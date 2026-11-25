@@ -1,7 +1,7 @@
 // node --test ghostty/hub/rail/rail.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Pressable, frame, pressed } from './railview.ts'
+import { type Pressable, frame, pressed, stepped } from './railview.ts'
 import { width } from '../../tui/term.ts'
 
 const ACTS = { work: 'work', hub: 'hub', newAgent: 'new', help: 'help', settings: 'set' }
@@ -95,6 +95,38 @@ test('a left press on a button\'s rows presses it, wherever the column', () => {
   assert.equal(pressed(buttons, { button: 0, x: 3, y: 29 })?.act, 'set')
   // The gaps between buttons and the counts press nothing.
   for (const y of [1, 4, 7, 8, 10, 24, 27, 30]) assert.equal(pressed(buttons, { button: 0, x: 3, y }), null, `row ${y}`)
+})
+
+test('each button carries its id, in the order the arrow keys step through them', () => {
+  assert.deepEqual(frame(6, 30, 'work', none, ACTS).buttons.map(b => b.id), ['work', 'hub', 'newAgent', 'help', 'settings'])
+})
+
+test('the keys’ cursor marks its button with a bar, apart from the window’s own', () => {
+  const plain = frame(6, 30, 'work', none, ACTS).lines
+  const onHelp = frame(6, 30, 'work', none, ACTS, null, 'help').lines
+  assert.equal(text(onHelp[24]), '▌?    ')
+  assert.equal(text(onHelp[25]), '▌help ')
+  // Only the cursor's rows change.
+  for (const i of plain.keys()) if (i !== 24 && i !== 25) assert.equal(onHelp[i], plain[i], `row ${i}`)
+  const onWork = frame(6, 30, 'work', none, ACTS, null, 'work').lines
+  assert.equal(text(onWork[1]), '▌▣    ')
+  assert.notEqual(onWork[1], plain[1])
+  for (const l of onHelp) assert.equal(width(text(l)), 6)
+})
+
+test('↑ and ↓ step between the buttons drawn, stopping at the ends', () => {
+  const { buttons } = frame(6, 30, 'work', none, ACTS)
+  assert.equal(stepped(buttons, 'work', 1), 'hub')
+  assert.equal(stepped(buttons, 'hub', 1), 'newAgent')
+  assert.equal(stepped(buttons, 'help', -1), 'newAgent')
+  assert.equal(stepped(buttons, 'work', -1), 'work')
+  assert.equal(stepped(buttons, 'settings', 1), 'settings')
+  // A short rail has dropped ⚙ set and ? help: the cursor stops at + new,
+  // and one left on a dropped button starts again from the top.
+  const short = frame(6, 17, 'work', none, ACTS).buttons
+  assert.equal(stepped(short, 'newAgent', 1), 'newAgent')
+  assert.equal(stepped(short, 'settings', -1), 'work')
+  assert.equal(stepped([], 'work', 1), null)
 })
 
 test('releases, other buttons, the wheel and drags press nothing', () => {

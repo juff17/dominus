@@ -1169,6 +1169,15 @@
             "Open the repo or worktree in your editor (Settings › Editor): the active tab's, or in the hub the open session's or selected card's"
           ],
           [
+            "alt+← / →",
+            "Focus the pane on the left / right: the rail, the viewer, the tabs; in the hub its list and the session beside it, where moving in the list shows each agent in the session"
+          ],
+          [
+            "↑ / ↓  ↵  esc on the rail",
+            "Once alt+← reaches the rail: pick work, hub, new, help or set, press it; esc or alt+→ go back",
+            true
+          ],
+          [
             "ctrl+shift+w",
             "Go to the workspace"
           ],
@@ -1419,11 +1428,6 @@
           [
             "↵",
             "Open the agent’s live session beside the list"
-          ],
-          [
-            "alt+← / →",
-            "Focus the list / the session beside it; moving in the list shows each agent in the session",
-            true
           ],
           [
             "ctrl+]",

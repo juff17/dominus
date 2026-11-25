@@ -4,19 +4,20 @@
 // hub, with the agent counts and the New agent, help and settings buttons.
 //   rail.ts <work|hub>     which of the two windows this rail sits in
 // HUB_WIN is the Ghostty window number. The outer tmux passes clicks on the
-// rail through without moving focus to it (layout.conf), so it never takes
-// keys meant for the workspace.
+// rail through without moving focus to it (layout.conf). Only Alt+← from the
+// pane beside it gives it focus, and then ↑/↓ pick a button, ↵ presses it and
+// Esc or Alt+→ hand focus back; it never keeps focus once you're done with it.
 
 import { join } from 'node:path'
 import { follow } from '../../agents/client.ts'
 import { type Counts, counts } from '../../agents/model.ts'
 import { logCrashes } from '../../core/crash.ts'
 import { NEW_AGENT_KEY } from '../keys.ts'
-import { type Mark, type Pressable, type RailActs, type RailView, frame, pressed } from './railview.ts'
+import { type Mark, type Pressable, type RailActs, type RailButton, type RailView, frame, pressed, stepped } from './railview.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { type Cell, RAIL_IDS, fit, gearFile, gearRow, sendGear } from '../../tui/gear.ts'
 import { RAIL_REST, RAIL_TURNED } from '../../tui/gear-art.ts'
-import { ACCENT, leave, paint, tokens } from '../../tui/term.ts'
+import { ACCENT, leave, out, paint, tokens } from '../../tui/term.ts'
 import { logger } from '../../core/log.ts'
 import { RUN, conf } from '../../core/paths.ts'
 import { run } from '../../core/proc.ts'
@@ -65,16 +66,70 @@ const rows = () => process.stdout.rows || 24
 type Act = () => unknown
 let buttons: Pressable<Act>[] = []
 
-const pressedAs = (button: string, act: Act) => () => {
-  log.info('button pressed', { button, view: VIEW })
-  return act()
-}
 const acts: RailActs<Act> = {
-  work: pressedAs('work', () => show('work')),
-  hub: pressedAs('hub', () => show('hub')),
-  newAgent: pressedAs('new', newAgent),
-  help: pressedAs('help', help),
-  settings: pressedAs('settings', openSettings),
+  work: () => show('work'),
+  hub: () => show('hub'),
+  newAgent,
+  help,
+  settings: openSettings,
+}
+
+// ------------------------------------------------------------ keys
+
+// Whether the rail's pane has focus, from tmux's focus reports, and the
+// button the arrow keys rest on meanwhile: this window's own to begin with.
+let focused = false
+let cursor: RailButton = VIEW
+const FOCUS_ON = '\x1b[?1004h'
+const FOCUS_OFF = '\x1b[?1004l'
+const FOCUS_IN = '\x1b[I'
+const FOCUS_OUT = '\x1b[O'
+const UP = new Set(['\x1b[A', '\x1bOA', 'k'])
+const DOWN = new Set(['\x1b[B', '\x1bOB', 'j'])
+const PRESS = new Set(['\r', ' '])
+// Alt+→ reaches the rail from layout.conf, which passes it on here rather
+// than move focus itself, so every way out goes through away().
+const BACK = new Set(['\x1b', 'q', '\x1b[C', '\x1bOC', '\x1b[1;3C'])
+
+// Focus back to the pane Alt+← came from, else the one to the rail's right.
+async function away() {
+  const pane = process.env.TMUX_PANE
+  if (!pane) return
+  if ((await tmux('last-pane', '-t', pane)).ok) return
+  await tmux('select-pane', '-R', '-t', pane)
+}
+
+// Focus that leaves while the rail is still its window's active pane went
+// with the window: another window shown, or Ghostty in the background. The
+// rail hands it back, so the window comes back to the pane you were in.
+async function focusLeft() {
+  const pane = process.env.TMUX_PANE
+  if (!pane) return
+  const r = await tmux('display', '-p', '-t', pane, '#{pane_active}')
+  if (r.ok && r.out.trim() === '1') await away()
+}
+
+async function press(b: Pressable<Act>, by: 'click' | 'key') {
+  log.info('button pressed', { button: b.id, view: VIEW, by })
+  if (focused) await away()
+  await b.act()
+}
+
+function key(k: string) {
+  if (k === FOCUS_IN || k === FOCUS_OUT) {
+    focused = k === FOCUS_IN
+    cursor = VIEW
+    if (!focused) void focusLeft()
+    return draw()
+  }
+  if (!focused) return
+  if (UP.has(k) || DOWN.has(k)) {
+    cursor = stepped(buttons, cursor, UP.has(k) ? -1 : 1) ?? cursor
+    draw()
+  } else if (PRESS.has(k)) {
+    const b = buttons.find(b => b.id === cursor)
+    if (b) void press(b, 'key')
+  } else if (BACK.has(k)) void away()
 }
 
 // ------------------------------------------------------------ the gear
@@ -138,7 +193,7 @@ function gear(): Mark | null {
 // ------------------------------------------------------------ main
 
 function draw() {
-  const f = frame(cols(), rows(), VIEW, c, acts, gear())
+  const f = frame(cols(), rows(), VIEW, c, acts, gear(), focused ? cursor : null)
   buttons = f.buttons
   paint(f.lines, { before: setup })
   setup = ''
@@ -157,7 +212,10 @@ function fitWidth() {
 startPane({
   onData: data => {
     for (const t of tokens(data)) {
-      if (t.mouse) void pressed(buttons, t.mouse)?.act()
+      if (t.mouse) {
+        const b = pressed(buttons, t.mouse)
+        if (b) void press(b, 'click')
+      } else if (t.key) key(t.key)
     }
   },
   onResize: () => {
@@ -165,9 +223,11 @@ startPane({
     draw()
   },
   quit: () => {
+    out(FOCUS_OFF)
     leave()
     process.exit(0)
   },
+  onEnter: FOCUS_ON,
 })
 follow(s => {
   c = counts(s.agents)

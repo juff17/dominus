@@ -33,7 +33,7 @@ test('filter matches keys, what they do and section names, every word', () => {
     filter('todo delete').flatMap(s => s.keys.map(k => k.key)),
     ['x x'],
   )
-  assert.deepEqual(filter('alt+←').flatMap(s => s.keys.map(k => k.key)), ['alt+← / →'])
+  assert.deepEqual(filter('alt+←').flatMap(s => s.keys.map(k => k.key)), ['alt+← / →', '↑ / ↓  ↵  esc on the rail'])
   assert.deepEqual(filter('nothing like this'), [])
 })
 
