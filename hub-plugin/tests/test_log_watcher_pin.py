@@ -184,6 +184,11 @@ class DockerDown(Tmp):
         sleeps = []
 
         def sleep(seconds):
+            # The patch reaches subprocess too, which sleeps from 1 ms up while
+            # it waits for a slow fake docker to exit. Those pass through.
+            if seconds < wl.DOCKER_RETRY:
+                REAL_SLEEP(seconds)
+                return
             sleeps.append(seconds)
             if len(sleeps) == 2:
                 raise StopIteration
