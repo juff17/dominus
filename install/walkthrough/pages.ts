@@ -1,7 +1,7 @@
-// The walkthrough's four pages, one question each, asked through Inquirer's
+// The walkthrough's five pages, one question each, asked through Inquirer's
 // prompts (passed in, so a test can answer them): the optional parts, the
-// editor, restarting stopped agents, and the default folder. Each page
-// clears the screen and says where you are.
+// editor, restarting stopped agents, the default folder, and the sandbox.
+// Each page clears the screen and says where you are.
 
 export type Separator = { readonly separator: string; readonly type: string }
 export type CheckChoice<V> = { value: V; name: string; description?: string; checked?: boolean; disabled?: string | boolean }

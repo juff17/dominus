@@ -2870,14 +2870,14 @@
       "limited": "Jira asked us to wait {secs} s.",
       "missing": "Missing: {what}.",
       "failed": "Couldn't reach Jira: {err}.",
-      "authHint": "s settings · r retry",
-      "retryHint": "r retry now"
+      "authHint": "s settings · R retry",
+      "retryHint": "R retry now"
     },
     "noSprint": {
       "title": "{board} has no active sprint",
       "next": "The next one, {name}, is planned to start {date}.",
       "none": "No sprint is planned yet.",
-      "after": "The board shows here as soon as a sprint starts; r checks now.",
+      "after": "The board shows here as soon as a sprint starts; R checks now.",
       "short": "no active sprint"
     },
     "setup": {

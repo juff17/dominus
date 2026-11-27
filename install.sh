@@ -8,9 +8,10 @@
 #   ./install.sh --yes           says yes to the review for you (no terminal)
 #   ./install.sh --links         only the links: no questions, sudo or installers
 #
-# The walkthrough (install/walkthrough, Node with @inquirer/prompts) has four
+# The walkthrough (install/walkthrough, Node with @inquirer/prompts) has five
 # pages: the optional parts (the btop header, the side panel, the KDE widget),
-# the editor Alt+E opens, restarting stopped agents, and the default folder.
+# the editor Alt+E opens, restarting stopped agents, the default folder, and
+# whether the agents the hub starts run in Claude Code's sandbox.
 # Agent Hub itself, and the skills and hooks it needs from Claude Code (the
 # dominus plugin in hub-plugin/), are always installed; the side panel adds
 # the diagram-pane plugin (diagram-plugin/) for its Diagrams. Answers go to the
