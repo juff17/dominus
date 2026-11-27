@@ -2893,7 +2893,7 @@
       "mcp": "Atlassian MCP",
       "mcpChecking": "checking…",
       "mcpOk": "set up",
-      "mcpMissing": "not found as \"atlassian\": you can browse, but agents can't assign or move tickets",
+      "mcpMissing": "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can't assign or move tickets",
       "check": "Test call",
       "checking": "asking Jira who you are…",
       "checked": "Jira says you are {name}",
@@ -2903,12 +2903,12 @@
     },
     "picker": {
       "title": "pick your board",
-      "heading": "Scrum boards whose name contains this",
+      "heading": "Boards whose name contains this",
       "name": "Name:",
       "searching": "searching for \"{query}\"…",
       "auth": "Jira refused the token: {err}",
       "failed": "couldn't search: {err}",
-      "none": "No scrum boards match \"{query}\". Edit the name and press ↵.",
+      "none": "No boards match \"{query}\". Edit the name and press ↵.",
       "row": "project {project} · board {id}",
       "after": "Your choice is saved in Settings › Tickets › Board. b on the board opens this list again."
     },

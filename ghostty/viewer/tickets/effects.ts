@@ -147,6 +147,9 @@ export const prefsOf = (v: Settings): Prefs => ({
 })
 
 const DAY = 24 * 3600 * 1000
+// The same Atlassian server under the two names it gets: added by hand
+// (README › Tokens), or installed as Claude Code's Atlassian plugin.
+const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const
 
 // ------------------------------------------------------------ the effects
 
@@ -202,11 +205,18 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
   // claude mcp get answers slowly, so the answer is kept a day.
   async function checkMcp(force = false): Promise<void> {
     if (!force && mcp && io.now() - mcp.at < DAY) return
-    const cmd = [io.claude(), 'mcp', 'get', 'atlassian']
-    const r = await io.run(cmd, { timeout: 20000 })
+    let r = { ok: false, exit: null as number | null }
+    let found = ''
+    for (const name of ATLASSIAN_MCP) {
+      r = await io.run([io.claude(), 'mcp', 'get', name], { timeout: 20000 })
+      if (r.ok) {
+        found = name
+        break
+      }
+    }
     mcp = { ok: r.ok, at: io.now() }
     s.setup.mcp = r.ok
-    log.info('mcp checked', { ok: r.ok, exit: r.exit })
+    log.info('mcp checked', { ok: r.ok, exit: r.exit, id: found })
     saveCache()
     io.draw()
   }

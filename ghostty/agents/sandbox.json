@@ -85,6 +85,7 @@
   "permissions": {
     "allow": [
       "mcp__atlassian__*",
+      "mcp__plugin_atlassian_atlassian__*",
       "mcp__gitlab__*",
       "mcp__github__*",
       "Bash(gh pr view *)",

@@ -110,6 +110,43 @@ class Guard(unittest.TestCase):
             with self.subTest(args=args):
                 self.assertDenied(self.hook("mcp__atlassian__editJiraIssue", args), "summary")
 
+    def test_the_atlassian_plugin_is_held_to_the_same_rules(self):
+        plugin = "mcp__plugin_atlassian_atlassian__"
+        move = {"cloudId": "https://acme.atlassian.net", "issueIdOrKey": "ENG-412", "transitionId": "21"}
+        self.assertIsNone(self.hook(plugin + "transitionJiraIssue", move))
+        self.result("toolu_1", error=False)
+        self.assertDenied(self.hook(plugin + "transitionJiraIssue", move, tool_use_id="toolu_2"), "one move")
+        moves = json.loads(next((self.tmp / "run/agent-hub/ticket-guard").glob("s1.json")).read_text())
+        self.assertEqual(moves[0]["transition"], "21")
+        edit = {"issueIdOrKey": "ENG-412", "fields": {"assignee": ASSIGN}, "actionSource": "model_tool_call"}
+        self.assertIsNone(self.hook(plugin + "editJiraIssue", edit))
+        extra = {"issueIdOrKey": "ENG-412", "additional_fields": {"Story Points": 8}}
+        self.assertDenied(self.hook(plugin + "editJiraIssue", extra), "Story Points")
+
+    def test_an_edit_through_execute_write_inputs_is_checked(self):
+        call = {"name": "editJiraIssue", "cloudId": "acme",
+                "inputs": {"issueIdOrKey": "ENG-412", "fields": {"summary": "Retry payouts"}}}
+        self.assertDenied(self.hook("mcp__plugin_atlassian_atlassian__executeWrite", call), "summary")
+
+    def test_v2_comment_tool_is_guarded(self):
+        self.start("/dominus:review https://acme.atlassian.net/browse/ENG-412 --feedback")
+        self.assertDenied(self.hook("mcp__atlassian__addOrEditJiraIssueComment", COMMENT), "doesn't comment")
+        self.start("/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix")
+        self.assertIsNone(self.hook("mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment", COMMENT,
+                                    session="t1"))
+        self.result("toolu_1", error=False)
+        out = self.hook("mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment", COMMENT, session="t1",
+                        tool_use_id="toolu_2")
+        self.assertDenied(out, "one comment")
+
+    def test_no_session_edits_a_comment_already_there(self):
+        for skill in ("ticket-work", "test"):
+            with self.subTest(skill=skill):
+                self.start(f"/dominus:{skill} https://acme.atlassian.net/browse/ENG-412")
+                out = self.hook("mcp__atlassian__addOrEditJiraIssueComment", {**COMMENT, "commentId": "10042"},
+                                session=skill)
+                self.assertDenied(out, f"The {skill} skill never edits a comment")
+
     def test_other_tools_pass(self):
         self.assertIsNone(self.hook("mcp__atlassian__executeWrite", {"toolName": "lookupJiraAccountId"}))
 

@@ -33,7 +33,7 @@
         ]
       },
       {
-        "matcher": "mcp__.*__(transitionJiraIssue|editJiraIssue|addCommentToJiraIssue|executeWrite)",
+        "matcher": "mcp__.*__(transitionJiraIssue|editJiraIssue|addCommentToJiraIssue|addOrEditJiraIssueComment|executeWrite)",
         "hooks": [
           {
             "type": "command",

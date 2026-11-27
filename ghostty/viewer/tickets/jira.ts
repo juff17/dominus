@@ -250,7 +250,13 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         log.debug('statuses not fetched', { err: errorMessage(e) })
         return []
       }),
-      call(`${b}/rest/agile/1.0/board/${id}/sprint?state=active,future&maxResults=50`),
+      // Jira answers 400 for a Kanban board, which has no sprints: it reads
+      // as a board with no active sprint, not a failure.
+      call(`${b}/rest/agile/1.0/board/${id}/sprint?state=active,future&maxResults=50`).catch((e: unknown) => {
+        if (!(e instanceof JiraFailed && e.status === 400)) throw e
+        log.debug('board has no sprints', { id: config.boardId })
+        return { values: [] }
+      }),
     ])
     const value = { ...parseMeta(conf, statuses), ...pickSprint(rec(sprints).values) }
     meta = { at: now(), value }
@@ -325,7 +331,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       const gone = missing()
       if (gone) return gone
       try {
-        const q = new URLSearchParams({ type: 'scrum', maxResults: '50', ...(name.trim() ? { name: name.trim() } : {}) })
+        const q = new URLSearchParams({ maxResults: '50', ...(name.trim() ? { name: name.trim() } : {}) })
         const v = rec(await call(`${await base()}/rest/agile/1.0/board?${q}`))
         const value: BoardChoice[] = list(v.values).map(x => ({ id: str(rec(x).id), name: str(rec(x).name), project: str(rec(rec(x).location).projectKey) }))
         log.info('boards found', { n: value.length })

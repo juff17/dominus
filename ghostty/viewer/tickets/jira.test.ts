@@ -205,7 +205,7 @@ test('the token goes only in the Authorization header, base64 with the email', a
   assert.ok(!seen[0].includes('secret-token'))
 })
 
-test('boards are found by name, scrum only', async () => {
+test('boards are found by name, of any type', async () => {
   const { fetch, calls } = fakeFetch({
     '/rest/agile/1.0/board?': { values: [{ id: 42, name: 'Payments', location: { projectKey: 'PAY' } }] },
   })
@@ -213,8 +213,25 @@ test('boards are found by name, scrum only', async () => {
   assert.ok(r.ok)
   assert.deepEqual(r.value, [{ id: '42', name: 'Payments', project: 'PAY' }])
   const url = new URL(calls[0].url)
-  assert.equal(url.searchParams.get('type'), 'scrum')
+  assert.equal(url.searchParams.get('type'), null)
   assert.equal(url.searchParams.get('name'), 'Payments')
+})
+
+test('a board without sprints reads as one with no active sprint', async () => {
+  const { '/sprint?state=': _, ...rest } = ANSWERS
+  const { fetch, calls } = fakeFetch(rest, { status: { '/sprint?state=': 400 } })
+  const r = await jiraClient({ config: CONFIG, fetch, log: quiet }).board()
+  assert.ok(r.ok)
+  assert.equal(r.value.sprint, null)
+  assert.deepEqual([r.value.unassigned, r.value.mine], [[], []])
+  assert.ok(!calls.some(c => c.url.includes('/issue')))
+})
+
+test('a refused sprint call still fails the board', async () => {
+  const { fetch } = fakeFetch(ANSWERS, { status: { '/sprint?state=': 403 } })
+  const r = await jiraClient({ config: CONFIG, fetch, log: quiet }).board()
+  assert.ok(!r.ok)
+  assert.equal(r.why, 'auth')
 })
 
 test('a column is started only when every status in it is in progress, and the started one follows the to-do ones', () => {

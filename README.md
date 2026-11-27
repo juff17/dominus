@@ -122,6 +122,9 @@ scope: ticket agents start in the ticket's repo, and a server added for one fold
 claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com/v2/mcp   # then /mcp to sign in
 ```
 
+Or install Atlassian's plugin with `/plugin install atlassian-mcp@anthropic-plugin-directory`, then `/mcp` to sign in. It's the
+same server at user scope, and the hub and its skills accept either one.
+
 **Kibana (optional).** log-watcher's Discover links need no token. For short `/r/s/…` links,
 export `KIBANA_API_KEY`, an API key allowed to create short URLs. Every agent's shell then sees
 it, so leave it unset unless you want short links. The Elastic MCP connector holds its own key,

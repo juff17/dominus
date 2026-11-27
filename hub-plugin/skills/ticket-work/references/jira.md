@@ -9,13 +9,17 @@ HTTP, signed in with OAuth through `/mcp`:
 claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com/v2/mcp
 ```
 
+Atlassian's Claude Code plugin (`/plugin install atlassian-mcp@anthropic-plugin-directory`)
+installs the same server as `plugin:atlassian:atlassian`. Either one works.
+
 The old `https://mcp.atlassian.com/v1/sse` endpoint is being retired. If the
 user's server still points there (`claude mcp get <name>` shows the URL),
 tell them to remove it and add the `/v2/mcp` one instead.
 
 In a session the tools are named `mcp__<server>__<tool>`, where `<server>`
-is whatever the user called it, usually `atlassian`. Match on the part after
-the last `__`.
+is whatever the user called it, usually `atlassian`, or
+`plugin_atlassian_atlassian` for the plugin. Match on the part after the
+last `__`.
 
 ## Tools
 
@@ -73,7 +77,7 @@ its own `id`, `name` and `statusCategory`. Pick the transition whose `to.id`
 is one of the Started column's status ids, then:
 
 ```json
-{ "cloudId": "<site>", "issueIdOrKey": "ENG-412", "transition": { "id": "<transition id>" } }
+{ "cloudId": "<site>", "issueIdOrKey": "ENG-412", "transitionId": "<transition id>" }
 ```
 
 A transition whose `fields` mark one as `required: true` needs those filled
@@ -82,7 +86,8 @@ in: ask the user rather than make up values. Read the status back with
 
 The ticket-guard hook allows one `transitionJiraIssue` per session the hub
 started (a failed one doesn't count) and denies any `editJiraIssue` that sets
-more than the assignee, including through `executeWrite`.
+more than the assignee, including through `executeWrite`. It also denies
+editing a comment that's already on the ticket.
 
 ## Links
 

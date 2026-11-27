@@ -72,7 +72,8 @@ fails because the user is signed out, ask with AskUserQuestion:
 
 - **Question**: "The Atlassian MCP server isn't connected. Run
   `claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com/v2/mcp`
-  in a terminal, then `/mcp` here to sign in."
+  in a terminal, or install Atlassian's plugin with
+  `/plugin install atlassian-mcp@anthropic-plugin-directory`, then `/mcp` here to sign in."
 - **Options**: "Done, check again", "Stop".
 
 Then stop until they answer. On "Done, check again", look once more; if the

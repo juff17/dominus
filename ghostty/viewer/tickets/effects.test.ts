@@ -265,6 +265,25 @@ test('an agent refused for an untrusted folder says how to trust it', async t =>
   assert.equal(s.note?.text, "ENG-1: Claude Code doesn't trust /work yet. Run claude there once and accept, then press a again")
 })
 
+test('the Atlassian MCP counts as set up under its own name or as the Atlassian plugin', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const [found, ok] of [['atlassian', true], ['plugin:atlassian:atlassian', true], ['', false]] as const) {
+    const { w } = fakeWorld(dir)
+    const asked: string[] = []
+    w.run = async args => {
+      const name = args.at(-1) ?? ''
+      asked.push(name)
+      return name === found ? { ok: true, out: '', err: '', exit: 0 } : { ok: false, out: '', err: 'No MCP server', exit: 1 }
+    }
+    const s = start({ ...setup, mcp: null }, prefs)
+    const fx = ticketsEffects(s, { ...w, draw: () => {}, quit: () => {}, outside: () => ({}) as never }, { client: 'c', layout: 'layout-1' })
+    await fx.checkMcp(true)
+    assert.equal(s.setup.mcp, ok, found || 'neither')
+    assert.deepEqual(asked, found === 'atlassian' ? ['atlassian'] : ['atlassian', 'plugin:atlassian:atlassian'])
+  }
+})
+
 test('the token kind and board come from .env and Settings', () => {
   const c = configOf({ ...ENV, JIRA_TOKEN_KIND: 'classic', JIRA_SITE: 'https://acme.atlassian.net/' }, SETTINGS)
   assert.deepEqual(c, { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 'secret-token', kind: 'classic', cloudId: '', boardId: '42', teamId: '' })

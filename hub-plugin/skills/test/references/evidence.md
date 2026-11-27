@@ -50,7 +50,7 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
 
    | `status` | Do |
    | --- | --- |
-   | `handed` | The user approved it. Post its `body` exactly as it is now, which may include their edits, through the Atlassian MCP's add-comment tool. Then run `approval.py dismiss <id>` |
+   | `handed` | The user approved it. Post its `body` exactly as it is now, which may include their edits, through the Atlassian MCP's `addOrEditJiraIssueComment`, with no `commentId`. Then run `approval.py dismiss <id>` |
    | `rejected` | Don't post it, and say so in the report |
    | `pending` | It's still waiting. Say so in the report and leave it |
 

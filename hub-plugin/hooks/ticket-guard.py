@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (the tracker's transition and edit tools): holds a session
+"""PreToolUse hook (the tracker's transition, edit and comment tools): holds a session
 the hub started for a ticket to the ticket-work skill's tracker rules. It
 allows one move per session and edits that set only the assignee, and denies
 the rest with a reason the model reads.
@@ -25,13 +25,18 @@ from agent_hub.log import logger
 LOG = logger("ticket_guard")
 # The skill a session was started on, by its first prompt's slash command.
 MARKS = {"/dominus:ticket-work": "work", "/dominus:review": "review", "/dominus:test": "test"}
-MOVE, EDIT, COMMENT = "transitionJiraIssue", "editJiraIssue", "addCommentToJiraIssue"
+SKILLS = {skill: mark.removeprefix("/dominus:") for mark, skill in MARKS.items()}
+MOVE, EDIT = "transitionJiraIssue", "editJiraIssue"
+# The comment tool's name before the v2 server, and on it (which also edits a comment).
+COMMENTS = {"addCommentToJiraIssue", "addOrEditJiraIssueComment"}
 # editJiraIssue arguments that name the issue or shape the call, not a field it sets.
 NOT_FIELDS = {"cloudId", "issueIdOrKey", "issueKey", "issueId", "contentFormat", "responseContentFormat",
-              "notifyUsers", "returnIssue", "expand"}
+              "notifyUsers", "returnIssue", "expand", "actionSource"}
+# editJiraIssue arguments that hold fields by name.
+FIELD_GROUPS = ("fields", "update", "additional_fields")
 # executeWrite runs a deferred tool by name, so a move or edit can come through it too.
 INNER_NAME = ("toolName", "tool_name", "tool", "name")
-INNER_ARGS = ("arguments", "args", "input", "toolInput", "params", "parameters")
+INNER_ARGS = ("inputs", "arguments", "args", "input", "toolInput", "params", "parameters")
 
 MOVE_REASON = ("This session already moved the ticket once, and the ticket-work skill allows one move: to the "
                "started column. People move it on after review, so leave its status as it is. If the user wants "
@@ -42,6 +47,8 @@ REVIEW_COMMENT_REASON = ("The review skill doesn't comment on the ticket: findin
                          "or into the report.")
 COMMENT_REASON = ("This session already added its one comment to the ticket: the test evidence. Put anything else "
                   "in the run report, or tell the user.")
+COMMENT_EDIT_REASON = ("The {skill} skill never edits a comment already on the ticket. If the user wants one changed, "
+                       "tell them to change it in the tracker.")
 EDIT_REASON = ("The ticket-work skill only sets the assignee, and this edit also sets {fields}. Leave the ticket's "
                "other fields as they are. If the user wants them changed, tell them to change them in the tracker.")
 
@@ -119,7 +126,7 @@ def set_fields(args):
     for k, v in args.items():
         if k in NOT_FIELDS:
             continue
-        if k in ("fields", "update"):
+        if k in FIELD_GROUPS:
             v = parsed(v)
             if isinstance(v, dict):
                 keys |= set(v)
@@ -172,7 +179,8 @@ def check_move(event, args, started):
     transcript = event.get("transcript_path")
     issue = args.get("issueIdOrKey") or args.get("issueKey")
     move = parsed(args.get("transition"))
-    transition = move.get("id") if isinstance(move, dict) else move
+    transition = (move.get("id") if isinstance(move, dict) else move) or args.get("transitionId") \
+        or args.get("transitionName")
     # Locked, so two moves sent in one turn can't both read "none yet".
     fd = os.open(state_file(session), os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(fd, "r+", encoding="utf-8") as f:
@@ -210,18 +218,21 @@ def check(event, started):
     if not isinstance(tool, str) or not isinstance(args, dict):
         raise TypeError("tool_name or tool_input missing")
     name, args = unwrap(tool, args)
-    if name not in (MOVE, EDIT, COMMENT):
+    if name not in (MOVE, EDIT, *COMMENTS):
         return None
     skill = session_skill(event.get("transcript_path"))
     if not skill:
         LOG.debug("not a ticket session", tool=tool)
         return None
+    issue = args.get("issueIdOrKey") or args.get("issueKey")
+    if name in COMMENTS and args.get("commentId"):
+        LOG.info("comment edit denied", id=issue, skill=skill, comment=args.get("commentId"))
+        return COMMENT_EDIT_REASON.format(skill=SKILLS[skill])
     if skill == "work":
-        if name == COMMENT:
+        if name in COMMENTS:
             return None
         return check_move(event, args, started) if name == MOVE else check_edit(args, started)
-    issue = args.get("issueIdOrKey") or args.get("issueKey")
-    if name == COMMENT:
+    if name in COMMENTS:
         if skill == "test":
             return check_comment(event, args, started)
         LOG.info("comment denied", id=issue, skill=skill)
