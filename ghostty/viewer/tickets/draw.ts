@@ -144,7 +144,7 @@ function hintsFor(s: TicketsState): Hint[] {
     return [['e', H('env')], ['s', H('settings')], ...(missing({ ...s.setup, board: 'x' }).length ? [] : ([['b', H('board')]] as Hint[])), ['R', H('check')], ...(ready ? ([['↵', H('openBoard')]] as Hint[]) : []), ['esc', H('close')]]
   }
   if (s.screen === 'picker') return [['↑↓', H('pickBoard')], ['↵', s.picker && s.picker.query.trim() !== s.picker.searched ? H('search') : H('choose')], ['esc', H('cancel')]]
-  return [['←→', H('column')], ['↑↓', H('card')], ['tab', H('lane')], ['o', H('open')], ['a', H('agent')], ['r', H('reviewer')], ['t', H('tester')], ['↵', H('go')], ['R', H('refresh')], ['b', H('board')], ['s', H('settings')]]
+  return [['←→', H('column')], ['↑↓', H('card')], ['tab', H('lane')], ['o', H('open')], ['a', H('agent')], ['↵', H('go')], ['R', H('refresh')], ['b', H('board')], ['s', H('settings')]]
 }
 
 const ROLE_HINT: Record<Role, string> = { work: 'worker', review: 'reviewer', test: 'tester' }

@@ -64,6 +64,7 @@ test('the confirm asks the role, then fixes or feedback, naming the model and ef
   onKey(s, 'r')
   assert.match(plain(frame(s, SIZE, NOW).lines.at(-1) ?? ''), /Start a reviewer on ENG-1 \(opus · high\): may it fix what it finds\?.*f\sfixes allowed\s+o\sfeedback only/)
   onKey(s, '\x1b')
+  onKey(s, 'a')
   onKey(s, 'w')
   assert.match(plain(frame(s, SIZE, NOW).lines.at(-1) ?? ''), /Start a worker on ENG-1 in ~\/projects \(opus · medium\)\?.*y\sstart\s+n\scancel/)
 })

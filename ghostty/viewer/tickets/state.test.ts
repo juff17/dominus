@@ -61,25 +61,31 @@ test('a asks for a role, then a worker asks y/n, and n or any other key cancels'
   assert.equal(s.confirm, null)
 })
 
-test('r and t start a reviewer or tester, asking fixes or feedback; ↵ takes fixes', () => {
+test('a then r or t starts a reviewer or tester, asking fixes or feedback; ↵ takes fixes', () => {
   const s = boardState()
+  onKey(s, 'a')
   assert.equal(onKey(s, 'r'), null)
   assert.deepEqual(s.confirm, { key: 'ENG-1', step: 'mode', role: 'review' })
   assert.deepEqual(started(onKey(s, 'o')), { key: 'ENG-1', role: 'review', fix: false })
+  onKey(s, 'a')
   onKey(s, 't')
   assert.deepEqual(started(onKey(s, 'f')), { key: 'ENG-1', role: 'test', fix: true })
   onKey(s, 'a')
   onKey(s, 't')
   assert.deepEqual(started(onKey(s, '\r')), { key: 'ENG-1', role: 'test', fix: true })
+  onKey(s, 'a')
   onKey(s, 'r')
   assert.equal(onKey(s, '\x1b'), null)
   assert.equal(s.confirm, null)
 })
 
-test('R refreshes, as r now starts a reviewer', () => {
+test('w, r and t do nothing on the board until a asks; R refreshes', () => {
   const s = boardState()
+  for (const key of ['w', 'r', 't']) {
+    assert.equal(onKey(s, key), null)
+    assert.equal(s.confirm, null)
+  }
   assert.deepEqual(onKey(s, 'R'), { do: 'refresh' })
-  assert.notDeepEqual(onKey(s, 'r'), { do: 'refresh' })
 })
 
 test('a role with a live agent goes to it rather than starting a second', () => {
@@ -88,11 +94,11 @@ test('a role with a live agent goes to it rather than starting a second', () => 
   s.links = { 'ENG-1': { work: { name: 'ENG-1-eng-1-title', at: 1 } } }
   s.agents = [agent]
   assert.equal(agentOf(s, 'ENG-1'), agent)
-  assert.deepEqual(onKey(s, 'w'), { do: 'go', agent, key: 'ENG-1' })
   onKey(s, 'a')
   assert.deepEqual(onKey(s, 'w'), { do: 'go', agent, key: 'ENG-1' })
   assert.deepEqual(onKey(s, '\r'), { do: 'go', agent, key: 'ENG-1' })
   // The worker being there doesn't stop a reviewer starting.
+  onKey(s, 'a')
   onKey(s, 'r')
   assert.deepEqual(s.confirm, { key: 'ENG-1', step: 'mode', role: 'review' })
   s.confirm = null

@@ -221,7 +221,7 @@ const RIGHT = ['\x1b[C', 'l']
 const UP = ['\x1b[A', 'k']
 const DOWN = ['\x1b[B', 'j']
 
-// The keys that pick a role, in the role step and straight from the board.
+// The keys that pick a role in the role step a asks.
 export const ROLE_KEYS: Record<Role, string> = { work: 'w', review: 'r', test: 't' }
 const roleOfKey = (key: string): Role | undefined => ROLES.find(r => ROLE_KEYS[r] === key)
 
@@ -259,7 +259,6 @@ function boardKey(s: TicketsState, key: string): Act | null {
   else if (UP.includes(key)) move(s, 0, -1)
   else if (DOWN.includes(key)) move(s, 0, 1)
   else if (key === '\t' || key === '\x1b[Z') switchLane(s)
-  // R, as r starts a reviewer.
   else if (key === 'R') return { do: 'refresh' }
   else if (key === 's') return { do: 'settings' }
   else if (key === 'b') return openPicker(s)
@@ -273,12 +272,6 @@ function boardKey(s: TicketsState, key: string): Act | null {
       return first ? { do: 'go', agent: first.agent, key: t.key } : { do: 'open', url: t.url, key: t.key }
     }
     if (key === 'a') s.confirm = { key: t.key, step: 'role' }
-    else {
-      // w, r and t skip the role question. One agent a role: a role that has
-      // one goes to it.
-      const role = roleOfKey(key)
-      if (role) return pickRole(s, t, role)
-    }
   }
   return null
 }

@@ -1727,11 +1727,7 @@
           ],
           [
             "a",
-            "Start an agent on it: w worker, r reviewer or t tester; a role that has one goes to it"
-          ],
-          [
-            "w / r / t",
-            "Start that role at once: a worker asks y/n; a reviewer or tester asks f fixes allowed or o feedback only"
+            "Start an agent on it: w worker, r reviewer or t tester; a role that has one goes to it. A worker then asks y/n; a reviewer or tester asks f fixes allowed or o feedback only"
           ],
           [
             "↵",
