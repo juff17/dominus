@@ -175,7 +175,8 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
 } {
   const site = trimSite(config.site)
   let cloudId = config.cloudId
-  let me: Person | null = null
+  // Shared by calls made at once; a failed one is asked again next time.
+  let me: Promise<Person> | null = null
   let meta: { at: number; value: BoardMeta & ReturnType<typeof pickSprint> } | null = null
 
   async function call(url: string, auth = true): Promise<unknown> {
@@ -228,10 +229,13 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
     return gone.length ? { ok: false, why: 'missing', err: gone.join(', ') } : null
   }
 
-  async function whoami(): Promise<Person> {
-    if (me) return me
-    const v = rec(await call(`${await base()}/rest/api/3/myself`))
-    me = { id: str(v.accountId), name: str(v.displayName) }
+  function whoami(): Promise<Person> {
+    me ??= base()
+      .then(b => call(`${b}/rest/api/3/myself`))
+      .then(v => ({ id: str(rec(v).accountId), name: str(rec(v).displayName) }))
+    me.catch(() => {
+      me = null
+    })
     return me
   }
 

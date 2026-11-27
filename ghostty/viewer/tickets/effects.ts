@@ -21,7 +21,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { type Reachable, type Shown, go } from '../../tray/navigate.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, jiraClient, trimSite } from './jira.ts'
-import { type Act, type Link, type Links, type Prefs, type Setup, type TicketsState, screenFor, setBoard } from './state.ts'
+import { type Act, type Link, type Links, type Prefs, type Setup, type TicketsState, missing, screenFor, setBoard } from './state.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, factLines, handoffFacts, scoutText } from './tracker.ts'
 
 const log = logger('tickets')
@@ -248,33 +248,41 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
     }
     s.screen = screenFor(s)
     io.draw()
+    // A passed check opens the board, which would otherwise wait for the
+    // next timed refresh.
+    if (s.screen === 'board') await refresh()
   }
 
   let busy = false
   async function refresh({ fresh = false, reconcile = [] as string[] } = {}): Promise<void> {
     if (busy) return
     reread()
-    if (screenFor(s) === 'setup' && !s.board) {
+    if (missing(s.setup).length && !s.board) {
       s.screen = 'setup'
       return
     }
     busy = true
+    // With no board yet and no check passed, this fetch is the check: the
+    // board call asks who you are too, so it saves a round trip to Jira.
+    const checking = !s.board && s.setup.check.state !== 'ok'
+    if (checking) {
+      s.setup.check = { state: 'running' }
+      void checkMcp()
+    }
     s.fetch = { ...s.fetch, state: 'loading' }
+    s.screen = screenFor(s)
     io.draw()
     try {
       const tr = tracker()
-      if (!s.me) {
-        const me = await tr.me()
-        if (me.ok) s.me = me.value
-      }
-      const r = await tr.board({ fresh, reconcile })
+      const [me, r] = await Promise.all([s.me ? null : tr.me(), tr.board({ fresh, reconcile })])
+      if (me?.ok) s.me = me.value
       if (r.ok) {
         setBoard(s, r.value, io.now())
         if (s.setup.check.state !== 'ok') s.setup.check = { state: 'ok', name: s.me?.name ?? '' }
         saveCache()
       } else {
         s.fetch = { state: 'failed', why: r.why, err: r.err, retryAfter: r.retryAfter, at: io.now() }
-        if (r.why === 'auth' && !s.board) s.setup.check = { state: 'failed', why: r.why, err: r.err }
+        if (!s.board && (checking || r.why === 'auth')) s.setup.check = { state: 'failed', why: r.why, err: r.err }
       }
     } finally {
       busy = false
@@ -302,6 +310,9 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
       return
     }
     log.info('board picked', { id: board.id, project: board.project })
+    // Taken in now, so refresh doesn't read the pick as a board changed
+    // behind its back, reset the check and leave the board unfetched.
+    s.setup = { ...setupOf(io, s.setup.mcp), check: s.setup.check }
     s.picker = null
     s.board = null
     s.fetchedAt = 0
@@ -445,7 +456,7 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
       log.warn('editor not run', { cmd: [editor], err: r.error.message })
       s.note = { text: t('tickets.notes.noEditor', { editor }), tone: 'bad' }
     }
-    void check().then(() => refresh())
+    void check()
   }
 
   return {

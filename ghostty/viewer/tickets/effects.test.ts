@@ -92,6 +92,58 @@ test('a refresh fetches the board and caches it for the next opening', async t =
   assert.ok(!readFileSync(w.cacheFile, 'utf8').includes('secret-token'))
 })
 
+const io = (w: World) => ({ ...w, draw: () => {}, quit: () => {}, outside: () => ({}) as never })
+
+test('a first opening fetches the board at once, the fetch standing in for the check', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const s = start({ ...setup, check: { state: 'idle' } }, prefs)
+  const fx = ticketsEffects(s, io(w), { client: 'c', layout: 'layout-1' })
+  await fx.refresh()
+  assert.equal(s.screen, 'board')
+  assert.equal(s.board?.unassigned.length, 4)
+  assert.deepEqual(s.setup.check, { state: 'ok', name: 'Me' })
+})
+
+test('a first fetch that fails shows on the setup screen as the check failing', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  tr.board = async () => ({ ok: false, why: 'failed', err: 'HTTP 500' })
+  const s = start({ ...setup, check: { state: 'idle' } }, prefs)
+  const fx = ticketsEffects(s, io(w), { client: 'c', layout: 'layout-1' })
+  await fx.refresh()
+  assert.equal(s.screen, 'setup')
+  assert.deepEqual(s.setup.check, { state: 'failed', why: 'failed', err: 'HTTP 500' })
+})
+
+test('picking a board fetches it straight away', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  let board = ''
+  const settings = () => ({ ...SETTINGS, 'jira.board': board }) as Settings
+  const s = start({ ...setup, board: '' }, prefs)
+  const fx = ticketsEffects(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) }, { client: 'c', layout: 'layout-1' })
+  await fx.run({ do: 'pick', board: { id: '42', name: 'Payments', project: 'ENG' }, query: 'Payments' })
+  await new Promise(r => setImmediate(r))
+  assert.equal(s.screen, 'board')
+  assert.equal(s.board?.unassigned.length, 4)
+})
+
+test('a passed check on the setup screen goes on to fetch the board', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const s = start({ ...setup, check: { state: 'failed', why: 'auth', err: 'HTTP 401' } }, prefs)
+  const fx = ticketsEffects(s, io(w), { client: 'c', layout: 'layout-1' })
+  await fx.run({ do: 'check' })
+  assert.equal(s.screen, 'board')
+  assert.equal(s.board?.unassigned.length, 4)
+})
+
 test('starting an agent runs the skill on the ticket with its facts, never the token, and links the ticket', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

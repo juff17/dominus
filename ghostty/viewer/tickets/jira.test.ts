@@ -149,6 +149,20 @@ test('a site without the new endpoint falls back to the agile one', async () => 
   assert.ok(calls.some(c => c.url.includes('/rest/agile/1.0/board/42/sprint/8/issue')))
 })
 
+test('me and the board asked at once share one /myself, and a failed one is asked again', async () => {
+  const { fetch, calls } = fakeFetch(ANSWERS)
+  const jira = jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet })
+  const [me, board] = await Promise.all([jira.me(), jira.board()])
+  assert.ok(me.ok && board.ok)
+  assert.equal(calls.filter(c => c.url.includes('/myself')).length, 1)
+
+  const down = fakeFetch(ANSWERS, { status: { '/rest/api/3/myself': 500 } })
+  const flaky = jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: down.fetch, log: quiet })
+  assert.equal((await flaky.me()).ok, false)
+  assert.equal((await flaky.me()).ok, false)
+  assert.equal(down.calls.filter(c => c.url.includes('/myself')).length, 2)
+})
+
 test('columns and sprint are cached, and fresh asks again', async () => {
   const { fetch, calls } = fakeFetch(ANSWERS)
   let t = 0

@@ -16,7 +16,7 @@ import { tokens } from '../../tui/term.ts'
 import { logCrashes } from '../logging.ts'
 import { frame } from './draw.ts'
 import { prefsOf, setupOf, ticketsEffects, world } from './effects.ts'
-import { mayClose, onKey, onPaste, start } from './state.ts'
+import { mayClose, missing, onKey, onPaste, start } from './state.ts'
 import { noteExpiry } from '../../tui/note.ts'
 import { outside } from '../../tui/screen.ts'
 
@@ -66,11 +66,9 @@ ov.start(data => {
   draw()
 }, draw)
 
-// Deferred so the cached board is on screen first.
-setImmediate(() => {
-  if (s.screen === 'board') void fx.refresh()
-  else void fx.check().then(() => (s.screen === 'board' ? fx.refresh() : undefined))
-})
+// Deferred so the cached board is on screen first. With nothing missing the
+// board is fetched straight away, the fetch checking the login as it goes.
+setImmediate(() => void (missing(s.setup).length ? fx.check() : fx.refresh()))
 setInterval(() => {
   fx.agents()
   draw()
