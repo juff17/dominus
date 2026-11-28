@@ -1,11 +1,11 @@
 // The Monitors popup's state and keys, apart from the terminal so it can be
-// tested. Pipelines and Logs keep theirs in pipe-state.ts and logs-state.ts.
+// tested. Pipelines and Logs keep theirs in pipes/state.ts and logs/state.ts.
 // Keys that need the world come back as an Act for effects.ts to carry out.
 
 import type { Agent } from '../../agents/model.ts'
 import { t } from '../../core/text.ts'
 import type { Proposal } from '../../agents/proposals.ts'
-import { type Image, keptImages, nextNumber, placeholder } from '../../core/images.ts'
+import { type Image, keptImages } from '../../core/images.ts'
 import { editField, oneLine, pasteField } from '../../tui/line.ts'
 import {
   type Effect as ApprovalEffect,
@@ -14,14 +14,19 @@ import {
   paste as pasteApprovals,
   reload as reloadApprovals,
   start as startApprovals,
-} from '../approvals/approvals.ts'
-import { type AttachOptions, type Attached, DEFAULT_WATCH, UNTILS, type Until, WATCH_KEYS, type Watch } from './attach.ts'
-import type { HostResult, Pr } from './forge.ts'
-import { type LogsAct, type LogsOptions, type LogsState, logsKey, pasteLogs, startLogs, typeTask } from './logs-state.ts'
-import { watchedPipes } from './pipe-rows.ts'
-import { type PipeAct, type PipesState, itemsOf, movePipes, pastePipes, pipesKey, startPipes } from './pipe-state.ts'
+  DEFAULT_EDIT,
+  type EditPrefs,
+} from '../approvals/state.ts'
+import { type AttachOptions, type Attached, DEFAULT_WATCH, UNTILS, type Until, WATCH_KEYS, type Watch } from './prs/attach.ts'
+import type { HostResult, Pr } from './prs/forge.ts'
+import { type LogsAct, type LogsOptions, type LogsState, logsKey, pasteLogs, startLogs, typeTask } from './logs/state.ts'
+import { watchedPipes } from './pipes/rows.ts'
+import { type PipeAct, type PipesState, itemsOf, movePipes, pastePipes, pipesKey, startPipes } from './pipes/state.ts'
 import { type PrRow, type Role, type RunRow, matchUrl, prRows, runRows, sameUrl, watchedPrs } from './rows.ts'
 import { CTRL_S } from '../../tui/input.ts'
+import { attachImageTo } from '../shared/images.ts'
+import type { Note } from '../shared/note.ts'
+import { around } from '../shared/ring.ts'
 
 export type View = 'running' | 'prs' | 'pipes' | 'logs'
 export const VIEWS: readonly View[] = ['running', 'prs', 'pipes', 'logs']
@@ -38,7 +43,7 @@ export const CHOICES: readonly Focus[] = ['until', 'model', 'effort']
 export type Drawer = AttachOptions & { at?: number; more: boolean; focus: Focus; images?: Image[] }
 
 // A line the footer says until the next key.
-export type Note = { text: string; tone: 'green' | 'red' | 'peach' | 'sub' }
+export type { Note } from '../shared/note.ts'
 export type Ask = { key: string; name: string; title: string }
 // Stops the selected monitor, and once more when it asks first.
 export const STOP_KEY = 'x'
@@ -54,6 +59,11 @@ export type Options = { models: readonly string[]; efforts: readonly string[]; m
 
 export type MonitorsState = {
   view: View
+  // Settings › Approvals' editing rows, read as a key reaches the panel, so
+  // a change made while Monitors is open counts.
+  edit: () => EditPrefs
+  // Settings' hub.endedFor: how many hours an ended monitor stays listed.
+  endedFor: number
   agents: Agent[]
   proposals: Proposal[]
   panel: Panel | null
@@ -68,7 +78,7 @@ export type MonitorsState = {
   ask: Ask | null
   note: Note | null
   attached: Attached
-  // checkout.ts repoKey → folder.
+  // prs/checkout.ts repoKey → folder.
   checkouts: Map<string, string>
   options: Options
   pipes: PipesState
@@ -87,13 +97,27 @@ export type Act =
   | Exclude<LogsAct, null>
   | null
 
-export type StartOptions = { view?: View; role?: Role; drafts?: boolean; options?: Partial<Options>; fromPrs?: boolean; keepMs?: number; logs?: Partial<LogsOptions> }
+export type StartOptions = {
+  view?: View
+  role?: Role
+  drafts?: boolean
+  options?: Partial<Options>
+  fromPrs?: boolean
+  keepMs?: number
+  logs?: Partial<LogsOptions>
+  edit?: () => EditPrefs
+  endedFor?: number
+}
 
 const closedFilter = (): Filter => ({ open: false, typing: false, query: '' })
 
-export function start({ view = 'running', role = 'mine', drafts = true, options = {}, fromPrs = true, keepMs = 0, logs = {} }: StartOptions = {}): MonitorsState {
+export function start(
+  { view = 'running', role = 'mine', drafts = true, options = {}, fromPrs = true, keepMs = 0, logs = {}, edit = () => DEFAULT_EDIT, endedFor = 0 }: StartOptions = {},
+): MonitorsState {
   return {
     view,
+    edit,
+    endedFor,
     agents: [],
     proposals: [],
     panel: null,
@@ -109,7 +133,16 @@ export function start({ view = 'running', role = 'mine', drafts = true, options 
     note: null,
     attached: {},
     checkouts: new Map(),
-    options: { models: ['sonnet'], efforts: ['medium'], model: 'sonnet', effort: 'medium', watch: { ...DEFAULT_WATCH }, until: 'merged', askStop: true, ...options },
+    options: {
+      models: ['sonnet'],
+      efforts: ['medium'],
+      model: 'sonnet',
+      effort: 'medium',
+      watch: { ...DEFAULT_WATCH },
+      until: 'merged',
+      askStop: true,
+      ...options,
+    },
     pipes: startPipes(fromPrs, keepMs),
     logs: startLogs(logs),
   }
@@ -117,7 +150,10 @@ export function start({ view = 'running', role = 'mine', drafts = true, options 
 
 // ------------------------------------------------------------ what's shown
 
-export const runningRows = (s: Pick<MonitorsState, 'agents' | 'hosts' | 'filters' | 'proposals'>): RunRow[] => runRows(s.agents, s.hosts, s.filters.running.query, s.proposals)
+export const runningRows = (
+  s: Pick<MonitorsState,
+  'agents' | 'hosts' | 'filters' | 'proposals'>,
+): RunRow[] => runRows(s.agents, s.hosts, s.filters.running.query, s.proposals)
 export const allRunning = (s: Pick<MonitorsState, 'agents' | 'hosts' | 'proposals'>): RunRow[] => runRows(s.agents, s.hosts, '', s.proposals)
 
 export function prList(s: Pick<MonitorsState, 'agents' | 'hosts' | 'role' | 'drafts' | 'filters' | 'proposals'>): { rows: PrRow[]; hidden: number } {
@@ -198,7 +234,7 @@ export function setView(s: MonitorsState, view: View): void {
   if (view !== 'running') s.panel = null
 }
 
-const cycleView = (s: MonitorsState, dir: 1 | -1): void => setView(s, VIEWS[(VIEWS.indexOf(s.view) + dir + VIEWS.length) % VIEWS.length])
+const cycleView = (s: MonitorsState, dir: 1 | -1): void => setView(s, around(VIEWS, s.view, dir))
 
 // ------------------------------------------------------------ marking
 
@@ -265,10 +301,10 @@ export function attachImage(s: MonitorsState, path: string): boolean {
   const field = imageField(s)
   const into = field === 'brief' ? s.drawer : field === 'task' ? s.logs : null
   if (!into) return false
-  const n = nextNumber(into.images ?? [])
-  into.images = [...(into.images ?? []), { n, path }]
-  if (field === 'brief' && s.drawer) insertInto(s.drawer, 'brief', placeholder(n))
-  else typeTask(s.logs, placeholder(n))
+  attachImageTo(into, path, mark => {
+    if (field === 'brief' && s.drawer) insertInto(s.drawer, 'brief', mark)
+    else typeTask(s.logs, mark)
+  })
   return true
 }
 
@@ -288,8 +324,6 @@ export function openDrawer(s: MonitorsState): void {
   const o = s.options
   s.drawer = { watch: { ...o.watch }, until: o.until, model: o.model, effort: o.effort, brief: '', more: false, focus: 'list' }
 }
-
-const around = <T>(list: readonly T[], v: T, dir: -1 | 1): T => list[(Math.max(0, list.indexOf(v)) + dir + list.length) % list.length]
 
 function changeChoice(s: MonitorsState, d: Drawer, dir: -1 | 1): void {
   if (d.focus === 'until') d.until = around<Until>(UNTILS, d.until, dir)
@@ -381,7 +415,7 @@ export const panelRow = (s: MonitorsState): RunRow | null => (s.panel ? (allRunn
 // Hidden until drawn, so an `a` read with the key that opened it approves
 // nothing.
 function showPanel(s: MonitorsState, r: RunRow, focus = ''): void {
-  const ap = startApprovals([...r.waits], focus)
+  const ap = startApprovals([...r.waits], focus, s.edit())
   ap.hidden = true
   s.panel = { key: r.key, target: r.target, ap }
 }
@@ -403,7 +437,7 @@ export function openPanel(s: MonitorsState): void {
 export function openOn(s: MonitorsState, id: string): void {
   const r = allRunning(s).find(x => x.waits.some(p => p.id === id))
   if (!r) {
-    s.note = { text: t('monitors.approvals.gone'), tone: 'peach' }
+    s.note = { text: t('monitors.approvals.gone'), tone: 'warn' }
     return
   }
   selectRun(s, r.key)
@@ -429,7 +463,9 @@ export function panelEmptied(s: MonitorsState): void {
   const said = panel.ap.note
   const target = panel.target
   s.panel = null
-  s.note = said ? { text: t('monitors.approvals.settledLast', { said: said.text, target }), tone: said.tone } : { text: t('monitors.approvals.nothingLeft', { target }), tone: 'green' }
+  s.note = said
+    ? { text: t('monitors.approvals.settledLast', { said: said.text, target }), tone: said.tone }
+    : { text: t('monitors.approvals.nothingLeft', { target }), tone: 'ok' }
 }
 
 // j and k move between monitors, the panel following; every other key is
@@ -442,6 +478,7 @@ function panelKey(s: MonitorsState, panel: Panel, key: string): Act {
     if (r && r.key !== panel.key) showPanel(s, r)
     return null
   }
+  ap.prefs = s.edit()
   const e = approvalsKey(ap, key)
   if (e === 'close') s.panel = null
   return e && e !== 'close' ? { do: 'approval', e } : null
@@ -494,7 +531,7 @@ function runningKey(s: MonitorsState, key: string): Act {
   switch (key) {
     case '\r':
       if (r?.standIn === 'gone') {
-        s.note = { text: t('approvals.notes.sessionGone'), tone: 'red' }
+        s.note = { text: t('approvals.notes.sessionGone'), tone: 'bad' }
         return null
       }
       return r ? { do: 'open', key: r.key } : null

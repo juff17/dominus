@@ -13,7 +13,7 @@ const toHex = (rgb: Rgb) =>
 const mix = (from: string, to: string, amount: number) => {
   const a = hex(from)
   const b = hex(to)
-  return toHex([0, 1, 2].map(i => a[i] + (b[i] - a[i]) * amount) as Rgb)
+  return toHex(a.map((c, i) => c + (b[i]! - c) * amount) as Rgb)
 }
 
 const isDark = (color: string) => {
@@ -25,9 +25,9 @@ const parseConfig = (text: string, into: Map<string, string>) => {
   for (const line of text.split('\n')) {
     const match = line.match(/^([\w-]+) = (.*)$/)
     if (!match) continue
-    const [, key, value] = match
+    const [, key = '', value = ''] = match
     const slot = key === 'palette' ? value.match(/^(\d+)=(#[0-9a-fA-F]{6})/) : null
-    if (slot) into.set(`palette.${slot[1]}`, slot[2])
+    if (slot) into.set(`palette.${slot[1]}`, slot[2]!)
     else if (key !== 'palette') into.set(key, value)
   }
 }

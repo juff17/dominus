@@ -23,33 +23,21 @@ the file; the babysit's watcher (watch_pr.py) reports it to the session as an
 commits onto a new head) is handed back to the session that way instead of
 run. The store, the locking, the time limit and the command line are
 agent_hub.approvals', shared with the review and test skills' own approval.py.
+The session's notes and the events the watcher tells are agent_hub.babysit's,
+so this script never loads the watcher.
 """
 
 import re
+import shlex
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-import watch_pr as w
-from agent_hub import approvals as A
-from agent_hub.approvals import (  # noqa: F401  (the babysit's tests and watch_pr read them here)
-    LOGGER,
-    RUNNING,
-    Stopped,
-    _stopped,
-    emit,
-    every,
-    finish,
-    git,
-    history,
-    in_time,
-    load,
-    locked,
-    reject,
-    remove,
-    save,
-    token_hint,
-)
+# The skills share the plugin's lib/py, found from this file's real path.
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib" / "py"))
+from agent_hub import approvals, babysit
+from agent_hub import forge as hub_forge
+from agent_hub.approvals import emit, finish, git, in_time
+from agent_hub.settings import choice
 
 KINDS = ("reply", "push", "retry", "manual", "deploy", "move")
 # A manual job whose name or stage says it deploys always waits for the user,
@@ -62,31 +50,22 @@ DEPLOYS = re.compile(r"deploy|release|prod", re.IGNORECASE)
 def policy(kind):
     """'auto', 'ask' or 'off' for a kind of action, from Settings > Approvals."""
     if kind == "reply":
-        return {"post": "auto", "draft": "ask", "off": "off"}[w.choice("approvals.reply", "draft", ("off", "draft", "post"))]
+        return {"post": "auto", "draft": "ask", "off": "off"}[choice("approvals.reply", "draft", ("off", "draft", "post"))]
     if kind == "deploy":
         return "ask"
-    return w.choice(f"approvals.{kind}", "ask", ("ask", "auto"))
+    return choice(f"approvals.{kind}", "ask", ("ask", "auto"))
 
 
 # ------------------------------------------------------------ the forge
 
 def forge_of(p):
-    forge, _ = w.parse_url(p["pr"]["url"])
+    forge, _ = approvals.parse_url(p["pr"]["url"])
     return forge
 
 
-def api(forge, path, method="GET", fields=None, typed=None):
-    return A.api(forge, path, method, fields, typed)
-
-
-def pr_info(url):
-    return A.pr_info(url, parse=w.parse_url)
-
-
 def saved(url, session):
-    forge, number = w.parse_url(url)
-    return w.load_notes(w.notes_path(w.pr_base(forge, number), session))
-
+    forge, number = approvals.parse_url(url)
+    return babysit.load_notes(babysit.notes_path(babysit.pr_base(forge, number), session))
 
 
 def commit_info(cwd, sha):
@@ -103,20 +82,18 @@ def commit_info(cwd, sha):
     return {"sha": full, "subject": subject, "added": added, "removed": removed, "files": files}
 
 
-
 def remote_head(cwd, remote, branch):
     out = git(cwd, "ls-remote", remote, f"refs/heads/{branch}")
     return out.split()[0] if out else ""
-
 
 
 # ------------------------------------------------------------ proposing
 
 def fetch_comment(url, cid):
     """The comment a reply answers, as the forge has it now."""
-    forge, number = w.parse_url(url)
+    forge, number = approvals.parse_url(url)
     kind, _, num = cid.partition(":")
-    if isinstance(forge, w.GitHub):
+    if isinstance(forge, hub_forge.GitHub):
         path = {"rc": f"repos/{forge.project}/pulls/comments/{num}",
                 "ic": f"repos/{forge.project}/issues/comments/{num}",
                 "rv": f"repos/{forge.project}/pulls/{number}/reviews/{num}"}.get(kind)
@@ -134,91 +111,116 @@ def fetch_comment(url, cid):
     if isinstance(pos, dict) and (pos.get("new_path") or pos.get("old_path")):
         line = pos.get("new_line") or pos.get("old_line")
         where = f"{pos.get('new_path') or pos.get('old_path')}:{line}" if line else pos.get("new_path") or pos.get("old_path")
-    return {"id": cid, "author": author.get("login") or author.get("username") or "", "where": where,
-            "body": c.get("body") or "", "url": c.get("html_url") or c.get("url") or url}
-
+    thread = {"id": cid, "author": author.get("login") or author.get("username") or "", "where": where,
+              "body": c.get("body") or "", "url": c.get("html_url") or c.get("url") or url}
+    if kind == "rc":
+        # GitHub takes a reply only to a thread's first comment. The watcher
+        # tells every comment in a thread, and a later one names the first as
+        # in_reply_to_id.
+        thread["reply_to"] = str(c.get("in_reply_to_id") or num)
+    return thread
 
 
 def build(args):
-    pr = pr_info(args.url)
+    pr = approvals.pr_info(args.url)
     notes = saved(args.url, args.session)
-    p = A.new(args.kind, args.session, pr, Path(__file__).resolve())
-    where = f"{pr['repo']} {pr['ref']}"
+    p = approvals.new(args.kind, args.session, pr, Path(__file__).resolve())
     if args.kind == "reply":
-        if not args.comment or args.body is None:
-            raise SystemExit("A reply needs --comment and --body")
-        c = fetch_comment(args.url, args.comment)
-        p["thread"] = c
-        p["body"] = args.body
-        if args.briefing:
-            p["briefing"] = args.briefing
-        p["title"] = f"Reply to @{c['author']}" + (f" on {c['where']}" if c["where"] else "")
-        if args.commit:
-            if not notes.get("worktree"):
-                raise SystemExit("--commit needs the worktree saved with watch_pr.py --set worktree=...")
-            p["commit"] = commit_info(notes["worktree"], args.commit)
-        p["key"] = f"reply:{c['id']}"
-    elif args.kind in ("push", "move"):
-        need = [k for k in ("worktree", "lease_sha", "branch", "remote") if not notes.get(k)]
-        if need:
-            raise SystemExit(f"Save {', '.join(need)} first: watch_pr.py <url> --session <id> --set KEY=VALUE")
-        wt, lease = notes["worktree"], notes["lease_sha"]
-        p.update(worktree=wt, remote=notes["remote"], branch=notes["branch"], lease=lease, local=git(wt, "branch", "--show-current"))
-        if args.kind == "move":
-            if not args.onto:
-                raise SystemExit("A move needs --onto <sha>, the PR's new head")
-            p["onto"] = args.onto
-            count = int(git(wt, "rev-list", "--count", f"{lease}..HEAD") or 0)
-            p["title"] = f"Move {count} local commit{'s' if count != 1 else ''} onto {args.onto[:7]}"
-            p["key"] = "move"
-        else:
-            shas = git(wt, "rev-list", "--reverse", f"{lease}..HEAD").split()
-            if not shas:
-                raise SystemExit(f"Nothing to push: {p['local']} has no commits past {lease[:7]}")
-            if git(wt, "status", "--porcelain", "--untracked-files=no"):
-                raise SystemExit("The worktree has uncommitted changes; commit or drop them first")
-            notes_for = dict(pair.split("=", 1) for pair in args.for_ or [] if "=" in pair)
-            p["commits"] = []
-            for sha in shas:
-                info = commit_info(wt, sha)
-                info["note"] = next((v for k, v in notes_for.items() if sha.startswith(k)), "")
-                p["commits"].append(info)
-            p["head"] = shas[-1]
-            p["checks"] = []
-            for pair in args.check or []:
-                name, _, state = pair.rpartition("=")
-                p["checks"].append({"name": name or state, "ok": state in ("ok", "passed", "pass")})
-            try:
-                p["remote_head"] = remote_head(wt, p["remote"], p["branch"])
-            except RuntimeError:
-                p["remote_head"] = ""
-            # None for a plain push, the old commits after a rebase.
-            p["removes"] = [commit_info(wt, sha) for sha in git(wt, "rev-list", f"HEAD..{lease}").split()]
-            n = len(shas)
-            p["title"] = f"Push {n} commit{'s' if n != 1 else ''} to {p['branch']}"
-            p["command"] = push_command(p)
-            p["key"] = "push"
+        build_reply(p, args, notes)
+    elif args.kind == "move":
+        build_move(p, args, notes)
+    elif args.kind == "push":
+        build_push(p, args, notes)
     else:
-        if not args.job or not args.name:
-            raise SystemExit(f"A {args.kind} needs --job and --name")
-        jid = str(args.job)
-        if jid.startswith("status:"):
-            raise SystemExit(f"{args.name} is an outside CI status; it can only be rerun from its own page")
-        if jid.startswith("run:") and args.kind != "deploy":
-            raise SystemExit("A run: id is a workflow waiting for approval: propose it as manual or deploy")
-        p["job"] = {"id": args.job, "name": args.name, "reason": args.reason or "", "stage": args.stage or "",
-                    **job_facts(args.url, jid, args.kind)}
-        verb = {"retry": "Retry", "manual": "Run", "deploy": "Approve"}[args.kind]
-        envs = ", ".join(e["name"] for e in p["job"].get("environments", []))
-        p["title"] = f"{verb} {p['job']['name']}" + (f" ({envs})" if envs else "")
-        p["key"] = f"{args.kind}:{args.job}"
-    p["where"] = where
+        build_job(p, args)
+    p["where"] = f"{pr['repo']} {pr['ref']}"
     return p
 
 
+def build_reply(p, args, notes):
+    if not args.comment or args.body is None:
+        raise SystemExit("A reply needs --comment and --body")
+    c = fetch_comment(args.url, args.comment)
+    p["thread"] = c
+    p["body"] = args.body
+    if args.briefing:
+        p["briefing"] = args.briefing
+    p["title"] = f"Reply to @{c['author']}" + (f" on {c['where']}" if c["where"] else "")
+    if args.commit:
+        if not notes.get("worktree"):
+            raise SystemExit("--commit needs the worktree saved with watch_pr.py --set worktree=...")
+        p["commit"] = commit_info(notes["worktree"], args.commit)
+    p["key"] = f"reply:{c['id']}"
+
+
+def branch_facts(p, notes):
+    """What a push or a move needs from the session's notes, into `p`."""
+    need = [k for k in ("worktree", "lease_sha", "branch", "remote") if not notes.get(k)]
+    if need:
+        raise SystemExit(f"Save {', '.join(need)} first: watch_pr.py <url> --session <id> --set KEY=VALUE")
+    wt = notes["worktree"]
+    p.update(worktree=wt, remote=notes["remote"], branch=notes["branch"], lease=notes["lease_sha"],
+             local=git(wt, "branch", "--show-current"))
+
+
+def build_move(p, args, notes):
+    branch_facts(p, notes)
+    if not args.onto:
+        raise SystemExit("A move needs --onto <sha>, the PR's new head")
+    p["onto"] = args.onto
+    count = int(git(p["worktree"], "rev-list", "--count", f"{p['lease']}..HEAD") or 0)
+    p["title"] = f"Move {count} local commit{'s' if count != 1 else ''} onto {args.onto[:7]}"
+    p["key"] = "move"
+
+
+def build_push(p, args, notes):
+    branch_facts(p, notes)
+    wt, lease = p["worktree"], p["lease"]
+    shas = git(wt, "rev-list", "--reverse", f"{lease}..HEAD").split()
+    if not shas:
+        raise SystemExit(f"Nothing to push: {p['local']} has no commits past {lease[:7]}")
+    if git(wt, "status", "--porcelain", "--untracked-files=no"):
+        raise SystemExit("The worktree has uncommitted changes; commit or drop them first")
+    notes_for = dict(pair.split("=", 1) for pair in args.for_ or [] if "=" in pair)
+    p["commits"] = []
+    for sha in shas:
+        info = commit_info(wt, sha)
+        info["note"] = next((v for k, v in notes_for.items() if sha.startswith(k)), "")
+        p["commits"].append(info)
+    p["head"] = shas[-1]
+    p["checks"] = []
+    for pair in args.check or []:
+        name, _, state = pair.rpartition("=")
+        p["checks"].append({"name": name or state, "ok": state in ("ok", "passed", "pass")})
+    try:
+        p["remote_head"] = remote_head(wt, p["remote"], p["branch"])
+    except RuntimeError:
+        p["remote_head"] = ""
+    # None for a plain push, the old commits after a rebase.
+    p["removes"] = [commit_info(wt, sha) for sha in git(wt, "rev-list", f"HEAD..{lease}").split()]
+    n = len(shas)
+    p["title"] = f"Push {n} commit{'s' if n != 1 else ''} to {p['branch']}"
+    p["command"] = push_command(p)
+    p["key"] = "push"
+
+
+def build_job(p, args):
+    if not args.job or not args.name:
+        raise SystemExit(f"A {args.kind} needs --job and --name")
+    jid = str(args.job)
+    if jid.startswith("status:"):
+        raise SystemExit(f"{args.name} is an outside CI status; it can only be rerun from its own page")
+    if jid.startswith("run:") and args.kind != "deploy":
+        raise SystemExit("A run: id is a workflow waiting for approval: propose it as manual or deploy")
+    p["job"] = {"id": args.job, "name": args.name, "reason": args.reason or "", "stage": args.stage or "",
+                **job_facts(args.url, jid, args.kind)}
+    verb = {"retry": "Retry", "manual": "Run", "deploy": "Approve"}[args.kind]
+    envs = ", ".join(e["name"] for e in p["job"].get("environments", []))
+    p["title"] = f"{verb} {p['job']['name']}" + (f" ({envs})" if envs else "")
+    p["key"] = f"{args.kind}:{args.job}"
+
 
 NO_ACCESS = re.compile(r"Resource not accessible by (personal access token|integration)|HTTP 403", re.IGNORECASE)
-
 
 
 def job_facts(url, jid, kind):
@@ -226,9 +228,9 @@ def job_facts(url, jid, kind):
     name and stage (which decide whether it deploys), the commit it runs on,
     and for a GitHub deployment the environments waiting, which are all that
     approving it will approve."""
-    forge, number = w.parse_url(url)
+    forge, number = approvals.parse_url(url)
     facts = {}
-    if isinstance(forge, w.GitHub):
+    if isinstance(forge, hub_forge.GitHub):
         if jid.startswith("run:"):
             r = forge.api(f"repos/{forge.project}/actions/runs/{jid[4:]}") or {}
             facts.update(sha=r.get("head_sha", ""), run_id=jid[4:])
@@ -259,15 +261,15 @@ def job_facts(url, jid, kind):
     return {k: v for k, v in facts.items() if v not in (None, "") or k == "stage"}
 
 
+def push_args(p):
+    """The push approving runs: the proposed head, by its sha, onto the
+    branch, only while the branch is still at the lease."""
+    return ["push", f"--force-with-lease={p['branch']}:{p['lease']}", p["remote"], f"{p['head']}:refs/heads/{p['branch']}"]
 
-def head_now(forge, number):
-    return A.head_now(forge, number)
 
-
-def push_command(p, head=None):
-    return (f"git push --force-with-lease={p['branch']}:{p['lease']} {p['remote']} "
-            f"{head or p['local']}:{p['branch']}")
-
+def push_command(p):
+    """What the popup shows for a push: exactly the command approving runs."""
+    return shlex.join(["git", *push_args(p)])
 
 
 def propose(args):
@@ -275,7 +277,7 @@ def propose(args):
     if mode == "off":
         emit("refused", "Settings > Approvals > Post a reply is off: keep the reply for the briefing")
         return 1
-    if args.kind == "manual" and pr_info(args.url)["forge"] == "github":
+    if args.kind == "manual" and approvals.pr_info(args.url)["forge"] == "github":
         # GitHub's waiting jobs are environment or workflow approvals.
         args.kind, mode = "deploy", "ask"
     p = build(args)
@@ -284,22 +286,18 @@ def propose(args):
         mode = "ask"
     # A retry makes a new job id, so "once" is per job name on the PR.
     retried = any(h.get("kind") == "retry" and h.get("pr") == p["pr"]["key"] and h.get("auto")
-                  and (h.get("name") == job.get("name") or str(h.get("job")) == str(job.get("id"))) for h in history())
+                  and (h.get("name") == job.get("name") or str(h.get("job")) == str(job.get("id"))) for h in approvals.history())
     if args.kind == "retry" and retried:
         mode = "ask"
     if p.get("removes") or p.get("briefing"):
         mode = "ask"
-    A.replace_older(p)
-    save(p)
-    LOGGER.info("proposed", id=p["id"], kind=p["kind"], mode=mode, pr=p["pr"]["key"])
+    approvals.submit(p, mode)
     if mode == "auto":
         result = approve(p["id"], auto=True)
         tag = "auto" if result["ok"] else "failed"
         emit(tag, f"{p['id']} {result['message']}")
         return 0 if result["ok"] else 1
-    emit("proposed", f"{p['id']} {p['title']}: waiting for approval in Alt+A and the Agents tray")
     return 0
-
 
 
 # ------------------------------------------------------------ approving
@@ -308,11 +306,12 @@ def run_reply(p, forge):
     t, body = p["thread"], p["body"]
     kind, _, num = t["id"].partition(":")
     number = p["pr"]["number"]
-    if isinstance(forge, w.GitHub):
+    if isinstance(forge, hub_forge.GitHub):
         if kind == "rc":
-            api(forge, f"repos/{forge.project}/pulls/{number}/comments/{num}/replies", "POST", {"body": body})
+            root = t.get("reply_to") or num
+            approvals.api(forge, f"repos/{forge.project}/pulls/{number}/comments/{root}/replies", "POST", {"body": body})
         else:
-            api(forge, f"repos/{forge.project}/issues/{number}/comments", "POST", {"body": body})
+            approvals.api(forge, f"repos/{forge.project}/issues/{number}/comments", "POST", {"body": body})
     else:
         discussion = None
         for d in forge.pages(f"{forge.proj()}/merge_requests/{number}/discussions"):
@@ -321,9 +320,8 @@ def run_reply(p, forge):
                 break
         if not discussion:
             raise RuntimeError(f"The thread for note {num} is gone")
-        api(forge, f"{forge.proj()}/merge_requests/{number}/discussions/{discussion}/notes", "POST", {"body": body})
+        approvals.api(forge, f"{forge.proj()}/merge_requests/{number}/discussions/{discussion}/notes", "POST", {"body": body})
     return f"Posted the reply to @{t['author']}"
-
 
 
 def run_push(p):
@@ -338,29 +336,28 @@ def run_push(p):
     if removes != [c["sha"] for c in p.get("removes", [])]:
         raise RuntimeError("The commits this push would take off the branch changed; propose it again")
     in_time("the push")
-    git(wt, "push", f"--force-with-lease={p['branch']}:{p['lease']}", p["remote"], f"{p['head']}:refs/heads/{p['branch']}")
+    git(wt, *push_args(p))
     n = len(p["commits"])
     return f"Pushed {n} commit{'s' if n != 1 else ''} to {p['branch']}, now at {p['head'][:7]}", {"head": p["head"]}
-
 
 
 def run_job(p, forge):
     job, kind = p["job"], p["kind"]
     jid = str(job["id"])
     if job.get("sha"):
-        head = head_now(forge, p["pr"]["number"])
+        head = approvals.head_now(forge, p["pr"]["number"])
         if head != job["sha"]:
             raise RuntimeError(f"{job['name']} is from {job['sha'][:7]}, but the PR is at {head[:7]} now; nothing was run")
-    if isinstance(forge, w.GitHub):
+    if isinstance(forge, hub_forge.GitHub):
         if jid.startswith("status:"):
             raise RuntimeError(f"{job['name']} is an outside CI status; it can only be rerun from its own page")
         if jid.startswith("run:"):
             if kind != "deploy":
                 raise RuntimeError("A workflow approval is only run as a deployment")
-            api(forge, f"repos/{forge.project}/actions/runs/{jid[4:]}/approve", "POST")
+            approvals.api(forge, f"repos/{forge.project}/actions/runs/{jid[4:]}/approve", "POST")
             return f"Approved workflow run {job['name']}"
         if kind == "retry":
-            api(forge, f"repos/{forge.project}/actions/jobs/{jid}/rerun", "POST")
+            approvals.api(forge, f"repos/{forge.project}/actions/jobs/{jid}/rerun", "POST")
             return f"Retried {job['name']}"
         # An environment approval: only the environments the user saw, and
         # only while every one of them still waits.
@@ -377,8 +374,8 @@ def run_job(p, forge):
             cmd += ["-F", f"environment_ids[]={e}"]
         in_time("the approval")
         try:
-            w.run(cmd)
-        except w.ApiError as e:
+            hub_forge.run(cmd, log=forge.log)
+        except hub_forge.ApiError as e:
             # Being a reviewer isn't enough: the token itself needs the
             # right, and asking again won't give it one.
             if NO_ACCESS.search(str(e)):
@@ -388,9 +385,8 @@ def run_job(p, forge):
             raise
         return f"Approved the deployment for {job['name']}"
     action = {"retry": "retry", "manual": "play", "deploy": "play"}[kind]
-    api(forge, f"{forge.proj()}/jobs/{jid}/{action}", "POST")
+    approvals.api(forge, f"{forge.proj()}/jobs/{jid}/{action}", "POST")
     return f"{'Retried' if action == 'retry' else 'Started'} {job['name']}"
-
 
 
 def approve(pid, body=None, drop=(), auto=False):
@@ -412,109 +408,7 @@ def approve(pid, body=None, drop=(), auto=False):
             return run_push(p)
         return run_job(p, forge)
 
-    return A.approve(pid, run, body=body, editable=("reply",), before=before, auto=auto)
-
-
-# ------------------------------------------------------------ the watcher's side
-
-def outcomes(key, session):
-    """Settled proposals of this babysit that the session hasn't heard about,
-    as (tag, message) events. Each is reported once; settled ones other than
-    failures then leave, a failure staying in the tray until it's proposed
-    again or dismissed."""
-    events = []
-    for p in every():
-        if not isinstance(p, dict) or not isinstance(p.get("pr"), dict) \
-                or p["pr"].get("key") != key or p.get("session") != session:
-            continue
-        # One proposal that can't be read or settled mustn't cost the others
-        # their events.
-        pid = str(p.get("id"))
-        try:
-            event = outcome(p)
-        # SystemExit is path_of() refusing an id that isn't one.
-        except (KeyError, TypeError, AttributeError, SystemExit) as e:
-            event = None
-            if first_time("unreadable", pid):
-                LOGGER.warning("proposal unreadable", id=pid, err=e)
-                event = f"proposal {pid} can't be read ({type(e).__name__}: {e}); dismiss it with approval.py dismiss {pid}"
-        except OSError as e:
-            # Told once its file is settled, so the next check tries again.
-            event = None
-            if first_time("unsettled", pid):
-                LOGGER.warning("outcome not settled", id=pid, err=e)
-        if event:
-            events.append(event)
-    return events
-
-
-
-def expire(key, why):
-    """Removes the PR's pending and failed proposals, from every babysit
-    session, once the PR merged or closed and none of them can still apply.
-    One being approved right now is left to finish. Returns the ids removed."""
-    gone = []
-    for p in every():
-        if not isinstance(p, dict) or not isinstance(p.get("pr"), dict) \
-                or p["pr"].get("key") != key or p.get("status") not in ("pending", "failed"):
-            continue
-        pid = str(p.get("id"))
-        try:
-            if remove(pid):
-                gone.append(pid)
-                LOGGER.info("proposal expired", id=pid, kind=p.get("kind"), why=why)
-        # SystemExit is path_of() refusing an id that isn't one.
-        except (OSError, SystemExit) as e:
-            LOGGER.warning("proposal not expired", id=pid, err=e)
-    return gone
-
-
-
-# What outcomes() has warned about, for the watcher's life, as it checks
-# every couple of seconds.
-WARNED = set()
-
-
-
-def first_time(*what):
-    if what in WARNED:
-        return False
-    WARNED.add(what)
-    return True
-
-
-
-def outcome(p):
-    """The event for one settled proposal, or None, and the proposal saved
-    as reported or removed."""
-    if p.get("status") == "pending" or p.get("reported"):
-        if p.get("reported") and p.get("status") != "failed":
-            remove(p["id"])
-        return None
-    r = p.get("result") or {}
-    what = f"{p['kind']} {p['id']} ({p['title']})"
-    event = None
-    if p["status"] == "done":
-        edited = f" with the {p['kind']} as the user edited it" if p.get("edited") else ""
-        event = f"{what} approved{edited}: {r.get('message', '')}"
-    elif p["status"] == "failed":
-        event = f"{what} failed: {r.get('message', '')}. Work out why, fix what you can, and propose it again"
-    elif p["status"] == "rejected":
-        event = f"{what} rejected by the user; keep it for the briefing"
-    elif p["status"] == "handed" and p["kind"] == "move":
-        event = (f"{what} approved: rebase {p['local']} onto {p['onto']} (git rebase --onto {p['onto']} {p['lease']}), "
-                 "run lint and tests, save the new lease_sha, then propose the push")
-    elif p["status"] == "handed":
-        shas = " ".join(s[:7] for s in r.get("drop", []))
-        event = (f"{what} approved without {shas}: drop those commits from {p['local']}, "
-                 "run lint and tests, then propose the push again")
-    p["reported"] = True
-    if p["status"] == "failed":
-        save(p)
-    else:
-        remove(p["id"])
-    return event
-
+    return approvals.approve(pid, run, body=body, editable=("reply",), before=before, auto=auto)
 
 
 # ------------------------------------------------------------ command line
@@ -538,7 +432,7 @@ def approve_args(ok):
 
 
 def main(argv=None):
-    return A.cli(argv, __doc__, KINDS, propose_args, propose,
+    return approvals.cli(argv, __doc__, KINDS, propose_args, propose,
                  lambda pid, body, args: approve(pid, body, args.drop), approve_args)
 
 

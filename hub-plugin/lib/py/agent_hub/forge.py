@@ -262,6 +262,20 @@ def for_host(host):
     return None
 
 
+def parse_pr_url(url, github=None, gitlab=None, log=None):
+    """(forge, number) of a PR or MR link, or None for any other link. A
+    watcher passes its own `github` and `gitlab` classes, which can take a
+    snapshot."""
+    host, path = split_url(url) or ("", "")
+    m = re.match(r"(.+?)/pull/(\d+)", path)
+    if m:
+        return (github or GitHub)(host, m.group(1), log=log), int(m.group(2))
+    m = re.match(r"(.+?)/-/merge_requests/(\d+)", path)
+    if m:
+        return (gitlab or GitLab)(host, m.group(1), log=log), int(m.group(2))
+    return None
+
+
 # ------------------------------------------------------------------ stages
 
 UNFINISHED = ("waiting", "pending", "running", "manual")

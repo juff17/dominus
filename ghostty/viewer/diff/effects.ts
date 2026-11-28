@@ -8,9 +8,12 @@ import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { type Failing, failing } from '../logging.ts'
 import { type CachedCount, type DiffFile, type DiffRow, countUntracked, keepCursor, openAfter, parseDiff, parseNumstat, parseStatus } from './diff.ts'
-import { paneFolderArgs } from '../../core/tmux.ts'
+import { tabFolder } from '../shared/tab-folder.ts'
+import { tmuxOf } from '../../core/tmux.ts'
 
 const log = logger('diff')
+// A wedged tmux can't hold a resize's read back longer than this.
+const TMUX_MS = 3000
 
 // The empty tree, to diff against in a repository with no commits yet.
 export const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
@@ -20,7 +23,8 @@ export type Git = (args: string[], cwd: string) => Promise<GitResult>
 export type DiffWorld = { git: Git; run: Runner }
 export type DiffIo = DiffWorld & { draw: () => void }
 // The tab session is DV_TABS's socket and session; '' outside the layout.
-export type Where = { dir: string; tabsSocket: string; tabsSession: string }
+// pane is this view's own tmux pane ($TMUX_PANE), '' when not in tmux.
+export type Where = { dir: string; tabsSocket: string; tabsSession: string; pane?: string }
 
 export type DiffState = {
   folder: string
@@ -47,9 +51,16 @@ export type DiffState = {
   lastStatus: string
   lastDiff: string
   lineCounts: Map<string, CachedCount>
+  // The pane is hidden (Alt+V): nothing is read until it shows again.
+  hidden: boolean
 }
 
-export type DiffEffects = { refresh: () => Promise<void>; activeFolder: () => Promise<string> }
+// readShown is asked on each resize, which hiding or showing the pane brings.
+export type DiffEffects = { refresh: () => Promise<void>; readShown: () => Promise<void> }
+
+// Hiding the viewer moves its pane to this window of the layout, which is
+// never shown (bin/ghostty-viewer-toggle).
+export const HIDDEN_WINDOW = 'viewer'
 
 // No optional locks: a git status every second, hidden pane or not, would
 // otherwise take .git/index.lock to refresh the index, and an agent's or the
@@ -93,6 +104,7 @@ export function createState(): DiffState {
     lastStatus: '',
     lastDiff: '',
     lineCounts: new Map(),
+    hidden: false,
   }
 }
 
@@ -234,16 +246,21 @@ export function diffEffects(s: DiffState, where: Where, io: DiffIo): DiffEffects
   // Every refresh runs these, once a second: a failure is logged as it starts.
   const polls = failing(log)
   const r: Reader = { s, git: (args, cwd = s.root) => io.git(args, cwd), polls }
+  // The pane's own server, which bare tmux reaches.
+  const tmux = tmuxOf({ log, run: (cmd, o) => io.run(cmd, { timeout: TMUX_MS, ...o }) })
 
   // When tmux can't say, the folder stays the one before, so a hiccup doesn't
   // jump to dir.
-  async function activeFolder(): Promise<string> {
-    if (!tabsSession) return dir
-    const cmd = ['tmux', '-L', tabsSocket, ...paneFolderArgs(tabsSession)]
-    const res = await io.run(cmd)
-    if (res.ok) polls.ok('folder')
-    else polls.failed('folder', 'active tab unreadable', { cmd, err: res.err })
-    return (res.ok && res.out.trim()) || s.folder || dir
+  function activeFolder(): Promise<string> {
+    if (!tabsSession) return Promise.resolve(dir)
+    return tabFolder({
+      run: io.run,
+      socket: tabsSocket,
+      session: tabsSession,
+      fallback: s.folder || dir,
+      ok: () => polls.ok('folder'),
+      failed: why => polls.failed('folder', 'active tab unreadable', why),
+    })
   }
 
   async function readRepo(): Promise<void> {
@@ -258,6 +275,8 @@ export function diffEffects(s: DiffState, where: Where, io: DiffIo): DiffEffects
   }
 
   const refresh = oneAtATime(async () => {
+    // A git status a second for a pane nobody sees would only hold the index.
+    if (s.hidden) return
     const debug = log.enabled('debug')
     const started = debug ? performance.now() : 0
     try {
@@ -267,5 +286,17 @@ export function diffEffects(s: DiffState, where: Where, io: DiffIo): DiffEffects
     }
   })
 
-  return { refresh, activeFolder }
+  // Which window the pane is in: one call per resize, not per refresh. A
+  // tmux that can't say leaves it shown, so the list never stops for good.
+  async function readShown(): Promise<void> {
+    if (!where.pane) return
+    // A failure is logged at debug: the pane then counts as shown.
+    const r = await tmux.probeOuter('display', '-p', '-t', where.pane, '#{window_name}')
+    const hidden = r.ok && r.out.trim() === HIDDEN_WINDOW
+    if (hidden !== s.hidden) log.debug('pane hidden changed', { hidden })
+    s.hidden = hidden
+    if (!hidden) await refresh()
+  }
+
+  return { refresh, readShown }
 }

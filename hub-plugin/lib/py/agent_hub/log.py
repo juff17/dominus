@@ -12,7 +12,8 @@ import os
 import time
 import traceback
 from datetime import UTC, datetime
-from pathlib import Path
+
+from agent_hub import contract
 
 LEVELS = {"debug": 10, "info": 20, "warn": 30, "error": 40}
 # Past this a log moves to <component>.log.1, replacing the one there.
@@ -21,10 +22,7 @@ CHECK_EVERY = 100
 
 
 def log_dir():
-    if os.environ.get("AGENT_HUB_LOG_DIR"):
-        return Path(os.environ["AGENT_HUB_LOG_DIR"])
-    state = os.environ.get("XDG_STATE_HOME") or Path.home() / ".local" / "state"
-    return Path(state) / "agent-hub" / "logs"
+    return contract.file("logs")
 
 
 def threshold():

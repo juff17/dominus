@@ -19,17 +19,17 @@ import { load as loadSettings } from '../../settings/settings.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import type { Mouse } from '../../tui/input.ts'
 import { openOverlay } from '../../tui/overlay.ts'
-import { P } from '../../tui/palette.ts'
 import { leave, needTerminal, out, startPane } from '../../tui/screen.ts'
 import { logCrashes } from '../logging.ts'
 import { SPIN_MS, TITLE, bodyHeight, frame, listTop, paint, sayMs } from './draw.ts'
 import { todoEffects, world } from './effects.ts'
 import { config, confirmPrompt, createState, cursorItem, moveCursor as move, pinEdit, selectable } from './state.ts'
-import { type Item, STORE, filingState, knownRepos, moveOldStoreOnce } from './todo.ts'
+import { type Item, STORE, filingState, filingTimeoutMs, knownRepos, moveOldStoreOnce } from './todo.ts'
 import * as ui from './todo-ui.ts'
 import { type EditPrompt, type HandoffPrompt, KEYS, type KeyAction, type Prompt } from './todo-ui.ts'
 import { onTabChanged, watchName } from '../tab.ts'
 import { CTRL_C, CTRL_V } from '../../tui/input.ts'
+import { type Tone, expireNotes } from '../shared/note.ts'
 
 const log = logger('todo')
 logCrashes(log)
@@ -56,26 +56,25 @@ const ov = POPUP
 
 const size = () => ov?.size() ?? { cols: process.stdout.columns, rows: process.stdout.rows }
 
+// Settings › Todo says how long a note shows, read for each one.
+const expireNote = expireNotes(s, draw, () => sayMs(loadSettings()))
+
 function draw(): void {
   ui.pruneMarks(s.marked, s.items)
-  if (!pinEdit(s)) {
-    s.said = { text: t('todo.say.gone'), color: P.peach, until: Date.now() + sayMs() }
-    setTimeout(draw, sayMs() + 50)
-  }
+  if (!pinEdit(s)) s.note = { text: t('todo.say.gone'), tone: 'warn' }
   const { cols, rows } = size()
-  const f = frame(s, cols, rows)
+  const f = frame(s, cols, rows, { settings: loadSettings() })
   if (f.cursorId) s.cursorId = f.cursorId
   s.drawn = f.body
   s.scroll = f.scroll
   if (ov) ov.paint(f.lines, TITLE)
   else out(paint(f.lines))
+  expireNote()
 }
 
-function say(text: string, color: string = P.sub): void {
-  const ms = sayMs()
-  s.said = { text, color, until: Date.now() + ms }
+function say(text: string, tone: Tone = 'sub'): void {
+  s.note = { text, tone }
   draw()
-  setTimeout(draw, ms + 50)
 }
 
 function confirm(text: string, yes: () => void, key: string, answers: Hint[]): void {
@@ -99,7 +98,7 @@ function quitWhenDone(code = 0): void {
   if (!fx.busy()) quit(code)
   if (leaving !== null) return
   leaving = code
-  if (s.handingOff.size) say(t('todo.handOff.starting', { n: s.handingOff.size }), P.peach)
+  if (s.handingOff.size) say(t('todo.handOff.starting', { n: s.handingOff.size }), 'warn')
   void fx.settled().then(() => quit(code))
 }
 
@@ -107,7 +106,7 @@ function quitWhenDone(code = 0): void {
 // claude --bg that never returns mustn't keep the view open.
 function onLeavingKey(code: number, key: string | undefined): void {
   const action = key === undefined ? undefined : KEYS[key]
-  if (action === 'quit' || action === 'close' || action === 'next-mode') quit(code)
+  if (action === 'quit' || action === 'close' || action === 'next-mode' || (key !== undefined && ov?.closes(key))) quit(code)
 }
 
 const fx = todoEffects(s, { ...world(), say, draw, confirm, quit: quitWhenDone })
@@ -121,7 +120,7 @@ function moveCursor(by: number): void {
 function realItem(): Item | undefined {
   const item = cursorItem(s)
   if (!item?.filing) return item
-  say(ui.filingHint(item))
+  say(ui.filingHint(item, filingTimeoutMs(loadSettings())))
 }
 
 const withReal = (act: (item: Item) => void) => (): void => {
@@ -134,7 +133,7 @@ function openPrompt(prompt: Prompt): void {
   draw()
 }
 
-const startManual = (): void => openPrompt(ui.manualPrompt(cursorItem(s)))
+const startManual = (): void => openPrompt(ui.manualPrompt(cursorItem(s), filingTimeoutMs(loadSettings())))
 
 function startEdit(): void {
   const item = realItem()
@@ -150,12 +149,12 @@ function onEditKey(prompt: EditPrompt, key: string) {
   if (!save) {
     prompt.field = 'title'
     delete prompt.at
-    return say(t('todo.say.needsTitle'), P.peach)
+    return say(t('todo.say.needsTitle'), 'warn')
   }
   s.prompt = null
   const { value, error } = fx.save(save)
   const note = ui.savedNote(value, error)
-  if (note) say(note.text, note.ok ? P.green : P.peach)
+  if (note) say(note.text, note.tone)
 }
 
 function toggleMark() {
@@ -179,13 +178,13 @@ async function startHandoff(): Promise<void> {
     ids = [item.id]
   }
   ids = ids.filter(id => !s.handingOff.has(id))
-  if (!ids.length) return say(t('todo.handOff.starting', { n: s.handingOff.size }), P.peach)
+  if (!ids.length) return say(t('todo.handOff.starting', { n: s.handingOff.size }), 'warn')
   const ask = ++handoffAsks
   const at = await fx.handoffAt()
   // Looking up the Default repo runs git; a prompt opened meanwhile has the
   // keys, and a later w opens its own row.
   if (ask !== handoffAsks || s.prompt) return
-  openPrompt(ui.handoffPrompt(ids, s.items, at))
+  openPrompt(ui.handoffPrompt(ids, s.items, at, loadSettings()))
 }
 
 function onHandoffKey(prompt: HandoffPrompt, key: string) {
@@ -193,7 +192,7 @@ function onHandoffKey(prompt: HandoffPrompt, key: string) {
   if (result === 'no-git') {
     // The row covers the status line, so the note itself lights up.
     prompt.flash = Date.now()
-    setTimeout(draw, sayMs() + 50)
+    setTimeout(draw, sayMs(loadSettings()) + 50)
     return draw()
   }
   if (result === 'start') {
@@ -223,17 +222,17 @@ function startDelete() {
       // Claude filed it while the question was up; the todo it made stays.
       const filed = s.items.find(i => i.id === item.id && !i.filing)
       if (!filed) {
-        say(t('todo.say.gone'), P.peach)
+        say(t('todo.say.gone'), 'warn')
         return
       }
-      say(t('todo.say.added', { repo: filed.repo, title: filed.title }), P.green)
+      say(t('todo.say.added', { repo: filed.repo, title: filed.title }), 'ok')
     }
     return confirm(t('todo.confirm.drop', { title: item.title }), drop, 'x', answers(t('hints.drop')))
   }
   const del = (): void => {
     const { value, error } = fx.erase(item)
     if (error) return
-    say(value ? t('todo.say.deleted', { title: item.title }) : t('todo.say.gone'), value ? P.sub : P.peach)
+    say(value ? t('todo.say.deleted', { title: item.title }) : t('todo.say.gone'), value ? 'sub' : 'warn')
   }
   confirm(t('todo.confirm.delete', { title: item.title }), del, 'x', answers(t('hints.delete')))
 }
@@ -253,7 +252,7 @@ function onPromptKey(prompt: Prompt, key: string) {
 
 function onMouse(raw: Mouse) {
   const report = ov ? ov.mouse(raw) : raw
-  if (report === 'close') return quit()
+  if (report === 'close') return quitWhenDone()
   if (!report) return
   const action = ui.mouseAction(report, { prompt: s.prompt, top: listTop(POPUP), height: bodyHeight(size().rows, POPUP) })
   if (!action) return
@@ -313,7 +312,7 @@ const ACTIONS: Record<KeyAction, () => void> = {
 function onKey(key: string) {
   // The overlay's own key closes it even with a prompt open; Ctrl+C there
   // cancels the prompt first.
-  if (ov?.closes(key) && (key !== CTRL_C || !s.prompt)) return quit()
+  if (ov?.closes(key) && (key !== CTRL_C || !s.prompt)) return quitWhenDone()
   // As in Claude Code: the clipboard's image, which a terminal's paste can't
   // carry.
   if (s.prompt && key === CTRL_V) return fx.pasteImage()
@@ -352,7 +351,8 @@ void fx.refresh()
 setInterval(() => void fx.refresh(), REFRESH_MS)
 // Turns the spinner of anything Claude is filing.
 setInterval(() => {
-  if (s.items.some(i => filingState(i) === 'filing')) draw()
+  const timeout = filingTimeoutMs(loadSettings())
+  if (s.items.some(i => filingState(i, Date.now(), timeout) === 'filing')) draw()
 }, SPIN_MS)
 watchName(dirname(STORE), basename(STORE), () => void fx.refresh(), log)
 onTabChanged(() => void fx.refresh(), log)

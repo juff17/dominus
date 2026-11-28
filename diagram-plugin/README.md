@@ -15,7 +15,9 @@ the top of `hooks/register.tsx`.
 
 Both modes render every diagram. The tabs belong to the session that drew
 them: a new session starts with none, `claude --resume` brings that session's
-own back, and `/clear` starts over. The store keeps the 20 sessions used last.
+own back, and `/clear` starts over. The store keeps the 20 sessions used last,
+each under a key of its own (`session:<id>`), so sessions saving at once don't
+overwrite each other.
 `/diagram-pane` opens the in-chat pane in either mode.
 
 dv lives in this repo's `ghostty/viewer/`, not in the mod. The Ghostty pane is
@@ -25,12 +27,12 @@ layout, with `'ghostty'` set, nothing shows a diagram until you run
 `/diagram-pane` or start dv yourself; it then shows the tabs written last:
 
 ```sh
-node ~/.config/ghostty/viewer/diagrams/diagram-view.mjs
+node ~/.config/ghostty/viewer/diagrams/diagram-view.ts
 ```
 
 ## Pane files
 
-dv reads only these, so they're the contract between the two repos. A session
+dv reads only these, so they're the contract between the mod and dv. A session
 running in tmux writes its tabs to
 `$XDG_CACHE_HOME/claude-diagram-pane/panes/<socket>-<pane>.json` (default
 `~/.cache/...`): `<socket>` is the tmux socket's name, `<pane>` the pane id
@@ -60,8 +62,23 @@ dv closes a tab by writing the file back without it. The mod can't watch the
 file, so before each change it keeps only the tabs the file still lists, when
 `session` is its own.
 
-Changing these fields breaks dv; change
-`ghostty/viewer/diagrams/diagram-view.mjs` with them.
+Changing these fields breaks dv; change `ghostty/viewer/diagrams/state.ts` and
+`diagram.ts` with them. `tests/contract/diagram-panes.test.mjs` checks that
+both sides use the same folder and file names.
+
+## Rendering
+
+mermaid-cli (from npm) draws each diagram with the system's Google Chrome
+(`hooks/chrome.ts`). A PNG over 2048 pixels a side, or 2 MiB, is shrunk with
+ImageMagick, `magick` or else `convert`, which `install.sh` installs with the
+Side panel. Without either it stays as drawn, and the log says so.
+
+## Logs
+
+The mod logs as the rest of the hub does (`docs/logging.md` in dominus): one
+line per event, appended to `diagram-pane.log` in
+`$XDG_STATE_HOME/agent-hub/logs` (or `$AGENT_HUB_LOG_DIR`). The pane's log view
+(`d`) shows the last 300 lines, debug ones included.
 
 ## Tests
 

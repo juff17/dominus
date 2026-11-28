@@ -252,3 +252,33 @@ test('gitTrouble: outside a repository, else git’s first line', () => {
   assert.equal(gitTrouble('error: something broke\nmore'), 'git failed: something broke')
   assert.equal(gitTrouble(''), 'git failed')
 })
+
+test('a hidden pane reads no git until a resize finds it shown again', async () => {
+  const s = createState()
+  const git = fakeGit(REPO)
+  let window = 'viewer'
+  const fx = diffEffects(s, { dir: '/start', tabsSocket: '', tabsSession: '', pane: '%9' }, {
+    git: git.git,
+    run: async () => ({ ok: true, out: `${window}\n`, err: '', exit: 0 }),
+    draw: () => {},
+  })
+  await fx.readShown()
+  assert.equal(s.hidden, true)
+  await fx.refresh()
+  assert.equal(git.calls.length, 0)
+  window = 'main'
+  await fx.readShown()
+  assert.equal(s.hidden, false)
+  assert.ok(git.calls.length > 0, 'shown again, it reads at once')
+})
+
+test('a tmux that can’t say which window leaves the pane shown', async () => {
+  const s = createState()
+  const fx = diffEffects(s, { dir: '/start', tabsSocket: '', tabsSession: '', pane: '%9' }, {
+    git: fakeGit(REPO).git,
+    run: async () => ({ ok: false, out: '', err: 'no server', exit: 1 }),
+    draw: () => {},
+  })
+  await fx.readShown()
+  assert.equal(s.hidden, false)
+})

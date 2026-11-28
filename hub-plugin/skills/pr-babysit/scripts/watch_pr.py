@@ -1,13 +1,19 @@
 #!/usr/bin/env python3
 """Watch a GitHub PR or GitLab MR and print one line per event worth acting on.
 
-Polls through `gh api` / `glab api`, authenticated only by GITHUB_TOKEN (or
-GH_TOKEN) / GITLAB_TOKEN. What has been reported is kept in a cache file, so
-re-arming the watcher after a Monitor timeout never repeats an event.
+Polls through `gh api` / `glab api`, as the CLI is logged in for the host
+(`gh auth login`, `glab auth login`, or a token in the environment, which the
+CLI prefers). What has been reported is kept in a cache file, so re-arming
+the watcher after a Monitor timeout never repeats an event.
 
-Events: [watch] [saved] [setup] [busy] [auth] [error] [push] [failed] [manual] [stuck]
-        [stage] [pipeline] [behind] [conflict] [comment] [review] [merged] [closed]
-        [unwatched]
+Events: [watch] [saved] [settings] [setup] [busy] [auth] [error] [push] [failed]
+        [manual] [stuck] [stage] [pipeline] [behind] [conflict] [comment] [review]
+        [approval] [merged] [closed] [unwatched]
+
+[settings] says what Settings let the agent do on its own, again whenever
+that changes. [approval] is a proposal of this session's settled in the
+tray or Alt+A. approval.py's own lines ([proposed], [auto], [failed],
+[refused]) come from that script, not this watcher.
 
 Facts the babysitting agent must not lose (lease_sha, worktree, clone) are
 kept with --set in a notes file beside the state, and printed again on the
@@ -19,10 +25,11 @@ the part of the check name before " / " (a reusable workflow call).
 """
 
 import argparse
+import itertools
 import json
 import math
 import os
-import re
+import signal
 import subprocess
 import sys
 import time
@@ -31,11 +38,18 @@ from pathlib import Path
 
 # The skills share the plugin's lib/py, found from this file's real path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib" / "py"))
-from agent_hub import files, stops
+from agent_hub import babysit, files, stops
 from agent_hub import forge as hub_forge
 from agent_hub import notes as tray_notes
-from agent_hub import settings as hub_settings
 from agent_hub import watch as hub_watch
+from agent_hub.babysit import (
+    NOTE_KEYS,
+    load_notes,
+    notes_path,
+    pr_base,
+    set_notes,
+    show_notes,
+)
 from agent_hub.forge import (
     UNFINISHED,
     ApiError,
@@ -48,19 +62,12 @@ from agent_hub.forge import (
 )
 from agent_hub.log import logger
 
-LOG = logger("watch_pr")
-
 # The hub's Settings panel keeps the defaults for --interval, --stuck-after
-# and what the babysitter may do on its own here (agent_hub/settings.py).
-SETTINGS = hub_settings.default_path()
+# and what the babysitter may do on its own.
+from agent_hub.settings import choice, setting
+from agent_hub.watch import flat
 
-
-def setting(key, default, low, high):
-    return hub_settings.number(SETTINGS, key, default, low, high)
-
-
-def choice(key, default, allowed):
-    return hub_settings.choice(SETTINGS, key, default, allowed)
+LOG = logger("watch_pr")
 
 
 def babysit_settings():
@@ -88,37 +95,27 @@ def tray_note(title, message):
 APPROVAL_CHECK = 2
 
 
-def approval_module():
-    # approval.py imports this file, so it's imported here, not at the top.
-    here = str(Path(__file__).resolve().parent)
-    if here not in sys.path:
-        sys.path.insert(0, here)
-    import approval
-
-    return approval
-
-
-def approval_outcomes(forge, number, session):
+def approval_outcomes(forge, number, session, tell=None):
+    """The settled approvals not yet told, each given to `tell` before its
+    proposal leaves (babysit.outcomes)."""
     # A broken approvals folder mustn't end the watch; the next check tries
     # again, and the same error is told once.
     try:
-        return approval_module().outcomes(f"{forge.host}/{forge.project}#{number}", session)
+        return babysit.outcomes(babysit.pr_key(forge, number), session, tell)
     except (OSError, ValueError, KeyError) as e:
         said = f"couldn't read the approvals folder: {e}"
         if said in TOLD:
             return []
         TOLD.add(said)
-        return [said]
+        if tell:
+            tell(babysit.Outcome(said))
+        return [babysit.Outcome(said)]
 
 
 TOLD = set()
 
 
 emit = hub_watch.emitter(LOG)
-
-
-def flat(text, limit=240):
-    return hub_watch.flat(text, limit)
 
 
 def run(cmd, cwd=None):
@@ -153,11 +150,19 @@ class GitHub(hub_forge.GitHub):
         cmp = self.api(f"{self.repo()}/compare/{urllib.parse.quote(snap['base'])}...{sha}")
         snap["behind"] = cmp.get("behind_by", 0)
 
-        for c in self.pages(f"{self.repo()}/commits/{sha}/check-runs", key="check_runs"):
-            snap["checks"].append(self.check(c))
+        snap["checks"] = self.checks(sha)
+        threads = self.thread_comments(number)
+        conversation, snap["reviews"] = self.conversation(number)
+        snap["comments"] = threads + conversation
+        return snap
+
+    def checks(self, sha):
+        """Check runs, outside CI statuses, and workflow runs waiting for a
+        maintainer, as jobs."""
+        checks = [self.check(c) for c in self.pages(f"{self.repo()}/commits/{sha}/check-runs", key="check_runs")]
         for s in self.api(f"{self.repo()}/commits/{sha}/status").get("statuses", []):
             state = {"success": "success", "pending": "pending"}.get(s["state"], "failed")
-            snap["checks"].append({
+            checks.append({
                 "id": f"status:{s['context']}",
                 "name": s["context"],
                 "group": s["context"],
@@ -174,7 +179,7 @@ class GitHub(hub_forge.GitHub):
         runs = self.api(f"{self.repo()}/actions/runs?head_sha={sha}&per_page=100")
         for r in runs.get("workflow_runs", []):
             if r["status"] == "action_required":
-                snap["checks"].append({
+                checks.append({
                     "id": f"run:{r['id']}",
                     "name": f"workflow {r['name']} ({r['status'].replace('_', ' ')})",
                     "status": "manual",
@@ -182,14 +187,18 @@ class GitHub(hub_forge.GitHub):
                     "waited": 0,
                     "allow_failure": False,
                 })
+        return checks
 
+    def thread_comments(self, number):
+        """Every comment in the review threads on the diff, resolved or not."""
+        comments = []
         for t in self.review_threads(number):
             line = t.get("line") or t.get("originalLine")
             for c in t["comments"]["nodes"]:
                 author = c.get("author") or {}
                 # GraphQL drops the "[bot]" suffix that REST logins carry.
                 bot = "[bot]" if author.get("__typename") == "Bot" else ""
-                snap["comments"].append({
+                comments.append({
                     "id": f"rc:{c['databaseId']}",
                     "author": author.get("login", "ghost") + bot,
                     "where": f"{t['path']}:{line}" if line else t["path"],
@@ -197,10 +206,16 @@ class GitHub(hub_forge.GitHub):
                     "url": c["url"],
                     "resolved": t["isResolved"],
                 })
+        return comments
+
+    def conversation(self, number):
+        """(comments, reviews): the conversation's comments and review
+        summaries, then the approvals and change requests."""
         # Conversation comments and review summaries cannot be resolved, so
         # they always count as open.
+        comments, reviews = [], []
         for c in self.pages(f"repos/{self.project}/issues/{number}/comments"):
-            snap["comments"].append({
+            comments.append({
                 "id": f"ic:{c['id']}",
                 "author": c["user"]["login"],
                 "where": "",
@@ -210,14 +225,14 @@ class GitHub(hub_forge.GitHub):
             })
         for r in self.pages(f"{self.repo()}/pulls/{number}/reviews"):
             if r["state"] in ("APPROVED", "CHANGES_REQUESTED"):
-                snap["reviews"].append({
+                reviews.append({
                     "id": f"rv:{r['id']}",
                     "author": r["user"]["login"],
                     "state": r["state"].replace("_", " ").lower(),
                     "url": r["html_url"],
                 })
             if r.get("body"):
-                snap["comments"].append({
+                comments.append({
                     "id": f"rv:{r['id']}",
                     "author": r["user"]["login"],
                     "where": "review summary",
@@ -225,7 +240,7 @@ class GitHub(hub_forge.GitHub):
                     "url": r["html_url"],
                     "resolved": False,
                 })
-        return snap
+        return comments, reviews
 
     THREADS_QUERY = """
     query($owner: String!, $name: String!, $number: Int!, $after: String) {
@@ -336,15 +351,11 @@ class GitLab(hub_forge.GitLab):
         return snap
 
 def parse_url(url):
-    host, path = hub_forge.split_url(url) or ("", "")
-    m = re.match(r"(.+?)/pull/(\d+)", path)
-    if m:
-        return GitHub(host, m.group(1)), int(m.group(2))
-    m = re.match(r"(.+?)/-/merge_requests/(\d+)", path)
-    if m:
-        return GitLab(host, m.group(1)), int(m.group(2))
-    emit("setup", f"not a PR or MR URL: {url}")
-    sys.exit(2)
+    parsed = hub_forge.parse_pr_url(url, github=GitHub, gitlab=GitLab)
+    if parsed is None:
+        emit("setup", f"not a PR or MR URL: {url}")
+        sys.exit(2)
+    return parsed
 
 
 def find_remote(forge, cwd):
@@ -363,8 +374,76 @@ def find_remote(forge, cwd):
     return None
 
 
-def take_lock(base):
-    return hub_watch.take_lock(f"{base}.lock")
+# How long a re-arm waits for the same session's older watcher to let go.
+TAKEOVER_S = 10
+
+
+def holder_path(base):
+    # Not a .json: session_state() clears the PR's other *.json files.
+    return Path(f"{base}.lock-holder")
+
+
+def take_lock(base, session):
+    """The PR's lock, which one session's watcher holds at a time, or None
+    while another session's holds it. A re-arm can start while the watcher it
+    replaces (its Monitor timed out) is still being stopped: the same
+    session's older watcher is stopped and waited for, so the re-arm takes
+    over rather than end at [busy]."""
+    path = f"{base}.lock"
+    lock = hub_watch.take_lock(path)
+    if lock is None:
+        try:
+            held = json.loads(holder_path(base).read_text())
+        except (OSError, ValueError):
+            held = {}
+        if not isinstance(held, dict) or held.get("session") != session:
+            return None
+        lock = take_over(path, held.get("pid"), session)
+    if lock is not None:
+        # Who holds it, for a re-arm of the same session to find. The lock
+        # file itself can't say: every try at the lock truncates it.
+        try:
+            files.write_atomic(holder_path(base), json.dumps({"session": session, "pid": os.getpid()}))
+        except OSError as e:
+            LOG.warning("lock holder not written", path=str(holder_path(base)), err=e)
+    return lock
+
+
+def take_over(path, pid, session):
+    if isinstance(pid, int) and pid != os.getpid() and is_watcher(pid, session):
+        try:
+            os.kill(pid, signal.SIGTERM)
+            LOG.info("old watcher stopped", pid=pid, session=session)
+        except OSError as e:
+            LOG.warning("old watcher not stopped", pid=pid, session=session, err=e)
+    deadline = time.monotonic() + TAKEOVER_S
+    while time.monotonic() < deadline:
+        lock = hub_watch.take_lock(path)
+        if lock is not None:
+            return lock
+        time.sleep(0.2)
+    LOG.warning("old watcher kept the lock", pid=pid, session=session)
+    return None
+
+
+def is_watcher(pid, session):
+    """Whether `pid` is a watch_pr.py for `session`, so a pid the holder
+    file names that now belongs to something else is never signalled.
+
+    The pid is only meaningful while both watchers share a pid namespace.
+    They do: Claude Code's sandbox can give each command one of its own, but
+    the hub never sandboxes a monitor's session (launch() in
+    ghostty/agents/launch.ts leaves --settings off for kind 'monitor'). In a
+    session the user sandboxed themselves the old watcher's pid names some
+    other process or none, which this check refuses, so the re-arm waits
+    out TAKEOVER_S and says [busy] rather than signal a stranger."""
+    try:
+        argv = Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")
+    except OSError:
+        return False
+    named = any(Path(a).name == "watch_pr.py" for a in argv)
+    return named and (f"--session={session}" in argv
+                      or any(a == "--session" and b == session for a, b in itertools.pairwise(argv)))
 
 
 def preflight(forge):
@@ -374,51 +453,11 @@ def preflight(forge):
         sys.exit(2)
 
 
-def pr_base(forge, number):
-    return hub_watch.cache_base("pr-babysit", f"{forge.host}_{forge.project}_{number}")
-
-
 def session_state(base, session):
     """State file for this session. Other sessions' files for the PR (state and
     notes) are removed, so a new session starts clean and reports everything
     still open."""
     return hub_watch.session_state(base, session, keep=(notes_path(base, session),))
-
-
-# What the agent records with --set. A file apart from the state, because the
-# running watcher rewrites the state on every poll and would undo a --set.
-NOTE_KEYS = ("lease_sha", "worktree", "clone", "branch", "remote")
-
-
-def notes_path(base, session):
-    return Path(f"{base}.{session}.notes.json")
-
-
-def load_notes(path):
-    try:
-        data = json.loads(path.read_text())
-    except (OSError, ValueError):
-        return {}
-    return {k: v for k, v in data.items() if k in NOTE_KEYS and isinstance(v, str)}
-
-
-def set_notes(path, pairs):
-    notes = load_notes(path)
-    for pair in pairs:
-        key, sep, value = pair.partition("=")
-        if not sep or key not in NOTE_KEYS:
-            raise ValueError(f"--set takes KEY=VALUE with KEY one of {', '.join(NOTE_KEYS)}: {pair!r}")
-        if value:
-            notes[key] = value
-        else:
-            notes.pop(key, None)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    files.write_atomic(path, json.dumps(files.with_session(notes)))
-    return notes
-
-
-def show_notes(notes):
-    return ", ".join(f"{k} {notes[k]}" for k in NOTE_KEYS if k in notes)
 
 
 SETS = ("comments", "events")
@@ -501,10 +540,10 @@ def report(snap, state, me, stuck_after):
         if c["author"] == me:
             continue
         where = f" on {c['where']}" if c["where"] else ""
-        emit("comment", f"@{c['author']}{where}: \"{flat(c['body'])}\" id={c['id']} {c['url']}")
+        emit("comment", f"@{c['author']}{where}: \"{flat(c['body'], 240)}\" id={c['id']} {c['url']}")
 
 
-def main():
+def parse_args():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("url", help="PR or MR URL")
     ap.add_argument("-C", dest="cwd", default=".", help="local clone of the PR's repo (default: .)")
@@ -523,17 +562,130 @@ def main():
     args = ap.parse_args()
     if not args.once and not args.session:
         ap.error("--session is required unless --once")
+    return ap, args
 
+
+def save_facts(ap, args, forge, number):
+    """--set: saves the facts and says what is saved now."""
+    if not args.session:
+        ap.error("--set needs --session")
+    try:
+        notes = set_notes(notes_path(pr_base(forge, number), args.session), args.set)
+    except ValueError as e:
+        ap.error(str(e))
+    emit("saved", show_notes(notes) or "nothing")
+    return 0
+
+
+def whoami(forge):
+    """The user's login on the forge, whose own comments and reviews are not
+    news. Exits with [auth] or [setup] when the forge can't be reached."""
+    try:
+        return forge.me()
+    except AuthError as e:
+        emit("auth", f"{forge.login_hint()} ({e})")
+        sys.exit(2)
+    except (ApiError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
+        emit("setup", f"cannot reach {forge.host} through {forge.cli}: {e}")
+        sys.exit(2)
+
+
+class Watch:
+    """One babysit's polls: the session's state and notes, and what this
+    watcher has told so far."""
+
+    def __init__(self, args, forge, number, base, remote, me):
+        self.args, self.forge, self.number, self.base, self.remote, self.me = args, forge, number, base, remote, me
+        self.path = None if args.once else session_state(base, args.session)
+        self.state = (load_state(self.path) if self.path else None) or {"comments": set(), "events": set()}
+        self.notes = load_notes(notes_path(base, args.session)) if self.path else {}
+        self.failures, self.attached, self.said = 0, False, None
+        # Settings may hold a fraction; 2.5 failed polls means the third.
+        self.error_after = math.ceil(setting("prBabysit.errorAfter", 5, 1, 20))
+        self.log = LOG.child(pr=babysit.pr_key(forge, number), session=args.session)
+        self.log.info("watch started", interval=args.interval, stuckAfter=args.stuck_after, once=args.once)
+
+    def attach(self, snap):
+        """The [watch] line, once, and the branch and remote approval.py needs
+        to propose a push."""
+        notes = self.notes
+        # A remote saved with --set (a fork's) wins over the PR repo's.
+        self.remote = notes.get("remote") or self.remote
+        fork = " (from a fork)" if snap["fork"] else ""
+        open_comments = sum(not c["resolved"] and c["author"] != self.me for c in snap["comments"])
+        emit("watch", f"{'resumed' if self.state.get('sha') else 'attached'} {snap['url']} "
+                      f"\"{flat(snap['title'], 80)}\", branch {snap['branch']}{fork} -> {snap['base']}, "
+                      f"head {snap['sha']}, remote {self.remote}, "
+                      f"{open_comments} open comment(s), polling every {self.args.interval}s"
+                      f"{f' | saved: {show_notes(notes)}' if notes else ''}")
+        self.attached = True
+        if self.path and (notes.get("branch"), notes.get("remote")) != (snap["branch"], self.remote):
+            self.notes = set_notes(notes_path(self.base, self.args.session),
+                                   [f"branch={snap['branch']}", f"remote={self.remote}"])
+
+    def poll_once(self):
+        """One poll and its events. Returns the exit code once the watch is
+        over (the PR merged or closed, or the login refused), else None."""
+        try:
+            started = time.monotonic()
+            snap = self.forge.snapshot(self.number)
+            if self.log.enabled("debug"):
+                self.log.debug("poll done", ms=round((time.monotonic() - started) * 1000), sha=snap["sha"],
+                               state=snap["state"])
+            self.failures = 0
+            if not self.attached:
+                self.attach(snap)
+            if not self.args.once and babysit_settings() != self.said:
+                self.said = babysit_settings()
+                emit("settings", self.said)
+            report(snap, self.state, self.me, self.args.stuck_after)
+            if self.path:
+                save_state(self.path, self.state)
+            if snap["state"] != "open":
+                return self.end(snap)
+        except AuthError as e:
+            emit("auth", f"{self.forge.login_hint()} ({e})")
+            self.log.error("token refused", err=e)
+            return 2
+        # A body of an unexpected shape (None, a list) or a state file that
+        # can't be written is retried like a failed call, not a crash.
+        except hub_watch.RETRYABLE as e:
+            self.failures += 1
+            hub_watch.poll_failed(emit, self.log, self.failures, self.error_after, e)
+        return None
+
+    def end(self, snap):
+        # Nothing waiting on the user can still apply to a merged or closed
+        # PR, so it leaves the tray and Monitors with the watch.
+        try:
+            expired = babysit.expire(babysit.pr_key(self.forge, self.number), snap["state"])
+        except OSError as e:
+            expired = []
+            self.log.warning("proposals not expired", err=e)
+        emit(snap["state"], snap["url"])
+        self.log.info("watch ended", state=snap["state"], expired=len(expired))
+        return 0
+
+    def wait_for_approvals(self):
+        """Sits out the poll interval, telling settled approvals within a
+        couple of seconds. One that ran (a push, a retry) changed the PR, so
+        the wait ends there and the PR is polled at once, rather than show the
+        old head for up to a poll."""
+        interval = self.args.interval
+        for _ in range(max(1, int(interval // APPROVAL_CHECK))):
+            settled = approval_outcomes(self.forge, self.number, self.args.session,
+                                        tell=lambda one: emit("approval", one.text))
+            if any(one.ran for one in settled):
+                return
+            time.sleep(min(APPROVAL_CHECK, interval))
+
+
+def main():
+    stops.exit_on_sigterm(LOG)
+    ap, args = parse_args()
     forge, number = parse_url(args.url)
     if args.set:
-        if not args.session:
-            ap.error("--set needs --session")
-        try:
-            notes = set_notes(notes_path(pr_base(forge, number), args.session), args.set)
-        except ValueError as e:
-            ap.error(str(e))
-        emit("saved", show_notes(notes) or "nothing")
-        return 0
+        return save_facts(ap, args, forge, number)
     if not args.once and stops.stopped_by_user(sys.argv, LOG):
         emit("unwatched", "stopped by the user from Monitors; do not re-arm")
         return 0
@@ -545,87 +697,20 @@ def main():
     preflight(forge)
 
     base = pr_base(forge, number)
-    lock = None if args.once else take_lock(base)
+    # Held, unread, until the watch ends: it is what keeps a second watcher off.
+    lock = None if args.once else take_lock(base, args.session)
     if not args.once and lock is None:
         emit("busy", f"{args.url} is already being babysat by another session")
         sys.exit(2)
 
-    try:
-        me = forge.me()
-    except AuthError as e:
-        emit("auth", f"{forge.login_hint()} ({e})")
-        sys.exit(2)
-    except (ApiError, subprocess.TimeoutExpired, ValueError, KeyError, TypeError) as e:
-        emit("setup", f"cannot reach {forge.host} through {forge.cli}: {e}")
-        sys.exit(2)
-
-    path = None if args.once else session_state(base, args.session)
-    state = (load_state(path) if path else None) or {"comments": set(), "events": set()}
-    notes = load_notes(notes_path(base, args.session)) if path else {}
-
-    failures, attached, said = 0, False, None
-    # Settings may hold a fraction; 2.5 failed polls means the third.
-    error_after = math.ceil(setting("prBabysit.errorAfter", 5, 1, 20))
-    log = LOG.child(pr=f"{forge.host}/{forge.project}#{number}", session=args.session)
-    log.info("watch started", interval=args.interval, stuckAfter=args.stuck_after, once=args.once)
+    watch = Watch(args, forge, number, base, remote, whoami(forge))
     while True:
-        try:
-            started = time.monotonic()
-            snap = forge.snapshot(number)
-            if log.enabled("debug"):
-                log.debug("poll done", ms=round((time.monotonic() - started) * 1000), sha=snap["sha"], state=snap["state"])
-            failures = 0
-            if not attached:
-                fork = " (from a fork)" if snap["fork"] else ""
-                emit("watch", f"{'resumed' if state.get('sha') else 'attached'} {snap['url']} "
-                              f"\"{flat(snap['title'], 80)}\", branch {snap['branch']}{fork} -> {snap['base']}, "
-                              f"head {snap['sha']}, remote {remote}, "
-                              f"{sum(not c['resolved'] and c['author'] != me for c in snap['comments'])} open comment(s), polling every {args.interval}s"
-                              f"{f' | saved: {show_notes(notes)}' if notes else ''}")
-                attached = True
-                # What approval.py needs to propose a push.
-                if path and (notes.get("branch"), notes.get("remote")) != (snap["branch"], remote):
-                    notes = set_notes(notes_path(base, args.session), [f"branch={snap['branch']}", f"remote={remote}"])
-            if not args.once and babysit_settings() != said:
-                said = babysit_settings()
-                emit("settings", said)
-            report(snap, state, me, args.stuck_after)
-            if path:
-                save_state(path, state)
-            if snap["state"] != "open":
-                # Nothing waiting on the user can still apply to a merged or
-                # closed PR, so it leaves the tray and Monitors with the watch.
-                try:
-                    expired = approval_module().expire(f"{forge.host}/{forge.project}#{number}", snap["state"])
-                except OSError as e:
-                    expired = []
-                    log.warning("proposals not expired", err=e)
-                emit(snap["state"], snap["url"])
-                log.info("watch ended", state=snap["state"], expired=len(expired))
-                return 0
-        except AuthError as e:
-            emit("auth", f"{forge.login_hint()} ({e})")
-            log.error("token refused", err=e)
-            return 2
-        # A body of an unexpected shape (None, a list) or a state file that
-        # can't be written is retried like a failed call, not a crash.
-        except hub_watch.RETRYABLE as e:
-            failures += 1
-            log.warning("poll failed", failures=failures, err=e)
-            if failures == error_after:
-                emit("error", f"API calls failed {error_after} polls in a row, still retrying: {e}")
+        code = watch.poll_once()
+        if code is not None:
+            return code
         if args.once:
             return 0
-        # Approvals are reported within a couple of seconds, not a poll. One
-        # that ran (a push, a retry) changed the PR, so it's polled at once
-        # rather than showing the old head for up to a poll.
-        for _ in range(max(1, int(args.interval // APPROVAL_CHECK))):
-            settled = approval_outcomes(forge, number, args.session)
-            for msg in settled:
-                emit("approval", msg)
-            if any(") approved" in msg for msg in settled):
-                break
-            time.sleep(min(APPROVAL_CHECK, args.interval))
+        watch.wait_for_approvals()
 
 
 if __name__ == "__main__":

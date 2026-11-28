@@ -6,10 +6,10 @@ import { test } from 'node:test'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { attachImage, onKey, openOldest, openOn, panelEmptied, paste, prList, runningRows, selectedPr, selectedRun, setAgents, setProposals, start, started, targets } = await import('./state.ts')
-const { parseGithub } = await import('./forge.ts')
+const { parseGithub } = await import('./prs/forge.ts')
 const { takesImages } = await import('./state.ts')
 type Agent = import('../../agents/model.ts').Agent
-type HostResult = import('./forge.ts').HostResult
+type HostResult = import('./prs/forge.ts').HostResult
 type MonitorsState = import('./state.ts').MonitorsState
 type Proposal = import('../../agents/proposals.ts').Proposal
 
@@ -315,6 +315,18 @@ test('a on a monitor opens the panel on its proposals, oldest first; esc and q c
   assert.equal(s.view, 'running', 'q closed the panel, not the popup')
 })
 
+test('the panel reads Settings’ editing rows at each key, so a change made while it’s open counts', () => {
+  const s = waiting()
+  let edited: 'post' | 'confirm' = 'confirm'
+  s.edit = () => ({ editor: 'inline', edited })
+  onKey(s, 'a')
+  assert.equal(shown(s), '1002-reply-ci')
+  edited = 'post'
+  keys(s, 'e', '!')
+  const act = onKey(s, '\r')
+  assert.equal(act?.do === 'approval' && act.e.do, 'approve', 'posted at once, as Settings now say')
+})
+
 test('the panel’s keys are its own: a approves, r rejects, g goes; j/k move between monitors and it follows', () => {
   const s = waiting()
   onKey(s, 'a')
@@ -359,9 +371,9 @@ test('the last one settled closes the panel with a green note; proposals read ag
   onKey(s, 'a')
   setProposals(s, PROPOSALS.filter(p => p.id !== '1002-reply-ci'))
   assert.deepEqual(s.panel?.ap.list.map(p => p.id), ['1003-retry-ci'])
-  s.panel!.ap.note = { text: 'Retried', tone: 'green' }
+  s.panel!.ap.note = { text: 'Retried', tone: 'ok' }
   panelEmptied(s)
-  assert.deepEqual([s.panel, s.note], [null, { text: 'Retried · nothing left on ci-playground !128', tone: 'green' }])
+  assert.deepEqual([s.panel, s.note], [null, { text: 'Retried · nothing left on ci-playground !128', tone: 'ok' }])
 })
 
 test('the tray’s Review lands on the proposal’s monitor with the panel on it; Alt+A on the oldest one', () => {

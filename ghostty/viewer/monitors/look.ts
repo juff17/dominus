@@ -10,7 +10,6 @@ export const DIM = fg(P.overlay1)
 export const SUB = fg(P.sub)
 export const blank = (w: number, fill = BASE): string => render([], w, fill)
 
-export const TONE = { green: P.green, red: P.red, peach: P.peach, sub: P.sub }
 
 export const cell = (spans: Line, w: number, fill: string): string => render(spans, w, fill)
 

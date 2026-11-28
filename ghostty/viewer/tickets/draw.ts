@@ -2,6 +2,7 @@
 // its title. Pure: it reads nothing but its arguments, so a test can draw
 // any state.
 
+import { time } from '../../core/coerce.ts'
 import { t } from '../../core/text.ts'
 import { type Hint, hintSpans } from '../../tui/chrome.ts'
 import { type BoxLine, type HeaderTitle, card, field, laneHeader } from '../../tui/controls.ts'
@@ -9,8 +10,9 @@ import type { Size } from '../../tui/overlay.ts'
 import { ACCENT, BOLD, ITALIC, type Line, P, STATE, type Span, ago, bg, clean, fg, render, split, width } from '../../tui/term.ts'
 import { JIRA_KEYS } from '../../settings/env.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
-import { type Confirm, LANES, ROLE_KEYS, type TicketsState, agentOf, agentsOf, columnTickets, laneTickets, missing, pickable } from './state.ts'
-import type { Phase, Ticket } from './tracker.ts'
+import { type Confirm, LANES, ROLE_KEYS, type Setup, type TicketsState, agentOf, agentsOf, columnTickets, laneTickets, missing, pickable } from './state.ts'
+import type { Phase, Ticket, Why } from './tracker.ts'
+import { TONE_COLOR } from '../shared/note.ts'
 
 export type { Size }
 export type Frame = { lines: string[]; title: HeaderTitle; firstCol: number }
@@ -26,10 +28,12 @@ const CARD_ROWS = 4
 const LANE = bg(P.mantle)
 const BASE = bg(P.base)
 const PHASE_COLOR: Record<Phase, string> = { todo: P.sub, doing: P.blue, done: P.green }
-const TONE: Record<string, string> = { ok: P.green, working: P.blue, warn: P.yellow, bad: P.red, sub: P.sub }
 
 const blank = (w: number, fill = LANE): string => render([], w, fill)
-const centred = (spans: Line, w: number, fill = LANE): string => render([[' '.repeat(Math.max(0, Math.floor((w - spans.reduce((n, [s]) => n + width(s), 0)) / 2)))], ...spans], w, fill)
+const centred = (spans: Line, w: number, fill = LANE): string => {
+  const used = spans.reduce((n, [s]) => n + width(s), 0)
+  return render([[' '.repeat(Math.max(0, Math.floor((w - used) / 2)))], ...spans], w, fill)
+}
 
 // How many columns show, at equal widths, and which come first.
 export function columnsShown(total: number, cols: number, focused: number, first: number): { n: number; w: number; first: number } {
@@ -53,7 +57,8 @@ function bottomLine(s: TicketsState, x: Ticket): { line: Span[]; needs: boolean 
     const role = lead.role === Role.Work ? '' : ` · ${t(`tickets.roles.${lead.role}`)}`
     const marks: Span[] = others.map(o => [`  ${STATE[o.agent.state].glyph}${ROLE_KEYS[o.role]}`, BOLD + fg(STATE[o.agent.state].color)])
     const cmd = lead.agent.cmd ? ` · ${clean(lead.agent.cmd)}` : ''
-    return { line: [[`${look.glyph} ${look.name}`, BOLD + fg(look.color)], [role, fg(look.color)], ...marks, [cmd, fg(look.color)]], needs: agentsOf(s, x.key).some(a => a.agent.state === 'needs') }
+    const line: Span[] = [[`${look.glyph} ${look.name}`, BOLD + fg(look.color)], [role, fg(look.color)], ...marks, [cmd, fg(look.color)]]
+    return { line, needs: agentsOf(s, x.key).some(a => a.agent.state === 'needs') }
   }
   if (s.links[x.key]) return { line: [[`○ ${t('tickets.card.ended')}`, fg(P.overlay1)]], needs: false }
   const prio = x.priority ? `${ARROW[x.priority.toLowerCase()] ?? '·'} ${x.priority}` : ''
@@ -62,18 +67,21 @@ function bottomLine(s: TicketsState, x: Ticket): { line: Span[]; needs: boolean 
 
 function ticketCard(s: TicketsState, x: Ticket, w: number, on: boolean, now: number): string[] {
   const { line, needs } = bottomLine(s, x)
-  const when = Date.parse(x.updated)
-  const right = [x.points !== undefined ? t('tickets.card.points', { n: x.points }) : '', Number.isFinite(when) ? ago(when, now) : ''].filter(Boolean).join(' · ')
+  const when = time(x.updated)
+  const points = x.points !== undefined ? t('tickets.card.points', { n: x.points }) : ''
+  const right = [points, when ? ago(when, now) : ''].filter(Boolean).join(' · ')
   const title: Span[] = [
     [` ${x.key}`, BOLD + fg(on ? ACCENT : P.text)],
     [x.type ? ` ${clean(x.type)} ` : ' ', fg(P.sub)],
   ]
   const lines: BoxLine[] = [[[clean(x.title), BOLD + fg(P.text)]], line]
-  return card(title, right ? [[` ${right} `, fg(P.sub)]] : [], lines, w, { border: on ? ACCENT : needs ? P.peach : P.surface1, fill: on ? bg(P.surface0) : bg(P.base), under: LANE })
+  // The card in focus, then one whose agent needs you, then the rest.
+  const border = on ? ACCENT : needs ? P.peach : P.surface1
+  return card(title, right ? [[` ${right} `, fg(P.sub)]] : [], lines, w, { border, fill: on ? bg(P.surface0) : bg(P.base), under: LANE })
 }
 
 const doneRow = (x: Ticket, w: number, on: boolean, now: number): string => {
-  const when = Date.parse(x.updated)
+  const when = time(x.updated)
   return split(
     [
       [on ? '▌' : ' ', fg(ACCENT)],
@@ -81,7 +89,7 @@ const doneRow = (x: Ticket, w: number, on: boolean, now: number): string => {
       [`${x.key} `, fg(P.sub)],
       [clean(x.title), fg(P.text)],
     ],
-    [[Number.isFinite(when) ? ` ${ago(when, now)} ` : '', fg(P.sub)]],
+    [[when ? ` ${ago(when, now)} ` : '', fg(P.sub)]],
     w,
     on ? bg(P.surface0) : LANE,
   )
@@ -125,7 +133,11 @@ function lane(s: TicketsState, i: number, shown: { n: number; w: number; first: 
   const idx = Array.from({ length: shown.n }, (_, k) => shown.first + k)
   const gap = ' '.repeat(GAP)
   const join = (parts: string[]) => `${LANE} ${parts.join(`${LANE}${gap}`)}${blank(cols - 1 - shown.n * shown.w - (shown.n - 1) * GAP)}`
-  out.push(join(idx.map(k => laneHeader({ glyph: '', color: PHASE_COLOR[b.columns[k].phase], name: b.columns[k].name }, columnTickets(b, i, k).length, shown.w))))
+  const header = (k: number) => {
+    const col = b.columns[k]
+    return laneHeader({ glyph: '', color: PHASE_COLOR[col.phase], name: col.name }, columnTickets(b, i, k).length, shown.w)
+  }
+  out.push(join(idx.map(header)))
   const body = h - 2
   if (!all.length) {
     const msg = render([[` ${t(`tickets.empty.${LANES[i]}`)}`, ITALIC + fg(P.overlay1)]], cols, LANE)
@@ -141,10 +153,26 @@ function hintsFor(s: TicketsState): Hint[] {
   const H = (k: string) => t(`tickets.keys.${k}`)
   if (s.screen === 'setup') {
     const ready = !missing(s.setup).length && s.setup.check.state === 'ok'
-    return [['e', H('env')], ['s', H('settings')], ...(missing({ ...s.setup, board: 'x' }).length ? [] : ([['b', H('board')]] as Hint[])), ['R', H('check')], ...(ready ? ([['↵', H('openBoard')]] as Hint[]) : []), ['esc', H('close')]]
+    // b picks a board once .env has what the search needs.
+    const board: Hint[] = missing({ ...s.setup, board: 'x' }).length ? [] : [['b', H('board')]]
+    const open: Hint[] = ready ? [['↵', H('openBoard')]] : []
+    return [['e', H('env')], ['s', H('settings')], ...board, ['R', H('check')], ...open, ['esc', H('close')]]
   }
-  if (s.screen === 'picker') return [['↑↓', H('pickBoard')], ['↵', s.picker && s.picker.query.trim() !== s.picker.searched ? H('search') : H('choose')], ['esc', H('cancel')]]
-  return [['←→', H('column')], ['↑↓', H('card')], ['tab', H('lane')], ['o', H('open')], ['a', H('agent')], ['↵', H('go')], ['R', H('refresh')], ['b', H('board')], ['s', H('settings')]]
+  if (s.screen === 'picker') {
+    const typed = s.picker && s.picker.query.trim() !== s.picker.searched
+    return [['↑↓', H('pickBoard')], ['↵', typed ? H('search') : H('choose')], ['esc', H('cancel')]]
+  }
+  return [
+    ['←→', H('column')],
+    ['↑↓', H('card')],
+    ['tab', H('lane')],
+    ['o', H('open')],
+    ['a', H('agent')],
+    ['↵', H('go')],
+    ['R', H('refresh')],
+    ['b', H('board')],
+    ['s', H('settings')],
+  ]
 }
 
 const ROLE_HINT: Record<Role, string> = { work: 'worker', review: 'reviewer', test: 'tester' }
@@ -179,16 +207,23 @@ function footer(s: TicketsState, cols: number): string {
       bg(P.surface0),
     )
   }
-  const note: Span[] = s.note ? [[` ${s.note.text}`, fg(TONE[s.note.tone] ?? P.text)]] : []
+  const note: Span[] = s.note ? [[` ${s.note.text}`, fg(TONE_COLOR[s.note.tone])]] : []
   return split(note, [...hintSpans(hintsFor(s), { noBreak: true }), [' ', '']], cols, BASE)
 }
 
 function statusText(s: TicketsState, now: number): Span[] {
   const f = s.fetch
   if (f.state === 'loading') return [[t('tickets.status.refreshing'), fg(P.blue)]]
-  if (f.state === 'failed') return [[s.fetchedAt ? t('tickets.status.lastGood', { ago: ago(s.fetchedAt, now) }) : t('tickets.status.notLoaded'), fg(f.why === 'auth' ? P.red : P.yellow)]]
+  if (f.state === 'failed') {
+    const text = s.fetchedAt ? t('tickets.status.lastGood', { ago: ago(s.fetchedAt, now) }) : t('tickets.status.notLoaded')
+    return [[text, fg(f.why === 'auth' ? P.red : P.yellow)]]
+  }
   return s.fetchedAt ? [[t('tickets.status.updated', { ago: ago(s.fetchedAt, now) }), fg(P.overlay1)]] : []
 }
+
+// What the banner offers to do about it: settings for a refused token, the
+// wait for Jira's limit, a retry for anything else.
+const BANNER_HINT: Partial<Record<Why, string>> = { auth: 'tickets.banner.authHint', limited: 'tickets.banner.waitHint' }
 
 function banner(s: TicketsState): Span[] | null {
   const f = s.fetch
@@ -200,7 +235,9 @@ function banner(s: TicketsState): Span[] | null {
     failed: t('tickets.banner.failed', { err: f.err ?? '' }),
   }
   const bad = f.why === 'auth'
-  return [[bad ? ' ✗ ' : ' ! ', BOLD + fg(bad ? P.red : P.yellow)], [words[f.why ?? 'failed'], fg(bad ? P.red : P.yellow)], [bad ? `  ${t('tickets.banner.authHint')}` : `  ${t('tickets.banner.retryHint')}`, fg(P.sub)]]
+  const color = bad ? P.red : P.yellow
+  const hint = BANNER_HINT[f.why ?? 'failed'] ?? 'tickets.banner.retryHint'
+  return [[bad ? ' ✗ ' : ' ! ', BOLD + fg(color)], [words[f.why ?? 'failed'], fg(color)], [`  ${t(hint)}`, fg(P.sub)]]
 }
 
 function boardBody(s: TicketsState, cols: number, rows: number, now: number): { lines: string[]; firstCol: number } {
@@ -260,6 +297,20 @@ const ENV_TEMPLATE = [
   'JIRA_TOKEN_KIND=scoped   # scoped | classic',
 ]
 
+// The MCP row's words: still asking, found, or not there.
+const MCP_WORDS = { null: 'tickets.setup.mcpChecking', true: 'tickets.setup.mcpOk', false: 'tickets.setup.mcpMissing' } as const
+
+// The /myself check's row: its mark, what it says and its colour.
+function checkLook(c: Setup['check']): { mark: Span; text: string; color: string } {
+  if (c.state === 'ok') return { mark: mark(true), text: t('tickets.setup.checked', { name: c.name ?? '' }), color: P.green }
+  if (c.state === 'failed') {
+    const key = c.why === 'auth' ? 'tickets.setup.checkAuth' : 'tickets.setup.checkFailed'
+    return { mark: mark(false), text: t(key, { err: c.err ?? '' }), color: P.red }
+  }
+  const text = c.state === 'running' ? t('tickets.setup.checking') : t('tickets.setup.checkIdle')
+  return { mark: [' … ', fg(P.sub)], text, color: P.sub }
+}
+
 function setupBody(s: TicketsState, cols: number, envPath: string): string[] {
   const u = s.setup
   const gone = missing(u)
@@ -267,20 +318,15 @@ function setupBody(s: TicketsState, cols: number, envPath: string): string[] {
   const row = (m: Span, label: string, value: string, tone = P.sub) => render([m, [label.padEnd(18), fg(P.text)], [value, fg(tone)]], cols, BASE)
   lines.push(render([[gone.length ? ` ${t('tickets.setup.needs')}` : ` ${t('tickets.setup.ready')}`, BOLD + fg(ACCENT)]], cols, BASE))
   lines.push(render([[` ${t('tickets.setup.intro', { path: envPath })}`, fg(P.sub)]], cols, BASE), blank(cols, BASE))
-  for (const k of JIRA_KEYS.filter(k => k !== 'JIRA_TOKEN_KIND')) lines.push(row(mark(u.env[k]), k, u.env[k] ? t('tickets.setup.set') : t('tickets.setup.notSet')))
+  for (const k of JIRA_KEYS.filter(k => k !== 'JIRA_TOKEN_KIND')) {
+    lines.push(row(mark(u.env[k]), k, u.env[k] ? t('tickets.setup.set') : t('tickets.setup.notSet')))
+  }
   lines.push(row(mark(!!u.board), t('tickets.setup.board'), u.board ? t('tickets.setup.boardId', { id: u.board }) : t('tickets.setup.boardNone')))
-  lines.push(row(mark(u.mcp, u.mcp !== true), t('tickets.setup.mcp'), u.mcp === null ? t('tickets.setup.mcpChecking') : u.mcp ? t('tickets.setup.mcpOk') : t('tickets.setup.mcpMissing')))
+  lines.push(row(mark(u.mcp, u.mcp !== true), t('tickets.setup.mcp'), t(MCP_WORDS[String(u.mcp) as keyof typeof MCP_WORDS])))
   const c = u.check
   if (!gone.length) {
-    const value =
-      c.state === 'running'
-        ? t('tickets.setup.checking')
-        : c.state === 'ok'
-          ? t('tickets.setup.checked', { name: c.name ?? '' })
-          : c.state === 'failed'
-            ? t(c.why === 'auth' ? 'tickets.setup.checkAuth' : 'tickets.setup.checkFailed', { err: c.err ?? '' })
-            : t('tickets.setup.checkIdle')
-    lines.push(row(c.state === 'ok' ? mark(true) : c.state === 'failed' ? mark(false) : [' … ', fg(P.sub)], t('tickets.setup.check'), value, c.state === 'ok' ? P.green : c.state === 'failed' ? P.red : P.sub))
+    const look = checkLook(c)
+    lines.push(row(look.mark, t('tickets.setup.check'), look.text, look.color))
   }
   // The template and scopes, when a .env value is missing or Jira refused it.
   if (gone.some(k => k.startsWith('JIRA_')) || c.why === 'auth') {
@@ -298,7 +344,10 @@ function pickerBody(s: TicketsState, cols: number): string[] {
   const label = ` ${t('tickets.picker.name')} `
   lines.push(render([[label, fg(P.sub)], ...field({ text: p.query, w: Math.max(10, cols - width(label) - 2) })], cols, BASE), blank(cols, BASE))
   if (p.state === 'loading') lines.push(render([[`   ${t('tickets.picker.searching', { query: p.searched })}`, fg(P.blue)]], cols, BASE))
-  else if (p.state === 'failed') lines.push(render([[`   ${t(p.why === 'auth' ? 'tickets.picker.auth' : 'tickets.picker.failed', { err: p.err ?? '' })}`, fg(P.red)]], cols, BASE))
+  else if (p.state === 'failed') {
+    const why = t(p.why === 'auth' ? 'tickets.picker.auth' : 'tickets.picker.failed', { err: p.err ?? '' })
+    lines.push(render([[`   ${why}`, fg(P.red)]], cols, BASE))
+  }
   else if (!p.boards.length) lines.push(render([[`   ${t('tickets.picker.none', { query: p.searched })}`, ITALIC + fg(P.overlay1)]], cols, BASE))
   else
     p.boards.forEach((x, i) => {
@@ -341,7 +390,8 @@ export function frame(s: TicketsState, size: Size, now: number, envPath = '.env'
     const lines = Array.from({ length: rows }, () => blank(cols, BASE))
     const mid = Math.max(0, Math.floor(rows / 2) - 1)
     lines[mid] = centred([[t('tickets.tooSmall.title'), BOLD + fg(ACCENT)]], cols, BASE)
-    if (mid + 1 < rows) lines[mid + 1] = centred([[t('tickets.tooSmall.need', { cols: MIN_SIZE.cols, rows: MIN_SIZE.rows, now: `${cols + 2} × ${rows + 2}` }), fg(P.sub)]], cols, BASE)
+    const need = t('tickets.tooSmall.need', { cols: MIN_SIZE.cols, rows: MIN_SIZE.rows, now: `${cols + 2} × ${rows + 2}` })
+    if (mid + 1 < rows) lines[mid + 1] = centred([[need, fg(P.sub)]], cols, BASE)
     return { lines, title: t('tickets.title'), firstCol: s.firstCol }
   }
   const bodyRows = rows - 1

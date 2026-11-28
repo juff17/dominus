@@ -41,12 +41,15 @@ PlasmoidItem {
     // One snapshot runs at a time, so replies can't land out of order and
     // slow cold starts can't pile up: `snapAgain` asks for another once it
     // ends, and `snapOutdated` drops its reply when an act or `seen` changed
-    // what it had read. One that runs past snapGiveUpMs is given up.
+    // what it had read. timeout(1) stops one that runs past snapGiveUpMs, and
+    // its whole process group with it, so a hung Node can't linger; one whose
+    // reply still hasn't come snapKillMs later is given up.
     property string snapCmd: ""
     property double snapStarted: 0
     property bool snapAgain: false
     property bool snapOutdated: false
     readonly property int snapGiveUpMs: 30000
+    readonly property int snapKillMs: 5000
     property int failures: 0
     property string failure: ""
     property double lastGood: 0
@@ -79,9 +82,11 @@ PlasmoidItem {
     }
 
     // Each call is its own source, so two of the same command don't merge.
-    function tray(kind, args, extra) {
+    // `limitMs`, when given, is how long it may run before it's stopped.
+    function tray(kind, args, extra, limitMs) {
         calls += 1
-        const cmd = hub + " tray " + args + " #" + calls
+        const limit = limitMs ? "timeout -k " + snapKillMs / 1000 + " " + Math.ceil(limitMs / 1000) + " " : ""
+        const cmd = limit + hub + " tray " + args + " #" + calls
         pending[cmd] = Object.assign({ kind: kind, call: calls }, extra || {})
         exec.connectSource(cmd)
         return cmd
@@ -125,7 +130,7 @@ PlasmoidItem {
         snapAgain = false
         snapOutdated = false
         snapStarted = Date.now()
-        snapCmd = tray("snapshot", "snapshot", { frees: settling })
+        snapCmd = tray("snapshot", "snapshot", { frees: settling }, snapGiveUpMs)
         settling = []
     }
 
@@ -146,8 +151,9 @@ PlasmoidItem {
         if (snapAgain) snapshot(false)
     }
 
-    // A snapshot that never ends would stop the polling: give it up, as a
-    // failed one, and let the next tick start another.
+    // A snapshot whose reply never comes, even after timeout(1) stopped it,
+    // would stop the polling: give it up, as a failed one, and let the next
+    // tick start another.
     function giveUpSnapshot() {
         const cmd = snapCmd
         const call = pending[cmd] || {}
@@ -346,7 +352,7 @@ PlasmoidItem {
     }
 
     Timer {
-        interval: root.setting("pollMs", 2000)
+        interval: R.pollInterval(root.setting("pollMs", 2000), root.expanded, root.snap, root.busy)
         running: true
         repeat: true
         triggeredOnStart: true
@@ -355,7 +361,7 @@ PlasmoidItem {
                 root.wordsAsked = true
                 root.tray("text", "text")
             }
-            if (root.snapCmd && Date.now() - root.snapStarted > root.snapGiveUpMs) root.giveUpSnapshot()
+            if (root.snapCmd && Date.now() - root.snapStarted > root.snapGiveUpMs + 2 * root.snapKillMs) root.giveUpSnapshot()
             root.snapshot(false)
         }
     }

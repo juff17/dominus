@@ -2,19 +2,20 @@
 // folder, so moving a module never breaks a path. The environment is read once,
 // as the module loads.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { accessSync, constants, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve } from 'node:path'
+import { delimiter, dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { errorMessage, logger } from './log.ts'
+import { dir, file, socket } from './contract.ts'
+import { errCode, errorMessage, logger } from './log.ts'
 
 const env = process.env
 
 // agentd's state, approvals, notes and the tray's files.
-export const RUN = join(env.XDG_RUNTIME_DIR || '/tmp', 'agent-hub')
-export const LAYOUT_RUN = `${env.XDG_RUNTIME_DIR || '/tmp'}/ghostty-layout`
+export const RUN = dir('run')
+export const LAYOUT_RUN = dir('layoutRun')
 // Touched by tmux.conf when the active tab changes; the viewer modes watch it.
-export const TAB_CHANGED = `${LAYOUT_RUN}/tab-changed`
+export const TAB_CHANGED = file('tabChanged')
 // Read by window <win>'s hub on OPEN_AGENT_KEY. One per window, so two hubs
 // asked at once each get their own.
 export const hubOpen = (win: number | string): string => join(RUN, `hub-open-${win}`)
@@ -24,26 +25,55 @@ export const AGENTD_BEAT = 'agentd.beat'
 export const CLAUDE_DIR = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 // Where the tab session saved the claude to run (tmux.conf), which
 // Ghostty's own PATH may lack.
-export const CLAUDE_FILE = join(env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'ghostty-layout', 'claude')
-type ClaudeBinOptions = { env?: NodeJS.ProcessEnv; read?: (path: string) => string; exists?: (path: string) => boolean }
+export const CLAUDE_FILE = file('claude')
+type ClaudeBinOptions = { env?: NodeJS.ProcessEnv; read?: (path: string) => string; runnable?: (path: string) => boolean }
 
-// The claude to run, which Ghostty's own PATH may lack: the one bin/ghostty-hub
-// found, else the one the tab session saved, else the installer's, else PATH's.
-export function claudeBin({ env: e = env, read = p => readFileSync(p, 'utf8'), exists = existsSync }: ClaudeBinOptions = {}): string {
-  if (e.AGENT_HUB_CLAUDE) return e.AGENT_HUB_CLAUDE
+export const isRunnable = (path: string): boolean => {
   try {
-    const saved = read(CLAUDE_FILE).trim()
-    if (saved) return saved
-  } catch (err) {
-    logger('paths').warn('claude path unreadable, using PATH', { path: CLAUDE_FILE, err: errorMessage(err) })
+    accessSync(path, constants.X_OK)
+    return true
+  } catch {
+    // Not there or not executable: the next place is tried.
+    return false
   }
-  const installed = join(homedir(), '.local/bin/claude')
-  return exists(installed) ? installed : 'claude'
+}
+
+// cmd in each of PATH's folders, in order. An empty entry is skipped, not
+// taken as the current folder.
+export const inPath = (cmd: string, path = env.PATH): string[] =>
+  (path ?? '')
+    .split(delimiter)
+    .filter(Boolean)
+    .map(dir => join(dir, cmd))
+
+function savedClaude(read: (path: string) => string): string {
+  try {
+    return read(CLAUDE_FILE).trim()
+  } catch (err) {
+    // No tab session has saved one yet, as on a fresh install.
+    const log = logger('paths')
+    if (errCode(err) === 'ENOENT') log.debug('no saved claude path', { path: CLAUDE_FILE })
+    else log.warn('saved claude path unreadable', { path: CLAUDE_FILE, err: errorMessage(err) })
+    return ''
+  }
+}
+
+// The claude to run, which Ghostty's own PATH usually lacks: AGENT_HUB_CLAUDE
+// when set, else the first that runs of PATH's, the one the tab session saved
+// and the installers' places, else a bare `claude` for PATH to find or fail
+// on. bin/ghostty-hub asks for it here (`node core/paths.ts claude`), so the
+// shell and Node look in the same places; with no Node that fits, it asks
+// claude_bin in bin/lib/core.sh, which looks in these places too.
+export function claudeBin({ env: e = env, read = p => readFileSync(p, 'utf8'), runnable = isRunnable }: ClaudeBinOptions = {}): string {
+  if (e.AGENT_HUB_CLAUDE) return e.AGENT_HUB_CLAUDE
+  const home = e.HOME || homedir()
+  const places = [...inPath('claude', e.PATH), savedClaude(read), join(home, '.local/bin/claude'), join(home, '.claude/local/claude'), '/usr/local/bin/claude']
+  return places.find(p => p && runnable(p)) ?? 'claude'
 }
 
 // The tab server (tmux.conf) and the outer layout server (layout.conf).
-export const TABS_SOCKET = env.AGENT_HUB_TABS_SOCKET || 'ghostty'
-export const LAYOUT_SOCKET = env.GHOSTTY_LAYOUT_SOCKET || 'ghostty-layout'
+export const TABS_SOCKET = socket('tabs')
+export const LAYOUT_SOCKET = socket('layout')
 
 // ~/.config/ghostty, or this repo's copy.
 export const CONF = resolve(dirname(fileURLToPath(import.meta.url)), '..')
@@ -60,3 +90,6 @@ export const tilde = (p: string): string => {
   const home = homedir()
   return p === home || p.startsWith(`${home}/`) ? `~${p.slice(home.length)}` : p
 }
+
+// For bin/ghostty-hub: node paths.ts claude
+if (import.meta.main && process.argv[2] === 'claude') process.stdout.write(`${claudeBin()}\n`)

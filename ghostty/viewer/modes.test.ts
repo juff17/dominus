@@ -70,3 +70,10 @@ test('the script lists the modes on for bin/ghostty-viewer, a line each', () => 
   assert.equal(run('list'), 'diff\tDiff\t\nx-lazygit\tlazygit\tlazygit -p .\ntodo\tTodo\t\ndiagrams\tDiagrams\t\n')
   assert.equal(run('start'), 'diff\n')
 })
+
+test('with every mode off the pane still opens on the first listed', () => {
+  const v = load()
+  const off = { ...v, 'workspace.modes': v['workspace.modes'].map(m => ({ ...m, on: false })) }
+  assert.equal(startMode(off), v['workspace.modes'][0].id)
+  assert.equal(startMode({ ...v, 'workspace.modes': [] }), 'todo')
+})

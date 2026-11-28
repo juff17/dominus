@@ -4,8 +4,8 @@
 // the whole window and draws a snapshot of its text. Nothing is lost by it
 // being a snapshot: tmux doesn't redraw the panes behind a popup either.
 
-import { LAYOUT_SOCKET } from '../core/paths.ts'
-import type { RunResult, SyncRunner } from '../core/proc.ts'
+import type { SyncRunner } from '../core/proc.ts'
+import { tmuxSyncOf } from '../core/tmux.ts'
 import { charWidth } from './term.ts'
 
 // A picture in the viewer pane is kitty placeholder cells: U+10EEEE and the
@@ -79,13 +79,13 @@ export type Missed = { exit: number | null; err: string }
 // `win` is a window id (@5). It's asked of the layout's tmux by name, not
 // whichever server $TMUX points at.
 export function capturePanes(win: string, run: SyncRunner): PaneText[] | Missed {
-  const tmux = (args: string[]): RunResult => run(['tmux', '-L', LAYOUT_SOCKET, ...args])
-  const list = tmux(['list-panes', '-t', win, '-F', '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}'])
+  const tmux = tmuxSyncOf({ run }).layout
+  const list = tmux('list-panes', '-t', win, '-F', '#{pane_id} #{pane_left} #{pane_top} #{pane_width} #{pane_height}')
   if (!list.ok) return { exit: list.exit, err: list.err }
   const panes: PaneText[] = []
   for (const line of list.out.trim().split('\n')) {
     const { id, ...at } = paneBox(line)
-    const text = tmux(['capture-pane', '-p', '-t', id])
+    const text = tmux('capture-pane', '-p', '-t', id)
     if (!text.ok) return { exit: text.exit, err: text.err }
     panes.push({ ...at, lines: text.out.split('\n') })
   }

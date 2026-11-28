@@ -9,13 +9,14 @@ import { type Image, type Pasted, attachFiles, pasteImage, sweepImages } from '.
 import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { LAYOUT_SOCKET, bin, claudeBin } from '../../core/paths.ts'
-import { type RunResult, type Runner, run } from '../../core/proc.ts'
+import { type Runner, run } from '../../core/proc.ts'
+import { type Tmux, tmuxOf } from '../../core/tmux.ts'
+import { type Work, workSet } from '../../core/work.ts'
 import { readState } from '../../agents/client.ts'
 import { type Agent, type LaunchPlan, type TaskSpec, launch } from '../../agents/model.ts'
 import { defaultFolderSetting, load as loadSettings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Hint } from '../../tui/chrome.ts'
-import { P } from '../../tui/palette.ts'
 import { go as openInHub } from '../../tray/navigate.ts'
 import { type Failing, failing } from '../logging.ts'
 import { type Panes, type State, type TabPane, selectable } from './state.ts'
@@ -29,6 +30,7 @@ import {
   change,
   filerAlive,
   filingState,
+  filingTimeoutMs,
   handoffHere,
   handoffPlace,
   handoffSpec,
@@ -41,8 +43,9 @@ import {
 } from './todo.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
-import { startBg } from '../../agents/launch.ts'
-import { paneFolderArgs } from '../../core/tmux.ts'
+import { startInBackground as startBg } from '../shared/background.ts'
+import { tabFolder } from '../shared/tab-folder.ts'
+import type { Tone } from '../shared/note.ts'
 
 const log = logger('todo')
 
@@ -68,7 +71,7 @@ export type World = {
 }
 
 export type View = {
-  say: (text: string, color?: string) => void
+  say: (text: string, tone?: Tone) => void
   draw: () => void
   confirm: (text: string, yes: () => void, key: string, answers: Hint[]) => void
   quit: (code?: number) => void
@@ -97,8 +100,6 @@ export const world = (): World => ({
 // What tmux says when there's no server on the socket at all.
 const NO_SERVER = /no server running|No such file or directory|Connection refused/
 
-type Tmux = (...args: string[]) => Promise<RunResult>
-
 // `refreshing` is when the refresh under way started (0 for none) and
 // `refreshRun` counts them, so one that hung can be given up on; `work` is
 // what quitting waits for; `retrying` the failed filings r has asked again.
@@ -107,31 +108,34 @@ type Ctx = {
   io: Io
   tabs: Tmux
   outer: Tmux
+  probeTabs: Tmux
   polls: Failing
   refreshing: number
   refreshRun: number
-  work: Set<Promise<void>>
+  work: Work
   retrying: Map<string, number>
 }
 
 // ---- Reading the world ----
 
-// A poll's tmux call gets this long, so a wedged server can't hold every
-// later refresh back.
-const POLL_TIMEOUT_MS = 5000
+// A tmux call gets this long, so a wedged server can't hold every later
+// refresh back.
+const TMUX_TIMEOUT_MS = 5000
 // A refresh still running after this is taken to have hung (a git or tmux
 // that even a kill doesn't end, on a mount that stopped answering); the
 // next one goes ahead and what the hung one finds later is dropped.
 const REFRESH_STUCK_MS = 20000
 
-async function activeFolder({ s, io, polls }: Ctx): Promise<string> {
+function activeFolder({ s, io, polls }: Ctx): Promise<string> {
   const { dir, tabsSocket, tabsSession } = s.config
-  if (!tabsSession) return dir
-  const cmd = ['tmux', '-L', tabsSocket, ...paneFolderArgs(tabsSession)]
-  const shown = await io.run(cmd, { timeout: POLL_TIMEOUT_MS })
-  if (shown.ok) polls.ok('folder')
-  else polls.failed('folder', 'active tab unreadable', { cmd, err: shown.err })
-  return (shown.ok && shown.out.trim()) || dir
+  return tabFolder({
+    run: io.run,
+    socket: tabsSocket,
+    session: tabsSession,
+    fallback: dir,
+    ok: () => polls.ok('folder'),
+    failed: why => polls.failed('folder', 'active tab unreadable', why),
+  })
 }
 
 // list-panes' lines as Panes. A window shows in several sessions (the
@@ -151,11 +155,11 @@ export function parsePanes(out: string): Map<string, TabPane> {
 
 // No tab session running means no tabs; null when tmux can't say, which
 // isn't the same as every tab being closed.
-async function readPanes({ s, io, polls }: Ctx): Promise<Panes> {
-  const cmd = ['tmux', '-L', s.config.tabsSocket, 'list-panes', '-a', '-F', '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{start_time}']
-  const listed = await io.run(cmd, { timeout: POLL_TIMEOUT_MS })
+async function readPanes({ probeTabs, polls }: Ctx): Promise<Panes> {
+  const args = ['list-panes', '-a', '-F', '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{start_time}']
+  const listed = await probeTabs(...args)
   if (!listed.ok && !NO_SERVER.test(listed.err)) {
-    polls.failed('panes', 'tab session unreadable', { cmd, err: listed.err })
+    polls.failed('panes', 'tab session unreadable', { cmd: ['tmux', ...args], err: listed.err })
     return null
   }
   polls.ok('panes')
@@ -221,7 +225,7 @@ function attempt<T>(c: Ctx, action: () => T): Attempt<T> {
     return { value: action() }
   } catch (error) {
     log.warn('store write failed', { err: errorMessage(error) })
-    c.io.say(errorMessage(error), P.red)
+    c.io.say(errorMessage(error), 'bad')
     return { error }
   } finally {
     readStore(c, true)
@@ -238,13 +242,13 @@ function setDone(c: Ctx, item: Item): void {
   // The store's error stays on the status row, and the cursor where it is.
   if (error) return
   if (!value) {
-    io.say(t('todo.say.gone'), P.peach)
+    io.say(t('todo.say.gone'), 'warn')
     return
   }
   log.info(item.done ? 'todo reopened' : 'todo done', { id: item.id })
   // Done leaves the list, so the cursor moves on instead of following it.
   if (!item.done && !s.showDone && next) s.cursorId = next.id
-  io.say(t(item.done ? 'todo.say.reopened' : 'todo.say.done', { title: item.title }), item.done ? P.blue : P.green)
+  io.say(t(item.done ? 'todo.say.reopened' : 'todo.say.done', { title: item.title }), item.done ? 'working' : 'ok')
 }
 
 function setCategory(c: Ctx, item: Item): void {
@@ -292,7 +296,7 @@ async function finishAdd(c: Ctx, { title, cat, note, replaces, images }: ui.ByHa
   if (!item) return
   log.info('todo added', { id: item.id, repo: item.repo, cat: item.cat, replaces })
   s.cursorId = item.id
-  io.say(t('todo.say.added', { repo: item.repo, title: item.title }), P.green)
+  io.say(t('todo.say.added', { repo: item.repo, title: item.title }), 'ok')
 }
 
 // ---- The filer ----
@@ -304,7 +308,7 @@ function runFiler({ io }: Ctx, args: string[], ended?: () => void): boolean {
   const cmd = [io.node, io.todoCli, 'file', ...args]
   const failed = (error: unknown): void => {
     log.warn('filer not started', { cmd, err: errorMessage(error) })
-    io.say(t('todo.say.filerFailed', { err: errorMessage(error) }), P.red)
+    io.say(t('todo.say.filerFailed', { err: errorMessage(error) }), 'bad')
     ended?.()
   }
   try {
@@ -325,19 +329,19 @@ function file(c: Ctx, text: string, images: readonly Image[] = []): void {
   // runFiler has said why it didn't start.
   if (!runFiler(c, ['--dir', folder, ...images.flatMap(i => ['--image', i.path]), '--', text])) return
   log.info('todo sent to Claude', { path: folder, chars: text.length, images: images.length })
-  c.io.say(t('todo.say.sent'), P.peach)
+  c.io.say(t('todo.say.sent'), 'warn')
 }
 
 // r on a failed filing. Until the retry's filer has written its own
 // filing, the item still reads as failed, and a second r would start a
 // second filer over the first; c.retrying holds the filing r saw, by id.
 function retryFiling(c: Ctx, item: Item | undefined): void {
-  if (!item?.filing || filingState(item) !== 'failed') return
+  if (!item?.filing || filingState(item, Date.now(), filingTimeoutMs(c.io.settings())) !== 'failed') return
   const { retrying } = c
   const { id } = item
   const seen = item.filing.started
   if (retrying.get(id) === seen) {
-    c.io.say(t('todo.say.askedAgain'), P.peach)
+    c.io.say(t('todo.say.askedAgain'), 'warn')
     return
   }
   // Over once the filer has exited: it either took the item over, which
@@ -346,7 +350,7 @@ function retryFiling(c: Ctx, item: Item | undefined): void {
   if (!runFiler(c, ['--retry', id], ended)) return
   retrying.set(id, seen)
   log.info('filing retried', { id })
-  c.io.say(t('todo.say.askedAgain'), P.peach)
+  c.io.say(t('todo.say.askedAgain'), 'warn')
 }
 
 // Stops the filer, and the claude it started, which share its process group.
@@ -374,7 +378,7 @@ function pasteImageInto(c: Ctx): void {
   if (!ui.takesImages(s.prompt)) return
   const r = io.pasteImage()
   if ('error' in r) {
-    io.say(r.error, P.peach)
+    io.say(r.error, 'warn')
     return
   }
   ui.attachImage(s.prompt, r.image)
@@ -387,7 +391,7 @@ function pasteFiles(c: Ctx, files: readonly string[]): boolean {
   const { s, io } = c
   if (!files.length || !ui.takesImages(s.prompt)) return false
   for (const r of io.attachFiles(files)) {
-    if ('error' in r) io.say(r.error, P.peach)
+    if ('error' in r) io.say(r.error, 'warn')
     else ui.attachImage(s.prompt, r.image)
   }
   io.draw()
@@ -427,9 +431,9 @@ export type HandoffHow = Pick<ui.HandoffPrompt, 'worktree' | 'model'>
 async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow): Promise<void> {
   const { s, io } = c
   const todo = ids.filter(id => !s.handingOff.has(id))
-  if (!todo.length) return io.say(t('todo.handOff.starting', { n: s.handingOff.size }), P.peach)
+  if (!todo.length) return io.say(t('todo.handOff.starting', { n: s.handingOff.size }), 'warn')
   for (const id of todo) s.handingOff.add(id)
-  io.say(t('todo.handOff.starting', { n: todo.length }), P.peach)
+  io.say(t('todo.handOff.starting', { n: todo.length }), 'warn')
   log.info('hand-off started', { ids: todo, worktree: how.worktree, model: how.model })
   const started: Item[] = []
   const failed: string[] = []
@@ -441,8 +445,13 @@ async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow
         const item = s.items.find(i => i.id === id)
         if (!item) continue
         const values = io.settings()
-        const spec = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'] })
-        const outcome = spec ? await startAgent(c, item, { ...spec, sandbox: values['todo.handoff.sandbox'] }) : { error: t('todo.handOff.repoGone', { repo: item.repo }) }
+        const spec = handoffSpec(
+          handoffPlace(item, at),
+          { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] },
+        )
+        const outcome = spec
+          ? await startAgent(c, item, { ...spec, sandbox: values['todo.handoff.sandbox'] })
+          : { error: t('todo.handOff.repoGone', { repo: item.repo }) }
         if (outcome.error === undefined) {
           started.push(item)
           // Its agent is running, so its mark goes now, not after the rest.
@@ -450,7 +459,9 @@ async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow
           unrecorded ??= outcome.storeError
           continue
         }
-        log.warn('agent not started', { id, err: outcome.error })
+        // A claude that didn't start is logged where it was run; this is the
+        // hand-off as the user sees it, which a gone repo fails too.
+        log.warn('hand-off failed', { id, err: outcome.error })
         failed.push(`${item.title}: ${outcome.error}`)
       } finally {
         s.handingOff.delete(id)
@@ -464,18 +475,17 @@ async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow
   const result = ui.handoffResult(started, failed)
   // An agent the store couldn't record would read as never handed off, so
   // the store's error stays showing rather than the green summary.
-  if (result.ok && unrecorded) return io.say(errorMessage(unrecorded), P.red)
-  io.say(result.text, result.ok ? P.green : P.red)
+  if (result.tone === 'ok' && unrecorded) return io.say(errorMessage(unrecorded), 'bad')
+  io.say(result.text, result.tone)
 }
 
 // '' once it's running, else what went wrong.
 type Started = { error?: string }
 
-// claude --bg prints its id and returns once the agent is running.
-async function startInBackground({ io }: Ctx, cwd: string, plan: LaunchPlan, claude: string): Promise<Started> {
-  const { exit, out, error } = await startBg(io.spawn, claude, plan, cwd)
-  if (error) return { error: t('todo.handOff.noClaude', { err: error.message }) }
-  return exit ? { error: t('todo.handOff.bgFailed', { out: ui.tidy(out).trim().slice(0, 120) }) } : {}
+async function startInBackground({ io }: Ctx, id: string, cwd: string, plan: LaunchPlan, claude: string): Promise<Started> {
+  const r = await startBg({ spawn: io.spawn, claude, log }, plan, cwd, { id, kind: 'agent' })
+  if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
+  return r.err ? { error: t('todo.handOff.bgFailed', { out: ui.tidy(r.out).trim().slice(0, 120) }) } : {}
 }
 
 // storeError: the agent started but its hand-off couldn't be recorded.
@@ -484,11 +494,10 @@ type AgentRun = { error: string } | { error?: undefined; storeError?: unknown }
 async function startAgent(c: Ctx, item: Item, spec: TaskSpec): Promise<AgentRun> {
   const plan = launch(spec)
   const claude = c.io.claude()
-  const started = await startInBackground(c, spec.cwd, plan, claude)
+  const started = await startInBackground(c, item.id, spec.cwd, plan, claude)
   if (started.error !== undefined) return { error: started.error }
   const handoff = { name: plan.name, where: 'bg' as const, pane: '', at: Date.now() }
   const { error } = attempt(c, () => change(item.id, { handoff }))
-  log.info('agent started', { id: item.id, name: plan.name })
   return { storeError: error }
 }
 
@@ -508,7 +517,7 @@ async function goToAgent(c: Ctx, item: Item, agent: Agent): Promise<void> {
   const went = await c.io.openInHub(agent, win ? `layout-${win}` : '')
   if (!went.ok) {
     log.warn('agent not opened in the hub', { id: item.id, err: went.message })
-    return c.io.say(went.message, P.red)
+    return c.io.say(went.message, 'bad')
   }
   log.info('went to agent', { id: item.id, agent: agent.id })
   leave(c)
@@ -540,11 +549,11 @@ async function goToTab(c: Ctx, item: Item, pane: string, at: TabPane): Promise<v
 
 function offerReopen(c: Ctx, item: Item) {
   const { io } = c
-  if (!c.s.config.win) return io.say(t('todo.go.noLayout'), P.red)
+  if (!c.s.config.win) return io.say(t('todo.go.noLayout'), 'bad')
   const folder = ui.reopenDir(item, io.exists)
-  if (!folder) return io.say(t('todo.go.closedAndGone', { repo: item.repo }), P.peach)
+  if (!folder) return io.say(t('todo.go.closedAndGone', { repo: item.repo }), 'warn')
   const ask = t(item.session ? 'todo.confirm.reopenResume' : 'todo.confirm.reopen', { folder: basename(folder) })
-  io.confirm(ask, () => void track(c, reopen(c, item, folder)), '\r', [
+  io.confirm(ask, () => void c.work.track(reopen(c, item, folder)), '\r', [
     ['↵', t('hints.open')],
     [t('todo.confirm.otherKeys'), t('hints.cancel')],
   ])
@@ -563,7 +572,7 @@ async function goTo(c: Ctx, item: Item): Promise<void> {
   const pane = agentTab || item.pane
   if (!pane) return io.say(tabs.noTabText(item))
   // Unread, an open tab would look closed and be offered for reopening.
-  if (!s.panes) return io.say(t('todo.go.tabsUnread'), P.red)
+  if (!s.panes) return io.say(t('todo.go.tabsUnread'), 'bad')
   const at = agentTab ? s.panes.get(agentTab) : tabs.paneAt(s.panes, pane, item.paneServer)
   if (at?.hub) return goToHubTab(c, at)
   if (at) return goToTab(c, item, pane, at)
@@ -575,12 +584,12 @@ async function reopen(c: Ctx, item: Item, folder: string): Promise<void> {
   const { win, popup } = s.config
   const claude = c.io.claude()
   const made = await c.tabs('new-window', '-t', `ghostty-${win}:`, '-c', folder, '-P', '-F', '#{pane_id}')
-  if (!made.ok) return io.say(t('todo.go.noTab', { err: made.err }), P.red)
+  if (!made.ok) return io.say(t('todo.go.noTab', { err: made.err }), 'bad')
   const pane = made.out.trim()
   const typed = await typeLine(c, pane, ui.reopenLine(claude, item.session))
   if (typed) {
     log.warn('claude not started', { id: item.id, pane, err: typed })
-    return io.say(t('todo.go.noClaude', { err: typed }), P.red)
+    return io.say(t('todo.go.noClaude', { err: typed }), 'bad')
   }
   // Its server replaces the old pane's, which may have been another's.
   write(c, () => change(item.id, { pane, paneServer: tabs.serverOf(s.panes) }))
@@ -592,42 +601,22 @@ async function reopen(c: Ctx, item: Item, folder: string): Promise<void> {
   void refresh(c)
 }
 
-// ---- Work in flight ----
-
-// Work that records what it did only at its end (a hand-off, a reopened
-// tab, an add by hand), which the view waits for before it quits: quitting
-// halfway would leave agents unstarted and what did start unrecorded.
-function track(c: Ctx, work: Promise<void>): Promise<void> {
-  c.work.add(work)
-  const done = (): void => void c.work.delete(work)
-  work.then(done, done)
-  return work
-}
-
-// Includes work started meanwhile.
-async function settled(c: Ctx): Promise<void> {
-  while (c.work.size) await Promise.allSettled([...c.work])
-}
-
 export function todoEffects(s: State, io: Io) {
   const polls = failing(log)
-  // Every tmux call but the polls is something you asked for, so each
-  // failure is logged.
-  const tmux = async (socket: string, args: string[]): Promise<RunResult> => {
-    const cmd = ['tmux', '-L', socket, ...args]
-    const r = await io.run(cmd)
-    if (!r.ok) log.warn('tmux failed', { cmd, err: r.err })
-    return r
-  }
+  // Every tmux call but the polls is something you asked for, so a failure
+  // is logged at warn; a poll's goes through polls. The window's own server
+  // is the layout's, which outer names.
+  const tmux = tmuxOf({ log, run: (cmd, o) => io.run(cmd, { timeout: TMUX_TIMEOUT_MS, ...o }), socket: s.config.tabsSocket, layoutSocket: LAYOUT_SOCKET })
   const c: Ctx = {
     s,
     io,
-    tabs: (...args) => tmux(s.config.tabsSocket, args),
-    outer: (...args) => tmux(LAYOUT_SOCKET, args),
+    tabs: tmux.tabs,
+    outer: tmux.layout,
+    probeTabs: tmux.probeTabs,
     polls,
     refreshing: 0,
     refreshRun: 0,
-    work: new Set(),
+    work: workSet(),
     retrying: new Map(),
   }
   return {
@@ -641,18 +630,18 @@ export function todoEffects(s: State, io: Io) {
     setType: (item: Item) => setType(c, item),
     save: (edit: ui.EditSave) => save(c, edit),
     erase: (item: Item) => erase(c, item),
-    finishAdd: (add: ui.ByHand) => track(c, finishAdd(c, add)),
+    finishAdd: (add: ui.ByHand) => c.work.track(finishAdd(c, add)),
     file: (text: string, images?: readonly Image[]) => file(c, text, images),
     pasteImage: () => pasteImageInto(c),
     pasteFiles: (files: readonly string[]) => pasteFiles(c, files),
     sweepImages: () => sweep(c),
     retryFiling: (item: Item | undefined) => retryFiling(c, item),
     handoffAt: () => handoffAt(c),
-    handOff: (ids: readonly string[], at: Here, how: HandoffHow) => track(c, handOff(c, ids, at, how)),
+    handOff: (ids: readonly string[], at: Here, how: HandoffHow) => c.work.track(handOff(c, ids, at, how)),
     goTo: (item: Item) => goTo(c, item),
-    reopen: (item: Item, folder: string) => track(c, reopen(c, item, folder)),
-    busy: () => c.work.size > 0,
-    settled: () => settled(c),
+    reopen: (item: Item, folder: string) => c.work.track(reopen(c, item, folder)),
+    busy: c.work.busy,
+    settled: c.work.settled,
   }
 }
 

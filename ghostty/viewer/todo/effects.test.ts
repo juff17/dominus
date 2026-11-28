@@ -147,7 +147,7 @@ test('↵ on a closed tab asks, then reopens Claude there, resuming its session'
   await fx.reopen(item('e5f'), paths.beta)
   assert.deepEqual(tmux.acted(), [
     ['tmux', '-L', TABS, 'new-window', '-t', 'ghostty-1:', '-c', paths.beta, '-P', '-F', '#{pane_id}'],
-    ['tmux', '-L', TABS, 'send-keys', '-t', '%7', '-l', '/opt/claude\\ bin/claude --resume sess-123'],
+    ['tmux', '-L', TABS, 'send-keys', '-t', '%7', '-l', "'/opt/claude bin/claude' --resume sess-123"],
     ['tmux', '-L', TABS, 'send-keys', '-t', '%7', 'Enter'],
     ['tmux', '-L', LAYOUT, 'show', '-t', 'layout-1', '-v', '@tabs'],
     ['tmux', '-L', LAYOUT, 'select-pane', '-t', '%3'],
@@ -206,7 +206,8 @@ test('claude that fails to start: the hand-off says why, and nothing is recorded
   await fx.handOff(['a1b'], s.here, { worktree: false, model: 'opus' })
   assert.equal(seen.said.at(-1), "couldn't start Crash when saving an empty file: claude --bg failed: not logged in")
   assert.equal(load().find(i => i.id === 'a1b')!.handoff, undefined)
-  assert.match(logged(), /WARN todo: agent not started \{"id":"a1b","err":"claude --bg failed: not logged in"\}/)
+  assert.match(logged(), /ERROR todo: agent not started \{"id":"a1b","cmd":\["claude","--bg",.*\],"exit":1,"err":"not logged in"/)
+  assert.match(logged(), /WARN todo: hand-off failed \{"id":"a1b","err":"claude --bg failed: not logged in"\}/)
   await tick()
 })
 

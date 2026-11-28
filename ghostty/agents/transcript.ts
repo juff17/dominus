@@ -1,8 +1,9 @@
 // Folds a session's transcript (~/.claude/projects/*/<id>.jsonl) one entry
-// at a time, as agentd reads the file's new lines (daemon.ts). Nothing here
+// at a time, as agentd reads the file's new lines (tail.ts). Nothing here
 // touches the world but Settings' hub.maxEvents, read as events arrive.
 
-import { type JsonRecord, isRecord } from '../core/json.ts'
+import { time as isoTime } from '../core/coerce.ts'
+import { type JsonRecord, isRecord, num, str } from '../core/json.ts'
 import { load as settings } from '../settings/settings.ts'
 import { firstLine } from './text.ts'
 
@@ -59,10 +60,7 @@ export function emptyTranscript(): Transcript {
   }
 }
 
-const str = (v: unknown): string => (typeof v === 'string' ? v : '')
-const count = (v: unknown): number => (typeof v === 'number' ? v : 0)
-
-const time = (e: JsonRecord): number => Date.parse(String(e.timestamp)) || 0
+const time = (e: JsonRecord): number => isoTime(e.timestamp)
 const HTML: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
 const unescapeHtml = (s: string): string => s.replace(/&(lt|gt|amp|quot|#39);/g, (_, n: string) => HTML[n])
 
@@ -181,7 +179,7 @@ function addToolUse(t: Transcript, b: JsonRecord, at: number): void {
 function addAssistant(t: Transcript, msg: JsonRecord, at: number): void {
   if (typeof msg.model === 'string' && msg.model && msg.model !== '<synthetic>') t.model = msg.model
   const u = msg.usage
-  if (isRecord(u)) t.ctx = count(u.input_tokens) + count(u.cache_creation_input_tokens) + count(u.cache_read_input_tokens)
+  if (isRecord(u)) t.ctx = num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens)
   const blocks: unknown[] = Array.isArray(msg.content) ? msg.content : []
   for (const b of blocks) {
     if (!isRecord(b)) continue

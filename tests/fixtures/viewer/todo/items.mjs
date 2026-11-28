@@ -8,6 +8,7 @@ const SLACK = 5000
 export function todos({ now = Date.now(), alpha, beta, gamma, home, filing = false }) {
   const at = (root, repo, extra = {}) => ({ root, repo, cwd: root, worktree: '', branch: 'main', ...extra })
   const ago = ms => now - ms - SLACK
+  /** @type {Record<string, unknown>[]} */
   const items = [
     {
       id: 'a1b', title: 'Crash when saving an empty file', cat: 'bug', type: 'research', by: 'claude', pane: '%1',

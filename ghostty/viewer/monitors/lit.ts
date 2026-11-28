@@ -1,5 +1,5 @@
-// Its own file because draw-pipes.ts uses it too, and draw.ts imports
-// draw-pipes.ts.
+// Its own file because pipes/draw.ts uses it too, and draw.ts imports
+// pipes/draw.ts.
 
 import { BOLD, P, type Span, fg } from '../../tui/term.ts'
 

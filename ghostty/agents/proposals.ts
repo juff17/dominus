@@ -4,10 +4,11 @@
 // tray's (tray/approvals.ts).
 
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { errCode, logger, warnOnce } from '../core/log.ts'
+import { readJsonFile } from '../core/json.ts'
+import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
 import { RUN } from '../core/paths.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
@@ -99,12 +100,9 @@ export function readApprovals(dir = APPROVALS): Proposal[] {
   }
   const out: Proposal[] = []
   for (const f of files.sort()) {
-    try {
-      const p: unknown = JSON.parse(readFileSync(join(dir, f), 'utf8'))
-      if (isProposal(p)) out.push(p)
-    } catch (err) {
-      warnOnce(log, 'approval skipped', err, { path: join(dir, f) })
-    }
+    // One gone since the listing was answered meanwhile: no news.
+    const p = readJsonFile(join(dir, f), onceLogger(log), 'approval skipped')
+    if (isProposal(p)) out.push(p)
   }
   return out
 }

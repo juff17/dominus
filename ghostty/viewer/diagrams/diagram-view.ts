@@ -10,10 +10,11 @@
 // This file wires the keys and the terminal; state.ts holds the state,
 // draw.ts draws it and effects.ts does what touches the world.
 
-import { existsSync, mkdirSync, watch } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 
 import { errorMessage, logger } from '../../core/log.ts'
 import { runSync } from '../../core/proc.ts'
+import { load as settings } from '../../settings/settings.ts'
 import type { Mouse } from '../../tui/input.ts'
 import { leave, needTerminal, out, paint, startPane } from '../../tui/screen.ts'
 import { logCrashes } from '../logging.ts'
@@ -21,9 +22,10 @@ import { type View, panBy, zoomAt } from '../view.ts'
 import { type Diagram, type Point, dropPicture, keyAction, parseInput, resendPicture } from './diagram.ts'
 import { frame } from './draw.ts'
 import { diagramEffects } from './effects.ts'
-import { type Size, config, createState, diagram, middle, mouseAction, panPixels, region, select as selectIn, zoomStep } from './state.ts'
-import { onTabChanged } from '../tab.ts'
+import { type Size, config, createState, diagram, middle, mouseAction, panPixels, panStep, region, select as selectIn, zoomStep } from './state.ts'
+import { onTabChanged, watchFolder } from '../tab.ts'
 import { FOCUS_IN, FOCUS_OFF, FOCUS_ON } from '../../tui/input.ts'
+import { expireNotes } from '../shared/note.ts'
 
 const log = logger('diagrams')
 logCrashes(log)
@@ -31,7 +33,7 @@ logCrashes(log)
 const SCREEN = { drag: true, pixels: true, paste: false }
 // tmux passes focus reports on with focus-events on.
 
-const s = createState(config())
+const s = createState(config(process.env, settings()['layout.diagramsPercent']))
 const { pane: PANE, panes: PANES, follows: FOLLOWS } = s.config
 
 const size = (): Size => ({ cols: process.stdout.columns, rows: process.stdout.rows })
@@ -45,7 +47,10 @@ function draw(): void {
   s.chips = f.chips
   s.view = f.view
   paint(f.lines, { clear: true, before: f.setup })
+  expireNote()
 }
+
+const expireNote = expireNotes(s, schedule, 4000)
 
 // A listed diagram's PNG that left the cache comes back when the mod draws
 // it again, which it does without rewriting the pane file, so no change
@@ -73,14 +78,9 @@ function schedule(): void {
   }, 8)
 }
 
-let noteTimer: NodeJS.Timeout | undefined
+// Diagrams says only what failed.
 function say(text: string): void {
-  s.note = text
-  clearTimeout(noteTimer)
-  noteTimer = setTimeout(() => {
-    s.note = ''
-    schedule()
-  }, 4000)
+  s.note = { text, tone: 'bad' }
   schedule()
 }
 
@@ -101,7 +101,7 @@ function drawn(): { d: Diagram; view: View } | undefined {
 function zoom(dir: 1 | -1, at: Point): void {
   const shown = drawn()
   if (!shown) return
-  const step = zoomStep()
+  const step = zoomStep(settings())
   s.view = zoomAt(shown.d, region(s, size()), shown.view, dir > 0 ? step : 1 / step, at.px, at.py)
   schedule()
 }
@@ -153,7 +153,7 @@ function onKey(key: string): void {
       if (PANE.next) quit(PANE.next)
       break
     case 'pan':
-      pan(panPixels(region(s, size()), act[1], act[2]))
+      pan(panPixels(region(s, size()), act[1], act[2], panStep(settings())))
       break
     case 'zoom':
       zoom(act[1], middle(region(s, size())))
@@ -223,9 +223,14 @@ startPane({
   onEnter: `\x1b[16t\x1b[?1016$p${FOCUS_ON}`,
 })
 
-watch(PANES, (_, name) => {
-  if (!FOLLOWS || `${PANES}/${name}` === s.paneFile) setTimeout(fx.readState, 30)
-})
+// '' is the catch-up after a watch that failed was made again.
+watchFolder(
+  PANES,
+  name => {
+    if (!FOLLOWS || !name || `${PANES}/${name}` === s.paneFile) setTimeout(fx.readState, 30)
+  },
+  log,
+)
 onTabChanged(() => setTimeout(fx.readState, 30), log)
 fx.readState()
 schedule()

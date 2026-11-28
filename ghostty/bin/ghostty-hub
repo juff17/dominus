@@ -12,16 +12,6 @@
 
 source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
 
-# Ghostty's own PATH usually lacks claude, and ~/.local/bin, where claude's
-# installer puts it, so look there as well; the cache is where
-# ghostty-claude-start last found it.
-if [[ -z ${AGENT_HUB_CLAUDE:-} ]]; then
-  for c in "$(command -v claude)" "$(cat "$GHOSTTY_CACHE/claude" 2>/dev/null)" \
-    "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /usr/local/bin/claude; do
-    [[ -n $c && -x $c ]] && { AGENT_HUB_CLAUDE=$c; break; }
-  done
-fi
-export AGENT_HUB_CLAUDE=${AGENT_HUB_CLAUDE:-claude}
 export GHOSTTY_CONF
 
 # Node is found again before each restart, as the one it ran may have gone
@@ -77,8 +67,13 @@ case ${1:-} in
     ;;
   attach)
     # Not exec: when attaching fails, the pane stays to say why rather than
-    # closing at once.
-    "$AGENT_HUB_CLAUDE" attach "$2"
+    # closing at once. Ghostty's own PATH usually lacks claude, so it's found
+    # where the hub's Node code finds it (claudeBin in core/paths.ts), or by
+    # the shell's copy of that search when no Node that fits can say.
+    claude=''
+    if find_node; then claude=$("$NODE" "$GHOSTTY_CONF/core/paths.ts" claude 2>/dev/null); fi
+    [[ -n $claude ]] || claude=$(claude_bin)
+    "$claude" attach "$2"
     rc=$?
     if ((rc != 0)); then
       ah_log error hub "claude attach failed" id "$2" exit "$rc"

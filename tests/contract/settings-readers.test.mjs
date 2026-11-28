@@ -3,12 +3,13 @@
 // with the type and values its reader expects. A script's fallback is used when
 // Node can't answer, so it should be the default.
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { BIN, CONF, sandbox } from '../harness.mjs'
-import { PLASMOID, nodeJson } from '../fixtures/shell/lib.mjs'
+import { PLASMOID, needs, nodeJson } from '../fixtures/shell/lib.mjs'
 
 const settings = await import(join(CONF, 'settings/catalog.ts'))
 const read = f => readFileSync(f, 'utf8')
@@ -23,23 +24,23 @@ const calls = [...scripts, ...libs].flatMap(s =>
     .flatMap(l => [...l.matchAll(/\bsetting ([\w.]+) (''|\w+) ([\w.+-]+)/g)].map(m => [s, m[1], m[2] === "''" ? '' : m[2], m[3]])),
 )
 
-test('the shell’s setting calls are these', () => {
-  assert.deepEqual(
-    calls.map(c => c.join(' ')),
-    [
-      'ghostty-editor editor.app  code',
-      'ghostty-editor editor.window  default',
-      'ghostty-editor editor.open  root',
-      'ghostty-surface layout.header  true',
-      'ghostty-surface layout.sidePanel  true',
-      'ghostty-surface workspace.viewerShown  hidden',
-      'ghostty-term keys.newTab  ctrl+shift+t',
-      'ghostty-viewer-toggle layout.sidePanel  true',
-      'lib/layout.sh layout.viewerPercent GHOSTTY_VIEWER_SHARE 30',
-      'lib/layout.sh layout.railCols GHOSTTY_RAIL_COLS 6',
-      'lib/layout.sh layout.topRows GHOSTTY_TOP_ROWS 10',
-    ],
-  )
+test('the scan finds the shell’s setting calls, and each reads its key through settings.ts', () => {
+  // The scripts known to read Settings, so a scan that stops matching shows here.
+  const readers = new Set(calls.map(([script]) => script))
+  for (const script of ['ghostty-editor', 'ghostty-surface', 'ghostty-term', 'lib/layout.sh']) assert.ok(readers.has(script), `no setting call found in ${script}`)
+  const box = sandbox('contract-settings')
+  try {
+    // A value unlike its default where there's one, so the answer can only have come through Node.
+    const other = row =>
+      row.type === 'number' ? row.max : row.type === 'bool' ? !row.default : row.type === 'choice' ? row.choices.find(c => c.value !== row.default).value : row.default
+    box.settings(Object.fromEntries(calls.map(([, key]) => [key, other(settings.row(key))])))
+    for (const [script, key, , fallback] of calls) {
+      const r = spawnSync('bash', ['-c', 'source "$1"; setting "$2" "" "$3"', 'bash', join(BIN, 'ghostty-lib.sh'), key, fallback], { env: box.env, encoding: 'utf8' })
+      assert.equal(r.stdout.trim(), String(other(settings.row(key))), `${script}: setting ${key}`)
+    }
+  } finally {
+    box.cleanup()
+  }
 })
 
 const ONOFF = new Set(['layout.header', 'layout.sidePanel'])
@@ -78,21 +79,43 @@ test('popup_opens is asked about built-in mode ids only', () => {
   for (const id of ids) assert.ok(settings.BUILTIN_MODES.some(m => m.id === id))
 })
 
-test('ghostty-claude-ping’s jq reads tray.tabBell with the same default', () => {
-  const ping = read(join(BIN, 'ghostty-claude-ping'))
-  assert.match(ping, /if has\("tray\.tabBell"\) then \."tray\.tabBell" else true end/)
-  assert.equal(settings.row('tray.tabBell').type, 'bool')
-  assert.equal(settings.row('tray.tabBell').default, true)
-  // The file it reads is settings.ts's.
-  assert.match(ping, /settings=\$\{AGENT_HUB_SETTINGS:-\$\{XDG_STATE_HOME:-\$HOME\/\.local\/state\}\/agent-hub\/settings\.json\}/)
+// What the jq program a script reads `key` with prints for a settings file
+// holding each of `files`, run the way the script runs it. The script is
+// read only to find its program, so the program itself is what's checked.
+function jqReads(script, key, files) {
+  const program = [...read(script).matchAll(/\bjq -r '([^']*)' "\$settings"/g)].map(m => m[1]).find(p => p.includes(`"${key}"`))
+  assert.ok(program, `${script} reads ${key} with jq`)
+  const box = sandbox('contract-jq')
+  try {
+    return files.map((content, i) => {
+      const r = spawnSync('jq', ['-r', program, box.write(`settings-${i}.json`, content)], { encoding: 'utf8' })
+      assert.equal(r.status, 0, r.stderr)
+      return r.stdout.trim()
+    })
+  } finally {
+    box.cleanup()
+  }
+}
+
+// A bool's reader gives the catalog's default when the key is missing, and
+// the value when it's set either way.
+function readsBool(script, key) {
+  const row = settings.row(key)
+  assert.equal(row.type, 'bool', key)
+  assert.deepEqual(jqReads(script, key, [{}, { other: false }, { [key]: false }, { [key]: true }]), [
+    String(row.default),
+    String(row.default),
+    'false',
+    'true',
+  ])
+}
+
+test('ghostty-claude-ping’s jq reads tray.tabBell with the same default', { skip: needs('jq') }, () => {
+  readsBool(join(BIN, 'ghostty-claude-ping'), 'tray.tabBell')
 })
 
-test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', () => {
-  const hook = read(join(CONF, '../hub-plugin/hooks/fetch-before-worktree.sh'))
-  assert.match(hook, /if has\("worktree\.fetch"\) then \."worktree\.fetch" else true end/)
-  assert.equal(settings.row('worktree.fetch').type, 'bool')
-  assert.equal(settings.row('worktree.fetch').default, true)
-  assert.match(hook, /settings=\$\{AGENT_HUB_SETTINGS:-\$\{XDG_STATE_HOME:-\$HOME\/\.local\/state\}\/agent-hub\/settings\.json\}/)
+test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', { skip: needs('jq') }, () => {
+  readsBool(join(CONF, '../hub-plugin/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
 })
 
 test('tray.ts’s widgetSettings reads keys settings.ts has', () => {

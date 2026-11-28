@@ -1,0 +1,140 @@
+"""approval-guard.py, the PreToolUse(Bash) hook: an agent may propose, list,
+reject or dismiss with any skill's approval.py, but a command that approves
+is denied, so only the user approves, from the tray or Alt+A."""
+
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+HOOK = Path(__file__).resolve().parents[1] / "hooks/approval-guard.py"
+_spec = importlib.util.spec_from_file_location("approval_guard", HOOK)
+approval_guard = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(approval_guard)
+HOOKS_JSON = Path(__file__).resolve().parents[1] / "hooks/hooks.json"
+SCRIPT = "${CLAUDE_PLUGIN_ROOT}/skills/pr-babysit/scripts/approval.py"
+
+
+class Guard(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.logs = Path(tmp.name) / "logs"
+        self.env = dict(os.environ, AGENT_HUB_LOG_DIR=str(self.logs))
+
+    def hook(self, command, tool="Bash"):
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command}}
+        r = subprocess.run([str(HOOK)], input=json.dumps(payload), env=self.env, capture_output=True, text=True,
+                           timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        return json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"] if r.stdout.strip() else "allow"
+
+    def test_approving_is_denied_from_any_skill_and_however_it_is_run(self):
+        for command in (
+            f"python3 {SCRIPT} approve 1795-reply-abc",
+            "python3 hub-plugin/skills/review/scripts/approval.py approve 1-comment-x --body-file /tmp/b",
+            "cd /x && ./approval.py approve 1-jira-y",
+            f"python3 {SCRIPT} list; python3 {SCRIPT} approve 2-push-z",
+            f"bash -c 'python3 {SCRIPT} approve 3-retry-q'",
+            f"python3 '{SCRIPT}' 'approve' 4-x",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+        log = (self.logs / "approval_guard.log").read_text()
+        self.assertIn("INFO approval_guard: approve denied", log)
+
+    def test_everything_else_an_agent_does_with_approvals_goes_through(self):
+        for command in (
+            f'python3 {SCRIPT} propose reply https://github.com/u/r/pull/1 --session s --comment rc:5 --body "please approve"',
+            f"python3 {SCRIPT} list",
+            f"python3 {SCRIPT} reject 1-reply-abc",
+            f"python3 {SCRIPT} dismiss 1-reply-abc",
+            f"python3 {SCRIPT} list | jq '.[] | select(.status == \"approve\")'",
+            "git log --grep approve",
+            "echo 'approval.py; approve'",
+        ):
+            self.assertEqual(self.hook(command), "allow", command)
+
+    def test_an_unclosed_quote_still_cannot_slip_an_approve_through(self):
+        self.assertEqual(self.hook(f"python3 {SCRIPT} approve 1-x --body-file 'oops"), "deny")
+        self.assertEqual(self.hook(f"python3 {SCRIPT} propose reply --body 'oops"), "allow")
+
+    def test_other_tools_and_bad_input_are_left_alone(self):
+        self.assertEqual(self.hook(f"python3 {SCRIPT} approve 1-x", tool="Read"), "allow")
+        r = subprocess.run([str(HOOK)], input="not json", env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stdout), (0, ""))
+
+    def test_text_that_only_mentions_approve_goes_through(self):
+        for command in (
+            'grep -rn "approval.py approve" .',
+            "grep -rn 'approval.py approve' hub-plugin | head -5",
+            'git commit -m "Guard: deny approval.py approve from agents"',
+            "git commit -m \"$(cat <<'EOF'\nDeny approval.py approve\n\nIt's the user's call (always).\nEOF\n)\"",
+            "git commit -F - <<'EOF'\npython3 approval.py approve 1-x\nEOF",
+            'gh pr create --title "Guard" --body "Agents can\'t run approval.py approve any more"',
+            "gh pr create --title t --body \"$(cat <<'EOF'\n## Summary\n- `approval.py approve` is denied\nEOF\n)\"",
+            "cat <<EOF > notes.md\napproval.py approve is the user's\nEOF",
+            'echo "run approval.py approve yourself" && ls',
+            "rg -e 'approval\\.py approve' docs/",
+            f"python3 {SCRIPT} propose reply https://x/pull/1 --session s --comment rc:1 --body 'see approval.py approve'",
+            "python3 -c 'print(\"approve\")'",
+            "bash -c 'echo approval.py approve'",
+            "echo $((1 << 2)); ls",
+            "(( n = 1 << 3 )); echo ok",
+            "# approval.py approve\nls",
+        ):
+            self.assertFalse(approval_guard.runs_approve(command), command)
+
+    def test_approve_is_found_wherever_the_shell_runs_it(self):
+        for command in (
+            f"AGENT_HUB_DEBUG=1 python3 {SCRIPT} approve 1-x",
+            f"env -i PATH=/usr/bin python3 {SCRIPT} approve 1-x",
+            f"/usr/bin/env python3 {SCRIPT} approve 1-x",
+            f"env -S 'python3 {SCRIPT} approve 1-x'",
+            f"python3.12 -u {SCRIPT} approve 1-x",
+            f"python -X utf8 -W ignore {SCRIPT} approve 1-x",
+            f"sudo -u me {SCRIPT} approve 1-x",
+            f"timeout 30 {SCRIPT} approve 1-x",
+            f"nohup nice -n 5 {SCRIPT} approve 1-x &",
+            f"echo 1-x | xargs -I ID python3 {SCRIPT} approve ID",
+            f"ls || {SCRIPT} approve 1-x",
+            f"ls\n{SCRIPT} approve 1-x",
+            f"( cd /tmp && {SCRIPT} approve 1-x )",
+            f"{{ {SCRIPT} approve 1-x; }}",
+            f"if true; then {SCRIPT} approve 1-x; fi",
+            f"{SCRIPT} approve 1-x 2>&1 >/dev/null",
+            f">/dev/null {SCRIPT} approve 1-x",
+            f"sh -c '{SCRIPT} approve 1-x'",
+            f"bash -lc \"python3 {SCRIPT} approve 1-x\"",
+            f"bash -euo pipefail -c '{SCRIPT} approve 1-x'",
+            f"bash -c 'bash -c \"{SCRIPT} approve 1-x\"'",
+            f"eval {SCRIPT} approve 1-x",
+            f"echo `{SCRIPT} approve 1-x`",
+            f"echo \"`{SCRIPT} approve 1-x`\"",
+            f"echo $({SCRIPT} approve 1-x)",
+            f"echo \"result: $({SCRIPT} approve 1-x)\"",
+            f"echo ${{X:-$({SCRIPT} approve 1-x)}}",
+            f"diff <({SCRIPT} approve 1-x) /dev/null",
+            f"echo $(( $({SCRIPT} approve 1-x) + 1 ))",
+            f"cat <<EOF\n$({SCRIPT} approve 1-x)\nEOF",
+            f"bash <<'EOF'\n{SCRIPT} approve 1-x\nEOF",
+            f"bash <<< '{SCRIPT} approve 1-x'",
+            f"echo '{SCRIPT} approve 1-x' | bash",
+            f"find . -exec python3 {SCRIPT} approve 1-x \\;",
+            "python3 -c 'from agent_hub import approvals; approvals.approve(\"1-x\", run)'",
+            "python3 -Ic 'import agent_hub.approvals as a; a.approve(\"1-x\", None)'",
+            "python3 -c 'import subprocess; subprocess.run([\"approval.py\", \"approve\", \"1-x\"])'",
+            "python3 - <<'EOF'\nfrom agent_hub import approvals\napprovals.approve('1-x', None)\nEOF",
+        ):
+            self.assertTrue(approval_guard.runs_approve(command), command)
+
+    def test_it_is_registered_for_bash(self):
+        entries = json.loads(HOOKS_JSON.read_text())["hooks"]["PreToolUse"]
+        commands = [h["command"] for e in entries if e["matcher"] == "Bash" for h in e["hooks"]]
+        self.assertIn("${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.py", commands)
+
+
+if __name__ == "__main__":
+    unittest.main()

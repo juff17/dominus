@@ -17,7 +17,7 @@ top_rows() { setting layout.topRows GHOSTTY_TOP_ROWS 10; }
 state_dir() {
   local pid old
   pid=$(pgrep -o -x ghostty) || return 1
-  local root="${XDG_RUNTIME_DIR:-/tmp}/ghostty-layout"
+  local root="$AH_LAYOUT_RUN"
   local dir="$root/$pid"
   if [[ ! -d $dir ]]; then
     for old in "$root"/*/; do
@@ -43,7 +43,7 @@ windows() {
 # and both would act on what they saw before the other's change (two
 # viewers). The second waits, and goes on regardless after 5s or without flock.
 window_lock() {
-  local dir="${XDG_RUNTIME_DIR:-/tmp}/ghostty-layout"
+  local dir="$AH_LAYOUT_RUN"
   mkdir -p "$dir" 2>/dev/null && exec {WINDOW_LOCK_FD}>"$dir/$2-$1.lock" &&
     flock -w 5 "$WINDOW_LOCK_FD" 2>/dev/null && return 0
   ah_log warn "$AH_COMPONENT" "window not locked" win "$1" lock "$2"
@@ -58,7 +58,13 @@ viewer_id() {
 # The folder Files shows next in window <win>'s viewer, for when yazi isn't
 # running to be told now.
 viewer_dir_file() {
-  echo "${XDG_RUNTIME_DIR:-/tmp}/ghostty-layout/viewer-$(viewer_id "$1").dir"
+  viewer_id_dir_file "$(viewer_id "$1")"
+}
+
+# viewer_id_dir_file <id>: the same, by the viewer's yazi client id, which
+# the viewer itself has (VIEWER_ID) rather than its window.
+viewer_id_dir_file() {
+  echo "$AH_LAYOUT_RUN/viewer-$1.dir"
 }
 
 # open_viewer <win> <dir> [keep]: opens window <win>'s viewer left of the tab

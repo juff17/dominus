@@ -1,4 +1,4 @@
-"""log-watcher's watch_logs.py, the paths test_log_watcher.py leaves out: where the
+"""log-watcher's watch_logs.py, the paths test_watch_logs.py leaves out: where the
 logger.* Settings are read from and what each limit does, docker failing
 outright, a kubectl log stream that keeps being refused, and the [status]
 lines. docker and kubectl are fake scripts from tests/fixtures/log_watcher."""
@@ -32,12 +32,21 @@ NOW = datetime(2026, 10, 8, 14, 0, 0, tzinfo=UTC)
 REAL_SLEEP = time.sleep
 
 
+def waiting_on_a_process(seconds):
+    """Patching watch_logs.time.sleep patches time.sleep for the whole process, and
+    subprocess.run(timeout=...) sleeps in steps of 1 to 50 ms while it waits
+    for a slow fake docker or kubectl. The watcher's own waits are a second or
+    more (0 where a test patches one), so such a step is passed through, not
+    counted."""
+    return 0 < seconds < 1
+
+
 def load(env):
     """A fresh watch_logs, its module-level limits read under env alone."""
     return load_script("watch_logs", SCRIPT, env, clear=True)
 
 
-wl = load({"AGENT_HUB_SETTINGS": "/nonexistent/agent-hub/settings.json"})
+watch_logs = load({"AGENT_HUB_SETTINGS": "/nonexistent/agent-hub/settings.json"})
 
 
 def filter_args(**kw):
@@ -78,18 +87,18 @@ class SettingsPath(Tmp):
     def test_agent_hub_settings_first(self):
         path = self.settings_file({"logger.lineChars": 100})
         m = load({"AGENT_HUB_SETTINGS": str(path), "HOME": str(self.tmp)})
-        self.assertEqual((m.SETTINGS, m.MAX_LINE), (path, 100))
+        self.assertEqual(m.MAX_LINE, 100)
 
     def test_then_xdg_state_home_even_when_agent_hub_settings_is_empty(self):
-        path = self.settings_file({"logger.lineChars": 120}, "state/agent-hub/settings.json")
+        self.settings_file({"logger.lineChars": 120}, "state/agent-hub/settings.json")
         for env in ({}, {"AGENT_HUB_SETTINGS": ""}):
             m = load(dict(env, XDG_STATE_HOME=str(self.tmp / "state"), HOME=str(self.tmp)))
-            self.assertEqual((m.SETTINGS, m.MAX_LINE), (path, 120), env)
+            self.assertEqual(m.MAX_LINE, 120, env)
 
     def test_then_home(self):
-        path = self.settings_file({"logger.floodLimit": 9}, "home/.local/state/agent-hub/settings.json")
+        self.settings_file({"logger.floodLimit": 9}, "home/.local/state/agent-hub/settings.json")
         m = load({"HOME": str(self.tmp / "home")})
-        self.assertEqual((m.SETTINGS, m.FLOOD_LIMIT), (path, 9))
+        self.assertEqual(m.FLOOD_LIMIT, 9)
 
     def test_a_file_that_is_not_an_object_or_has_bools_keeps_the_defaults(self):
         for text in ("[1, 2]", "null", json.dumps({"logger.traceLines": True, "logger.floodLimit": 25.0})):
@@ -142,10 +151,10 @@ class Dedup(Tmp):
     def main(self, *argv, settings=None):
         path = self.settings_file(settings or {})
         got = {}
-        with mock.patch.object(wl, "SETTINGS", path), \
+        with mock.patch.dict(os.environ, {"AGENT_HUB_SETTINGS": str(path)}), \
                 mock.patch.object(sys, "argv", ["watch_logs.py", "docker", "api", *argv]), \
-                mock.patch.object(wl, "run_docker", side_effect=lambda args, filt: got.update(args=args, filt=filt)):
-            wl.main()
+                mock.patch.object(watch_logs, "run_docker", side_effect=lambda args, filt: got.update(args=args, filt=filt)):
+            watch_logs.main()
         return got["args"].dedup, got["filt"].dedup
 
     def test_dedup_defaults_to_settings_and_the_flag_wins(self):
@@ -156,7 +165,7 @@ class Dedup(Tmp):
         self.assertEqual(self.main(settings={"logger.dedup": 0}), (0, 0))
 
     def test_dedup_0_reports_every_repeat(self):
-        filt = wl.Filter(filter_args(dedup=0))
+        filt = watch_logs.Filter(filter_args(dedup=0))
         for _ in range(3):
             filt.feed("api", "ERROR timeout after 5ms")
         self.assertEqual(len(self.lines()), 3)
@@ -179,22 +188,20 @@ class DockerDown(Tmp):
     DOWN = "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?"
 
     def test_a_dead_daemon_is_told_as_docker_failing_once_and_retried(self):
-        with self.assertRaisesRegex(wl.DockerError, "Cannot connect to the Docker daemon"):
-            wl.docker_state("api")
+        with self.assertRaisesRegex(watch_logs.DockerError, "Cannot connect to the Docker daemon"):
+            watch_logs.docker_state("api")
         sleeps = []
 
         def sleep(seconds):
-            # The patch reaches subprocess too, which sleeps from 1 ms up while
-            # it waits for a slow fake docker to exit. Those pass through.
-            if seconds < wl.DOCKER_RETRY:
-                REAL_SLEEP(seconds)
-                return
+            if waiting_on_a_process(seconds):
+                return REAL_SLEEP(seconds)
             sleeps.append(seconds)
             if len(sleeps) == 2:
                 raise StopIteration
+            return None
 
-        with mock.patch.object(wl.time, "sleep", sleep), self.assertRaises(StopIteration):
-            wl.watch_container("api", NOW, wl.Filter(filter_args()))
+        with mock.patch.object(watch_logs.time, "sleep", sleep), self.assertRaises(StopIteration):
+            watch_logs.watch_container("api", NOW, watch_logs.Filter(filter_args()))
         self.assertEqual(self.lines(), [f"[watch] api: docker failed, retrying: {self.DOWN}"])
         self.assertEqual(sleeps, [3, 3])
         calls = self.calls.read_text().splitlines()
@@ -233,8 +240,8 @@ class DockerDown(Tmp):
         empty = self.tmp / "empty"
         empty.mkdir()
         with mock.patch.dict(os.environ, {"PATH": str(empty)}), \
-                self.assertRaisesRegex(wl.DockerError, "No such file or directory: 'docker'"):
-            wl.docker_state("api")
+                self.assertRaisesRegex(watch_logs.DockerError, "No such file or directory: 'docker'"):
+            watch_logs.docker_state("api")
         line, alive = self.first_line(["docker", "api"], {"PATH": str(empty), "AGENT_HUB_SETTINGS": "/nonexistent"}, sys.stdout)
         self.assertTrue(alive)
         self.assertEqual(line, "[watch] api: docker failed, retrying: [Errno 2] No such file or directory: 'docker'")
@@ -255,7 +262,7 @@ class KubectlRefused(Tmp):
         self.calls = self.tmp / "calls"
         bin_ = self.fake("kubectl", "kubectl_unauthorized.sh")
         self.env = {"PATH": f"{bin_}:/usr/bin:/bin", "FAKE_CALLS": str(self.calls), "FAKE_PODS": str(FIXTURES / "pods.json")}
-        for p in (mock.patch.object(wl, "now_utc", return_value=NOW), mock.patch.object(wl, "POD_POLL", 0)):
+        for p in (mock.patch.object(watch_logs, "now_utc", return_value=NOW), mock.patch.object(watch_logs, "POD_POLL", 0)):
             p.start()
             self.addCleanup(p.stop)
 
@@ -265,21 +272,24 @@ class KubectlRefused(Tmp):
         count = []
 
         def sleep(seconds):
+            if waiting_on_a_process(seconds):
+                return REAL_SLEEP(seconds)
             REAL_SLEEP(0.01)
-            if seconds >= wl.RECONNECT_FIRST:
+            if seconds >= watch_logs.RECONNECT_FIRST:
                 count.append(seconds)
             if reconnects == 0 or len(count) == reconnects or (until and until()):
                 # Lets the log reader finish before the loop is left.
                 REAL_SLEEP(0.2)
                 raise Stop
+            return None
 
         # run_k8s never waits for or closes the kubectl it is in when it's
         # stopped, so its Popen is collected here, quietly.
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", ResourceWarning)
-            with mock.patch.dict(os.environ, dict(self.env, **env)), mock.patch.object(wl.time, "sleep", sleep), \
+            with mock.patch.dict(os.environ, dict(self.env, **env)), mock.patch.object(watch_logs.time, "sleep", sleep), \
                     self.assertRaises(Stop):
-                wl.run_k8s(self.k8s, wl.Filter(filter_args()))
+                watch_logs.run_k8s(self.k8s, watch_logs.Filter(filter_args()))
             gc.collect()
         return count
 
@@ -303,14 +313,14 @@ class KubectlRefused(Tmp):
     def test_a_stream_that_stays_up_is_told_back(self):
         bin_ = self.fake("kubectl", "kubectl_flaky.sh")
         back = "[watch] log stream back for 1 pod(s) app=api in staging/pay"
-        with mock.patch.object(wl, "STREAM_OK", 0.3):
+        with mock.patch.object(watch_logs, "STREAM_OK", 0.3):
             waits = self.run_k8s(None, PATH=f"{bin_}:/usr/bin:/bin", until=lambda: back in self.lines())
         self.assertEqual(waits, [5, 10])
         self.assertEqual(self.lines().count("[watch] log stream ended (exit 1), reconnecting"), 1)
         self.assertEqual(self.lines().count(back), 1)
 
     def test_a_stream_that_lasted_starts_the_backoff_over(self):
-        with mock.patch.object(wl, "STREAM_OK", 0):
+        with mock.patch.object(watch_logs, "STREAM_OK", 0):
             self.assertEqual(self.run_k8s(3), [5, 5, 5])
 
     def test_a_failing_pod_list_reads_as_no_pods(self):
@@ -337,12 +347,12 @@ class StatusLines(Tmp):
             if len(sleeps) == 2:
                 raise StopIteration
 
-        with mock.patch.object(wl, "docker_state", side_effect=list(states)), \
-                mock.patch.object(wl, "stream"), \
-                mock.patch.object(wl, "now_utc", return_value=NOW), \
-                mock.patch.object(wl.time, "sleep", sleep), \
+        with mock.patch.object(watch_logs, "docker_state", side_effect=list(states)), \
+                mock.patch.object(watch_logs, "stream"), \
+                mock.patch.object(watch_logs, "now_utc", return_value=NOW), \
+                mock.patch.object(watch_logs.time, "sleep", sleep), \
                 self.assertRaises(StopIteration):
-            wl.watch_container("api", NOW, wl.Filter(filter_args()))
+            watch_logs.watch_container("api", NOW, watch_logs.Filter(filter_args()))
         return [l for l in self.lines() if not l.startswith("[watch] attached")]
 
     def test_a_crash_is_a_status_line(self):

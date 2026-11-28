@@ -1,9 +1,13 @@
 // Widths are in terminal cells: a CJK character or an emoji takes two.
 
+import { CONTROLS } from '../core/plain.ts'
 import { head } from './line.ts'
 import { width as cells } from './term.ts'
 
-export const tidy = (text: unknown): string => String(text).replace(/\t/g, '  ').replace(/[\x00-\x1f\x7f]/g, '')
+// For text laid out in columns: a tab as two spaces, and the other control
+// characters, C1 among them, gone rather than turned to spaces as clean()
+// does, so nothing shifts the columns.
+export const tidy = (text: unknown): string => String(text).replace(/\t/g, '  ').replace(CONTROLS, '')
 
 // Exactly w cells: padded, or cut with an ellipsis. A wide character that
 // would straddle the edge goes, and a space fills its place.

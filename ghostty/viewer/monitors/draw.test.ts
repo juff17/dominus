@@ -6,13 +6,14 @@ import { test } from 'node:test'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { frame } = await import('./draw.ts')
-const { prColumns, pipelineText, reviewsText, branchText } = await import('./draw-prs.ts')
+const { prColumns, pipelineText, reviewsText, branchText } = await import('./prs/draw.ts')
 const { onKey, setAgents, setProposals, start } = await import('./state.ts')
-const { parseGithub } = await import('./forge.ts')
+const { parseGithub } = await import('./prs/forge.ts')
 const { P, bg, fg } = await import('../../tui/palette.ts')
+const { width } = await import('../../tui/term.ts')
 type Agent = import('../../agents/model.ts').Agent
-type HostResult = import('./forge.ts').HostResult
-type Pr = import('./forge.ts').Pr
+type HostResult = import('./prs/forge.ts').HostResult
+type Pr = import('./prs/forge.ts').Pr
 type MonitorsState = import('./state.ts').MonitorsState
 type Proposal = import('../../agents/proposals.ts').Proposal
 
@@ -49,7 +50,7 @@ const plain = (line: string): string => line.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '
 const text = (f: { lines: string[] }): string => f.lines.map(plain).join('\n')
 
 function state(more: Partial<MonitorsState> = {}, hosts?: HostResult[]): MonitorsState {
-  const s = start({ options: { models: ['opus', 'sonnet'], efforts: ['low', 'medium'], model: 'sonnet', effort: 'medium', askStop: true } })
+  const s = start({ endedFor: 5, options: { models: ['opus', 'sonnet'], efforts: ['low', 'medium'], model: 'sonnet', effort: 'medium', askStop: true } })
   s.hosts = hosts ?? [
     { forge: 'gh', host: 'github.com', me: 'jl', at: NOW - 40e3, ms: 1, prs: GH.prs, ok: true },
     { forge: 'gl', host: 'gitlab.example.com', me: 'jl', at: NOW - 40e3, ms: 1, prs: [GL], ok: true },
@@ -100,7 +101,7 @@ test('Running: the views, the groups with their monitors, and the selected one b
   assert.match(t, /│ bg session · pr-babysit · sonnet · 50m/)
   assert.match(t, /│ 3m {3}\[failed\] test:unit · retry proposed/)
   assert.match(f.lines.at(-1)!, /j\/k.*move.*↵.*open session/)
-  for (const line of f.lines) assert.ok(plain(line).length <= SIZE.cols)
+  for (const line of f.lines) assert.ok(width(plain(line)) <= SIZE.cols)
 })
 
 test('Running: what the drawer chose shows under Watching', () => {
@@ -222,7 +223,7 @@ test('a list longer than the screen scrolls to keep the cursor above the drawer,
   f = draw(s)
   assert.match(text(f), / ▌\[x\] gh many #100/)
   assert.doesNotMatch(text(f), /off screen/)
-  for (const line of f.lines) assert.ok(plain(line).length <= SIZE.cols)
+  for (const line of f.lines) assert.ok(width(plain(line)) <= SIZE.cols)
   assert.equal(f.lines.length, SIZE.rows)
 })
 
@@ -231,7 +232,7 @@ test('narrow frames drop reviews, then branch, then the pipeline, before the tit
   assert.deepEqual(prColumns(120).cols, ['ref', 'title', 'pipe', 'branch', 'mon'])
   assert.deepEqual(prColumns(80).cols, ['ref', 'title', 'mon'])
   const f = draw(state({ view: 'prs' }), { cols: 80, rows: 20 })
-  for (const line of f.lines) assert.ok(plain(line).length <= 80)
+  for (const line of f.lines) assert.ok(width(plain(line)) <= 80)
 })
 
 test('the cells say what they are', () => {
@@ -244,9 +245,9 @@ test('the cells say what they are', () => {
 
 // ------------------------------------------------------------ Pipelines and Logs
 
-const { gitlabPipe, githubPipe } = await import('./pipelines.ts')
-const { setWorld } = await import('./logs-state.ts')
-type PipeHost = import('./pipelines.ts').PipeHost
+const { gitlabPipe, githubPipe } = await import('./pipes/pipelines.ts')
+const { setWorld } = await import('./logs/state.ts')
+type PipeHost = import('./pipes/pipelines.ts').PipeHost
 const raw = (name: string): unknown => fixture(name, true)
 
 // The fixtures' pipelines: platform/api's tag (two manual deploys) and
@@ -303,7 +304,7 @@ test('Pipelines: two groups, the stages a glyph each, what waits under its pipel
   assert.match(t, / Deploy to staging\? +4f2a1c9 · protected env staging/)
   assert.match(t, /\+ watch {2}paste a pipeline URL, or project@ref +P pipelines from PR monitors on/)
   assert.match(f.lines.at(-1)!, /j\/k.*move.*y\/n.*run or skip.*m.*watch.*\+.*paste a URL.*o.*open in browser.*tab.*view/)
-  for (const line of f.lines) assert.ok(plain(line).length <= SIZE.cols)
+  for (const line of f.lines) assert.ok(width(plain(line)) <= SIZE.cols)
 })
 
 test('Pipelines: / filters by project, ref, PR, job or state, lights what matched, and esc shows them all again', () => {
@@ -389,7 +390,7 @@ test('Logs: the envs as chips, protected ones red, then Source as radio buttons,
   assert.ok(envLine.includes(`${fg(P.red)}${bg(P.surface0)} eu `), 'eu is protected')
   const sourceLine = f.lines.find(l => plain(l).includes('Source'))!
   assert.ok(sourceLine.includes(`${fg(P.surface2)}Docker`), 'Docker is grayed out off local')
-  for (const line of f.lines) assert.ok(plain(line).length <= SIZE.cols)
+  for (const line of f.lines) assert.ok(width(plain(line)) <= SIZE.cols)
 })
 
 test('Logs: Watch for with the keys draws its caret whole, empty or typed in', () => {

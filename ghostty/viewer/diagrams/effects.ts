@@ -2,7 +2,7 @@
 // tests can hand it a fake. dv reads before it goes on, so its runs are
 // synchronous.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 
 import { errCode, errorMessage, logger } from '../../core/log.ts'
 import type { SyncRunner } from '../../core/proc.ts'
@@ -11,7 +11,7 @@ import { failing } from '../logging.ts'
 import { captureWindow } from '../../tui/backdrop.ts'
 import { type PaneState, diagramKey, dropTab, jobFile, newestPane, paneFile, paneState, reread, tabTitle } from './diagram.ts'
 import { type DiagramState, type Size, diagram, select } from './state.ts'
-import { writeAtomic } from '../../core/json.ts'
+import { readJson, writeAtomic } from '../../core/json.ts'
 import { CELL_ARGS, parseCell } from '../../core/tmux.ts'
 
 const log = logger('diagrams')
@@ -64,15 +64,16 @@ export function diagramEffects(s: DiagramState, io: DiagramsIo): DiagramEffects 
   }
 
   function readPaneFile(path: string): PaneState | undefined {
-    try {
-      const list = paneState(JSON.parse(readFileSync(path, 'utf8')))
-      if (!list) log.warn('pane file unreadable', { path, err: 'not a pane file' })
-      return list
-    } catch (err) {
-      // Read while Claude Code was still writing it; the next change event reads it whole.
-      log.warn('pane file unreadable', { path, err: errorMessage(err) })
+    const r = readJson(path)
+    if (!r.found) {
+      // Read while Claude Code was still writing it, which is expected and
+      // passes: the next change event reads it whole.
+      log.debug('pane file unreadable', { path, err: errorMessage(r.err) })
       return undefined
     }
+    const list = paneState(r.value)
+    if (!list) log.warn('pane file unreadable', { path, err: 'not a pane file' })
+    return list
   }
 
   function readState(): void {

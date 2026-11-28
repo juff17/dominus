@@ -17,6 +17,7 @@ HERE = Path(__file__).resolve().parent
 SKILLS = HERE.parent / "skills"
 FAKE_GH = (HERE / "fixtures/pr_babysit/fake_gh_argv.py").read_text()
 URL = "https://github.com/u/gad/pull/91"
+GL_URL = "https://gitlab.com/g/gad/-/merge_requests/5"
 TICKET = "https://acme.atlassian.net/browse/ENG-412"
 
 
@@ -29,7 +30,7 @@ def load(name, path):
 
 review = load("review_approval", SKILLS / "review/scripts/approval.py")
 tester = load("test_approval", SKILLS / "test/scripts/approval.py")
-A = review.A
+approvals = review.approvals
 
 
 class Store(unittest.TestCase):
@@ -45,13 +46,10 @@ class Store(unittest.TestCase):
         self.log = self.tmp / "gh.log"
         self.replies = self.tmp / "replies.json"
         env = mock.patch.dict(os.environ, {"PATH": f"{bin_}:{os.environ['PATH']}", "FAKE_LOG": str(self.log),
-                                           "FAKE_REPLIES": str(self.replies), "CLAUDE_CODE_SESSION_ID": "claude-1"})
+                                           "FAKE_REPLIES": str(self.replies), "CLAUDE_CODE_SESSION_ID": "claude-1",
+                                           "XDG_RUNTIME_DIR": str(self.tmp / "run")})
         env.start()
         self.addCleanup(env.stop)
-        for name, value in (("ROOT", self.tmp / "approvals"), ("LOG", self.tmp / "approvals" / "log.jsonl")):
-            p = mock.patch.object(A, name, value)
-            p.start()
-            self.addCleanup(p.stop)
 
     def reply(self, replies):
         self.replies.write_text(json.dumps(replies))
@@ -76,7 +74,7 @@ class ReviewComments(Store):
         self.assertEqual(code, 0, out)
         self.assertTrue(out.startswith("[proposed] "), out)
         pid = out.split()[1]
-        p = A.load(pid)
+        p = approvals.load(pid)
         self.assertEqual((p["title"], p["comment"]), ("Comment on src/auth.py:42", {"path": "src/auth.py", "line": 42, "side": "RIGHT", "sha": "abc1234def"}))
         self.assertEqual(p["script"], str((SKILLS / "review/scripts/approval.py").resolve()), "the tray runs review's own script")
         self.assertFalse(self.posts(), "nothing posted before approval")
@@ -87,7 +85,31 @@ class ReviewComments(Store):
         self.assertIn("repos/u/gad/pulls/91/comments", post)
         for field in ("commit_id=abc1234def", "path=src/auth.py", "side=RIGHT", "line=42", "body=[nit] `Car.Ferrari`, not `'ferrari'`."):
             self.assertIn(field, post)
-        self.assertEqual(A.load(pid)["status"], "done")
+        self.assertEqual(approvals.load(pid)["status"], "done")
+
+    def test_a_gitlab_comment_posts_on_the_diff_it_was_read_on_not_the_newest(self):
+        mr = "projects/g%2Fgad/merge_requests/5"
+        read = {"base_sha": "b1", "start_sha": "s1", "head_sha": "h1"}
+        self.reply({mr: {"sha": "h1", "diff_refs": read}})
+        _, out = self.cli(review, "propose", "comment", GL_URL, "--session", "r", "--path", "a.py", "--line", "7",
+                          "--body", "Off by one?")
+        pid = out.split()[1]
+        self.assertEqual(approvals.load(pid)["comment"]["refs"], read)
+        # The author pushes before the user approves.
+        self.reply({mr: {"sha": "h2", "diff_refs": {"base_sha": "b1", "start_sha": "s1", "head_sha": "h2"}}})
+        self.assertEqual(self.cli(review, "approve", pid)[0], 0)
+        post = self.posts()[0]
+        for field in ("position[base_sha]=b1", "position[start_sha]=s1", "position[head_sha]=h1", "position[new_line]=7"):
+            self.assertIn(field, post)
+
+    def test_two_comments_on_one_line_are_two_proposals(self):
+        self.reply({"repos/u/gad/pulls/91": {"head": {"sha": "abc"}}})
+        propose = lambda body: self.cli(review, "propose", "comment", URL, "--session", "r", "--path", "a.py",
+                                        "--line", "3", "--body", body)[1].split()[1]
+        first, second, again = propose("Name this."), propose("And test it."), propose("Name this.")
+        self.assertEqual(sorted(p["id"] for p in approvals.every()), sorted([second, again]),
+                         "the same comment again replaces the first, another one doesn't")
+        self.assertNotIn(first, [p["id"] for p in approvals.every()])
 
     def test_a_rejected_comment_posts_nothing(self):
         self.reply({"repos/u/gad/pulls/91": {"head": {"sha": "abc"}}})
@@ -112,17 +134,17 @@ class JiraComment(Store):
                              "--body", "Tested on 3f9a1c2: 12/12 pass.", "--image", str(shot))
         self.assertEqual(code, 0, out)
         pid = out.split()[1]
-        p = A.load(pid)
+        p = approvals.load(pid)
         self.assertEqual((p["title"], p["images"], p["pr"]["key"]), ("Comment on ENG-412 with 1 screenshot", [str(shot)], "jira:ENG-412"))
         edit = self.tmp / "edit.txt"
         edit.write_text("Tested on 3f9a1c2: all 12 cases pass.\n")
         code, out = self.cli(tester, "approve", pid, "--body-file", str(edit))
         self.assertEqual(code, 0, out)
         self.assertFalse(self.log.exists(), "the hub posts nothing to Jira itself")
-        p = A.load(pid)
+        p = approvals.load(pid)
         self.assertEqual((p["status"], p["body"]), ("handed", "Tested on 3f9a1c2: all 12 cases pass."))
         self.assertEqual(self.cli(tester, "dismiss", pid)[0], 0, "the tester clears it once posted")
-        self.assertIsNone(A.load(pid))
+        self.assertIsNone(approvals.load(pid))
 
     def test_it_needs_a_ticket_and_its_screenshots(self):
         with self.assertRaises(SystemExit):

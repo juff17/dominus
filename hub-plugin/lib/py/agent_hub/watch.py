@@ -7,24 +7,53 @@ import json
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 from agent_hub import files
 from agent_hub.forge import ApiError
 
-# A failed call, the network, or a body of an unexpected shape (None, a
-# list): the next poll tries again rather than the watcher crashing.
-RETRYABLE = (ApiError, subprocess.TimeoutExpired, ValueError, KeyError, IndexError, TypeError,
-             AttributeError, OSError)
+# A failed call or the network, and a body of an unexpected shape (None, a
+# list), which is also how a bug in the watcher shows: the next poll tries
+# again rather than the watcher crashing, and [error] says which it was.
+NETWORK = (ApiError, subprocess.TimeoutExpired, OSError)
+SHAPE = (ValueError, KeyError, IndexError, TypeError, AttributeError)
+RETRYABLE = NETWORK + SHAPE
+# After the first [error], a failure still going on is told again this many
+# times as many polls later, so a long outage isn't told only once.
+ERROR_REPEAT = 10
 
 
 def emitter(log):
     """emit(tag, msg): one "[tag] msg" line on stdout, which the Monitor
-    reads, and the same event in the script's log."""
+    reads, and the same event in the script's log. With nobody reading any
+    more (the Monitor gone), the watcher exits, so it stops holding the
+    lock."""
     def emit(tag, msg):
-        print(f"[{tag}] {msg}", flush=True)
         log.info("event", tag=tag, text=msg)
+        try:
+            print(f"[{tag}] {msg}", flush=True)
+        except BrokenPipeError:
+            log.info("monitor gone", tag=tag)
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            sys.exit(0)
     return emit
+
+
+def failure_text(failures, err):
+    """What [error] says after `failures` failed polls in a row."""
+    if isinstance(err, NETWORK):
+        return f"API calls failed {failures} polls in a row, still retrying: {err}"
+    return (f"replies could not be read {failures} polls in a row (a changed API, or a bug in the watcher), "
+            f"still retrying: {type(err).__name__}: {err}")
+
+
+def poll_failed(emit, log, failures, error_after, err, message="poll failed"):
+    """Logs a failed poll and tells [error] once failures reach error_after,
+    then again every ERROR_REPEAT times that many."""
+    log.warning(message, failures=failures, err=err)
+    if failures == error_after or (failures > error_after and failures % (error_after * ERROR_REPEAT) == 0):
+        emit("error", failure_text(failures, err))
 
 
 def flat(text, limit):
@@ -74,7 +103,7 @@ def load_state(path, sets=("events",)):
 def save_state(path, state, sets=("events",)):
     path.parent.mkdir(parents=True, exist_ok=True)
     out = dict(state, **{key: sorted(state[key]) for key in sets})
-    files.write_atomic(path, json.dumps(files.with_session(out)))
+    files.write_atomic(path, json.dumps(files.stamp_session(out)))
 
 
 def take_lock(lock_path):

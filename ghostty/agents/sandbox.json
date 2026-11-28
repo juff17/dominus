@@ -32,6 +32,13 @@
         "~/.cache",
         "~/.local/share/pnpm",
         "~/.local/state/agent-hub"
+      ],
+      "denyWrite": [
+        "~/.local/state/agent-hub/settings.json",
+        "~/.local/state/agent-hub/settings.json.lock",
+        "~/.local/state/agent-hub/keys.tmux.conf",
+        "~/.local/state/agent-hub/monitors",
+        "~/.local/state/agent-hub/tickets"
       ]
     },
     "credentials": {
@@ -79,7 +86,7 @@
       ]
     },
     "network": {
-      "allowAllUnixSockets": true
+      "allowAllUnixSockets": false
     }
   },
   "permissions": {

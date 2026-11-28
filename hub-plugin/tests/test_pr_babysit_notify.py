@@ -1,7 +1,7 @@
 """pr-babysit's notify.sh: the note it leaves in
-$XDG_RUNTIME_DIR/agent-hub/notes for the Agents tray (ghostty's
-tray/tray.mjs readNotes reads *.json there and needs a numeric `at`), and
-what happens when jq is missing or fails."""
+$XDG_RUNTIME_DIR/agent-hub/notes for the Agents tray (readNotes in
+ghostty/tray/items.ts reads *.json there and needs a numeric `at`), and
+what happens when python3 is missing or the note can't be written."""
 
 import json
 import os
@@ -54,25 +54,24 @@ class Notify(unittest.TestCase):
         self.assertTrue(before <= note["at"] <= after, (before, note["at"], after))
         self.assertEqual(int(names[0].split("-")[0]) // 1_000_000, note["at"], "the name and `at` are the same moment")
 
-    def test_at_does_not_come_from_date(self):
-        # uutils date prints %N without its leading zeros, which put `at` up
-        # to a second off; a date that can only say whole seconds proves the
-        # milliseconds come from elsewhere.
-        bin_ = self.tools_without_jq()
-        (bin_ / "jq").symlink_to(shutil.which("jq"))
-        (bin_ / "date").unlink()
-        (bin_ / "date").write_text("#!/bin/sh\necho 1700000000\n")
-        (bin_ / "date").chmod(0o755)
-        before = int(time.time() * 1000)
-        self.assertEqual(self.run_notify("t", "m", path=str(bin_)).returncode, 0)
-        note = json.loads((self.notes / self.files()[0]).read_text())
-        self.assertTrue(before <= note["at"] <= int(time.time() * 1000), (before, note["at"]))
-
     def test_defaults(self):
-        self.assertEqual(self.run_notify().returncode, 0)
-        note = json.loads((self.notes / self.files()[0]).read_text())
-        self.assertEqual({k: v for k, v in note.items() if k != "at"},
-                         {"title": "PR babysit", "message": "Needs your attention", "session": "", "pane": "", "tmux": ""})
+        for args in ((), ("", "")):
+            self.assertEqual(self.run_notify(*args).returncode, 0)
+        for name in self.files():
+            note = json.loads((self.notes / name).read_text())
+            self.assertEqual({k: v for k, v in note.items() if k != "at"},
+                             {"title": "PR babysit", "message": "Needs your attention", "session": "", "pane": "", "tmux": ""})
+
+    def test_modules_in_the_working_folder_are_never_imported(self):
+        # notify.sh runs in the babysat repo, which may have a json.py.
+        repo = self.tmp / "repo"
+        repo.mkdir()
+        (repo / "json.py").write_text("raise SystemExit('the repo json.py was imported')\n")
+        base = {"PATH": os.environ["PATH"], "HOME": str(self.tmp), "XDG_RUNTIME_DIR": str(self.tmp / "run")}
+        r = subprocess.run([BASH, str(NOTIFY), "gad #91", "CI failed"], capture_output=True, text=True, env=base,
+                           cwd=repo, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(len(self.files()), 1)
 
     def test_each_call_is_its_own_note(self):
         self.run_notify("a", "1")
@@ -80,14 +79,14 @@ class Notify(unittest.TestCase):
         self.assertEqual(len(self.files()), 2)
 
     def test_the_watchers_tray_note_has_the_same_fields(self):
-        w = load_watch_pr()
+        watch_pr = load_watch_pr()
         with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": str(self.tmp / "run")}):
-            w.tray_note("t", "m")
+            watch_pr.tray_note("t", "m")
         self.run_notify("t", "m")
         notes = [json.loads((self.notes / n).read_text()) for n in self.files()]
         self.assertEqual(set(notes[0]), set(notes[1]))
 
-    def tools_without_jq(self):
+    def tools_without_python(self):
         bin_ = self.tmp / "bin"
         bin_.mkdir()
         for tool in ("date", "mkdir", "mv", "rm", "readlink"):
@@ -98,23 +97,20 @@ class Notify(unittest.TestCase):
         log = self.tmp / ".local" / "state" / "agent-hub" / "logs" / "notify.log"
         return log.read_text() if log.exists() else ""
 
-    def test_without_jq_no_note_is_left_and_it_fails(self):
-        # The tray skips a note it can't parse, so an empty one would never
-        # show and never be cleaned up.
-        r = self.run_notify("gad #91", "CI failed", path=str(self.tools_without_jq()))
+    def test_without_python_no_note_is_left_and_it_fails(self):
+        r = self.run_notify("gad #91", "CI failed", path=str(self.tools_without_python()))
         self.assertEqual((r.returncode, r.stdout), (1, ""))
-        self.assertIn("the tray note wasn't written: jq failed (exit 127)", r.stderr)
-        self.assertEqual(self.files(), [])
+        self.assertIn("the tray note wasn't written: python3 is not on PATH", r.stderr)
+        self.assertFalse(self.notes.exists())
         self.assertRegex(self.logs(), r' ERROR notify: tray note failed \{"exit":127,"title":"gad #91"\}\n$')
 
-    def test_a_failing_jq_leaves_nothing_half_written(self):
-        bin_ = self.tools_without_jq()
-        (bin_ / "jq").write_text("#!/bin/sh\necho 'jq: error: bad' >&2\nprintf '{\"tit'\nexit 5\n")
-        (bin_ / "jq").chmod(0o755)
-        r = self.run_notify("t", "m", path=str(bin_))
-        self.assertEqual(r.returncode, 1)
-        self.assertIn("(exit 5)", r.stderr)
-        self.assertEqual(self.files(), [])
+    def test_a_note_that_cannot_be_written_fails_and_is_logged(self):
+        # The runtime folder is a file, so the notes folder can't be made.
+        (self.tmp / "run").write_text("")
+        r = self.run_notify("gad #91", "CI failed")
+        self.assertEqual((r.returncode, r.stdout), (1, ""))
+        self.assertIn("the tray note wasn't written", r.stderr)
+        self.assertRegex(self.logs(), r' ERROR notify: tray note failed \{"title":"gad #91","err":')
 
     def test_a_written_note_is_logged(self):
         self.run_notify("gad #91", "CI failed")

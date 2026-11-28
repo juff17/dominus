@@ -5,26 +5,21 @@ re-arm. Snapshots are built by hand here; test_pr_babysit_forge.py covers how
 the API's JSON becomes one."""
 
 import contextlib
-import importlib
 import io
 import json
-import os
+import subprocess
 import sys
 import unittest
 from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from babysit_harness import NOWHERE, SCRIPTS, Sandbox, load_watch_pr
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib" / "py"))
+from babysit_harness import SCRIPTS, Sandbox, load_watch_pr
 
-w = load_watch_pr()
+watch_pr = load_watch_pr()
 
-# approval_outcomes() imports approval by name; it's imported here first so
-# every test can point its ROOT at the sandbox.
-if str(SCRIPTS) not in sys.path:
-    sys.path.insert(0, str(SCRIPTS))
-with mock.patch.dict(os.environ, NOWHERE):
-    approval = importlib.import_module("approval")
+from agent_hub import approvals, babysit
 
 URL = "https://github.com/u/gad/pull/91"
 A, B = "a" * 40, "b" * 40
@@ -49,19 +44,13 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.box = Sandbox(self)
         self.box.patch_env(self)
-        for target, name, value in ((w, "SETTINGS", self.box.settings),
-                                    (approval.A, "ROOT", self.box.run_dir / "agent-hub" / "approvals"),
-                                    (approval.A, "LOG", self.box.run_dir / "agent-hub" / "approvals" / "log.jsonl")):
-            p = mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
-        w.TOLD.clear()
+        watch_pr.TOLD.clear()
         self.state = {"comments": set(), "events": set()}
 
     def poll(self, s, stuck_after=30, me="me"):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            w.report(s, self.state, me, stuck_after)
+            watch_pr.report(s, self.state, me, stuck_after)
         return out.getvalue().splitlines()
 
 
@@ -275,17 +264,17 @@ class State(Case):
                  behind=2, needs_rebase=False, conflict=True)
         self.assertEqual(len(self.poll(s)), 6)
         path = self.box.cache / "state.json"
-        w.save_state(path, self.state)
+        watch_pr.save_state(path, self.state)
         saved = json.loads(path.read_text())
         self.assertEqual(saved, {"comments": ["rc:1"], "conflict": True, "events": sorted([
             f"{A}:3:failed", f"{A}:4:stuck", "review:rv:1"]), "lagging": [True, False], "sha": A})
-        self.state = w.load_state(path)
+        self.state = watch_pr.load_state(path)
         self.assertEqual(self.poll(s), [])
 
     def test_a_missing_or_broken_state_file_is_none(self):
-        self.assertIsNone(w.load_state(self.box.cache / "nope.json"))
+        self.assertIsNone(watch_pr.load_state(self.box.cache / "nope.json"))
         (self.box.cache / "bad.json").write_text("{")
-        self.assertIsNone(w.load_state(self.box.cache / "bad.json"))
+        self.assertIsNone(watch_pr.load_state(self.box.cache / "bad.json"))
 
 
 class Forge:
@@ -314,14 +303,14 @@ class Forge:
 class Loop(Case):
     def watch(self, forge, *argv):
         out = io.StringIO()
-        with mock.patch.object(w, "parse_url", return_value=(forge, 91)), \
-                mock.patch.object(w, "find_remote", return_value="origin"), \
-                mock.patch.object(w, "preflight"), \
-                mock.patch.object(w, "take_lock", return_value=object()), \
-                mock.patch.object(w.time, "sleep"), \
+        with mock.patch.object(watch_pr, "parse_url", return_value=(forge, 91)), \
+                mock.patch.object(watch_pr, "find_remote", return_value="origin"), \
+                mock.patch.object(watch_pr, "preflight"), \
+                mock.patch.object(watch_pr, "take_lock", return_value=object()), \
+                mock.patch.object(watch_pr.time, "sleep"), \
                 mock.patch.object(sys, "argv", ["watch_pr.py", URL, *argv]), \
                 contextlib.redirect_stdout(out):
-            code = w.main()
+            code = watch_pr.main()
         return code, out.getvalue().splitlines()
 
     SETTINGS_LINE = ("[settings] auto-fix on, auto rebase off: rebase only for a conflict or when the host "
@@ -383,7 +372,7 @@ class Loop(Case):
         self.assertEqual(lines[1], "[stuck] e2e (stage t) has waited 10 min for a runner id=4 https://ci/4 | t ⏳")
 
     def propose_file(self, pid, **fields):
-        root = approval.A.ROOT
+        root = approvals.root()
         root.mkdir(parents=True, exist_ok=True)
         p = {"id": pid, "kind": "reply", "session": "s1", "pr": {"key": "github.com/u/gad#91"}, "status": "done",
              "title": "Reply to @alice", "result": {"message": "Posted the reply to @alice"}, "reported": False}
@@ -403,7 +392,7 @@ class Loop(Case):
         good = self.propose_file("1-reply-good")
         bad = self.propose_file("2-reply-bad", title=None)
         later = self.propose_file("3-reply-later", title="Reply to @bob", result={"message": "Posted the reply to @bob"})
-        with mock.patch.object(approval, "WARNED", set()):
+        with mock.patch.object(babysit, "WARNED", set()):
             _, lines = self.watch(Forge(snap(), snap(state="merged")), "--session", "s1", "--interval", "15")
         self.assertEqual([l for l in lines if l.startswith("[approval]")], [
             "[approval] reply 1-reply-good (Reply to @alice) approved: Posted the reply to @alice",
@@ -412,20 +401,23 @@ class Loop(Case):
         ])
         self.assertEqual((good.exists(), bad.exists(), later.exists()), (False, True, False))
 
-    def test_sys_path_gets_the_scripts_folder_once(self):
-        with mock.patch.object(sys, "path", [p for p in sys.path if p != str(SCRIPTS)]):
-            for _ in range(3):
-                w.approval_outcomes(Forge(), 91, "s1")
-            self.watch(Forge(snap(), snap(state="merged")), "--session", "s1", "--interval", "60")
-            self.assertEqual(sys.path.count(str(SCRIPTS)), 1)
+    def test_the_approver_never_loads_the_watcher(self):
+        # Approving from the tray runs approval.py alone; it shares the notes
+        # and outcomes through agent_hub.babysit, not by importing watch_pr.
+        probe = (f"import runpy, sys; runpy.run_path({str(SCRIPTS / 'approval.py')!r}, run_name='probe'); "
+                 "print('watch_pr' in sys.modules)")
+        r = subprocess.run([sys.executable, "-I", "-c", probe], capture_output=True, text=True,
+                           env=self.box.env(), timeout=30)
+        self.assertEqual((r.returncode, r.stdout.strip()), (0, "False"), r.stderr)
 
     def test_an_unreadable_approvals_folder_is_told_once(self):
-        with mock.patch.object(approval, "outcomes", side_effect=OSError("Permission denied")):
-            self.assertEqual(w.approval_outcomes(Forge(), 91, "s1"), ["couldn't read the approvals folder: Permission denied"])
-            self.assertEqual(w.approval_outcomes(Forge(), 91, "s1"), [])
+        with mock.patch.object(babysit, "outcomes", side_effect=OSError("Permission denied")):
+            self.assertEqual(watch_pr.approval_outcomes(Forge(), 91, "s1"),
+                             [babysit.Outcome("couldn't read the approvals folder: Permission denied")])
+            self.assertEqual(watch_pr.approval_outcomes(Forge(), 91, "s1"), [])
 
     def test_api_errors_and_bad_shapes_are_retried(self):
-        for error in (w.ApiError("down"), KeyError("head"), ValueError("bad json")):
+        for error in (watch_pr.ApiError("down"), KeyError("head"), ValueError("bad json")):
             code, lines = self.watch(Forge(error, snap(state="merged")), "--session", "s1")
             self.assertEqual((code, lines[-1]), (0, f"[merged] {URL}"), error)
 
@@ -436,12 +428,12 @@ class Loop(Case):
             self.assertEqual((code, lines[-1]), (0, f"[merged] {URL}"), error)
 
     def test_a_state_file_that_cant_be_written_is_retried(self):
-        with mock.patch.object(w, "save_state", side_effect=[OSError("Read-only file system"), None]):
+        with mock.patch.object(watch_pr, "save_state", side_effect=[OSError("Read-only file system"), None]):
             code, lines = self.watch(Forge(snap(), snap(state="merged")), "--session", "s1", "--interval", "15")
         self.assertEqual((code, lines[-1]), (0, f"[merged] {URL}"))
 
     def test_an_auth_error_mid_watch_ends_it(self):
-        code, lines = self.watch(Forge(snap(), w.AuthError("HTTP 401: Bad credentials")), "--session", "s1", "--interval", "15")
+        code, lines = self.watch(Forge(snap(), watch_pr.AuthError("HTTP 401: Bad credentials")), "--session", "s1", "--interval", "15")
         self.assertEqual((code, lines[-1]), (2, "[auth] log in (HTTP 401: Bad credentials)"))
 
 

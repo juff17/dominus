@@ -11,7 +11,7 @@ import { CONF } from '../harness.mjs'
 const { TEXT, lookup } = await import(join(CONF, 'core/text.ts'))
 const { SECTIONS } = await import(join(CONF, 'settings/catalog.ts'))
 
-const modules = readdirSync(CONF, { recursive: true }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 const source = Object.fromEntries(modules.map(f => [f, readFileSync(join(CONF, f), 'utf8')]))
 
 // Every t('…') and text('…') with a plain string path, and where it is.

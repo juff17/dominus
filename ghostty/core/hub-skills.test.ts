@@ -14,8 +14,8 @@ test('a hub skill runs as the plugin’s command', () => {
 })
 
 test('a prompt names a hub skill with the plugin’s name or, from before the plugin, without', () => {
-  const re = new RegExp(skillAt('log-watcher|logger'))
-  for (const p of ['/dominus:log-watcher watch', '/log-watcher watch', '/logger x']) assert.match(p, re)
+  const re = new RegExp(skillAt('pr-babysit|log-watcher'))
+  for (const p of ['/dominus:log-watcher watch', '/log-watcher watch', '/pr-babysit x']) assert.match(p, re)
   for (const p of ['/log-watchers', '/other:log-watcher x', 'see /log-watcher']) assert.doesNotMatch(p, re)
 })
 

@@ -13,7 +13,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from babysit_harness import GH_SHA, GL_PROJ, GL_SHA, Sandbox, fixture, load_watch_pr
 
-w = load_watch_pr()
+watch_pr = load_watch_pr()
 
 NOW = datetime(2026, 11, 9, 11, 0, 0, tzinfo=UTC)
 
@@ -28,10 +28,7 @@ class ForgeCase(unittest.TestCase):
     def setUp(self):
         self.box = Sandbox(self)
         self.box.patch_env(self, GITHUB_TOKEN="dummy", GITLAB_TOKEN="dummy")
-        p = mock.patch.object(w, "SETTINGS", self.box.settings)
-        p.start()
-        self.addCleanup(p.stop)
-        p = mock.patch.object(w.hub_forge, "datetime", Frozen)
+        p = mock.patch.object(watch_pr.hub_forge, "datetime", Frozen)
         p.start()
         self.addCleanup(p.stop)
 
@@ -58,7 +55,7 @@ class GitHubSnapshot(ForgeCase):
         super().setUp()
         self.routes = fixture("github_pr.json")
         self.serve(self.routes)
-        self.gh = w.GitHub("github.com", "u/gad")
+        self.gh = watch_pr.GitHub("github.com", "u/gad")
 
     def test_an_open_pr_becomes_the_full_snapshot(self):
         snap = self.gh.snapshot(91)
@@ -240,11 +237,11 @@ class GitHubSnapshot(ForgeCase):
     def test_a_failing_call_raises_api_or_auth_errors(self):
         self.routes[STATUS] = {"_exit": 1, "_stderr": "HTTP 502: Bad Gateway"}
         self.serve(self.routes)
-        with self.assertRaisesRegex(w.ApiError, "HTTP 502"):
+        with self.assertRaisesRegex(watch_pr.ApiError, "HTTP 502"):
             self.gh.snapshot(91)
         self.routes[STATUS] = {"_exit": 1, "_stderr": "HTTP 401: Bad credentials (https://api.github.com/...)"}
         self.serve(self.routes)
-        with self.assertRaises(w.AuthError):
+        with self.assertRaises(watch_pr.AuthError):
             self.gh.snapshot(91)
 
     def test_me_is_the_users_login(self):
@@ -262,7 +259,7 @@ class CheckStatus(unittest.TestCase):
                 ("completed", "stale", "canceled"), ("completed", "action_required", "manual"),
                 ("completed", "failure", "failed"), ("completed", "timed_out", "failed"),
                 ("completed", "startup_failure", "failed"), ("completed", None, "failed")):
-            self.assertEqual(w.GitHub.check_status({"status": status, "conclusion": conclusion}), want, (status, conclusion))
+            self.assertEqual(watch_pr.GitHub.check_status({"status": status, "conclusion": conclusion}), want, (status, conclusion))
 
 
 # ------------------------------------------------------------------ GitLab
@@ -282,7 +279,7 @@ class GitLabSnapshot(ForgeCase):
         super().setUp()
         self.routes = fixture("gitlab_mr.json")
         self.serve(self.routes)
-        self.gl = w.GitLab("gitlab.com", "grp/sub/gad")
+        self.gl = watch_pr.GitLab("gitlab.com", "grp/sub/gad")
 
     def mr(self, **fields):
         self.routes[MR].update(fields)
@@ -387,7 +384,7 @@ class GitLabSnapshot(ForgeCase):
 
 
 class GitLabJob(unittest.TestCase):
-    gl = w.GitLab("gitlab.com", "a/b")
+    gl = watch_pr.GitLab("gitlab.com", "a/b")
 
     def job(self, **j):
         return self.gl.job(dict({"id": 1, "name": "unit", "stage": "test"}, **j), "URL")
@@ -416,22 +413,22 @@ class GitLabJob(unittest.TestCase):
 class Pages(ForgeCase):
     def test_pages_until_a_short_page(self):
         self.serve({"items?per_page=100&page=1": list(range(100)), "items?per_page=100&page=2": list(range(3))})
-        gh = w.GitHub("github.com", "u/gad")
+        gh = watch_pr.GitHub("github.com", "u/gad")
         self.assertEqual(len(gh.pages("items")), 103)
         self.assertEqual([p for _, _, p in self.box.paths()], ["items?per_page=100&page=1", "items?per_page=100&page=2"])
 
     def test_a_full_last_page_costs_one_more_empty_call(self):
         self.serve({"items?per_page=100&page=1": list(range(100))})
-        self.assertEqual(len(w.GitHub("github.com", "u/gad").pages("items")), 100)
+        self.assertEqual(len(watch_pr.GitHub("github.com", "u/gad").pages("items")), 100)
         self.assertEqual(len(self.box.calls()), 2)
 
     def test_a_path_with_a_query_and_a_key(self):
         self.serve({"runs?x=1&per_page=100&page=1": {"check_runs": [1, 2]}})
-        self.assertEqual(w.GitHub("github.com", "u/gad").pages("runs?x=1", key="check_runs"), [1, 2])
+        self.assertEqual(watch_pr.GitHub("github.com", "u/gad").pages("runs?x=1", key="check_runs"), [1, 2])
 
     def test_an_empty_body_is_none(self):
         self.serve({"empty": {"_raw": ""}, "blank": {"_raw": "  \n"}})
-        gl = w.GitLab("gitlab.com", "a/b")
+        gl = watch_pr.GitLab("gitlab.com", "a/b")
         self.assertIsNone(gl.api("empty"))
         self.assertIsNone(gl.api("blank"))
         self.assertEqual(self.box.calls()[0]["argv"], ["api", "--hostname", "gitlab.com", "empty"])

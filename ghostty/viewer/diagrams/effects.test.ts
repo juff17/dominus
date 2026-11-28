@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -117,12 +117,13 @@ test('a pane file it can’t write keeps the diagram and says why', t => {
   const { s, fx, write, said } = setup(t)
   write('a-1.json', { diagrams: [diagram('one')], current: 0 })
   fx.readState()
-  // Something else holds the name the new file is written under.
-  mkdirSync(`${s.paneFile}.${process.pid}.tmp`)
+  // A folder it may not write in: the new file can't be made.
+  chmodSync(s.config.panes, 0o500)
   fx.closeTab(0)
+  chmodSync(s.config.panes, 0o700)
   assert.equal(s.list.diagrams.length, 1)
   assert.equal(said.length, 1)
-  assert.match(said[0] ?? '', /EISDIR/)
+  assert.match(said[0] ?? '', /EACCES/)
   assert.match(logged(), /ERROR diagrams: pane file not written/)
 })
 

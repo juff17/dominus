@@ -6,9 +6,9 @@ import { monitorsOf } from '../../agents/model.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { sessionOf } from '../../tray/approvals.ts'
 import type { ForgeId } from '../../core/forge.ts'
-import type { HostResult, Pr } from './forge.ts'
+import type { HostResult, Pr } from './prs/forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
-import { parsePipeTarget, targetLabel } from './pipelines.ts'
+import { parsePipeTarget, targetLabel } from './pipes/pipelines.ts'
 
 // ------------------------------------------------------------ addresses
 
@@ -91,14 +91,12 @@ export type RunRow = {
 }
 
 const GROUP: Record<MonitorState, RunGroup> = { action: 'needs', watching: 'watching', stale: 'watching', ended: 'ended' }
-// logger is log-watcher's old name, which monitors started before the
-// rename still carry.
-const KIND: Record<string, MonitorKind> = { 'pr-babysit': 'pr', 'pipeline-watch': 'pipe', 'log-watcher': 'logs', logger: 'logs' }
+const KIND: Record<string, MonitorKind> = { 'pr-babysit': 'pr', 'pipeline-watch': 'pipe', 'log-watcher': 'logs' }
 // For a monitor whose command classify.ts doesn't know.
 const SKILL_KIND: [RegExp, MonitorKind][] = [
   [new RegExp(skillAt('pr-babysit')), 'pr'],
   [new RegExp(skillAt('pipeline-watch')), 'pipe'],
-  [new RegExp(skillAt('log-watcher|logger')), 'logs'],
+  [new RegExp(skillAt('log-watcher')), 'logs'],
 ]
 export const kindOf = (m: Pick<StripMonitor<Agent>, 'kind'> & { agent: Pick<Agent, 'prompt'> }): MonitorKind =>
   KIND[m.kind] ?? SKILL_KIND.find(([re]) => re.test(m.agent.prompt.trim()))?.[1] ?? 'other'
@@ -206,7 +204,21 @@ function standInRow(key: string, { standIn, agent, ps }: Alone, index: PrIndex):
     ended: left ? { reason: '', at } : null,
     agent: agent ?? unknownSession(first, at),
   }
-  return { key, m, group: left ? 'ended' : 'needs', kind: 'pr', url, forge: ref?.forge ?? '', target, pr: named?.pr ?? null, pipeTarget: '', match: [], hit: [], waits: ps, standIn }
+  return {
+    key,
+    m,
+    group: left ? 'ended' : 'needs',
+    kind: 'pr',
+    url,
+    forge: ref?.forge ?? '',
+    target,
+    pr: named?.pr ?? null,
+    pipeTarget: '',
+    match: [],
+    hit: [],
+    waits: ps,
+    standIn,
+  }
 }
 
 // ------------------------------------------------------------ Running
@@ -232,7 +244,22 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
     const match = [...(url ? [matchUrl(url)] : []), ...(pipeTarget ? [matchTarget(pipeTarget)] : []), matchName(m.agent.title)]
     const own = waits.get(m.key) ?? []
     const group = own.length && m.state !== 'ended' ? 'needs' : GROUP[m.state]
-    rows.push({ key: m.key, m, group, kind, url, forge: ref?.forge ?? pipe?.forge ?? '', target, pr: named?.pr ?? null, pipeTarget, match, hit: hitsIn(target, ws), waits: own })
+    rows.push(
+      {
+        key: m.key,
+        m,
+        group,
+        kind,
+        url,
+        forge: ref?.forge ?? pipe?.forge ?? '',
+        target,
+        pr: named?.pr ?? null,
+        pipeTarget,
+        match,
+        hit: hitsIn(target, ws),
+        waits: own,
+      },
+    )
   }
   for (const [key, a] of alone) {
     const r = standInRow(key, a, index)
@@ -291,7 +318,14 @@ export const roleCounts = (hosts: readonly HostResult[], drafts: boolean): Recor
   reviewer: rolePrs(hosts, 'reviewer', drafts).length,
 })
 
-export function prRows(hosts: readonly HostResult[], role: Role, drafts: boolean, query: string, watched: ReadonlyMap<string, MonitorState>): { rows: PrRow[]; hidden: number } {
+export function prRows(
+  hosts: readonly HostResult[],
+  role: Role,
+  drafts: boolean,
+  query: string,
+  watched: ReadonlyMap<string,
+  MonitorState>,
+): { rows: PrRow[]; hidden: number } {
   const ws = words(query)
   const all = rolePrs(hosts, role, drafts)
   const rows: PrRow[] = []

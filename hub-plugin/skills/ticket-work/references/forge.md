@@ -32,10 +32,10 @@ when the MR opens, that's fine; leave it.
 
 ## Logins
 
-`gh` and `glab` are already logged in for the hub, one login per host. If a
-call fails on auth, tell the user to run `gh auth login --hostname <host>`
-or `glab auth login --hostname <host>` in a terminal, and wait. Never run
-those yourself, nor `gh auth status` or `gh auth token`.
+`gh` and `glab` are already logged in for the hub, one login per host. When
+a call fails on auth, follow the shared rules in
+`${CLAUDE_PLUGIN_ROOT}/references/watching.md`: the user logs in, in a
+terminal, and you wait.
 
 ## Without the CLI
 

@@ -1,10 +1,9 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
-import { set as setSetting } from '../../settings/settings.ts'
 import { launch } from '../../agents/model.ts'
 import {
   FILING_TIMEOUT_MS,
@@ -13,6 +12,7 @@ import {
   type NewItem,
   INSTALLED_CLI,
   KEEP_DONE_MS,
+  STALE_LOCK_MS,
   add,
   age,
   arrange,
@@ -137,6 +137,16 @@ test('the store adds, changes and removes under its lock', () => {
   assert.deepEqual(load(join(file, '..', 'none.json')), [])
 })
 
+test('a lock left by a writer that just died is waited out, not reported as locked', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'todo-')), 'todos.json')
+  const lock = `${file}.lock`
+  mkdirSync(lock)
+  const died = (Date.now() - STALE_LOCK_MS + 300) / 1000
+  utimesSync(lock, died, died)
+  assert.equal(add({ title: 'After', root: '/r' } as NewItem, file)?.title, 'After')
+  assert.ok(!existsSync(lock))
+})
+
 test('items Claude is filing go apart, oldest first, and are not open', () => {
   const items = [
     item('b1', 'bug', '/a', now - 10),
@@ -164,7 +174,7 @@ test('a filing fails on an error, or once it has run too long', () => {
 })
 
 test('a filer is alive while its pid is still ghostty-todo file', () => {
-  const cmdline = (argv: string[]) => () => argv.join('\0')
+  const cmdline = (argv: string[]) => () => argv.join(' ')
   assert.equal(filerAlive(4321, cmdline(['/usr/bin/node', '/home/u/.config/ghostty/bin/ghostty-todo', 'file', '--retry', 'a1b', ''])), true)
   assert.equal(filerAlive(4321, cmdline(['/usr/bin/node', '/home/u/.config/ghostty/bin/ghostty-todo', 'add', '--filing', 'a1b', ''])), false)
   assert.equal(filerAlive(4321, cmdline(['-zsh', ''])), false, 'a pid reused by something else')
@@ -245,11 +255,7 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   assert.equal(handoffSpec(it, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'on the current branch, where it was added')
   assert.doesNotMatch(handoffSpec(it, { worktree: false }, all)!.hub!.join(' '), /remove the worktree/, 'no cleanup offer without a worktree of its own')
   assert.match(spec.hub!.join(' '), /ask me whether to merge it; never merge unasked/, 'merging waits for the user')
-  const was = process.env.AGENT_HUB_SETTINGS
-  process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'todo-merge-')), 'settings.json')
-  setSetting('todo.handoff.merge', 'never')
-  assert.match(handoffSpec(it, {}, all)!.hub!.join(' '), /never merge it, I merge it myself/, 'Settings can rule merging out')
-  process.env.AGENT_HUB_SETTINGS = was
+  assert.match(handoffSpec(it, { merge: 'never' }, all)!.hub!.join(' '), /never merge it, I merge it myself/, 'Settings can rule merging out')
   assert.equal(handoffSpec(it, { worktree: false }, d => d === '/r/dot')!.cwd, '/r/dot', 'falls back when its worktree is gone')
   assert.equal(handoffSpec(it, {}, () => false), undefined)
   const loose = handoffSpec({ ...it, repo: 'none', root: '/r/pix', worktree: '', cwd: '/r/pix' }, {}, all)!

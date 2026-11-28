@@ -2,7 +2,11 @@
 session, says so and exits instead of watching again. The hub's side
 (markStopped writing stop-requests/) is in ghostty/agents/client.test.ts."""
 
+import contextlib
+import importlib.util
+import io
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -62,6 +66,38 @@ class Runs(unittest.TestCase):
         self.assertFalse(stops.runs("python3 watch_pr.py https://h/o/a/pull/3", ["watch_pr.py", "https://h/o/a/pull/2"]))
         self.assertFalse(stops.runs("python3 watch_pipeline.py https://h/o/a/pull/2", ["watch_pr.py", "https://h/o/a/pull/2"]))
         self.assertFalse(stops.runs("python3 'unclosed", ["watch_pr.py"]))
+
+
+class ExitOnSigterm(unittest.TestCase):
+    def test_sigterm_runs_finally_blocks_and_exits_143(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            marker = Path(tmp) / "cleaned"
+            code = ("import os, signal, sys; sys.path.insert(0, sys.argv[1]); from agent_hub import stops; "
+                    "from agent_hub.log import logger; stops.exit_on_sigterm(logger('probe'))\n"
+                    "try:\n    os.kill(os.getpid(), signal.SIGTERM)\n    signal.pause()\n"
+                    "finally:\n    open(sys.argv[2], 'w').write('yes')")
+            r = subprocess.run([sys.executable, "-c", code, str(ROOT / "lib" / "py"), str(marker)],
+                               env=dict(os.environ, AGENT_HUB_LOG_DIR=tmp), capture_output=True, text=True, timeout=30)
+            self.assertEqual((r.returncode, r.stderr), (143, ""))
+            self.assertEqual(marker.read_text(), "yes")
+            self.assertIn("INFO probe: watcher stopped", (Path(tmp) / "probe.log").read_text())
+
+    def test_every_watcher_installs_it_first_thing(self):
+        # Each main() is run with no arguments, so argparse ends it at once,
+        # after the handler is in.
+        for name, script in (("watch_pr", PR), ("watch_pipeline", PIPE), ("watch_logs", LOGS)):
+            with self.subTest(script=name):
+                spec = importlib.util.spec_from_file_location(f"{name}_sigterm_probe", script)
+                module = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(module)
+                before = signal.getsignal(signal.SIGTERM)
+                self.addCleanup(signal.signal, signal.SIGTERM, before)
+                with mock.patch.object(sys, "argv", [str(script)]), contextlib.redirect_stderr(io.StringIO()), \
+                        self.assertRaises(SystemExit):
+                    module.main(*([[]] if name == "watch_pipeline" else []))
+                handler = signal.getsignal(signal.SIGTERM)
+                self.assertTrue(callable(handler) and handler.__qualname__.startswith("exit_on_sigterm"), handler)
+                signal.signal(signal.SIGTERM, before)
 
 
 class StoppedByUser(Base):

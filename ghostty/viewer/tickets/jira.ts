@@ -6,7 +6,8 @@
 // value the token touches stays in this module: it goes in a header and is
 // never logged, thrown or returned.
 
-import { isRecord } from '../../core/json.ts'
+import { list, text as str } from '../../core/coerce.ts'
+import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import type { Board, BoardChoice, Column, Failure, Person, Phase, Sprint, Ticket, Tracker, Why } from './tracker.ts'
 
@@ -53,11 +54,10 @@ class JiraFailed extends Error {
 }
 
 const fail = (e: unknown): Failure =>
-  e instanceof JiraFailed ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter } : { ok: false, why: 'failed', err: errorMessage(e) }
+  e instanceof JiraFailed
+    ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter }
+    : { ok: false, why: 'failed', err: errorMessage(e) }
 
-const rec = (v: unknown): Record<string, unknown> => (isRecord(v) ? v : {})
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
-const str = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '')
 
 export const trimSite = (site: string): string => site.trim().replace(/\/+$/, '')
 export const browseUrl = (site: string, key: string): string => `${trimSite(site)}/browse/${encodeURIComponent(key)}`
@@ -97,7 +97,12 @@ export function parseMeta(config: unknown, statuses: unknown): BoardMeta {
   return { name: str(rec(config).name), columns, pointsField: str(rec(rec(rec(config).estimation).field).fieldId) }
 }
 
-const sprintOf = (s: unknown): Sprint => ({ id: str(rec(s).id), name: str(rec(s).name), ends: str(rec(s).endDate) || undefined, starts: str(rec(s).startDate) || undefined })
+const sprintOf = (s: unknown): Sprint => ({
+  id: str(rec(s).id),
+  name: str(rec(s).name),
+  ends: str(rec(s).endDate) || undefined,
+  starts: str(rec(s).startDate) || undefined,
+})
 
 // The newest active sprint, the names of any others running beside it, and
 // the next planned one.
@@ -267,7 +272,13 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
   async function sprintIssues(sprintId: string, fields: string[], reconcile: string[]): Promise<unknown[]> {
     const b = await base()
     const q = (extra: Record<string, string>) =>
-      new URLSearchParams({ jql: sprintJql(config.teamId), fields: fields.join(','), maxResults: '100', ...(reconcile.length ? { reconcileIssues: reconcile.join(',') } : {}), ...extra }).toString()
+      new URLSearchParams({
+        jql: sprintJql(config.teamId),
+        fields: fields.join(','),
+        maxResults: '100',
+        ...(reconcile.length ? { reconcileIssues: reconcile.join(',') } : {}),
+        ...extra,
+      }).toString()
     const path = `board/${encodeURIComponent(config.boardId)}/sprint/${encodeURIComponent(sprintId)}/issue`
     const out: unknown[] = []
     try {
@@ -334,7 +345,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         const q = new URLSearchParams({ maxResults: '50', ...(name.trim() ? { name: name.trim() } : {}) })
         const v = rec(await call(`${await base()}/rest/agile/1.0/board?${q}`))
         const value: BoardChoice[] = list(v.values).map(x => ({ id: str(rec(x).id), name: str(rec(x).name), project: str(rec(rec(x).location).projectKey) }))
-        log.info('boards found', { n: value.length })
+        log.debug('boards found', { n: value.length })
         return { ok: true, value }
       } catch (e) {
         log.warn('boards not found', { err: errorMessage(e) })
@@ -361,7 +372,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
           unassigned: tickets.filter(x => !x.assignee),
           mine: tickets.filter(x => x.assignee?.id === who.id),
         }
-        log.info('board fetched', { ms: now() - started, n: tickets.length, sprint: m.sprint?.name ?? '' })
+        log.debug('board fetched', { ms: now() - started, n: tickets.length, sprint: m.sprint?.name ?? '' })
         return { ok: true, value: board }
       } catch (e) {
         const f = fail(e)

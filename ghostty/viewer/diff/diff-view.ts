@@ -1,20 +1,21 @@
 #!/usr/bin/env node
+// The Diff mode in the viewer pane. This file wires the keys, the terminal
+// and the timers; draw.ts draws the frame, effects.ts reads tmux and git,
+// diff.ts parses what git says.
 
 import { logger } from '../../core/log.ts'
-import { tilde } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
-import { keyHints as hint, modeHeader, switchCol } from '../../tui/chrome.ts'
-import { frameBottom, frameRow, frameTop, spanWidth } from '../../tui/controls.ts'
+import { modeHeader, switchCol } from '../../tui/chrome.ts'
 import { type Mouse, leftPress } from '../../tui/input.ts'
 import { leave, needTerminal, paint, startPane } from '../../tui/screen.ts'
-import { BOLD, P, type Span, width as cells, fg } from '../../tui/term.ts'
-import { fit } from '../../tui/text.ts'
 import { logCrashes } from '../logging.ts'
-import { type BodyRow, type DiffFile, type DiffRow, addShare, bodyRows as listRows, cardSize, changeWords, clampScroll, followCursor, keyAction, modeAt as modeIn, parseInput, scrollLines } from './diff.ts'
-import { C, diffRow as drawDiff, fileRow as drawFile, scaleOf } from './diff-rows.ts'
+import { type BodyRow, bodyRows as listRows, clampScroll, keyAction, modeAt as modeIn, parseInput, scrollLines } from './diff.ts'
+import { type Shown, TOP, bodyHeight as drawnHeight, frame } from './draw.ts'
 import { createState, diffEffects, world } from './effects.ts'
 import { paneModes, tabs as modeTabs } from '../modes.ts'
 import { onTabChanged } from '../tab.ts'
+import { wheelOf, wheelStep } from '../../tui/wheel.ts'
+import { debounce } from '../shared/debounce.ts'
 
 const log = logger('diff')
 logCrashes(log)
@@ -24,19 +25,15 @@ const [TABS_SOCKET = '', TABS_SESSION = ''] = (process.env.DV_TABS ?? '').split(
 const PANE = paneModes(t('settings.modes.diff.name'))
 const MODES = modeTabs(PANE).map(t => t.label)
 const REFRESH_MS = 1000
-// Rows besides the file list: the mode header, the path row and the summary
-// card above, the status row below.
-const TOP = 7
-const CHROME_ROWS = 7
+// A drag resizes the pane many times a second.
+const RESIZE_SETTLE_MS = 150
 // No bracketed paste: a paste comes in as keys.
 const SCREEN = { drag: true, paste: false }
 
 const s = createState()
-const fx = diffEffects(s, { dir: DIR, tabsSocket: TABS_SOCKET, tabsSession: TABS_SESSION }, { ...world(), draw })
-// What the last frame showed. A click goes to the file it landed on: a
-// refresh replaces s.files and only draws once git has read the open diff,
-// so in between the live rows aren't the ones on screen.
-let shown: { rows: BodyRow[]; files: DiffFile[]; scroll: number } = { rows: [], files: [], scroll: 0 }
+const fx = diffEffects(s, { dir: DIR, tabsSocket: TABS_SOCKET, tabsSession: TABS_SESSION, pane: process.env.TMUX_PANE ?? '' }, { ...world(), draw })
+// What the last frame showed, which a click goes by (draw.ts Shown).
+let shown: Shown = { rows: [], files: [], scroll: 0 }
 
 function moveCursor(i: number): void {
   if (s.files.length === 0) return
@@ -65,74 +62,18 @@ function scrollBy(by: number): void {
   draw()
 }
 
-const bodyHeight = (): number => Math.max(1, process.stdout.rows - CHROME_ROWS)
+const bodyHeight = (): number => drawnHeight(process.stdout.rows)
 const width = (): number => process.stdout.columns
 
 const bodyRows = (): BodyRow[] => listRows(s.files, s.openPath, s.openRows)
 
 const header = (): string => modeHeader(MODES, PANE.at, PANE.next, Math.max(1, switchCol(width())))
 
-function card(): string[] {
-  const { w, inner } = cardSize(width())
-  const add = s.files.reduce((n, f) => n + f.add, 0)
-  const del = s.files.reduce((n, f) => n + f.del, 0)
-  const left: Span[] = [
-    [t('diff.files', { n: s.files.length }), BOLD + fg(P.text)],
-    [` ${t('diff.changed')}  ·  ${changeWords(s.files)}`, fg(P.sub)],
-  ]
-  const right: Span[] = [[`+${add}`, BOLD + fg(P.green)], ['  ', ''], [`−${del}`, BOLD + fg(P.red)]]
-  const gap = ' '.repeat(Math.max(1, inner - spanWidth(left) - spanWidth(right)))
-  const green = addShare(add, del, inner)
-  const bar: Span[] = [['━'.repeat(green), fg(P.green)], ['━'.repeat(inner - green), fg(P.red)]]
-  const edge = { color: P.surface1 }
-  return [` ${frameTop(w, edge)}`, ` ${frameRow([...left, [gap, ''], ...right], w, edge)}`, ` ${frameRow(bar, w, edge)}`, ` ${frameBottom(w, edge)}`]
-}
-
-function fileRow(file: DiffFile, i: number, most: number): string {
-  return drawFile(file, { open: file.path === s.openPath, selected: i === s.cursor, width: width(), most })
-}
-
-const diffRow = (row: DiffRow): string => drawDiff(row, width())
-
-function statusRow(): string {
-  const left = `${C.pillBg}${C.ink}${C.bold} ${t('diff.pill')} ${C.reset}  ${hint([['enter', t('hints.open')], ['j k', t('hints.move')]])}`
-  if (!s.files.length) return left
-  const position = `${s.cursor + 1}/${s.files.length} `
-  return `${left}\x1b[${Math.max(1, width() - position.length + 1)}G${C.text}${position}${C.reset}`
-}
-
 function draw(): void {
-  const height = bodyHeight()
-  const rows = bodyRows()
-  const path = s.root ? `${C.accent}${C.bold}${tilde(s.root)}${C.reset}${s.branch ? `${C.sub}  ${s.branch}${C.reset}` : ''}` : ''
-  const lines = [header(), path]
-  if (s.message) {
-    const total = height + 4
-    // git's own error can be wider than the pane.
-    const message = fit(s.message, Math.max(1, width() - 2)).trimEnd()
-    for (let row = 0; row < total; row++) {
-      const middle = row === Math.floor(total / 2) - 1
-      const pad = Math.max(0, Math.floor((width() - cells(message)) / 2))
-      lines.push(middle ? `${' '.repeat(pad)}${C.sub}${message}${C.reset}` : '')
-    }
-    shown = { rows: [], files: [], scroll: 0 }
-  } else {
-    // Only with the list on screen: a message has no rows, and clamping to
-    // none would lose the scroll a passing git failure interrupted.
-    if (s.follow) s.scroll = followCursor(rows, s.cursor, s.scroll, height)
-    s.scroll = clampScroll(s.scroll, rows.length, height)
-    shown = { rows, files: s.files, scroll: s.scroll }
-    lines.push(...card())
-    const most = scaleOf(s.files)
-    for (let row = 0; row < height; row++) {
-      const r = rows[s.scroll + row]
-      if (!r || r.kind === 'gap') lines.push('')
-      else if (r.kind === 'file') lines.push(fileRow(s.files[r.i], r.i, most))
-      else lines.push(diffRow(r.row))
-    }
-  }
-  lines.push(statusRow())
-  paint(lines, { clear: true })
+  const f = frame(s, width(), process.stdout.rows, header())
+  s.scroll = f.scroll
+  shown = f.shown
+  paint(f.lines, { clear: true })
 }
 
 // The terminal goes back in the 'exit' handler set beside enter().
@@ -144,8 +85,9 @@ const modeAt = (col: number): number => modeIn(MODES, col)
 
 function onMouse(mouse: Mouse): void {
   const { button, x, y } = mouse
-  if (button & 64) {
-    scrollBy((button & 1) === 0 ? -scrollLines() : scrollLines())
+  if (wheelOf(button)) {
+    const step = wheelStep(button)
+    if (step) scrollBy(step * scrollLines())
     return
   }
   if (!leftPress(mouse)) return
@@ -183,8 +125,15 @@ needTerminal('diff-view')
 // On every exit, a crash too: otherwise the alt screen and mouse reporting
 // stay on, and a click answers bin/ghostty-viewer's "press any key".
 process.on('exit', () => leave(SCREEN))
-startPane({ onData: onInput, onResize: draw, quit: () => quit(), screen: SCREEN })
+// Drawn at each size; tmux and git are asked once a drag has settled.
+const readShown = debounce(() => void fx.readShown(), RESIZE_SETTLE_MS)
+const resized = (): void => {
+  draw()
+  readShown()
+}
+startPane({ onData: onInput, onResize: resized, quit: () => quit(), screen: SCREEN })
 draw()
+void fx.readShown()
 void fx.refresh()
 setInterval(() => void fx.refresh(), REFRESH_MS)
 onTabChanged(() => void fx.refresh(), log)

@@ -563,7 +563,9 @@ test("a spec that can't be saved keeps the form open, on Start with why", () => 
   const d = form({ folder: P })
   type('go')
   const spec = specOf(key(CTRL_S))
-  assert.equal(save(spec, join(HOME, 'no-such-dir', 'result.json')), false)
+  // A folder that's a file can't be made, so the result can't be written.
+  writeFileSync(join(HOME, 'not-a-dir'), '')
+  assert.equal(save(spec, join(HOME, 'not-a-dir', 'result.json')), false)
   assert.equal(d.field, 'start')
   assert.ok(d.error)
   const file = join(HOME, 'result.json')

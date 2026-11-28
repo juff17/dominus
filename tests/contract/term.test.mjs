@@ -12,10 +12,10 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 
 import { BIN, CONF, sandbox } from '../harness.mjs'
-import { stubDir } from '../fixtures/shell/lib.mjs'
+import { needs, stubDir } from '../fixtures/shell/lib.mjs'
 
+const skip = needs('tmux')
 const realTmux = spawnSync('sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).stdout.trim()
-const skip = realTmux ? false : 'tmux is not installed'
 
 // Only the layout socket is stubbed; every other tmux is the real one.
 const TMUX = `#!/bin/sh
@@ -43,11 +43,10 @@ const windowsOf = id =>
     .sort()
 const layoutCalls = () => (existsSync(log) ? readFileSync(log, 'utf8') : '')
 const sleep = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
-function until(what, ok) {
-  for (let i = 0; i < 100; i++) {
-    if (ok()) return
-    sleep(50)
-  }
+// Waits on the tab server's state, never a set time: with the other suites
+// running beside it, a popup can take seconds to attach or close.
+function until(what, ok, ms = 30_000) {
+  for (const end = Date.now() + ms; Date.now() < end; sleep(50)) if (ok()) return
   assert.fail(`timed out waiting for ${what}`)
 }
 
@@ -85,8 +84,12 @@ before(() => {
   dir = join(box.home, 'repo')
   mkdirSync(dir)
   box.write(join(box.runtime, 'agent-hub', 'state.json'), { agents: [{ jobId: 'job-1', cwd: dir }] })
-  // Two windows' workspaces, without the Ghostty window each would have attached.
-  for (const n of [1, 2]) tabs('new-session', '-d', '-s', `ghostty-${n}`, ';', 'set', '-t', `=ghostty-${n}:`, 'destroy-unattached', 'off')
+  // Two windows' workspaces, without the Ghostty window each would have
+  // attached, so each must outlive having no client.
+  for (const n of [1, 2]) {
+    tabs('new-session', '-d', '-s', `ghostty-${n}`, ';', 'set', '-t', `=ghostty-${n}:`, 'destroy-unattached', 'off')
+    assert.equal(tabs('show', '-v', '-t', `=ghostty-${n}:`, 'destroy-unattached'), 'off', `ghostty-${n} is there to stay`)
+  }
 })
 after(() => box?.cleanup())
 
@@ -101,7 +104,7 @@ test('the first Ctrl+Shift+T makes the agent’s terminal in its folder, and Esc
   assert.match(calls, /display-popup .*-T {2}Terminal · ~\/repo · esc hides it · ctrl\+shift\+t moves it to a new tab .*ghostty-term --attach term-job-1 $/m)
   // Nothing is attached once the popup is gone, so the key is read again.
   assert.match(calls, /^set -su user-keys\[0\]$/m)
-  assert.match(calls.trim().split('\n').at(-1), /^set -s user-keys\[0\] /)
+  assert.match(calls.trim().split('\n').at(-1) ?? '', /^set -s user-keys\[0\] /)
   popup('term-job-1')
   assert.deepEqual(windowsOf(wid), ['term-job-1 1'])
   assert.equal(attached('term-job-1'), '0')
@@ -132,7 +135,8 @@ test('once it’s a tab, Ctrl+Shift+T on the agent shows that tab, and closing t
   assert.deepEqual(windowsOf(wid), ['ghostty-1 1', 'term-job-1 1'])
   assert.equal(tabs('display', '-p', '-t', '=term-job-1:', '#{session_windows}'), '1')
   assert.match(layoutCalls(), /-T {2}Terminal · ~\/repo · esc hides it · ctrl\+shift\+t goes to its tab /)
-  popup('term-job-1', () => assert.equal(tabs('show', '-v', '-t', '=term-job-1:', 'destroy-unattached'), ''))
+  // The popup's attach turns it back on just after attaching, so that's waited for.
+  popup('term-job-1', () => until('the linked session to end with its popup', () => tabs('show', '-v', '-t', '=term-job-1:', 'destroy-unattached') === ''))
   until('the link to go', () => tabs('has-session', '-t', '=term-job-1') === null)
   assert.deepEqual(windowsOf(wid), ['ghostty-1 1'])
   // Ctrl+Shift+T in it goes to the tab it already is.
@@ -149,7 +153,7 @@ test('from another window, Ctrl+Shift+T in the popup brings the tab there, keepi
   assert.deepEqual(windowsOf(wid), ['ghostty-2 1'])
   assert.equal(tabs('display', '-p', '-t', '=ghostty-1:', '#{session_windows}'), '1')
   // Now the only tab of window 2: taking it back to window 1 leaves window 2 a new one.
-  const first = tabs('list-windows', '-t', '=ghostty-2', '-F', '#{window_id}').split('\n').find(w => w !== wid)
+  const first = (tabs('list-windows', '-t', '=ghostty-2', '-F', '#{window_id}') ?? '').split('\n').find(w => w !== wid)
   tabs('kill-window', '-t', first)
   press(1)
   term(['--tab', 'term-job-1'], 1)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type Probe, bytes, nothingToInstall, packagesFor, parseAptShow, planFile, planOf, reviewLines } from './plan.ts'
+import { type Probe, REPO_PLUGINS, bytes, nothingToInstall, packagesFor, parseAptShow, planFile, planOf, reviewLines } from './plan.ts'
 
 const all = { header: true, sidePanel: true, widget: true, sandbox: true }
 const fresh: Probe = {
@@ -14,32 +14,36 @@ const fresh: Probe = {
     bubblewrap: { version: '0.11.0-2', size: 46000, installedKiB: 140 },
     socat: { version: '1.8.0.3-1', size: 400000, installedKiB: 1600 },
     btop: { version: '1.4.6-2', size: 603870, installedKiB: 1762 },
+    imagemagick: { version: '8:6.9.12.98+dfsg1-5.2build2', size: 15000, installedKiB: 200 },
   },
   yazi: false,
   claude: false,
   plugin: false,
+  repoPlugins: [],
   diagrams: false,
   chrome: false,
   toolkits: [],
 }
 const TOOLKIT_IDS = ['pr-review-toolkit@claude-plugins-official', 'playwright@claude-plugins-official']
-const done: Probe = { ...fresh, installed: new Set(['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop']), aptInfo: {}, yazi: true, claude: true, plugin: true, diagrams: true, chrome: true, toolkits: TOOLKIT_IDS }
+const done: Probe = { ...fresh, installed: new Set(['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop', 'imagemagick']), aptInfo: {}, yazi: true, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, chrome: true, toolkits: TOOLKIT_IDS }
 
-test('the hub always needs ghostty, tmux and jq; the sandbox adds bubblewrap and socat, the Header btop', () => {
-  assert.deepEqual(packagesFor(all), ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop'])
-  assert.deepEqual(packagesFor({ ...all, header: false }), ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat'])
-  assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['ghostty', 'tmux', 'jq', 'btop'], 'no sandbox, no bubblewrap or socat')
+test('the hub always needs ghostty, tmux and jq; the sandbox adds bubblewrap and socat, the Header btop, the Side panel imagemagick', () => {
+  assert.deepEqual(packagesFor(all), ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop', 'imagemagick'])
+  assert.deepEqual(packagesFor({ ...all, header: false }), ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick'])
+  assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['ghostty', 'tmux', 'jq', 'btop', 'imagemagick'], 'no sandbox, no bubblewrap or socat')
+  assert.deepEqual(packagesFor({ ...all, sidePanel: false }), ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop'], 'no Side panel, no imagemagick')
 })
 
 test('a fresh machine needs everything; yazi, diagram-pane and Chrome only with the Side panel', () => {
   const p = planOf(all, fresh)
   assert.deepEqual(p, {
-    apt: ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop'],
+    apt: ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop', 'imagemagick'],
     byHand: [],
     yazi: true,
     claude: true,
     plugin: true,
     diagrams: true,
+    refresh: [],
     chromeByHand: true,
     widget: true,
     toolkits: TOOLKIT_IDS,
@@ -52,12 +56,19 @@ test('Chrome already there needs no note; diagram-pane alone still needs approva
   const p = planOf(all, { ...done, diagrams: false })
   assert.equal(p.chromeByHand, false)
   assert.ok(!nothingToInstall(p))
-  assert.equal(planFile(p), 'diagrams\nwidget on\n')
+  assert.equal(planFile(p), 'diagrams\nrefresh dominus@dominus\nrefresh diagram-pane@dominus\nwidget on\n')
+})
+
+test('every repo plugin installed already is refreshed, the Side panel or not, with nothing to approve', () => {
+  const p = planOf({ ...all, sidePanel: false }, done)
+  assert.deepEqual(p.refresh, ['dominus@dominus', 'diagram-pane@dominus'])
+  assert.ok(nothingToInstall(p))
+  assert.deepEqual(planOf(all, { ...done, plugin: false, repoPlugins: ['diagram-pane@dominus'] }).refresh, ['diagram-pane@dominus'])
 })
 
 test('only what is missing is listed, and a machine with everything needs no approval', () => {
   const some = planOf(all, { ...fresh, installed: new Set(['ghostty', 'jq']), claude: true })
-  assert.deepEqual(some.apt, ['tmux', 'bubblewrap', 'socat', 'btop'])
+  assert.deepEqual(some.apt, ['tmux', 'bubblewrap', 'socat', 'btop', 'imagemagick'])
   assert.equal(some.claude, false)
   assert.ok(nothingToInstall(planOf(all, done)))
   assert.ok(!nothingToInstall(some))
@@ -66,7 +77,7 @@ test('only what is missing is listed, and a machine with everything needs no app
 test('without apt-get, missing packages are left to you', () => {
   const p = planOf(all, { ...fresh, apt: false })
   assert.deepEqual(p.apt, [])
-  assert.deepEqual(p.byHand, ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop'])
+  assert.deepEqual(p.byHand, ['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop', 'imagemagick'])
 })
 
 test('apt-cache show is read for version and sizes', () => {
@@ -87,12 +98,13 @@ test('the review lists each step and totals what apt fetches', () => {
     'The following will be installed:',
     '',
     'System packages apt, needs sudo',
-    '  ghostty    1.3.0~us1-0ubuntu1.1 17.0 MB',
-    '  tmux       3.6a-2ubuntu0.2      517 kB',
-    '  jq         1.8.1-4ubuntu2       72 kB',
-    '  bubblewrap 0.11.0-2             46 kB   for the agent sandbox',
-    '  socat      1.8.0.3-1            400 kB   for the agent sandbox',
-    '  btop       1.4.6-2              604 kB   for the Header',
+    '  ghostty     1.3.0~us1-0ubuntu1.1        17.0 MB',
+    '  tmux        3.6a-2ubuntu0.2             517 kB',
+    '  jq          1.8.1-4ubuntu2              72 kB',
+    '  bubblewrap  0.11.0-2                    46 kB   for the agent sandbox',
+    '  socat       1.8.0.3-1                   400 kB   for the agent sandbox',
+    '  btop        1.4.6-2                     604 kB   for the Header',
+    '  imagemagick 8:6.9.12.98+dfsg1-5.2build2 15 kB   for the Side panel’s Diagrams',
     'Snap',
     '  yazi file manager, for the Side panel',
     'Claude Code its own installer, from claude.ai/install.sh',
@@ -103,7 +115,7 @@ test('the review lists each step and totals what apt fetches', () => {
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
     '  playwright from claude-plugins-official, for the tester’s browser',
     '',
-    'Need to get 18.7 MB of archives. After this operation, 36.6 MB of additional disk space will be used.',
+    'Need to get 18.7 MB of archives. After this operation, 36.8 MB of additional disk space will be used.',
     '',
     'Diagrams render with Google Chrome: install it yourself (/usr/bin/google-chrome).',
     'Also links dominus into ~/.config/ghostty. Your own Claude settings aren’t touched.',
@@ -113,8 +125,9 @@ test('the review lists each step and totals what apt fetches', () => {
 test('install.sh reads one step a line', () => {
   assert.equal(
     planFile(planOf(all, fresh)),
-    'apt ghostty tmux jq bubblewrap socat btop\nyazi\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\nwidget on\n',
+    'apt ghostty tmux jq bubblewrap socat btop imagemagick\nyazi\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\nwidget on\n',
   )
-  assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), 'toolkit playwright@claude-plugins-official\nwidget on\n', 'only the toolkit that is missing')
-  assert.equal(planFile(planOf({ ...all, widget: false }, done)), 'widget off\n')
+  const refreshed = 'refresh dominus@dominus\nrefresh diagram-pane@dominus\n'
+  assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\nwidget on\n`, 'only the toolkit that is missing')
+  assert.equal(planFile(planOf({ ...all, widget: false }, done)), `${refreshed}widget off\n`)
 })

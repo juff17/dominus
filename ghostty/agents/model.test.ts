@@ -4,7 +4,8 @@ import { test } from 'node:test'
 import { type AgentState, type Session, type Transcript, addEntry, brokeTags, cardHeights, classify, counts, describeTool, emptyTranscript, eventTag, lanes, launch, monitorProcess, monitorsOf, pairParked, parseNotification, permissionTool, repoOf, scrollTo, showsPermission } from './model.ts'
 import { clean, render, width } from '../tui/term.ts'
 import { promptLine } from './text.ts'
-import { SANDBOX_SETTINGS } from './launch.ts'
+import { type BgChild, BgTimeout, SANDBOX_SETTINGS, startBg } from './launch.ts'
+import { EventEmitter } from 'node:events'
 import { SANDBOX } from '../core/prompts/shared.ts'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -140,6 +141,17 @@ test('a and d only answer the dialog for the line’s own call, with its first c
   assert.equal(showsPermission('Bash command\n  npm run build --\n  workspace=web\n❯ 1. Yes\n', 'Allow Bash(npm run build --workspace=web)?'), true)
   assert.equal(showsPermission('Edit file\nDo you want to make this edit to board.ts?\n❯ 1. Yes\n', 'Allow Edit(ghostty/hub/board.ts)?'), true)
   assert.equal(showsPermission('Tool use\n  github - search_code(q: "x") (MCP)\n❯ 1. Yes\n', 'Allow search_code (MCP)?'), true)
+  // A short command must be the whole command shown, not the start of another.
+  const push = 'Allow Bash(git push origin main)?'
+  assert.equal(showsPermission('Bash command\n  git push origin main\n  Push it\n❯ 1. Yes\n', push), true)
+  assert.equal(showsPermission('Bash command\n  git push origin main --force\n  Push it\n❯ 1. Yes\n', push), false)
+  assert.equal(showsPermission('Bash command\n  ls -la /\n❯ 1. Yes\n', 'Allow Bash(ls)?'), false)
+  // A long one the row cut short is matched by how it starts.
+  assert.equal(showsPermission('Bash command\n  npm run test -- --grep payouts --reporter dot\n❯ 1. Yes\n', 'Allow Bash(npm run test -- --grep payo…)?'), true)
+  // Other tools name their argument inside a sentence, so it's found anywhere in it.
+  assert.equal(showsPermission('Use skill "pr-babysit"?\nClaude may use instructions from this skill.\n❯ 1. Yes\n', 'Allow Skill(pr-babysit)?'), true)
+  assert.equal(showsPermission('Use skill "pr-review"?\n❯ 1. Yes\n', 'Allow Skill(pr-babysit)?'), false)
+  assert.equal(showsPermission('Web Search\n  "node 26 release notes": Claude wants to search the web\n❯ 1. Yes\n', 'Allow WebSearch(node 26 release notes)?'), true)
 })
 
 test('a background subagent asking for permission is a permission prompt, not input', () => {
@@ -553,4 +565,49 @@ test('the sandbox settings are strict, and tell rm-guard', () => {
   assert.equal(s.sandbox.allowUnsandboxedCommands, false, 'no retries outside the sandbox')
   assert.equal(s.sandbox.failIfUnavailable, true, 'no unsandboxed agent when bubblewrap is missing')
   assert.equal(s.env.DOMINUS_SANDBOX, '1', "jstack's rm-guard reads it")
+})
+
+// ------------------------------------------------------------ startBg
+
+const PLAN = launch({ kind: 'task', cwd: '/p', prompt: 'go' })
+// A claude --bg that says `said` and exits with `exit`, or never does.
+const child = () => Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
+
+test('startBg collects what claude --bg says and its exit code', async () => {
+  const c = child()
+  const run = startBg(() => c as unknown as BgChild, '/bin/claude', PLAN)
+  c.stdout.emit('data', 'job abc\n')
+  c.emit('close', 0)
+  assert.deepEqual(await run, { exit: 0, out: 'job abc\n' })
+})
+
+test('a spawn that throws, or a claude that fails to start, comes back as an error, once', async () => {
+  const threw = await startBg(
+    () => {
+      throw new Error('spawn EAGAIN')
+    },
+    '/bin/claude',
+    PLAN,
+  )
+  assert.equal(threw.error?.message, 'spawn EAGAIN')
+  const c = child()
+  const run = startBg(() => c as unknown as BgChild, '/bin/claude', PLAN)
+  c.emit('error', new Error('spawn /bin/claude ENOENT'))
+  c.emit('close', -2)
+  const r = await run
+  assert.equal(r.error?.message, 'spawn /bin/claude ENOENT')
+  assert.equal(r.exit, null)
+})
+
+test('a claude --bg that never answers times out, rather than starting forever', async () => {
+  const r = await startBg(() => child() as unknown as BgChild, '/bin/claude', PLAN, '/p', 10)
+  assert.ok(r.error instanceof BgTimeout)
+  assert.equal(r.exit, null)
+})
+
+test('short cuts by characters, so an emoji is never split into half a pair', async () => {
+  const { short } = await import('./text.ts')
+  assert.equal(short('😀😀😀', 2), '😀…')
+  assert.equal(short('abc', 3), 'abc')
+  assert.equal(short('abcd', 3), 'ab…')
 })

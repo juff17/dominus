@@ -41,7 +41,7 @@ export const DEFAULT_FOLDER = '~/projects'
 
 const ALWAYS = [
   'Always installed: Agent Hub (the hub, its rail, the tray and agentd, in Ghostty with tmux)',
-  'and the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo.',
+  'and the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
 ]
 
 export async function runPages(ask: Prompts, screen: Screen, now: Current, plasma6: boolean): Promise<Picked> {

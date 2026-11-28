@@ -12,6 +12,7 @@ import { ACCENT, BOLD, CAP_L, CAP_R, ITALIC, P, type Span, bg, clean, fg, pill, 
 import { type View, clampView, fitChips, home, placement } from '../view.ts'
 import { type Diagram, dropPicture, fitHints, hints, placeIn, showFile, truncate } from './diagram.ts'
 import { type ChipHit, type DiagramState, type Size, box, diagram, inner, region } from './state.ts'
+import { TONE_COLOR } from '../shared/note.ts'
 
 const PANEL = bg(P.mantle)
 
@@ -71,13 +72,24 @@ function chipRow(s: DiagramState, b: Box, w: number): { line: string; chips: Chi
 function footer(s: DiagramState, view: View | undefined, w: number): string {
   const K = (k: string) => t(`diagrams.keys.${k}`)
   const keys: Hint[] = s.config.frame
-    ? [['[ ]', K('prevNext')], ['1–9', K('jump')], ['scroll', K('zoom')], ['drag', K('pan')], ['0', K('fit')], ['x', K('closeDiagram')], ['esc', t('hints.close')]]
+    ? [
+      ['[ ]', K('prevNext')],
+      ['1–9', K('jump')],
+      ['scroll', K('zoom')],
+      ['drag', K('pan')],
+      ['0', K('fit')],
+      ['x', K('closeDiagram')],
+      ['esc', t('hints.close')],
+    ]
     : [['[ ]', K('diagrams')], ['scroll', K('zoom')], ['drag', K('pan')], ['x', K('closeDiagram')], ['q', t('hints.quit')]]
   const d = diagram(s)
   const right: Span[] = d
-    ? [[`${d.width}×${d.height} `, fg(P.overlay1)], ...pill(view && view.zoom > 1 ? ` ${view.zoom.toFixed(1)}× ` : ` ${t('diagrams.fit')} `, P.surface0, P.base, fg(P.text))]
+    ? [
+      [`${d.width}×${d.height} `, fg(P.overlay1)],
+      ...pill(view && view.zoom > 1 ? ` ${view.zoom.toFixed(1)}× ` : ` ${t('diagrams.fit')} `, P.surface0, P.base, fg(P.text)),
+    ]
     : []
-  if (s.note) return split([[` ${s.note}`, fg(P.red)]], right, w)
+  if (s.note) return split([[` ${s.note.text}`, fg(TONE_COLOR[s.note.tone])]], right, w)
   return split(hints(fitHints(keys, w - spanWidth(right) - 2)), right, w)
 }
 

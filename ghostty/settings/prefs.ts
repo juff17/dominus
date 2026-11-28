@@ -2,12 +2,13 @@
 // again are settings now; settings.ts reads the old prefs.json they were
 // kept in. The file is passed in, so tests can use their own.
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 
-import { readJsonFile } from '../core/json.ts'
-import { errorMessage, logger } from '../core/log.ts'
+import { file } from '../core/contract.ts'
+import { readJsonFile, writeAtomic } from '../core/json.ts'
+import { errCode, errorMessage, logger } from '../core/log.ts'
 import { load as settings } from './settings.ts'
 
 const log = logger('prefs')
@@ -17,7 +18,7 @@ export type AgentFolder = { cwd: string }
 
 // Recents are a cache, so they live under XDG's cache folder.
 export function storePaths(env: Record<string, string | undefined> = process.env, home = homedir()): StorePaths {
-  return { recents: join(env.XDG_CACHE_HOME || join(home, '.cache'), 'agent-hub', 'recents.json') }
+  return { recents: file('recents', { ...env, HOME: home }) }
 }
 
 // A broken file reads as none; remember writes a new one.
@@ -41,8 +42,9 @@ export function frecency(home: string, now = Date.now() / 1000, file = process.e
   let text: string
   try {
     text = readFileSync(file, 'utf8')
-  } catch {
+  } catch (err) {
     // No z.sh data: nothing ranks.
+    if (errCode(err) !== 'ENOENT') log.warn('z data unreadable', { path: file, err: errorMessage(err) })
     return scores
   }
   for (const line of text.split('\n')) {
@@ -93,8 +95,7 @@ export function recents(file: string, agents: readonly AgentFolder[], home: stri
 export function remember(file: string, dir: string, agents: readonly AgentFolder[], home: string): void {
   const list = [...(isAbsolute(dir) ? [dir] : []), ...lastUsed(file, agents, home).filter(d => d !== dir)].slice(0, 12)
   try {
-    mkdirSync(dirname(file), { recursive: true })
-    writeFileSync(file, JSON.stringify(list))
+    writeAtomic(file, JSON.stringify(list))
   } catch (e) {
     log.warn('recents not saved', { path: file, err: errorMessage(e) })
   }

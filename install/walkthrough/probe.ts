@@ -8,13 +8,13 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { type AptInfo, type Probe, TOOLKITS, parseAptShow } from './plan.ts'
+import { CHROME } from '../../diagram-plugin/hooks/chrome.ts'
+import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
-export const PLUGIN = 'dominus@dominus'
-export const DIAGRAMS = 'diagram-pane@dominus'
+export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
 const DIAGRAM_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'diagram-plugin')
 // mermaid.ts renders with it; puppeteer's own Chrome isn't downloaded.
-export const CHROME = '/usr/bin/google-chrome'
+export { CHROME }
 
 const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -85,6 +85,7 @@ export function probe(pkgs: string[]): Probe {
     yazi: onPath('yazi') || run('snap', ['list', 'yazi']).ok,
     claude: claude !== null,
     plugin: plugins.has(PLUGIN),
+    repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),
     diagrams: plugins.has(DIAGRAMS) && packagesCurrent(DIAGRAM_DIR),
     chrome: existsSync(CHROME),
     toolkits: TOOLKITS.filter(k => plugins.has(k.id)).map(k => k.id),

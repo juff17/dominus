@@ -37,20 +37,11 @@ from pathlib import Path
 
 # The skills share the plugin's lib/py, found from this file's real path.
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib" / "py"))
-from agent_hub import settings as hub_settings
 from agent_hub import stops
 from agent_hub.log import logger
+from agent_hub.settings import setting
 
 LOG = logger("watch_logs")
-
-# The hub's Settings panel (its Log watcher section) keeps the limits below
-# and --dedup's default here (agent_hub/settings.py).
-SETTINGS = hub_settings.default_path()
-
-
-def setting(key, default, low, high):
-    return hub_settings.number(SETTINGS, key, default, low, high)
-
 
 ERROR_RE = re.compile(
     r"\b(error|exception|traceback|fatal|panic|critical|unhandled|uncaught"
@@ -73,10 +64,16 @@ CONTINUATION_RE = re.compile(r"^(\s+\S|at |Caused by|File \"|\.\.\. \d+ more)")
 # The unindented line naming the exception, which ends a Python trace and
 # starts a Java one: "KeyError: 'id'", "java.lang.IllegalStateException: closed".
 EXCEPTION_LINE_RE = re.compile(r"^(?:[a-z_]\w*\.)*[A-Z]\w*(?:Error|Exception)(?::|$)")
-# Counts of lines and characters: a fraction from Settings is rounded down.
+# The hub's Settings panel (its Log watcher section) keeps these limits and
+# --dedup's default. Counts of lines and characters: a fraction from Settings
+# is rounded down.
 MAX_CONTINUATION = int(setting("logger.traceLines", 15, 0, 100))
 MAX_LINE = int(setting("logger.lineChars", 400, 80, 2000))
 FLOOD_WINDOW = 10
+# Messages remembered for de-duplication at most. A service that logs a new
+# message every line (an id the normalizer misses) would otherwise grow the
+# table for as long as the watch runs; the longest unseen ones go first.
+MAX_SEEN = 5000
 FLOOD_LIMIT = setting("logger.floodLimit", 25, 5, 200)
 POD_POLL = 20
 # A docker or kubectl call that hangs (daemon wedged, API server unreachable)
@@ -176,16 +173,26 @@ class Filter:
             t = time.monotonic()
             if entry and t - entry[0] < self.dedup:
                 entry[1] += 1
+                # Seen again, so it is the last to be forgotten at MAX_SEEN.
+                self.seen[key] = self.seen.pop(key)
                 self.continuing[source] = (MAX_CONTINUATION, False)
                 return
             if entry and entry[1]:
                 self._send(f"[repeat] x{entry[1] + 1} in last {self.dedup}s: {text}")
-                self.seen[key] = [t, 0]
+                self.remember(key, t)
                 self.continuing[source] = (MAX_CONTINUATION, False)
                 return
-            self.seen[key] = [t, 0]
+            self.remember(key, t)
             self.continuing[source] = (MAX_CONTINUATION, True) if tag == "error" else (0, False)
             self._send(f"[{tag}] {source}: {text}")
+
+    def remember(self, key, t):
+        """Starts key's window at t, newest last, so the oldest go first once
+        there are MAX_SEEN."""
+        self.seen.pop(key, None)
+        self.seen[key] = [t, 0]
+        while len(self.seen) > MAX_SEEN:
+            del self.seen[next(iter(self.seen))]
 
     def _send(self, line):
         t = time.monotonic()
@@ -205,22 +212,28 @@ class Filter:
             self._send(line)
 
     def flush_repeats(self):
-        """Report messages that kept repeating after their first report."""
+        """Report messages that kept repeating after their first report, and
+        forget those whose window passed with no repeat: one seen again after
+        that is reported fresh either way."""
         with self.lock:
             t = time.monotonic()
-            for (tag, msg), entry in self.seen.items():
-                if entry[1] and t - entry[0] >= self.dedup:
-                    self._send(f"[repeat] x{entry[1]} in last {self.dedup}s: {msg}")
+            for key, entry in list(self.seen.items()):
+                if t - entry[0] < self.dedup:
+                    continue
+                if entry[1]:
+                    self._send(f"[repeat] x{entry[1]} in last {self.dedup}s: {key[1]}")
                     entry[0], entry[1] = t, 0
+                else:
+                    del self.seen[key]
 
 
 def stream(cmd, source, filt):
-    proc = subprocess.Popen(
+    with subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace"
-    )
-    for line in proc.stdout:
-        filt.feed(source, line)
-    return proc.wait()
+    ) as proc:
+        for line in proc.stdout:
+            filt.feed(source, line)
+    return proc.returncode
 
 
 # The last failure logged for each command, so one retried every few seconds
@@ -312,10 +325,20 @@ def watch_container(container, since, filt):
         time.sleep(2)
 
 
+def watch_container_or_say(container, since, filt):
+    """A container's watch thread. One that stops on an error is told, so the
+    watch doesn't go quiet on that container while the others carry on."""
+    try:
+        watch_container(container, since, filt)
+    except Exception as e:
+        LOG.error("container watch died", id=container, err=e)
+        emit(f"[watch] {container}: the watch on it stopped ({type(e).__name__}: {e}); re-arm to watch it again")
+
+
 def run_docker(args, filt):
     since = parse_since(args.since)
     threads = [
-        threading.Thread(target=watch_container, args=(c, since, filt), daemon=True)
+        threading.Thread(target=watch_container_or_say, args=(c, since, filt), daemon=True)
         for c in args.containers
     ]
     for t in threads:
@@ -348,7 +371,10 @@ def resolve_selector(args):
             labels = json.loads(out)
             return ",".join(f"{k}={v}" for k, v in labels.items())
         if not code or GONE_RE.search(err):
-            sys.exit(f"[watch] cannot read deployment {args.deployment}: {err or 'no selector'}")
+            # On stdout, as every event is: the Monitor reads nothing else.
+            emit(f"[watch] cannot read deployment {args.deployment}: {err or 'no selector'}")
+            LOG.error("deployment unreadable", id=args.deployment, err=err or "no selector")
+            sys.exit(1)
         reason = err.splitlines()[-1] if err else f"exit {code}"
         if reason != told:
             emit(f"[watch] cannot reach {args.context}: {reason}, retrying")
@@ -361,19 +387,46 @@ def pod_states(args, selector):
     code, out, _ = run(kubectl(args, "get", "pods", "-l", selector, "-o", "json"))
     if code:
         return None
+    try:
+        items = json.loads(out)["items"]
+    except (ValueError, KeyError, TypeError) as e:
+        # Read as a failed call: the next poll asks again.
+        LOG.warning("pod list unreadable", err=e, out=out[:200])
+        return None
     pods = {}
-    for item in json.loads(out)["items"]:
-        name = item["metadata"]["name"]
-        restarts, reasons = 0, set()
-        for cs in item.get("status", {}).get("containerStatuses", []):
-            restarts += cs.get("restartCount", 0)
-            for key in ("waiting", "terminated"):
-                reason = cs.get("state", {}).get(key, {}).get("reason")
-                if reason and reason != "Completed":
-                    reasons.add(reason)
-        pods[name] = {"restarts": restarts, "reasons": reasons,
-                      "phase": item.get("status", {}).get("phase")}
+    for item in items:
+        # One pod of an unexpected shape mustn't cost the others their
+        # states; it's left out, and said once in the log.
+        try:
+            name, pod = pod_state(item)
+        except (KeyError, TypeError, AttributeError) as e:
+            said = f"{type(e).__name__}: {e}"
+            if said not in UNREADABLE_PODS:
+                UNREADABLE_PODS.add(said)
+                LOG.warning("pod unreadable", err=said, item=json.dumps(item)[:200])
+            continue
+        pods[name] = pod
     return pods
+
+
+# What pod_states() has warned about, for the watcher's life, as it polls
+# every few seconds.
+UNREADABLE_PODS = set()
+
+
+def pod_state(item):
+    """(name, state) for one item of kubectl's pod list."""
+    name = item["metadata"]["name"]
+    if not isinstance(name, str):
+        raise TypeError(f"pod name is {type(name).__name__}")
+    restarts, reasons = 0, set()
+    for cs in item.get("status", {}).get("containerStatuses", []):
+        restarts += cs.get("restartCount", 0)
+        for key in ("waiting", "terminated"):
+            reason = cs.get("state", {}).get(key, {}).get("reason")
+            if reason and reason != "Completed":
+                reasons.add(reason)
+    return name, {"restarts": restarts, "reasons": reasons, "phase": item.get("status", {}).get("phase")}
 
 
 def report_pod_changes(old, new):
@@ -455,6 +508,7 @@ def feed_prefixed(proc, filt):
 
 
 def main():
+    stops.exit_on_sigterm(LOG)
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     common = argparse.ArgumentParser(add_help=False)

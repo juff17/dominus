@@ -9,11 +9,12 @@
 
 import { spawnSync } from 'node:child_process'
 import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { file } from './contract.ts'
 import { isRecord } from './json.ts'
+import { expandHome } from './paths.ts'
 import { images as imagesPrompt } from './prompts/shared.ts'
 import { errCode, errorMessage, logger } from './log.ts'
 import { t } from './text.ts'
@@ -26,8 +27,7 @@ export type Kind = 'agent' | 'todo'
 export type Pasted = { image: string } | { error: string }
 
 // AGENT_HUB_IMAGES is for tests. Beside the todo list's store.
-export const imagesDir = (kind: Kind): string =>
-  join(process.env.AGENT_HUB_IMAGES || join(process.env.XDG_STATE_HOME || join(homedir(), '.local/state'), 'agent-hub/images'), kind)
+export const imagesDir = (kind: Kind): string => join(file('images'), kind)
 
 export const placeholder = (n: number): string => `[Image #${n}]`
 // The line editor (tui/line.ts) takes each as one character.
@@ -208,7 +208,7 @@ function pathsIn(text: string): string[] {
         return ''
       }
     }
-    return w === '~' || w.startsWith('~/') ? homedir() + w.slice(1) : w
+    return expandHome(w)
   })
 }
 

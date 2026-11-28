@@ -23,7 +23,7 @@ from babysit_harness import (
     load_watch_pr,
 )
 
-w = load_watch_pr()
+watch_pr = load_watch_pr()
 
 GH = "repos/u/gad"
 
@@ -104,15 +104,29 @@ class GitHubOnce(Cli):
         self.assertEqual([l.split()[0] for l in lines], ["[watch]", "[settings]", "[closed]"])
         cache = self.box.cache / "pr-babysit"
         self.assertEqual(sorted(p.name for p in cache.iterdir()),
-                         ["github.com_u_gad_91.lock", "github.com_u_gad_91.s1.json", "github.com_u_gad_91.s1.notes.json"])
+                         ["github.com_u_gad_91.lock", "github.com_u_gad_91.lock-holder", "github.com_u_gad_91.s1.json",
+                          "github.com_u_gad_91.s1.notes.json", "github.com_u_gad_91.s1.notes.json.lock"])
+        self.assertEqual(json.loads((cache / "github.com_u_gad_91.lock-holder").read_text())["session"], "s1",
+                         "a re-arm of s1 can find who holds the lock")
         self.assertEqual(json.loads((cache / "github.com_u_gad_91.s1.notes.json").read_text()),
                          {"branch": "feat/pagination", "remote": "origin"})
         self.assertEqual(json.loads((cache / "github.com_u_gad_91.s1.json").read_text())["sha"], GH_SHA)
 
+    def test_a_remote_saved_for_a_fork_survives_a_re_arm(self):
+        self.routes[f"{GH}/pulls/91"].update(merged=False, state="closed")
+        self.box.routes(self.routes)
+        code, _, _ = self.watch(GH_URL, "--session", "s1", "--set", "remote=fork")
+        self.assertEqual(code, 0)
+        code, lines, _ = self.watch(GH_URL, "--session", "s1", "--interval", "15")
+        self.assertEqual(code, 0)
+        self.assertIn(", remote fork,", lines[0])
+        notes = self.box.cache / "pr-babysit" / "github.com_u_gad_91.s1.notes.json"
+        self.assertEqual(json.loads(notes.read_text()), {"branch": "feat/pagination", "remote": "fork"})
+
     def test_another_session_holding_the_lock_is_busy(self):
-        base = w.pr_base(w.GitHub("github.com", "u/gad"), 91)
+        base = watch_pr.pr_base(watch_pr.GitHub("github.com", "u/gad"), 91)
         self.assertEqual(base, self.box.cache / "pr-babysit" / "github.com_u_gad_91")
-        held = w.take_lock(base)
+        held = watch_pr.take_lock(base, "s1")
         self.addCleanup(held.close)
         code, lines, _ = self.watch(GH_URL, "--session", "s2")
         self.assertEqual((code, lines), (2, [f"[busy] {GH_URL} is already being babysat by another session"]))
@@ -255,7 +269,7 @@ class Preflight(Cli):
 
 class ParseUrl(unittest.TestCase):
     def parsed(self, url):
-        forge, number = w.parse_url(url)
+        forge, number = watch_pr.parse_url(url)
         return type(forge).__name__, forge.host, forge.project, number
 
     def test_github_and_enterprise(self):
@@ -270,16 +284,16 @@ class ParseUrl(unittest.TestCase):
         self.assertEqual(self.parsed("https://gitlab.internal:443/x/y/-/merge_requests/3"), ("GitLab", "gitlab.internal", "x/y", 3))
 
     def test_a_port_is_used_in_the_api_calls_and_not_when_matching_remotes(self):
-        forge, _ = w.parse_url("https://gitlab.internal:8443/x/y/-/merge_requests/3")
-        with mock.patch.object(w.hub_forge, "run", return_value="[]") as run:
+        forge, _ = watch_pr.parse_url("https://gitlab.internal:8443/x/y/-/merge_requests/3")
+        with mock.patch.object(watch_pr.hub_forge, "run", return_value="[]") as run:
             forge.api("user")
         self.assertEqual(run.call_args.args[0][:4], ["glab", "api", "--hostname", "gitlab.internal:8443"])
-        with mock.patch.object(w, "run", return_value="origin\tgit@gitlab.internal:x/y.git (fetch)\n"):
-            self.assertEqual(w.find_remote(forge, "."), "origin")
+        with mock.patch.object(watch_pr, "run", return_value="origin\tgit@gitlab.internal:x/y.git (fetch)\n"):
+            self.assertEqual(watch_pr.find_remote(forge, "."), "origin")
 
     def test_a_bad_port_is_not_a_pr_url(self):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
-            w.parse_url("https://gitlab.internal:99999/x/y/-/merge_requests/3")
+            watch_pr.parse_url("https://gitlab.internal:99999/x/y/-/merge_requests/3")
 
     def test_the_path_decides_the_forge_not_the_host(self):
         self.assertEqual(self.parsed("https://gitlab.com/u/gad/pull/4")[0], "GitHub")
@@ -302,18 +316,18 @@ class ParseRemote(unittest.TestCase):
                           ("git@gitlab.com:42/proj.git", ("gitlab.com", "42/proj")),
                           ("gitlab.com:42/proj", ("gitlab.com", "42/proj")),
                           ("ssh://git@gitlab.com:42/grp/proj.git", ("gitlab.com", "grp/proj"))):
-            self.assertEqual(w.parse_remote(url), want, url)
+            self.assertEqual(watch_pr.parse_remote(url), want, url)
 
 
 class FindRemote(Cli):
     def test_the_remote_pointing_at_the_pr_repo_wins_case_insensitively(self):
         clone = self.box.clone(("origin", "git@github.com:me/gad.git"), ("upstream", "https://GitHub.com/U/Gad.git"))
-        self.assertEqual(w.find_remote(w.GitHub("github.com", "u/gad"), str(clone)), "upstream")
-        self.assertIsNone(w.find_remote(w.GitHub("github.com", "other/gad"), str(clone)))
+        self.assertEqual(watch_pr.find_remote(watch_pr.GitHub("github.com", "u/gad"), str(clone)), "upstream")
+        self.assertIsNone(watch_pr.find_remote(watch_pr.GitHub("github.com", "other/gad"), str(clone)))
 
     def test_no_repo_or_no_folder_is_none(self):
-        self.assertIsNone(w.find_remote(w.GitHub("github.com", "u/gad"), str(self.box.root)))
-        self.assertIsNone(w.find_remote(w.GitHub("github.com", "u/gad"), str(self.box.root / "missing")))
+        self.assertIsNone(watch_pr.find_remote(watch_pr.GitHub("github.com", "u/gad"), str(self.box.root)))
+        self.assertIsNone(watch_pr.find_remote(watch_pr.GitHub("github.com", "u/gad"), str(self.box.root / "missing")))
 
 
 if __name__ == "__main__":

@@ -4,15 +4,15 @@
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 
-import { type Image, keptImages, nextNumber, placeholder, renumber } from '../../core/images.ts'
+import { type Image, keptImages, renumber } from '../../core/images.ts'
+import { shWord } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { width as cells } from '../../tui/term.ts'
 import { type Hint, type ModeTab, keyHintsWidth, tabAt } from '../../tui/chrome.ts'
 import { type Mouse, type Token, leftPress, tokenizer } from '../../tui/input.ts'
-import { caretParts, caretShown, editField, editLine, head, pasteField, tail, withCaret } from '../../tui/line.ts'
+import { caretParts, caretShown, editField, editLine, head, oneLine, pasteField, tail, withCaret } from '../../tui/line.ts'
 import { clampScroll, keepInView } from '../../tui/list.ts'
 import { fit, tidy, visible, wrapText as wrap } from '../../tui/text.ts'
-import { load as settings } from '../../settings/settings.ts'
 import {
   type Arranged,
   CATEGORIES,
@@ -29,12 +29,14 @@ import {
   imagesOf,
   inGit,
 } from './todo.ts'
+import { wheelOf, wheelStep } from '../../tui/wheel.ts'
+import { around } from '../shared/ring.ts'
+import { attachImageTo } from '../shared/images.ts'
+import type { Note } from '../shared/note.ts'
+import type { Settings } from '../../settings/catalog.ts'
 
 // Widths are in terminal cells: a CJK character or an emoji takes two.
 export { cells, caretParts, caretShown, editLine, fit, head, tail, tidy, visible, withCaret, wrap }
-
-// u, so a character outside the BMP is escaped whole, not as two halves.
-export const shellQuote = (text: string): string => text.replace(/[^\w./-]/gu, '\\$&')
 
 export type KeyAction =
   | 'quit'
@@ -166,7 +168,6 @@ export function pruneMarks(marked: Set<string>, items: readonly Pick<Item, 'id' 
 }
 
 // From a value not in the ring, steps as if from just before the first.
-const around = <T>(ring: readonly T[], at: T, by: number): T => ring[(ring.indexOf(at) + by + ring.length) % ring.length]
 
 const CATEGORY_RING: readonly string[] = CATEGORIES.map(c => c.name)
 const TYPE_RING: readonly (string | null)[] = [...TYPES.map(t => t.name), null]
@@ -174,8 +175,9 @@ const TYPE_RING: readonly (string | null)[] = [...TYPES.map(t => t.name), null]
 export const nextCategory = (cat: string): string => around(CATEGORY_RING, cat, 1)
 export const nextType = (type: string | null | undefined): string | null => around(TYPE_RING, type ?? null, 1)
 
-export const filingHint = (item: Pick<Item, 'filing'>): string =>
-  t(filingState(item) === 'failed' ? 'todo.filing.failedHint' : 'todo.filing.busyHint')
+// `timeout` is todo.ts filingTimeoutMs of Settings.
+export const filingHint = (item: Pick<Item, 'filing'>, timeout: number): string =>
+  t(filingState(item, Date.now(), timeout) === 'failed' ? 'todo.filing.failedHint' : 'todo.filing.busyHint')
 
 export type ScrollRow = { item?: unknown; header?: boolean }
 
@@ -249,8 +251,10 @@ const withImages = (images: Image[]): { images?: Image[] } => (images.length ? {
 
 // On a filing that failed, starts from its message, with its images, and
 // replaces it.
-export const manualPrompt = (item: Pick<Item, 'id' | 'title' | 'filing' | 'images'> | undefined): TitlePrompt =>
-  item && filingState(item) === 'failed' ? { kind: 'title', text: item.title, replaces: item.id, ...withImages(imagesOf(item)) } : { kind: 'title', text: '' }
+export const manualPrompt = (item: Pick<Item, 'id' | 'title' | 'filing' | 'images'> | undefined, timeout: number): TitlePrompt =>
+  item && filingState(item, Date.now(), timeout) === 'failed'
+    ? { kind: 'title', text: item.title, replaces: item.id, ...withImages(imagesOf(item)) }
+    : { kind: 'title', text: '' }
 
 export const NO_REPO: KnownRepo = { repo: 'none', root: '' }
 
@@ -348,7 +352,17 @@ export type EditSave = { id: string; fields: Fields }
 // puts it under home, as ghostty-todo add --dir none does. An image whose
 // placeholder the edit deleted goes, as does one pasted in it and deleted.
 export function editChanges(
-  { id, title, cat, type, note, repo, from, images = [], was }: Pick<EditPrompt, 'id' | 'title' | 'cat' | 'type' | 'note' | 'repo' | 'from' | 'images'> & Partial<Pick<EditPrompt, 'was'>>,
+  {
+    id,
+    title,
+    cat,
+    type,
+    note,
+    repo,
+    from,
+    images = [],
+    was,
+  }: Pick<EditPrompt, 'id' | 'title' | 'cat' | 'type' | 'note' | 'repo' | 'from' | 'images'> & Partial<Pick<EditPrompt, 'was'>>,
   home = homedir(),
 ): EditSave | null {
   if (!title.trim()) return null
@@ -366,12 +380,12 @@ export function editChanges(
   return { id, fields }
 }
 
-export type Note = { ok: boolean; text: string }
+export type { Note } from '../shared/note.ts'
 
 // Null when the store failed, so its error stays showing.
 export function savedNote(saved: Pick<Item, 'title'> | undefined, error: unknown): Note | null {
   if (error) return null
-  return saved ? { ok: true, text: t('todo.say.saved', { title: saved.title }) } : { ok: false, text: t('todo.say.gone') }
+  return saved ? { tone: 'ok', text: t('todo.say.saved', { title: saved.title }) } : { tone: 'warn', text: t('todo.say.gone') }
 }
 
 export type ByHand = { title: string; cat: string; note: string; replaces?: string; images?: Image[] }
@@ -444,11 +458,10 @@ export const takesImages = (prompt: Prompt | null): boolean => imageField(prompt
 export function attachImage(prompt: Prompt | null, path: string): boolean {
   const field = imageField(prompt)
   if (!field || !prompt || prompt.kind === 'cat' || prompt.kind === 'handoff' || prompt.kind === 'confirm') return false
-  const n = nextNumber(prompt.images ?? [])
-  prompt.images = [...(prompt.images ?? []), { n, path }]
-  const mark = placeholder(n)
-  if (prompt.kind !== 'edit') pasteField(prompt, 'text', mark)
-  else if (field !== 'text') pasteField(prompt, field, mark)
+  attachImageTo(prompt, path, mark => {
+    if (prompt.kind !== 'edit') pasteField(prompt, 'text', mark)
+    else if (field !== 'text') pasteField(prompt, field, mark)
+  })
   return true
 }
 
@@ -456,7 +469,7 @@ export function attachImage(prompt: Prompt | null, path: string): boolean {
 // the prompt has no text to take it, so the paste is dropped rather than read
 // as keys.
 export function pasteInto(prompt: Prompt | null, text: string): boolean {
-  const flat = tidy(text.replace(/\r\n?|\n/g, ' '))
+  const flat = tidy(oneLine(text))
   if (prompt?.kind === 'claude' || prompt?.kind === 'title' || prompt?.kind === 'note') {
     pasteField(prompt, 'text', flat)
     return true
@@ -481,8 +494,13 @@ const GONE: Item = { id: '', title: '', cat: '', note: '', created: 0, done: nul
 
 // Fixed as the row opens, so what it says is where the agents start. Without
 // a layout window (win 0) there is no tab session to open tabs in.
-export function handoffPrompt(ids: string[], items: readonly Item[], here: Here, exists: Exists = existsSync): HandoffPrompt {
-  const s = settings()
+export function handoffPrompt(
+  ids: string[],
+  items: readonly Item[],
+  here: Here,
+  s: Pick<Settings, 'todo.handoff.branch' | 'todo.handoff.model'>,
+  exists: Exists = existsSync,
+): HandoffPrompt {
   const at = { ...here }
   const places = ids.map(id => {
     const item = items.find(i => i.id === id) ?? GONE
@@ -516,13 +534,13 @@ export function handoffKey(prompt: HandoffPrompt, key: string): HandoffKeyResult
 
 export function handoffResult(started: readonly Pick<Item, 'title'>[], failed: readonly string[]): Note {
   if (failed.length)
-    return { ok: false, text: t(started.length ? 'todo.handOff.someFailed' : 'todo.handOff.allFailed', { n: started.length, failed: failed.join('; ') }) }
-  if (started.length === 1) return { ok: true, text: t('todo.handOff.oneInBackground', { title: started[0].title }) }
-  return { ok: true, text: t('todo.handOff.manyInBackground', { n: started.length }) }
+    return { tone: 'bad', text: t(started.length ? 'todo.handOff.someFailed' : 'todo.handOff.allFailed', { n: started.length, failed: failed.join('; ') }) }
+  if (started.length === 1) return { tone: 'ok', text: t('todo.handOff.oneInBackground', { title: started[0].title }) }
+  return { tone: 'ok', text: t('todo.handOff.manyInBackground', { n: started.length }) }
 }
 
 export const reopenLine = (claude: string, session: string | undefined): string =>
-  session ? `${shellQuote(claude)} --resume ${shellQuote(session)}` : shellQuote(claude)
+  session ? `${shWord(claude)} --resume ${shWord(session)}` : shWord(claude)
 
 export const reopenDir = (item: Pick<Item, 'worktree' | 'cwd' | 'root'>, exists: Exists = existsSync): string | undefined =>
   [item.worktree, item.cwd, item.root].find(d => d && exists(d))
@@ -540,7 +558,10 @@ export type MouseContext = { prompt: Prompt | null; top: number; height: number 
 // item's card and would vanish with it. Null for anything else.
 export function mouseAction(report: Mouse, { prompt, top, height }: MouseContext): MouseAction | null {
   const { button, x, y } = report
-  if (button & 64) return prompt?.kind === 'edit' ? null : { move: (button & 1) === 0 ? -1 : 1 }
+  if (wheelOf(button)) {
+    const move = wheelStep(button)
+    return prompt?.kind === 'edit' || !move ? null : { move }
+  }
   if (!leftPress(report) || prompt) return null
   if (y === 1) return { header: x }
   if (y < top || y >= top + height) return null

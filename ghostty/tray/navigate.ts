@@ -1,26 +1,22 @@
-import { existsSync, mkdirSync, rmdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { dirname } from 'node:path'
+import { existsSync, unlinkSync, writeFileSync } from 'node:fs'
 
 import type { Agent } from '../agents/model.ts'
 import { OPEN_AGENT_KEY } from '../core/keys.ts'
+import { LockHeld, lock } from '../core/lock.ts'
 import { errCode, logger } from '../core/log.ts'
-import { LAYOUT_SOCKET, TABS_SOCKET, bin, hubOpen } from '../core/paths.ts'
-import { type RunResult, run } from '../core/proc.ts'
+import { bin, hubOpen } from '../core/paths.ts'
+import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
+import { tmuxOf } from '../core/tmux.ts'
 
-const LAYOUT = ['-L', LAYOUT_SOCKET]
 const log = logger('tray')
+const servers = tmuxOf({ log })
+const tmux = servers.layout
 
 // `raise` asks the widget to bring Ghostty to the front, which only the
 // panel can do. `layout` is the layout session whose window it is.
 export type Shown = { ok: boolean; message: string; raise?: boolean; layout?: string }
 export type Reachable = Pick<Agent, 'id' | 'title' | 'pane' | 'jobId'>
-
-async function tmux(...args: string[]): Promise<RunResult> {
-  const r = await run(['tmux', ...LAYOUT, ...args])
-  if (!r.ok) log.warn('tmux failed', { cmd: ['tmux', ...LAYOUT, ...args], err: r.err })
-  return r
-}
 
 // Takes you to the agent, as Enter on the board does. A workspace tab is
 // shown in its own Ghostty window's workspace. A hub tab opens in that
@@ -40,7 +36,14 @@ export async function go(a: Reachable, layout = ''): Promise<Shown> {
   // second Go to the same window would otherwise overwrite the first's id
   // before that hub read it.
   const request = hubOpen(win)
-  const release = await hold(`${request}.lock`)
+  let release: () => void
+  try {
+    release = await lock(`${request}.lock`, { staleMs: STALE_LOCK_MS, waitMs: LOOK_MS, log })
+  } catch (err) {
+    if (!(err instanceof LockHeld)) throw err
+    log.warn('open request busy', { id: a.id, path: err.path, ms: STALE_LOCK_MS })
+    return { ok: false, message: t('tray.go.busy') }
+  }
   try {
     writeFileSync(request, a.id)
     const shown = await tmux('select-window', '-t', `${layout}:hub`)
@@ -62,12 +65,8 @@ export async function go(a: Reachable, layout = ''): Promise<Shown> {
 // it last.
 async function goToTab(a: Reachable, pane: NonNullable<Reachable['pane']>): Promise<Shown> {
   const layout = `layout-${pane.win}`
-  const cmd = ['tmux', '-L', TABS_SOCKET, 'select-window', '-t', `${pane.session}:${pane.window}`]
-  const tab = await run(cmd)
-  if (!tab.ok) {
-    log.warn('tmux failed', { cmd, err: tab.err })
-    return { ok: false, message: t('tray.go.tabNotShown', { title: a.title, err: tab.err }) }
-  }
+  const tab = await servers.tabs('select-window', '-t', `${pane.session}:${pane.window}`)
+  if (!tab.ok) return { ok: false, message: t('tray.go.tabNotShown', { title: a.title, err: tab.err }) }
   const shown = await tmux('select-window', '-t', `${layout}:work`)
   if (!shown.ok) return { ok: false, message: t('tray.go.tabNotShown', { title: a.title, err: shown.err }) }
   log.info('went to tab', { id: a.id, window: pane.window, win: pane.win })
@@ -96,33 +95,6 @@ function clear(request: string): void {
     unlinkSync(request)
   } catch (err) {
     if (errCode(err) !== 'ENOENT') log.warn('open request not removed', { path: request, err })
-  }
-}
-
-// The lock is a folder; one left by a Go that died is taken over.
-async function hold(lock: string): Promise<() => void> {
-  mkdirSync(dirname(lock), { recursive: true })
-  for (;;) {
-    try {
-      mkdirSync(lock)
-      break
-    } catch (err) {
-      if (errCode(err) !== 'EEXIST') throw err
-    }
-    try {
-      if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) rmdirSync(lock)
-    } catch (err) {
-      // The other Go let go meanwhile; the next try takes it.
-      if (errCode(err) !== 'ENOENT') log.warn('stale lock not removed', { path: lock, err })
-    }
-    await sleep(LOOK_MS)
-  }
-  return () => {
-    try {
-      rmdirSync(lock)
-    } catch (err) {
-      log.warn('lock not released', { path: lock, err })
-    }
   }
 }
 

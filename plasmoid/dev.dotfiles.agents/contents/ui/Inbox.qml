@@ -181,6 +181,80 @@ Rectangle {
         }
     }
 
+    // A row's coloured square with its section's glyph.
+    component Glyph: Rectangle {
+        id: gl
+        required property var item
+        Layout.preferredWidth: 20
+        Layout.preferredHeight: 20
+        radius: 5
+        color: M.section[item.section]
+        Text {
+            anchors.centerIn: parent
+            text: gl.item.glyph
+            color: M.crust
+            font.pixelSize: 12
+            font.bold: true
+        }
+    }
+
+    // A row's title, bold when it needs you, over its meta line.
+    component Lines: ColumnLayout {
+        id: ls
+        required property var item
+        required property bool loud
+        Layout.fillWidth: true
+        spacing: 0
+        Text {
+            Layout.fillWidth: true
+            text: inbox.oneLine(ls.item.title)
+            textFormat: Text.PlainText
+            color: M.text
+            font.pixelSize: 13
+            font.weight: ls.loud ? Font.DemiBold : Font.Normal
+            elide: Text.ElideRight
+        }
+        Text {
+            Layout.fillWidth: true
+            text: inbox.oneLine(ls.item.meta)
+            textFormat: Text.PlainText
+            visible: text !== ""
+            color: M.subtext0
+            font.pixelSize: 12
+            elide: Text.ElideRight
+        }
+    }
+
+    // What the agent last said, quoted, under the row's title.
+    component Preview: Rectangle {
+        id: pr
+        required property var item
+        Layout.fillWidth: true
+        Layout.leftMargin: 38
+        Layout.rightMargin: 8
+        visible: !!item.preview
+        implicitHeight: pv.implicitHeight + 12
+        radius: 5
+        color: M.crust
+        Text {
+            id: pv
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.leftMargin: 8
+            anchors.rightMargin: 8
+            text: "“" + inbox.oneLine(pr.item.preview || "") + "”"
+            textFormat: Text.PlainText
+            color: M.subtext1
+            font.pixelSize: 12
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            elide: Text.ElideRight
+        }
+    }
+
+    // One row: its buttons beside it, or below when it has a preview or more
+    // than two of them.
     component ItemRow: Rectangle {
         id: r
         required property var item
@@ -207,45 +281,16 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             spacing: 5
             RowLayout {
-                id: rl
                 Layout.fillWidth: true
                 Layout.leftMargin: 8
                 Layout.rightMargin: 8
                 spacing: 10
-                Rectangle {
-                    Layout.preferredWidth: 20
-                    Layout.preferredHeight: 20
-                    radius: 5
-                    color: M.section[r.item.section]
-                    Text {
-                        anchors.centerIn: parent
-                        text: r.item.glyph
-                        color: M.crust
-                        font.pixelSize: 12
-                        font.bold: true
-                    }
+                Glyph {
+                    item: r.item
                 }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Text {
-                        Layout.fillWidth: true
-                        text: inbox.oneLine(r.item.title)
-                        textFormat: Text.PlainText
-                        color: M.text
-                        font.pixelSize: 13
-                        font.weight: r.loud ? Font.DemiBold : Font.Normal
-                        elide: Text.ElideRight
-                    }
-                    Text {
-                        Layout.fillWidth: true
-                        text: inbox.oneLine(r.item.meta)
-                        textFormat: Text.PlainText
-                        visible: text !== ""
-                        color: M.subtext0
-                        font.pixelSize: 12
-                        elide: Text.ElideRight
-                    }
+                Lines {
+                    item: r.item
+                    loud: r.loud
                 }
                 MonoLabel {
                     Layout.alignment: Qt.AlignTop
@@ -258,29 +303,8 @@ Rectangle {
                     visible: !r.below
                 }
             }
-            Rectangle {
-                Layout.fillWidth: true
-                Layout.leftMargin: 38
-                Layout.rightMargin: 8
-                visible: !!r.item.preview
-                implicitHeight: pv.implicitHeight + 12
-                radius: 5
-                color: M.crust
-                Text {
-                    id: pv
-                    anchors.left: parent.left
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    anchors.leftMargin: 8
-                    anchors.rightMargin: 8
-                    text: "“" + inbox.oneLine(r.item.preview || "") + "”"
-                    textFormat: Text.PlainText
-                    color: M.subtext1
-                    font.pixelSize: 12
-                    wrapMode: Text.Wrap
-                    maximumLineCount: 3
-                    elide: Text.ElideRight
-                }
+            Preview {
+                item: r.item
             }
             Buttons {
                 item: r.item

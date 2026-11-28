@@ -20,6 +20,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib" / "py"))
+from agent_hub import files
 from agent_hub.log import logger
 
 LOG = logger("ticket_guard")
@@ -34,7 +35,9 @@ NOT_FIELDS = {"cloudId", "issueIdOrKey", "issueKey", "issueId", "contentFormat",
               "notifyUsers", "returnIssue", "expand", "actionSource"}
 # editJiraIssue arguments that hold fields by name.
 FIELD_GROUPS = ("fields", "update", "additional_fields")
-# executeWrite runs a deferred tool by name, so a move or edit can come through it too.
+# executeWrite and executeDestructive run a deferred tool by name, so a move or
+# an edit can come through either of them too.
+EXECUTE = {"executeWrite", "executeDestructive"}
 INNER_NAME = ("toolName", "tool_name", "tool", "name")
 INNER_ARGS = ("inputs", "arguments", "args", "input", "toolInput", "params", "parameters")
 
@@ -64,9 +67,10 @@ def parsed(value):
 
 
 def unwrap(tool, args):
-    """The tracker tool a call runs and its arguments, looking inside executeWrite."""
+    """The tracker tool a call runs and its arguments, looking inside
+    executeWrite and executeDestructive."""
     name = tool.rsplit("__", 1)[-1]
-    if name != "executeWrite":
+    if name not in EXECUTE:
         return name, args
     inner = next((args[k] for k in INNER_NAME if isinstance(args.get(k), str)), "")
     inner_args = next((parsed(args[k]) for k in INNER_ARGS if k in args), {})
@@ -137,9 +141,12 @@ def set_fields(args):
     return keys
 
 
+def state_dir():
+    return files.runtime_dir() / "ticket-guard"
+
+
 def state_file(session, what="moves"):
-    run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
-    folder = Path(run) / "agent-hub" / "ticket-guard"
+    folder = state_dir()
     folder.mkdir(parents=True, exist_ok=True)
     tail = "" if what == "moves" else f".{what}"
     return folder / (re.sub(r"[^A-Za-z0-9_.-]", "_", session) + tail + ".json")

@@ -4,12 +4,14 @@
 // reads as its default, so a hand-edited file can't break anything that
 // reads it.
 
-import { readFileSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 
-import { isRecord, writeAtomic } from '../core/json.ts'
-import { errCode, errorMessage, logger } from '../core/log.ts'
+import { isRecord, readJson, writeAtomic } from '../core/json.ts'
+import { file } from '../core/contract.ts'
+import { withLockSync } from '../core/lock.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import type { FlagsRow, KeyKind, ListRow, Mode, Setting, SettingValue } from './rows.ts'
@@ -19,8 +21,7 @@ const log = logger('settings')
 
 // AGENT_HUB_SETTINGS points everything at another file. It's read on each
 // call, so a test can set it after importing a module that reads settings.
-export const settingsFile = (): string =>
-  process.env.AGENT_HUB_SETTINGS || join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'agent-hub', 'settings.json')
+export const settingsFile = (): string => file('settings')
 
 export const KEY_PATTERN: Record<KeyKind, RegExp> = { alt: /^alt\+[a-z0-9]$/, ghostty: /^ctrl\+shift\+[a-z0-9]$/ }
 // A host as gh and glab take it: a name, and a port when it has one.
@@ -117,15 +118,13 @@ const isMissing = (e: unknown): boolean => errCode(e) === 'ENOENT'
 // {} when it's missing; throws when it's there but unreadable, broken or not
 // an object.
 function readObjectStrict(file: string): Record<string, unknown> {
-  let v: unknown
-  try {
-    v = JSON.parse(readFileSync(file, 'utf8'))
-  } catch (e) {
-    if (isMissing(e)) return {}
-    throw e
+  const r = readJson(file)
+  if (!r.found) {
+    if (r.missing) return {}
+    throw r.err
   }
-  if (!isRecord(v)) throw new Error(`${basename(file)} holds no JSON object`)
-  return v
+  if (!isRecord(r.value)) throw new Error(`${basename(file)} holds no JSON object`)
+  return r.value
 }
 
 // {} for a broken file too, so a hand edit can't break what reads it.
@@ -169,8 +168,10 @@ function versionOf(file: string): string {
   try {
     const s = statSync(file)
     return `${s.ino}:${s.size}:${s.mtimeMs}:${s.ctimeMs}`
-  } catch {
-    // No file yet: every value is its default.
+  } catch (e) {
+    // No file yet: every value is its default. Any other failure reads the
+    // same way, but says so, once, since this runs on every read.
+    if (!isMissing(e)) warnOnce(log, 'file unreadable', e, { path: file })
     return ''
   }
 }
@@ -196,14 +197,27 @@ const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.str
 
 const writeJson = (file: string, value: unknown): void => writeAtomic(file, `${JSON.stringify(value, null, 2)}\n`)
 
+// A lock held longer than this belongs to a writer that died.
+const STALE_LOCK_MS = 5000
+
 // A value back at its default is left out, so a default changed here later
 // reaches everyone who never changed it. Keys this version doesn't know are
 // kept. A file that's there but won't read as an object throws: it reads as
 // every default, so writing it back with one value would lose all the others
-// for good.
+// for good. The hub and the Settings popup are separate processes that both
+// write it, so each change holds a lock from its read to its write: two at
+// once would otherwise both read the old file and the second lose the first.
 export function set<K extends SettingKey>(key: K, value: RowOf<K>['default'], file = settingsFile()): Settings {
   const r = BY_KEY.get(key)
   if (!r || !valid(r, value)) throw new Error(`Not a value for ${key}: ${JSON.stringify(value)}`)
+  withLockSync(`${file}.lock`, { staleMs: STALE_LOCK_MS, log }, () => change(r, key, value, file))
+  // The new file can take the old one's freed inode, at the same size in the
+  // same tick, which versionOf can't tell apart.
+  cache = undefined
+  return load(file)
+}
+
+function change(r: SettingRow, key: SettingKey, value: SettingValue, file: string): void {
   let saved: Record<string, unknown>
   try {
     const strict = readObjectStrict(file)
@@ -216,10 +230,6 @@ export function set<K extends SettingKey>(key: K, value: RowOf<K>['default'], fi
   if (same(value, r.default) && !(key in legacy(file))) delete saved[key]
   else saved[key] = value
   writeJson(file, saved)
-  // The new file can take the old one's freed inode, at the same size in the
-  // same tick, which versionOf can't tell apart.
-  cache = undefined
-  return load(file)
 }
 
 // Where an agent starts when nothing names a folder: General's Default

@@ -7,7 +7,7 @@
 
 import type { Logger } from './log.ts'
 import { LAYOUT_SOCKET, TABS_SOCKET } from './paths.ts'
-import { type RunResult, type Runner, run as runProc } from './proc.ts'
+import { type RunResult, type Runner, type SyncOptions, type SyncRunner, run as runProc, runSync } from './proc.ts'
 
 const REPEAT_MS = 60_000
 
@@ -57,3 +57,28 @@ export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, layoutSocket 
     probeTabs: (...args) => call(tabs(args), 'debug'),
   }
 }
+
+// The same servers for a caller that can't wait: a CLI, a key's write, a
+// backdrop drawn within a frame. Nothing is logged here, as each such caller
+// says what a failure means to it (no layout running yet is no news to
+// Settings). `at` is a server by its socket's path, as $TMUX gives it.
+export type TmuxSync = (...args: string[]) => RunResult
+export type HubTmuxSync = { tabs: TmuxSync; layout: TmuxSync; at: (socketPath: string) => TmuxSync }
+export type TmuxSyncOptions = { run?: SyncRunner; socket?: string; layoutSocket?: string; opts?: SyncOptions }
+
+export function tmuxSyncOf({ run = runSync, socket = TABS_SOCKET, layoutSocket = LAYOUT_SOCKET, opts }: TmuxSyncOptions = {}): HubTmuxSync {
+  return {
+    tabs: (...args) => run(['tmux', '-L', socket, ...args], opts),
+    layout: (...args) => run(['tmux', '-L', layoutSocket, ...args], opts),
+    at:
+      socketPath =>
+      (...args) =>
+        run(['tmux', '-S', socketPath, ...args], opts),
+  }
+}
+
+// The pane marked @peek in `list-panes -F '#{pane_id} #{@peek}'` output.
+export const markedPane = (list: string): string | undefined => list.split('\n').map(l => l.split(' ')).find(([, mark]) => mark === '1')?.[0]
+
+// The active window in `list-windows -F '#{window_active} #{window_id}'` output.
+export const activeWindow = (out: string): string | null => out.split('\n').find(l => l.startsWith('1 '))?.slice(2) ?? null

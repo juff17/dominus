@@ -2,10 +2,8 @@
 // one API call that answers JSON. Monitors' PRs and Pipelines and the
 // Settings panel use them; agent_hub/forge.py is Python's own.
 
-import { accessSync, constants } from 'node:fs'
-import { delimiter, join } from 'node:path'
-
 import { type Fields, errorMessage } from './log.ts'
+import { inPath, isRunnable } from './paths.ts'
 import type { RunResult, Runner } from './proc.ts'
 
 export type ForgeId = 'gh' | 'gl'
@@ -15,20 +13,8 @@ export const CLI = { gh: 'gh', gl: 'glab' } as const satisfies Record<ForgeId, s
 // (a timeout, the network, an answer it couldn't read).
 export type Why = 'missing' | 'auth' | 'failed'
 
-// Whether cmd is an executable in one of PATH's folders. An empty entry is
-// skipped, not taken as the current folder.
-export function onPath(cmd: string, path = process.env.PATH): boolean {
-  return (path ?? '').split(delimiter).some(dir => {
-    if (!dir) return false
-    try {
-      accessSync(join(dir, cmd), constants.X_OK)
-      return true
-    } catch {
-      // Not in this folder: try the next.
-      return false
-    }
-  })
-}
+// Whether cmd is an executable in one of PATH's folders.
+export const onPath = (cmd: string, path = process.env.PATH): boolean => inPath(cmd, path).some(isRunnable)
 
 // The CLI is logged in to the host (gh auth login / glab auth login) when it
 // can read the user there. A real call, since a stored login can be expired or

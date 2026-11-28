@@ -13,15 +13,15 @@ and hooks.
 |---|---|---|
 | [`ghostty/`](ghostty) | the layout's config, and the hub, rail, tray, viewer and `agentd` (Node.js); see [`docs/architecture.md`](docs/architecture.md) | `~/.config/ghostty/`, file by file |
 | [`plasmoid/`](plasmoid) | the Agents panel widget (QML) | `~/.local/share/plasma/plasmoids/`, as one folder |
-| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test) and hooks; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | loaded in place, by `claude plugin install` |
-| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws the Side panel's Diagrams, and the make-diagram skill | loaded in place, by `claude plugin install`, with the Side panel |
+| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test) and hooks; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws the Side panel's Diagrams, and the make-diagram skill | copied by `claude plugin install`, with the Side panel; `./install.sh` again updates it |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and what runs after linking | |
 | [`tests/`](tests) | contract tests, and the fixtures and golden screens unit tests share | |
 | [`docs/`](docs) | [what it does](docs/ghostty.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md) | |
 
 ## Install
 
-Ubuntu or Kubuntu, with Node.js 24 or later (the hub, tray and viewer run on it; fnm works).
+Ubuntu or Kubuntu, with Node.js 26 or later (the hub, tray and viewer run on it; fnm works).
 
 ```bash
 ./install.sh                  # asks what to set up (first time), shows what it'll install, installs on yes
@@ -45,11 +45,11 @@ Ubuntu or Kubuntu, with Node.js 24 or later (the hub, tray and viewer run on it;
   is a copy Claude Code makes when it installs it: after a pull that changes `hub-plugin/` (a new
   skill or hook), run `./install.sh` again, which updates it, then restart Claude Code or run
   `/reload-plugins`. Install from the main checkout, not a worktree.
-- **Safe.** A file of yours in the way is moved to `.install-backup/<timestamp>/` (gitignored),
-  keeping its path. A link left from the dotfiles repo's old layout is replaced, and one whose file
+- **Safe.** A file of yours in the way is moved to `~/.local/state/dominus/backups/<timestamp>/`,
+  outside the checkout so `git clean` can't take it, keeping its path. A link left from the dotfiles repo's old layout is replaced, and one whose file
   is gone is removed.
 - **Idempotent.** Re-running reports `ok` for links already in place.
-- Overrides: `DOMINUS_TARGET=/path` with `--links` (link under this instead of `$HOME`, for a dry run) ·
+- Overrides: `DOMINUS_TARGET=/path` with `--links` (a dry run that writes only under this, in place of `$HOME`) ·
   `DOMINUS_BACKUP=/path` (backup root).
 
 The hub's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
@@ -145,7 +145,7 @@ Run every suite before committing a change, agents included:
 | `ghostty` | unit tests beside each `ghostty/**/*.ts` | `node --test`, nothing to install |
 | `contract` | `tests/contract`: what the Node, Python, shell and QML sides must agree on | `node --test` |
 | `hub` | the hub plugin's skill scripts, `agent_hub` and its fetch hook, `hub-plugin/tests/test_<tool>.py` | Python's `unittest`, nothing to install |
-| `mods` | the diagram-pane mod's `diagram-plugin/hooks/*.test.tsx` | `claude plugin test`, skipped when `claude` isn't installed |
+| `mods` | the diagram-pane mod's `diagram-plugin/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
@@ -167,14 +167,17 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `ruff check` | Python | [`ruff.toml`](ruff.toml) |
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
-| `typecheck (tsc)` | the types in `ghostty/`, the whole program whenever a `.ts` file is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json) |
+| `typecheck (tsc)` | the types in `ghostty/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
 | `tests (ghostty / contract / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
-runs the lint hooks in its `lint` job, and the type check and the `ghostty` and `hub` suites in
-their own jobs.
+runs the lint hooks in its `lint` job, and the type check and the `ghostty`, `contract`, `hub` and
+`mods` suites in their own jobs. On CI a contract test that needs python3, jq or tmux fails rather
+than skip when one is missing. The diagram-pane mod's types come from Claude Code when a session
+loads it (`claude --plugin-dir diagram-plugin`), so `npm run typecheck:diagrams` runs only
+locally, after that.
 
 ## History
 
-This repo was split out of the dotfiles repo with its history: every commit that touched these files
-is here, with the paths renamed to this layout.
+This repo was split out of the dotfiles repo and published with a fresh history: it starts at one
+"Initial commit" on 2026-11-21, and the work from before that isn't in it.

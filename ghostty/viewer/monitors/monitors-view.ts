@@ -11,19 +11,21 @@
 
 
 import { type Pasted, attachFiles, imageFiles, imagesDir, pasteImage } from '../../core/images.ts'
-import { logger } from '../../core/log.ts'
+import { errorMessage, logger } from '../../core/log.ts'
+import { t } from '../../core/text.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { row } from '../../settings/catalog.ts'
 import { type Overlay, closes, openOverlay } from '../../tui/overlay.ts'
 import { tokens } from '../../tui/term.ts'
-import { mayClose } from '../approvals/approvals.ts'
+import type { Token } from '../../tui/input.ts'
 import { logCrashes } from '../logging.ts'
-import { untilOf, watchOf } from './attach.ts'
+import { untilOf, watchOf } from './prs/attach.ts'
 import { frame } from './draw.ts'
 import { monitorsEffects, world } from './effects.ts'
-import { attachImage, onKey, openOldest, openOn, paste, start, takesImages } from './state.ts'
-import { noteExpiry } from '../../tui/note.ts'
+import { keyReader } from './keys.ts'
+import { type Act, attachImage, openOldest, openOn, paste, start, takesImages } from './state.ts'
+import { expireNotes } from '../shared/note.ts'
 import { outside } from '../../tui/screen.ts'
 import { CTRL_V } from '../../tui/input.ts'
 
@@ -57,6 +59,11 @@ const s = start({
     protect: v['monitors.logs.protected'],
   },
   role: v['monitors.startOn'],
+  edit: () => {
+    const now = settings()
+    return { editor: now['approvals.editor'], edited: now['approvals.edited'] }
+  },
+  endedFor: v['hub.endedFor'],
   drafts: v['monitors.drafts'],
   options: {
     models: MODEL_IDS,
@@ -91,15 +98,7 @@ function draw() {
 
 // A footer note goes this long after it first shows, unless a key or a newer
 // note has replaced it by then.
-const NOTE_MS = 5000
-const expireNote = noteExpiry(
-  () => s.note,
-  () => {
-    s.note = null
-  },
-  draw,
-  NOTE_MS,
-)
+const expireNote = expireNotes(s, draw)
 
 const fx = monitorsEffects(s, { ...world(), draw, quit: () => ov.quit(), outside }, { layout })
 fx.load()
@@ -107,54 +106,66 @@ if (how === '--approval') openOn(s, id)
 else if (how === '--approvals') openOldest(s)
 log.info('monitors opened', { hosts: s.hosts.length, agents: s.agents.length, proposals: s.proposals.length, approval: how ? id || 'oldest' : undefined })
 
-// Alt+M closes it, and so does Alt+A, which may have opened it; neither
-// while a reply is being edited in the panel, which they'd throw away.
-const closing = (key: string): boolean => (ov.closes(key) || closes(key, 'keys.approvals')) && (!s.panel || mayClose(s.panel.ap))
-
-
 // An image pasted into the brief or Watch for, or why it couldn't be.
 function attach(r: Pasted): void {
-  if ('error' in r) s.note = { text: r.error, tone: 'peach' }
+  if ('error' in r) s.note = { text: r.error, tone: 'warn' }
   else attachImage(s, r.image)
 }
 
-ov.start(data => {
-  // The tokenizer holds a paste or a character cut between two reads.
-  const toks = tokens(data)
-  // Keys wait while the panel settles a proposal, all but the closing keys,
-  // which close it once that is done.
-  if (s.panel?.ap.busy) {
-    if (toks.some(tok => tok.key && closing(tok.key))) fx.closeWhenDone()
+// Closing waits for monitors being started, so each is recorded; asked
+// again meanwhile, it closes at once.
+let leaving = false
+function close(): void {
+  if (leaving || !fx.busy()) {
+    ov.quit()
     return
   }
-  for (const tok of toks) {
-    if (tok.paste !== undefined) {
-      // A paste that names image files only attaches them, as in New agent.
-      const files = takesImages(s) ? imageFiles(tok.paste) : []
-      if (files.length) for (const r of attachFiles(files, imagesDir('agent'))) attach(r)
-      else paste(s, tok.paste)
-    } else if (tok.key === CTRL_V && takesImages(s)) attach(pasteImage(imagesDir('agent')))
-    else if (tok.mouse) {
-      if (ov.mouse(tok.mouse) === 'close' && (!s.panel || mayClose(s.panel.ap))) ov.quit()
-    } else if (closing(tok.key ?? '')) ov.quit()
-    else {
-      const act = onKey(s, tok.key ?? '')
-      // What a key asks of the panel waits for it, so the keys after it
-      // don't run before it has.
-      if (act?.do === 'approval') {
-        void fx.run(act)
-        return
-      }
-      void fx.run(act)
-    }
+  leaving = true
+  s.note = { text: t('monitors.notes.closing'), tone: 'warn' }
+  void fx.settled().then(() => ov.quit())
+}
+
+// An action never rejects into the event loop: what escaped its effects is
+// logged and shown.
+function act(a: Act): Promise<void> {
+  return fx.run(a).catch((err: unknown) => {
+    log.error('action failed', { do: a?.do, err: errorMessage(err) })
+    s.note = { text: errorMessage(err), tone: 'bad' }
+    draw()
+  })
+}
+
+// A paste that names image files only attaches them, as in New agent.
+function input(tok: Token): boolean {
+  if (tok.paste !== undefined) {
+    const files = takesImages(s) ? imageFiles(tok.paste) : []
+    if (files.length) for (const r of attachFiles(files, imagesDir('agent'))) attach(r)
+    else paste(s, tok.paste)
+    return true
   }
-  draw()
-}, draw)
+  if (tok.key !== CTRL_V || !takesImages(s)) return false
+  attach(pasteImage(imagesDir('agent')))
+  return true
+}
+
+const take = keyReader(s, {
+  // Alt+M closes it, and so does Alt+A, which may have opened it.
+  closes: key => ov.closes(key) || closes(key, 'keys.approvals'),
+  clickCloses: m => ov.mouse(m) === 'close',
+  close,
+  closeWhenDone: () => fx.closeWhenDone(),
+  input,
+  act,
+  draw,
+})
+
+// The tokenizer holds a paste or a character cut between two reads.
+ov.start(data => take(tokens(data)), draw)
 
 // Deferred so the list is on screen first. The fetch starts before the clone
 // scan, which is slow and blocks.
 setImmediate(() => {
-  void fx.refresh()
+  void act({ do: 'refresh' })
   fx.findClones()
   draw()
   void fx.readLogsWorld()
@@ -165,4 +176,4 @@ setInterval(() => {
   draw()
 }, AGENTS_MS)
 // Only while it's open: it never refreshes in the background.
-setInterval(() => void fx.refresh(), Math.max(15, v['monitors.refreshSecs']) * 1000)
+setInterval(() => void act({ do: 'refresh' }), Math.max(15, v['monitors.refreshSecs']) * 1000)

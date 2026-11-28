@@ -7,9 +7,9 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { groupCounts, monitorFor, monitorUrl, parsePrUrl, prRows, refLabel, roleCounts, runRows, sameUrl, watchedPrs, hitsIn } = await import('./rows.ts')
 const { monitorsOf } = await import('../../agents/model.ts')
-const { parseGithub } = await import('./forge.ts')
+const { parseGithub } = await import('./prs/forge.ts')
 type Agent = import('../../agents/model.ts').Agent
-type HostResult = import('./forge.ts').HostResult
+type HostResult = import('./prs/forge.ts').HostResult
 type Proposal = import('../../agents/proposals.ts').Proposal
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/viewer/monitors')
@@ -42,7 +42,7 @@ test('the PR a monitor watches: watch_pr.py’s argument, else its session’s f
   const m = { kind: 'pr-babysit', command: "python3 -u watch_pr.py 'https://github.com/a/b/pull/1' -C /x", agent: { prompt: '' } }
   assert.equal(monitorUrl(m), 'https://github.com/a/b/pull/1')
   assert.equal(monitorUrl({ ...m, command: 'python3 other.py', agent: { prompt: '/pr-babysit https://github.com/a/b/pull/2.' } }), 'https://github.com/a/b/pull/2')
-  assert.equal(monitorUrl({ ...m, kind: 'logger' }), '')
+  assert.equal(monitorUrl({ ...m, kind: 'log-watcher' }), '')
 })
 
 test('Running: Needs you, then Watching with stale last, then Ended, the latest first; named from the PR list when it has the PR', () => {
@@ -120,7 +120,7 @@ test('of a session’s monitors, the one watching the proposal’s PR, else its 
   const two: Agent = {
     ...agents[0],
     monitors: [
-      { ...agents[0].monitors[0], key: 's-gad:t0', kind: 'logger', command: 'tail -f x' },
+      { ...agents[0].monitors[0], key: 's-gad:t0', kind: 'log-watcher', command: 'tail -f x' },
       { ...agents[0].monitors[0], key: 's-gad:t2', command: 'python3 watch_pr.py https://github.com/jl/gad/pull/78' },
       agents[0].monitors[0],
     ],

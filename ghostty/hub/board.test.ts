@@ -4,17 +4,12 @@ import { test } from 'node:test'
 import {
   type Focus,
   type ListItem,
-  LANES, LANE_GAP, MIN_LANE_ROWS, shownLanes, minBoardCols, MONITOR_ROWS, activeWindow, boardRows, closeQuestion, keptFocus, laneColumns, listItems, listMode,
-  listScroll, listSelection, markedPane, nextAfter, nextLane, pickable, selection, shq, step, stepList, tabFocus, trayWindow, visible, where,
+  LANES, LANE_GAP, MIN_LANE_ROWS, shownLanes, MONITOR_ROWS, boardRows, closeQuestion, keptFocus, laneColumns, listItems, listMode,
+  listScroll, listSelection, nextAfter, nextLane, pickable, selection, step, stepList, tabFocus, trayWindow, visible, where,
 } from './board.ts'
 import { type Agent, type Monitor, lanes, monitorsOf } from '../agents/model.ts'
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { set } from '../settings/settings.ts'
-
-// Its own settings file, so the defaults hold until a test changes one.
-process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'hub-board-')), 'settings.json')
+import { shq } from '../core/proc.ts'
+import { activeWindow, markedPane } from '../core/tmux.ts'
 
 // Partial agents and monitors, with what the board reads of them.
 const agent = (id: string, extra: object = {}) =>
@@ -56,9 +51,9 @@ test('where: a tab here, another window\'s tab, a hub tab, background or termina
 })
 
 test('the list shows beside an open session, and on a screen too narrow for lanes', () => {
-  assert.equal(listMode(null, minBoardCols()), false)
-  assert.equal(listMode(null, minBoardCols() - 1), true)
-  assert.equal(listMode({ pane: '%1' }, 300), true)
+  assert.equal(listMode(null, 96, 96), false)
+  assert.equal(listMode(null, 95, 96), true)
+  assert.equal(listMode({ pane: '%1' }, 300, 96), true)
 })
 
 test('selection stays on its card by id as cards move', () => {
@@ -135,7 +130,7 @@ test('tab with no monitors keeps focus on the lane', () => {
 test('the list has a group per lane, then the monitors, with an empty line where there are none', () => {
   const working = agent('w')
   const watcher = agent('m', { state: 'idle', monitor: true, monitors: [monitor('k1')] })
-  const items = listItems(lanes([working, watcher]), monitorsOf([working, watcher]))
+  const items = listItems(lanes([working, watcher]), monitorsOf([working, watcher]), LANES)
   assert.deepEqual(
     items.map(word),
     ['#needs:0', '(needs)', '-', '#working:1', 'w', '-', '#done:0', '(done)', '-', '#idle:0', '(idle)', '-', '#monitors:1', 'm:k1'],
@@ -148,41 +143,41 @@ test('the list has a group per lane, then the monitors, with an empty line where
 })
 
 test('j/k in the list skip headers and stop at the ends', () => {
-  const items = listItems(lanes([agent('a', { state: 'needs' }), agent('b', { state: 'idle' })]), [])
+  const items = listItems(lanes([agent('a', { state: 'needs' }), agent('b', { state: 'idle' })]), [], LANES)
   assert.equal(stepList(items, 'a', 1), 'b')
   assert.equal(stepList(items, 'b', 1), 'b')
   assert.equal(stepList(items, 'a', -1), 'a')
   // A selection that has gone starts again from the top.
   assert.equal(stepList(items, 'gone', 1), 'a')
   assert.equal(stepList(items, 'gone', -1), 'a')
-  assert.equal(stepList(listItems(lanes([]), []), null, 1), null)
+  assert.equal(stepList(listItems(lanes([]), [], LANES), null, 1), null)
 })
 
 test('closing an agent shows the next in the list, the first after the last', () => {
-  const items = listItems(lanes([agent('1', { state: 'done' }), agent('2', { state: 'done' }), agent('3', { state: 'idle' })]), [])
+  const items = listItems(lanes([agent('1', { state: 'done' }), agent('2', { state: 'done' }), agent('3', { state: 'idle' })]), [], LANES)
   const all = () => true
   assert.equal(nextAfter(items, '2', all)?.id, '3')
   assert.equal(nextAfter(items, '3', all)?.id, '1')
   // Past what can't open beside the list.
   assert.equal(nextAfter(items, '1', a => a.id !== '2')?.id, '3')
   assert.equal(nextAfter(items, '1', a => a.id === '1'), null)
-  assert.equal(nextAfter(listItems(lanes([agent('1', { state: 'done' })]), []), '1', all), null)
+  assert.equal(nextAfter(listItems(lanes([agent('1', { state: 'done' })]), [], LANES), '1', all), null)
   assert.equal(nextAfter(items, 'gone', all), null)
 })
 
 test('closing an agent skips its own monitor rows', () => {
   const watcher = agent('m', { state: 'idle', monitor: true, monitors: [monitor('k1')] })
-  const items = listItems(lanes([watcher]), monitorsOf([watcher]))
+  const items = listItems(lanes([watcher]), monitorsOf([watcher]), LANES)
   assert.equal(nextAfter(items, 'm', () => true), null)
 })
 
 test('the list keeps its selection, else the open session\'s agent, else the first item', () => {
-  const items = listItems(lanes([agent('a', { state: 'needs' }), agent('b', { state: 'done' }), agent('c', { state: 'idle' })]), [])
+  const items = listItems(lanes([agent('a', { state: 'needs' }), agent('b', { state: 'done' }), agent('c', { state: 'idle' })]), [], LANES)
   assert.equal(listSelection(items, 'c', 'b'), 'c')
   assert.equal(listSelection(items, 'gone', 'b'), 'b')
   assert.equal(listSelection(items, 'gone', 'also gone'), 'a')
   assert.equal(listSelection(items, null, undefined), 'a')
-  assert.equal(listSelection(listItems(lanes([]), []), 'a', 'a'), null)
+  assert.equal(listSelection(listItems(lanes([]), [], LANES), 'a', 'a'), null)
 })
 
 test('the list scrolls by rows to keep the selected item in view', () => {
@@ -229,13 +224,13 @@ test('on a short screen the lanes keep their rows before the tray does', () => {
 
 test('the four lanes and their gaps fill the width, the last taking the rest', () => {
   for (const W of [96, 97, 120, 203]) {
-    const cols = laneColumns(W)
+    const cols = laneColumns(W, LANES.length)
     assert.equal(cols.length, LANES.length)
     assert.equal(cols.reduce((n, c) => n + c.w, 0) + 3 * LANE_GAP, W)
     cols.forEach((c, i) => i && assert.equal(c.x, cols[i - 1].x + cols[i - 1].w + LANE_GAP))
     assert.equal(cols[0].x, 1)
   }
-  assert.deepEqual(laneColumns(97).map(c => c.w), [22, 22, 22, 25])
+  assert.deepEqual(laneColumns(97, 4).map(c => c.w), [22, 22, 22, 25])
 })
 
 test('the tray shows the selected monitor, keeping a row to say how many it hides', () => {
@@ -283,22 +278,17 @@ test('shq quotes for a shell, single quotes included', () => {
 })
 
 test('the board turns into the list below Settings’ narrowest board', () => {
-  set('hub.boardCols', 120)
-  assert.equal(listMode(null, 119), true)
-  assert.equal(listMode(null, 120), false)
-  set('hub.boardCols', 96)
+  assert.equal(listMode(null, 119, 120), true)
+  assert.equal(listMode(null, 120, 120), false)
 })
 
 test('with the Idle lane off, three lanes fill the width and the list has no idle group', () => {
-  set('hub.idleLane', false)
-  try {
-    assert.deepEqual(shownLanes(), ['needs', 'working', 'done'])
-    const cols = laneColumns(97)
-    assert.equal(cols.length, 3)
-    assert.equal(cols.reduce((n, c) => n + c.w, 0) + 2 * LANE_GAP, 97)
-    const items = listItems(lanes([agent('a', { state: 'idle' })]), [])
-    assert.ok(!items.some(x => 'group' in x && x.group === 'idle'))
-  } finally {
-    set('hub.idleLane', true)
-  }
+  const shown = shownLanes(false)
+  assert.deepEqual(shown, ['needs', 'working', 'done'])
+  assert.deepEqual(shownLanes(true), LANES)
+  const cols = laneColumns(97, shown.length)
+  assert.equal(cols.length, 3)
+  assert.equal(cols.reduce((n, c) => n + c.w, 0) + 2 * LANE_GAP, 97)
+  const items = listItems(lanes([agent('a', { state: 'idle' })]), [], shown)
+  assert.ok(!items.some(x => 'group' in x && x.group === 'idle'))
 })

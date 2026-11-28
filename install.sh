@@ -19,27 +19,48 @@
 # nothing. Nothing is installed until you approve the review, and your own
 # Claude settings are never touched.
 #
-# Needs Node.js 24 or later (the hub runs on it), on PATH or from fnm.
+# Needs Node.js 26 or later (the hub runs on it), on PATH or from fnm.
 #
 # Linking is per file, so ~/.config/ghostty can hold files of your own. A file
-# already in the way is moved into a timestamped backup folder, keeping its
-# relative path. A link into this repo, or one left from the dotfiles repo's
+# already in the way is moved into a timestamped backup folder outside this
+# checkout (~/.local/state/dominus/backups/<stamp>), keeping its relative path,
+# so git clean never takes it. A link into this repo, or one left from the dotfiles repo's
 # layout (…/modules/ghostty/home/.config/ghostty/…), is replaced without a
 # backup. In ~/.config/ghostty and the folders below it, a link into this repo
 # whose file is gone (moved or deleted here) is removed, and so is any link
-# still into the dotfiles layout once this repo has no such file.
-#   DOMINUS_TARGET=/path  with --links: link under this instead of $HOME (a dry run)
-#   DOMINUS_BACKUP=/path  backup root (default <repo>/.install-backup, gitignored)
+# still into the dotfiles layout once this repo has no such file. The tests
+# (*.test.ts) aren't linked, since nothing runs them from there.
+#   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
+#                         standing in for $HOME: the links, the widget, the
+#                         backups, the prompts (.config/dominus/prompts) and the
+#                         copy of .env.example (.env)
+#   DOMINUS_BACKUP=/path  backup root (default ~/.local/state/dominus/backups)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${DOMINUS_TARGET:-$HOME}"
-BACKUP_ROOT="${DOMINUS_BACKUP:-$HERE/.install-backup}/$(date +%Y%m%d%H%M%S)"
-export DEST
+# Everything install writes outside the links goes under DEST in a dry run.
+# after-link.sh reads these too.
+if [[ -n ${DOMINUS_TARGET:-} ]]; then
+  STATE_HOME=$DEST/.local/state
+  PROMPTS_DEST=$DEST/.config/dominus/prompts
+  ENV_DEST=${DOMINUS_ENV_FILE:-$DEST/.env}
+else
+  STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
+  PROMPTS_DEST=${XDG_CONFIG_HOME:-$HOME/.config}/dominus/prompts
+  ENV_DEST=${DOMINUS_ENV_FILE:-$HERE/.env}
+fi
+BACKUP_ROOT="${DOMINUS_BACKUP:-$STATE_HOME/dominus/backups}/$(date +%Y%m%d%H%M%S)"
+export DEST BACKUP_ROOT PROMPTS_DEST ENV_DEST
 CONFIG="$HERE/ghostty"
+# usable_node, the same pick as the hub's (lib/node.sh).
+# shellcheck source=ghostty/bin/lib/node.sh
+source "$CONFIG/bin/lib/node.sh"
 CONFIG_DEST="$DEST/.config/ghostty"
 # Where the dotfiles repo kept this config, to recognise links left from it.
 LEGACY='*/modules/ghostty/home/.config/ghostty/*'
+# Files in ghostty/ only the tests use, never linked.
+DEV_ONLY='*.test.ts'
 # This repo's plugins and the marketplace they come from (.claude-plugin/ here).
 MARKETPLACE=dominus
 PLUGIN=dominus@$MARKETPLACE
@@ -65,13 +86,38 @@ place() { # place <src-file> <path under ~/.config/ghostty>
   echo "  link    ~/.config/ghostty/$rel"
 }
 
+# ~/.config/ghostty as one link, as the dotfiles repo once made it, would have
+# place write through it into wherever it leads, this repo included. A link
+# into this repo or into the dotfiles layout gives way to a real folder; a
+# link anywhere else is yours, so the install stops rather than write there.
+own_config_dest() {
+  local target resolved here
+  [ -L "$CONFIG_DEST" ] || return 0
+  target=$(readlink "$CONFIG_DEST")
+  # A relative link names a path from the link's own folder, and a link can
+  # reach this repo by another path (a linked parent folder), so the link and
+  # the repo are compared fully resolved. A link to a folder that's gone
+  # resolves to nothing, and is judged by what it names.
+  resolved=$(readlink -f "$CONFIG_DEST") || resolved=''
+  here=$(readlink -f "$HERE")
+  [[ $target == /* ]] || target="$(dirname "$CONFIG_DEST")/$target"
+  # shellcheck disable=SC2053 # $LEGACY is a pattern
+  if [[ (-n $resolved && $resolved == "$here"/*) || $target == "$CONFIG" || $target == "$HERE"/* || $target/ == $LEGACY ]]; then
+    rm "$CONFIG_DEST"
+    echo "  unlink  ~/.config/ghostty (a link to the whole folder; its files are linked one by one now)"
+    return 0
+  fi
+  echo "$CONFIG_DEST is a link to $target, so its files would be linked in there: make it a folder (or move it aside), then run this again" >&2
+  return 1
+}
+
 prune() {
   local link target
-  if [ ! -d "$CONFIG_DEST" ] || [ -L "$CONFIG_DEST" ]; then return 0; fi
+  [ -d "$CONFIG_DEST" ] || return 0
   while IFS= read -r -d '' link; do
     target=$(readlink "$link")
     # shellcheck disable=SC2053 # $LEGACY is a pattern
-    if [[ ($target == "$HERE"/* && ! -e $link) || $target == $LEGACY ]]; then
+    if [[ ($target == "$HERE"/* && (! -e $link || $target == $DEV_ONLY)) || $target == $LEGACY ]]; then
       rm "$link"
       echo "  unlink  ~/${link#"$DEST"/}"
     fi
@@ -80,31 +126,14 @@ prune() {
 
 link_ghostty() { # link_ghostty <on|off: the KDE widget>
   local f
-  # A .example is copied by after-link.sh, not linked.
+  own_config_dest
+  # A .example is copied by after-link.sh, not linked. Tests aren't needed
+  # at run time, and a link made to one before is pruned.
   while IFS= read -r -d '' f; do
     place "$f" "${f#"$CONFIG"/}"
-  done < <(find "$CONFIG" -type f ! -name '.gitkeep' ! -name '*.example' -print0)
+  done < <(find "$CONFIG" -type f ! -name '.gitkeep' ! -name '*.example' ! -name "$DEV_ONLY" -print0)
   prune
   DOMINUS_WIDGET=$1 bash "$HERE/install/after-link.sh"
-}
-
-node_runs_ts() { [[ $("$1" -p 'process.features.typescript' 2>/dev/null) == @(strip|transform) ]]; }
-
-# A Node that runs TypeScript: the one on PATH, else fnm's newest.
-find_node() {
-  local n
-  n=$(command -v node || true)
-  if [[ -n $n ]] && node_runs_ts "$n"; then
-    echo "$n"
-    return
-  fi
-  for n in $(ls -d "${FNM_DIR:-$HOME/.local/share/fnm}"/node-versions/*/installation/bin/node 2>/dev/null | sort -rV); do
-    if node_runs_ts "$n"; then
-      echo "$n"
-      return
-    fi
-  done
-  return 1
 }
 
 # The walkthrough's one package, installed into this checkout's node_modules
@@ -114,22 +143,39 @@ find_node() {
 ensure_prompts() {
   [ -d "$HERE/node_modules/@inquirer/prompts" ] && return 0
   echo "==> Installing the walkthrough's prompts (npm ci)"
-  (cd "$HERE" && PATH="$(dirname "$NODE"):$PATH" npm ci --no-audit --no-fund >/dev/null)
+  # Any npm will do, so one on PATH goes first, as for diagram-pane.
+  (cd "$HERE" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund >/dev/null)
 }
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
 
+# marketplace_dir <name>: prints where Claude Code reads that marketplace from
+# (a folder's path, else its source), and fails when it has none of that name.
+marketplace_dir() {
+  "$(claude_cmd)" plugin marketplace list --json 2>/dev/null | "$NODE" -e '
+    const list = JSON.parse(require("fs").readFileSync(0, "utf8"))
+    const m = Array.isArray(list) && list.find(m => m?.name === process.argv[1])
+    if (!m) process.exit(1)
+    const source = typeof m.source === "object" ? (m.source?.path ?? m.source?.repo) : m.source
+    console.log(m.installLocation ?? m.path ?? source ?? "")' "$1"
+}
+
 # Adds this checkout as the plugins' marketplace when it isn't one yet, else
-# re-reads it so a plugin added to it since is found.
+# re-reads it so a plugin added to it since is found. One added from another
+# checkout keeps serving the plugins from there, which is said: taking it away
+# would uninstall them, so that's left to you.
 ensure_marketplace() {
-  local claude
+  local claude where
   claude=$(claude_cmd)
-  if "$claude" plugin marketplace list --json 2>/dev/null |
-    "$NODE" -e 'const l = JSON.parse(require("fs").readFileSync(0, "utf8")); process.exit(l.some(m => m.name === process.argv[1]) ? 0 : 1)' "$MARKETPLACE"; then
-    "$claude" plugin marketplace update "$MARKETPLACE"
-  else
+  if ! where=$(marketplace_dir "$MARKETPLACE"); then
     "$claude" plugin marketplace add "$HERE"
+    return
   fi
+  if [[ -n $where && $(readlink -f "$where") != "$(readlink -f "$HERE")" ]]; then
+    echo "    warning: Claude Code's $MARKETPLACE marketplace is $where, not this checkout, so its plugins come from there." >&2
+    echo "    To use this checkout: claude plugin marketplace remove $MARKETPLACE, then run ./install.sh again." >&2
+  fi
+  "$claude" plugin marketplace update "$MARKETPLACE"
 }
 
 # Claude Code installs a copy of each plugin's folder here.
@@ -154,7 +200,7 @@ install_toolkit() { # install_toolkit <plugin@claude-plugins-official>
   local claude
   claude=$(claude_cmd)
   echo "==> Claude Code plugin $1"
-  if ((!official)) && ! "$claude" plugin marketplace list --json 2>/dev/null | grep -q '"claude-plugins-official"'; then
+  if ((!official)) && ! marketplace_dir claude-plugins-official >/dev/null; then
     "$claude" plugin marketplace add anthropics/claude-plugins-official || true
   fi
   official=1
@@ -163,88 +209,123 @@ install_toolkit() { # install_toolkit <plugin@claude-plugins-official>
 
 # diagram-pane renders with mermaid-cli, from npm; it uses the system Chrome,
 # so puppeteer's own copy isn't downloaded. Any npm will do, so one on PATH
-# goes first and the Node found above is only the fallback.
+# goes first and the Node found above is only the fallback. The plugin is
+# installed only if it isn't yet: one installed already is in refresh.
 install_diagrams() {
   echo "==> diagram-pane's npm packages (npm ci)"
   (cd "$HERE/diagram-plugin" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
-  install_plugin "$DIAGRAMS"
+  [[ " ${refresh[*]} " == *" $DIAGRAMS "* ]] || install_plugin "$DIAGRAMS"
 }
 
+# parse_args <arg>...: sets mode (install or links) and the walkthrough's flags.
 mode=install
 flags=()
-for a in "$@"; do
-  case "$a" in
-    --links) mode=links flags+=(--links) ;;
-    --reconfigure | --yes) flags+=("$a") ;;
-    -h | --help)
-      sed -n '2,30p' "$0" | sed 's/^# \{0,1\}//'
-      exit 0
-      ;;
-    *)
-      echo "unknown argument: $a (--reconfigure, --yes, --links)" >&2
-      exit 1
-      ;;
+parse_args() {
+  local a
+  for a in "$@"; do
+    case "$a" in
+      --links) mode=links flags+=(--links) ;;
+      --reconfigure | --yes) flags+=("$a") ;;
+      -h | --help)
+        # The whole comment header, up to the first line of code.
+        sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"
+        exit 0
+        ;;
+      *)
+        echo "unknown argument: $a (--reconfigure, --yes, --links)" >&2
+        exit 1
+        ;;
+    esac
+  done
+  if [[ -n ${DOMINUS_TARGET:-} && $mode != links ]]; then
+    echo "DOMINUS_TARGET only goes with --links: it moves where the links go, not what gets installed" >&2
+    exit 1
+  fi
+}
+
+# run_walkthrough <plan file>: asks, reviews, and writes the approved plan.
+# Exits here when nothing was approved.
+run_walkthrough() {
+  local status=0
+  # Only a walkthrough at a terminal asks anything, so only it needs the
+  # prompts: --links, --yes from a script and a run with no terminal work on
+  # a fresh clone with no network.
+  if [[ $mode != links && -t 0 && -t 1 ]]; then ensure_prompts; fi
+  "$NODE" "$HERE/install/walkthrough/main.ts" --plan "$1" "${flags[@]}" || status=$?
+  case $status in
+    0) ;;
+    10) exit 0 ;;
+    *) exit "$status" ;;
   esac
-done
-if [[ -n ${DOMINUS_TARGET:-} && $mode != links ]]; then
-  echo "DOMINUS_TARGET only goes with --links: it moves where the links go, not what gets installed" >&2
-  exit 1
-fi
+}
 
-if ! NODE=$(find_node); then
-  echo "install.sh needs Node.js 24 or later (the hub runs on it): install one, for example with fnm, then run this again" >&2
-  exit 1
-fi
-ensure_prompts
+# read_plan <plan file>: the steps plan.ts's planFile wrote, into the
+# variables below.
+apt=() toolkits=() refresh=() yazi=0 claude=0 plugin=0 diagrams=0 widget=off
+read_plan() {
+  local step rest
+  while read -r step rest; do
+    case $step in
+      apt) read -ra apt <<<"$rest" ;;
+      yazi) yazi=1 ;;
+      claude) claude=1 ;;
+      plugin) plugin=1 ;;
+      refresh) refresh+=("$rest") ;;
+      toolkit) toolkits+=("$rest") ;;
+      diagrams) diagrams=1 ;;
+      widget) widget=$rest ;;
+    esac
+  done <"$1"
+}
 
-plan=$(mktemp "${TMPDIR:-/tmp}/dominus-plan.XXXXXX")
-trap 'rm -f "$plan"' EXIT
-status=0
-"$NODE" "$HERE/install/walkthrough/main.ts" --plan "$plan" "${flags[@]}" || status=$?
-case $status in
-  0) ;;
-  10) exit 0 ;;
-  *) exit "$status" ;;
-esac
+# The system's own packages and Claude Code, with one password asked before
+# the first step that needs it.
+install_system() {
+  if ((${#apt[@]} || yazi)); then sudo -v; fi
+  if ((${#apt[@]})); then
+    echo "==> apt: ${apt[*]}"
+    sudo apt-get install -y "${apt[@]}"
+  fi
+  if ((yazi)); then
+    echo "==> yazi (snap)"
+    sudo snap install yazi --classic
+  fi
+  if ((claude)); then
+    echo "==> Claude Code"
+    curl -fsSL https://claude.ai/install.sh | bash
+  fi
+}
 
-apt=() toolkits=() yazi=0 claude=0 plugin=0 diagrams=0 widget=off
-while read -r step rest; do
-  case $step in
-    apt) read -ra apt <<<"$rest" ;;
-    yazi) yazi=1 ;;
-    claude) claude=1 ;;
-    plugin) plugin=1 ;;
-    toolkit) toolkits+=("$rest") ;;
-    diagrams) diagrams=1 ;;
-    widget) widget=$rest ;;
-  esac
-done <"$plan"
+# This repo's plugins, installed or updated, then Anthropic's.
+install_plugins() {
+  local id t
+  if ((plugin || diagrams || ${#refresh[@]})); then ensure_marketplace; fi
+  if ((plugin)); then install_plugin "$PLUGIN"; fi
+  if ((diagrams)); then install_diagrams; fi
+  for id in "${refresh[@]}"; do refresh_plugin "$id"; done
+  for t in "${toolkits[@]}"; do install_toolkit "$t"; done
+}
 
-# One password, asked before the first step that needs it.
-if ((${#apt[@]} || yazi)); then sudo -v; fi
-if ((${#apt[@]})); then
-  echo "==> apt: ${apt[*]}"
-  sudo apt-get install -y "${apt[@]}"
-fi
-if ((yazi)); then
-  echo "==> yazi (snap)"
-  sudo snap install yazi --classic
-fi
-if ((claude)); then
-  echo "==> Claude Code"
-  curl -fsSL https://claude.ai/install.sh | bash
-fi
-echo "==> [hub] link -> $DEST"
-link_ghostty "$widget"
-refresh=0
-if ((!plugin)) && [[ $mode == install && -x $(claude_cmd) ]]; then refresh=1; fi
-if ((plugin || diagrams || refresh)); then ensure_marketplace; fi
-if ((plugin)); then install_plugin "$PLUGIN"; fi
-if ((refresh)); then refresh_plugin "$PLUGIN"; fi
-if ((diagrams)); then install_diagrams; fi
-for t in "${toolkits[@]}"; do install_toolkit "$t"; done
-echo "==> Done"
-if [[ $mode == install ]]; then
-  echo "    The PR and pipeline features call GitHub and GitLab through gh and glab: log each in to your hosts"
-  echo "    (gh auth login, glab auth login --use-keyring). README.md, under Tokens, lists the permissions each needs."
-fi
+main() {
+  parse_args "$@"
+  if ! NODE=$(usable_node); then
+    echo "install.sh needs Node.js $DOMINUS_NODE_MAJOR or later (the hub runs on it): install one, for example with fnm, then run this again" >&2
+    exit 1
+  fi
+  plan=$(mktemp "${TMPDIR:-/tmp}/dominus-plan.XXXXXX")
+  trap 'rm -f "$plan"' EXIT
+  run_walkthrough "$plan"
+  read_plan "$plan"
+  install_system
+  echo "==> [hub] link -> $DEST"
+  link_ghostty "$widget"
+  install_plugins
+  echo "==> Done"
+  if [[ $mode == install ]]; then
+    echo "    The PR and pipeline features call GitHub and GitLab through gh and glab: log each in to your hosts"
+    echo "    (gh auth login, glab auth login --use-keyring). README.md, under Tokens, lists the permissions each needs."
+  fi
+}
+
+# Sourced (as a test does, to call one function), it only defines them.
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

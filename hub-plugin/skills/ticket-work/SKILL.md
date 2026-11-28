@@ -224,6 +224,5 @@ Then:
 - Never use `git stash`; the stash is shared by every worktree of the repo.
 - Every question goes through AskUserQuestion. The session runs in the
   background, and a question in plain text may never be seen.
-- Never run `gh auth login`, `glab auth login`, `gh auth token` or
-  `gh auth status`, never print a token, and never ask the user to paste
-  one.
+- Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:
+  the CLI's own login and never a token.

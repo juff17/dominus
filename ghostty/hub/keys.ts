@@ -6,6 +6,7 @@ import type { AskSetting, Asked } from './actions.ts'
 import type { Hit } from './view.ts'
 import { type Mouse, leftPress } from '../tui/input.ts'
 import { editField } from '../tui/line.ts'
+import { wheelOf, wheelStep } from '../tui/wheel.ts'
 
 // The escape sequences other programs send the hub (core/keys.ts).
 export { AGENT_VIEW_KEY, DIAGRAMS_KEY, EDITOR_KEY, NEW_AGENT_KEY, OPEN_AGENT_KEY, PEEK_CLOSING_KEY } from '../core/keys.ts'
@@ -93,11 +94,15 @@ export function filterKey(filter: string, key: string, at?: number): FilterState
   return state
 }
 
-// The wheel moves the selection, down +1 and up -1.
+// The wheel moves the selection, down +1 and up -1. A sideways wheel
+// (buttons 66 and 67, a tilt or a trackpad's swipe) moves nothing.
 export type MouseAct = { wheel: 1 | -1; click?: undefined } | { click: true; wheel?: undefined }
 
 export function mouseAction(m: Pick<Mouse, 'button' | 'up' | 'released'>): MouseAct | null {
-  if (m.button & 64) return { wheel: m.button & 1 ? 1 : -1 }
+  if (wheelOf(m.button)) {
+    const step = wheelStep(m.button)
+    return step === 0 ? null : { wheel: step }
+  }
   return leftPress(m) ? { click: true } : null
 }
 

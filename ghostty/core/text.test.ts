@@ -18,6 +18,8 @@ test('a path not in the file draws as the path, and a part as {}', () => {
   assert.equal(t('no.such.words'), 'no.such.words')
   assert.equal(t('controls'), 'controls')
   assert.deepEqual(text('no.such.part'), {})
+  // Words where a part was asked for are no part either.
+  assert.deepEqual(text('controls.close'), {})
   assert.equal(lookup('controls.close.more'), undefined)
 })
 

@@ -14,7 +14,7 @@ import { type Proposal, type ProposalCommit, editable } from '../../agents/propo
 import { proposalLink } from '../../tray/links.ts'
 import { clampScroll, bodyRows as diffBodyRows, followCursor } from '../diff/diff.ts'
 import { diffRow, fileRow, scaleOf } from '../diff/diff-rows.ts'
-import { type DiffView, type Env, type State, afterSeen, bodyOf, current, inline } from './approvals.ts'
+import { type DiffView, type Env, type State, afterSeen, bodyOf, current, inline } from './state.ts'
 
 const BASE = bg(P.base)
 const BOX = bg(P.mantle)
@@ -85,7 +85,11 @@ function diffLines(d: DiffView, w: number, height: number): { lines: string[]; s
 function metaOf(p: Proposal): (string | number | undefined)[] {
   const where = `${p.pr?.repo ?? ''} ${p.pr?.ref ?? ''}`.trim()
   if (p.kind === 'reply') return [where, p.thread?.where, p.thread?.id && t('approvals.meta.thread', { id: p.thread.id })]
-  if (p.kind === 'comment') return [where, p.comment && `${p.comment.path}:${p.comment.line}`, p.comment?.sha && t('approvals.meta.at', { sha: short(p.comment.sha) })]
+  if (p.kind === 'comment') return [
+    where,
+    p.comment && `${p.comment.path}:${p.comment.line}`,
+    p.comment?.sha && t('approvals.meta.at', { sha: short(p.comment.sha) }),
+  ]
   if (p.kind === 'jira') return [p.pr?.number, t('approvals.meta.screenshots', { n: p.images?.length ?? 0 })]
   if (p.kind === 'push') return [where, `${p.local} → ${p.remote}/${p.branch}`]
   if (p.kind === 'move') return [where, t('approvals.meta.onto', { local: p.local ?? '', sha: short(p.onto) })]
@@ -137,7 +141,7 @@ function replyBody(s: State, p: Proposal, w: number, env: Env): Body {
     out.push(...box(s.draft, w, Number.POSITIVE_INFINITY, at))
   } else out.push(...box(bodyOf(s, p), w))
   // While editing, the footer has the keys; how to start editing is moot.
-  const how = s.editing ? '' : ` ${t(inline(env) ? 'approvals.reply.editHere' : 'approvals.reply.editInEditor')}`
+  const how = s.editing ? '' : ` ${t(inline(s, env) ? 'approvals.reply.editHere' : 'approvals.reply.editInEditor')}`
   out.push(said(`${t(s.edited ? 'approvals.reply.postedEdited' : 'approvals.reply.posted')}${how}`, w, P.sub))
   return { lines: out, caret }
 }
@@ -161,9 +165,13 @@ function pushBody(s: State, p: Proposal, w: number): string[] {
   const out = [label(t('approvals.labels.commits'), w), ...(p.commits ?? []).map((c, i) => commitRow(s, c, i, w))]
   out.push(blank(w), label(t('approvals.labels.checks'), w))
   const leaseOk = p.remote_head === p.lease
-  const lease = leaseOk ? t('approvals.push.leaseOk', { sha: short(p.lease) }) : t('approvals.push.remoteMoved', { sha: short(p.remote_head) || t('approvals.push.nothing') })
+  const lease = leaseOk
+    ? t('approvals.push.leaseOk', { sha: short(p.lease) })
+    : t('approvals.push.remoteMoved', { sha: short(p.remote_head) || t('approvals.push.nothing') })
   const checks: [boolean, string][] = [...(p.checks ?? []).map((c): [boolean, string] => [c.ok, c.name]), [leaseOk, lease]]
-  out.push(render(checks.flatMap(([ok, name]): Span[] => [[' '], [` ${ok ? '✓' : '✗'} ${clean(name)} `, fg(ok ? P.green : P.red) + (ok ? BG.ok : BG.bad)]]), w, BASE))
+  out.push(
+    render(checks.flatMap(([ok, name]): Span[] => [[' '], [` ${ok ? '✓' : '✗'} ${clean(name)} `, fg(ok ? P.green : P.red) + (ok ? BG.ok : BG.bad)]]), w, BASE),
+  )
   if (p.removes?.length) {
     out.push(blank(w), label(t('approvals.labels.takesOff', { n: p.removes.length, branch: p.branch ?? '' }), w, P.red))
     for (const c of p.removes) {
@@ -203,7 +211,11 @@ function body(s: State, p: Proposal, w: number, env: Env): Body {
 function buttons(s: State, p: Proposal, w: number): string {
   const B = (k: string) => t(`approvals.buttons.${k}`)
   const total = (p.commits ?? []).length
-  const approve = p.status === 'failed' ? B('tryAgain') : p.kind === 'push' && s.drop.size ? t('approvals.buttons.pushSome', { n: total - s.drop.size, total }) : B(p.kind)
+  const approve = p.status === 'failed'
+    ? B('tryAgain')
+    : p.kind === 'push' && s.drop.size
+    ? t('approvals.buttons.pushSome', { n: total - s.drop.size, total })
+    : B(p.kind)
   const link = proposalLink(p)
   const list: ButtonSpec[] = [
     { label: approve, key: 'a', main: true, color: P.peach },

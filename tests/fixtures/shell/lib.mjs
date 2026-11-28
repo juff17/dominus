@@ -26,3 +26,13 @@ export function nodeJson(box, code, env = {}) {
   if (r.status !== 0) throw new Error(`node failed (${r.status}): ${r.stderr}`)
   return JSON.parse(r.stdout)
 }
+
+// The skip reason for a test that needs these programs, or false when
+// they're all on PATH. On CI (CI=true) a missing one fails the file instead:
+// the workflow installs them, so a skip there would hide a broken job.
+export function needs(...programs) {
+  const missing = programs.filter(p => spawnSync('sh', ['-c', 'command -v "$1"', 'sh', p], { stdio: 'ignore' }).status !== 0)
+  if (!missing.length) return false
+  if (process.env.CI === 'true') throw new Error(`these contract tests need ${missing.join(', ')}, which CI must install`)
+  return `${missing.join(', ')} not installed`
+}

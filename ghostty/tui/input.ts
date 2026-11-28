@@ -17,7 +17,7 @@
 // click, read together, is still Esc and then the arrow or the click.
 //
 // A read's tokens come back all at once, so what the tokenizer carries to
-// the next read (a paste going on) is settled whether or not the caller looks
+// the next read (a paste going on, a CSI sequence cut short) is settled whether or not the caller looks
 // at them all.
 
 import { StringDecoder } from 'node:string_decoder'
@@ -29,6 +29,8 @@ export type TokenizerOptions = {
   ss3?: boolean
   alt?: Alt
   replies?: boolean
+  // On unless a view asks otherwise: off, a character past U+FFFF (an
+  // emoji) comes as two keys, its UTF-16 halves.
   unicode?: boolean
   release?: Release
 }
@@ -59,13 +61,19 @@ export const FOCUS_IN = '\x1b[I'
 export const FOCUS_OUT = '\x1b[O'
 
 const PASTE_END = '\x1b[201~'
+// A CSI sequence a read ends inside, once it has a parameter: held for the
+// next read rather than split into Alt+[ and plain keys. ESC alone and ESC [
+// alone aren't held, since they are Esc and Alt+[. Longer than any sequence a
+// terminal sends, it is let through as keys.
+const CSI_START = /^\x1b\[[^a-zA-Z~\x1b]+$/
+const CSI_HOLD_MAX = 32
 
 const ALT: Record<Alt, string[]> = { any: ['\\x1b[^\\x1b]?'], letters: ['\\x1b[a-zA-Z]'], lowercase: ['\\x1b[a-z]'], none: [] }
 
 // One pattern for everything a token can be, tried in this order. Sticky, so
 // each match starts where the last one ended; [\s\S] last means one always
 // does.
-function pattern({ paste = false, ss3 = false, alt = 'none', replies = false, unicode = false }: TokenizerOptions): RegExp {
+function pattern({ paste = false, ss3 = false, alt = 'none', replies = false, unicode = true }: TokenizerOptions): RegExp {
   const parts = [
     ...(paste ? ['(?<paste>\\x1b\\[200~)'] : []),
     '\\x1b\\[<(?<button>\\d+);(?<x>\\d+);(?<y>\\d+)(?<end>[Mm])',
@@ -127,6 +135,10 @@ export function tokenizer(opts: TokenizerOptions = {}): Tokenizer {
         at = end + PASTE_END.length
         continue
       }
+      if (data.length - at < CSI_HOLD_MAX && data[at] === '\x1b' && CSI_START.test(data.slice(at))) {
+        held = data.slice(at)
+        break
+      }
       input.lastIndex = at
       const m = input.exec(data)
       // Never null: the pattern ends in [\s\S].
@@ -139,9 +151,7 @@ export function tokenizer(opts: TokenizerOptions = {}): Tokenizer {
   }
 }
 
-// unicode, as the caret counts code points: an emoji typed mid-line as two
-// halves would leave the caret one place past it.
-export const tokens = tokenizer({ paste: true, ss3: true, alt: 'any', unicode: true })
+export const tokens = tokenizer({ paste: true, ss3: true, alt: 'any' })
 
 // Not a release, the wheel (64) or a drag (32). Shift, Alt and Ctrl held with
 // it still count.

@@ -4,7 +4,8 @@
 import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 
-const isDir = (path: string): boolean => {
+// Whether path is a folder, following a link; false for one gone or broken.
+export const isDir = (path: string): boolean => {
   try {
     return statSync(path).isDirectory()
   } catch {

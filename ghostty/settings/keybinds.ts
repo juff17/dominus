@@ -12,6 +12,8 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { errCode, errorMessage, logger } from '../core/log.ts'
+import { tmuxSyncOf } from '../core/tmux.ts'
+import { catchesSignal, readStatus } from '../core/procfs.ts'
 import { t, text } from '../core/text.ts'
 import { load, settingsFile } from './settings.ts'
 import { ROWS, type SettingRow } from './catalog.ts'
@@ -29,19 +31,21 @@ export const KEY_ROWS: KeybindRow[] = ROWS.filter((r): r is KeybindRow => r.type
 
 // Keys a rebind may not take, and what has them already. Claude Code's own
 // alt keys pass through when the layout doesn't bind them.
-const R = text<Record<string, string>>('settings.keybinds.reserved')
+const WORDS = text<Record<string, string>>('settings.keybinds.reserved')
+// A missing word shows as its name, as t() shows a missing path.
+const word = (name: string): string => WORDS[name] ?? name
 export const RESERVED: Record<string, string> = {
-  'alt+b': R.shellWordBack,
-  'alt+f': R.shellWordForward,
-  'alt+p': R.modelPicker,
-  'ctrl+shift+c': R.copy,
-  'ctrl+shift+v': R.paste,
-  'ctrl+shift+q': R.quit,
-  'ctrl+shift+o': R.splitRight,
-  'ctrl+shift+e': R.splitDown,
-  'ctrl+shift+i': R.inspector,
-  'ctrl+shift+j': R.scrollback,
-  'ctrl+shift+p': R.palette,
+  'alt+b': word('shellWordBack'),
+  'alt+f': word('shellWordForward'),
+  'alt+p': word('modelPicker'),
+  'ctrl+shift+c': word('copy'),
+  'ctrl+shift+v': word('paste'),
+  'ctrl+shift+q': word('quit'),
+  'ctrl+shift+o': word('splitRight'),
+  'ctrl+shift+e': word('splitDown'),
+  'ctrl+shift+i': word('inspector'),
+  'ctrl+shift+j': word('scrollback'),
+  'ctrl+shift+p': word('palette'),
 }
 
 // Alt rows take the letter with or without alt held; Ghostty rows take it
@@ -147,11 +151,14 @@ const write = writeAtomic
 const readOrNull = (file: string): string | null => {
   try {
     return readFileSync(file, 'utf8')
-  } catch {
-    // Not written yet.
+  } catch (e) {
+    // Not written yet, or a process gone since it was listed.
+    if (errCode(e) !== 'ENOENT') log.warn('file unreadable', { path: file, err: errorMessage(e) })
     return null
   }
 }
+
+const SIGUSR2 = 12
 
 // Your Ghostty processes that catch SIGUSR2, so the signal reloads their
 // config and never kills one built without that. Another user's would only
@@ -159,18 +166,26 @@ const readOrNull = (file: string): string | null => {
 function reloadableGhosttys(): number[] {
   let pids: number[] = []
   const uid = process.getuid?.()
+  const cmd = ['pgrep', ...(uid === undefined ? [] : ['-u', String(uid)]), '-x', 'ghostty']
   try {
-    pids = execFileSync('pgrep', [...(uid === undefined ? [] : ['-u', String(uid)]), '-x', 'ghostty'], { encoding: 'utf8' })
+    pids = execFileSync(cmd[0], cmd.slice(1), { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
       .split('\n')
       .filter(Boolean)
       .map(Number)
-  } catch {
-    // pgrep exits 1 when no Ghostty is running.
+  } catch (e) {
+    // pgrep exits 1 when no Ghostty is running. Anything else (no pgrep, a
+    // bad pattern) means it couldn't tell, and the keys wait for a restart.
+    const exit = e instanceof Error && 'status' in e ? e.status : undefined
+    if (exit !== 1) log.warn('ghostty processes not listed', { cmd, exit, err: errorMessage(e) })
   }
   return pids.filter(pid => {
-    const status = readOrNull(`/proc/${pid}/status`)
-    const caught = status === null ? null : /^SigCgt:\s*([0-9a-f]+)/m.exec(status)
-    return caught !== null && ((BigInt(`0x${caught[1]}`) >> 11n) & 1n) === 1n
+    try {
+      return catchesSignal(readStatus(pid), SIGUSR2)
+    } catch (e) {
+      // A process gone since it was listed has nothing to reload.
+      if (errCode(e) !== 'ENOENT') log.warn('file unreadable', { path: `/proc/${pid}/status`, err: errorMessage(e) })
+      return false
+    }
   })
 }
 
@@ -197,26 +212,19 @@ export function apply(values: KeyValues = load(), { ghostty = true }: ApplyOptio
   return tmux || failed[0] || ''
 }
 
-// tmux's words for a socket no server listens on.
-const NO_SERVER = /no server running|error connecting to/
+// tmux's words for a socket no server listens on, and Node's for no tmux
+// at all.
+const NO_SERVER = /no server running|error connecting to|spawnSync tmux ENOENT/
 
 // Why tmux refused the file, or ''.
 function sourceInTmux(): string {
-  const cmd = ['tmux', '-L', process.env.GHOSTTY_LAYOUT_SOCKET || 'ghostty-layout', 'source-file', tmuxFile()]
-  try {
-    execFileSync(cmd[0], cmd.slice(1), { stdio: ['ignore', 'ignore', 'pipe'] })
-    return ''
-  } catch (e) {
-    // stderr is null when tmux never started (ENOENT, EACCES).
-    const stderr = e instanceof Error && 'stderr' in e && e.stderr ? String(e.stderr) : ''
-    // No layout running yet (or no tmux at all): layout.conf applies the
-    // file when one starts.
-    if (NO_SERVER.test(stderr) || errCode(e) === 'ENOENT') return ''
-    const exit = e instanceof Error && 'status' in e ? e.status : undefined
-    const err = stderr.trim() || errorMessage(e)
-    log.error('keys not sourced', { cmd, exit, err })
-    return err
-  }
+  const file = tmuxFile()
+  const r = tmuxSyncOf().layout('source-file', file)
+  // No layout running yet (or no tmux at all): layout.conf applies the
+  // file when one starts.
+  if (r.ok || NO_SERVER.test(r.err)) return ''
+  log.error('keys not sourced', { cmd: ['tmux', 'source-file', file], exit: r.exit, err: r.err })
+  return r.err
 }
 
 // One Ghostty that can't be signalled doesn't stop the others reloading, and

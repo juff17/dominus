@@ -6,9 +6,11 @@
 //   tray.ts hub                show the hub; prints the result
 //   tray.ts text               text.json's widget section, as JSON
 //   tray.ts watch              print a snapshot on every change, for testing
-// The widget runs `snapshot` every two seconds, a cold start each time, so
-// what only an action needs (tmux, the popup, answering a prompt) loads
-// only when one runs.
+// The widget runs `snapshot` every Settings › Tray poll seconds while it's
+// open, something needs you or broke, or a row's action runs, and every 10 s
+// while it's shut and nothing does (reply.js pollInterval). Each is a cold
+// start, so what only an action needs (tmux, the popup, answering a prompt)
+// loads only when one runs.
 
 import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -16,7 +18,8 @@ import { join } from 'node:path'
 import { ensureDaemon, follow, markReviewed, readState } from '../agents/client.ts'
 import type { Agent } from '../agents/model.ts'
 import type { AgentdState } from '../agents/tick.ts'
-import { errCode, logger } from '../core/log.ts'
+import { logCrashes } from '../core/crash.ts'
+import { errCode, errorMessage, logger } from '../core/log.ts'
 import { AGENTD_BEAT, RUN } from '../core/paths.ts'
 import { t, text } from '../core/text.ts'
 import { expandHome, load as settings } from '../settings/settings.ts'
@@ -26,15 +29,10 @@ import { APPROVE_ACTIONS } from './approvals.ts'
 import { type TrayItem, type TrayItems, dropNote, notified, readNotes, readSet, seenIds, trayItems, updateSet } from './items.ts'
 import type { Row } from './rows.ts'
 
-// What other modules and the tests took from here before it was split.
-export { hubOpen } from '../core/paths.ts'
-export { APPROVALS, readApprovals, runApproval } from '../agents/proposals.ts'
-export { APPROVE, PREVIEW_MOST, approvalRow } from './approvals.ts'
-export { readNotes, trayItems } from './items.ts'
-export { monitorLink, proposalLink } from './links.ts'
+// Loaded only when an action runs, so a snapshot never loads them.
 type Navigate = typeof import('./navigate.ts')
-export const go = async (...args: Parameters<Navigate['go']>) => (await import('./navigate.ts')).go(...args)
-export const showHub = async () => (await import('./navigate.ts')).showHub()
+const go = async (...args: Parameters<Navigate['go']>) => (await import('./navigate.ts')).go(...args)
+const showHub = async () => (await import('./navigate.ts')).showHub()
 
 const log = logger('tray')
 
@@ -49,6 +47,17 @@ function keepAlive() {
   const now = new Date()
   utimesSync(me, now, now)
   ensureDaemon()
+}
+
+// A snapshot answers the widget with JSON even when agentd can't be kept
+// running (a runtime folder that can't be written): its rows then say agentd
+// isn't keeping up, by the heartbeat.
+export function keptAlive(keep: () => void = keepAlive): void {
+  try {
+    keep()
+  } catch (err) {
+    log.warn('agentd not kept alive', { err })
+  }
 }
 
 // Read by main.qml's setting().
@@ -232,7 +241,7 @@ const COMMANDS: Record<string, () => unknown> = {
       'snapshot',
       {},
       () => {
-        keepAlive()
+        keptAlive()
         print(snapshot(readState()))
       },
       { level: 'debug' },
@@ -260,9 +269,24 @@ const COMMANDS: Record<string, () => unknown> = {
   watch: () => follow(state => print(snapshot(state), 2)),
 }
 
+// act and hub answer the widget with JSON whatever happens: a failure is
+// logged and printed as a result that didn't work, rather than a stack the
+// widget can't read.
+async function main(cmd: string): Promise<void> {
+  try {
+    await COMMANDS[cmd]()
+  } catch (err) {
+    // act logged its own failure, with the action and id.
+    if (cmd !== 'act') log.error('command failed', { cmd, err })
+    process.exitCode = 1
+    if (cmd === 'act' || cmd === 'hub') print(fail(t('tray.act.failed', { err: errorMessage(err) })))
+  }
+}
+
 if (import.meta.main) {
+  logCrashes(log)
   const cmd = process.argv[2] ?? ''
-  if (Object.hasOwn(COMMANDS, cmd)) COMMANDS[cmd]()
+  if (Object.hasOwn(COMMANDS, cmd)) await main(cmd)
   else {
     process.stderr.write('tray.ts snapshot | seen | act <allow|deny|go|dismiss> <id> | hub | text | watch\n')
     process.exit(1)

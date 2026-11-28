@@ -136,11 +136,7 @@ def markers(lines):
         if not frag or frag in seen:
             continue
         seen.add(frag)
-        yield {"where": f"{path}:{line_no}", "text": frag, "regex": marker_regex(frag)}
-
-
-def marker_regex(text):
-    return re.sub(r"([.^$*+?()\[\]{}|\\])", r"\\\1", text)
+        yield {"where": f"{path}:{line_no}", "text": frag, "regex": re.escape(frag)}
 
 
 def main():

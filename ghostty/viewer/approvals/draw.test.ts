@@ -5,14 +5,16 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Proposal } from '../../agents/proposals.ts'
-import { onKey, start } from './approvals.ts'
+import { onKey, start } from './state.ts'
 import { dots, keysFor, panel } from './draw.ts'
+import { visible } from '../../tui/text.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'approvals-draw-')), 'settings.json')
 
 const reply = (body: string): Proposal => ({ id: 'r1', kind: 'reply', status: 'pending', title: 'Reply', body, thread: { author: 'alice', body: 'Why?' } })
 const strip = (line: string) => line.replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '')
-const widthOf = (line: string) => [...strip(line)].length
+// In cells, as the terminal counts them: a wide glyph takes two.
+const widthOf = (line: string) => visible(line)
 
 test('it fills exactly the region it is given, the buttons on the last row', () => {
   const s = start([reply('Short.')])

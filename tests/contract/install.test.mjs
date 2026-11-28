@@ -5,8 +5,8 @@
 // depend on what this machine has. The links go into the sandbox's home.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, readFileSync, readlinkSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync } from 'node:fs'
+import { dirname, join, relative } from 'node:path'
 import { test } from 'node:test'
 
 import { REPO, sandbox } from '../harness.mjs'
@@ -31,19 +31,31 @@ const CLAUDE_INSTALLER = `mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\\necho "claude $*" >> "$LOG"\\ncase "$*" in *"list --json"*) echo "[]" ;; esac\\n' > "$HOME/.local/bin/claude"
 chmod +x "$HOME/.local/bin/claude"`
 
-function install(args, { claude = true, more = {} } = {}) {
-  const box = sandbox('install')
+// Each stub records its arguments in $LOG, then runs its body; the folder they're in.
+function stubs(box, bodies) {
   const bin = join(box.root, 'stub-bin')
-  const stubs = { ...(claude ? STUBS : { ...STUBS, claude: undefined, curl: `cat <<'EOF'\n${CLAUDE_INSTALLER}\nEOF` }), ...more }
-  for (const [name, body] of Object.entries(stubs)) {
+  for (const [name, body] of Object.entries(bodies)) {
     if (body === undefined) continue
     const path = box.write(join(bin, name), `#!/bin/sh\necho "${name} $*" >> "$LOG"\n${body}\n`)
     chmodSync(path, 0o755)
   }
+  return bin
+}
+
+// `before(box)` runs first, to put things in the way; `env` adds to (or, with
+// undefined, takes from) the sandbox's environment.
+/**
+ * @param {string[]} args
+ * @param {{ claude?: boolean, more?: Record<string, string | undefined>, env?: Record<string, string | undefined>, before?: (box: ReturnType<typeof sandbox>) => void, box?: ReturnType<typeof sandbox> }} [options]
+ */
+function install(args, { claude = true, more = {}, env: extra = {}, before, box = sandbox('install') } = {}) {
+  const bin = stubs(box, { ...(claude ? STUBS : { ...STUBS, claude: undefined, curl: `cat <<'EOF'\n${CLAUDE_INSTALLER}\nEOF` }), ...more })
   const log = join(box.root, 'calls.log')
   // No real yazi, Claude or apt on the way: the stubs, node, and the system's basics.
-  const env = { ...box.env, LOG: log, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin` }
-  const r = spawnSync('bash', [join(REPO, 'install.sh'), ...args], { env, encoding: 'utf8', timeout: 60_000, stdin: 'ignore' })
+  const env = { ...box.env, LOG: log, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, ...extra }
+  for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k]
+  before?.(box)
+  const r = spawnSync('bash', [join(REPO, 'install.sh'), ...args], { env, encoding: 'utf8', timeout: 60_000, stdio: ['ignore', 'pipe', 'pipe'] })
   const calls = existsSync(log) ? readFileSync(log, 'utf8').trim().split('\n') : []
   return { r, calls, box }
 }
@@ -77,8 +89,8 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.deepEqual(changes(calls), [
       'sudo -v',
-      'sudo apt-get install -y ghostty tmux jq btop',
-      'apt-get install -y ghostty tmux jq btop',
+      'sudo apt-get install -y ghostty tmux jq btop imagemagick',
+      'apt-get install -y ghostty tmux jq btop imagemagick',
       'sudo snap install yazi --classic',
       'snap install yazi --classic',
       `claude plugin marketplace add ${REPO}`,
@@ -92,7 +104,7 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assert.equal(readlinkSync(surface), join(REPO, 'ghostty', 'bin', 'ghostty-surface'))
     const widget = join(box.home, '.local', 'share', 'plasma', 'plasmoids', 'dev.dotfiles.agents')
     assert.ok(lstatSync(widget).isSymbolicLink(), 'Plasma 6, so the widget is linked')
-    assert.match(r.stdout, /Need to get 8 kB of archives/)
+    assert.match(r.stdout, /Need to get 10 kB of archives/)
   } finally {
     box.cleanup()
   }
@@ -118,10 +130,23 @@ test('on a machine without Claude Code, its installer runs first and the plugin 
 })
 
 test('the walkthrough’s npm ci keeps the dev tools, since it replaces node_modules whole', () => {
-  const script = readFileSync(join(REPO, 'install.sh'), 'utf8')
-  const body = script.slice(script.indexOf('ensure_prompts() {'), script.indexOf('\n}\n', script.indexOf('ensure_prompts() {')))
-  assert.match(body, /npm ci /)
-  assert.doesNotMatch(body, /--omit=dev|--production/)
+  // ensure_prompts runs only at a terminal, so it's called by itself, in a
+  // checkout with no node_modules yet.
+  const box = sandbox('install')
+  try {
+    const bin = stubs(box, { npm: STUBS.npm })
+    const log = join(box.root, 'calls.log')
+    const checkout = join(box.root, 'checkout')
+    mkdirSync(checkout)
+    const r = spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3; ensure_prompts', 'bash', join(REPO, 'install.sh'), checkout, process.execPath], {
+      env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin` },
+      encoding: 'utf8',
+    })
+    assert.equal(r.status, 0, r.stderr)
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['npm ci --no-audit --no-fund', `npm ran in ${checkout} skip=`])
+  } finally {
+    box.cleanup()
+  }
 })
 
 test('a plugin installed already is updated, since Claude Code runs a copy made when it was installed', () => {
@@ -136,6 +161,27 @@ test('a plugin installed already is updated, since Claude Code runs a copy made 
   }
 })
 
+test('every repo plugin installed already is updated on a re-run, diagram-pane too', () => {
+  const ids = '[{"id":"dominus@dominus","scope":"user"},{"id":"diagram-pane@dominus","scope":"user"}]'
+  const listed = `case "$*" in "plugin list --json") echo '${ids}' ;; *"list --json"*) echo "[]" ;; esac`
+  const { r, calls, box } = install(['--yes'], { more: { claude: listed } })
+  try {
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    const plugin = changes(calls).filter(c => c.startsWith('claude plugin') && !TOOLKITS.includes(c))
+    // diagram-pane's packages are reinstalled (this checkout's are never current in the test), the plugin only updated.
+    assert.deepEqual(plugin, [
+      `claude plugin marketplace add ${REPO}`,
+      'claude plugin update dominus@dominus --scope user',
+      'claude plugin update diagram-pane@dominus --scope user',
+    ])
+  } finally {
+    box.cleanup()
+  }
+})
+
+// Every path under dir, relative to it.
+const tree = dir => readdirSync(dir, { recursive: true }).map(String)
+
 test('--links only links: no questions, sudo or installers', () => {
   const { r, calls, box } = install(['--links'])
   try {
@@ -147,6 +193,26 @@ test('--links only links: no questions, sudo or installers', () => {
   }
 })
 
+test('the tests in ghostty/ are not linked, and a link made to one before is removed', () => {
+  const old = join('core', 'log.test.ts')
+  assert.ok(existsSync(join(REPO, 'ghostty', old)), `${old} is there to link`)
+  const { r, box } = install(['--links'], {
+    before: b => {
+      mkdirSync(join(b.home, '.config', 'ghostty', 'core'), { recursive: true })
+      symlinkSync(join(REPO, 'ghostty', old), join(b.home, '.config', 'ghostty', old))
+    },
+  })
+  try {
+    assert.equal(r.status, 0, r.stderr)
+    const linked = tree(join(box.home, '.config', 'ghostty'))
+    assert.deepEqual(linked.filter(f => f.endsWith('.test.ts')), [])
+    assert.ok(linked.includes(join('core', 'log.ts')))
+  } finally {
+    box.cleanup()
+  }
+})
+
+
 test('an unknown argument, or a target without --links, is refused', () => {
   const a = install(['ghostty'])
   const b = spawnSync('bash', [join(REPO, 'install.sh')], { env: { ...a.box.env, DOMINUS_TARGET: a.box.root }, encoding: 'utf8' })
@@ -157,5 +223,162 @@ test('an unknown argument, or a target without --links, is refused', () => {
     assert.match(b.stderr, /DOMINUS_TARGET only goes with --links/)
   } finally {
     a.box.cleanup()
+  }
+})
+
+const PLASMOIDS = ['.local', 'share', 'plasma', 'plasmoids']
+// The one timestamped folder under a backups root.
+const onlyBackup = root => {
+  const stamps = readdirSync(root)
+  assert.equal(stamps.length, 1, stamps.join(', '))
+  return join(root, stamps[0])
+}
+
+test('a file in the way goes to the backups in the state folder, outside the checkout', () => {
+  const { r, box } = install(['--links'], {
+    before: b => b.write(join(b.home, '.config', 'ghostty', 'config.ghostty'), 'mine\n'),
+  })
+  try {
+    assert.equal(r.status, 0, r.stderr)
+    const backup = onlyBackup(join(box.state, 'dominus', 'backups'))
+    assert.equal(readFileSync(join(backup, 'config.ghostty'), 'utf8'), 'mine\n')
+    assert.ok(lstatSync(join(box.home, '.config', 'ghostty', 'config.ghostty')).isSymbolicLink())
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a widget folder of your own goes to the backups, so plasmoids/ never holds two of it', () => {
+  const box = sandbox('install')
+  try {
+    const mine = join(box.home, ...PLASMOIDS, 'dev.dotfiles.agents')
+    box.write(join(mine, 'metadata.json'), '{}\n')
+    for (let run = 0; run < 2; run++) assert.equal(install(['--links'], { box }).r.status, 0)
+    assert.deepEqual(readdirSync(join(box.home, ...PLASMOIDS)), ['dev.dotfiles.agents'])
+    assert.ok(lstatSync(mine).isSymbolicLink())
+    const backups = join(box.state, 'dominus', 'backups')
+    const kept = readdirSync(backups).map(stamp => join(backups, stamp, 'plasmoids', 'dev.dotfiles.agents', 'metadata.json'))
+    assert.deepEqual(kept.filter(f => existsSync(f)).length, 1)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a dry run (DOMINUS_TARGET with --links) writes only under the target', () => {
+  const box = sandbox('install')
+  const target = join(box.root, 'target')
+  // The repo's own .env stands in when DOMINUS_ENV_FILE isn't set, so it's unset here.
+  const { r } = install(['--links'], {
+    box,
+    env: { DOMINUS_TARGET: target, DOMINUS_ENV_FILE: undefined },
+    before: b => b.write(join(target, '.config', 'ghostty', 'config.ghostty'), 'mine\n'),
+  })
+  try {
+    assert.equal(r.status, 0, r.stderr)
+    assert.ok(lstatSync(join(target, '.config', 'ghostty', 'config.ghostty')).isSymbolicLink())
+    assert.ok(existsSync(join(target, '.config', 'dominus', 'prompts', 'task.md')), 'prompts under the target')
+    assert.ok(existsSync(join(target, '.env')), '.env under the target')
+    assert.ok(existsSync(join(onlyBackup(join(target, '.local', 'state', 'dominus', 'backups')), 'config.ghostty')))
+    for (const real of [join(box.config, 'dominus'), join(box.state, 'dominus'), join(box.home, '.config'), join(box.home, '.local')])
+      assert.ok(!existsSync(real), `${real} was written`)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('~/.config/ghostty as one link elsewhere is refused, and nothing is written through it', () => {
+  const box = sandbox('install')
+  const elsewhere = join(box.root, 'elsewhere')
+  try {
+    const { r } = install(['--links'], {
+      box,
+      before: b => {
+        mkdirSync(elsewhere)
+        mkdirSync(join(b.home, '.config'))
+        symlinkSync(elsewhere, join(b.home, '.config', 'ghostty'))
+      },
+    })
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, /is a link to .*elsewhere/)
+    assert.deepEqual(readdirSync(elsewhere), [])
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('~/.config/ghostty as a relative link to this repo’s ghostty/ gives way to a folder of links', () => {
+  const box = sandbox('install')
+  try {
+    const { r } = install(['--links'], {
+      box,
+      before: b => {
+        const config = join(b.home, '.config')
+        mkdirSync(config)
+        symlinkSync(relative(config, join(REPO, 'ghostty')), join(config, 'ghostty'))
+      },
+    })
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /unlink {2}~\/\.config\/ghostty \(a link to the whole folder/)
+    const dir = join(box.home, '.config', 'ghostty')
+    assert.ok(lstatSync(dir).isDirectory() && !lstatSync(dir).isSymbolicLink())
+    assert.equal(readlinkSync(join(dir, 'config.ghostty')), join(REPO, 'ghostty', 'config.ghostty'))
+    assert.ok(!lstatSync(join(REPO, 'ghostty', 'config.ghostty')).isSymbolicLink(), 'nothing written into the repo')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('~/.config/ghostty as one link into the dotfiles layout gives way to a folder of links', () => {
+  const box = sandbox('install')
+  try {
+    const { r } = install(['--links'], {
+      box,
+      before: b => {
+        mkdirSync(join(b.home, '.config'))
+        symlinkSync('/gone/dotfiles/modules/ghostty/home/.config/ghostty', join(b.home, '.config', 'ghostty'))
+      },
+    })
+    assert.equal(r.status, 0, r.stderr)
+    const dir = join(box.home, '.config', 'ghostty')
+    assert.ok(lstatSync(dir).isDirectory() && !lstatSync(dir).isSymbolicLink())
+    assert.equal(readlinkSync(join(dir, 'config.ghostty')), join(REPO, 'ghostty', 'config.ghostty'))
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a .env whose last line has no newline gets the missing keys on lines of their own', () => {
+  const box = sandbox('install')
+  try {
+    const root = join(box.root, 'repo')
+    box.write(join(root, '.env.example'), 'JIRA_SITE=\nJIRA_TOKEN=\n')
+    const env = box.write(join(root, '.env'), 'JIRA_SITE=acme')
+    const lib = join(REPO, 'ghostty', 'bin', 'ghostty-lib.sh')
+    const r = spawnSync('bash', ['-c', 'source "$1"; copy_env_example "$2" "$3"', 'bash', lib, root, env], { env: box.env, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    assert.equal(readFileSync(env, 'utf8'), 'JIRA_SITE=acme\nJIRA_TOKEN=\n')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('--help prints the whole header, down to its last override', () => {
+  const r = spawnSync('bash', [join(REPO, 'install.sh'), '--help'], { encoding: 'utf8' })
+  assert.equal(r.status, 0, r.stderr)
+  assert.match(r.stdout, /^dominus installer\./)
+  assert.match(r.stdout, /DOMINUS_BACKUP=/)
+  assert.doesNotMatch(r.stdout, /set -euo pipefail|^#/m)
+})
+
+test('a dominus marketplace from another checkout is said, and re-read rather than added again', () => {
+  const listed = `case "$*" in "plugin marketplace list --json") echo '[{"name":"dominus","installLocation":"/elsewhere/dominus"},{"name":"claude-plugins-official"}]' ;; *"list --json"*) echo "[]" ;; esac`
+  const { r, calls, box } = install(['--yes'], { more: { claude: listed } })
+  try {
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.match(r.stderr, /marketplace is \/elsewhere\/dominus, not this checkout/)
+    const market = calls.filter(c => c.startsWith('claude plugin marketplace') && !c.includes('list'))
+    assert.deepEqual(market, ['claude plugin marketplace update dominus'], 'neither marketplace is added again')
+  } finally {
+    box.cleanup()
   }
 })

@@ -91,12 +91,13 @@ test('the first session opens in a pane split off beside the list, marked so a r
   const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }] })
   await w.peek.openSession(tabAgent)
   assert.deepEqual(w.calls, [
-    ['reviewed', 'a1'],
     // No pane to take back and no @peek_pane named, so nothing to let go.
     ['outer', 'list-panes', '-t', '%1', '-F', '#{pane_id} #{@peek} #{@peek_pane}'],
     ['outer', 'split-window', '-h', '-t', '%1', '-l', '139', '-P', '-F', '#{pane_id}', '/conf/bin/ghostty-hub peek 1 @12'],
     ['outer', 'set', '-p', '-t', '%5', '@peek', '1'],
     ['outer', 'set', '-w', '-t', '%5', '@peek_pane', '%5', ';', 'set', '-w', '-t', '%5', 'pane-border-status', 'top'],
+    // Looked at once it's on screen, not before.
+    ['reviewed', 'a1'],
   ])
   assert.deepEqual(w.peek.current, { pane: '%5', id: 'a1', window: '@12' })
   assert.equal(w.selected(), 'a1')
@@ -104,11 +105,30 @@ test('the first session opens in a pane split off beside the list, marked so a r
   assert.deepEqual(opened(w).map(l => [l.ok, l.how]), [[true, 'split']])
 })
 
-test('a pane that won’t split says why', async () => {
+test('a pane that won’t split says why, and the agent stays unreviewed', async () => {
   const w = world({ rules: [{ has: ['split-window'], r: { ok: false, err: 'no space for new pane' } }] })
   await w.peek.openSession(tabAgent)
   assert.deepEqual(w.notes, [{ text: "Couldn't open the session: no space for new pane", color: P.red }])
   assert.equal(w.peek.current, null)
+  assert.ok(!w.calls.some(c => c[0] === 'reviewed'))
+})
+
+test('a pane that won’t restart for another agent says why, keeps its agent and marks nothing reviewed', async () => {
+  const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }, alive('%5'), { has: ['respawn-pane'], r: { ok: false, err: 'pane busy' } }] })
+  await w.peek.openSession(tabAgent)
+  w.calls.length = 0
+  await w.peek.openSession(bgAgent)
+  assert.deepEqual(w.notes.at(-1), { text: "Couldn't open the session: pane busy", color: P.red })
+  assert.equal(w.peek.current?.id, 'a1')
+  assert.ok(!w.calls.some(c => c[0] === 'reviewed'))
+  assert.deepEqual(opened(w).map(l => [l.ok, l.how]).at(-1), [false, 'respawn'])
+})
+
+test('a job id or path a shell would read otherwise is quoted in the pane’s command', async () => {
+  const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }] })
+  await w.peek.openSession({ ...bgAgent, jobId: 'x; rm -rf ~' })
+  const split = w.calls.find(c => c[1] === 'split-window')
+  assert.equal(split?.at(-1), "/conf/bin/ghostty-hub attach 'x; rm -rf ~'")
 })
 
 test('with a session open, a tab is one switch away; a background agent restarts the pane', async () => {
@@ -117,29 +137,31 @@ test('with a session open, a tab is one switch away; a background agent restarts
   await w.peek.openSession(tabAgent)
   w.calls.length = 0
   await w.peek.openSession(other)
-  assert.deepEqual(w.calls.slice(1), [
+  assert.deepEqual(w.calls, [
     ['outer', 'display', '-p', '-t', '%5', '#{pane_id}'],
     ['tabs', 'select-window', '-t', '=peek-5:@13'],
     ['outer', 'select-pane', '-t', '%5'],
+    ['reviewed', 'a2'],
   ])
   w.calls.length = 0
   await w.peek.openSession(bgAgent)
   assert.deepEqual(w.calls, [
-    ['reviewed', 'b1'],
     ['outer', 'display', '-p', '-t', '%5', '#{pane_id}'],
     ['outer', 'respawn-pane', '-k', '-t', '%5', '/conf/bin/ghostty-hub attach job1'],
     // No tabs to add one to: Ctrl+Shift+T opens a terminal in its folder.
     ['outer', 'set', '-p', '-t', '%5', '@peek_bg', '/p'],
     ['outer', 'select-pane', '-t', '%5'],
+    ['reviewed', 'b1'],
   ])
   assert.deepEqual(w.peek.current, { pane: '%5', id: 'b1', window: null })
   // Back to a tab, the pane names no folder, so the key opens a tab again.
   w.calls.length = 0
   await w.peek.openSession(tabAgent)
-  assert.deepEqual(w.calls.slice(2), [
+  assert.deepEqual(w.calls.slice(1), [
     ['outer', 'respawn-pane', '-k', '-t', '%5', '/conf/bin/ghostty-hub peek 1 @12'],
     ['outer', 'set', '-pu', '-t', '%5', '@peek_bg'],
     ['outer', 'select-pane', '-t', '%5'],
+    ['reviewed', 'a1'],
   ])
   assert.deepEqual(opened(w).map(l => l.how), ['split', 'switched', 'respawned', 'respawned'])
 })
@@ -147,10 +169,11 @@ test('with a session open, a tab is one switch away; a background agent restarts
 test('a background agent’s first session names its folder on the pane, for Ctrl+Shift+T’s terminal', async () => {
   const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }], env: { TMUX: '/tmp/tmux,1,0', TMUX_PANE: '%1', HOME: '/home/u' } })
   await w.peek.openSession(bgAgent)
-  assert.deepEqual(w.calls.slice(-3), [
+  assert.deepEqual(w.calls.slice(-4), [
     ['outer', 'set', '-p', '-t', '%5', '@peek', '1'],
     ['outer', 'set', '-p', '-t', '%5', '@peek_bg', '/p'],
     ['outer', 'set', '-w', '-t', '%5', '@peek_pane', '%5', ';', 'set', '-w', '-t', '%5', 'pane-border-status', 'top'],
+    ['reviewed', 'b1'],
   ])
   // One agentd has no folder for starts in the home folder.
   const homeless = world({ rules: [{ has: ['split-window'], r: { out: '%6\n' } }], env: { TMUX: '/tmp/tmux,1,0', TMUX_PANE: '%1', HOME: '/home/u' } })
@@ -381,9 +404,9 @@ test('moving through the list shows each agent in the open session once the sele
   await tick(20)
   assert.deepEqual(w.calls, [
     ['outer', 'display', '-p', '-t', '%5', '#{pane_id}'],
-    ['reviewed', 'a2'],
     ['outer', 'display', '-p', '-t', '%5', '#{pane_id}'],
     ['tabs', 'select-window', '-t', '=peek-5:@13'],
+    ['reviewed', 'a2'],
   ])
   assert.deepEqual(w.peek.current, { pane: '%5', id: 'a2', window: '@13' })
   assert.equal(w.selected(), 'a2')
@@ -393,6 +416,16 @@ test('moving through the list shows each agent in the open session once the sele
   w.peek.preview()
   await tick(20)
   assert.deepEqual(w.calls, [])
+  assert.equal(w.peek.current?.id, 'a2')
+})
+
+test('opening a session while the preview checks its pane leaves the preview to finish, never two opens in one pane', async () => {
+  const other = { ...tabAgent, id: 'a2', pane: { ...tabPane, window: '@13' } }
+  const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }, alive('%5')], agents: [tabAgent, other, bgAgent], focused: () => other })
+  await w.peek.openSession(tabAgent)
+  w.calls.length = 0
+  await Promise.all([w.peek.showSelected(), w.peek.openSession(bgAgent)])
+  assert.equal(w.calls.filter(c => c.includes('respawn-pane')).length, 0, 'the background agent did not restart the pane')
   assert.equal(w.peek.current?.id, 'a2')
 })
 

@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
-# Runs after ghostty/ is linked; install.sh sets DEST. The layout builds its tmux
-# layout in any window it hasn't seen, so the windows already open are recorded
-# as known (not for a dry-run target).
+# Runs after ghostty/ is linked. install.sh sets DEST, BACKUP_ROOT,
+# PROMPTS_DEST and ENV_DEST, which all lie under DOMINUS_TARGET in a dry run,
+# so this writes nowhere else. The layout builds its tmux layout in any window
+# it hasn't seen, so the windows already open are recorded as known (not for a
+# dry-run target).
 set -e
 
 # The Agents panel widget is linked as one folder, not file by file like
@@ -15,12 +17,15 @@ widget="$widgets/dev.dotfiles.agents"
 if [ "${DOMINUS_WIDGET:-on}" != off ]; then
   mkdir -p "$widgets"
   if [ -d "$widget" ] && [ ! -L "$widget" ]; then
-    # A folder of per-file links into this repo, from before, is replaced;
-    # anything else is kept aside.
+    # A folder of per-file links into this repo, from before, is replaced.
+    # Anything else goes to the backups, not beside it, where Plasma would
+    # find a second widget with the same Id.
     if [ -z "$(find "$widget" ! -type d ! -lname "$repo/*" -print -quit)" ]; then
       rm -r "$widget"
     else
-      mv "$widget" "$widget.install-backup"
+      mkdir -p "$BACKUP_ROOT/plasmoids"
+      mv "$widget" "$BACKUP_ROOT/plasmoids/dev.dotfiles.agents"
+      echo "  backup  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents -> ${BACKUP_ROOT/#$HOME/\~}/plasmoids/"
     fi
   fi
   ln -sfn "$repo/plasmoid/dev.dotfiles.agents" "$widget"
@@ -32,9 +37,9 @@ fi
 
 source "$repo/ghostty/bin/ghostty-lib.sh"
 
-copy_prompt_examples
-echo "  copied  any missing prompts/*.md from their .example"
-copy_env_example "$repo"
+copy_prompt_examples "$repo/ghostty/prompts" "$PROMPTS_DEST"
+echo "  copied  any missing prompts/*.md from their .example to ${PROMPTS_DEST/#$HOME/\~}"
+copy_env_example "$repo" "$ENV_DEST"
 
 [ "$DEST" = "$HOME" ] && pgrep -x ghostty >/dev/null || exit 0
 

@@ -15,9 +15,10 @@ import { logCrashes } from '../../core/crash.ts'
 import { NEW_AGENT_KEY } from '../keys.ts'
 import { type Mark, type Pressable, type RailActs, type RailButton, type RailView, frame, pressed, stepped } from './railview.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { type Cell, RAIL_IDS, fit, gearFile, gearRow, sendGear } from '../../tui/gear.ts'
+import { RAIL_IDS, gearCells, gearSender } from '../../tui/gear.ts'
 import { RAIL_REST, RAIL_TURNED } from '../../tui/gear-art.ts'
-import { ACCENT, leave, out, paint, tokens } from '../../tui/term.ts'
+import { FOCUS_IN, FOCUS_OFF, FOCUS_ON, FOCUS_OUT } from '../../tui/input.ts'
+import { leave, out, paint, tokens } from '../../tui/term.ts'
 import { logger } from '../../core/log.ts'
 import { RUN, conf } from '../../core/paths.ts'
 import { run } from '../../core/proc.ts'
@@ -30,7 +31,7 @@ logCrashes(log)
 const VIEW: RailView = process.argv[2] === 'hub' ? 'hub' : 'work'
 const WIN = Number(process.env.HUB_WIN) || 0
 const session = `layout-${WIN}`
-let c: Pick<Counts, 'needs' | 'working' | 'done' | 'idle'> = { needs: 0, working: 0, done: 0, idle: 0 }
+let tally: Pick<Counts, 'needs' | 'working' | 'done' | 'idle'> = { needs: 0, working: 0, done: 0, idle: 0 }
 
 // Failures are logged (core/tmux.ts); the rail carries on as if they worked.
 const { layout: tmux } = tmuxOf({ log })
@@ -80,10 +81,6 @@ const acts: RailActs<Act> = {
 // button the arrow keys rest on meanwhile: this window's own to begin with.
 let focused = false
 let cursor: RailButton = VIEW
-const FOCUS_ON = '\x1b[?1004h'
-const FOCUS_OFF = '\x1b[?1004l'
-const FOCUS_IN = '\x1b[I'
-const FOCUS_OUT = '\x1b[O'
 const UP = new Set(['\x1b[A', '\x1bOA', 'k'])
 const DOWN = new Set(['\x1b[B', '\x1bOB', 'j'])
 const PRESS = new Set(['\r', ' '])
@@ -137,8 +134,6 @@ function key(k: string) {
 // The gear tops the rail (tui/gear.ts) and turns a few times as the window
 // opens, then rests: turning while agents worked, it hardly ever stopped.
 // Its PNGs are shared by every window's rails.
-const GEARS = join(RUN, 'gear')
-const FRAMES = [RAIL_REST, RAIL_TURNED] as const
 const TURN_MS = 300
 // Even, so it comes to rest the way it started.
 const TURNS = 8
@@ -146,19 +141,19 @@ const TURNS = 8
 const GEAR_MAX_ROWS = 8
 // tmux knows the cell size once a client is attached: until then there's no
 // gear, and a rail drawn before Ghostty attached would send it to nowhere.
-let cell: Cell | null = null
-// What was last sent to the terminal, so it's sent again only when the size
-// or the theme colour changes.
-let sent = ''
-let turned = 0
-// Sent ahead of the next frame.
-let setup = ''
+const gears = gearSender({
+  dir: join(RUN, 'gear'),
+  frames: [
+    { id: RAIL_IDS[0], name: 'rail-0', art: RAIL_REST },
+    { id: RAIL_IDS[1], name: 'rail-1', art: RAIL_TURNED },
+  ],
+  log,
+})
+let turned: 0 | 1 = 0
 
 async function readCell() {
-  const read = parseCell(await tmux(...CELL_ARGS))
-  if (!read || (read.cw === cell?.cw && read.ch === cell?.ch)) return
-  const opening = !cell
-  cell = read
+  const opening = !gears.cell
+  if (!gears.readCell(parseCell(await tmux(...CELL_ARGS)))) return
   draw()
   if (opening) spin()
 }
@@ -167,36 +162,23 @@ function spin() {
   let left = TURNS
   const timer = setInterval(() => {
     left--
-    turned = left % 2
+    turned = left % 2 ? 1 : 0
     if (!left) clearInterval(timer)
     draw()
   }, TURN_MS)
 }
 
 function gear(): Mark | null {
-  const f = cell && fit(RAIL_REST, cell, cols(), GEAR_MAX_ROWS)
-  if (!cell || !f) return null
-  const spec = `${f.scale} ${f.cols} ${f.rows} ${cell.cw} ${cell.ch} ${ACCENT}`
-  if (spec !== sent) {
-    sent = spec
-    try {
-      setup = FRAMES.map((art, i) => sendGear(RAIL_IDS[i], gearFile(GEARS, `rail-${i}`, art, f, cell as Cell), f)).join('')
-      log.debug('gear sent', { scale: f.scale, cols: f.cols, rows: f.rows, cw: cell.cw, ch: cell.ch })
-    } catch (err) {
-      log.warn('gear not drawn', { dir: GEARS, err })
-      return null
-    }
-  }
-  return { cols: f.cols, rows: Array.from({ length: f.rows }, (_, r) => gearRow(RAIL_IDS[turned], f, r)) }
+  const f = gears.fit(cols(), GEAR_MAX_ROWS)
+  return f && gearCells(RAIL_IDS[turned], f)
 }
 
 // ------------------------------------------------------------ main
 
 function draw() {
-  const f = frame(cols(), rows(), VIEW, c, acts, gear(), focused ? cursor : null)
+  const f = frame(cols(), rows(), VIEW, tally, acts, gear(), focused ? cursor : null)
   buttons = f.buttons
-  paint(f.lines, { before: setup })
-  setup = ''
+  paint(f.lines, { before: gears.takeSetup() })
 }
 
 needTerminal('rail.ts')
@@ -230,7 +212,7 @@ startPane({
   onEnter: FOCUS_ON,
 })
 follow(s => {
-  c = counts(s.agents)
+  tally = counts(s.agents)
   fitWidth()
   draw()
 })

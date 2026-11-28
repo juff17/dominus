@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -79,6 +79,18 @@ test('set saves only changed values, and keeps keys it does not know', () => {
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'some.future.key': 1, 'newAgent.task.model': 'sonnet' })
   assert.throws(() => set('prBabysit.interval', 5, file))
   assert.throws(() => set('no.such.key' as SettingKey, 1, file))
+})
+
+test('set holds a lock from its read to its write, and takes over one a writer that died left', () => {
+  const file = fresh()
+  const lock = `${file}.lock`
+  // Left by a writer that died ten seconds ago.
+  mkdirSync(lock)
+  const then = (Date.now() - 10_000) / 1000
+  utimesSync(lock, then, then)
+  set('prBabysit.interval', 120, file)
+  assert.equal(load(file)['prBabysit.interval'], 120)
+  assert.equal(existsSync(lock), false, 'released once written')
 })
 
 test('the old "don\'t ask again" for stopping monitors carries over', () => {

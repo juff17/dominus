@@ -3,7 +3,7 @@
 
 export { addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 export type { MonitorEvent, ToolCall, Transcript } from './transcript.ts'
-export type { Session } from './daemon.ts'
+export type { Session } from './sessions.ts'
 export type { Pane } from './panes.ts'
 export type { Subagent } from './tail.ts'
 export {

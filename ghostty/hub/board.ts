@@ -1,25 +1,30 @@
 // The hub's decisions, apart from its terminal and tmux: what's shown, what's
 // selected and where it moves, how the board divides the screen, and what
-// x asks before closing. hub.ts keeps the state and draws; these only
-// compute, so they can be tested (board.test.ts).
+// x asks before closing. These only compute, from what they're passed, so
+// they can be tested (board.test.ts); the settings they follow come in as
+// arguments.
 
 import type { Agent, Lane, Lanes, StripMonitor } from '../agents/model.ts'
 import { t } from '../core/text.ts'
-import { load as settings } from '../settings/settings.ts'
 
-export const LANES: readonly Lane[] = ['needs', 'working', 'done', 'idle']
-// What has focus: 0–3 a lane by its index in LANES, 4 the monitors strip.
-export type Focus = number
+export const LANES = ['needs', 'working', 'done', 'idle'] as const satisfies readonly Lane[]
+// What has focus: a lane by its index in LANES, or STRIP, the monitors
+// strip. A union rather than a number, so LANES[focus] doesn't compile until
+// the strip is ruled out.
+export const STRIP = 4
+export type LaneFocus = 0 | 1 | 2 | 3
+export type Focus = LaneFocus | typeof STRIP
+const FOCI: readonly Focus[] = [0, 1, 2, 3, STRIP]
+// Focus i places along, wrapping.
+const around = (i: number): Focus => FOCI[((i % FOCI.length) + FOCI.length) % FOCI.length]
+export const laneFocus = (i: number): LaneFocus => (i >= 0 && i < LANES.length ? (i as LaneFocus) : 0)
 export type Filled = (focus: Focus) => boolean
 export type Group = Lane | 'monitors'
 export type Monitored = StripMonitor<Agent>
 
-// The lanes the board draws: Idle is last, so turning it off in Settings
-// leaves every other lane at its index.
-export const shownLanes = (): readonly Lane[] => (settings()['hub.idleLane'] ? LANES : LANES.slice(0, 3))
-// Below this width (Settings' hub.boardCols) the lanes get too narrow to
-// read, so the hub draws the list it shows beside an open session.
-export const minBoardCols = (): number => settings()['hub.boardCols']
+// The lanes the board draws, with Settings' hub.idleLane: Idle is last, so
+// turning it off leaves every other lane at its index.
+export const shownLanes = (idleLane: boolean): readonly Lane[] => (idleLane ? LANES : LANES.slice(0, 3))
 // Rows the monitors tray keeps even when few or none run, so the board
 // doesn't jump as monitors come and go; Settings' hub.monitorRows changes it.
 export const MONITOR_ROWS = 5
@@ -44,7 +49,9 @@ export function where(a: Pick<Agent, 'pane' | 'kind' | 'stopped'>, win: number):
   return t(a.kind === 'bg' ? 'hub.where.bg' : 'hub.where.terminal')
 }
 
-export const listMode = (peek: object | null, cols: number): boolean => Boolean(peek) || cols < minBoardCols()
+// Below minCols (Settings' hub.boardCols) the lanes get too narrow to read,
+// so the hub draws the list it shows beside an open session.
+export const listMode = (peek: object | null, cols: number, minCols: number): boolean => Boolean(peek) || cols < minCols
 
 // The selected item of a lane, kept by id so it stays put as cards move.
 // When the id is gone the first item takes over; an empty lane keeps the id,
@@ -80,17 +87,17 @@ export function selector(selected: Selected, l: Lanes<Agent>, strip: Monitored[]
 export const filledOf =
   (l: Lanes<Agent>, strip: Monitored[], shown: readonly Lane[]): Filled =>
   i =>
-    (i === 4 ? strip : i < shown.length ? l[LANES[i]] : []).length > 0
+    (i === STRIP ? strip : i < shown.length ? l[LANES[i]] : []).length > 0
 
 // The item n steps from i, held at the ends rather than wrapping.
 export const step = <T>(list: readonly T[], i: number, n: number): T | undefined => list[Math.min(list.length - 1, Math.max(0, i + n))]
 
 // h/l and the arrows step to the next lane with cards in it, skipping empty
 // ones, where nothing would show as selected; lanes wrap, the monitors strip
-// (4) counting as the fifth. Stays put when no other lane has anything.
+// counting as the fifth. Stays put when no other lane has anything.
 export function nextLane(focus: Focus, n: number, filled: Filled): Focus {
-  for (let s = 1; s < 5; s++) {
-    const next = (((focus + n * s) % 5) + 5) % 5
+  for (let s = 1; s < FOCI.length; s++) {
+    const next = around(focus + n * s)
     if (filled(next)) return next
   }
   return focus
@@ -98,8 +105,8 @@ export function nextLane(focus: Focus, n: number, filled: Filled): Focus {
 
 export function keptFocus(focus: Focus, filled: Filled): Focus {
   if (filled(focus)) return focus
-  for (let s = 1; s < 5; s++) {
-    const next = (focus + s) % 5
+  for (let s = 1; s < FOCI.length; s++) {
+    const next = around(focus + s)
     if (filled(next)) return next
   }
   return focus
@@ -107,7 +114,7 @@ export function keptFocus(focus: Focus, filled: Filled): Focus {
 
 // Tab goes between the lanes and the monitors strip; with no monitors it
 // stays put, since the empty strip would only hand focus to another lane.
-export const tabFocus = (focus: Focus, filled: Filled): Focus => (focus === 4 ? 0 : filled(4) ? 4 : focus)
+export const tabFocus = (focus: Focus, filled: Filled): Focus => (focus === STRIP ? 0 : filled(STRIP) ? STRIP : focus)
 
 // The board as one column, beside an open session. Only an agent or a
 // monitor has an id, and only those can be selected.
@@ -121,7 +128,7 @@ export type Pickable = Extract<ListItem, { id: string }>
 
 export const pickable = (items: ListItem[]): Pickable[] => items.filter((x): x is Pickable => x.id !== undefined)
 
-export function listItems(l: Lanes<Agent>, monitors: Monitored[], shown: readonly Lane[] = shownLanes()): ListItem[] {
+export function listItems(l: Lanes<Agent>, monitors: Monitored[], shown: readonly Lane[]): ListItem[] {
   const items: ListItem[] = []
   const group = <T>(name: Group, list: T[], toItem: (x: T) => ListItem) => {
     if (items.length) items.push({ spacer: true })
@@ -188,8 +195,8 @@ export function boardRows(H: number, mons: number, kept = MONITOR_ROWS): { strip
   return { stripH, laneH }
 }
 
-// Equal lanes, the last taking what's left over.
-export function laneColumns(W: number, n = shownLanes().length): { w: number; x: number }[] {
+// n equal lanes, the last taking what's left over.
+export function laneColumns(W: number, n: number): { w: number; x: number }[] {
   const w = Math.floor((W - (n - 1) * LANE_GAP) / n)
   return Array.from({ length: n }, (_, i) => ({ w: i === n - 1 ? W - (n - 1) * (w + LANE_GAP) : w, x: 1 + i * (w + LANE_GAP) }))
 }
@@ -217,11 +224,3 @@ export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'p
   if (a.jobId) return { how: 'job', text: t('hub.close.job', words) }
   return { refuse: t('hub.close.outside', words) }
 }
-
-// The pane marked @peek in `list-panes -F '#{pane_id} #{@peek}'` output.
-export const markedPane = (list: string): string | undefined => list.split('\n').map(l => l.split(' ')).find(([, mark]) => mark === '1')?.[0]
-
-// The active window in `list-windows -F '#{window_active} #{window_id}'` output.
-export const activeWindow = (out: string): string | null => out.split('\n').find(l => l.startsWith('1 '))?.slice(2) ?? null
-
-export const shq = (s: unknown): string => `'${String(s).replace(/'/g, `'\\''`)}'`

@@ -120,9 +120,15 @@ test that replays the bug. Run pr-review-toolkit's `code-simplifier` last, on
 what you changed. List any other missing tests in the report rather than
 writing new suites.
 
-With `--feedback`, read the PR's existing comments first (`approvals.md`).
-Then write each new finding as a comment (`references/peer-comments.md`) and
-propose it for approval (`references/approvals.md`).
+With `--feedback`:
+
+1. Read the PR's existing comments and earlier proposals first, as
+   [references/approvals.md](references/approvals.md) says under "Read what's
+   already there".
+2. Write each new finding as a comment the way
+   [references/peer-comments.md](references/peer-comments.md) says.
+3. Propose each one for approval, as `references/approvals.md` says under
+   "Propose each comment".
 
 ## 8. Finish
 
@@ -160,8 +166,7 @@ Then ask one AskUserQuestion:
 - With `--feedback`, change no code. Nothing reaches the PR except comments
   the user approved.
 - Never push, open an MR, or post a review yourself.
-- Never use `git stash`.
 - Ask every question through AskUserQuestion. The session runs in the
   background, so a question in plain text may never be seen.
-- Never print a token, or run `gh auth token`, `gh auth status` or
-  `glab auth status`.
+- Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:
+  the CLI's own login and never a token, and never `git stash`.

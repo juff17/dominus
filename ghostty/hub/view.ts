@@ -15,6 +15,7 @@ import {
   boardRows,
   filledOf,
   keptFocus,
+  laneFocus,
   laneColumns,
   listItems,
   listScroll,
@@ -218,32 +219,32 @@ function filterSpans(ui: HubUi): Span[] {
   return [['/', fg(ACCENT)], ...typed, [' '.repeat(fw - spanWidth(typed) + 2), '']]
 }
 
-function summary(b: Pick<Board, 'ui' | 'hits' | 'acts'>, c: Counts, W: number) {
-  const { ui } = b
-  const tasks = t('hub.summary.tasks', { n: c.needs + c.working + c.done + c.idle })
+function summary(board: Pick<Board, 'ui' | 'hits' | 'acts'>, tally: Counts, W: number) {
+  const { ui } = board
+  const tasks = t('hub.summary.tasks', { n: tally.needs + tally.working + tally.done + tally.idle })
   const left: Span[] = [
-    [` ${tasks} · ${t('hub.summary.monitors', { n: c.monitors })}   `, BOLD + fg(P.text)],
-    [`▲ ${t('hub.summary.needs', { n: c.needs })}`, BOLD + fg(P.peach)],
-    [`  ✻ ${t('hub.summary.working', { n: c.working })}`, fg(P.blue)],
-    [`  ✓ ${t('hub.summary.done', { n: c.done })}`, fg(P.green)],
-    [`  ○ ${t('hub.summary.idle', { n: c.idle })}`, fg(P.sub)],
-    [`  ◉ ${t('hub.summary.watching', { n: c.watching })}`, fg(P.rose)],
+    [` ${tasks} · ${t('hub.summary.monitors', { n: tally.monitors })}   `, BOLD + fg(P.text)],
+    [`▲ ${t('hub.summary.needs', { n: tally.needs })}`, BOLD + fg(P.peach)],
+    [`  ✻ ${t('hub.summary.working', { n: tally.working })}`, fg(P.blue)],
+    [`  ✓ ${t('hub.summary.done', { n: tally.done })}`, fg(P.green)],
+    [`  ○ ${t('hub.summary.idle', { n: tally.idle })}`, fg(P.sub)],
+    [`  ◉ ${t('hub.summary.watching', { n: tally.watching })}`, fg(P.rose)],
   ]
   const right = filterSpans(ui)
   const button = newButton(t('hub.newAgent'))
   right.push(...button.spans)
-  b.hits.push({ x1: W - button.cells + 1, x2: W, y1: 1, y2: 1, act: b.acts.newAgent })
+  board.hits.push({ x1: W - button.cells + 1, x2: W, y1: 1, y2: 1, act: board.acts.newAgent })
   return split(left, right, W)
 }
 
-function lane(b: Board, name: Lane, w: number, h: number, laneIndex: Focus, x: number) {
-  const items = b.l[name]
-  const { i: sel } = b.sel.lane(name)
+function lane(board: Board, name: Lane, w: number, h: number, laneIndex: Focus, x: number) {
+  const items = board.l[name]
+  const { i: sel } = board.sel.lane(name)
   const out = [header(STATE[name], items.length, w), render([], w, LANE_BG)]
   const room = h - 2
-  const heights = cardHeights(name, items.length, room, b.prefs.doneCards)
-  const top = scrollTo(heights, room, b.focus === laneIndex ? sel : -1, b.scroll[name])
-  b.scroll[name] = top
+  const heights = cardHeights(name, items.length, room, board.prefs.doneCards)
+  const top = scrollTo(heights, room, board.focus === laneIndex ? sel : -1, board.scroll[name])
+  board.scroll[name] = top
   if (top > 0) out.push(render([[` ▴ ${t('hub.above', { n: top })}`, fg(P.sub)]], w, LANE_BG))
   if (!items.length) out.push(render([], w, LANE_BG), empty(nothing(name), w))
   let i = top
@@ -253,8 +254,8 @@ function lane(b: Board, name: Lane, w: number, h: number, laneIndex: Focus, x: n
     if (out.length + hgt + reserve > h) break
     const y = out.length + 3
     const { id } = items[i]
-    b.hits.push({ x1: x, x2: x + w - 1, y1: y, y2: y + hgt - 1, act: () => b.acts.pick(laneIndex, id), wheel: laneIndex })
-    out.push(...agentCard(name, items[i], hgt, w, b.focus === laneIndex && i === sel, b.ctx))
+    board.hits.push({ x1: x, x2: x + w - 1, y1: y, y2: y + hgt - 1, act: () => board.acts.pick(laneIndex, id), wheel: laneIndex })
+    out.push(...agentCard(name, items[i], hgt, w, board.focus === laneIndex && i === sel, board.ctx))
   }
   const more = items.length - i
   while (out.length < h - (more > 0 ? 1 : 0)) out.push(render([], w, LANE_BG))
@@ -278,12 +279,26 @@ function tagColor({ tag, line }: { tag: string; line: string }, prefs: HubPrefs)
   return /comment|review/.test(tag) ? P.mauve : P.rose
 }
 
-// Column widths of a monitor's row before its last event, which takes the rest.
+// Column widths of a monitor's row before its last event, which takes the
+// rest, on a board wide enough for them all and an event of MIN_EVENT_COLS.
 const STATE_COLS = 18
 const TARGET_COLS = 34
 const OWNER_COLS = 24
+const MIN_EVENT_COLS = 16
+
+// A narrower board (Settings' hub.boardCols goes down to 60) shrinks the
+// three columns alike, so a row is always exactly w wide and never wraps.
+function monitorColumns(w: number): { state: number; target: number; owner: number; event: number } {
+  const fixed = STATE_COLS + TARGET_COLS + OWNER_COLS
+  const k = Math.min(1, Math.max(0, w - MIN_EVENT_COLS) / fixed)
+  const state = Math.floor(STATE_COLS * k)
+  const target = Math.floor(TARGET_COLS * k)
+  const owner = Math.floor(OWNER_COLS * k)
+  return { state, target, owner, event: Math.max(0, w - state - target - owner) }
+}
 
 function monitorRow(m: Monitored, on: boolean, w: number, ui: HubUi, prefs: HubPrefs) {
+  const cols = monitorColumns(w)
   const fill = on ? SEL_BG : LANE_BG
   const look = MONITOR[m.state]
   const ev = m.event
@@ -292,35 +307,35 @@ function monitorRow(m: Monitored, on: boolean, w: number, ui: HubUi, prefs: HubP
       [on ? ' ▌' : '  ', fg(ACCENT)],
       [`${look.glyph} ${look.name}`, BOLD + fg(look.color)],
     ],
-    STATE_COLS,
+    cols.state,
     fill,
   )
-  const target = render([[clean(m.description), BOLD + fg(P.text)]], TARGET_COLS, fill)
-  const owner = render([[` ${m.agent.repo} · ${m.kind}`, fg(P.sub)]], OWNER_COLS, fill)
+  const target = render([[clean(m.description), BOLD + fg(P.text)]], cols.target, fill)
+  const owner = render([[` ${m.agent.repo} · ${m.kind}`, fg(P.sub)]], cols.owner, fill)
   const when = m.ended ? endedWhy(m.ended.reason) : ago(ev ? ev.at : m.startedAt, ui.now)
   const busy: Span[] = m.busy ? [['✻ ', fg(P.blue)]] : []
   const last: Span = ev ? [clean(ev.line), fg(tagColor(ev, prefs))] : [t('hub.firstEvent'), fg(P.overlay1)]
-  const event = split([...busy, last], [[` ${when} `, fg(m.state === 'stale' ? P.peach : P.sub)]], w - STATE_COLS - TARGET_COLS - OWNER_COLS, fill)
+  const event = split([...busy, last], [[` ${when} `, fg(m.state === 'stale' ? P.peach : P.sub)]], cols.event, fill)
   return stateCol + target + owner + event
 }
 
 // `y0` is its first row on screen.
-function monitorRows(b: Board, w: number, h: number, y0: number) {
-  const { strip } = b
-  const { i: sel } = b.sel.monitor()
+function monitorRows(board: Board, w: number, h: number, y0: number) {
+  const { strip } = board
+  const { i: sel } = board.sel.monitor()
   const out = [header(MONITORS_LOOK, strip.length, w, [[`   ${t('hub.monitorsNote')}`, fg(P.sub)]]), render([], w, LANE_BG)]
   if (!strip.length) out.push(empty(`${nothing('monitors')} · n → ${t('hub.empty.monitorsStart')}`, w))
   // Like the lanes, a full tray says how many it hides.
   const { top, room } = trayWindow(strip.length, h - out.length, sel)
   strip.slice(top, top + room).forEach((m, k) => {
     const { key } = m
-    b.hits.push({ x1: 1, x2: w, y1: y0 + out.length, y2: y0 + out.length, act: () => b.acts.pickMonitor(key), wheel: 4 })
-    out.push(monitorRow(m, b.focus === 4 && top + k === sel, w, b.ui, b.prefs))
+    board.hits.push({ x1: 1, x2: w, y1: y0 + out.length, y2: y0 + out.length, act: () => board.acts.pickMonitor(key), wheel: 4 })
+    out.push(monitorRow(m, board.focus === 4 && top + k === sel, w, board.ui, board.prefs))
   })
   // The wheel anywhere over a strip with monitors scrolls the strip, not
   // the lane that had focus; a click there off a row does nothing. Pushed
   // after the rows, so a click on one still picks it.
-  if (strip.length) b.hits.push({ x1: 1, x2: w, y1: y0, y2: y0 + h - 1, act: () => undefined, wheel: 4 })
+  if (strip.length) board.hits.push({ x1: 1, x2: w, y1: y0, y2: y0 + h - 1, act: () => undefined, wheel: 4 })
   const hidden = strip.length - top - room
   if (top > 0 || hidden > 0) {
     const above = top > 0 ? `▴ ${t('hub.above', { n: top })}  ` : ''
@@ -399,7 +414,7 @@ export function boardFrame(ui: HubUi, prefs: HubPrefs, size: Size, acts: ClickAc
   const l = lanes(ui.agents)
   const strip = monitorsOf(ui.agents)
   const selected = { ...ui.selected }
-  const b: Board = {
+  const board: Board = {
     ui,
     prefs,
     acts,
@@ -413,15 +428,15 @@ export function boardFrame(ui: HubUi, prefs: HubPrefs, size: Size, acts: ClickAc
     hits: [],
     ctx: { win: ui.win, now: ui.now, broke: prefs.broke },
   }
-  const lines = [summary(b, counts(ui.agents), W), render([], W)]
+  const lines = [summary(board, counts(ui.agents), W), render([], W)]
   const { stripH, laneH } = boardRows(H, strip.length, prefs.monitorRows)
   const at = laneColumns(W, prefs.shown.length)
-  const cols = prefs.shown.map((name, i) => lane(b, name, at[i].w, laneH, i, at[i].x))
+  const cols = prefs.shown.map((name, i) => lane(board, name, at[i].w, laneH, laneFocus(i), at[i].x))
   for (let r = 0; r < laneH; r++) lines.push(cols.map(c => c[r]).join(' '.repeat(LANE_GAP)))
   lines.push(render([], W))
-  lines.push(...monitorRows(b, W, stripH, lines.length + 1))
-  const foot = footer(ui, boardKeys(b.focus, ui.agents), W)
-  return { lines: [...lines.slice(0, H - foot.length), ...foot], hits: b.hits, focus: b.focus, selected, scroll: b.scroll, listSel: ui.listSel }
+  lines.push(...monitorRows(board, W, stripH, lines.length + 1))
+  const foot = footer(ui, boardKeys(board.focus, ui.agents), W)
+  return { lines: [...lines.slice(0, H - foot.length), ...foot], hits: board.hits, focus: board.focus, selected, scroll: board.scroll, listSel: ui.listSel }
 }
 
 // ------------------------------------------------------------ the list

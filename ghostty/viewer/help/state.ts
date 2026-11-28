@@ -6,6 +6,7 @@ import type { Hint } from '../../tui/chrome.ts'
 import { type Mouse, leftPress } from '../../tui/input.ts'
 import { editField, oneLine, pasteField } from '../../tui/line.ts'
 import { width } from '../../tui/term.ts'
+import { wheelStep } from '../../tui/wheel.ts'
 import { type HelpSection, SECTIONS, filter, startAt } from './help.ts'
 
 // at is the filter's caret (tui/line.ts; none is the end). Drawing sets
@@ -26,7 +27,10 @@ export const filtering = (s: Pick<HelpState, 'query'>): boolean => s.query.trim(
 
 export const shown = (s: Pick<HelpState, 'query' | 'sel'>): HelpSection[] => (filtering(s) ? filter(s.query) : [SECTIONS[s.sel]])
 
-export const keyWidth = (groups: readonly { keys: readonly { key: string }[] }[]): number => Math.min(22, Math.max(12, ...groups.flatMap(g => g.keys.map(k => width(k.key)))) + 3)
+export const keyWidth = (groups: readonly { keys: readonly { key: string }[] }[]): number => Math.min(
+  22,
+  Math.max(12, ...groups.flatMap(g => g.keys.map(k => width(k.key)))) + 3,
+)
 
 export function fitScroll(s: Pick<HelpState, 'scroll' | 'maxScroll'>, lines: number, rows: number): void {
   s.maxScroll = Math.max(0, lines - rows)
@@ -97,8 +101,8 @@ export function onKey(s: HelpState, key: string, page: number): boolean {
 export function onMouse(s: HelpState, m: Mouse, body: number) {
   const { button, x, y, up } = m
   if (up) return
-  if (button === 64) return scrollBy(s, -3)
-  if (button === 65) return scrollBy(s, 3)
+  const step = wheelStep(button)
+  if (step) return scrollBy(s, 3 * step)
   if (!leftPress(m)) return
   const i = y - TOP - 1
   if (x < NAV && i >= 0 && i < Math.min(SECTIONS.length, body)) pick(s, i)

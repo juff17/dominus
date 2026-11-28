@@ -1,6 +1,6 @@
-// Draws the Monitors popup. It reads Settings' hub.endedFor and nothing
-// else, so a test can draw any state. Pipelines' body is in draw-pipes.ts,
-// Logs' in draw-logs.ts.
+// Draws the Monitors popup. It reads no file, so a test can draw any
+// state. Each view's body is in its own
+// folder's draw.ts: running/, prs/, pipes/ and logs/.
 
 import { t } from '../../core/text.ts'
 import { type Hint, hintSpansAfter } from '../../tui/chrome.ts'
@@ -8,12 +8,12 @@ import { confirm, field, pressAgain, spanWidth } from '../../tui/controls.ts'
 import type { Size } from '../../tui/overlay.ts'
 import { MONITOR } from '../../tui/palette.ts'
 import { ACCENT, BOLD, P, type Span, ago, bg, clean, fg, render, split } from '../../tui/term.ts'
-import { current } from '../approvals/approvals.ts'
+import { current } from '../approvals/state.ts'
 import { type Drawn, keysFor } from '../approvals/draw.ts'
-import { logsBody } from './draw-logs.ts'
-import { pipesBody } from './draw-pipes.ts'
-import { hiddenCount, pipeGroups, waitingCount } from './pipe-rows.ts'
-import { pipeView } from './pipe-state.ts'
+import { logsBody } from './logs/draw.ts'
+import { pipesBody } from './pipes/draw.ts'
+import { hiddenCount, pipeGroups, waitingCount } from './pipes/rows.ts'
+import { pipeView } from './pipes/state.ts'
 import { groupCounts } from './rows.ts'
 import { CTRL_S } from '../../tui/input.ts'
 import {
@@ -29,9 +29,10 @@ import {
   prList,
   runningRows,
 } from './state.ts'
-import { BASE, BOX, DIM, SUB, TONE, blank } from './look.ts'
-import { running } from './draw-running.ts'
-import { prs } from './draw-prs.ts'
+import { BASE, BOX, DIM, SUB, blank } from './look.ts'
+import { TONE_COLOR } from '../shared/note.ts'
+import { running } from './running/draw.ts'
+import { prs } from './prs/draw.ts'
 
 export type { Size }
 // scroll and approvals are what drawing decided, which the entry keeps.
@@ -71,7 +72,9 @@ function runningCounts(s: MonitorsState): Span[] {
     ['stale', `◌ ${t('monitors.counts.stale', { n: c.stale })}`],
     ['ended', `✓ ${t('monitors.counts.ended', { n: c.ended })}`],
   ]
-  return parts.filter(([k]) => c[k] > 0).flatMap(([k, text]): Span[] => [[text, fg(k === 'ended' ? P.green : k === 'approve' ? P.peach : MONITOR[k].color)], ['  ']])
+  return parts.filter(([k]) => c[k] > 0).flatMap(
+    ([k, text]): Span[] => [[text, fg(k === 'ended' ? P.green : k === 'approve' ? P.peach : MONITOR[k].color)], ['  ']],
+  )
 }
 
 function fetchedAt(hosts: readonly { at: number }[], refreshing: boolean, now: number): Span {
@@ -91,7 +94,12 @@ const runningCount = (s: MonitorsState): number => allRunning(s).filter(r => r.g
 
 const pipesRight = (s: MonitorsState, now: number): Span[] => {
   const hidden = hiddenCount(s.pipes.hosts, pipeView(s.pipes, now))
-  return [[`${t('monitors.pipes.scope')} · `, fg(P.overlay2)], ...(hidden ? [[`${t('monitors.pipes.hidden', { n: hidden })} · `, fg(P.overlay1)] as Span] : []), fetchedAt(s.pipes.hosts, s.pipes.refreshing, now), [' ']]
+  return [
+    [`${t('monitors.pipes.scope')} · `, fg(P.overlay2)],
+    ...(hidden ? [[`${t('monitors.pipes.hidden', { n: hidden })} · `, fg(P.overlay1)] as Span] : []),
+    fetchedAt(s.pipes.hosts, s.pipes.refreshing, now),
+    [' '],
+  ]
 }
 const logsRight = (s: MonitorsState): Span[] => [[t('monitors.logs.running', { n: logWatchers(s) }), fg(P.overlay2)], [' ']]
 
@@ -111,7 +119,9 @@ function viewRows(s: MonitorsState, w: number, now: number): string[] {
   const counts: Record<View, string> = {
     running: String(runningCount(s)),
     // Before the first fetch lands, 0 would be a wrong count.
-    prs: s.refreshing && !s.hosts.some(h => h.ok) ? '…' : String(prList({ ...s, filters: { ...s.filters, prs: { open: false, typing: false, query: '' } } }).rows.length),
+    prs: s.refreshing && !s.hosts.some(h => h.ok)
+      ? '…'
+      : String(prList({ ...s, filters: { ...s.filters, prs: { open: false, typing: false, query: '' } } }).rows.length),
     pipes: String(pipeCount(s)),
     logs: '+',
   }
@@ -143,18 +153,57 @@ function hints(s: MonitorsState): Hint[] {
   if (s.view === 'pipes') {
     if (s.pipes.watch.typing) return [['↵', H('startWatching')], ['esc', H('back')]]
     if (f.typing) return [['↑/↓', H('move')], ['↵', H('keep')], ['esc', H('clear')]]
-    return [['j/k', H('move')], ['y/n', H('runSkip')], ['m', H('watchPipe')], ['+', H('pasteUrl')], ['↵', H('prompts')], ['x', H('dismiss')], ['o', H('browser')], ['r', H('refresh')], ['/', H('filter')], ['tab', H('view')]]
+    return [
+      ['j/k', H('move')],
+      ['y/n', H('runSkip')],
+      ['m', H('watchPipe')],
+      ['+', H('pasteUrl')],
+      ['↵', H('prompts')],
+      ['x', H('dismiss')],
+      ['o', H('browser')],
+      ['r', H('refresh')],
+      ['/', H('filter')],
+      ['tab', H('view')],
+    ]
   }
   if (s.view === 'prs' && s.drawer) {
     const d = s.drawer
     if (d.focus === 'brief') return [['↵', H('back')], ['tab', H('next')], ['ctrl+s', H('start')], ['esc', H('back')]]
     const choice: Hint[] = d.focus === 'list' ? [] : [['←/→', H('change')]]
-    return [...choice, ['j/k', H('move')], ['space', H('mark')], ['1–4', H('toggle')], ['/', H('brief')], ['m', d.more ? H('less') : H('more')], ['ctrl+s', H('start')], ['esc', d.focus === 'list' ? H('closeDrawer') : H('back')]]
+    return [
+      ...choice,
+      ['j/k', H('move')],
+      ['space', H('mark')],
+      ['1–4', H('toggle')],
+      ['/', H('brief')],
+      ['m', d.more ? H('less') : H('more')],
+      ['ctrl+s', H('start')],
+      ['esc', d.focus === 'list' ? H('closeDrawer') : H('back')],
+    ]
   }
   if (f.typing) return [['↑/↓', H('move')], ['↵', H('keep')], ['esc', H('clear')]]
   const views: Hint = ['tab', H('view')]
-  if (s.view === 'running') return [['j/k', H('move')], ['↵', H('open')], ['a', H('approvals')], ['x', H('stop')], ['o', H('browser')], ['/', H('filter')], views]
-  return [['j/k', H('move')], ['space', H('mark')], ['*', H('markAll')], ['↵', H('attach')], ['g', H('goMonitor')], ['o', H('browser')], ['w', H('role')], ['r', H('refresh')], ['/', H('filter')], views]
+  if (s.view === 'running') return [
+    ['j/k', H('move')],
+    ['↵', H('open')],
+    ['a', H('approvals')],
+    ['x', H('stop')],
+    ['o', H('browser')],
+    ['/', H('filter')],
+    views,
+  ]
+  return [
+    ['j/k', H('move')],
+    ['space', H('mark')],
+    ['*', H('markAll')],
+    ['↵', H('attach')],
+    ['g', H('goMonitor')],
+    ['o', H('browser')],
+    ['w', H('role')],
+    ['r', H('refresh')],
+    ['/', H('filter')],
+    views,
+  ]
 }
 
 // Monitors' j/k and esc go after the panel's first key, and not at all
@@ -188,7 +237,7 @@ function footer(s: MonitorsState, w: number, drawn: Drawn | null): string {
     return render([[' '], ...q], w, BASE)
   }
   const said = noteOf(s, drawn)
-  const note: Span[] = said ? [[`${said.text} `, fg(TONE[said.tone])]] : []
+  const note: Span[] = said ? [[`${said.text} `, fg(TONE_COLOR[said.tone])]] : []
   let keys = s.view === 'running' && s.panel ? panelHints(s.panel) : hints(s)
   const room = w - spanWidth(note) - 2
   while (keys.length > 1 && spanWidth(hintSpansAfter(keys)) > room) keys = keys.slice(0, -1)
@@ -204,14 +253,19 @@ export function frame(s: MonitorsState, { cols: w, rows }: Size, now = Date.now(
     const pipes = (query: string): number => pipeItemsOf({ ...s, filters: { ...s.filters, pipes: { ...f, query } } }).filter(i => i.kind === 'pipe').length
     const kept = s.view === 'running' ? runningRows(s).length : s.view === 'pipes' ? pipes(f.query) : prList(s).rows.length
     const total = s.view === 'running' ? allRunning(s).length : s.view === 'pipes' ? pipes('') : kept + prList(s).hidden
-    const placeholder = t(s.view === 'running' ? 'monitors.filter.placeholderRunning' : s.view === 'pipes' ? 'monitors.filter.placeholderPipes' : 'monitors.filter.placeholder')
+    const placeholder = t(
+      s.view === 'running' ? 'monitors.filter.placeholderRunning' : s.view === 'pipes' ? 'monitors.filter.placeholderPipes' : 'monitors.filter.placeholder',
+    )
     lines.push(filterRow(f, kept, total, w, placeholder))
   }
   const height = Math.max(2, rows - lines.length - 1)
   const body =
     s.view === 'running'
       ? running(s, w, height, now)
-      : { approvals: null, ...(s.view === 'prs' ? prs(s, w, height, now) : s.view === 'pipes' ? pipesBody(s, w, height, now) : { lines: logsBody(s, w, height), scroll: 0 }) }
+      : {
+        approvals: null,
+        ...(s.view === 'prs' ? prs(s, w, height, now) : s.view === 'pipes' ? pipesBody(s, w, height, now) : { lines: logsBody(s, w, height), scroll: 0 }),
+      }
   lines.push(...body.lines.slice(0, height))
   while (lines.length < rows - 1) lines.push(blank(w))
   lines.push(footer(s, w, body.approvals))
@@ -221,7 +275,11 @@ export function frame(s: MonitorsState, { cols: w, rows }: Size, now = Date.now(
 function titleOf(s: MonitorsState): string[] {
   const n = runningCount(s)
   const approve = groupCounts(allRunning(s)).approve
-  if (s.view === 'running') return [t('monitors.title'), t('monitors.running', { n }), ...(approve ? [`▲ ${t('monitors.counts.approve', { n: approve })}`] : [])]
+  if (s.view === 'running') return [
+    t('monitors.title'),
+    t('monitors.running', { n }),
+    ...(approve ? [`▲ ${t('monitors.counts.approve', { n: approve })}`] : []),
+  ]
   if (s.view === 'logs') return [t('monitors.title'), t('monitors.logs.title')]
   if (s.view === 'prs') return [t('monitors.title'), t('monitors.views.prs')]
   const waiting = waitingCount(s.pipes.hosts, pipeView(s.pipes))

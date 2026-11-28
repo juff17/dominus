@@ -1,5 +1,5 @@
 // Contract between agent_hub.forge (pipeline-watch and pr-babysit, Python)
-// and the Alt+M Pipelines view (viewer/monitors/pipelines.ts): the same jobs
+// and the Alt+M Pipelines view (viewer/monitors/pipes/pipelines.ts): the same jobs
 // get the same job and stage states on both sides. Where they group GitHub
 // jobs differently (forge by the name before " / ", Alt+M one stage per job)
 // each GitHub job is compared on its own.
@@ -9,9 +9,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { CONF, REPO } from '../harness.mjs'
+import { needs } from '../fixtures/shell/lib.mjs'
 
-const { gitlabJobState, githubJobState, stageOf } = await import(join(CONF, 'viewer/monitors/pipelines.ts'))
-const hasPython = spawnSync('python3', ['--version']).status === 0
+const { gitlabJobState, githubJobState, stageOf } = await import(join(CONF, 'viewer/monitors/pipes/pipelines.ts'))
+const skipPython = needs('python3')
 
 // What agent_hub.forge makes of `input`: each GitLab status, each GitHub
 // status and conclusion, and the state of each stage of GitLab jobs.
@@ -46,6 +47,7 @@ const GITHUB = [
   ...['success', 'neutral', 'skipped', 'cancelled', 'stale', 'action_required', 'failure', 'timed_out', 'startup_failure', null, 'something_new'].map(c => ['completed', c]),
 ]
 // [stage, [[status, allow_failure]…]]
+/** @type {[string, [string, boolean][]][]} */
 const STAGES = [
   ['all-passed', [['success', false], ['success', false]]],
   ['one-failed', [['success', false], ['failed', false]]],
@@ -61,7 +63,7 @@ const STAGES = [
   ['optional-still-running', [['success', false], ['running', true]]],
 ]
 
-test('agent_hub.forge and Alt+M give each GitLab and GitHub job the same state', { skip: !hasPython }, () => {
+test('agent_hub.forge and Alt+M give each GitLab and GitHub job the same state', { skip: skipPython }, () => {
   const py = python({ gitlab: GITLAB, github: GITHUB, stages: [] })
   assert.deepEqual(Object.fromEntries(GITLAB.map(s => [s, gitlabJobState(s)])), py.gitlab)
   assert.deepEqual(
@@ -70,7 +72,7 @@ test('agent_hub.forge and Alt+M give each GitLab and GitHub job the same state',
   )
 })
 
-test('agent_hub.forge and Alt+M give each GitLab stage the same state', { skip: !hasPython }, () => {
+test('agent_hub.forge and Alt+M give each GitLab stage the same state', { skip: skipPython }, () => {
   const py = python({ gitlab: [], github: [], stages: STAGES })
   const node = Object.fromEntries(STAGES.map(([name, jobs]) => [name, stageOf(jobs.map(([s, o]) => ({ state: gitlabJobState(s), optional: o })))]))
   assert.deepEqual(node, py.stages)

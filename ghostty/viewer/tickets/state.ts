@@ -5,12 +5,12 @@ import type { Agent } from '../../agents/model.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import type { Board, BoardChoice, Person, Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
+import type { Note } from '../shared/note.ts'
 
 // setup: something is missing, or the check is running. picker: choosing the
 // board. board: the sprint.
 export type Screen = 'setup' | 'picker' | 'board'
-export type Tone = 'ok' | 'working' | 'warn' | 'bad' | 'sub'
-export type Note = { text: string; tone: Tone }
+export type { Note, Tone } from '../shared/note.ts'
 
 // The setup screen's lines: each .env key, the board, the MCP, and the
 // /myself check once the rest is there.
@@ -30,6 +30,31 @@ export type Link = { name: string; at: number }
 export type Links = Partial<Record<Role, Link>>
 
 export type Fetch = { state: 'idle' | 'loading' | 'failed'; why?: Why; err?: string; retryAfter?: number; at: number }
+
+// How much of the wait Jira asked for (a 429's Retry-After, in seconds) is
+// left, in ms: 0 once it's over, or when it asked for none.
+export function waitLeft(f: Fetch, now: number): number {
+  if (f.state !== 'failed' || f.why !== 'limited') return 0
+  return Math.max(0, f.at + (f.retryAfter ?? 30) * 1000 - now)
+}
+
+// The links on disk with this popup's on top, a role's newer link winning,
+// less those older than keepFrom. Another popup may have linked an agent
+// since this one read the file.
+export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, Links>, keepFrom: number): Record<string, Links> {
+  const out: Record<string, Links> = {}
+  for (const key of new Set([...Object.keys(onDisk), ...Object.keys(mine)])) {
+    const links: Links = {}
+    for (const role of ROLES) {
+      const a = onDisk[key]?.[role]
+      const b = mine[key]?.[role]
+      const newer = a && b ? (b.at >= a.at ? b : a) : (a ?? b)
+      if (newer && newer.at >= keepFrom) links[role] = newer
+    }
+    if (Object.keys(links).length) out[key] = links
+  }
+  return out
+}
 
 // What the start line says each role will run with: Settings › Tickets'.
 export type RolePrefs = { model: string; effort: string }

@@ -21,7 +21,7 @@ points up.
 | 5. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other, except through `tray/approvals.ts` and `tray/navigate.ts`, which are libraries |
 
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell
-lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`).
+lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whose work is TypeScript is a shim over a module there (`bin/ghostty-todo` over `todo-cli.ts`), which sits above every layer and may import any of them.
 
 ## Folders
 
@@ -29,19 +29,26 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`).
 .config/ghostty/
 ├── bin/                     entry scripts (names are part of layout.conf, the hooks and the widget)
 │   └── lib/                 sourced shell: core (node, settings, overlays), layout, tabs, log
-├── core/                    log (and warnOnce), crash, paths (and claudeBin), proc (run, pool,
-│                            openUrl), json (checks, coercers, writeAtomic, readJsonFile), keys,
-│                            tmux (the servers, cell size, a tab's folder), forge (gh and glab:
+├── core/                    log (and warnOnce), crash, paths (and claudeBin), lock (a lock
+│                            between processes), proc (run, pool,
+│                            openUrl), procfs (/proc: a process's stat, status and argv,
+│                            one process scan, alivePid),
+│                            json (checks, coercers, writeAtomic, readJsonFile),
+│                            coerce (more coercers: list, time, text), keys,
+│                            contract (the shared folders, files and sockets),
+│                            tmux (the servers, async and sync, cell size, a tab's folder), forge (gh and glab:
 │                            installed, logged in, one API call),
 │                            text (text.json: every word on screen),
 │                            images (pasted images: the clipboard, their files, placeholders),
 │                            repos (the git repos under a folder),
+│                            plain (control characters out of text, brief, oneLine),
 │                            prompts/ (the hub's sentences to agents: shared.ts holds the
 │                            blocks several agents get, then one file per kind of agent)
 ├── settings/                settings (the store), rows (the kinds of row and their builders),
 │                            catalog (every setting: SECTIONS), models, keybinds, prompts,
 │                            prefs (New agent's recent folders), env (.env, where tokens live)
 ├── tui/                     palette (colours), term (rendering spans), input (tokenizer, clicks),
+│                            wheel (which way the mouse wheel went, sideways too),
 │                            screen (enter, leave, paint, startPane for a view in its own pane,
 │                            outside for $EDITOR), note (a footer note that expires),
 │                            text (fit, wrap), list (scrolling),
@@ -53,9 +60,9 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`).
 │                            keys and clicks), backdrop (the window behind it, dimmed),
 │                            kitty (the graphics protocol), png, gear and gear-art (the
 │                            Dominus gear the rail and the empty board draw)
-├── agents/                  agentd (the process), tick (one tick), daemon (pid file, sessions,
-│                            monitors, reviews, clients), procfs (/proc), tail (following
-│                            transcripts), panes (the tmux panes agentd reads),
+├── agents/                  agentd (the process), tick (one tick), lifetime (pid file,
+│                            clients), sessions (Claude's session files), marks (reviewed
+│                            and stopped), tail (following transcripts), panes (the tmux panes agentd reads),
 │                            transcript, classify, board (lanes), launch (and startBg), client, text,
 │                            permission (answering a permission prompt, for the hub and the tray),
 │                            locate (the read-only claude -p that picks an agent's repo),
@@ -63,43 +70,56 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`).
 │                            proposals (babysit proposal files: read and run them),
 │                            orphans (agentd dropping proposals whose session ended);
 │                            model re-exports transcript, classify, board and launch
-├── hub/                     hub (entry), view (pure frames), peek (the open session),
-│   │                        actions, board (selection), keys
+├── hub/                     hub (entry: wires the rest), state (the state and what each
+│   │                        key does to it), view (pure frames), peek (the open
+│   │                        session's pane), peek-nav (going to a tab, diagrams, the
+│   │                        editor), actions, board (selection), keys
 │   ├── newagent/            the New agent form
 │   └── rail/                the rail and its drawing
 ├── tray/                    tray (the command), items, rows (row types), approvals, links,
 │                            navigate, permission
-└── viewer/                  modes, view, logging, tab (the tab-changed watch), and one folder
-    │                        per mode or popup:
+└── viewer/                  modes, view, logging, tab (the tab-changed and folder watches), and
+    │                        one folder per mode or popup:
+    ├── shared/              what several viewers do alike: note (the footer note, its tones
+    │                        and expiry), background (starting claude --bg and logging it),
+    │                        links (opening a link), tab-folder (the tab's folder), editor
+    │                        ($VISUAL or $EDITOR), state-file (JSON files kept between
+    │                        openings, changed under a lock), ring (stepping a choice),
+    │                        images (a pasted image into a field)
     ├── todo/                todo-view (entry), state, draw, effects, todo-ui (keys), todo (store),
     │                        tabs (where an item's agent or tab is)
-    ├── diff/                diff-view (entry), effects, diff (parsing), diff-rows (drawing)
+    ├── diff/                diff-view (entry), draw, effects, diff (parsing and keys),
+    │                        diff-rows (its rows, which the approvals panel draws too)
     ├── diagrams/            diagram-view (entry), state, draw, effects, diagram (pane file,
     │                        keys)
-    ├── approvals/           approvals (state and keys), draw, effects: the approvals panel
+    ├── approvals/           state, draw, effects: the approvals panel
     │                        Monitors opens beside Running
     ├── help/                help-view (entry), state, draw, help (the sections)
-    ├── settings/            settings-view (entry), state, draw
+    ├── settings-panel/      settings-view (entry), state, draw: the Alt+S popup
     ├── tickets/             tickets-view (entry), state, draw, effects: the Alt+J popup;
     │                        tracker (the words any tracker fills), jira (the one adapter:
     │                        reads Jira, never writes); its token is in settings/env's .env
     └── monitors/            monitors-view (entry), state, draw, effects: the Alt+M popup;
-                             draw-running and draw-prs (the Running and PRs views), look (their
-                             colours), cache (what it keeps between openings),
-                             rows (Running's and PRs' rows, and the proposals on each), forge (gh and glab: PRs),
-                             checkout (clones), attach (the drawer's options and their records),
-                             pipelines (gh and glab: pipelines, and running a gate),
-                             pipe-rows, pipe-state, draw-pipes (the Pipelines view),
-                             sources (which of Docker, Kubernetes, Elastic it can watch from), logs-state, draw-logs (the Logs form)
+        │                    world (what effects reach the world through, and the context
+        │                    each view's effects get), look, heading and lit (the views'
+        │                    colours and headings), cache (what it keeps between openings),
+        │                    rows (Running's and PRs' rows, and the proposals on each),
+        │                    pages (following a forge's pages, up to a cap)
+        ├── running/         draw, effects (the Running view: going to and stopping a monitor)
+        ├── prs/             draw, effects (the PRs view), forge (gh and glab: PRs), checkout
+        │                    (clones), attach (the drawer's options and their records)
+        ├── pipes/           state, draw, effects, rows (the Pipelines view), pipelines (gh
+        │                    and glab: pipelines, and running a gate)
+        └── logs/            state, draw, effects (the Logs form), sources (which of Docker,
+                             Kubernetes, Elastic it can watch from)
 ```
 
 Inside an app folder a screen splits this way. Todo, Diagrams and Alt+M
-have all four parts; Alt+M's Pipelines and Logs views keep their state and
-drawing in files of their own (`pipe-state.ts`, `draw-pipes.ts`,
-`logs-state.ts`, `draw-logs.ts`), which `state.ts` and `draw.ts` hand the
-view to. Help and Settings run no programs, so they have no
-`effects.ts`. Diff still draws its frame in its entry. Alt+M's approvals panel
-has no entry: its state, drawing and effects (`approvals/approvals.ts`,
+have all four parts; each of Alt+M's views keeps what is its own alone in a
+folder of its own (`running/`, `prs/`, `pipes/`, `logs/`), and the popup's
+`state.ts` and `draw.ts` hand the view to them. Help and Settings run no programs, so they have no
+`effects.ts`. Diff keeps its keys with its parsing in `diff.ts`. Alt+M's approvals panel
+has no entry: its state, drawing and effects (`approvals/state.ts`,
 `draw.ts`, `effects.ts`) draw into the region Monitors gives them, and
 Monitors' own files wire them.
 
@@ -191,8 +211,6 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
 - **No `any` in the app code:** what comes from outside (JSON, files, tmux
   and git output, argv) is `unknown` until it's checked, by the function that
   reads it. Tests may cast a partial fake with `as`.
-- **`// @ts-nocheck`** at the top marks a file not converted yet. Remove it
-  when you type the file; don't add it to a new one.
 
 ## Extending
 
@@ -207,7 +225,8 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
   header pick it up from there.
 - **A setting:** a row in `settings/catalog.ts`'s SECTIONS, in the
   section it belongs to. The store validates it, the Settings panel draws it, and the
-  settings-parity contract test checks any Python reader of the same key.
+  contract tests check its other readers: `settings-readers.test.mjs` the shell,
+  hooks and widget, `python-settings.test.mjs` the Python.
 - **A model:** a row in `settings/models.ts`. New agent, Settings, the todo
   hand-off and (with `filer`) the todo filer offer it from there; a test
   fails if any other source file lists model names.
@@ -235,6 +254,77 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
   `OWN_ACTIONS`) that needs a row for it. Its body goes in
   `viewer/approvals/draw.ts`. The
   approvals contract test runs `approval.py` and reads its output in Node.
+
+## Shared paths
+
+`ghostty/core/contract.json` names every folder, file and tmux socket that
+more than one language uses: the runtime, state and cache folders, the
+settings file, the logs, the todo list, approvals, notes, and the two tmux
+sockets, with the environment variable that moves each. Every part reads it
+through one of the readers below rather than spelling the names out:
+
+- Node through `core/contract.ts` (`dir`, `file`, `socket`), which
+  `core/paths.ts`, `settings.ts`, `log.ts` and the rest use.
+- Python through `hub-plugin/lib/py/agent_hub/contract.py`, which reads a
+  copy of the JSON beside it, since Claude Code runs the plugin from a copy
+  of its own folder.
+- The shell through `bin/lib/contract.sh`, which `ghostty-lib.sh` and
+  `log.sh` source. It is made from the JSON by `node ghostty/core/contract.ts
+  sh`, so sourcing it runs no other program.
+
+To add or move one, edit `contract.json`, copy it to `agent_hub/`, and make
+`contract.sh` again. `tests/contract/shared-paths.test.mjs` fails until all
+three agree, and runs every reader in the same environments to check they
+resolve the same paths.
+
+A few places spell a name themselves, as they can't load a reader:
+
+- `bin/ghostty-claude-ping` and `hub-plugin/hooks/fetch-before-worktree.sh`
+  work out the settings file: the first runs at the end of every turn, the
+  second from Claude Code's copy of the plugin.
+- `bin/ghostty-claude-start` checks the tab socket's name before it sources
+  the libraries, so a session outside the layout costs nothing.
+- `tmux.conf` touches the tab-changed file from a tmux hook, and
+  `layout.conf`'s key bindings name the tab server's socket, since tmux
+  config can't source the shell libraries. `bin/ghostty-claude-ping` checks
+  that socket too, before it finds the libraries.
+- `viewer/todo/todo.ts`'s `OLD_STORE` is where the todo list lived before,
+  read once to move it. `bin/ghostty-viewer`'s own temp folder isn't a
+  shared path.
+- `agents/sandbox.json`, which Claude Code reads, writes the state folder as
+  `~/.local/state/agent-hub`.
+
+`shared-paths.test.mjs` checks each of these against the contract too. The
+diagram-pane mod (`diagram-plugin/`) runs inside Claude Code and spells its
+own cache and log folders; `diagram-panes.test.mjs` checks the pane folder
+it shares with the viewer.
+
+## Names
+
+The same project goes by a few names, each kept where renaming it would break
+something already installed:
+
+- **Dominus** is the product and this repo, and what `install.sh` and its
+  files are named for (`~/.config/dominus/`, the `dominus` plugin and marketplace).
+- **Agent Hub** is the hub itself; `agent-hub` names its state, runtime and
+  log folders (`~/.local/state/agent-hub/`, `$XDG_RUNTIME_DIR/agent-hub/`).
+- **ghostty-layout** is the layout's tmux socket and its runtime and cache
+  folders; the bin scripts are `ghostty-*`.
+- **dev.dotfiles.agents** is the KDE widget's id, from the dotfiles repo it
+  came from. It stays, since Plasma keeps panels by that id.
+
+Environment variables say whose they are by their prefix:
+
+| Prefix | For | Examples |
+|---|---|---|
+| `AGENT_HUB_` | the hub's state, logs and sockets | `AGENT_HUB_SETTINGS`, `AGENT_HUB_LOG_DIR`, `AGENT_HUB_TABS_SOCKET` |
+| `DOMINUS_` | install, and the agent sandbox's marker | `DOMINUS_TARGET`, `DOMINUS_BACKUP`, `DOMINUS_ENV_FILE`, `DOMINUS_SANDBOX` |
+| `GHOSTTY_` | the layout | `GHOSTTY_CONF`, `GHOSTTY_LAYOUT_SOCKET`, `GHOSTTY_RAIL_COLS` |
+| `DV_` | the diagram viewer, the Diagrams mode | `DV_TABS`, `DV_PANE`, `DV_JOB` |
+| `GV_` | the viewer's modes (`bin/ghostty-viewer`, `viewer/modes.ts`, the yazi plugin) | `GV_MODES`, `GV_AT`, `GV_QUIT` |
+| `OV_` | an overlay popup (`tui/overlay.ts`) | `OV_UNDER` |
+
+New code uses `AGENT_HUB_` for hub state and `DOMINUS_` for install.
 
 ## Tests
 

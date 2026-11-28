@@ -7,7 +7,8 @@ import { basename, relative } from 'node:path'
 import * as text from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import type { SettingKey } from '../settings/catalog.ts'
-import type { Session } from './daemon.ts'
+import type { Proc } from '../core/procfs.ts'
+import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
 import { firstLine, plain, promptLine, short } from './text.ts'
@@ -122,7 +123,7 @@ export function monitorKind(command: string): string {
   return basename(command.trim().split(/\s+/).find(w => !/^(python3?|node|bash|sh|-u)$/.test(w)) ?? 'monitor')
 }
 
-export type Proc = { pid: number; ppid: number; pgid: number; start: number; cmdline: string }
+export type { Proc } from '../core/procfs.ts'
 
 // Claude runs each monitor as a shell of its own, a child of the session's
 // claude process that leads its own process group, as `eval '<command>'` (or
@@ -172,7 +173,7 @@ function nameOf(session: Session, t: Transcript): string {
     t.names.agent ||
     given ||
     t.names.ai ||
-    (prompt.length > 60 ? `${prompt.slice(0, 59)}…` : prompt) ||
+    short(prompt, 60) ||
     text.t('agents.cmd.newSession')
   )
 }
@@ -251,38 +252,38 @@ function latestMonitors(monitors: Shown[]): Shown[] {
 
 type MonitorContext = { session: Session; status: Status; state: AgentState; reviewedAt: number; alive: Alive; stopped: Set<string>; now: number }
 
-function monitorState(m: TranscriptMonitor, event: MonitorEvent | null, ended: Ended | null, c: MonitorContext): MonitorState {
+function monitorState(m: TranscriptMonitor, event: MonitorEvent | null, ended: Ended | null, context: MonitorContext): MonitorState {
   if (ended) return 'ended'
-  if (c.state === 'needs') return 'action'
-  if (c.status === 'idle' && event && attentionTags().has(event.tag) && event.at > c.reviewedAt) return 'action'
-  return c.alive(m.command, m.runningAt) === false ? 'stale' : 'watching'
+  if (context.state === 'needs') return 'action'
+  if (context.status === 'idle' && event && attentionTags().has(event.tag) && event.at > context.reviewedAt) return 'action'
+  return context.alive(m.command, m.runningAt) === false ? 'stale' : 'watching'
 }
 
-function sessionMonitors(t: Transcript, c: MonitorContext): Monitor[] {
+function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
   // A monitor runs inside its session's process, so one armed before this
   // process started went with the last one, even when no notification said
   // so.
-  const started = c.session.startedAt ?? 0
+  const started = context.session.startedAt ?? 0
   // One you stopped leaves at once; one that ended on its own stays for
   // hub.endedFor minutes, so you see it went. Those that left are dropped
   // before one of each description is picked, so they can't hide another.
   const shown = Object.values(t.monitors).flatMap((m): Shown[] => {
     const ended = m.ended ?? (m.at < started ? { reason: 'restarted', at: started } : null)
-    if (c.stopped.has(m.task) || ended?.reason === 'stopped') return []
-    if (ended && c.now - ended.at > settings()['hub.endedFor'] * 60 * 1000) return []
+    if (context.stopped.has(m.task) || ended?.reason === 'stopped') return []
+    if (ended && context.now - ended.at > settings()['hub.endedFor'] * 60 * 1000) return []
     return [{ m, ended }]
   })
   const out: Monitor[] = []
   for (const { m, ended } of latestMonitors(shown)) {
     const event = m.events.at(-1) ?? null
     out.push({
-      key: `${c.session.sessionId}:${m.task}`,
+      key: `${context.session.sessionId}:${m.task}`,
       task: m.task,
       description: m.description,
       kind: monitorKind(m.command),
       command: m.command,
-      state: monitorState(m, event, ended, c),
-      busy: c.status === 'busy',
+      state: monitorState(m, event, ended, context),
+      busy: context.status === 'busy',
       event,
       startedAt: m.at,
       ended,

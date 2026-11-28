@@ -8,11 +8,12 @@ import { test } from 'node:test'
 
 import { CONF } from '../harness.mjs'
 
-const LAYER = { core: 1, settings: 2, tui: 3, agents: 4, hub: 5, tray: 5, viewer: 5 }
+// bin/lib holds the typed parts of the entry scripts, above every layer.
+const LAYER = { core: 1, settings: 2, tui: 3, agents: 4, hub: 5, tray: 5, viewer: 5, bin: 6 }
 // What an app may take from another app.
 const SHARED = new Set(['tray/approvals.ts', 'tray/links.ts', 'tray/navigate.ts', 'tray/permission.ts'])
 
-const modules = readdirSync(CONF, { recursive: true }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
+const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 
 function imports(file) {
   const text = readFileSync(join(CONF, file), 'utf8')
@@ -38,7 +39,7 @@ test('imports point down the layers, and between apps only to the shared tray li
       const to = target.split('/')[0]
       if (!(to in LAYER)) bad.push(`${file} imports ${target}, outside every layer`)
       else if (LAYER[to] > LAYER[top]) bad.push(`${file} (${top}) imports ${target} (${to}), a layer up`)
-      else if (LAYER[to] === 5 && to !== top && !SHARED.has(target)) bad.push(`${file} (${top}) imports ${target}, another app`)
+      else if (LAYER[top] === 5 && LAYER[to] === 5 && to !== top && !SHARED.has(target)) bad.push(`${file} (${top}) imports ${target}, another app`)
     }
   }
   assert.deepEqual(bad, [])

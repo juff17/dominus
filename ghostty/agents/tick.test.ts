@@ -1,14 +1,15 @@
 // Safety: everything is the sandbox's: the Claude folder, the runtime
-// folder, the settings file and the log folder. tmux is never run: `exec`
+// folder, the settings file and the log folder. tmux is never run: `runner`
 // is a fake that answers from a pane list held here. The sessions' pids are
 // this test runner's, which is how the fixture keeps them live.
 //   node --test ghostty/agents/tick.test.ts
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import type { AgentdState, Exec } from './tick.ts'
+import type { Runner } from '../core/proc.ts'
+import type { AgentdState } from './tick.ts'
 
 // tests/ is plain JS: its helpers are typed here by what this test uses.
 type Box = { root: string; claude: string; env: Record<string, string>; cleanup(): void }
@@ -40,26 +41,34 @@ claudeWorld(box, BASE, {
 // hubtabs-1 with a tab of its own (@9). `set -w @agent` calls change the
 // marks it lists, as tmux's would. With `linkedAfter`, @1 shows in hubtabs-1
 // from that many tab-server pane lists on, as an earlier version linked it.
-// The layout server lists nothing: no hub in front.
-type Fake = { fail?: boolean; linkedAfter?: number; dismissed?: string[]; jobs?: unknown[] | null }
+// The layout server lists nothing: no hub in front. With `failLists`, that
+// many of the tab server's first pane lists fail. `jobsHeld` holds the
+// answer to `claude agents --json` until it settles.
+type Fake = { fail?: boolean; failLists?: number; linkedAfter?: number; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean }
 
-function fakeTmux({ fail = false, linkedAfter = Number.POSITIVE_INFINITY }: Fake = {}) {
+function fakeTmux({ fail = false, failLists = 0, linkedAfter = Number.POSITIVE_INFINITY }: Fake = {}) {
   const calls: string[][] = []
   let lists = 0
+  let failed = 0
   // window -> option -> value
   const options = new Map<string, Map<string, string>>()
   const option = (win: string, name: string) => options.get(win)?.get(name) ?? ''
-  const exec: Exec = async (cmd, args) => {
+  const answer = (out: string) => ({ ok: true, out, err: '', exit: 0 })
+  const runner: Runner = async ([cmd, ...args]) => {
     calls.push([cmd, ...args])
-    if (fail) return null
+    if (fail) return { ok: false, out: '', err: 'no server running', exit: 1 }
     const sub = args[2]
-    if (sub === 'list-panes' && args[1] === 'layout-sock') return ''
+    if (sub === 'list-panes' && args[1] === 'layout-sock') return answer('')
+    if (sub === 'list-panes' && failed < failLists) {
+      failed++
+      return { ok: false, out: '', err: 'no server running', exit: 1 }
+    }
     if (sub === 'list-panes') {
       assert.equal(args.at(-1), PANE_FORMAT)
       const row = (pane: string, session: string, win: string, index = '0') =>
         [pane, session, win, index, '1', '1', `${option(win, '@agent')} ${option(win, '@agent_fg')}`, String(process.pid)].join('\t')
       const linked = lists++ >= linkedAfter ? `${row('%1', 'hubtabs-1', '@1', '1')}\n` : ''
-      return `${row('%1', 'ghostty-1', '@1')}\n${row('%9', 'hubtabs-1', '@9')}\n${linked}`
+      return answer(`${row('%1', 'ghostty-1', '@1')}\n${row('%9', 'hubtabs-1', '@9')}\n${linked}`)
     }
     for (let i = 2; i < args.length; i++) {
       if (args[i] !== 'set') continue
@@ -69,9 +78,9 @@ function fakeTmux({ fail = false, linkedAfter = Number.POSITIVE_INFINITY }: Fake
       if (flag === '-w') set.set(name, value)
       else set.delete(name)
     }
-    return ''
+    return answer('')
   }
-  return { exec, calls, tmuxCalls: () => calls.filter(c => c[3] !== 'list-panes') }
+  return { runner, calls, tmuxCalls: () => calls.filter(c => c[3] !== 'list-panes') }
 }
 
 function agentd(opts: Fake = {}) {
@@ -86,6 +95,7 @@ function agentd(opts: Fake = {}) {
   const restarted: string[] = []
   const d = createAgentd({
     listJobs: async () => {
+      await opts.jobsHeld
       jobs.asked++
       return jobs.list === null ? null : JSON.stringify(jobs.list)
     },
@@ -93,7 +103,7 @@ function agentd(opts: Fake = {}) {
       restarted.push(id)
       return { ok: true, err: '' }
     },
-    exec: tmux.exec,
+    runner: tmux.runner,
     now: () => clock,
     claudeDir: box.claude,
     run,
@@ -104,7 +114,7 @@ function agentd(opts: Fake = {}) {
       opts.dismissed?.push(p.id)
       return { ok: true, message: 'Dismissed' }
     },
-    pid: 4242,
+    readOnly: opts.readOnly,
   })
   return { d, run, tmux, procs, jobs, restarted, tick: (ms: number) => (clock += ms) }
 }
@@ -125,6 +135,18 @@ test('tick classifies every live session, on the sockets it was given', async ()
       ['tmux', '-L', 'layout-sock', 'list-panes'],
     ],
   )
+})
+
+test('a transcript that can\u2019t be opened leaves its session as it was read, and the others classified', async t => {
+  const projects = join(box.claude, 'projects')
+  const busy = readdirSync(projects, { recursive: true, encoding: 'utf8' }).find(f => f.endsWith('busy.jsonl'))
+  assert.ok(busy)
+  const path = join(projects, busy)
+  chmodSync(path, 0o000)
+  t.after(() => chmodSync(path, 0o644))
+  const { d } = agentd()
+  const agents = await d.tick()
+  assert.deepEqual(agents.map(a => a.id).sort(), IDS)
 })
 
 test("a tick drops a babysit proposal once its session has been gone a minute, and keeps a live session's", async () => {
@@ -151,6 +173,26 @@ test('a tab you are looking at marks its session reviewed', async () => {
   await d.tick()
   // Only tabperm has a pane.
   assert.deepEqual(readdirSync(join(run, 'reviewed')), ['tabperm'])
+})
+
+test('a read-only tick, as --once runs, marks nothing reviewed and restarts nothing', async () => {
+  setRestart(true)
+  const { d, run, restarted } = agentd({ jobs: JOBS, readOnly: true })
+  const agents = await listedTick(d)
+  assert.deepEqual(readdirSync(join(run, 'reviewed')), [])
+  assert.ok(agents.some(a => a.stopped))
+  assert.deepEqual(restarted, [])
+  assert.equal(existsSync(join(run, 'restarted')), false)
+  setRestart(false)
+})
+
+test('workspace tabs an earlier version linked into the hub are looked for only on the first step', async () => {
+  const { d, tmux } = agentd()
+  await d.step()
+  const lists = () => tmux.calls.filter(c => c[2] === 'tabs-sock' && c[3] === 'list-panes').length
+  const first = lists()
+  await d.step()
+  assert.equal(lists() - first, 1, 'the second step lists the panes once, for the tick alone')
 })
 
 test('a tick reads only the live sessions’ review marks, and prunes the long-gone ones every ten minutes', async () => {
@@ -224,7 +266,7 @@ test("step writes state.json and marks the tab, leaving the hub's tabs alone, th
   const state: AgentdState = JSON.parse(readFileSync(join(run, 'state.json'), 'utf8'))
   assert.equal(state.at, BASE)
   assert.deepEqual(state.agents.map(a => a.id).sort(), IDS)
-  assert.equal(existsSync(join(run, 'state.json.4242')), false, 'written through a temp file named for the pid')
+  assert.deepEqual(readdirSync(run).filter(f => f.startsWith('state.json.')), [], 'written through a temp file, renamed into place')
   assert.deepEqual(tmux.tmuxCalls(), [
     ['tmux', '-L', 'tabs-sock', 'set', '-w', '-t', '@1', '@agent', '▲', ';', 'set', '-w', '-t', '@1', '@agent_fg', '#ffa04d'],
   ])
@@ -247,6 +289,18 @@ test('a workspace tab an earlier version linked into the hub is unlinked, by the
   ])
 })
 
+test('a pane list that failed at start is looked at again for linked tabs next step', async () => {
+  // The tick's list and the unlink's.
+  const { d, tmux } = agentd({ linkedAfter: 0, failLists: 2 })
+  await d.step()
+  assert.ok(!tmux.tmuxCalls().some(c => c[3] === 'unlink-window'))
+  await d.step()
+  assert.deepEqual(tmux.tmuxCalls().filter(c => c[3] === 'unlink-window'), [['tmux', '-L', 'tabs-sock', 'unlink-window', '-t', '=hubtabs-1:1']])
+  tmux.calls.length = 0
+  await d.step()
+  assert.ok(!tmux.tmuxCalls().some(c => c[3] === 'unlink-window'), 'looked once it worked')
+})
+
 test('clearTabs takes the marks off once agentd stops', async () => {
   const { d, tmux } = agentd()
   await d.step()
@@ -264,20 +318,27 @@ test('with tmux failing, a tick still classifies, and no tab is linked or unlink
   assert.deepEqual(tmux.tmuxCalls(), [])
 })
 
+// A runtime folder that's a file stands for one that can't be written.
+const unwritable = (run: string) => {
+  rmSync(run, { recursive: true, force: true })
+  writeFileSync(run, '')
+}
+
 test('a state that cannot be written fails the step and is logged as an error', async () => {
   const { d, run } = agentd()
-  rmSync(run, { recursive: true, force: true })
-  await assert.rejects(d.step(), { code: 'ENOENT' })
+  unwritable(run)
+  await assert.rejects(d.step())
   const logged = readFileSync(join(process.env.AGENT_HUB_LOG_DIR!, 'agentd.log'), 'utf8')
-  assert.match(logged, /ERROR agentd: state not written \{"path":"[^"]+state\.json\.4242","err":"ENOENT/)
+  assert.match(logged, /ERROR agentd: state not written \{"path":"[^"]+state\.json","err":/)
 })
 
 test('a state that failed to write is written once it can be, though nothing changed', async () => {
   const { d, run } = agentd()
   // Scanned first, so the monitors read the same on both ticks.
   d.scanNow()
-  rmSync(run, { recursive: true, force: true })
-  await assert.rejects(d.step(), { code: 'ENOENT' })
+  unwritable(run)
+  await assert.rejects(d.step())
+  rmSync(run)
   mkdirSync(run)
   await d.step()
   assert.ok(existsSync(join(run, 'state.json')))
@@ -291,12 +352,19 @@ const JOBS = [
   { id: 'tab1', sessionId: 'tabperm', kind: 'interactive', cwd: '/p/dotfiles', startedAt: BASE, pid: process.pid },
 ]
 
+// The job list runs beside the ticks, so the tick after it ends shows it.
+const listedTick = async (d: ReturnType<typeof agentd>['d']) => {
+  await d.tick()
+  await d.jobsListed()
+  return d.tick()
+}
+
 const setRestart = (on: boolean) => writeFileSync(process.env.AGENT_HUB_SETTINGS!, JSON.stringify({ 'hub.restartStopped': on }))
 
 test('a background job with no process shows as a stopped agent in Idle, by its job id', async () => {
   setRestart(false)
   const { d, restarted } = agentd({ jobs: JOBS })
-  const agents = await d.tick()
+  const agents = await listedTick(d)
   const stopped = agents.filter(a => a.stopped)
   assert.equal(stopped.length, 1)
   const [a] = stopped
@@ -325,7 +393,7 @@ test('agentd asks claude for its jobs every five seconds, and keeps the last lis
 test('a stopped job whose session is live again is not listed twice', async () => {
   setRestart(false)
   const { d } = agentd({ jobs: [{ ...JOBS[0], sessionId: 'done' }] })
-  const agents = await d.tick()
+  const agents = await listedTick(d)
   assert.deepEqual(agents.filter(a => a.id === 'done').map(a => Boolean(a.stopped)), [false])
 })
 
@@ -340,13 +408,26 @@ writeFileSync(
 test('a stopped monitor session carries its first prompt, so it stays out of Idle', async () => {
   setRestart(false)
   const { d } = agentd({ jobs: [...JOBS, MONITOR_JOB] })
-  const agents = await d.tick()
+  const agents = await listedTick(d)
   const mon = agents.find(a => a.id === 'stopped-monitor')
   assert.equal(mon?.prompt, '/pipeline-watch gh ci@main')
   assert.deepEqual(
     lanes(agents).idle.filter(a => a.stopped).map(a => a.id),
     ['stopped-session'],
   )
+})
+
+test('a job list that lands once agentd is stopping restarts nothing', async () => {
+  setRestart(true)
+  let answer = () => {}
+  const jobsHeld = new Promise<void>(resolve => (answer = resolve))
+  const { d, restarted } = agentd({ jobs: JOBS, jobsHeld })
+  await d.tick()
+  d.stop()
+  answer()
+  await d.jobsListed()
+  assert.deepEqual(restarted, [])
+  setRestart(false)
 })
 
 test('with Restart stopped agents on, each stopped task agent is restarted once per login, and no monitor', async () => {

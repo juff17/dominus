@@ -1,12 +1,14 @@
 // Following transcripts: finding a session's, reading only what was appended,
 // and the subagents it has running.
 
-import { closeSync, existsSync, openSync, readFileSync, readSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, existsSync, openSync, readSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { isRecord } from '../core/json.ts'
-import { warnOnce } from '../core/log.ts'
+import { isRecord, readJsonFile, str } from '../core/json.ts'
+import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Transcript, addEntry, emptyTranscript } from './transcript.ts'
-import { type Session, log, str } from './daemon.ts'
+import type { Session } from './sessions.ts'
+
+const log = logger('agentd')
 
 type SessionRef = Pick<Session, 'sessionId' | 'cwd'>
 
@@ -52,7 +54,15 @@ function tail(tr: Tail, chunk: number): Transcript {
   }
   if (size < tr.offset) Object.assign(tr, { offset: 0, rest: Buffer.alloc(0), t: emptyTranscript() })
   if (size === tr.offset) return tr.t
-  const fd = openSync(tr.path, 'r')
+  // A file that stats but can't be read (its mode, or out of descriptors)
+  // keeps what was read so far, rather than failing every session's tick.
+  let fd: number
+  try {
+    fd = openSync(tr.path, 'r')
+  } catch (err) {
+    warnOnce(log, 'transcript unreadable', err, { path: tr.path })
+    return tr.t
+  }
   try {
     const buf = Buffer.alloc(chunk)
     while (tr.offset < size) {
@@ -64,6 +74,8 @@ function tail(tr: Tail, chunk: number): Transcript {
       tr.rest = Buffer.from(end < 0 ? data : data.subarray(end + 1))
       if (end >= 0) readLines(tr.t, data.subarray(0, end).toString('utf8'), tr.path)
     }
+  } catch (err) {
+    warnOnce(log, 'transcript unreadable', err, { path: tr.path })
   } finally {
     closeSync(fd)
   }
@@ -86,12 +98,8 @@ function readSubagents(tr: SessionTail, chunk: number): Subagent[] {
   const out: Subagent[] = []
   for (const f of files) {
     const path = join(dir, f)
-    let meta: unknown = {}
-    try {
-      meta = JSON.parse(readFileSync(path.replace(/\.jsonl$/, '.meta.json'), 'utf8'))
-    } catch (err) {
-      warnOnce(log, 'subagent meta unreadable', err, { path })
-    }
+    // Read every tick, so a broken one is said once.
+    const meta = readJsonFile(path.replace(/\.jsonl$/, '.meta.json'), onceLogger(log), 'subagent meta unreadable')
     if (isRecord(meta) && meta.finished) {
       tr.subs.delete(f)
       continue

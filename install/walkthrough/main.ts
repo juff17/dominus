@@ -14,8 +14,6 @@
 
 import { writeFileSync } from 'node:fs'
 
-import { Separator, checkbox, confirm, input, select } from '@inquirer/prompts'
-
 import { errorMessage, logger } from '../../ghostty/core/log.ts'
 import { ACCENT, BOLD, P, fg } from '../../ghostty/tui/palette.ts'
 import { load, set } from '../../ghostty/settings/settings.ts'
@@ -43,12 +41,17 @@ const theme = {
   },
 }
 
-const prompts: Prompts = {
-  checkbox: c => checkbox({ ...c, theme }),
-  select: c => select({ ...c, theme }),
-  confirm: c => confirm({ ...c, theme }),
-  input: c => input({ ...c, theme }),
-  separator: text => new Separator(c(P.overlay2, text)),
+// Loaded only to ask something, so --links and a run with no terminal work
+// before install.sh has put @inquirer/prompts in node_modules.
+async function loadPrompts(): Promise<Prompts> {
+  const { Separator, checkbox, confirm, input, select } = await import('@inquirer/prompts')
+  return {
+    checkbox: c => checkbox({ ...c, theme }),
+    select: c => select({ ...c, theme }),
+    confirm: c => confirm({ ...c, theme }),
+    input: c => input({ ...c, theme }),
+    separator: text => new Separator(c(P.overlay2, text)),
+  }
 }
 
 const tty = process.stdin.isTTY && process.stdout.isTTY
@@ -114,7 +117,7 @@ async function main(argv: string[]): Promise<number> {
   const now = current(saved, desktop)
   let picked: Picked = { ...now }
   if (!flag('--links') && tty && (flag('--reconfigure') || !saved.asked)) {
-    picked = await runPages(prompts, screen, now, desktop)
+    picked = await runPages(await loadPrompts(), screen, now, desktop)
     savePicked(now, picked)
     saveAnswers({ asked: true, widget: picked.widget })
     log.info('answers saved', { header: picked.header, sidePanel: picked.sidePanel, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
@@ -122,7 +125,7 @@ async function main(argv: string[]): Promise<number> {
 
   const choices = { header: picked.header, sidePanel: picked.sidePanel, widget: picked.widget, sandbox: picked.sandbox }
   if (flag('--links')) {
-    writeFileSync(planPath, planFile({ apt: [], byHand: [], yazi: false, claude: false, plugin: false, diagrams: false, chromeByHand: false, widget: choices.widget, toolkits: [] }))
+    writeFileSync(planPath, planFile({ apt: [], byHand: [], yazi: false, claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [] }))
     return 0
   }
   const found = probe(packagesFor(choices))
@@ -135,7 +138,7 @@ async function main(argv: string[]): Promise<number> {
   } else {
     for (const line of reviewLines(plan, found)) out(draw(line))
     out()
-    const yes = flag('--yes') || (tty && (await confirm({ message: 'Install these?', default: true, theme })))
+    const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message: 'Install these?', default: true })))
     if (!yes) {
       out(tty ? 'Nothing installed. Your answers are saved; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
       log.info('install declined', { apt: plan.apt, yazi: plan.yazi, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams })

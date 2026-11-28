@@ -55,6 +55,7 @@ const fakeRenders = (
     files = {},
     listed = [],
     jobs = [],
+    png = [720, 860],
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -64,6 +65,7 @@ const fakeRenders = (
     files?: Record<string, string>
     listed?: string[]
     jobs?: string[]
+    png?: [number, number]
   } = {},
 ) => {
   const ran: string[][] = []
@@ -72,6 +74,7 @@ const fakeRenders = (
   let opens = 0
   let session = 'sess-1'
   mock.store(on, store)
+  const clock = mock.clock(on)
   mock.env(on, {
     HOME: '/home/test',
     ...(tmux ? { TMUX: '/tmp/tmux-1000/ghostty,123,0', TMUX_PANE: '%5' } : {}),
@@ -95,7 +98,7 @@ const fakeRenders = (
   on('fs.read', (_, e) => {
     reads.push(e.path)
     if (e.path in files) return { value: files[e.path]! }
-    return { value: { base64: pngHeader(720, 860) } }
+    return { value: { base64: pngHeader(...png) } }
   })
   on('fs.stat', () => {
     if (!cached) return { deny: 'ENOENT: no such file' }
@@ -111,6 +114,7 @@ const fakeRenders = (
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: session }))
   return {
+    clock,
     ran,
     reads,
     written,
@@ -214,14 +218,55 @@ test('a resumed session gets its own tabs back with the same one open', async ($
 })
 
 test('a PNG gone from the cache is drawn again from its source', async ($, on) => {
-  const { ran } = fakeRenders(on, { store: sessions({ 'sess-1': [saved('a', 1)] }), cached: false })
+  const { ran, clock } = fakeRenders(on, { store: sessions({ 'sess-1': [saved('a', 1)] }), cached: false })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  // Drawn off the render path: the pane says so until it's done.
+  expect(await ui.find({ type: 'Text', text: /drawing it again/ })).toBeDefined()
+  await clock.advance(1)
   const mmdc = ran.find(argv => argv[0]?.endsWith('/node_modules/.bin/mmdc'))
   expect(mmdc?.[mmdc.indexOf('-o') + 1]).toBe('/home/test/.cache/claude-diagram-pane/a.png')
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
+})
+
+test('a PNG that can’t be drawn again says why, and can be tried again', async ($, on) => {
+  const { ran, clock } = fakeRenders(on, {
+    store: sessions({ 'sess-1': [saved('a', 1)] }),
+    cached: false,
+    exitCode: argv => (argv[0]?.endsWith('mmdc') ? 1 : 0),
+  })
+  const tries = () => ran.filter(argv => argv[0]?.endsWith('mmdc')).length
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await clock.advance(1)
+  expect(await ui.find({ type: 'Text', text: /Couldn't draw it again/ })).toBeDefined()
+  expect(tries()).toBe(1)
+  await ui.press({ key: 'redraw' })
+  await clock.advance(1)
+  expect(tries()).toBe(2)
+  await ui.unmount()
+})
+
+test('tabs saved the old way, all sessions under one key, still come back to each session', async ($, on) => {
+  const { setSession } = fakeRenders(on, { store: sessions({ other: [saved('c', 3)] }) })
+  const shownTitle = async () => {
+    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+    const alt = (await ui.find({ type: 'Image' }))?.props.alt
+    await ui.unmount()
+    return alt
+  }
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Mine')
+  setSession('other')
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await shownTitle()).toBe('Saved c')
+  setSession('sess-1')
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(await shownTitle()).toBe('Mine')
 })
 
 test('past 50 diagrams the least recently opened is deleted', async ($, on) => {
@@ -258,7 +303,7 @@ test('the log view lists what happened', async ($, on) => {
   await show($, 'Loop')
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'log' })
-  expect(await ui.find({ type: 'Text', text: /show "Loop" rendered 720x860/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /INFO diagram-pane: diagram rendered \{"title":"Loop","width":720,"height":860,/ })).toBeDefined()
   await ui.press({ key: 'log' })
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
@@ -382,4 +427,22 @@ test('boxes are measured in the font their text is drawn in', async ($, on) => {
   expect(drawn).toContain('monospace')
   expect(config.fontFamily).toBe(drawn)
   expect(config.sequence).toEqual({ actorFontFamily: drawn, noteFontFamily: drawn, messageFontFamily: drawn })
+})
+
+test('a PNG too big to show is shrunk with magick, else with convert', async ($, on) => {
+  const { ran } = fakeRenders(on, { png: [4000, 3000], exitCode: argv => (argv[0] === 'magick' ? 127 : 0) })
+
+  expect((await show($, 'Huge')).deny).toBeUndefined()
+  const resizers = ran.filter(argv => argv.includes('-resize')).map(argv => argv[0])
+  expect(resizers.slice(0, 2)).toEqual(['magick', 'convert'])
+})
+
+test('with no ImageMagick the diagram still shows, and the log says why', async ($, on) => {
+  fakeRenders(on, { png: [4000, 3000], exitCode: argv => (['magick', 'convert'].includes(argv[0]!) ? 127 : 0) })
+
+  expect((await show($, 'Huge')).deny).toBeUndefined()
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'log' })
+  expect(await ui.find({ type: 'Text', text: /WARN diagram-pane: resize failed/ })).toBeDefined()
+  await ui.unmount()
 })

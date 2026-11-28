@@ -12,9 +12,15 @@
 # or null is written bare; anything else is a JSON string.
 
 AH_LOG_MAX_BYTES=$((1024 * 1024))
+# The folders the hub's parts share (core/contract.json), unless whoever
+# sourced this has them already.
+# shellcheck source=contract.sh
+[[ -n ${AH_LOGS:-} ]] || source "${BASH_SOURCE[0]%/*}/contract.sh"
 
+# ah_log_dir: the folder the logs go in, into $REPLY (no subshell, as ah_log
+# runs on hot paths).
 ah_log_dir() {
-  printf '%s' "${AGENT_HUB_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-hub/logs}"
+  REPLY=$AH_LOGS
 }
 
 ah_log_level_ok() {
@@ -64,7 +70,8 @@ ah_log_line() {
 # transcript, unless the call names one itself.
 ah_log() {
   ah_log_level_ok "$1" || return 0
-  local dir=${AGENT_HUB_LOG_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-hub/logs}
+  ah_log_dir
+  local dir=$REPLY
   local file=$dir/$2.log
   local -a args=("$@")
   if [[ -n ${CLAUDE_CODE_SESSION_ID:-} ]]; then

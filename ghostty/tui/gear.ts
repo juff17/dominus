@@ -12,6 +12,7 @@ import { type ImageId, gridRow, placeGrid, transmitFile } from './kitty.ts'
 import { ACCENT } from './palette.ts'
 import { png } from './png.ts'
 import { writeAtomic } from '../core/json.ts'
+import { type Logger, warnOnce } from '../core/log.ts'
 
 // A terminal cell's size in pixels.
 export type Cell = { cw: number; ch: number }
@@ -82,3 +83,75 @@ export const gearRow = (id: ImageId, f: Fit, row: number): string => gridRow(id,
 // through the picture's clear pixels.
 export const centredRow = (cells: string, cols: number, w: number, fill: string): string =>
   `${fill}${' '.repeat(w)}\x1b[${Math.floor((w - cols) / 2) + 1}G${fill}${cells}\x1b[0m`
+
+// What the rail and the empty board each keep to show their gear: the cell
+// size tmux last gave, and what was last sent to the terminal, so a picture
+// goes again only when the size or the theme colour changes, or the caller
+// says the terminal lost it (resend). `frames` are the pictures sent
+// together, the first one's art deciding the fit (the rail's two turns are
+// the same size). A send that fails leaves nothing marked sent, so a draw
+// tries again, but no sooner than RETRY_MS after: the rail draws as often as
+// a gear turns, and each try writes the pictures afresh.
+export type GearFrame = { id: ImageId; name: string; art: Art }
+export type GearSenderOptions = { dir: string; frames: readonly GearFrame[]; log: Logger; write?: typeof gearFile; now?: () => number }
+export const RETRY_MS = 3000
+export type GearSender = {
+  readonly cell: Cell | null
+  // Takes a cell size read from tmux; true when it changed. null (no client
+  // yet) leaves the last one.
+  readCell(read: Cell | null): boolean
+  resend(): void
+  // The gear fitted to maxCols × maxRows, its pictures sent when they need to
+  // be; null while there's no cell size, no room, or the pictures failed.
+  fit(maxCols: number, maxRows: number): Fit | null
+  // What to write ahead of the next frame, once.
+  takeSetup(): string
+}
+
+export function gearSender({ dir, frames, log, write = gearFile, now = Date.now }: GearSenderOptions): GearSender {
+  let cell: Cell | null = null
+  let sent = ''
+  let setup = ''
+  let failed = { spec: '', at: Number.NEGATIVE_INFINITY }
+  return {
+    get cell() {
+      return cell
+    },
+    readCell(read) {
+      if (!read || (read.cw === cell?.cw && read.ch === cell?.ch)) return false
+      cell = read
+      return true
+    },
+    resend() {
+      sent = ''
+      failed = { spec: '', at: Number.NEGATIVE_INFINITY }
+    },
+    fit(maxCols, maxRows) {
+      const at = cell
+      const f = at && fit(frames[0].art, at, maxCols, maxRows)
+      if (!at || !f) return null
+      const spec = `${f.scale} ${f.cols} ${f.rows} ${at.cw} ${at.ch} ${ACCENT}`
+      if (spec === sent) return f
+      if (spec === failed.spec && now() - failed.at < RETRY_MS) return null
+      try {
+        setup = frames.map(fr => sendGear(fr.id, write(dir, fr.name, fr.art, f, at), f)).join('')
+      } catch (err) {
+        failed = { spec, at: now() }
+        // Tried again every few seconds, so said once.
+        warnOnce(log, 'gear not drawn', err, { path: dir })
+        return null
+      }
+      sent = spec
+      log.debug('gear sent', { scale: f.scale, cols: f.cols, rows: f.rows, cw: at.cw, ch: at.ch })
+      return f
+    },
+    takeSetup() {
+      const s = setup
+      setup = ''
+      return s
+    },
+  }
+}
+
+// The placeholder rows of picture `id` at fit f.
+export const gearCells = (id: ImageId, f: Fit): GearCells => ({ cols: f.cols, rows: Array.from({ length: f.rows }, (_, r) => gearRow(id, f, r)) })

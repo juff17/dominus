@@ -6,6 +6,7 @@ import { columnsShown, frame, shortDate, title } from './draw.ts'
 import { type Setup, type TicketsState, onKey, setBoard, start } from './state.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
 import type { Board } from './tracker.ts'
+import { visible } from '../../tui/text.ts'
 
 const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*[mGX]/g, '')
 const text = (lines: string[]): string => lines.map(plain).join('\n')
@@ -24,7 +25,8 @@ const boardState = (b: Board = BOARD): TicketsState => {
 test('every line is the frame’s width, and the last is the footer', () => {
   const f = frame(boardState(), SIZE, NOW)
   assert.equal(f.lines.length, SIZE.rows)
-  for (const l of f.lines) assert.equal([...plain(l)].length <= SIZE.cols, true)
+  // In cells, as the terminal counts them: a wide glyph takes two.
+  for (const l of f.lines) assert.ok(visible(l) <= SIZE.cols, plain(l))
   assert.match(plain(f.lines.at(-1) ?? ''), /o\sopen\s+a\sagent/)
 })
 

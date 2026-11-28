@@ -9,6 +9,7 @@ import copy
 import json
 import subprocess
 import sys
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -19,7 +20,8 @@ from babysit_harness import Sandbox, load
 
 SCRIPT = HERE.parent / "skills/pipeline-watch/scripts/watch_pipeline.py"
 
-wp = load("watch_pipeline", SCRIPT)
+watch_pipeline = load("watch_pipeline", SCRIPT)
+REAL_SLEEP = time.sleep
 
 SHA = "c0ffee0011223344556677889900aabbccddeeff"
 
@@ -76,7 +78,7 @@ def gl_routes(status="running", jobs=None, latest=900):
 
 class Target(unittest.TestCase):
     def parsed(self, text, kind=None):
-        forge, pid, ref = wp.parse_target(text, kind)
+        forge, pid, ref = watch_pipeline.parse_target(text, kind)
         return type(forge).__name__, forge.host, forge.project, pid, ref
 
     def test_pipeline_urls(self):
@@ -92,20 +94,20 @@ class Target(unittest.TestCase):
         self.assertEqual(self.parsed("https://gitlab.com/grp/app@v1.2.0"), ("GitLab", "gitlab.com", "grp/app", None, "v1.2.0"))
 
     def test_a_self_managed_name_needs_forge(self):
-        with self.assertRaisesRegex(wp.SetupError, r"can't tell whether git\.acme\.io is GitHub or GitLab"):
-            wp.parse_target("git.acme.io/team/app@main")
+        with self.assertRaisesRegex(watch_pipeline.SetupError, r"can't tell whether git\.acme\.io is GitHub or GitLab"):
+            watch_pipeline.parse_target("git.acme.io/team/app@main")
         self.assertEqual(self.parsed("git.acme.io/team/app@main", "gitlab")[0], "GitLab")
 
     def test_bad_input_is_a_setup_error(self):
         for text in ("", "main", "https://github.com/o/app", "github.com/app@main", "gitlab.com/grp/app@",
                      "https://gitlab.com/grp/app/-/jobs/5", "github.com/o/app@main extra words"):
-            with self.subTest(text), self.assertRaises(wp.SetupError):
-                wp.parse_target(text)
+            with self.subTest(text), self.assertRaises(watch_pipeline.SetupError):
+                watch_pipeline.parse_target(text)
 
     def test_a_pr_or_mr_url_points_at_pr_babysit(self):
         for url in ("https://github.com/o/app/pull/4", "https://gitlab.com/grp/app/-/merge_requests/9"):
-            with self.assertRaisesRegex(wp.SetupError, "is a PR or MR, not a pipeline: watch it with /pr-babysit"):
-                wp.parse_target(url)
+            with self.assertRaisesRegex(watch_pipeline.SetupError, "is a PR or MR, not a pipeline: watch it with /pr-babysit"):
+                watch_pipeline.parse_target(url)
 
 
 class Cli(unittest.TestCase):
@@ -209,16 +211,22 @@ class Polls(unittest.TestCase):
         polls = list(polls)
         self.box.routes(polls.pop(0))
 
-        def sleep(_):
+        def sleep(seconds):
+            # time.sleep is patched for the whole process, and subprocess
+            # sleeps in short steps while it waits for a slow fake gh. Only
+            # the watcher's own wait (--interval, 5 s or more) is a poll.
+            if 0 < seconds < 1:
+                return REAL_SLEEP(seconds)
             if not polls:
                 raise Stop
             self.box.routes(polls.pop(0))
+            return None
 
         out = []
-        with mock.patch.object(wp.time, "sleep", side_effect=sleep), \
-                mock.patch.object(wp, "emit", side_effect=lambda tag, msg: out.append(f"[{tag}] {msg}")):
+        with mock.patch.object(watch_pipeline.time, "sleep", side_effect=sleep), \
+                mock.patch.object(watch_pipeline, "emit", side_effect=lambda tag, msg: out.append(f"[{tag}] {msg}")):
             try:
-                code = wp.main([target, "--session", "s1", *argv])
+                code = watch_pipeline.main([target, "--session", "s1", *argv])
             except Stop:
                 code = "killed"
         return code, out
@@ -334,8 +342,7 @@ class Polls(unittest.TestCase):
     def test_failed_polls_are_told_after_the_settings_count(self):
         self.box.settings.write_text(json.dumps({"prBabysit.errorAfter": 2}))
         down = {GH_RUN: {"_exit": 1, "_stderr": "HTTP 502: Bad Gateway"}}
-        with mock.patch.object(wp, "SETTINGS", self.box.settings):
-            _, lines = self.watch(GH_URL, gh_routes(), *[down] * 3)
+        _, lines = self.watch(GH_URL, gh_routes(), *[down] * 3)
         errors = [line for line in lines if line.startswith("[error]")]
         self.assertEqual(errors, ["[error] API calls failed 2 polls in a row, still retrying: HTTP 502: Bad Gateway"])
 
@@ -347,10 +354,33 @@ class Polls(unittest.TestCase):
         self.assertEqual([(n["title"], n["message"]) for n in self.notes()],
                          [("pipeline-watch gitlab.com/grp/app@gone", "Watch stopped: no pipeline on gone in gitlab.com/grp/app")])
 
-    def test_a_second_watcher_on_the_same_session_is_busy(self):
-        base = wp.base_path(wp.hub_forge.GitHub("github.com", "o/app"), 7001, None)
+    def test_a_new_session_clears_old_state_but_not_a_live_sessions(self):
+        base = watch_pipeline.base_path(watch_pipeline.hub_forge.GitHub("github.com", "o/app"), 7001, None)
         base.parent.mkdir(parents=True)
-        held = wp.hub_watch.take_lock(f"{base}.s1.lock")
+        for session in ("live", "gone"):
+            Path(f"{base}.{session}.json").write_text('{"events": [], "pipeline": 7001}')
+        held = watch_pipeline.hub_watch.take_lock(f"{base}.live.lock")
+        self.addCleanup(held.close)
+        # A lock file left by a watcher that has gone holds nothing. It stays:
+        # only a holder may remove a lock file.
+        Path(f"{base}.gone.lock").write_text("")
+        with mock.patch.object(watch_pipeline.files, "try_lock", side_effect=AssertionError("took a lock to check it")):
+            self.assertEqual(watch_pipeline.session_state(base, "s1"), Path(f"{base}.s1.json"))
+        self.assertEqual(sorted(p.name for p in base.parent.iterdir()),
+                         [f"{base.name}.gone.lock", f"{base.name}.live.json", f"{base.name}.live.lock"])
+
+    def test_a_watcher_removes_its_own_lock_file_as_it_ends(self):
+        base = watch_pipeline.base_path(watch_pipeline.hub_forge.GitHub("github.com", "o/app"), 7001, None)
+        for polls, ended in (((gh_routes(status="completed", conclusion="success"),), 0),
+                             ((gh_routes(),), "killed")):
+            code, _ = self.watch(GH_URL, *polls)
+            self.assertEqual(code, ended)
+            self.assertFalse(Path(f"{base}.s1.lock").exists(), ended)
+
+    def test_a_second_watcher_on_the_same_session_is_busy(self):
+        base = watch_pipeline.base_path(watch_pipeline.hub_forge.GitHub("github.com", "o/app"), 7001, None)
+        base.parent.mkdir(parents=True)
+        held = watch_pipeline.hub_watch.take_lock(f"{base}.s1.lock")
         self.addCleanup(held.close)
         code, lines = self.watch(GH_URL, gh_routes())
         self.assertEqual((code, lines), (2, [f"[busy] {GH_URL} is already being watched by session s1"]))

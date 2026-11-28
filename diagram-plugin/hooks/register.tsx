@@ -14,7 +14,7 @@ const VIEWER = 'ghostty' as 'claude' | 'ghostty'
 
 async function openPane($: EngineInterface, focus = false) {
   const opened = await $.ui.open(focus ? { id: PANE, title: TITLE, focus } : { id: PANE, title: TITLE })
-  if (!opened.isPlaced) log($, `pane not placed: ${opened.reason}`)
+  if (!opened.isPlaced) log($, 'warn', 'pane not placed', { reason: opened.reason })
 }
 
 export const register: Register = on => {
@@ -36,7 +36,7 @@ export const register: Register = on => {
       isDeferred: false,
     })
     const restored = await restore($)
-    log($, `session.start surface=${e.surface} restored=${restored}`)
+    log($, 'info', 'session started', { surface: e.surface, restored })
     if (VIEWER === 'claude' && restored > 0 && e.surface === 'terminal') void openPane($)
 
     return next(e)
@@ -46,18 +46,18 @@ export const register: Register = on => {
     try {
       await endSession($, e.reason)
     } catch (error) {
-      log($, `session.end failed: ${describe(error)}`)
+      log($, 'error', 'session end failed', { err: describe(error), reason: e.reason })
     }
     return next(e)
   })
 
   on('session.attach', async ($, e, next) => {
-    log($, `session.attach surface=${e.surface} client=${e.clientId}`)
+    log($, 'debug', 'session attached', { surface: e.surface, client: e.clientId })
     return next(e)
   })
 
   on('session.detach', async ($, e, next) => {
-    log($, `session.detach surface=${e.surface} client=${e.clientId} reason=${e.reason}`)
+    log($, 'debug', 'session detached', { surface: e.surface, client: e.clientId, reason: e.reason })
     return next(e)
   })
 
@@ -72,10 +72,10 @@ export const register: Register = on => {
     const started = Date.now()
     const diagram = await renderMermaid($, title, mermaid)
     if ('error' in diagram) {
-      log($, `show "${title}" failed: ${diagram.error.split('\n')[0]}`)
+      log($, 'warn', 'diagram failed', { title, err: diagram.error.split('\n')[0] })
       return { deny: `Mermaid failed to render:\n${diagram.error}` }
     }
-    log($, `show "${title}" rendered ${diagram.width}x${diagram.height} in ${Date.now() - started}ms`)
+    log($, 'info', 'diagram rendered', { title, width: diagram.width, height: diagram.height, ms: Date.now() - started })
 
     const count = await addDiagram($, diagram)
     if (VIEWER === 'claude') await openPane($)
@@ -83,7 +83,7 @@ export const register: Register = on => {
 
     return { result: `Shown in ${where} as "${title}" (${count} of ${count}).` }
   }).catch(($, _, next) => {
-    log($, `show failed (${next.error.kind}): ${next.error.message ?? 'no message'}`)
+    log($, 'error', 'show threw', { kind: next.error.kind, err: next.error.message ?? '' })
     return { deny: 'diagram-pane: rendering failed; press `d` in the diagram pane to see its log.' }
   })
 
@@ -91,13 +91,13 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
     if (e.surface !== 'terminal') {
-      log($, `render skipped on surface=${e.surface}`)
+      log($, 'debug', 'render skipped', { surface: e.surface })
       return next(e)
     }
     try {
       return await drawPane($, e)
     } catch (error) {
-      log($, `render threw: ${describe(error)}`)
+      log($, 'error', 'render threw', { err: describe(error), stack: error instanceof Error ? error.stack : undefined })
       const { Box, Text } = $.ui.resolve(e)
       return (
         <Box paddingX={1}>

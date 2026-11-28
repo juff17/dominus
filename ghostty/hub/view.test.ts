@@ -33,7 +33,7 @@ const agent = (id: string, extra: object = {}) =>
   ...extra,
   }) as unknown as Agent
 const monitor = (key: string, extra: object = {}) =>
-  ({ key, task: key, description: `watch ${key}`, state: 'watching', kind: 'logger', startedAt: NOW - 9 * MIN, ...extra }) as Monitor
+  ({ key, task: key, description: `watch ${key}`, state: 'watching', kind: 'log-watcher', startedAt: NOW - 9 * MIN, ...extra }) as Monitor
 
 const PREFS: HubPrefs = { shown: LANES, doneCards: 2, monitorRows: 5, broke: new Set(['failed']), attention: new Set(['manual']) }
 
@@ -81,7 +81,8 @@ const WORLD = [
 ]
 
 test('the board fills the screen exactly, every line as wide as it', () => {
-  for (const [w, h] of [[140, 40], [200, 50], [120, 30]]) {
+  // 60 is the narrowest board Settings allow, where the monitors' columns shrink.
+  for (const [w, h] of [[140, 40], [200, 50], [120, 30], [76, 30], [60, 30]]) {
     const f = boardFrame(ui({ agents: WORLD }), PREFS, { w, h }, recorder().acts)
     assert.equal(f.lines.length, h)
     for (const l of f.lines) assert.equal(width(text(l)), w)

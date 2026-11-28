@@ -167,7 +167,8 @@ Then ask one AskUserQuestion:
   from files (`terminal-capture.md`).
 - Change code only with `--fix`, and only in the branch's worktree. Never
   push.
-- Never use `git stash`.
+- Never use `git stash`. `${CLAUDE_PLUGIN_ROOT}/references/watching.md`
+  says why.
 - Ask every question through AskUserQuestion. The session runs in the
   background, so a question in plain text may never be seen.
 - Call the Playwright plugin as installed. Never copy it.

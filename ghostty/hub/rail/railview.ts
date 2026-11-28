@@ -34,10 +34,10 @@ function button(icon: string, label: string, on: boolean, cursor: boolean, w: nu
 }
 
 // The gear at the top when there's room for it beside everything else, work
-// and hub under it, the counts `c` under them, and + new, ? help and
+// and hub under it, the counts `tally` under them, and + new, ? help and
 // ⚙ set kept to the bottom. `cursor` is the button the keys rest on, while
 // the rail has focus.
-export function frame<A>(w: number, h: number, view: RailView, c: Record<Lane, number>, acts: RailActs<A>, mark: Mark | null = null, cursor: RailButton | null = null): { lines: string[]; buttons: Pressable<A>[] } {
+export function frame<A>(w: number, h: number, view: RailView, tally: Record<Lane, number>, acts: RailActs<A>, mark: Mark | null = null, cursor: RailButton | null = null): { lines: string[]; buttons: Pressable<A>[] } {
   const gear = mark && h >= WITHOUT_MARK - 1 + mark.rows.length
   const lines = gear ? mark.rows.map(cells => centredRow(cells, mark.cols, w, BG)) : [render([], w, BG)]
   const buttons: Pressable<A>[] = []
@@ -46,13 +46,13 @@ export function frame<A>(w: number, h: number, view: RailView, c: Record<Lane, n
     lines.push(...ls, render([], w, BG))
   }
   add('work', button('▣', t('rail.work'), view === 'work', cursor === 'work', w))
-  add('hub', button('◫', t('rail.hub'), view === 'hub', cursor === 'hub', w, c.needs > 0))
+  add('hub', button('◫', t('rail.hub'), view === 'hub', cursor === 'hub', w, tally.needs > 0))
   lines.push(render([[` ${'─'.repeat(Math.max(1, w - 2))}`, fg(P.surface1)]], w, BG))
   const count = (glyph: string, n: number, color: string, bold = false) => render([[` ${glyph} ${n}`, (bold ? BOLD : '') + fg(color)]], w, BG)
-  lines.push(count('▲', c.needs, c.needs ? P.peach : P.overlay1, c.needs > 0))
-  lines.push(count('✻', c.working, P.blue))
-  lines.push(count('✓', c.done, P.green))
-  lines.push(count('○', c.idle, P.sub))
+  lines.push(count('▲', tally.needs, tally.needs ? P.peach : P.overlay1, tally.needs > 0))
+  lines.push(count('✻', tally.working, P.blue))
+  lines.push(count('✓', tally.done, P.green))
+  lines.push(count('○', tally.idle, P.sub))
   const tail = (id: RailButton, icon: string, label: string): [RailButton, string[]] => [id, button(icon, label, false, cursor === id, w)]
   const bottom = [tail('newAgent', '+', t('rail.new')), tail('help', '?', t('rail.help')), tail('settings', '⚙', t('rail.settings'))]
   // A rail too short for them all drops ⚙ set, then ? help, then + new,

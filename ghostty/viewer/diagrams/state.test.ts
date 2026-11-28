@@ -41,7 +41,7 @@ test('config: the viewer pane has a header row; the diagrams window a frame and 
     pane.modes.map(m => m.exit),
     [10, 0],
   )
-  const win = config({ ...VIEWER, DV_FRAME: '1' })
+  const win = config({ ...VIEWER, DV_FRAME: '1' }, 85)
   assert.deepEqual([win.header, win.edge, win.share, win.above, win.below], [false, 1, 85, 2, 2])
 })
 
@@ -66,6 +66,7 @@ test('the wheel zooms in and out about the pointer', () => {
   const s = createState(config({}))
   assert.deepEqual(mouseAction(s, SIZE, press(1, 2, { button: 64 })), { act: 'zoom', dir: 1, at: { px: 5, py: 10 } })
   assert.deepEqual(mouseAction(s, SIZE, press(1, 2, { button: 65 })), { act: 'zoom', dir: -1, at: { px: 5, py: 10 } })
+  assert.equal(mouseAction(s, SIZE, press(1, 2, { button: 66 })), undefined, 'a sideways swipe zooms nothing')
 })
 
 test('a press grabs the picture, a drag moves it, a release lets go', () => {
@@ -94,7 +95,7 @@ test('a click on a chip selects it, and on its × closes it', () => {
 })
 
 test('in the diagrams window, a click outside the frame quits', () => {
-  const s = createState(config({ DV_FRAME: '1' }))
+  const s = createState(config({ DV_FRAME: '1' }, 85))
   assert.deepEqual(mouseAction(s, SIZE, press(1, 1)), { act: 'quit', code: 0 })
   assert.equal(mouseAction(s, SIZE, press(50, 15))?.act, 'grab')
 })

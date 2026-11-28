@@ -8,7 +8,8 @@ import { fileURLToPath } from 'node:url'
 
 import { type Agent, launch } from '../../agents/model.ts'
 import type { Hint } from '../../tui/chrome.ts'
-import { type Here, type Item, arrange, handoffPlace, handoffSpec } from './todo.ts'
+import { FILING_TIMEOUT_MS, type Here, type Item, arrange, handoffPlace, handoffSpec } from './todo.ts'
+import { load } from '../../settings/settings.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
 
@@ -16,6 +17,7 @@ import * as ui from './todo-ui.ts'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 
+const SETTINGS = load()
 const now = new Date(2026, 10, 7, 15, 0).getTime()
 const hour = 60 * 60 * 1000
 const item = (id: string, cat: string, root: string, created: number, done: number | null = null) =>
@@ -138,6 +140,7 @@ test('the mouse: the wheel moves, a left press picks a row or a mode, nothing el
   const at = { prompt: null, top: 3, height: 10 }
   assert.deepEqual(ui.mouseAction({ button: 64, x: 1, y: 5 }, at), { move: -1 })
   assert.deepEqual(ui.mouseAction({ button: 65, x: 1, y: 5 }, at), { move: 1 })
+  assert.equal(ui.mouseAction({ button: 67, x: 1, y: 5 }, at), null, 'a sideways swipe moves nothing')
   assert.deepEqual(ui.mouseAction({ button: 0, x: 4, y: 1 }, at), { header: 4 })
   assert.deepEqual(ui.mouseAction({ button: 0, x: 4, y: 3 }, at), { row: 0 })
   assert.deepEqual(ui.mouseAction({ button: 0, x: 4, y: 12 }, at), { row: 9 })
@@ -300,17 +303,17 @@ test('the edit form adds images to its title or note, and drops only those whose
 
 test('Shift+A on a failed filing starts from its message, else from nothing', () => {
   const failed = { id: 'f1', title: 'the message', filing: { started: now, error: 'no' } }
-  assert.deepEqual(ui.manualPrompt(failed), { kind: 'title', text: 'the message', replaces: 'f1' })
+  assert.deepEqual(ui.manualPrompt(failed, FILING_TIMEOUT_MS), { kind: 'title', text: 'the message', replaces: 'f1' })
   const shot = { ...failed, images: [{ n: 1, path: '/i/a.png' }] }
-  assert.deepEqual(ui.manualPrompt(shot), { kind: 'title', text: 'the message', replaces: 'f1', images: shot.images }, 'with its images')
-  assert.deepEqual(ui.manualPrompt({ ...failed, filing: { started: Date.now() } }), { kind: 'title', text: '' }, 'not while it is still filing')
-  assert.deepEqual(ui.manualPrompt(item('a1', 'bug', '/r/dot', now)), { kind: 'title', text: '' })
-  assert.deepEqual(ui.manualPrompt(undefined), { kind: 'title', text: '' }, 'an empty list')
+  assert.deepEqual(ui.manualPrompt(shot, FILING_TIMEOUT_MS), { kind: 'title', text: 'the message', replaces: 'f1', images: shot.images }, 'with its images')
+  assert.deepEqual(ui.manualPrompt({ ...failed, filing: { started: Date.now() } }, FILING_TIMEOUT_MS), { kind: 'title', text: '' }, 'not while it is still filing')
+  assert.deepEqual(ui.manualPrompt(item('a1', 'bug', '/r/dot', now), FILING_TIMEOUT_MS), { kind: 'title', text: '' })
+  assert.deepEqual(ui.manualPrompt(undefined, FILING_TIMEOUT_MS), { kind: 'title', text: '' }, 'an empty list')
 })
 
 test('what a filing item says when you try to change it', () => {
-  assert.match(ui.filingHint({ filing: { started: Date.now() } }), /still filing/)
-  assert.match(ui.filingHint({ filing: { started: Date.now(), error: 'x' } }), /^r retries/)
+  assert.match(ui.filingHint({ filing: { started: Date.now() } }, FILING_TIMEOUT_MS), /still filing/)
+  assert.match(ui.filingHint({ filing: { started: Date.now(), error: 'x' } }, FILING_TIMEOUT_MS), /^r retries/)
 })
 
 const REPOS = [
@@ -429,8 +432,8 @@ test('saving an edit trims the title and note, and refuses an empty title', () =
 })
 
 test('a saved edit says so; a failed one leaves the store’s error showing', () => {
-  assert.deepEqual(ui.savedNote({ title: 'New' }, undefined), { ok: true, text: 'Saved: New' })
-  assert.deepEqual(ui.savedNote(undefined, undefined), { ok: false, text: 'That todo is gone' }, 'deleted while it was being edited')
+  assert.deepEqual(ui.savedNote({ title: 'New' }, undefined), { tone: 'ok', text: 'Saved: New' })
+  assert.deepEqual(ui.savedNote(undefined, undefined), { tone: 'warn', text: 'That todo is gone' }, 'deleted while it was being edited')
   assert.equal(ui.savedNote(undefined, new Error('todos.json.lock is held')), null)
 })
 
@@ -440,7 +443,7 @@ const loose = { id: 'xp9', title: 'Show task type', cat: 'feature', repo: 'none'
 const here = { folder: '/r/dot/wt', root: '/r/dot', repo: 'dot', worktree: '/r/dot/wt', branch: 'wt' }
 
 test('the hand-off row opens on a worktree and opus', () => {
-  const p = ui.handoffPrompt(['k2x'], [repo], here, all)
+  const p = ui.handoffPrompt(['k2x'], [repo], here, SETTINGS, all)
   assert.deepEqual(
     { ...p, here: undefined },
     { kind: 'handoff', ids: ['k2x'], here: undefined, places: [{ cwd: '/r/dot/wt', git: true, moved: false }], inGit: 1, worktree: true, model: 'opus' },
@@ -450,21 +453,21 @@ test('the hand-off row opens on a worktree and opus', () => {
 })
 
 test('the hand-off row says which items go to the open folder because they are outside git', () => {
-  const p = ui.handoffPrompt(['k2x', 'xp9'], [repo, loose], here, all)
+  const p = ui.handoffPrompt(['k2x', 'xp9'], [repo, loose], here, SETTINGS, all)
   assert.deepEqual(p.places, [
     { cwd: '/r/dot/wt', git: true, moved: false },
     { cwd: '/r/dot/wt', git: true, moved: true },
   ])
-  const none = ui.handoffPrompt(['xp9'], [loose], { folder: '/home/me/notes', root: '/home/me/notes', repo: 'none', worktree: '', branch: '' }, all)
+  const none = ui.handoffPrompt(['xp9'], [loose], { folder: '/home/me/notes', root: '/home/me/notes', repo: 'none', worktree: '', branch: '' }, SETTINGS, all)
   assert.deepEqual([none.inGit, none.worktree, none.places[0].cwd], [0, false, '/home/me/notes'])
-  const gone = ui.handoffPrompt(['zz'], [repo], here, all)
+  const gone = ui.handoffPrompt(['zz'], [repo], here, SETTINGS, all)
   // An item deleted while the row opens reads as one without a repo, so
   // it counts toward "without a repo → dot"; handOff skips it later.
   assert.deepEqual(gone.places, [{ cwd: '/r/dot/wt', git: true, moved: true }], 'an item deleted meanwhile')
 })
 
 test('hand-off keys: b worktree or branch, m the model, ↵ starts', () => {
-  const p = ui.handoffPrompt(['k2x'], [repo], here, all)
+  const p = ui.handoffPrompt(['k2x'], [repo], here, SETTINGS, all)
   ui.handoffKey(p, 'b')
   assert.equal(p.worktree, false)
   const models = [1, 2, 3, 4].map(() => (ui.handoffKey(p, 'm'), p.model))
@@ -472,13 +475,13 @@ test('hand-off keys: b worktree or branch, m the model, ↵ starts', () => {
   assert.equal(ui.handoffKey(p, '\r'), 'start')
   assert.equal(ui.handoffKey(p, 't'), '', 't no longer picks a tab')
   assert.equal(ui.handoffKey(p, 'z'), '')
-  const none = ui.handoffPrompt(['xp9'], [loose], { folder: '/n', root: '/n', repo: 'none' } as Here, all)
+  const none = ui.handoffPrompt(['xp9'], [loose], { folder: '/n', root: '/n', repo: 'none' } as Here, SETTINGS, all)
   assert.equal(ui.handoffKey(none, 'b'), 'no-git')
   assert.equal(none.worktree, false)
 })
 
 test('what the hand-off row chose becomes the agent’s command', () => {
-  const p = ui.handoffPrompt(['k2x'], [repo], here, all)
+  const p = ui.handoffPrompt(['k2x'], [repo], here, SETTINGS, all)
   ui.handoffKey(p, 'm')
   const { worktree, model } = p
   const plan = launch(handoffSpec(handoffPlace(repo, p.here, all), { worktree, model }, all)!)
@@ -489,12 +492,12 @@ test('what the hand-off row chose becomes the agent’s command', () => {
 test('what the status row says once the agents start, or fail to', () => {
   const a = { title: 'One' }
   const b = { title: 'Two' }
-  assert.deepEqual(ui.handoffResult([a], []), { ok: true, text: 'Handed to an agent in the background: One' })
-  assert.deepEqual(ui.handoffResult([a, b], []), { ok: true, text: 'Handed 2 todos to agents in the background' })
-  assert.deepEqual(ui.handoffResult([a], ['Two: dot is gone from disk']), { ok: false, text: "Started 1; couldn't start Two: dot is gone from disk" })
-  assert.deepEqual(ui.handoffResult([], ['One: x', 'Two: y']), { ok: false, text: "couldn't start One: x; Two: y" })
+  assert.deepEqual(ui.handoffResult([a], []), { tone: 'ok', text: 'Handed to an agent in the background: One' })
+  assert.deepEqual(ui.handoffResult([a, b], []), { tone: 'ok', text: 'Handed 2 todos to agents in the background' })
+  assert.deepEqual(ui.handoffResult([a], ['Two: dot is gone from disk']), { tone: 'bad', text: "Started 1; couldn't start Two: dot is gone from disk" })
+  assert.deepEqual(ui.handoffResult([], ['One: x', 'Two: y']), { tone: 'bad', text: "couldn't start One: x; Two: y" })
   // Every item deleted before ↵: nothing started and nothing failed.
-  assert.deepEqual(ui.handoffResult([], []), { ok: true, text: 'Handed 0 todos to agents in the background' })
+  assert.deepEqual(ui.handoffResult([], []), { tone: 'ok', text: 'Handed 0 todos to agents in the background' })
 })
 
 const panes = new Map([
@@ -575,8 +578,8 @@ test('a closed tab reopens in its worktree, folder or repo, whichever is on disk
   assert.equal(ui.reopenDir(it), wt)
   assert.equal(ui.reopenDir({ worktree: '', cwd: '', root: join(base, 'nope') }), undefined)
   assert.equal(ui.reopenLine('claude', 'a1b2-c3'), 'claude --resume a1b2-c3')
-  assert.equal(ui.reopenLine('/my bin/claude', ''), '/my\\ bin/claude', 'no session: a new Claude')
-  assert.equal(ui.reopenLine('claude', "x'; rm"), "claude --resume x\\'\\;\\ rm", 'the session can’t break out of the line')
+  assert.equal(ui.reopenLine('/my bin/claude', ''), "'/my bin/claude'", 'no session: a new Claude')
+  assert.equal(ui.reopenLine('claude', "x'; rm"), "claude --resume 'x'\\''; rm'", 'the session can’t break out of the line')
 })
 
 test('scrolling keeps the selected item’s card in view, its row first', () => {
@@ -661,13 +664,6 @@ test('visible counts what shows, not the color codes', () => {
   assert.equal(ui.visible('\x1b[?2026h漢'), 2, 'a wide character is two cells')
 })
 
-test('shellQuote escapes everything but word characters, dots, slashes and dashes', () => {
-  assert.equal(ui.shellQuote('/usr/bin/claude-2.1'), '/usr/bin/claude-2.1')
-  assert.equal(ui.shellQuote('a b$c'), 'a\\ b\\$c')
-  assert.equal(ui.shellQuote('/x/😀'), '/x/\\😀', 'an emoji keeps both its halves together')
-  assert.ok(ui.shellQuote('😀').isWellFormed())
-})
-
 test('todo-view refuses to run without a terminal, and touches no store', () => {
   const base = mkdtempSync(join(tmpdir(), 'todo-ui-view-'))
   const file = join(base, 'state/todos.json')
@@ -689,7 +685,7 @@ test('a paste goes into the prompt’s text at the caret, newlines as spaces', (
   assert.deepEqual(title, { kind: 'title', text: 'fix the flaky bug', at: 14 })
   const claude: ui.ClaudePrompt = { kind: 'claude', text: '' }
   ui.pasteInto(claude, 'a\tb\x1b[31m')
-  assert.deepEqual(claude, { kind: 'claude', text: 'a  b[31m' }, 'tabs and controls tidied, the caret left at the end')
+  assert.deepEqual(claude, { kind: 'claude', text: 'a b[31m' }, 'tabs and controls tidied, the caret left at the end')
   const edit = ui.editPrompt({ id: 'x', title: 'T', cat: 'bug', note: '' } as Item)
   edit.field = 'note'
   ui.pasteInto(edit, 'one\ntwo')

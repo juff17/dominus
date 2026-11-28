@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""A fake `gh` / `glab` for approval.py's tests (test_pr_babysit_approval.py,
-and tests/contract/python-node.test.mjs): logs each call's argv to $FAKE_LOG
+"""A fake `gh` / `glab` for the approval.py tests (test_pr_babysit_approval.py
+and test_skill_approvals.py): logs each call's argv to $FAKE_LOG
 and answers `api <path>` from the JSON map in $FAKE_REPLIES, by "POST <path>"
 or "GET <path>" first, then <path>. "fail" fails the call; "forbidden" fails
 it as a token without the permission would. fake_forge.py is the richer one,

@@ -1,3 +1,5 @@
+import { CHROME } from '../../diagram-plugin/hooks/chrome.ts'
+
 // What install.sh has to install for the parts you chose, worked out from
 // what the machine already has (probe.ts), and the review that lists it the
 // way apt does before anything runs. No side effects: probe.ts looks, and
@@ -27,9 +29,11 @@ export type Probe = {
   claude: boolean
   // The dominus plugin is installed, at user scope.
   plugin: boolean
+  // Which of REPO_PLUGINS are installed, at user scope.
+  repoPlugins: readonly string[]
   // The diagram-pane plugin is installed, at user scope, with its npm packages.
   diagrams: boolean
-  // Google Chrome, which diagram-pane renders with, is at /usr/bin/google-chrome.
+  // Google Chrome, which diagram-pane renders with, is at CHROME.
   chrome: boolean
   // Which of TOOLKITS are installed, at user scope.
   toolkits: readonly string[]
@@ -43,8 +47,13 @@ export type Plan = {
   yazi: boolean
   claude: boolean
   plugin: boolean
-  // The Side panel's Diagrams: diagram-pane's npm packages, then the plugin.
+  // The Side panel's Diagrams: diagram-pane's npm packages, then the plugin
+  // unless it's installed already (then it's in refresh).
   diagrams: boolean
+  // This repo's plugins installed already, updated on every run: Claude Code
+  // runs a copy made when each was installed, so an edit here reaches it only
+  // through an update. Nothing to approve, so not in the review.
+  refresh: string[]
   // Diagrams need Chrome, which apt can't install: shown, but left to you.
   chromeByHand: boolean
   widget: boolean
@@ -58,6 +67,12 @@ export const ALWAYS = ['ghostty', 'tmux', 'jq']
 export const SANDBOX = ['bubblewrap', 'socat']
 // The Header runs btop.
 export const HEADER = ['btop']
+// The Side panel's Diagrams shrink a PNG too big to show with ImageMagick
+// (magick, or convert from 6).
+export const DIAGRAMS = ['imagemagick']
+
+// This repo's plugins, from its marketplace (.claude-plugin/marketplace.json).
+export const REPO_PLUGINS = ['dominus@dominus', 'diagram-pane@dominus'] as const
 
 // Anthropic's own plugins the hub's skills call rather than copy: the
 // reviewer's general pass and the tester's browser.
@@ -66,7 +81,12 @@ export const TOOLKITS = [
   { id: 'playwright@claude-plugins-official', name: 'playwright', why: 'the tester’s browser' },
 ] as const
 
-export const packagesFor = (c: Choices): string[] => [...ALWAYS, ...(c.sandbox ? SANDBOX : []), ...(c.header ? HEADER : [])]
+export const packagesFor = (c: Choices): string[] => [
+  ...ALWAYS,
+  ...(c.sandbox ? SANDBOX : []),
+  ...(c.header ? HEADER : []),
+  ...(c.sidePanel ? DIAGRAMS : []),
+]
 
 export function planOf(c: Choices, probe: Probe): Plan {
   const missing = packagesFor(c).filter(p => !probe.installed.has(p))
@@ -77,6 +97,7 @@ export function planOf(c: Choices, probe: Probe): Plan {
     claude: !probe.claude,
     plugin: !probe.plugin,
     diagrams: c.sidePanel && !probe.diagrams,
+    refresh: REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)),
     chromeByHand: c.sidePanel && !probe.chrome,
     widget: c.widget,
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
@@ -115,7 +136,13 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'aptInfo'>): Line[] {
     const vwidth = Math.max(...p.apt.map(n => probe.aptInfo[n]?.version.length ?? 0))
     for (const name of p.apt) {
       const info = probe.aptInfo[name]
-      const why = HEADER.includes(name) ? 'for the Header' : SANDBOX.includes(name) ? 'for the agent sandbox' : ''
+      const why = HEADER.includes(name)
+        ? 'for the Header'
+        : SANDBOX.includes(name)
+          ? 'for the agent sandbox'
+          : DIAGRAMS.includes(name)
+            ? 'for the Side panel’s Diagrams'
+            : ''
       lines.push({
         text: `  ${name.padEnd(width)}`,
         dim: info ? info.version.padEnd(vwidth) : 'version unknown',
@@ -141,7 +168,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'aptInfo'>): Line[] {
   }
   if (p.byHand.length)
     lines.push({ text: '' }, { text: `Install these yourself first (apt-get isn't here): ${p.byHand.join(', ')}`, tone: 'dim' })
-  if (p.chromeByHand) lines.push({ text: '' }, { text: 'Diagrams render with Google Chrome: install it yourself (/usr/bin/google-chrome).', tone: 'dim' })
+  if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
   if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
   lines.push({ text: 'Also links dominus into ~/.config/ghostty. Your own Claude settings aren’t touched.', tone: 'dim' })
   return lines
@@ -155,6 +182,7 @@ export function planFile(p: Plan): string {
     p.claude ? 'claude' : '',
     p.plugin ? 'plugin' : '',
     p.diagrams ? 'diagrams' : '',
+    ...p.refresh.map(id => `refresh ${id}`),
     ...p.toolkits.map(id => `toolkit ${id}`),
     `widget ${p.widget ? 'on' : 'off'}`,
   ]

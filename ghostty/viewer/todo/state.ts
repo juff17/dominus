@@ -1,6 +1,7 @@
 // The Todo mode's state: todo-view.ts creates it, draw.ts draws it, effects.ts
 // fills it from the world, and todo-ui.ts holds what each key does to it.
 
+import { socket } from '../../core/contract.ts'
 import { t } from '../../core/text.ts'
 import type { Agent } from '../../agents/model.ts'
 import { type PaneModes, paneModes, tabs as modeTabs } from '../modes.ts'
@@ -8,6 +9,7 @@ import type { BodyRow } from './draw.ts'
 import { type Arranged, type Here, type Item, arrange } from './todo.ts'
 import * as ui from './todo-ui.ts'
 import type { ConfirmPrompt, Prompt } from './todo-ui.ts'
+import type { Note } from '../shared/note.ts'
 
 // exit is 0 for this mode's own tab.
 export type ModeTabExit = { label: string; exit: number }
@@ -29,8 +31,6 @@ export type TabPane = { session: string; window: string; index: string; win: num
 // Every tab-session pane by its id (%N), or null while tmux can't say.
 export type Panes = Map<string, TabPane> | null
 
-export type Said = { text: string; color: string; until: number }
-
 export type State = {
   config: Config
   items: Item[]
@@ -46,7 +46,7 @@ export type State = {
   handingOff: Set<string>
   scroll: number
   prompt: Prompt | null
-  said: Said | null
+  note: Note | null
   drawn: BodyRow[]
 }
 
@@ -54,7 +54,7 @@ export type State = {
 // number is the layout window's, 0 outside one. TD_POPUP=1 is Alt+T's popup,
 // which has no mode tabs.
 export function config(env: NodeJS.ProcessEnv = process.env, argv = process.argv, cwd = process.cwd()): Config {
-  const [tabsSocket, tabsSession = ''] = env.DV_TABS?.split(':') ?? [env.AGENT_HUB_TABS_SOCKET || 'ghostty', '']
+  const [tabsSocket, tabsSession = ''] = env.DV_TABS?.split(':') ?? [socket('tabs', env), '']
   const popup = env.TD_POPUP === '1'
   const pane = paneModes(t('settings.modes.todo.name'), popup ? {} : env)
   return {
@@ -90,7 +90,7 @@ export function createState(conf: Config): State {
     handingOff: new Set(),
     scroll: 0,
     prompt: null,
-    said: null,
+    note: null,
     // The body rows last drawn, for clicks.
     drawn: [],
   }

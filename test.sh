@@ -14,10 +14,13 @@ ROOT=$PWD
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
 # A git hook gets whatever node is on PATH, often the system's, which can't run
-# TypeScript. Then fnm's newest install of .node-version goes first.
-if [[ $(node -p 'process.features.typescript' 2>/dev/null) != @(strip|transform) ]]; then
-  fnm_node=$(ls -d "${FNM_DIR:-$HOME/.local/share/fnm}/node-versions/v$(cat .node-version)".*/installation/bin 2>/dev/null | sort -V | tail -1)
-  [ -n "$fnm_node" ] && PATH="$fnm_node:$PATH"
+# TypeScript. Then the one install.sh would pick goes first (lib/node.sh).
+# shellcheck source=ghostty/bin/lib/node.sh
+source "$ROOT/ghostty/bin/lib/node.sh"
+if NODE=$(usable_node); then
+  PATH="${NODE%/*}:$PATH"
+else
+  echo "no Node.js $DOMINUS_NODE_MAJOR or later that runs TypeScript, on PATH or from fnm" >&2
 fi
 # Run from Claude, every log line and state file would carry its session.
 unset CLAUDE_CODE_SESSION_ID
@@ -35,10 +38,12 @@ suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.tes
 # The hub's own Claude Code plugin: its skills' scripts and agent_hub.
 suite_hub() { (cd hub-plugin && python3 -m unittest discover -s tests); }
 suite_mods() {
-  # The diagram-pane mod is tested by Claude Code's own runner; skip it quietly where it isn't installed.
+  # The diagram-pane mod is tested by Claude Code's own runner; skip it where
+  # it isn't installed, except on CI, whose mods job installs it.
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"
-    return 0
+    [[ ${CI:-} != true ]]
+    return
   fi
   (cd "$ROOT/diagram-plugin" && claude plugin test .)
 }

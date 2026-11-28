@@ -86,8 +86,9 @@ in: ask the user rather than make up values. Read the status back with
 
 The ticket-guard hook allows one `transitionJiraIssue` per session the hub
 started (a failed one doesn't count) and denies any `editJiraIssue` that sets
-more than the assignee, including through `executeWrite`. It also denies
-editing a comment that's already on the ticket.
+more than the assignee, including through `executeWrite` or
+`executeDestructive`. It also denies editing a comment that's already on the
+ticket.
 
 ## Links
 

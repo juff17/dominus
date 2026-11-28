@@ -27,6 +27,7 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
   const text = s => [{ type: 'text', text: s }]
 
   const sessions = []
+  /** @type {(name: string, s: Record<string, unknown>, entries: unknown[], options?: { project?: string }) => Record<string, unknown>} */
   const session = (name, s, entries, { project } = {}) => {
     const file = { sessionId: name, cwd: cwd('dotfiles'), kind: 'interactive', status: 'idle', startedAt: ms(120), statusUpdatedAt: ms(30), ...s }
     sessions.push(file)

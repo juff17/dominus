@@ -1,10 +1,14 @@
-// Reading what `ghostty-hub tray` printed, apart from the QML so a test can
-// run it.
+// Reading what `ghostty-hub tray` printed, and how often to ask, apart from
+// the QML so a test can run it (tests/contract/widget.test.mjs).
 .pragma library
 
 // Snapshots that may fail in a row before the widget says it's out of date,
 // so one slow cold start doesn't flicker it.
 var STALE_AFTER = 3
+
+// Every snapshot cold-starts Node, so while the inbox is shut and nothing
+// needs you the widget asks at most this often.
+var IDLE_POLL_MS = 10000
 
 // The words come from `tray text` (text.json's widget section). These few
 // stand in until they load, and for good if the tray command can't run.
@@ -18,6 +22,7 @@ var FALLBACK = {
     staleSince: "Not updating since {time}: {err}",
     exited: "it exited with {code}",
     printedNothing: "it printed nothing",
+    timedOut: "it took too long and was stopped",
     noSnapshot: "it printed no snapshot"
 }
 
@@ -57,12 +62,14 @@ function parse(run, words) {
     }
     const err = why(run.stderr)
     const code = run["exit code"]
+    // 124 is timeout(1)'s own exit, for a command it stopped.
+    if (code === 124 && !out) return { err: say(words, "timedOut") }
     return { err: err || out.split("\n").pop() || (code ? say(words, "exited", { code: code }) : say(words, "printedNothing")) }
 }
 
 // The line of stderr that says what went wrong. When tray.ts throws, Node
 // prints the source line, a caret, the error, its stack and then its own
-// version, so the last line is "Node.js v22…": the error's own line is the
+// version, so the last line is "Node.js v26…": the error's own line is the
 // one to show, else the last that isn't a stack frame or Node's furniture.
 function why(stderr) {
     const lines = String(stderr || "")
@@ -89,6 +96,15 @@ function namesWindow(title, name) {
     if (!name) return false
     const quoted = String(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
     return new RegExp("(^|[^\\w-])" + quoted + "($|[^\\w-])").test(String(title || ""))
+}
+
+// The snapshot poll's interval: `fast` (Settings' pollMs) while the inbox is
+// open, something needs you (▲ or ✗), or an act is settling; else
+// IDLE_POLL_MS, unless pollMs is slower still.
+function pollInterval(fast, expanded, snap, busy) {
+    const c = (snap && snap.counts) || {}
+    const urgent = expanded || c.you > 0 || c.broke > 0 || Object.keys(busy || {}).length > 0
+    return urgent ? fast : Math.max(fast, IDLE_POLL_MS)
 }
 
 function isSnapshot(data) {

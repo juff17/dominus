@@ -5,11 +5,13 @@
 # program as it's sourced.
 
 # The sockets can be moved for tests, which then never touch the real servers.
-LAYOUT_SOCKET=${GHOSTTY_LAYOUT_SOCKET:-ghostty-layout}
-TABS_SOCKET=${AGENT_HUB_TABS_SOCKET:-ghostty}
+# Their names and the folders below come from lib/contract.sh, which
+# ghostty-lib.sh sources first.
+LAYOUT_SOCKET=$AH_LAYOUT_SOCKET
+TABS_SOCKET=$AH_TABS_SOCKET
 # Where ghostty-claude-start saves where node and claude are, which Ghostty's
 # own PATH usually lacks.
-GHOSTTY_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/ghostty-layout
+GHOSTTY_CACHE=$AH_LAYOUT_CACHE
 AH_COMPONENT=${0##*/}
 AH_COMPONENT=${AH_COMPONENT#ghostty-}
 
@@ -30,47 +32,73 @@ session_window() {
 }
 
 # find_node: sets NODE to the Node.js on PATH, else the one
-# ghostty-claude-start last saw. Fails when there's neither. Some builds can't
-# run TypeScript (Ubuntu's own node has no type stripping), so when both are
-# there and differ, each is used only if it runs TypeScript; an upgrade can
-# also remove the saved one. hash and read, not command -v and cat in a
-# subshell, since the tray runs this every poll.
+# ghostty-claude-start last saw, else fnm's newest. Fails when there's none.
+# Each is used only if it fits (lib/node.sh: 26 or later, running
+# TypeScript): an upgrade can remove the saved one or replace it in place,
+# and a project can pin an older one on PATH. hash and read, not command -v
+# and cat in a subshell, and the check memoized, since the tray runs this
+# every poll.
 find_node() {
   NODE=''
-  local on_path='' cached=''
+  local on_path='' cached='' n
   hash node 2>/dev/null && on_path=${BASH_CMDS[node]}
   { IFS= read -r -d '' cached <"$GHOSTTY_CACHE/node"; } 2>/dev/null
   while [[ $cached == *$'\n' ]]; do cached=${cached%$'\n'}; done
-  if [[ -n $on_path ]] && [[ -z $cached || $on_path == "$cached" ]]; then
-    NODE=$on_path
-  elif [[ -n $on_path ]] && node_runs_ts "$on_path"; then
+  if [[ -n $on_path ]] && node_runs_ts "$on_path"; then
     NODE=$on_path
   elif [[ -x $cached ]] && node_runs_ts "$cached"; then
     NODE=$cached
   else
-    # Neither runs TypeScript: the one on PATH, if any, can still say so.
-    NODE=$on_path
+    while IFS= read -r n; do
+      if node_runs_ts "$n"; then
+        NODE=$n
+        break
+      fi
+    done < <(fnm_nodes)
+    # None fits: the one on PATH, if any, can still say so.
+    [[ -n $NODE ]] || NODE=$on_path
   fi
   [[ -n $NODE ]] && return 0
   ah_log warn "$AH_COMPONENT" "node not found" path "$GHOSTTY_CACHE/node" cached "$cached"
   return 1
 }
 
-# node_runs_ts <node>: whether that node can run .ts files, kept in
-# $GHOSTTY_CACHE/node-ts/ until that node changes.
+# node_runs_ts <node>: whether that node fits (node_fits in lib/node.sh), kept
+# in $GHOSTTY_CACHE/node-fits/ until that node changes.
 node_runs_ts() {
-  local memo="$GHOSTTY_CACHE/node-ts/${1//\//%}" answer=no
+  local memo="$GHOSTTY_CACHE/node-fits/${1//\//%}" answer=no
   if [[ -f $memo && ! $1 -nt $memo ]]; then
     read -r answer <"$memo"
     [[ $answer == yes ]]
     return
   fi
-  case $("$1" -p 'process.features.typescript' 2>/dev/null) in
-    strip | transform) answer=yes ;;
-  esac
-  ah_log info "$AH_COMPONENT" "node checked" path "$1" ts "$answer"
+  node_fits "$1" && answer=yes
+  ah_log info "$AH_COMPONENT" "node checked" path "$1" fits "$answer" major "$DOMINUS_NODE_MAJOR"
   mkdir -p "${memo%/*}" && echo "$answer" >"$memo"
   [[ $answer == yes ]]
+}
+
+# claude_bin: the claude to run, looked for in the places claudeBin in
+# core/paths.ts looks, for when no Node fits to ask it: AGENT_HUB_CLAUDE,
+# then the first that runs of PATH's, the one the tab session saved, and the
+# installers' places, else a bare claude for PATH to find or fail on.
+# tests/contract/paths.test.mjs holds the two to the same answer.
+claude_bin() {
+  if [[ -n ${AGENT_HUB_CLAUDE:-} ]]; then
+    printf '%s\n' "$AGENT_HUB_CLAUDE"
+    return
+  fi
+  local saved='' c places=()
+  mapfile -t places < <(type -aP claude)
+  { IFS= read -r saved <"$AH_CLAUDE"; } 2>/dev/null
+  places+=("$saved" "$HOME/.local/bin/claude" "$HOME/.claude/local/claude" /usr/local/bin/claude)
+  for c in "${places[@]}"; do
+    if [[ -n $c && -x $c && ! -d $c ]]; then
+      printf '%s\n' "$c"
+      return
+    fi
+  done
+  echo claude
 }
 
 # words <path> [name=value …]: a message from core/text.json, its {name}s
@@ -212,14 +240,15 @@ copy_prompt_examples() {
   done
 }
 
-# copy_env_example [root]: .env.example at the repo root copied to .env, kept
-# to you alone (0600), where there's no .env yet. A .env there already keeps
-# every line you wrote, and gets each key the example has that it lacks,
-# empty, at its end. Git ignores .env; Tickets reads it (settings/env.ts),
-# from DOMINUS_ENV_FILE instead when that's set.
+# copy_env_example [root] [env]: .env.example at the repo root copied to env
+# (default .env beside it, or DOMINUS_ENV_FILE), kept to you alone (0600),
+# where there's no such file yet. One there already keeps every line you
+# wrote, and gets each key the example has that it lacks, empty, at its end.
+# Git ignores .env; Tickets reads it (settings/env.ts), from DOMINUS_ENV_FILE
+# instead when that's set.
 copy_env_example() {
   local root=${1:-$(cd "$GHOSTTY_CONF/.." && pwd)} key
-  local example=$root/.env.example env=${DOMINUS_ENV_FILE:-$root/.env}
+  local example=$root/.env.example env=${2:-${DOMINUS_ENV_FILE:-$root/.env}}
   [[ -e $example ]] || return 0
   if [[ ! -e $env ]]; then
     (umask 077 && cp "$example" "$env")
@@ -228,7 +257,10 @@ copy_env_example() {
     return 0
   fi
   while IFS= read -r key; do
-    grep -qE "^[[:space:]]*(export[[:space:]]+)?$key=" "$env" || printf '%s=\n' "$key" >>"$env"
+    grep -qE "^[[:space:]]*(export[[:space:]]+)?$key=" "$env" && continue
+    # A last line with no newline would run into the key.
+    if [[ -s $env && -n $(tail -c 1 "$env") ]]; then echo >>"$env"; fi
+    printf '%s=\n' "$key" >>"$env"
   done < <(sed -nE 's/^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*)=.*/\1/p' "$example")
   if [[ -n $(find "$env" -perm /077 2>/dev/null) ]]; then
     echo "  warning .env can be read by others: chmod 600 $env" >&2

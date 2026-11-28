@@ -33,7 +33,16 @@
         ]
       },
       {
-        "matcher": "mcp__.*__(transitionJiraIssue|editJiraIssue|addCommentToJiraIssue|addOrEditJiraIssueComment|executeWrite)",
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.py"
+          }
+        ]
+      },
+      {
+        "matcher": "mcp__.*__(transitionJiraIssue|editJiraIssue|addCommentToJiraIssue|addOrEditJiraIssueComment|executeWrite|executeDestructive)",
         "hooks": [
           {
             "type": "command",

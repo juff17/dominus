@@ -20,15 +20,13 @@ import subprocess
 import time
 from pathlib import Path
 
-from agent_hub import files
+from agent_hub import contract, files
 from agent_hub import forge as hub_forge
 from agent_hub import watch as hub_watch
 from agent_hub.log import logger
 
 LOGGER = logger("approval")
 
-ROOT = files.runtime_dir() / "approvals"
-LOG = ROOT / "log.jsonl"
 RUNNING = "Already running"
 
 emit = hub_watch.emitter(LOGGER)
@@ -36,10 +34,21 @@ emit = hub_watch.emitter(LOGGER)
 
 # ------------------------------------------------------------ the store
 
+def root():
+    """The store's folder, read on each call as files.runtime_dir() is, so a
+    test moves it with XDG_RUNTIME_DIR."""
+    return contract.file("approvals")
+
+
+def log_file():
+    """One JSON line per settled approval, which limits auto retries."""
+    return root() / "log.jsonl"
+
+
 def path_of(pid):
     if not re.fullmatch(r"[A-Za-z0-9_-]+", pid or ""):
         raise SystemExit(f"Not an approval id: {pid!r}")
-    return ROOT / f"{pid}.json"
+    return root() / f"{pid}.json"
 
 
 def load(pid):
@@ -50,14 +59,19 @@ def load(pid):
 
 
 def save(p):
-    ROOT.mkdir(parents=True, exist_ok=True)
-    files.write_atomic(path_of(p["id"]), json.dumps(p, indent=2), tmp=ROOT / f".{p['id']}.tmp")
+    folder = root()
+    folder.mkdir(parents=True, exist_ok=True)
+    files.write_atomic(path_of(p["id"]), json.dumps(p, indent=2))
 
 
-def remove(pid):
-    """Removes a proposal, unless an approval of it is running."""
+def remove(pid, before=None):
+    """Removes a proposal, unless an approval of it is running. `before`
+    runs under the lock just ahead of the removal, so what it tells about
+    the proposal is never told for one an approval has since changed."""
     with locked(pid) as mine:
         if mine:
+            if before:
+                before()
             path_of(pid).unlink(missing_ok=True)
         return mine
 
@@ -65,7 +79,7 @@ def remove(pid):
 def every():
     out = []
     with contextlib.suppress(OSError):
-        for f in sorted(ROOT.glob("*.json")):
+        for f in sorted(root().glob("*.json")):
             with contextlib.suppress(OSError, ValueError):
                 out.append(json.loads(f.read_text()))
     return out
@@ -76,8 +90,9 @@ def locked(pid):
     """One approval runs once, however many buttons were pressed. Yields
     False when another process holds the proposal."""
     proposal = path_of(pid)
-    ROOT.mkdir(parents=True, exist_ok=True)
-    lock = ROOT / f"{pid}.lock"
+    folder = root()
+    folder.mkdir(parents=True, exist_ok=True)
+    lock = folder / f"{pid}.lock"
     handle = files.try_lock(lock)
     if handle is None:
         LOGGER.warning("approval already running", id=pid)
@@ -113,6 +128,17 @@ def replace_older(p):
             raise SystemExit(f"{old['id']} is being approved right now; wait for its [approval] event")
 
 
+def submit(p, mode="ask"):
+    """Stores a new proposal in place of an older one about the same thing.
+    One that waits for the user ("ask") is told to the session as [proposed];
+    an "auto" one is told by whoever runs it."""
+    replace_older(p)
+    save(p)
+    LOGGER.info("proposed", id=p["id"], kind=p["kind"], mode=mode, pr=p["pr"]["key"])
+    if mode != "auto":
+        emit("proposed", f"{p['id']} {p['title']}: waiting for approval in Alt+A and the Agents tray")
+
+
 # The tray and the Alt+A popup stop an approval at 180 s (APPROVAL_MS in
 # ghostty/tray/approvals.ts) by killing its process group. Every step here
 # fits inside this deadline instead, so none is cut off half way by that.
@@ -144,24 +170,25 @@ def _stopped(signum, frame):
 
 
 def log(p, result):
-    ROOT.mkdir(parents=True, exist_ok=True)
+    root().mkdir(parents=True, exist_ok=True)
     job = p.get("job") or {}
     entry = {"at": int(time.time() * 1000), "pr": p["pr"]["key"], "kind": p["kind"],
              "job": job.get("id"), "name": job.get("name"), "ok": result["ok"], "auto": result.get("auto", False),
              "claude_session": p.get("claude_session", "")}
-    with open(LOG, "a") as f:
+    with open(log_file(), "a") as f:
         f.write(json.dumps(entry) + "\n")
 
 
 def history():
     """The log's entries. A line that doesn't parse (half written, edited by
     hand) is skipped alone, so the rest still limit auto retries."""
+    path = log_file()
     try:
-        lines = LOG.read_text().splitlines()
+        lines = path.read_text().splitlines()
     except FileNotFoundError:
         return []
     except OSError as e:
-        LOGGER.warning("history unreadable", path=str(LOG), err=e)
+        LOGGER.warning("history unreadable", path=str(path), err=e)
         return []
     out, bad = [], 0
     for line in lines:
@@ -176,7 +203,7 @@ def history():
         else:
             bad += 1
     if bad:
-        LOGGER.warning("history lines skipped", path=str(LOG), count=bad)
+        LOGGER.warning("history lines skipped", path=str(path), count=bad)
     return out
 
 
@@ -192,18 +219,14 @@ def git(cwd, *args):
 
 def parse_url(url):
     """The forge and number of a PR or MR link."""
-    host, path = hub_forge.split_url(url) or ("", "")
-    m = re.match(r"(.+?)/pull/(\d+)", path)
-    if m:
-        return hub_forge.GitHub(host, m.group(1), log=LOGGER), int(m.group(2))
-    m = re.match(r"(.+?)/-/merge_requests/(\d+)", path)
-    if m:
-        return hub_forge.GitLab(host, m.group(1), log=LOGGER), int(m.group(2))
-    raise SystemExit(f"Not a PR or MR link: {url}")
+    parsed = hub_forge.parse_pr_url(url, log=LOGGER)
+    if parsed is None:
+        raise SystemExit(f"Not a PR or MR link: {url}")
+    return parsed
 
 
-def pr_info(url, parse=parse_url):
-    forge, number = parse(url)
+def pr_info(url):
+    forge, number = parse_url(url)
     github = isinstance(forge, hub_forge.GitHub)
     return {
         "key": f"{forge.host}/{forge.project}#{number}",

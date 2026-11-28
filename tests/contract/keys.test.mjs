@@ -45,7 +45,7 @@ test('every csi:900N~ Ghostty sends is a layout.conf user-key, and every user-ke
   // user-keys[i] is \e[900(i+1)~.
   assert.deepEqual([...userKeys], [0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => [i, 9001 + i]))
   for (const b of csi) {
-    const code = Number(b.action.match(/^csi:(\d+)~$/)[1])
+    const code = Number(b.action.match(/^csi:(\d+)~$/)?.[1])
     const index = [...userKeys].find(([, c]) => c === code)?.[0]
     assert.notEqual(index, undefined, `${b.key} sends ${code}, which layout.conf doesn't name`)
   }
@@ -64,9 +64,9 @@ test('each Ghostty tab key does in tmux what its name says', () => {
   // the agent's folder (@peek_bg, hub/peek.ts): there Ctrl+Shift+T opens a
   // terminal in a popup (bin/ghostty-term); anywhere else, a tab.
   // A session opened before the hub named a folder is known by its command.
-  const newTab = /^if -F "#\{\|\|:#\{@peek_bg\},#\{m:\*ghostty-hub attach \*,#\{pane_start_command\}\}\}" \{ run-shell -b '"#\{@conf\}\/bin\/ghostty-term" "#\{client_name\}" "#\{pane_id\}"' \} \{ (.*) \}$/.exec(userBinds.get(0))
+  const newTab = /^if -F "#\{\|\|:#\{@peek_bg\},#\{m:\*ghostty-hub attach \*,#\{pane_start_command\}\}\}" \{ run-shell -b '"#\{@conf\}\/bin\/ghostty-term" "#\{client_name\}" "#\{pane_id\}"' \} \{ (.*) \}$/.exec(userBinds.get(0) ?? '')
   assert.ok(newTab, `User0: ${userBinds.get(0)}`)
-  const tabCommand = i => (i === 0 ? newTab[1] : userBinds.get(i))
+  const tabCommand = i => (i === 0 ? newTab[1] : userBinds.get(i)) ?? ''
   for (const [code, want] of Object.entries(does)) {
     const i = Number(code) - 9001
     assert.match(tabCommand(i), want, `User${i}`)
@@ -86,7 +86,7 @@ test('each Ghostty tab key does in tmux what its name says', () => {
   // which finds the tab server as core.sh does), on the same tab session as
   // the rest, keeping the workspace open from anywhere but the work window.
   assert.match(
-    userBinds.get(1),
+    userBinds.get(1) ?? '',
     /^run-shell -b '"#\{@conf\}\/bin\/ghostty-tabs" --close "#\{\?#\{@peek\},peek-#\{s\/%\/\/:pane_id\},#\{s\/\^layout-\/ghostty-\/:session_name\}\}" "" "#\{\?#\{==:#\{window_name\},work\},,keep\}"'$/,
   )
   // Ctrl+Shift+W the workspace; Ctrl+Shift+A the hub, focusing the session

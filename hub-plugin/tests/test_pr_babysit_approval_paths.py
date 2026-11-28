@@ -14,6 +14,9 @@ from pathlib import Path
 from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib" / "py"))
+from agent_hub import approvals, babysit
+from agent_hub import forge as hub_forge
 from babysit_harness import (
     GH_SHA,
     GH_URL,
@@ -25,9 +28,11 @@ from babysit_harness import (
     load,
 )
 
-ap = load("approval", SCRIPTS / "approval.py")
-w = ap.w
-A = ap.A
+babysit_approval = load("approval", SCRIPTS / "approval.py")
+
+
+def outcome_texts(key, session):
+    return [o.text for o in babysit.outcomes(key, session)]
 
 GH_KEY = "github.com/u/gad#91"
 GL_KEY = "gitlab.com/grp/sub/gad#91"
@@ -38,11 +43,6 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.box = Sandbox(self)
         self.box.patch_env(self, CLAUDE_CODE_SESSION_ID="claude-1", TMUX_PANE="%7")
-        root = self.box.run_dir / "agent-hub" / "approvals"
-        for target, name, value in ((A, "ROOT", root), (A, "LOG", root / "log.jsonl"), (w, "SETTINGS", self.box.settings)):
-            p = mock.patch.object(target, name, value)
-            p.start()
-            self.addCleanup(p.stop)
         self.routes = {}
 
     def serve(self, **routes):
@@ -55,7 +55,7 @@ class Case(unittest.TestCase):
     def cli(self, *argv):
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            code = ap.main(list(argv))
+            code = babysit_approval.main(list(argv))
         return code, out.getvalue().strip()
 
     def propose(self, kind, url, *argv):
@@ -83,7 +83,7 @@ class GitLabReply(Case):
     def test_a_reply_finds_its_discussion_and_posts_there(self):
         code, out, pid = self.propose("reply", GL_URL, "--comment", "note:301", "--body", "Done in 3f9a1c2.")
         self.assertEqual(code, 0, out)
-        p = ap.load(pid)
+        p = approvals.load(pid)
         self.assertEqual(p["title"], "Reply to @alice on src/api/list.py:42")
         # A GitLab note has no URL of its own: the MR's stands in.
         self.assertEqual(p["thread"], {"id": "note:301", "author": "alice", "where": "src/api/list.py:42",
@@ -102,10 +102,10 @@ class GitLabReply(Case):
         code, result = self.approve(pid)
         self.assertEqual((code, result["ok"], result["message"]), (1, False, "The thread for note 301 is gone"))
         self.assertEqual(self.posts(), [])
-        self.assertEqual(ap.outcomes(GL_KEY, "s1"), [
+        self.assertEqual(outcome_texts(GL_KEY, "s1"), [
             f"reply {pid} (Reply to @alice on src/api/list.py:42) failed: The thread for note 301 is gone. "
             "Work out why, fix what you can, and propose it again"])
-        self.assertEqual(ap.load(pid)["status"], "failed")
+        self.assertEqual(approvals.load(pid)["status"], "failed")
 
     def test_only_note_ids_are_gitlab_comments(self):
         for cid in ("rc:301", "note:abc", "301"):
@@ -115,7 +115,7 @@ class GitLabReply(Case):
     def test_a_gitlab_reply_to_a_general_note_has_no_where(self):
         self.serve(**{f"{MRS}/notes/5": {"author": {"username": "carol"}, "body": "When?", "position": None}})
         _, _, pid = self.propose("reply", GL_URL, "--comment", "note:5", "--body", "Friday.")
-        self.assertEqual(ap.load(pid)["title"], "Reply to @carol")
+        self.assertEqual(approvals.load(pid)["title"], "Reply to @carol")
 
 
 class GitLabJobs(Case):
@@ -127,7 +127,7 @@ class GitLabJobs(Case):
     def test_a_retry_takes_the_jobs_facts_and_retries_on_approval(self):
         _, out, pid = self.propose("retry", GL_URL, "--job", "12", "--name", "whatever", "--reason", "runner lost")
         self.assertTrue(out.startswith("[proposed] "), out)
-        p = ap.load(pid)
+        p = approvals.load(pid)
         self.assertEqual(p["job"], {"id": "12", "name": "lint", "reason": "runner lost", "stage": "test", "sha": GL_SHA})
         self.assertEqual((p["title"], p["key"]), ("Retry lint", "retry:12"))
         self.box.reset_calls()
@@ -145,9 +145,9 @@ class GitLabJobs(Case):
     def test_the_sha_can_come_from_the_pipeline_and_a_job_gitlab_doesnt_know_has_none(self):
         self.serve(**{f"{GL_PROJ}/jobs/13": {"name": "unit", "pipeline": {"sha": GL_SHA}}, f"{GL_PROJ}/jobs/14": {}})
         _, _, pid = self.propose("retry", GL_URL, "--job", "13", "--name", "unit")
-        self.assertEqual(ap.load(pid)["job"]["sha"], GL_SHA)
+        self.assertEqual(approvals.load(pid)["job"]["sha"], GL_SHA)
         _, _, pid = self.propose("retry", GL_URL, "--job", "14", "--name", "e2e")
-        self.assertEqual(ap.load(pid)["job"], {"id": "14", "name": "e2e", "reason": "", "stage": ""})
+        self.assertEqual(approvals.load(pid)["job"], {"id": "14", "name": "e2e", "reason": "", "stage": ""})
         self.box.reset_calls()
         # No sha: no head check before the retry.
         self.assertEqual(self.approve(pid)[1]["message"], "Retried e2e")
@@ -172,7 +172,7 @@ class GitLabJobs(Case):
     def test_a_gitlab_deploy_is_a_play(self):
         self.serve(**{f"{GL_PROJ}/jobs/17": {"name": "ship", "stage": "release"}})
         _, out, pid = self.propose("deploy", GL_URL, "--job", "17", "--name", "ship")
-        self.assertEqual(ap.load(pid)["title"], "Approve ship")
+        self.assertEqual(approvals.load(pid)["title"], "Approve ship")
         self.assertEqual(self.approve(pid)[1]["message"], "Started ship")
         self.assertEqual(self.posts()[0][0], f"{GL_PROJ}/jobs/17/play")
 
@@ -188,7 +188,7 @@ class GitHubJobs(Case):
         self.set(**{"approvals.manual": "auto"})
         _, out, pid = self.propose("manual", GH_URL, "--job", "run:900", "--name", "Fork CI")
         self.assertTrue(out.startswith("[proposed] "), out)
-        p = ap.load(pid)
+        p = approvals.load(pid)
         self.assertEqual((p["kind"], p["title"], p["key"]), ("deploy", "Approve Fork CI", "deploy:run:900"))
         self.assertEqual(p["job"], {"id": "run:900", "name": "Fork CI", "reason": "", "stage": "", "sha": GH_SHA, "run_id": "900"})
         self.box.reset_calls()
@@ -199,7 +199,7 @@ class GitHubJobs(Case):
 
     def test_a_retry_reruns_the_job(self):
         _, _, pid = self.propose("retry", GH_URL, "--job", "77", "--name", "x")
-        self.assertEqual(ap.load(pid)["job"]["run_id"], 5)
+        self.assertEqual(approvals.load(pid)["job"]["run_id"], 5)
         self.box.reset_calls()
         self.assertEqual(self.approve(pid)[1]["message"], "Retried unit")
         self.assertEqual(self.box.paths(), [("gh", "GET", "repos/u/gad/pulls/91"),
@@ -210,10 +210,10 @@ class GitHubJobs(Case):
     def test_a_status_or_run_id_reaching_run_job_is_refused(self):
         p = {"id": "x", "kind": "retry", "pr": {"number": 91}, "job": {"id": "status:ci/jenkins", "name": "jenkins"}}
         with self.assertRaisesRegex(RuntimeError, "outside CI status"):
-            ap.run_job(p, w.GitHub("github.com", "u/gad"))
+            babysit_approval.run_job(p, hub_forge.GitHub("github.com", "u/gad"))
         p["job"] = {"id": "run:900", "name": "Fork CI"}
         with self.assertRaisesRegex(RuntimeError, "only run as a deployment"):
-            ap.run_job(p, w.GitHub("github.com", "u/gad"))
+            babysit_approval.run_job(p, hub_forge.GitHub("github.com", "u/gad"))
 
 
 class Environments(Case):
@@ -228,8 +228,8 @@ class Environments(Case):
     def test_only_environments_the_user_can_approve_are_proposed_and_approved(self):
         self.pending((3, "qa", True), (1, "staging", True), (2, "production", False))
         _, _, pid = self.propose("deploy", GH_URL, "--job", "5", "--name", "deploy")
-        self.assertEqual(ap.load(pid)["title"], "Approve deploy (qa, staging)")
-        self.assertEqual(ap.load(pid)["job"]["environments"], [{"id": 3, "name": "qa"}, {"id": 1, "name": "staging"}])
+        self.assertEqual(approvals.load(pid)["title"], "Approve deploy (qa, staging)")
+        self.assertEqual(approvals.load(pid)["job"]["environments"], [{"id": 3, "name": "qa"}, {"id": 1, "name": "staging"}])
         code, result = self.approve(pid)
         self.assertEqual((code, result["message"]), (0, "Approved the deployment for deploy"))
         path, argv = self.posts()[0]
@@ -271,45 +271,45 @@ class TokenHint(Case):
 
     def test_the_hint_for_each_forge(self):
         self.assertIn("Run `gh auth login --hostname github.com`",
-                      ap.token_hint({"pr": {"forge": "github", "host": "github.com"}}))
+                      approvals.token_hint({"pr": {"forge": "github", "host": "github.com"}}))
         self.assertIn("Run `glab auth login --hostname gitlab.example.com`",
-                      ap.token_hint({"pr": {"forge": "gitlab", "host": "gitlab.example.com"}}))
-        self.assertIn("Run `glab auth login` in a terminal", ap.token_hint({"pr": {"forge": "gitlab"}}))
+                      approvals.token_hint({"pr": {"forge": "gitlab", "host": "gitlab.example.com"}}))
+        self.assertIn("Run `glab auth login` in a terminal", approvals.token_hint({"pr": {"forge": "gitlab"}}))
 
     def test_an_unexpected_error_still_settles_the_proposal(self):
         self.serve(**{"repos/u/gad/actions/jobs/77": {"name": "unit"}})
         _, _, pid = self.propose("retry", GH_URL, "--job", "77", "--name", "unit")
-        with mock.patch.object(ap, "run_job", side_effect=ZeroDivisionError("boom")):
+        with mock.patch.object(babysit_approval, "run_job", side_effect=ZeroDivisionError("boom")):
             code, result = self.approve(pid)
-        self.assertEqual((code, result["message"], ap.load(pid)["status"]), (1, "ZeroDivisionError: boom", "failed"))
+        self.assertEqual((code, result["message"], approvals.load(pid)["status"]), (1, "ZeroDivisionError: boom", "failed"))
 
 
 class Lock(Case):
     def test_already_running_is_an_answer_on_stdout_like_any_other(self):
         # The tray reads the last stdout line as {ok, message}; stderr stays
         # empty so nothing raw reaches the user.
-        with ap.locked("123-reply-abc"):
+        with approvals.locked("123-reply-abc"):
             for cmd in ("approve", "reject"):
                 r = self.box.run_script("approval.py", cmd, "123-reply-abc")
                 self.assertEqual((r.returncode, r.stdout, r.stderr),
                                  (1, '{"ok": false, "message": "Already running", "id": "123-reply-abc"}\n', ""), cmd)
-            self.assertEqual(ap.approve("123-reply-abc"), {"ok": False, "message": "Already running", "id": "123-reply-abc"})
+            self.assertEqual(babysit_approval.approve("123-reply-abc"), {"ok": False, "message": "Already running", "id": "123-reply-abc"})
 
     def test_lock_files_leave_with_their_proposal(self):
         self.assertEqual(self.cli("approve", "1-x-y")[0], 1)
         p = {"id": "2-reply-abc", "kind": "reply", "session": "s1", "pr": {"key": GH_KEY}, "status": "failed", "title": "Reply"}
-        ap.save(p)
+        approvals.save(p)
         self.cli("reject", "2-reply-abc")
-        self.assertEqual(sorted(f.name for f in A.ROOT.iterdir()), ["2-reply-abc.json", "2-reply-abc.lock"])
+        self.assertEqual(sorted(f.name for f in approvals.root().iterdir()), ["2-reply-abc.json", "2-reply-abc.lock"])
         self.assertEqual(self.cli("dismiss", "2-reply-abc")[0], 0)
-        self.assertEqual([f.name for f in A.ROOT.iterdir()], [])
+        self.assertEqual([f.name for f in approvals.root().iterdir()], [])
 
     def test_a_lock_unlinked_while_waited_on_is_not_shared(self):
         # A second process that opened the lock file before its holder
         # removed it must not think it holds the lock the next one takes.
-        A.ROOT.mkdir(parents=True)
-        path = A.ROOT / "3-a-b.lock"
-        real, calls = A.files.fcntl.flock, []
+        approvals.root().mkdir(parents=True)
+        path = approvals.root() / "3-a-b.lock"
+        real, calls = approvals.files.fcntl.flock, []
 
         def flock(f, op):
             if not calls:
@@ -317,12 +317,12 @@ class Lock(Case):
             calls.append(op)
             return real(f, op)
 
-        with mock.patch.object(A.files.fcntl, "flock", flock):
-            held = A.files.try_lock(path)
+        with mock.patch.object(approvals.files.fcntl, "flock", flock):
+            held = approvals.files.try_lock(path)
         self.addCleanup(held.close)
         self.assertEqual(len(calls), 2, "the lock on the unlinked file was let go and taken again")
         self.assertEqual(os.fstat(held.fileno()).st_ino, os.stat(path).st_ino)
-        self.assertIsNone(A.files.try_lock(path), "the file at the path is the one held")
+        self.assertIsNone(approvals.files.try_lock(path), "the file at the path is the one held")
 
     def test_approve_and_reject_of_a_missing_proposal(self):
         self.assertEqual(self.cli("approve", "1-x-y"), (1, '{"ok": false, "message": "That approval is gone"}'))
@@ -340,20 +340,31 @@ class Dismiss(Case):
     def proposal(self, pid="1-reply-abc", **fields):
         p = {"id": pid, "kind": "reply", "session": "s1", "pr": {"key": GH_KEY}, "status": "failed", "title": "Reply"}
         p.update(fields)
-        ap.save(p)
+        approvals.save(p)
         return pid
+
+    def test_a_failure_being_approved_again_is_told_once_that_settles(self):
+        pid = self.proposal("1-reply-x", result={"message": "HTTP 502"})
+        with approvals.locked(pid) as mine:
+            self.assertTrue(mine)
+            # The user pressed Again: the watcher mustn't save over it.
+            self.assertEqual(babysit.outcomes(GH_KEY, "s1"), [])
+            self.assertNotIn("reported", approvals.load(pid))
+        self.assertEqual(len(babysit.outcomes(GH_KEY, "s1")), 1)
+        self.assertTrue(approvals.load(pid)["reported"])
+        self.assertEqual(babysit.outcomes(GH_KEY, "s1"), [], "told once")
 
     def test_dismiss_removes_the_file_and_its_lock(self):
         pid = self.proposal()
         self.assertEqual(self.cli("dismiss", pid), (0, '{"ok": true, "message": "Dismissed"}'))
-        self.assertIsNone(ap.load(pid))
-        self.assertFalse((A.ROOT / f"{pid}.lock").exists())
+        self.assertIsNone(approvals.load(pid))
+        self.assertFalse((approvals.root() / f"{pid}.lock").exists())
 
     def test_dismissing_one_being_approved_is_refused(self):
         pid = self.proposal()
-        with ap.locked(pid):
+        with approvals.locked(pid):
             self.assertEqual(self.cli("dismiss", pid), (1, '{"ok": false, "message": "It\'s being approved right now"}'))
-        self.assertIsNotNone(ap.load(pid))
+        self.assertIsNotNone(approvals.load(pid))
 
     def test_dismissing_what_isnt_there_says_it_is_gone(self):
         self.assertEqual(self.cli("dismiss", "9-none-here"), (1, '{"ok": false, "message": "That approval is gone"}'))
@@ -366,7 +377,7 @@ class Dismiss(Case):
     def test_list_prints_every_proposal(self):
         self.proposal("1-a-b")
         self.proposal("2-c-d", status="pending")
-        (A.ROOT / "3-broken.json").write_text("{")
+        (approvals.root() / "3-broken.json").write_text("{")
         code, out = self.cli("list")
         self.assertEqual((code, [p["id"] for p in json.loads(out)]), (0, ["1-a-b", "2-c-d"]))
 
@@ -381,8 +392,8 @@ class Outcomes(Dismiss):
         self.proposal("3-a-failed", status="failed", reported=True)
         self.proposal("4-a-other", status="done", session="s2", result={"message": "m"})
         self.proposal("5-a-otherpr", status="done", pr={"key": "github.com/u/gad#92"}, result={"message": "m"})
-        self.assertEqual(ap.outcomes(GH_KEY, "s1"), [])
-        self.assertEqual(sorted(p["id"] for p in ap.every()), ["1-a-pending", "3-a-failed", "4-a-other", "5-a-otherpr"])
+        self.assertEqual(outcome_texts(GH_KEY, "s1"), [])
+        self.assertEqual(sorted(p["id"] for p in approvals.every()), ["1-a-pending", "3-a-failed", "4-a-other", "5-a-otherpr"])
 
     def test_each_outcome_line(self):
         self.proposal("1-reply-x", status="done", result={"message": "Posted"}, edited=True)
@@ -392,7 +403,7 @@ class Outcomes(Dismiss):
         self.proposal("4-move-w", kind="move", status="handed", local="babysit/91", onto="f" * 40, lease="e" * 40,
                       title="Move 1 local commit onto fffffff")
         self.proposal("5-retry-v", kind="retry", status="failed", title="Retry unit", result={})
-        self.assertEqual(ap.outcomes(GH_KEY, "s1"), [
+        self.assertEqual(outcome_texts(GH_KEY, "s1"), [
             "reply 1-reply-x (Reply) approved with the reply as the user edited it: Posted",
             "reply 2-reply-y (Reply) rejected by the user; keep it for the briefing",
             "push 3-push-z (Push 2 commits to feat) approved without abcdef1 1234567: drop those commits from babysit/91, "
@@ -401,8 +412,46 @@ class Outcomes(Dismiss):
             f"(git rebase --onto {'f' * 40} {'e' * 40}), run lint and tests, save the new lease_sha, then propose the push",
             "retry 5-retry-v (Retry unit) failed: . Work out why, fix what you can, and propose it again",
         ])
-        self.assertEqual([p["id"] for p in ap.every()], ["5-retry-v"])
-        self.assertTrue(ap.load("5-retry-v")["reported"])
+        self.assertEqual([p["id"] for p in approvals.every()], ["5-retry-v"])
+        self.assertTrue(approvals.load("5-retry-v")["reported"])
+
+    def test_only_an_approval_that_ran_on_the_pr_says_so(self):
+        # The watcher polls at once after one of these, not after a hand-back.
+        self.proposal("1-reply-x", status="done", result={"message": "Posted"})
+        self.proposal("2-reply-y", status="rejected", result={"message": "Rejected"})
+        self.proposal("3-push-z", kind="push", status="handed", local="babysit/91", title="Push 2 commits to feat",
+                      result={"message": "m", "drop": ["abcdef1234"]})
+        self.proposal("4-retry-v", kind="retry", status="failed", title="Retry unit", result={})
+        self.assertEqual([(o.text.split()[1], o.ran) for o in babysit.outcomes(GH_KEY, "s1")],
+                         [("1-reply-x", True), ("2-reply-y", False), ("3-push-z", False), ("4-retry-v", False)])
+
+
+    def test_each_outcome_is_told_before_its_proposal_leaves(self):
+        # A watcher stopped between telling and removing tells it again,
+        # where removing first would lose it.
+        self.proposal("1-reply-x", status="done", result={"message": "Posted"})
+        self.proposal("2-retry-v", kind="retry", status="failed", title="Retry unit", result={"message": "HTTP 502"})
+        seen = []
+
+        def tell(one):
+            pid = one.text.split()[1]
+            seen.append((pid, approvals.load(pid) is not None, bool((approvals.load(pid) or {}).get("reported"))))
+
+        babysit.outcomes(GH_KEY, "s1", tell)
+        self.assertEqual(seen, [("1-reply-x", True, False), ("2-retry-v", True, False)])
+        self.assertIsNone(approvals.load("1-reply-x"))
+        self.assertTrue(approvals.load("2-retry-v")["reported"])
+
+    def test_a_watcher_stopped_while_telling_tells_it_again(self):
+        self.proposal("1-reply-x", status="done", result={"message": "Posted"})
+
+        def stopped(one):
+            raise SystemExit(143)
+
+        with self.assertRaises(SystemExit):
+            babysit.outcomes(GH_KEY, "s1", stopped)
+        self.assertIsNotNone(approvals.load("1-reply-x"), "kept, since nobody heard it")
+        self.assertEqual(outcome_texts(GH_KEY, "s1"), ["reply 1-reply-x (Reply) approved: Posted"])
 
 
 class History(Case):
@@ -416,7 +465,7 @@ class History(Case):
         self.approve(bad)
         _, _, no = self.propose("retry", GH_URL, "--job", "77", "--name", "unit")
         self.cli("reject", no)
-        entries = [{k: v for k, v in e.items() if k != "at"} for e in ap.history()]
+        entries = [{k: v for k, v in e.items() if k != "at"} for e in approvals.history()]
         self.assertEqual(entries, [
             {"pr": GH_KEY, "kind": "retry", "job": "77", "name": "unit", "ok": True, "auto": False, "claude_session": "claude-1"},
             {"pr": GH_KEY, "kind": "retry", "job": "78", "name": "e2e", "ok": False, "auto": False, "claude_session": "claude-1"}])
@@ -426,16 +475,16 @@ class History(Case):
         self.serve(**{"repos/u/gad/actions/jobs/77": {"name": "unit"}})
         self.assertTrue(self.propose("retry", GH_URL, "--job", "77", "--name", "unit")[1].startswith("[auto] "))
         self.assertTrue(self.propose("retry", GH_URL, "--job", "77", "--name", "unit")[1].startswith("[proposed] "))
-        with open(A.LOG, "a") as f:
+        with open(approvals.log_file(), "a") as f:
             f.write("{half a line\n[1, 2]\n")
-        self.assertEqual([e["name"] for e in ap.history()], ["unit"])
+        self.assertEqual([e["name"] for e in approvals.history()], ["unit"])
         self.assertTrue(self.propose("retry", GH_URL, "--job", "77", "--name", "unit")[1].startswith("[proposed] "),
                         "still once per job")
 
     def test_an_auto_retry_from_another_pr_does_not_count(self):
         self.set(**{"approvals.retry": "auto"})
-        A.ROOT.mkdir(parents=True)
-        A.LOG.write_text(json.dumps({"pr": "github.com/u/gad#92", "kind": "retry", "job": "77", "name": "unit", "ok": True,
+        approvals.root().mkdir(parents=True)
+        approvals.log_file().write_text(json.dumps({"pr": "github.com/u/gad#92", "kind": "retry", "job": "77", "name": "unit", "ok": True,
                                       "auto": True}) + "\n")
         self.serve(**{"repos/u/gad/actions/jobs/77": {"name": "unit"}})
         self.assertTrue(self.propose("retry", GH_URL, "--job", "77", "--name", "unit")[1].startswith("[auto] "))
@@ -444,7 +493,7 @@ class History(Case):
 class Policy(Case):
     def policy(self, kind, value=None, key=None):
         self.set(**({key or f"approvals.{kind}": value} if value is not None else {}))
-        return ap.policy(kind)
+        return babysit_approval.policy(kind)
 
     def test_reply(self):
         for value, want in (("post", "auto"), ("draft", "ask"), ("off", "off"), (None, "ask"), ("auto", "ask"), (True, "ask")):
@@ -460,9 +509,9 @@ class Policy(Case):
                 self.assertEqual(self.policy(kind, value), want, (kind, value))
 
     def test_no_settings_file_asks(self):
-        self.assertEqual(ap.policy("push"), "ask")
+        self.assertEqual(babysit_approval.policy("push"), "ask")
         self.box.settings.write_text("[not, an, object")
-        self.assertEqual(ap.policy("reply"), "ask")
+        self.assertEqual(babysit_approval.policy("reply"), "ask")
 
     def test_replies_off_refuses_the_proposal(self):
         self.set(**{"approvals.reply": "off"})

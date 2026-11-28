@@ -14,7 +14,7 @@ import { type Box, type BoxSpec, type Grid, captureWindow, frameBox, slice } fro
 import { type HeaderTitle, closeHintWidth, frameBottom, frameTop, titleText } from './controls.ts'
 import { CTRL_C, type Mouse, leftPress } from './input.ts'
 import { ACCENT, P, RESET, bg, fg } from './palette.ts'
-import { type PaintOptions, type ScreenModes, enter, leave, paint } from './screen.ts'
+import { type PaintOptions, type ScreenModes, leave, needTerminal, paint, startPane } from './screen.ts'
 
 export type { Box, BoxSpec, Grid }
 export type Size = { cols: number; rows: number }
@@ -129,20 +129,18 @@ export function openOverlay(spec: OverlaySpec): Overlay {
     mouse: m => mouseIn(box(), m, close()),
     closes: key => closes(key, spec.key),
     start(onData, draw) {
-      if (!process.stdin.isTTY) {
-        console.error(`${spec.name} needs a terminal.`)
-        process.exit(1)
-      }
+      needTerminal(spec.name)
       capture()
-      process.stdin.setRawMode(true)
-      process.stdin.on('data', (data: Buffer) => onData(data))
-      process.stdout.on('resize', () => {
-        capture()
-        draw()
+      // A resize takes a new snapshot of the window behind before drawing.
+      startPane({
+        onData,
+        onResize: () => {
+          capture()
+          draw()
+        },
+        quit: () => quit(),
+        screen: spec.screen,
       })
-      process.on('SIGTERM', () => quit())
-      process.on('SIGHUP', () => quit())
-      enter(spec.screen)
       draw()
     },
     quit,

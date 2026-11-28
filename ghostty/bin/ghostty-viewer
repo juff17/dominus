@@ -29,7 +29,7 @@ conf=$GHOSTTY_CONF
 # Where ghostty-claude-start leaves Claude's folder for Files when yazi isn't
 # running to be sent there. It's taken once and removed, so it moves the
 # viewer once, not back to Claude's folder at every switch.
-dir_file=${VIEWER_ID:+${XDG_RUNTIME_DIR:-/tmp}/ghostty-layout/viewer-$VIEWER_ID.dir}
+dir_file=${VIEWER_ID:+$(viewer_id_dir_file "$VIEWER_ID")}
 modes_js="$conf/viewer/modes.ts"
 dv="$conf/viewer/diagrams/diagram-view.ts"
 gv="$conf/viewer/diff/diff-view.ts"

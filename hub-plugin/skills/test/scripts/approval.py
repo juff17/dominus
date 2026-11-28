@@ -20,7 +20,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib" / "py"))
-from agent_hub import approvals as A
+from agent_hub import approvals
 
 KINDS = ("jira",)
 # A Jira ticket's key, from its link.
@@ -44,7 +44,7 @@ def build(args):
     gone = [i for i in images if not Path(i).is_file()]
     if gone:
         raise SystemExit(f"No such screenshot: {', '.join(gone)}")
-    p = A.new(args.kind, args.session, pr, Path(__file__).resolve())
+    p = approvals.new(args.kind, args.session, pr, Path(__file__).resolve())
     p["body"], p["images"] = args.body, images
     n = len(images)
     p["title"] = f"Comment on {pr['number']}" + (f" with {n} screenshot{'s' if n != 1 else ''}" if n else "")
@@ -54,20 +54,16 @@ def build(args):
 
 
 def propose(args):
-    p = build(args)
-    A.replace_older(p)
-    A.save(p)
-    A.LOGGER.info("proposed", id=p["id"], kind=p["kind"], mode="ask", pr=p["pr"]["key"])
-    A.emit("proposed", f"{p['id']} {p['title']}: waiting for approval in Alt+A and the Agents tray")
+    approvals.submit(build(args))
     return 0
 
 
 def approve(pid, body=None):
     # Settled before anything runs: the tester posts it.
     def before(p):
-        return A.finish(p, "handed", True, f"Approved: the tester posts it to {p['pr']['number']}")
+        return approvals.finish(p, "handed", True, f"Approved: the tester posts it to {p['pr']['number']}")
 
-    return A.approve(pid, lambda p: "", body=body, editable=KINDS, before=before)
+    return approvals.approve(pid, lambda p: "", body=body, editable=KINDS, before=before)
 
 
 def propose_args(pr):
@@ -76,7 +72,7 @@ def propose_args(pr):
 
 
 def main(argv=None):
-    return A.cli(argv, __doc__, KINDS, propose_args, propose, lambda pid, body, args: approve(pid, body))
+    return approvals.cli(argv, __doc__, KINDS, propose_args, propose, lambda pid, body, args: approve(pid, body))
 
 
 if __name__ == "__main__":

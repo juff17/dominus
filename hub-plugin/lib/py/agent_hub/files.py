@@ -1,29 +1,52 @@
 """Folders the hub and the scripts share, and writing files so a reader never
 sees half of one."""
 
+import contextlib
 import fcntl
 import os
+import tempfile
 from pathlib import Path
+
+from agent_hub import contract
 
 
 def runtime_dir():
     """$XDG_RUNTIME_DIR/agent-hub (or /tmp/agent-hub): approvals, notes, and
     what agentd writes. Read on each call, so a test can move it."""
-    return Path(os.environ.get("XDG_RUNTIME_DIR") or "/tmp") / "agent-hub"
+    return contract.directory("run")
 
 
-def with_session(data):
+def stamp_session(data):
     """`data` marked with the Claude session writing it, so a file leads back
     to that session's transcript. Outside Claude it keeps the one it has."""
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     return {**data, "claude_session": session} if session else data
 
 
-def write_atomic(path, text, tmp=None):
+def write_atomic(path, text):
+    """Writes `text` to a temporary file beside `path` and renames it over
+    `path`. The temporary name is unique, so two writers never share one,
+    and starts with a dot and ends in .tmp, so a reader listing *.json
+    never picks it up."""
     path = Path(path)
-    tmp = Path(tmp) if tmp else Path(f"{path}.tmp")
-    tmp.write_text(text)
-    tmp.replace(path)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp)
+        raise
+
+
+@contextlib.contextmanager
+def locked(path):
+    """Holds an exclusive lock on `path` (made if missing), waiting for it,
+    for a read-modify-write that two processes may run at once."""
+    with open(path, "a") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
 
 
 def try_lock(path):
@@ -48,3 +71,28 @@ def try_lock(path):
         if now and (now.st_dev, now.st_ino) == (held.st_dev, held.st_ino):
             return handle
         handle.close()
+
+
+def lock_held(path):
+    """Whether some process holds try_lock's lock on `path`, checked without
+    taking it. Taking it, even for a moment, makes a watcher starting just
+    then find it held and give up. Linux lists every flock in /proc/locks by
+    device and inode; elsewhere a shared lock is tried and let go at once,
+    which leaves that moment only as long as a shared lock is held."""
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        return False
+    inode = f"{os.major(st.st_dev):02x}:{os.minor(st.st_dev):02x}:{st.st_ino}"
+    try:
+        locks = Path("/proc/locks").read_text()
+    except OSError:
+        locks = None
+    if locks is not None:
+        return any(inode in line.split() for line in locks.splitlines() if "FLOCK" in line.split())
+    with open(path) as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+    return False

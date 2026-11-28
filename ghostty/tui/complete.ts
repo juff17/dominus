@@ -17,7 +17,7 @@ export type Completion = { text: string; menu: Menu | null }
 
 // Case is ignored only when nothing matches with it. Hidden names only when
 // the part starts with a dot, as in a shell.
-export function matchesOf(text: string, { files = false }: CompleteOptions = {}): Matches {
+export function readMatches(text: string, { files = false }: CompleteOptions = {}): Matches {
   const full = expandHome(text)
   const dir = full.endsWith('/') ? full : dirname(full)
   const part = full.endsWith('/') ? '' : basename(full)
@@ -62,6 +62,19 @@ function isDir(dir: string, e: Dirent): boolean {
   }
 }
 
+// A field draws its suggestion and its menu from the same text on every
+// frame, and each read lists the folder and stats its links, so the last
+// answer is kept a moment for the same text. Tab reads afresh.
+const KEEP_MS = 1000
+let last: { key: string; at: number; matches: Matches } | null = null
+export function matchesOf(text: string, opts: CompleteOptions = {}, now = Date.now()): Matches {
+  const key = `${opts.files ? 1 : 0}\0${text}`
+  if (last?.key === key && now - last.at < KEEP_MS) return last.matches
+  const matches = readMatches(text, opts)
+  last = { key, at: now, matches }
+  return matches
+}
+
 export const pathTo = ({ dir, folders }: Pick<Matches, 'dir' | 'folders'>, name: string): string => `${tilde(join(dir, name))}${folders.has(name) ? '/' : ''}`
 
 // Tab as in zsh: several matches fill in what they share, and once nothing
@@ -72,7 +85,7 @@ export function complete(text: string, menu: Menu | null, back = false, opts: Co
     const i = (menu.i + (back ? menu.names.length - 1 : 1)) % menu.names.length
     return { text: pathTo(menu, menu.names[i]), menu: { ...menu, i } }
   }
-  const m = matchesOf(text, opts)
+  const m = readMatches(text, opts)
   const { part, names } = m
   if (!names.length) return { text, menu: null }
   if (names.length === 1) return { text: pathTo(m, names[0]), menu: null }

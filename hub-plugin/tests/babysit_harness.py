@@ -15,6 +15,8 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent / "skills/pr-babysit/scripts"
+# The tests read agent_hub's modules as the scripts do.
+sys.path.insert(0, str(HERE.parent / "lib" / "py"))
 FIXTURES = HERE / "fixtures" / "pr_babysit"
 FAKE_FORGE = FIXTURES / "fake_forge.py"
 
@@ -24,8 +26,8 @@ GH_URL = "https://github.com/u/gad/pull/91"
 GL_URL = "https://gitlab.com/grp/sub/gad/-/merge_requests/91"
 GL_PROJ = "projects/grp%2Fsub%2Fgad"
 
-# Module-level paths in the scripts (SETTINGS, agent_hub.approvals.ROOT) are read as they
-# load, so they load against paths that don't exist; tests patch them anyway.
+# The scripts load against paths that don't exist, so nothing a test forgets
+# to point elsewhere reaches the user's own folders.
 NOWHERE = {"AGENT_HUB_SETTINGS": "/nonexistent/agent-hub/settings.json",
            "XDG_RUNTIME_DIR": "/nonexistent/run", "XDG_CACHE_HOME": "/nonexistent/cache",
            "XDG_STATE_HOME": "/nonexistent/state"}
@@ -105,15 +107,6 @@ class Sandbox:
         p = mock.patch.dict(os.environ, self.env(**extra), clear=True)
         p.start()
         testcase.addCleanup(p.stop)
-        # The approvals store's paths are read once per process, by
-        # agent_hub.approvals, so its ROOT is from whichever test imported it
-        # first, possibly the user's real folder.
-        store = load_watch_pr().approval_module().A
-        folder = self.run_dir / "agent-hub" / "approvals"
-        for name, value in (("ROOT", folder), ("LOG", folder / "log.jsonl")):
-            q = mock.patch.object(store, name, value)
-            q.start()
-            testcase.addCleanup(q.stop)
 
     def clone(self, *remotes):
         self.clones = getattr(self, "clones", 0) + 1

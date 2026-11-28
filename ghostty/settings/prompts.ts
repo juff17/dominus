@@ -12,6 +12,11 @@ import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
+import { errCode, errorMessage, logger } from '../core/log.ts'
+import { oneLine } from '../core/plain.ts'
+
+const log = logger('settings')
+
 // AGENT_HUB_PROMPTS is for tests. It's read on every call.
 export const promptsDir = (): string =>
   process.env.AGENT_HUB_PROMPTS || join(process.env.XDG_CONFIG_HOME || join(homedir(), '.config'), 'dominus', 'prompts')
@@ -25,8 +30,10 @@ export function instructions(id: PromptId): string {
   let body: string
   try {
     body = readFileSync(fileOf(id), 'utf8')
-  } catch {
-    // No file: no instructions.
+  } catch (err) {
+    // No file: no instructions. One that's there but unreadable sends none
+    // too, which only the log says.
+    if (errCode(err) !== 'ENOENT') log.warn('prompt file unreadable', { path: fileOf(id), err: errorMessage(err) })
     return ''
   }
   return body.replace(/<!--[\s\S]*?-->/g, '').trim()
@@ -56,10 +63,9 @@ const LABEL: Record<PromptId, string> = { task: 'My prompt:', 'todo-handoff': 'M
 // The hub's sentences and your instructions make the first paragraph, kept to
 // one line so a blank line in them can't split it; what was typed follows as
 // typed.
-const oneLine = (s: string): string => s.replace(/\s*\n\s*/g, ' ').trim()
 export function compose(id: PromptId, typed: string, hub: readonly (string | false | undefined)[] = []): string {
   const head = [...hub, instructions(id)]
-    .map(s => oneLine(s || ''))
+    .map(s => oneLine(s || '').trim())
     .filter(Boolean)
     .join(' ')
   return withTyped(head && `${HUB} ${head}`, LABEL[id], typed)

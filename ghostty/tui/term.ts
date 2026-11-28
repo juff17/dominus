@@ -1,12 +1,14 @@
 // Text from transcripts (prompts, PR comments, log lines) is written by other
-// people, so clean() strips control characters before they can reach the
-// terminal as escape sequences. The palette, tokenizer and screen are
-// re-exported, as the hub, the rail and the popups take them from here.
+// people, so clean() (core/plain.ts) strips control characters before they
+// can reach the terminal as escape sequences. It, the palette, tokenizer and
+// screen are re-exported, as the hub, the rail and the popups take them from
+// here.
 
 import { RESET, bg, fg } from './palette.ts'
 
 export { ACCENT, ACCENT_INK, BOLD, ITALIC, MONITOR, P, RESET, STATE, STOPPED, bg, fg, mix } from './palette.ts'
 export { tokens } from './input.ts'
+export { clean } from '../core/plain.ts'
 export { enter, leave, out, paint } from './screen.ts'
 
 export type Span = readonly [text: string, style?: string]
@@ -17,7 +19,6 @@ export type Piece = [text: string, cells: number]
 export const CAP_L = '\ue0b6'
 export const CAP_R = '\ue0b4'
 
-export const clean = (s: unknown): string => String(s ?? '').replace(/[\x00-\x1f\x7f-\x9f]+/g, ' ')
 
 const WIDE =
   /\p{Emoji_Presentation}|[ᄀ-ᅟ⺀-〾ぁ-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]|[\u{20000}-\u{3FFFD}]/u

@@ -21,7 +21,7 @@ if node=$(command -v node) && node=$(readlink -f "$node") && node_runs_ts "$node
 fi
 # Not resolved: claude's link points at one version, which an update removes.
 if claude=$(command -v claude); then
-  mkdir -p "$GHOSTTY_CACHE" && echo "$claude" >"$GHOSTTY_CACHE/claude"
+  mkdir -p "$GHOSTTY_CACHE" && echo "$claude" >"$AH_CLAUDE"
 fi
 
 dir_file=$(viewer_dir_file "$WIN")

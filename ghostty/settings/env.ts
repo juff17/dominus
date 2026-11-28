@@ -6,7 +6,10 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
+import { errCode, errorMessage, logger } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
+
+const log = logger('settings')
 
 // The repo root: CONF is the real ghostty folder, as Node resolves the links
 // install makes in ~/.config/ghostty.
@@ -44,8 +47,10 @@ export function readEnv({ file = envFile(), environ = process.env, read = f => r
   let fromFile: Record<string, string> = {}
   try {
     fromFile = parseEnv(read(file))
-  } catch {
-    // No .env yet: the setup screen says so, by key.
+  } catch (err) {
+    // No .env yet: the setup screen says so, by key. One that's there but
+    // can't be read reads the same, and is said here, as nothing else would.
+    if (errCode(err) !== 'ENOENT') log.warn('env file unreadable', { path: file, err: errorMessage(err) })
   }
   const out: Record<string, string> = { ...fromFile }
   for (const k of JIRA_KEYS) {

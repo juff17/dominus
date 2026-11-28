@@ -18,6 +18,7 @@ const { TITLE, frame, paint } = await import('./draw.ts')
 const { compose, innerSize, overlayBox } = await import('../../tui/overlay.ts')
 const { config, createState } = await import('./state.ts')
 const ui = await import('./todo-ui.ts')
+const { load } = await import('../../settings/settings.ts')
 
 const GOLDEN = new URL('../../../tests/golden/todo/', import.meta.url)
 const golden = (name: string): string => readFileSync(new URL(`${name}.txt`, GOLDEN), 'utf8')
@@ -58,14 +59,14 @@ function state({ list = true, filing = false, env = {}, ...set }: StateOptions =
   return Object.assign(s, set)
 }
 
-const draw = (s: State, cols = 100, rows = 30): string => screen(frame(s, cols, rows, { now }).lines, cols)
+const draw = (s: State, cols = 100, rows = 30): string => screen(frame(s, cols, rows, { now, settings: load() }).lines, cols)
 
 // At Settings' default 70% × 75%, with nothing behind it.
 function drawPopup(s: State, cols = 100, rows = 30): string {
   const size = { cols, rows }
   const b = overlayBox(size, { w: '70%', h: '75%' })
   const inside = innerSize(b)
-  const lines = frame(s, inside.cols, inside.rows, { now }).lines
+  const lines = frame(s, inside.cols, inside.rows, { now, settings: load() }).lines
   return screen(compose([], size, b, { title: TITLE, close: 'alt+t' }, lines), cols)
 }
 
@@ -100,12 +101,12 @@ test('the header: the popup’s frame, or the mode tabs in the viewer pane', () 
 test('a note said while a prompt is open shows on the row above it', () => {
   const s = state({ cursorId: 'c3d' })
   s.prompt = ui.editPrompt(s.items.find(i => i.id === 'c3d')!)
-  s.said = { text: 'A todo needs a title', color: '#fab387', until: now + 1000 }
+  s.note = { text: 'A todo needs a title', tone: 'warn' }
   const rows = draw(s).trimEnd().split('\n')
   assert.equal(rows.at(-2), 'A todo needs a title')
   assert.match(rows.at(-1)!, /^ EDIT /)
-  s.said.until = now
-  assert.doesNotMatch(draw(s), /A todo needs a title/, 'gone once its time is up')
+  s.note = null
+  assert.doesNotMatch(draw(s), /A todo needs a title/, 'gone once it has expired')
 })
 
 test('f outside git calls the scope this repo, not none', () => {
@@ -123,7 +124,7 @@ test('narrow and wide', () => {
 test('frame changes nothing in the state, and says what the view keeps', () => {
   const s = state({ scroll: 99 })
   const before = JSON.stringify({ ...s, marked: [...s.marked], panes: [...s.panes!] })
-  const f = frame(s, 100, 12, { now })
+  const f = frame(s, 100, 12, { now, settings: load() })
   assert.equal(JSON.stringify({ ...s, marked: [...s.marked], panes: [...s.panes!] }), before)
   assert.equal(f.cursorId, 'i9j', 'the cursor lands on the first item')
   assert.equal(f.lines.length, 12)

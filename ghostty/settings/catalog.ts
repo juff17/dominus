@@ -15,11 +15,12 @@ export const isAdded = (id: string): boolean => /^x-[a-z0-9-]{1,40}$/.test(id)
 // The id stands in only for a mode no check let through.
 export const modeName = (m: Mode): string => BUILTIN.get(m.id)?.name ?? m.name ?? m.id
 
-const MODEL = ['default', ...MODEL_IDS] as const
-const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
-const EFFORT = ['default', 'low', 'medium', 'high', 'xhigh'] as const
+// What an agent starts with; New agent offers the same lists.
+export const MODEL = ['default', ...MODEL_IDS] as const
+export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
+export const EFFORT = ['default', 'low', 'medium', 'high', 'xhigh'] as const
 const ASK = ['ask', 'auto'] as const
-const OFF_ON = ['off', 'on'] as const
+export const OFF_ON = ['off', 'on'] as const
 const TRAY_SECTIONS = ['you', 'broke', 'work', 'watch', 'done']
 const SOUNDS = ['message-new-instant', 'bell', 'complete', 'dialog-warning', 'message', 'custom'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
@@ -28,7 +29,7 @@ const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.effort`, EFFORT, 'medium'),
   choice(`${prefix}.chrome`, OFF_ON, 'off'),
 ]
-// The drawer's watch toggles and when a monitor stops (viewer/monitors/attach.ts
+// The drawer's watch toggles and when a monitor stops (viewer/monitors/prs/attach.ts
 // has the same lists, which a test holds to these).
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping']
 const UNTIL = ['merged', 'pipeline', '8h', '24h'] as const
@@ -46,7 +47,10 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLOUD_ID = /^[\w-]{8,64}$/
 
 const DEFINED = [
-  define('general', [head('folders'), file('general.folder', { dir: true })]),
+  // For every sandboxed agent, whichever switch put it in the sandbox. On
+  // Linux Claude Code can't allow sockets by path, so it's all of them or
+  // none, the layout's tmux servers among them.
+  define('general', [head('folders'), file('general.folder', { dir: true }), head('sandbox'), bool('sandbox.localSockets', false)]),
   define('newAgent', [
     head('task'),
     ...agent('newAgent.task', 'opus'),

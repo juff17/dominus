@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, RenderInput, UiScrollInput } from 'claude-code'
 
-import type { Diagram } from '../types'
+import type { Diagram, View } from '../types'
 import { describe, log, logLines } from './log'
 import { cacheDir, ensureRendered, removeRender, SCALE } from './mermaid'
 import { type Cells, type Layout, clamp, fit, HOME, layout, pan, zoomAt } from './viewport'
@@ -75,22 +75,52 @@ type Saved = { diagrams: Diagram[]; current: number; used: number }
 // a session.start, so each change checks the id first.
 let loadedSession: string | undefined
 
-async function savedSessions($: EngineInterface) {
+// Each session's tabs are under a key of their own, as the store, shared by
+// every session at once, has no compare-and-set: one session saving can't
+// overwrite what another saved meanwhile.
+const SESSION = 'session:'
+
+async function savedSession($: EngineInterface, id: string) {
+  const saved = await $.store.get(`${SESSION}${id}`)
+  return saved && typeof saved === 'object' ? (saved as Saved) : undefined
+}
+
+// Tabs were once kept for every session under one key, which each save wrote
+// whole; they move to a key each.
+async function migrateSessions($: EngineInterface) {
   const all = await $.store.get('sessions')
-  return (all && typeof all === 'object' ? all : {}) as Record<string, Saved>
+  if (!all || typeof all !== 'object') return
+  for (const [id, saved] of Object.entries(all as Record<string, Saved>))
+    if (!(await savedSession($, id))) await $.store.set(`${SESSION}${id}`, saved)
+  await $.store.delete('sessions')
+}
+
+// Past MAX_SESSIONS, the least recently used go, with their PNGs.
+async function pruneSessions($: EngineInterface) {
+  const keys = (await $.store.keys()).filter(k => k.startsWith(SESSION))
+  if (keys.length <= MAX_SESSIONS) return
+  const saved = await Promise.all(keys.map(async key => ({ key, saved: await savedSession($, key.slice(SESSION.length)) })))
+  saved.sort((a, b) => (b.saved?.used ?? 0) - (a.saved?.used ?? 0))
+  for (const { key, saved: old } of saved.slice(MAX_SESSIONS)) {
+    for (const diagram of old?.diagrams ?? []) await removeRender($, diagram)
+    await $.store.delete(key)
+  }
 }
 
 // `$.state` lasts a session; the store keeps each session's tabs, under its id,
-// for a resume.
-async function persist($: EngineInterface) {
-  const all = await savedSessions($)
-  all[await $.session.id()] = { diagrams: await read($, diagrams), current: await read($, current), used: Date.now() }
-  const byUse = Object.keys(all).sort((a, b) => all[b]!.used - all[a]!.used)
-  for (const id of byUse.slice(MAX_SESSIONS)) {
-    for (const diagram of all[id]!.diagrams) await removeRender($, diagram)
-    delete all[id]
-  }
-  await $.store.set('sessions', all)
+// for a resume. One save at a time here, so two quick changes land in order.
+let saving: Promise<void> = Promise.resolve()
+
+function persist($: EngineInterface) {
+  // A save that failed was said by the change that awaited it.
+  saving = saving.catch(() => undefined).then(() => save($))
+  return saving
+}
+
+async function save($: EngineInterface) {
+  const entry: Saved = { diagrams: await read($, diagrams), current: await read($, current), used: Date.now() }
+  await $.store.set(`${SESSION}${await $.session.id()}`, entry)
+  await pruneSessions($)
   await publish($)
 }
 
@@ -145,8 +175,9 @@ export async function restore($: EngineInterface) {
   // Tabs were once kept for every session at once, under these keys.
   await $.store.delete('diagrams')
   await $.store.delete('current')
+  await migrateSessions($)
   loadedSession = await $.session.id()
-  const saved = (await savedSessions($))[loadedSession]
+  const saved = await savedSession($, loadedSession)
   const list = await update($, diagrams, () => saved?.diagrams ?? [])
   await update($, current, () => clamp(saved?.current ?? 0, 0, Math.max(0, list.length - 1)))
   await update($, view, () => HOME)
@@ -154,7 +185,7 @@ export async function restore($: EngineInterface) {
   try {
     await pruneJobFiles($)
   } catch (error) {
-    log($, `job files not pruned: ${describe(error)}`)
+    log($, 'warn', 'job files not pruned', { err: describe(error) })
   }
   return list.length
 }
@@ -221,15 +252,17 @@ async function open($: EngineInterface, index: number) {
   await persist($)
 }
 
-function frame($: EngineInterface, facts: string) {
-  if (facts === lastFrame) return
-  lastFrame = facts
-  log($, `draw ${facts}`)
+// Each frame unlike the last, at debug: a pane redraws often.
+function frame($: EngineInterface, facts: Record<string, unknown>) {
+  const text = JSON.stringify(facts)
+  if (text === lastFrame) return
+  lastFrame = text
+  log($, 'debug', 'pane drawn', facts)
 }
 
 // Sends the picture again, for a terminal that lost it.
 async function redraw($: EngineInterface) {
-  log($, 'redraw pressed')
+  log($, 'info', 'redraw pressed')
   await update($, redraws, n => n + 1)
 }
 
@@ -282,13 +315,13 @@ function drawLog($: EngineInterface, e: RenderInput<'Pane', 'terminal'>) {
       <Box gap={1}>
         <Text bold>Log</Text>
         <Text dimColor>
-          {all.length} lines · also in ~/.cache/claude-diagram-pane/debug.log
+          {all.length} lines · also in the hub's logs, diagram-pane.log
         </Text>
       </Box>
       <Box flexDirection="column" marginTop={1}>
         {tail.length === 0 ? <Text dimColor>Nothing logged yet.</Text> : null}
         {tail.map((line, i) => (
-          <Text key={`line-${i}`} wrap="truncate-end" color={/threw|failed|not placed/.test(line) ? 'error' : undefined}>
+          <Text key={`line-${i}`} wrap="truncate-end" color={/ (ERROR|WARN) /.test(line) ? 'error' : undefined}>
             {line}
           </Text>
         ))}
@@ -300,70 +333,157 @@ function drawLog($: EngineInterface, e: RenderInput<'Pane', 'terminal'>) {
   )
 }
 
-export async function drawPane($: EngineInterface, e: RenderInput<'Pane', 'terminal'>) {
-  const { Box, Text, Button, Image, Link } = $.ui.resolve(e)
+// ---- drawing: what to show (data), where it goes (layout), the tree (view)
+
+type Shown =
+  | { kind: 'log' }
+  | { kind: 'empty'; inView: string }
+  // A PNG the cache lost, drawn again off the render path; `error` once that failed.
+  | { kind: 'redrawing'; diagram: Diagram; error?: string }
+  | { kind: 'diagram'; inView: string; list: Diagram[]; index: number; diagram: Diagram; view: View; png: string; imageKey: string }
+
+// Diagrams being drawn again, and why the last try failed, by id.
+const repairing = new Set<string>()
+const repairFailed = new Map<string, string>()
+
+// Draws a lost PNG again from its source (mmdc, up to 60 s), then puts it
+// back in the tabs, which draws the pane again.
+async function repair($: EngineInterface, saved: Diagram) {
+  if (repairing.has(saved.id)) return
+  repairing.add(saved.id)
+  try {
+    const drawn = await ensureRendered($, saved)
+    // Its bytes held now, so the draw this brings on needn't look again.
+    source = { file: drawn.file, base64: (await $.fs.read(drawn.file, { as: 'bytes' })).base64 }
+    await update($, diagrams, all => all.map(d => (d.id === saved.id ? drawn : d)))
+    log($, 'info', 'diagram redrawn', { id: saved.id, title: saved.title })
+    await persist($)
+  } catch (error) {
+    repairFailed.set(saved.id, describe(error))
+    log($, 'error', 'diagram redraw failed', { id: saved.id, err: describe(error) })
+    await update($, redraws, n => n + 1)
+  } finally {
+    repairing.delete(saved.id)
+  }
+}
+
+async function paneData($: EngineInterface, e: RenderInput<'Pane', 'terminal'>): Promise<Shown> {
   const inView = e.props.view.agentId ?? 'main'
   if (lastView !== undefined && inView !== lastView) {
     viewSwitches++
-    log($, `view ${lastView} -> ${inView}; image re-keyed`)
+    log($, 'debug', 'view switched', { from: lastView, to: inView })
   }
   lastView = inView
-  if (await read($, logOpen)) return drawLog($, e)
+  if (await read($, logOpen)) return { kind: 'log' }
 
   const list = await read($, diagrams)
   const index = Math.min(await read($, current), list.length - 1)
-  const saved = list[index]
-
-  if (!saved) {
-    shown = undefined
-    frame($, `view=${inView} ${e.props.placement} empty`)
-    return (
-      <Box flexDirection="column" paddingX={1}>
-        <Box gap={1}>
-          <Text color="claude">◆</Text>
-          <Text bold>Diagrams</Text>
-        </Box>
-        <Box marginTop={1}>
-          <Text dimColor>Ask for a diagram and it draws here.</Text>
-        </Box>
-        <Box marginTop={1}>
-          <Button key="log" hotkey="d" plain label="log" onPress={() => update($, logOpen, () => true)} />
-        </Box>
-      </Box>
-    )
+  const diagram = list[index]
+  if (!diagram) return { kind: 'empty', inView }
+  // Read here, so a redraw press after a failure redraws this too.
+  const imageKey = `diagram-${await read($, redraws)}-${viewSwitches}`
+  if (source.file !== diagram.file) {
+    const found = await $.fs.stat(diagram.file).catch(() => undefined)
+    if (found?.kind !== 'file') {
+      const error = repairFailed.get(diagram.id)
+      // After this draw, as a write while drawing is refused.
+      if (!error && !repairing.has(diagram.id)) $.clock.after(0, () => void repair($, diagram))
+      return { kind: 'redrawing', diagram, error }
+    }
+    // Bytes rather than a path: iTerm2 and tmux draw a file source as its alt.
+    const { base64 } = await $.fs.read(diagram.file, { as: 'bytes' })
+    source = { file: diagram.file, base64 }
+    log($, 'debug', 'image read', { path: diagram.file, kib: Math.round((base64.length * 3) / 4 / 1024) })
   }
+  return { kind: 'diagram', inView, list, index, diagram, view: await read($, view), png: source.base64, imageKey }
+}
 
-  const diagram = await ensureRendered($, saved)
-  if (diagram !== saved) log($, `"${saved.title}" was missing from the cache; drew it again`)
-  const select = (to: (n: number) => number) => () => open($, to(index))
-  const v = await read($, view)
+type Placed = { space: Cells; base: Cells; at: Layout; room: Cells }
+
+function paneLayout(e: RenderInput<'Pane', 'terminal'>, diagram: Diagram, v: View): Placed {
   const space = { columns: e.props.bodyColumns - 2, rows: e.props.scroll.bodyRows - CHROME_ROWS }
   const base = fit(diagram, space, Math.round(diagram.width / (SCALE * 4)))
   const at = layout(base, space, v)
   const room = { columns: Math.min(space.columns, at.columns), rows: Math.min(space.rows, at.rows) }
-  shown = { file: diagram.file, base, room, at }
+  return { space, base, at, room }
+}
 
-  if (source.file !== diagram.file) {
-    // Bytes rather than a path: iTerm2 and tmux draw a file source as its alt.
-    const { base64 } = await $.fs.read(diagram.file, { as: 'bytes' })
-    source = { file: diagram.file, base64 }
-    log($, `read ${diagram.file.split('/').pop()} (${Math.round((base64.length * 3) / 4 / 1024)} KiB)`)
+export async function drawPane($: EngineInterface, e: RenderInput<'Pane', 'terminal'>) {
+  const data = await paneData($, e)
+  if (data.kind === 'log') return drawLog($, e)
+  if (data.kind !== 'diagram') {
+    shown = undefined
+    if (data.kind === 'empty') frame($, { view: data.inView, placement: e.props.placement, empty: true })
+    return data.kind === 'empty' ? emptyView($, e) : redrawingView($, e, data.diagram, data.error)
   }
-  const imageKey = `diagram-${await read($, redraws)}-${viewSwitches}`
-  frame(
-    $,
-    `view=${inView} ${e.props.placement} body=${space.columns}x${space.rows} ` +
-      `fit=${base.columns}x${base.rows} "${diagram.title}" key=${imageKey}`,
+  const placed = paneLayout(e, data.diagram, data.view)
+  shown = { file: data.diagram.file, base: placed.base, room: placed.room, at: placed.at }
+  frame($, {
+    view: data.inView,
+    placement: e.props.placement,
+    body: placed.space,
+    fit: placed.base,
+    title: data.diagram.title,
+    key: data.imageKey,
+  })
+  return diagramView($, e, data, placed)
+}
+
+function emptyView($: EngineInterface, e: RenderInput<'Pane', 'terminal'>) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  return (
+    <Box flexDirection="column" paddingX={1}>
+      <Box gap={1}>
+        <Text color="claude">◆</Text>
+        <Text bold>Diagrams</Text>
+      </Box>
+      <Box marginTop={1}>
+        <Text dimColor>Ask for a diagram and it draws here.</Text>
+      </Box>
+      <Box marginTop={1}>
+        <Button key="log" hotkey="d" plain label="log" onPress={() => update($, logOpen, () => true)} />
+      </Box>
+    </Box>
   )
-  const image = (
-    <Image
-      key={imageKey}
-      source={{ png: source.base64 }}
-      columns={at.columns}
-      rows={at.rows}
-      alt={diagram.title}
-    />
+}
+
+function redrawingView($: EngineInterface, e: RenderInput<'Pane', 'terminal'>, diagram: Diagram, error?: string) {
+  const { Box, Text, Button } = $.ui.resolve(e)
+  const again = () => {
+    repairFailed.delete(diagram.id)
+    return redraw($)
+  }
+  return (
+    <Box flexDirection="column" paddingX={1}>
+      <Box gap={1}>
+        <Text color="claude">◆</Text>
+        <Text bold>{diagram.title}</Text>
+      </Box>
+      <Box marginTop={1}>
+        {error ? (
+          <Text color="error">Couldn't draw it again: {error}</Text>
+        ) : (
+          <Text dimColor>Its picture left the cache; drawing it again…</Text>
+        )}
+      </Box>
+      <Box gap={1} marginTop={1}>
+        {error ? <Button key="redraw" hotkey="r" plain label="try again" onPress={again} /> : null}
+        <Button key="log" hotkey="d" plain label="log" onPress={() => update($, logOpen, () => true)} />
+      </Box>
+    </Box>
   )
+}
+
+function diagramView(
+  $: EngineInterface,
+  e: RenderInput<'Pane', 'terminal'>,
+  data: Extract<Shown, { kind: 'diagram' }>,
+  { space, at, room }: Placed,
+) {
+  const { Box, Text, Button, Image, Link } = $.ui.resolve(e)
+  const { list, index, diagram, view: v } = data
+  const select = (to: (n: number) => number) => () => open($, to(index))
+  const image = <Image key={data.imageKey} source={{ png: data.png }} columns={at.columns} rows={at.rows} alt={diagram.title} />
   const tabs = tabWindow(
     list.map(d => d.title),
     index,

@@ -7,13 +7,13 @@ import { type ExecFileOptions, execFile, spawnSync } from 'node:child_process'
 // a signal ended it.
 export type RunResult = { ok: boolean; out: string; err: string; exit: number | null }
 export type Runner = (args: string[], opts?: ExecFileOptions) => Promise<RunResult>
-export type SyncOptions = { maxBuffer?: number }
+export type SyncOptions = { maxBuffer?: number; timeout?: number }
 export type SyncRunner = (args: string[], opts?: SyncOptions) => RunResult
 
 // stdin is closed and stderr piped so neither reaches the terminal the screen
 // draws on.
-export const runSync: SyncRunner = ([cmd = '', ...args], { maxBuffer } = {}) => {
-  const r = spawnSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer })
+export const runSync: SyncRunner = ([cmd = '', ...args], { maxBuffer, timeout } = {}) => {
+  const r = spawnSync(cmd, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], maxBuffer, timeout })
   return {
     ok: !r.error && r.status === 0,
     out: r.stdout ?? '',
@@ -58,3 +58,12 @@ export const run: Runner = (args, opts = {}) =>
       }),
     ),
   )
+
+// One word for sh, whatever it holds: a command tmux runs is a shell string.
+export const shq = (s: unknown): string => `'${String(s).replace(/'/g, `'\\''`)}'`
+
+// A word as it is when sh reads it the same way, else quoted. tmux shows a
+// pane's command as given, and layout.conf and ghostty-term match on
+// `ghostty-hub attach <job>` in it, which quoting a plain path or id would
+// break.
+export const shWord = (s: unknown): string => (/^[\w@%+=:,./-]+$/.test(String(s)) ? String(s) : shq(s))

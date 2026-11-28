@@ -1,11 +1,10 @@
-// frame() reads nothing but the state, the size and Settings, so a test can
+// frame() reads nothing but the state, the size and the Settings it's handed, so a test can
 // draw any state.
 
 import { basename } from 'node:path'
 
 import { t } from '../../core/text.ts'
 import { LONGEST_MODEL_ID, modelLabel, modelName } from '../../settings/models.ts'
-import { load as loadSettings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type Hint, keyHints, keyHintsWidth, modeHeader, switchCol } from '../../tui/chrome.ts'
 import { ansi, chips, confirm, field, fieldLabel, radio, select, spanWidth } from '../../tui/controls.ts'
@@ -13,17 +12,43 @@ import { ACCENT, BG, BOLD, FG, ITALIC, P, RESET, STRIKE, fg } from '../../tui/pa
 import { frame as screenFrame } from '../../tui/screen.ts'
 import { type Span, render } from '../../tui/term.ts'
 import { fit, visible, wrapText as wrap } from '../../tui/text.ts'
-import { type Arranged, CATEGORIES, type Filing, type Item, TYPES, age, categoryName, categoryShort, colorOf, filingState, imagesOf, typeColorOf, typeName } from './todo.ts'
+import {
+  type Arranged,
+  CATEGORIES,
+  type Filing,
+  type Item,
+  TYPES,
+  age,
+  categoryName,
+  categoryShort,
+  colorOf,
+  filingState,
+  filingTimeoutMs,
+  imagesOf,
+  typeColorOf,
+  typeName,
+} from './todo.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
-import { type AddStep, type ConfirmPrompt, EDIT_FIELDS, type EditField, type EditPrompt, FIELDS, type HandoffPrompt, type Prompt, fieldName } from './todo-ui.ts'
+import {
+  type AddStep,
+  type ConfirmPrompt,
+  EDIT_FIELDS,
+  type EditField,
+  type EditPrompt,
+  FIELDS,
+  type HandoffPrompt,
+  type Prompt,
+  fieldName,
+} from './todo-ui.ts'
 import { type State, cursorItem, selectable, shown } from './state.ts'
+import { type Note, TONE_COLOR } from '../shared/note.ts'
 
 // Counted from 1. The popup has no mode header: its title is in the overlay
 // frame's edge.
 export const listTop = (popup: boolean): number => (popup ? 2 : 3)
 export const bodyHeight = (rows: number, popup: boolean): number => Math.max(1, rows - listTop(popup))
-export const sayMs = (values: Pick<Settings, 'todo.noteSecs'> = loadSettings()): number => values['todo.noteSecs'] * 1000
+export const sayMs = (values: Pick<Settings, 'todo.noteSecs'>): number => values['todo.noteSecs'] * 1000
 
 const C = {
   text: FG.text,
@@ -57,7 +82,7 @@ const clock = (ms: number): string => new Date(ms).toTimeString().slice(0, 5)
 export type BodyRow = { text: string; item?: Item; header?: boolean; done?: boolean }
 
 // `settings` loads only if a row needs them.
-type Frame = { s: State; cols: number; now: number; settings: () => Settings }
+type Frame = { s: State; cols: number; now: number; settings: () => Settings; filingMs: number }
 
 const tabOf = (f: Frame, pane: string | undefined, server: string | undefined): string => tabs.tabOf(pane, f.s.panes, f.s.config.win, server)
 
@@ -199,9 +224,9 @@ function editRows(f: Frame, prompt: EditPrompt, w: number): string[] {
   })
 }
 
-function filingRow({ cols, now }: Frame, item: Item, selected: boolean): string {
+function filingRow({ cols, now, filingMs }: Frame, item: Item, selected: boolean): string {
   const back = selected ? C.cursorBg : ''
-  const failed = filingState(item, now) === 'failed'
+  const failed = filingState(item, now, filingMs) === 'failed'
   const mark = failed ? `${C.red}✕` : `${C.peach}${SPINNER[Math.floor(now / SPIN_MS) % SPINNER.length]}`
   const right = `${repoName(item.repo)} · ${age(now - item.created)}`
   const room = Math.max(4, cols - 4 - ui.cells(right) - 3)
@@ -212,7 +237,7 @@ function filingRow({ cols, now }: Frame, item: Item, selected: boolean): string 
 
 function filingCard(f: Frame, item: Item, filing: Filing): string[] {
   const w = cardWidth(f.cols)
-  if (filingState(item, f.now) === 'filing')
+  if (filingState(item, f.now, f.filingMs) === 'filing')
     return [
       cardLine(f, `${C.sub}${t('todo.filing.busy', { model: modelName(f.settings()['todo.filing.model']), time: clock(filing.started) })}${C.reset}`),
       cardLine(f, keyHints([['x', t('hints.drop')]])),
@@ -304,7 +329,7 @@ function inputRow(cols: number, label: string, pillBg: string, text: string, pla
   return side ? `${pill(label, pillBg)} ${body}\x1b[${cols - side.width + 1}G${side.text}` : `${pill(label, pillBg)} ${body}`
 }
 
-const noteLine = (said: { text: string; color: string }, cols: number): string => `${fg(said.color)}${fit(said.text, cols - 1)}${C.reset}`
+const noteLine = (said: Note, cols: number): string => `${fg(TONE_COLOR[said.tone])}${fit(said.text, cols - 1)}${C.reset}`
 
 const choice = (key: string, value: string): Span[] => [[`${key} `, fg(ACCENT)], ...select(value)]
 const joinChoices = (list: readonly Span[][]): Span[] => list.flatMap((c, i): Span[] => [...(i ? [['  ', ''] as const] : []), ...c])
@@ -394,8 +419,8 @@ function promptStatus(f: Frame, prompt: Prompt): string {
 }
 
 function idleStatus(f: Frame, list: readonly Item[], current: Item | undefined): string {
-  const { s, cols, now } = f
-  if (s.said && now < s.said.until) return noteLine(s.said, cols)
+  const { s, cols } = f
+  if (s.note) return noteLine(s.note, cols)
   // Marks on items f hides don't count: w wouldn't hand them off.
   const marks = ui.markedIds(list, s.marked).length
   const pairs = ui.statusPairs(marks, s.only)
@@ -406,13 +431,13 @@ function idleStatus(f: Frame, list: readonly Item[], current: Item | undefined):
   return position ? `${left}\x1b[${cols - position.length + 1}G${C.text}${position}${C.reset}` : left
 }
 
-export type FrameOptions = { now?: number; settings?: Settings }
+// settings is read by the view and handed in, so drawing reads no file.
+export type FrameOptions = { now?: number; settings: Settings }
 export type Drawn = { lines: string[]; body: BodyRow[]; scroll: number; cursorId: string | undefined }
 
 // `marked` should already be pruned (ui.pruneMarks). Changes nothing in `s`.
-export function frame(s: State, cols: number, rows: number, { now = Date.now(), settings }: FrameOptions = {}): Drawn {
-  let values = settings
-  const f: Frame = { s, cols, now, settings: () => (values ??= loadSettings()) }
+export function frame(s: State, cols: number, rows: number, { now = Date.now(), settings }: FrameOptions): Drawn {
+  const f: Frame = { s, cols, now, settings: () => settings, filingMs: filingTimeoutMs(settings) }
   const view = shown(s, now)
   const list = selectable(s, view)
   const current = cursorItem(s, list)
@@ -431,7 +456,7 @@ export function frame(s: State, cols: number, rows: number, { now = Date.now(), 
   for (let row = 0; row < height; row++) lines.push(body[scroll + row]?.text ?? '')
   // A prompt covers the status row, so a note said while it's open (the edit
   // form's "A todo needs a title") goes on the row above it.
-  if (s.prompt && s.said && now < s.said.until) lines[lines.length - 1] = noteLine(s.said, cols)
+  if (s.prompt && s.note) lines[lines.length - 1] = noteLine(s.note, cols)
   lines.push(s.prompt ? promptStatus(f, s.prompt) : idleStatus(f, list, current))
   return { lines, body, scroll, cursorId: current?.id }
 }

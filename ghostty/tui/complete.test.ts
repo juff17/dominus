@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { expandHome, tilde } from '../core/paths.ts'
-import { complete, matchesOf, pathTo, suggestion } from './complete.ts'
+import { complete, matchesOf, pathTo, readMatches, suggestion } from './complete.ts'
 
 function tree() {
   const dir = mkdtempSync(join(tmpdir(), 'complete-'))
@@ -30,11 +30,11 @@ test('~ is the home folder both ways, the rest kept as typed', () => {
 
 test('matches: folders (links to folders too), hidden ones only after a dot, case ignored when nothing else matches', () => {
   const dir = tree()
-  assert.deepEqual(matchesOf(`${dir}/`).names, ['Beta', 'alpha', 'alphabet', 'linked'])
-  assert.deepEqual(matchesOf(`${dir}/a`, { files: true }).names, ['about.txt', 'alpha', 'alphabet'])
-  assert.deepEqual(matchesOf(`${dir}/.`).names, ['.hidden'])
-  assert.deepEqual(matchesOf(`${dir}/b`).names, ['Beta'])
-  assert.deepEqual(matchesOf(`${dir}/nope/x`).names, [], 'a folder not there yet has none')
+  assert.deepEqual(readMatches(`${dir}/`).names, ['Beta', 'alpha', 'alphabet', 'linked'])
+  assert.deepEqual(readMatches(`${dir}/a`, { files: true }).names, ['about.txt', 'alpha', 'alphabet'])
+  assert.deepEqual(readMatches(`${dir}/.`).names, ['.hidden'])
+  assert.deepEqual(readMatches(`${dir}/b`).names, ['Beta'])
+  assert.deepEqual(readMatches(`${dir}/nope/x`).names, [], 'a folder not there yet has none')
 })
 
 test('tab fills one in, then what several share, then steps through them both ways', () => {
@@ -56,4 +56,14 @@ test('the suggestion is the rest of the first match, a folder with its slash', (
   assert.equal(suggestion(`${dir}/abo`, { files: true }), 'ut.txt')
   assert.equal(suggestion(`${dir}/`), '', 'nothing typed of the last part')
   assert.equal(pathTo({ dir, folders: new Set(['x']) }, 'x'), `${tilde(dir)}/x/`)
+})
+
+test('the same text within a moment answers from the last read; Tab, or a moment later, reads again', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'complete-keep-'))
+  mkdirSync(join(dir, 'one'))
+  assert.deepEqual(matchesOf(`${dir}/`, {}, 1000).names, ['one'])
+  mkdirSync(join(dir, 'two'))
+  assert.deepEqual(matchesOf(`${dir}/`, {}, 1500).names, ['one'], 'kept')
+  assert.deepEqual(matchesOf(`${dir}/`, {}, 2000).names, ['one', 'two'], 'read again')
+  rmSync(dir, { recursive: true, force: true })
 })

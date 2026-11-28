@@ -3,8 +3,8 @@
 // rather than break the program.
 
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { file } from './contract.ts'
 
 export type Level = 'debug' | 'info' | 'warn' | 'error'
 // An Error under any key becomes err and stack.
@@ -19,8 +19,7 @@ const CHECK_EVERY = 100
 const isLevel = (name: string | undefined): name is Level => name !== undefined && Object.hasOwn(LEVELS, name)
 
 // Read on each call, so a test can point them elsewhere after importing.
-export const logDir = (): string =>
-  process.env.AGENT_HUB_LOG_DIR || join(process.env.XDG_STATE_HOME || join(homedir(), '.local', 'state'), 'agent-hub', 'logs')
+export const logDir = (): string => file('logs')
 export function threshold(): number {
   const name = process.env.AGENT_HUB_LOG_LEVEL
   if (isLevel(name)) return LEVELS[name]
@@ -181,3 +180,6 @@ export function warnOnce(log: Logger, message: string, err: unknown, fields: Fie
   warned.add(key)
   log.warn(message, failure)
 }
+
+// warnOnce for code that takes a plain logger, such as readJsonFile.
+export const onceLogger = (log: Logger): Pick<Logger, 'warn'> => ({ warn: (message, fields = {}) => warnOnce(log, message, fields.err, fields) })

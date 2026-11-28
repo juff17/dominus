@@ -1,6 +1,8 @@
 // Contract: the Verdigris colours in the tray's palette.js, the hub's palette
 // (tui/term.ts P) and state colours, and the hex values handed to tmux, yazi
-// and Ghostty. Where they drift today, the test pins today's values.
+// and Ghostty. Where they drift today, the test pins today's values. The
+// .conf, .qml and .toml files are read as text on purpose: they're config
+// whose colour values are the thing under test, not code to run.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'

@@ -2,11 +2,12 @@
 // script, a hub module, the tray widget or a Claude Code hook names is there,
 // and the scripts are executable.
 import assert from 'node:assert/strict'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, REPO, VIEWER } from '../harness.mjs'
+import { BIN, CONF, REPO, VIEWER, sandbox } from '../harness.mjs'
 
 const read = f => readFileSync(f, 'utf8')
 // Programs only: bin/lib/ holds sourced helpers of its own.
@@ -21,7 +22,6 @@ const exists = f => {
     return false
   }
 }
-const uniq = list => [...new Set(list)].sort()
 
 // [where it's named, path under CONF]
 function references() {
@@ -40,7 +40,7 @@ function references() {
     // A file sourced by the path of the script itself.
     for (const m of text.matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`bin/${s}`, `bin/${m[1]}`)
   }
-  const modules = readdirSync(CONF, { recursive: true })
+  const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' })
     .filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.startsWith('bin/'))
     .map(f => [dirname(f), basename(f)])
   for (const [dir, f] of modules) {
@@ -63,51 +63,26 @@ function references() {
 
 const REFS = references()
 
-test('the references found are the ones there are today', () => {
-  // If this changes, the scan below still checks the new ones; update the list on purpose.
-  assert.deepEqual(uniq(REFS.map(r => r[1])), [
-    'agents/agentd.ts',
-    'bin',
-    'bin/ghostty-approvals',
-    'bin/ghostty-backdrop',
-    'bin/ghostty-claude-ping',
-    'bin/ghostty-claude-start',
-    'bin/ghostty-diagrams',
-    'bin/ghostty-editor',
-    'bin/ghostty-help',
-    'bin/ghostty-hub',
-    'bin/ghostty-keys',
-    'bin/ghostty-lib.sh',
-    'bin/ghostty-monitors',
-    'bin/ghostty-settings',
-    'bin/ghostty-surface',
-    'bin/ghostty-tabs',
-    'bin/ghostty-term',
-    'bin/ghostty-tickets',
-    'bin/ghostty-todo',
-    'bin/ghostty-todo-panel',
-    'bin/ghostty-viewer',
-    'bin/ghostty-viewer-toggle',
-    'bin/lib/core.sh',
-    'bin/lib/layout.sh',
-    'bin/lib/log.sh',
-    'bin/lib/tabs.sh',
-    'core/text.ts',
-    'hub/hub.ts',
-    'hub/newagent/newagent.ts',
-    'hub/rail/rail.ts',
-    'settings/keybinds.ts',
-    'settings/settings.ts',
-    'tray/tray.ts',
-    'viewer/diagrams/diagram-view.ts',
-    'viewer/diff/diff-view.ts',
-    'viewer/help/help-view.ts',
-    'viewer/modes.ts',
-    'viewer/monitors/monitors-view.ts',
-    'viewer/settings/settings-view.ts',
-    'viewer/tickets/tickets-view.ts',
-    'viewer/todo/todo-view.ts',
-  ])
+test('the scan finds references in every kind of file that names one', () => {
+  // A pattern above that stops matching would leave its files unchecked, so
+  // each kind of place must still yield a reference to a file of the kind it names.
+  const from = where => REFS.filter(([w]) => w === where || w.startsWith(where)).map(r => r[1])
+  const kinds = {
+    'layout.conf': /^bin\/ghostty-/,
+    'tmux.conf': /^bin\/ghostty-/,
+    'config.ghostty': /^bin\/ghostty-/,
+    'plasmoid main.qml': /^bin\/ghostty-hub$/,
+    'hub-plugin hooks.json': /^bin\/ghostty-/,
+    'bin/ghostty-hub': /^hub\/.+\.ts$/,
+    'bin/ghostty-viewer': /^viewer\/.+\.ts$/,
+    'bin/ghostty-lib.sh': /^bin\/lib\/\w+\.sh$/,
+    'bin/lib/core.sh': /^settings\/settings\.ts$/,
+    'tray/': /^bin\/ghostty-/,
+  }
+  for (const [where, kind] of Object.entries(kinds)) {
+    const found = from(where)
+    assert.ok(found.some(rel => kind.test(rel)), `nothing found in ${where} like ${kind}: ${found.join(', ') || 'none'}`)
+  }
 })
 
 test('every referenced file exists, and every referenced bin/ program is executable', () => {
@@ -151,13 +126,67 @@ test('every bin/ script that sources ghostty-lib.sh finds it beside its own real
   for (const s of sourcing) assert.match(read(join(BIN, s)), /^source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/ghostty-lib\.sh"$/m)
 })
 
-test('the functions the scripts’ node -e calls import are exported', async () => {
-  // lib/core.sh's setting: (await import(settings.ts)).get(key)
-  assert.equal(typeof (await import(join(CONF, 'settings/settings.ts'))).get, 'function')
-  // ghostty-keys: (await import(keybinds.ts)).apply(undefined, { ghostty })
-  assert.equal(typeof (await import(join(CONF, 'settings/keybinds.ts'))).apply, 'function')
-  assert.match(read(join(BIN, 'lib', 'core.sh')),/\(await import\(process\.argv\[1\]\)\)\.get\(process\.argv\[2\]\)/)
-  assert.match(read(join(BIN, 'ghostty-keys')), /\(await import\(process\.argv\[1\]\)\)\.apply\(undefined, \{ ghostty: process\.argv\[2\] !== '--tmux' \}\)/)
+test('lib/core.sh’s setting reads a value through settings.ts, and falls back without one', () => {
+  const box = sandbox('contract-paths')
+  try {
+    box.settings({ 'editor.app': 'zed' })
+    const setting = (...args) =>
+      spawnSync('bash', ['-c', 'source "$1"; shift; setting "$@"', 'bash', join(BIN, 'ghostty-lib.sh'), ...args], { env: box.env, encoding: 'utf8' })
+    assert.equal(setting('editor.app', '', 'code').stdout, 'zed\n')
+    assert.equal(setting('no.such.key', '', 'fallback').stdout, 'fallback\n')
+  } finally {
+    box.cleanup()
+  }
+})
+
+// ghostty-hub attach asks Node, and the shell when no Node fits: both must
+// find the same claude.
+test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', () => {
+  const box = sandbox('contract-paths')
+  try {
+    const fake = path => {
+      mkdirSync(dirname(path), { recursive: true })
+      writeFileSync(path, '#!/bin/sh\n', { mode: 0o755 })
+      return path
+    }
+    const home = box.env.HOME
+    const onPath = fake(join(home, 'bin', 'claude'))
+    const saved = fake(join(home, 'saved', 'claude'))
+    const env = { ...box.env, PATH: '/usr/bin:/bin' }
+    const shell = extra =>
+      spawnSync('/bin/bash', ['-c', 'source "$1"; claude_bin', 'bash', join(BIN, 'ghostty-lib.sh')], { env: { ...env, ...extra }, encoding: 'utf8' }).stdout
+    const node = extra => spawnSync(process.execPath, [join(CONF, 'core/paths.ts'), 'claude'], { env: { ...env, ...extra }, encoding: 'utf8' }).stdout
+    const both = (extra, want) => {
+      assert.equal(shell(extra), `${want}\n`)
+      assert.equal(node(extra), `${want}\n`)
+    }
+    both({ PATH: `${dirname(onPath)}:/usr/bin:/bin` }, onPath)
+    both({ AGENT_HUB_CLAUDE: '/opt/claude' }, '/opt/claude')
+    // The one the tab session saved, where contract.json puts it.
+    const file = spawnSync('/bin/bash', ['-c', 'source "$1"; echo "$AH_CLAUDE"', 'bash', join(BIN, 'ghostty-lib.sh')], { env, encoding: 'utf8' }).stdout.trim()
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, `${saved}\n`)
+    both({}, saved)
+    rmSync(file)
+    both({}, fake(join(home, '.local/bin/claude')))
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('ghostty-keys --tmux writes the layout’s keys through keybinds.ts', () => {
+  // --tmux only: the Ghostty half would signal running Ghosttys to reload.
+  const box = sandbox('contract-paths')
+  try {
+    const r = spawnSync('bash', [join(BIN, 'ghostty-keys'), '--tmux'], { env: box.env, encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(readFileSync(join(dirname(box.env.AGENT_HUB_SETTINGS), 'keys.tmux.conf'), 'utf8'), /bind/)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('the modules the scripts start are there', () => {
   assert.ok(exists(join(VIEWER, 'modes.ts')))
   assert.ok(exists(join(CONF, 'agents/agentd.ts')), 'tray.ts starts agentd.ts beside it')
 })

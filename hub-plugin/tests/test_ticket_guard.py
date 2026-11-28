@@ -128,6 +128,23 @@ class Guard(unittest.TestCase):
                 "inputs": {"issueIdOrKey": "ENG-412", "fields": {"summary": "Retry payouts"}}}
         self.assertDenied(self.hook("mcp__plugin_atlassian_atlassian__executeWrite", call), "summary")
 
+    def test_execute_destructive_is_unwrapped_like_execute_write(self):
+        plugin = "mcp__plugin_atlassian_atlassian__"
+        self.assertIsNone(self.hook(plugin + "transitionJiraIssue", MOVE))
+        call = {"name": "transitionJiraIssue", "cloudId": "acme", "inputs": MOVE}
+        self.assertDenied(self.hook(plugin + "executeDestructive", call, tool_use_id="toolu_2"), "one move")
+        edit = {"name": "editJiraIssue", "cloudId": "acme",
+                "inputs": {"issueIdOrKey": "ENG-412", "fields": {"summary": "Retry payouts"}}}
+        self.assertDenied(self.hook(plugin + "executeDestructive", edit), "summary")
+        comment = {"name": "addOrEditJiraIssueComment", "inputs": {**COMMENT, "commentId": "10042"}}
+        self.assertDenied(self.hook(plugin + "executeDestructive", comment), "never edits a comment")
+
+    def test_the_hook_runs_on_both_execute_tools(self):
+        hooks = json.loads((HOOK.parent / "hooks.json").read_text())["hooks"]["PreToolUse"]
+        matcher = next(e["matcher"] for e in hooks if any("ticket-guard" in h["command"] for h in e["hooks"]))
+        for tool in ("executeWrite", "executeDestructive"):
+            self.assertRegex(f"mcp__plugin_atlassian_atlassian__{tool}", f"^(?:{matcher})$")
+
     def test_v2_comment_tool_is_guarded(self):
         self.start("/dominus:review https://acme.atlassian.net/browse/ENG-412 --feedback")
         self.assertDenied(self.hook("mcp__atlassian__addOrEditJiraIssueComment", COMMENT), "doesn't comment")

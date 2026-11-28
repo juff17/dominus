@@ -3,7 +3,7 @@
 // viewer never reads half a write.
 
 import { execFile } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmdirSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 
@@ -11,20 +11,23 @@ import { skillCommand } from '../../core/hub-skills.ts'
 import { todoFiler } from '../../core/prompts/todo-filer.ts'
 import { todoHandoff } from '../../core/prompts/todo-handoff.ts'
 import { type Image, imageList, imagesDir, imagesLine, withoutImages } from '../../core/images.ts'
-import { isRecord, writeAtomic } from '../../core/json.ts'
+import { dir, file } from '../../core/contract.ts'
+import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
+import { LockHeld, lockSync } from '../../core/lock.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
 import { t, text } from '../../core/text.ts'
 import { type TaskSpec, slug } from '../../agents/model.ts'
+import { readCmdline } from '../../core/procfs.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { expandHome, load as settings } from '../../settings/settings.ts'
 import { P } from '../../tui/palette.ts'
+import type { Settings } from '../../settings/catalog.ts'
 
 const log = logger('todo')
 
-const STATE_HOME = process.env.XDG_STATE_HOME || join(homedir(), '.local/state')
-export const STORE = process.env.TODO_FILE || join(STATE_HOME, 'agent-hub/todos.json')
+export const STORE = file('todos')
 // Where the list was kept before it joined the hub's other state.
-export const OLD_STORE = join(STATE_HOME, 'ghostty-layout/todos.json')
+export const OLD_STORE = join(dirname(dir('state')), 'ghostty-layout/todos.json')
 
 // In the order the viewer groups them. name is what the store holds; the
 // viewer shows categoryName and categoryShort.
@@ -110,25 +113,27 @@ export type KnownRepo = { repo: string; root: string }
 // Done items stay this long by default (Settings' todo.keepDone, in days),
 // then a write drops them.
 export const KEEP_DONE_MS = 7 * 24 * 60 * 60 * 1000
-const keepDoneMs = (): number => settings()['todo.keepDone'] * 24 * 60 * 60 * 1000
+export const keepDoneMs = (v: Pick<Settings, 'todo.keepDone'>): number => v['todo.keepDone'] * 24 * 60 * 60 * 1000
 
 // A filing item holds the message until `add --filing` replaces it with the
 // real one. ghostty-todo stops Claude well before this; past it the item counts as failed anyway,
 // in case the filer died without saying so. Settings can give the filer
 // longer (todo.filing.limit), so this keeps two minutes past that.
 export const FILING_TIMEOUT_MS = 5 * 60 * 1000
-const filingTimeoutMs = (): number => Math.max(FILING_TIMEOUT_MS, (settings()['todo.filing.limit'] + 2) * 60 * 1000)
+export const filingTimeoutMs = (v: Pick<Settings, 'todo.filing.limit'>): number => Math.max(FILING_TIMEOUT_MS, (v['todo.filing.limit'] + 2) * 60 * 1000)
 
 export type FilingState = 'filing' | 'failed' | ''
 
 // Whether pid is still a ghostty-todo filer (`ghostty-todo file`), by its
 // command line: a filer that has exited may have left its pid to something
 // else by now, which must neither be signalled nor keep a filing alive.
-export function filerAlive(pid: number | undefined, read = (path: string): string => readFileSync(path, 'utf8')): boolean {
+// The argv comes with spaces for its NULs, so a path with a space in it
+// splits, but still ends in ghostty-todo.
+export function filerAlive(pid: number | undefined, read = (pid: number): string => readCmdline(pid)): boolean {
   if (!pid || pid < 1) return false
   let argv: string[]
   try {
-    argv = read(`/proc/${pid}/cmdline`).split('\0')
+    argv = read(pid).split(' ')
   } catch (error) {
     // No such process is the usual answer, and means it isn't one.
     if (errCode(error) !== 'ENOENT' && errCode(error) !== 'ESRCH') log.debug('filer unreadable', { pid, err: errorMessage(error) })
@@ -140,7 +145,8 @@ export function filerAlive(pid: number | undefined, read = (path: string): strin
 // Past the timeout a filer still running counts as filing: the limit may have been lowered since it
 // started, or the clock jumped while the machine slept, and the filer stops
 // on its own limit and says so.
-export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeout = filingTimeoutMs(), alive = filerAlive): FilingState {
+// `timeout` is filingTimeoutMs of Settings, which the caller reads.
+export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeout = FILING_TIMEOUT_MS, alive = filerAlive): FilingState {
   if (!item.filing) return ''
   const { error, started, pid } = item.filing
   if (error) return 'failed'
@@ -194,7 +200,7 @@ export function newId(items: readonly Pick<Item, 'id'>[], random = Math.random):
   }
 }
 
-export const prune = <I extends Pick<Item, 'done'>>(items: readonly I[], now = Date.now(), keep = keepDoneMs()): I[] =>
+export const prune = <I extends Pick<Item, 'done'>>(items: readonly I[], now = Date.now(), keep = KEEP_DONE_MS): I[] =>
   items.filter(i => !i.done || now - i.done < keep)
 
 export function find<I extends Pick<Item, 'id'>>(items: readonly I[], id: string): I | undefined {
@@ -245,13 +251,12 @@ const isItem = (v: unknown): v is Item =>
 // The file's items, and the entries that aren't items, which a write keeps
 // as they are rather than lose what someone wrote by hand.
 function read(file: string): { items: Item[]; other: unknown[] } {
-  let data: unknown
-  try {
-    data = JSON.parse(readFileSync(file, 'utf8'))
-  } catch (error) {
-    if (errCode(error) === 'ENOENT') return { items: [], other: [] }
-    throw new Error(t('todo.store.unreadable', { file, err: errorMessage(error) }))
-  }
+  // A broken store throws rather than reading as empty, which the next
+  // write would save over.
+  const r = readJson(file)
+  if (!r.found && r.missing) return { items: [], other: [] }
+  if (!r.found) throw new Error(t('todo.store.unreadable', { file, err: errorMessage(r.err) }))
+  const data = r.value
   const entries: unknown[] = isRecord(data) && Array.isArray(data.items) ? data.items : []
   const items = entries.filter(isItem)
   const other = entries.filter(e => !isItem(e))
@@ -272,27 +277,25 @@ export function stamp(file = STORE): string {
   }
 }
 
-const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+// A lock held longer than this belongs to a writer that died: a change is a
+// read, a function of the items and a write, never more than milliseconds.
+// The lock's own wait runs a second past it, so a writer that died is waited
+// out, not reported as the list being locked. The wait blocks, so it stays
+// short.
+export const STALE_LOCK_MS = 2000
 
-// A lock held longer than this belongs to a writer that died.
-const STALE_LOCK_MS = 10000
-
-function takeLock(lock: string): void {
-  for (let tries = 0; ; tries++) {
-    try {
-      mkdirSync(lock)
-      return
-    } catch (error) {
-      if (errCode(error) !== 'EEXIST') throw error
-    }
-    try {
-      if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) rmdirSync(lock)
-    } catch (stale) {
-      // The writer let go meanwhile; the next try takes it.
-      if (errCode(stale) !== 'ENOENT') log.warn('stale lock not removed', { path: lock, err: errorMessage(stale) })
-    }
-    if (tries > 250) throw new Error(t('todo.store.locked', { lock }))
-    pause(20)
+function withStoreLock<T>(lock: string, fn: () => T): T {
+  let release: () => void
+  try {
+    release = lockSync(lock, { staleMs: STALE_LOCK_MS, log })
+  } catch (error) {
+    if (error instanceof LockHeld) throw new Error(t('todo.store.locked', { lock }))
+    throw error
+  }
+  try {
+    return fn()
+  } finally {
+    release()
   }
 }
 
@@ -303,17 +306,13 @@ function takeLock(lock: string): void {
 export function moveOldStore(from = OLD_STORE, to = STORE): boolean {
   if (from === to) return false
   if (existsSync(to) || !existsSync(from)) return false
-  const lock = `${from}.lock`
-  takeLock(lock)
-  try {
+  return withStoreLock(`${from}.lock`, () => {
     if (existsSync(to) || !existsSync(from)) return false
     mkdirSync(dirname(to), { recursive: true })
     renameSync(from, to)
     log.info('store moved', { from, to })
     return true
-  } finally {
-    rmdirSync(lock)
-  }
+  })
 }
 
 // A failed move leaves the list where it was; the new one starts empty.
@@ -330,17 +329,12 @@ export type Change<T> = { items: Item[]; value?: T }
 
 // The items change returns are saved pruned of old done items.
 export function update<T>(change: (items: Item[]) => Change<T>, file = STORE): T | undefined {
-  mkdirSync(dirname(file), { recursive: true })
-  const lock = `${file}.lock`
-  takeLock(lock)
-  try {
+  return withStoreLock(`${file}.lock`, () => {
     const { items: before, other } = read(file)
     const { items, value } = change(before)
-    writeAtomic(file, `${JSON.stringify({ v: 1, items: [...prune(items), ...other] }, null, 1)}\n`)
+    writeAtomic(file, `${JSON.stringify({ v: 1, items: [...prune(items, Date.now(), keepDoneMs(settings())), ...other] }, null, 1)}\n`)
     return value
-  } finally {
-    rmdirSync(lock)
-  }
+  })
 }
 
 export type NewItem = Partial<Item> & Pick<Item, 'title' | 'root' | 'repo'>
@@ -480,20 +474,21 @@ export async function handoffHere(
 
 export type HandoffSpec = TaskSpec & { name: string; prompt: string }
 
-export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string; effort?: string }
+// merge is Settings' todo.handoff.merge.
+export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string; effort?: string; merge?: Settings['todo.handoff.merge'] }
 
 // The todo as you wrote it: its title, then its note.
 const handoffTask = (item: Item): string => [item.title.trim(), item.note?.trim()].filter(Boolean).join('\n\n')
 
 // What the hub adds about the todo, before it.
-function handoffHub(item: Item, worktree: boolean): string[] {
+function handoffHub(item: Item, worktree: boolean, merge: Settings['todo.handoff.merge']): string[] {
   const about = [`a ${item.cat} in ${item.repo}`, item.branch && `added on ${item.branch}`].filter(Boolean).join(', ')
-  return todoHandoff({ id: item.id, about, worktree, merge: settings()['todo.handoff.merge'] })
+  return todoHandoff({ id: item.id, about, worktree, merge })
 }
 
 export function handoffSpec(
   item: Item,
-  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium' }: HandoffOptions = {},
+  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = 'ask' }: HandoffOptions = {},
   exists: Exists = existsSync,
 ): HandoffSpec | undefined {
   const own = worktree && inGit(item, exists)
@@ -508,7 +503,7 @@ export function handoffSpec(
     cwd,
     name,
     prompt: handoffTask(item),
-    hub: handoffHub(item, own),
+    hub: handoffHub(item, own, merge),
     worktree: own,
     model,
     mode,

@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, readFileSync, readdirSync, rmdirSync, statSync, unlinkSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readdirSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { lanes, monitorsOf } from '../agents/board.ts'
 import { brokeTags } from '../agents/classify.ts'
 import type { Agent, Monitor } from '../agents/model.ts'
-import { errCode, logger, warnOnce } from '../core/log.ts'
+import { logger, onceLogger, warnOnce } from '../core/log.ts'
+import { withLockSync } from '../core/lock.ts'
 import { RUN } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -14,7 +15,7 @@ import type { Proposal } from '../agents/proposals.ts'
 import { approvalRow } from './approvals.ts'
 import { monitorLink } from './links.ts'
 import { type ApprovalRow, type MonitorRow, type Row, type Section, agentOf, asker, place, row, where } from './rows.ts'
-import { writeAtomic } from '../core/json.ts'
+import { type JsonRecord, isRecord, readJsonFile, str, writeAtomic } from '../core/json.ts'
 
 // The tray's memory of its rows, one list of ids each: seen (no longer new),
 // dismissed (hidden while their session lives) and notified (a widget has
@@ -93,7 +94,7 @@ export function trayItems(
   approvals: readonly Proposal[] = [],
   now = Date.now(),
 ): TrayItems {
-  const l = lanes(agents)
+  const byLane = lanes(agents)
   const brokeSet = brokeTags()
   const buttons = settings()['approvals.trayButtons']
   // A job a proposal is about shows once, as the proposal: the watcher's
@@ -103,16 +104,16 @@ export function trayItems(
   const watched = monitorsOf(agents).filter(m => m.state !== 'action' && m.state !== 'ended')
   const rows: (Row | MonitorRow | ApprovalRow)[] = [
     ...approvals.map(p => approvalRow(p, agents, buttons)),
-    ...l.needs.flatMap(a => needsRows(a, brokeSet, repeats)),
+    ...byLane.needs.flatMap(a => needsRows(a, brokeSet, repeats)),
     ...notes.map(n => noteRow(n, agents)),
     // By its working spell, so dismissing it lasts only until the next one.
-    ...l.working.map(a => row('work', '✻', `w:${a.id}:${a.stateSince}`, a, a.title, `${place(a)} · ${a.cmd}`, a.stateSince, ['go'])),
+    ...byLane.working.map(a => row('work', '✻', `w:${a.id}:${a.stateSince}`, a, a.title, `${place(a)} · ${a.cmd}`, a.stateSince, ['go'])),
     ...watched.map(m => {
       const stale = m.state === 'stale'
       const meta = `${place(m.agent)} · ${m.description}${stale ? ` · ${t('tray.where.goneQuiet')}` : ''}`
       return monitorRow('watch', stale ? '◌' : '◉', m, m.agent, m.event?.line ?? m.description, meta, m.event?.at ?? m.startedAt)
     }),
-    ...l.done.map(a => row('done', '✓', `d:${a.id}:${a.since}`, a, a.title, `${place(a)} · ${a.cmd}`, a.since, ['go'])),
+    ...byLane.done.map(a => row('done', '✓', `d:${a.id}:${a.since}`, a, a.title, `${place(a)} · ${a.cmd}`, a.since, ['go'])),
   ]
   const items = rows.filter(it => !dismissed.has(it.id)).map(it => ({ ...it, new: it.section !== 'work' && !wasSeen(seen, it.id), age: ago(it.since, now) }))
   const count = (s: Section) => items.filter(it => it.section === s).length
@@ -123,8 +124,6 @@ export function trayItems(
     items,
   }
 }
-
-const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
 // Notes older than tray.noteHours are deleted as they're read.
 export function readNotes(now = Date.now()): Note[] {
@@ -139,8 +138,10 @@ export function readNotes(now = Date.now()): Note[] {
   const most = settings()['tray.noteHours'] * 60 * 60 * 1000
   for (const file of files.sort()) {
     const path = join(NOTES, file)
+    // One dropped since the listing is gone: skipped quietly.
+    const n = readJsonFile(path, onceLogger(log), 'note skipped')
+    if (n === undefined) continue
     try {
-      const n: unknown = JSON.parse(readFileSync(path, 'utf8'))
       if (typeof n !== 'object' || n === null) throw new Error('not a note')
       const { title, message, session, pane, tmux, at }: Partial<Record<keyof Note, unknown>> = n
       const when = Number(at) || 0
@@ -170,25 +171,20 @@ export const dropNote = (item: Pick<Row, 'id'>): void => {
   }
 }
 
-function readLists(path: string): Partial<Record<TrayList, unknown>> {
-  try {
-    const lists: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (typeof lists !== 'object' || lists === null || Array.isArray(lists)) throw new Error('not an object')
-    return lists
-  } catch (err) {
-    warnOnce(log, 'tray lists unreadable', err, { path })
-    return {}
-  }
+function readLists(path: string): JsonRecord {
+  const lists = readJsonFile(path, onceLogger(log), 'tray lists unreadable')
+  if (lists === undefined || isRecord(lists)) return lists ?? {}
+  warnOnce(log, 'tray lists unreadable', new Error('not an object'), { path })
+  return {}
 }
 
-function idsIn(lists: Partial<Record<TrayList, unknown>>, list: TrayList): Set<string> {
+function idsIn(lists: JsonRecord, list: TrayList): Set<string> {
   const ids = lists[list]
   return new Set(Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [])
 }
 
 export const readSet = (list: TrayList, path = TRAY): Set<string> => idsIn(readLists(path), list)
 
-const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 // A lock held longer than this belongs to a `tray act` that died.
 const STALE_LOCK_MS = 5000
 
@@ -199,31 +195,11 @@ const STALE_LOCK_MS = 5000
 // it: an empty seen would ring and flash every row, an empty dismissed bring
 // every dismissed one back.
 export function updateSet(list: TrayList, change: (ids: Set<string>) => Iterable<string>, path = TRAY): void {
-  mkdirSync(dirname(path), { recursive: true })
-  const lock = `${path}.lock`
-  for (let tries = 0; ; tries++) {
-    try {
-      mkdirSync(lock)
-      break
-    } catch (err) {
-      if (errCode(err) !== 'EEXIST') throw err
-    }
-    try {
-      if (Date.now() - statSync(lock).mtimeMs > STALE_LOCK_MS) rmdirSync(lock)
-    } catch (err) {
-      // The other one let go meanwhile; the next try takes it.
-      if (errCode(err) !== 'ENOENT') log.warn('stale lock not removed', { path: lock, err })
-    }
-    if (tries > 250) throw new Error(`${lock} is held`)
-    pause(20)
-  }
-  try {
+  withLockSync(`${path}.lock`, { staleMs: STALE_LOCK_MS, log }, () => {
     const lists = readLists(path)
     const next = { ...lists, [list]: [...change(idsIn(lists, list))] }
     writeAtomic(path, JSON.stringify(next))
-  } finally {
-    rmdirSync(lock)
-  }
+  })
 }
 
 // The first snapshot to list a new row claims it in NOTIFIED, so of two

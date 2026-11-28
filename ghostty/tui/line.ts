@@ -164,7 +164,7 @@ export function pasteField<K extends string>(state: FieldState<K>, field: K, tex
 }
 
 // For a single-line field: each run of whitespace, line breaks too, one space.
-export const oneLine = (text: string): string => text.replace(/\s+/g, ' ')
+export { oneLine } from '../core/plain.ts'
 
 export function splitAt(text: string, at: number | undefined): [before: string, after: string] {
   const chars = [...text]

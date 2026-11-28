@@ -3,49 +3,33 @@
 // it, task agents in four lanes and monitors in a strip below. It runs in the
 // hub window of the window's outer tmux (layout.conf), next to the rail;
 // state comes from agentd through client.ts.
-// Drawing is view.ts, the open session peek.ts, and what the keys do to
-// the world actions.ts; this file keeps the state and runs the loop.
+// This file wires the hub up and runs its loop: the state and what the keys
+// do to it are state.ts, drawing view.ts, the open session peek.ts, and
+// what the keys do to the world actions.ts.
 
 import { readFileSync, unlinkSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { type Asked, actionsOf, pruneResults } from './actions.ts'
-import {
-  type Focus,
-  LANES,
-  type Selected,
-  filledOf,
-  listItems as itemsOf,
-  listMode as isListMode,
-  nextAfter,
-  nextLane,
-  pickable,
-  selector,
-  shownLanes,
-  step,
-  stepList,
-  tabFocus,
-  visible as matching,
-  where as whereOf,
-} from './board.ts'
+import { actionsOf, pruneResults } from './actions.ts'
 import { logCrashes } from '../core/crash.ts'
-import { type Action, AGENT_VIEW_KEY, DIAGRAMS_KEY, EDITOR_KEY, NEW_AGENT_KEY, OPEN_AGENT_KEY, PEEK_CLOSING_KEY, answerConfirm, filterKey, hitAt, keyAction, mouseAction, splashAction } from './keys.ts'
+import { AGENT_VIEW_KEY, DIAGRAMS_KEY, EDITOR_KEY, NEW_AGENT_KEY, OPEN_AGENT_KEY, PEEK_CLOSING_KEY } from './keys.ts'
 import { peekOf } from './peek.ts'
 import { CELL_ARGS, parseCell, tmuxOf } from '../core/tmux.ts'
-import { type ClickActs, type Hit, type HubPrefs, type HubUi, type Note, type Scroll, boardFrame, listFrame, quiet } from './view.ts'
+import { type HubPrefs, type HubUi, boardFrame, listFrame, quiet } from './view.ts'
+import { type HubEffects, type HubState, type Place, applyFrame, clicks, focusedAgent, inList, initialState, interrupt, lanesShown, onKey, onMouse, requestOpen, shownAgents, takeAgents } from './state.ts'
 import { follow, markReviewed } from '../agents/client.ts'
-import { type Agent, attentionTags, brokeTags, lanes, monitorsOf } from '../agents/model.ts'
+import { attentionTags, brokeTags } from '../agents/model.ts'
 import { errCode, logger } from '../core/log.ts'
 import { CONF, RUN, claudeBin, hubOpen } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import { load as settings } from '../settings/settings.ts'
 import { recents as recentsOf, remember as rememberIn, storePaths } from '../settings/prefs.ts'
 import { BOARD } from '../tui/gear-art.ts'
-import { BOARD_ID, type Cell, type GearCells, fit, gearFile, gearRow, sendGear } from '../tui/gear.ts'
-import type { Mouse } from '../tui/input.ts'
-import { ACCENT, P, leave, out, paint, tokens } from '../tui/term.ts'
-import { needTerminal, startPane } from '../tui/screen.ts'
+import { BOARD_ID, type GearCells, gearCells, gearSender } from '../tui/gear.ts'
 import { FOCUS_IN, FOCUS_OFF, FOCUS_ON, FOCUS_OUT } from '../tui/input.ts'
+import { noteExpiry } from '../tui/note.ts'
+import { P, leave, out, paint, tokens } from '../tui/term.ts'
+import { needTerminal, startPane } from '../tui/screen.ts'
 
 const log = logger('hub')
 logCrashes(log)
@@ -59,58 +43,42 @@ const listCols = () => settings()['hub.listCols']
 // AGENT_HUB_TABS_SOCKET points the hub at another tab server, for tests.
 const { outer, tabs, probeTabs } = tmuxOf({ log })
 
-// ------------------------------------------------------------ state
-
-let agents: Agent[] = []
-let focus: Focus = 0
-const selected: Selected = { needs: null, working: null, done: null, idle: null, monitors: null }
-const scroll: Scroll = { needs: 0, working: 0, done: 0, idle: 0, list: 0 }
-let filter = ''
-let filtering = false
-let filterAt: number | undefined // the filter's caret, as tui/line.ts keeps it; none is the end
-let listSel: string | null = null // id in the list beside an open session
-let confirm: Asked | null = null // skip names the setting that asks it, which answering a turns off
-let note: Note | null = null
-let hits: Hit[] = []
-// Sent ahead of the next frame: the board's gear, when it changes.
-let setup = ''
+const state: HubState = initialState()
 
 const cols = () => process.stdout.columns || 120
 const rows = () => process.stdout.rows || 40
+
+// What the state reads of the world, now.
+function place(): Place {
+  const s = settings()
+  return { win: WIN, cols: cols(), peek: peek.current, idleLane: s['hub.idleLane'], boardCols: s['hub.boardCols'] }
+}
 
 // How long a note stays in the footer: Settings' hub.noteSecs, unless the
 // caller asks for longer (a background start says it's starting until done).
 const noteMs = () => settings()['hub.noteSecs'] * 1000
 function say(text: string, color: string = P.sub, ms = noteMs()) {
-  note = { text, color, until: Date.now() + ms }
+  state.note = { text, color, until: Date.now() + ms }
   draw()
 }
+const expireNote = noteExpiry(
+  () => state.note,
+  () => {
+    state.note = null
+  },
+  () => draw(),
+  note => Math.max(0, note.until - Date.now()),
+)
 
-const visible = () => matching(agents, filter)
-const board = () => lanes(visible())
-const strip = () => monitorsOf(visible())
-const where = (a: Agent) => whereOf(a, WIN)
-
-const current = () => selector(selected, board(), strip())
-
-const listPicked = () => pickable(listItems()).find(x => x.id === listSel)
-
-function focusedMonitor() {
-  if (listMode()) return listPicked()?.monitor ?? null
-  return focus === 4 ? current().monitor().item : null
+// An action run for a key, a click or a timer: what it returns may be a
+// promise, whose rejection is logged rather than crashing the hub.
+function background(action: string, act: () => unknown): void {
+  try {
+    Promise.resolve(act()).catch(err => log.error('action failed', { action, err }))
+  } catch (err) {
+    log.error('action failed', { action, err })
+  }
 }
-
-function focused(): Agent | null {
-  if (listMode()) return listPicked()?.agent ?? null
-  if (focus === 4) return current().monitor().item?.agent ?? null
-  return current().lane(LANES[focus]).item
-}
-
-const listMode = () => isListMode(peek.current, cols())
-// The board's gear screen, with nothing to show in its lanes (view.ts quiet).
-const splashShown = () => !listMode() && quiet({ agents: visible(), filter }, shownLanes())
-
-const listItems = () => itemsOf(board(), strip())
 
 const peek = peekOf({
   outer,
@@ -119,9 +87,11 @@ const peek = peekOf({
   run,
   say,
   draw,
-  agents: () => agents,
-  select: id => (listSel = id),
-  focused,
+  agents: () => state.agents,
+  select: id => {
+    state.listSel = id
+  },
+  focused: () => focusedAgent(state, place()),
   cols,
   listCols,
   win: WIN,
@@ -137,154 +107,32 @@ const act = actionsOf({
   say,
   noteMs,
   openSession: a => peek.openSession(a),
-  agents: () => agents,
-  focusedFolder: () => focused()?.cwd ?? '',
-  recents: () => recentsOf(RECENTS, agents, HOME),
-  remember: dir => rememberIn(RECENTS, dir, agents, HOME),
+  agents: () => state.agents,
+  focusedFolder: () => focusedAgent(state, place())?.cwd ?? '',
+  recents: () => recentsOf(RECENTS, state.agents, HOME),
+  remember: dir => rememberIn(RECENTS, dir, state.agents, HOME),
   win: WIN,
   CONF,
   claude: CLAUDE,
   log,
 })
 
-// ------------------------------------------------------------ keys
-
-// A click on the board only selects; Enter opens the session.
-function pick(laneIndex: Focus, id: string) {
-  focus = laneIndex
-  selected[LANES[laneIndex]] = id
-}
-
-function pickMonitor(key: string) {
-  focus = 4
-  selected.monitors = key
-}
-
-const clicks: ClickActs = {
-  newAgent: () => act.newAgent(),
-  pick,
-  pickMonitor,
-  closePeek: () => peek.closePeek(),
-  openItem: it => ((listSel = it.id), peek.openSession(it.agent)),
-}
-
-const filled = (i: Focus) => filledOf(board(), strip(), shownLanes())(i)
-const moveLane = (n: number) => (focus = nextLane(focus, n, filled))
-
-function moveIn(n: number) {
-  if (listMode()) {
-    listSel = stepList(listItems(), listSel, n)
-    // The session beside the list follows the selection.
-    peek.preview()
-    return
-  }
-  if (focus === 4) {
-    const { list, i } = current().monitor()
-    const next = step(list, i, n)
-    if (next) selected.monitors = next.key
-    return
-  }
-  const name = LANES[focus]
-  const { list, i } = current().lane(name)
-  const next = step(list, i, n)
-  if (next) selected[name] = next.id
-}
-
-// x on a monitor stops it, on an agent closes it; either may ask first, and
-// the question waits in the footer for the next key: `key` once more is yes.
-function close(key: string) {
-  const m = focusedMonitor()
-  const a = m ? null : focused()
-  const question = m ? act.stopMonitor(m) : act.closeAgent(a, a && where(a), () => a && showNext(a))
-  if (question) confirm = { ...question, key }
-}
-
-// Closing the agent open beside the list would take its session with it and
-// bring the board back, so the next agent in the list (the first, after the
-// last) takes its place first. With none to show, the board comes back.
-async function showNext(a: Agent) {
-  if (peek.current?.id !== a.id || !listMode()) return
-  const next = nextAfter(listItems(), a.id, x => peek.opensHere(x))
-  log.info('session moved on', { id: a.id, next: next?.agent.id ?? null })
-  if (!next) return
-  listSel = next.id
-  await peek.showInstead(next.agent)
-}
-
-const actions: Record<Action, (key: string) => unknown> = {
-  laneLeft: () => moveLane(-1),
-  laneRight: () => moveLane(1),
-  down: () => moveIn(1),
-  up: () => moveIn(-1),
-  tab: () => (focus = tabFocus(focus, filled)),
-  open: () => peek.openSession(focused()),
-  allow: () => act.answer(focused(), true),
-  deny: () => act.answer(focused(), false),
-  reviewed: () => {
-    const a = focused()
-    if (a?.state === 'done') markReviewed(a.id)
-  },
-  reviewAll: () => board().done.forEach(a => markReviewed(a.id)),
-  goToTab: () => peek.goToTab(focused()),
-  close,
-  restart: () => act.restart(focused()),
-  restartAll: key => {
-    const question = act.restartAll()
-    if (question) confirm = { ...question, key }
-  },
-  new: () => act.newAgent(),
-  filter: () => ((filtering = true), (filter = ''), (filterAt = undefined)),
-  back: () => (peek.current ? peek.closePeek() : outer('select-window', '-t', `layout-${WIN}:work`)),
+const fx: HubEffects = {
+  place,
+  act,
+  peek,
+  markReviewed,
   workspace: () => outer('select-window', '-t', `layout-${WIN}:work`),
+  background,
+  log,
 }
 
-function onKey(key: string) {
-  if (confirm) {
-    const c = confirm
-    confirm = null
-    const r = answerConfirm(c, key)
-    if (r.remember) act.dontAsk(r.remember)
-    if (r.yes) void c.yes()
-    return
-  }
-  if (filtering) {
-    const f = filterKey(filter, key, filterAt)
-    filter = f.filter
-    filtering = f.filtering
-    filterAt = f.at
-    return
-  }
-  const action = splashShown() ? splashAction(key) : keyAction(key)
-  if (action) void actions[action](key)
-}
-
-function onMouse(m: Mouse) {
-  const act = mouseAction(m)
-  if (act?.wheel) {
-    // The sidebar list scrolls from the keyboard only: a wheel there skipped
-    // past headers it couldn't come back to.
-    if (listMode()) return
-    const h = hitAt(hits, m.x, m.y, true)
-    if (h?.wheel !== undefined) focus = h.wheel
-    return moveIn(act.wheel)
-  }
-  if (act?.click) void hitAt(hits, m.x, m.y)?.act()
-}
+// ------------------------------------------------------------ open requests
 
 // The tray asks for an agent's session by writing its id to a file and
 // sending OPEN_AGENT_KEY. The file is this window's, so two windows' hubs
 // asked at once each open their own.
 const REQUEST = hubOpen(WIN)
-
-// An id asked for before agentd's first state reached this hub (one just
-// restarted has none yet), or of an agent too new for the state it has: the
-// next state is looked in once more.
-let wanted: string | null = null
-
-function openRequested() {
-  const id = readRequest()
-  if (id && !openById(id)) wanted = id
-}
 
 function readRequest(): string {
   const path = REQUEST
@@ -304,77 +152,68 @@ function readRequest(): string {
   return id
 }
 
-// Opens the agent with this id, when the hub has it. A filter that hides it
-// is cleared: the list beside it would otherwise leave it out and select
-// another, which Enter and Ctrl+X would then act on.
-function openById(id: string): boolean {
-  const a = agents.find(x => x.id === id)
-  if (!a) return false
-  if (!visible().includes(a)) clearFilter()
-  void peek.openSession(a)
-  return true
-}
-
-function clearFilter() {
-  filter = ''
-  filtering = false
-  filterAt = undefined
-}
-
 // ------------------------------------------------------------ the gear
 
 // With nothing running the board shows the gear (view.ts splashFrame,
-// tui/gear.ts), its PNGs shared with every window.
-const GEARS = join(RUN, 'gear')
-// Known once tmux has a client to ask; there's no gear until then.
-let cell: Cell | null = null
-// What was last sent to the terminal, so it's sent again only when the size
-// or the theme colour changes, or the hub comes back into view.
-let sent = ''
+// tui/gear.ts), its PNGs shared with every window. Known once tmux has a
+// client to ask; there's no gear until then.
+const gears = gearSender({ dir: join(RUN, 'gear'), frames: [{ id: BOARD_ID, name: 'board', art: BOARD }], log })
 
 async function readCell() {
-  const read = parseCell(await outer(...CELL_ARGS))
-  if (!read || (read.cw === cell?.cw && read.ch === cell?.ch)) return
-  cell = read
-  draw()
+  if (gears.readCell(parseCell(await outer(...CELL_ARGS)))) draw()
 }
 
 // About a quarter of the board's height, in whole multiples of its pixels.
 function gear(): GearCells | null {
-  const f = cell && fit(BOARD, cell, cols() - 4, Math.floor(rows() / 4))
-  if (!cell || !f) return null
-  const spec = `${f.scale} ${f.cols} ${f.rows} ${cell.cw} ${cell.ch} ${ACCENT}`
-  if (spec !== sent) {
-    sent = spec
-    try {
-      setup = sendGear(BOARD_ID, gearFile(GEARS, 'board', BOARD, f, cell), f)
-      log.debug('gear sent', { scale: f.scale, cols: f.cols, rows: f.rows, cw: cell.cw, ch: cell.ch })
-    } catch (err) {
-      log.warn('gear not drawn', { dir: GEARS, err })
-      return null
-    }
-  }
-  return { cols: f.cols, rows: Array.from({ length: f.rows }, (_, r) => gearRow(BOARD_ID, f, r)) }
+  const f = gears.fit(cols() - 4, Math.floor(rows() / 4))
+  return f && gearCells(BOARD_ID, f)
 }
 
 // ------------------------------------------------------------ main
 
 function draw() {
   const started = log.enabled('debug') ? performance.now() : 0
-  const list = listMode()
+  const p = place()
+  const list = inList(p)
   const s = settings()
-  const prefs: HubPrefs = { shown: shownLanes(), doneCards: s['hub.doneCards'], monitorRows: s['hub.monitorRows'], broke: brokeTags(), attention: attentionTags() }
-  const ui: HubUi = { agents: visible(), filter, filtering, filterAt, focus, selected, scroll, listSel, peek: peek.current, confirm, note, win: WIN, now: Date.now() }
+  const prefs: HubPrefs = { shown: lanesShown(p), doneCards: s['hub.doneCards'], monitorRows: s['hub.monitorRows'], broke: brokeTags(), attention: attentionTags() }
+  const ui: HubUi = {
+    agents: shownAgents(state),
+    filter: state.filter,
+    filtering: state.filtering,
+    filterAt: state.filterAt,
+    focus: state.focus,
+    selected: state.selected,
+    scroll: state.scroll,
+    listSel: state.listSel,
+    peek: p.peek,
+    confirm: state.confirm,
+    note: state.note,
+    win: WIN,
+    now: Date.now(),
+  }
   if (!list && quiet(ui, prefs.shown)) ui.splash = gear()
-  const f = (list ? listFrame : boardFrame)(ui, prefs, { w: cols(), h: rows() }, clicks)
-  focus = f.focus
-  listSel = f.listSel
-  Object.assign(selected, f.selected)
-  Object.assign(scroll, f.scroll)
-  hits = f.hits
-  paint(f.lines, { before: setup })
-  setup = ''
+  const f = (list ? listFrame : boardFrame)(ui, prefs, { w: cols(), h: rows() }, clicks(state, fx))
+  applyFrame(state, f)
+  paint(f.lines, { before: gears.takeSetup() })
+  expireNote()
   if (started) log.debug('redraw', { list, ms: Math.round((performance.now() - started) * 100) / 100 })
+}
+
+// The keys layout.conf sends the hub for what other panes ask of it.
+const SENT: Record<string, () => void> = {
+  [NEW_AGENT_KEY]: () => {
+    interrupt(state)
+    background('new agent', () => act.newAgent())
+  },
+  [OPEN_AGENT_KEY]: () => requestOpen(state, readRequest(), fx),
+  [DIAGRAMS_KEY]: () => background('diagrams', () => peek.showDiagrams()),
+  [EDITOR_KEY]: () => background('editor', () => peek.openEditor()),
+  [AGENT_VIEW_KEY]: () => {
+    interrupt(state)
+    background('agent view', () => peek.agentView())
+  },
+  [PEEK_CLOSING_KEY]: () => peek.forget(),
 }
 
 needTerminal('hub.ts')
@@ -382,28 +221,13 @@ function onData(data: Buffer) {
   for (const t of tokens(data)) {
     // tmux drops what a hidden pane sends the terminal, so the gear is sent
     // again each time the hub comes into view. Focus reports are never keys.
-    if (t.key === FOCUS_IN || t.key === FOCUS_OUT) {
-      if (t.key === FOCUS_IN) {
-        sent = ''
-        void readCell()
-      }
-      continue
-    }
-    if (t.key === NEW_AGENT_KEY) {
-      confirm = null
-      filtering = false
-      void act.newAgent()
-    } else if (t.key === OPEN_AGENT_KEY) openRequested()
-    else if (t.key === DIAGRAMS_KEY) void peek.showDiagrams()
-    else if (t.key === EDITOR_KEY) void peek.openEditor()
-    else if (t.key === AGENT_VIEW_KEY) {
-      confirm = null
-      filtering = false
-      void peek.agentView()
-    }
-    else if (t.key === PEEK_CLOSING_KEY) peek.forget()
-    else if (t.mouse) onMouse(t.mouse)
-    else if (t.key) onKey(t.key)
+    if (t.key === FOCUS_IN) {
+      gears.resend()
+      background('cell size', readCell)
+    } else if (t.key === FOCUS_OUT) continue
+    else if (t.key && Object.hasOwn(SENT, t.key)) SENT[t.key]()
+    else if (t.mouse) onMouse(state, t.mouse, place(), fx)
+    else if (t.key) onKey(state, t.key, place(), fx)
   }
   draw()
 }
@@ -412,7 +236,7 @@ function onData(data: Buffer) {
 // rail does. Not once the session's pane is gone, when the hub should widen.
 async function onResize() {
   // A font size change resizes the pane too.
-  void readCell()
+  background('cell size', readCell)
   draw()
   const p = peek.current
   if (p && cols() !== listCols() && (await peek.paneAlive(p.pane)))
@@ -426,21 +250,16 @@ const bye = (signal: NodeJS.Signals) => {
 }
 log.info('started', { win: WIN })
 pruneResults(RUN, Date.now(), log)
-startPane({ onData, onResize: () => void onResize(), quit: bye, onEnter: FOCUS_ON })
-void readCell()
+startPane({ onData, onResize: () => background('resize', onResize), quit: bye, onEnter: FOCUS_ON })
+background('cell size', readCell)
 follow(s => {
-  agents = s.agents
-  if (wanted) {
-    const id = wanted
-    wanted = null
-    if (!openById(id)) log.warn('agent to open not found', { id })
-  }
+  takeAgents(state, s.agents, fx)
   draw()
 })
 draw()
-void peek.findPeek().then(draw)
+background('session taken back', () => peek.findPeek().then(draw))
 setInterval(() => {
-  void act.adoptResult()
+  background('new agent result', () => act.adoptResult())
   draw()
 }, 1000)
-setInterval(() => void peek.watchPeek(), 400)
+setInterval(() => background('session followed', () => peek.watchPeek()), 400)

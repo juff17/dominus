@@ -4,21 +4,24 @@
 // them with a fake tmux and claude (actions.test.ts).
 
 import { spawn as spawnProc } from 'node:child_process'
-import { readFileSync, readdirSync, statSync, unlinkSync } from 'node:fs'
+import { readdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
-import { type CloseHow, type Monitored, closeQuestion, shq } from './board.ts'
+import { type CloseHow, type Monitored, closeQuestion } from './board.ts'
 import type { HubLog, OpenTarget, Say } from './peek.ts'
 import type { Tmux } from '../core/tmux.ts'
 import { type Agent, type LaunchSpec, type Proc, launch, monitorsOf, permissionTool, watches } from '../agents/model.ts'
-import { describeStop, processes, stopMonitor as stopMonitorProcess } from '../agents/stop.ts'
+import { processes } from '../core/procfs.ts'
+import { describeStop, stopMonitor as stopMonitorProcess } from '../agents/stop.ts'
 import { markStopped as markStoppedIn } from '../agents/client.ts'
+import { readJsonFile } from '../core/json.ts'
 import { type Fields, errCode, errorMessage } from '../core/log.ts'
 import { CLAUDE_DIR, RUN, conf } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import { type RunResult, type Runner, run as runProc } from '../core/proc.ts'
+import { type RunResult, type Runner, run as runProc, shq } from '../core/proc.ts'
 import { load as settings, set as setSettingIn } from '../settings/settings.ts'
 import { P, clean } from '../tui/term.ts'
+import { brief } from '../core/plain.ts'
 import { startBg } from '../agents/launch.ts'
 import { answerKey, promptShown, sessionWaiting } from '../agents/permission.ts'
 
@@ -58,20 +61,23 @@ export type ActionsDeps = {
   CONF: string
   claude: string
   log: HubLog
-  // For tests:
-  run?: Runner
-  spawn?: Spawn
-  processes?: () => Proc[]
-  kill?: (pid: number, signal: NodeJS.Signals) => unknown
-  markStopped?: (id: string, task: string, command: string) => void
-  setSetting?: (key: AskSetting, value: boolean) => unknown
-  askStopMonitor?: () => boolean
+}
+// What the actions touch beyond the hub: programs, processes, settings and
+// files. actionsOf fills in the real ones; a test passes fakes.
+export type ActionsWorld = {
+  run: Runner
+  spawn: Spawn
+  processes: () => Proc[]
+  kill: (pid: number, signal: NodeJS.Signals) => unknown
+  markStopped: (id: string, task: string, command: string) => void
+  setSetting: (key: AskSetting, value: boolean) => unknown
+  askStopMonitor: () => boolean
   // Settings › New agent › Run in the sandbox.
-  sandbox?: () => boolean
-  claudeDir?: string
-  resultFile?: string
-  env?: Record<string, string | undefined>
-  now?: () => number
+  sandbox: () => boolean
+  claudeDir: string
+  resultFile: string
+  env: Record<string, string | undefined>
+  now: () => number
 }
 // `answered`: the screen each agent's last permission answer went to.
 type State = {
@@ -79,7 +85,7 @@ type State = {
   answered: Map<string, { screen: string; at: number }>
   asking: boolean
 }
-type Ctx = Required<ActionsDeps> & { state: State }
+type Ctx = ActionsDeps & ActionsWorld & { state: State }
 
 export type Actions = {
   answer(a: Agent | null, allow: boolean): Promise<void>
@@ -109,8 +115,8 @@ function drop(path: string, log: Pick<HubLog, 'warn'>): boolean {
   }
 }
 
-// A result older than this was left by a hub long gone (its pane closed, or
-// named after a pid as results once were), and is no choice made now.
+// A result older than this was left by a hub long gone, its pane closed,
+// and is no choice made now.
 const RESULT_STALE_MS = 10 * 60_000
 
 // A hub's New agent form writes its result named after the hub's pane
@@ -146,24 +152,24 @@ export function pruneResults(dir: string, now: number, log: Pick<HubLog, 'info' 
 // and the dialog at the bottom of its screen is for the card's tool call
 // (showsPermission), so a key never lands in Claude's input box, cancels a
 // running turn or answers another dialog because the board was a second old.
-async function answer(c: Ctx, a: Agent | null, allow: boolean): Promise<void> {
-  const answered = (fields: Fields) => c.log.info('permission answered', { id: a?.id, allow, ...fields })
+async function answer(ctx: Ctx, a: Agent | null, allow: boolean): Promise<void> {
+  const answered = (fields: Fields) => ctx.log.info('permission answered', { id: a?.id, allow, ...fields })
   if (a?.need !== 'permission') {
     answered({ ok: false, reason: 'not a permission prompt' })
-    return c.say(t('hub.notes.answerKeys'), P.sub)
+    return ctx.say(t('hub.notes.answerKeys'), P.sub)
   }
   if (!a.pane) {
     answered({ ok: false, reason: 'background agent' })
-    return c.say(t('hub.notes.openToAnswer', { key: '↵' }), P.peach)
+    return ctx.say(t('hub.notes.openToAnswer', { key: '↵' }), P.peach)
   }
   // A double tap, or key repeat, sends a second press while the first is
   // still checking: both would see the prompt and both press, and the
   // second key answers the next prompt unseen or lands in the input box.
-  const { answering } = c.state
+  const { answering } = ctx.state
   if (answering.has(a.id)) return answered({ ok: false, reason: 'already answering' })
   answering.add(a.id)
   try {
-    await press(c, a, a.pane.pane, allow, answered)
+    await press(ctx, a, a.pane.pane, allow, answered)
   } finally {
     answering.delete(a.id)
   }
@@ -175,22 +181,22 @@ async function answer(c: Ctx, a: Agent | null, allow: boolean): Promise<void> {
 // then may try again.
 const ANSWER_SETTLE_MS = 2000
 
-async function press(c: Ctx, a: Agent, pane: string, allow: boolean, answered: (fields: Fields) => void): Promise<void> {
-  const { screen, why } = await promptShown(c.tabs, pane, a.cmd, sessionWaiting(c.claudeDir, a, c.log))
+async function press(ctx: Ctx, a: Agent, pane: string, allow: boolean, answered: (fields: Fields) => void): Promise<void> {
+  const { screen, why } = await promptShown(ctx.tabs, pane, a.cmd, sessionWaiting(ctx.claudeDir, a, ctx.log))
   if (why) {
     answered({ ok: false, reason: why })
-    return c.say(t('hub.notes.noPrompt', { title: a.title }), P.peach)
+    return ctx.say(t('hub.notes.noPrompt', { title: a.title }), P.peach)
   }
   // The prompt just answered, not yet redrawn away; the session file lags
   // the screen too, so it can't tell.
-  const last = c.state.answered.get(a.id)
-  if (last && last.screen === screen && c.now() - last.at < ANSWER_SETTLE_MS) return answered({ ok: false, reason: 'already answered' })
-  const sent = await c.tabs('send-keys', '-t', pane, answerKey(allow))
-  if (sent.ok) c.state.answered.set(a.id, { screen, at: c.now() })
+  const last = ctx.state.answered.get(a.id)
+  if (last && last.screen === screen && ctx.now() - last.at < ANSWER_SETTLE_MS) return answered({ ok: false, reason: 'already answered' })
+  const sent = await ctx.tabs('send-keys', '-t', pane, answerKey(allow))
+  if (sent.ok) ctx.state.answered.set(a.id, { screen, at: ctx.now() })
   answered({ ok: sent.ok, ...(sent.ok ? {} : { err: sent.err }) })
   const what = permissionTool(a.cmd)
-  if (!sent.ok) return c.say(t(allow ? 'hub.notes.allowFailed' : 'hub.notes.denyFailed', { what, err: clean(sent.err).trim().slice(0, 120) }), P.red, c.noteMs())
-  c.say(t(allow ? 'hub.notes.allowed' : 'hub.notes.denied', { what }), allow ? P.green : P.peach)
+  if (!sent.ok) return ctx.say(t(allow ? 'hub.notes.allowFailed' : 'hub.notes.denyFailed', { what, err: brief(sent.err) }), P.red, ctx.noteMs())
+  ctx.say(t(allow ? 'hub.notes.allowed' : 'hub.notes.denied', { what }), allow ? P.green : P.peach)
 }
 
 // ------------------------------------------------------------ close
@@ -200,24 +206,24 @@ async function press(c: Ctx, a: Agent, pane: string, allow: boolean, answered: (
 // the job first, so the tab isn't left showing a job that's still running.
 // The card leaves once agentd sees it gone. `before` runs once y is sure to
 // close, ahead of the close itself.
-function closeAgent(c: Ctx, a: Agent | null, place: string | null, before?: () => unknown): Question | null {
+function closeAgent(ctx: Ctx, a: Agent | null, place: string | null, before?: () => unknown): Question | null {
   if (!a) return null
   const q = closeQuestion(a, place ?? '')
   if (q.refuse !== undefined) {
-    c.say(q.refuse, P.sub)
+    ctx.say(q.refuse, P.sub)
     return null
   }
   const done = (r: RunResult, what = '') => {
-    c.log.info('agent closed', { id: a.id, how: q.how, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
-    c.say(r.ok ? what : t('hub.notes.closeFailed', { title: a.title, err: clean(r.err).slice(0, 120) }), r.ok ? P.green : P.red, c.noteMs())
+    ctx.log.info('agent closed', { id: a.id, how: q.how, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
+    ctx.say(r.ok ? what : t('hub.notes.closeFailed', { title: a.title, err: brief(r.err) }), r.ok ? P.green : P.red, ctx.noteMs())
   }
   const words = { place: place ?? '', title: a.title, resume: `claude attach ${a.jobId}` }
   // closeQuestion only offers a way the agent has: a tab its pane, a job its id.
-  const stopJob = () => c.run([c.claude, 'stop', a.jobId!])
+  const stopJob = () => ctx.run([ctx.claude, 'stop', a.jobId!])
   // Through ghostty-tabs (close_tab in bin/lib/tabs.sh) rather than a bare
   // kill-window: a workspace whose only tab this was gets a fresh one first
   // (`keep`), so closing a Claude tab from the hub never closes the window.
-  const killTab = () => c.run([join(c.CONF, 'bin', 'ghostty-tabs'), '--close', a.pane!.session, a.pane!.window, 'keep'])
+  const killTab = () => ctx.run([join(ctx.CONF, 'bin', 'ghostty-tabs'), '--close', a.pane!.session, a.pane!.window, 'keep'])
   const yes = {
     'tab+job': async () => {
       const stop = await stopJob()
@@ -230,7 +236,7 @@ function closeAgent(c: Ctx, a: Agent | null, place: string | null, before?: () =
   return {
     text: q.text,
     yes: async () => {
-      if (!stillCloses(c, a, q.how, place)) return
+      if (!stillCloses(ctx, a, q.how, place)) return
       await before?.()
       await yes()
     },
@@ -239,35 +245,35 @@ function closeAgent(c: Ctx, a: Agent | null, place: string | null, before?: () =
 
 // A stopped background agent (agents/stopped.ts) comes back from its saved
 // conversation; agentd's next scan finds its process and moves its card on.
-async function restartJob(c: Ctx, a: Agent): Promise<RunResult> {
-  const r = await c.run([c.claude, 'respawn', a.jobId!])
-  c.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
+async function restartJob(ctx: Ctx, a: Agent): Promise<RunResult> {
+  const r = await ctx.run([ctx.claude, 'respawn', a.jobId!])
+  ctx.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
   return r
 }
 
-async function restart(c: Ctx, a: Agent | null): Promise<void> {
+async function restart(ctx: Ctx, a: Agent | null): Promise<void> {
   if (!a) return
-  if (!a.stopped || !a.jobId) return c.say(t('hub.notes.notStopped', { title: a.title }), P.sub)
-  c.say(t('hub.notes.restarting', { title: a.title }), P.sub)
-  const r = await restartJob(c, a)
-  if (r.ok) c.say(t('hub.notes.restarted', { title: a.title }), P.green, c.noteMs())
-  else c.say(t('hub.notes.restartFailed', { title: a.title, err: clean(r.err).trim().slice(0, 120) }), P.red, c.noteMs())
+  if (!a.stopped || !a.jobId) return ctx.say(t('hub.notes.notStopped', { title: a.title }), P.sub)
+  ctx.say(t('hub.notes.restarting', { title: a.title }), P.sub)
+  const r = await restartJob(ctx, a)
+  if (r.ok) ctx.say(t('hub.notes.restarted', { title: a.title }), P.green, ctx.noteMs())
+  else ctx.say(t('hub.notes.restartFailed', { title: a.title, err: brief(r.err) }), P.red, ctx.noteMs())
 }
 
 // One at a time, so the note can say how many came back.
-function restartAll(c: Ctx): Question | null {
+function restartAll(ctx: Ctx): Question | null {
   // As the board shows them: a monitor's session is in no lane.
-  const stopped = c.agents().filter(a => a.stopped && a.jobId && !watches(a))
+  const stopped = ctx.agents().filter(a => a.stopped && a.jobId && !watches(a))
   if (!stopped.length) {
-    c.say(t('hub.notes.noneStopped'), P.sub)
+    ctx.say(t('hub.notes.noneStopped'), P.sub)
     return null
   }
   const yes = async () => {
     // Only those still stopped when you answer.
-    const still = c.agents().filter(a => a.stopped && a.jobId && stopped.some(s => s.id === a.id))
+    const still = ctx.agents().filter(a => a.stopped && a.jobId && stopped.some(s => s.id === a.id))
     let ok = 0
-    for (const a of still) if ((await restartJob(c, a)).ok) ok++
-    c.say(t('hub.notes.restartedAll', { ok, n: still.length }), ok === still.length ? P.green : P.red, c.noteMs())
+    for (const a of still) if ((await restartJob(ctx, a)).ok) ok++
+    ctx.say(t('hub.notes.restartedAll', { ok, n: still.length }), ok === still.length ? P.green : P.red, ctx.noteMs())
   }
   return { text: t('hub.notes.restartAllAsk', { n: stopped.length }), yes }
 }
@@ -276,14 +282,14 @@ function restartAll(c: Ctx): Question | null {
 // meanwhile a monitor's event can start a new turn, or the agent can go. So
 // y closes only an agent that would still be asked the same: there, Done or
 // Idle, and on the same tab and job the question named.
-function stillCloses(c: Ctx, a: Agent, how: CloseHow, place: string | null): boolean {
-  const now = c.agents().find(x => x.id === a.id)
+function stillCloses(ctx: Ctx, a: Agent, how: CloseHow, place: string | null): boolean {
+  const now = ctx.agents().find(x => x.id === a.id)
   const again = now ? closeQuestion(now, place ?? '') : null
   if (now && again?.how === how && now.pane?.window === a.pane?.window && now.jobId === a.jobId) return true
   const reason = !now ? 'gone' : again?.refuse !== undefined ? 'busy' : 'changed'
-  c.log.info('agent closed', { id: a.id, how, ok: false, reason })
+  ctx.log.info('agent closed', { id: a.id, how, ok: false, reason })
   // One that's gone has left the board already, which says enough.
-  if (again?.refuse !== undefined) c.say(again.refuse, P.sub)
+  if (again?.refuse !== undefined) ctx.say(again.refuse, P.sub)
   return false
 }
 
@@ -293,10 +299,10 @@ function stillCloses(c: Ctx, a: Agent, how: CloseHow, place: string | null): boo
 // group, which leaves the session and its other monitors running. The
 // session sees only that its watcher died and re-arms it, so markStopped
 // leaves word for the re-armed watcher to say the user stopped it.
-function stopMonitor(c: Ctx, m: Monitored): Question | null {
+function stopMonitor(ctx: Ctx, m: Monitored): Question | null {
   const words = { name: clean(m.description), title: m.agent.title }
   if (m.state === 'ended') {
-    c.say(t('hub.notes.monitorEnded', words), P.sub)
+    ctx.say(t('hub.notes.monitorEnded', words), P.sub)
     return null
   }
   // The monitor as agentd has it when y comes, which can be minutes after
@@ -304,36 +310,36 @@ function stopMonitor(c: Ctx, m: Monitored): Question | null {
   // finding its process goes by. One no longer listed is left to that
   // search, which says when it finds nothing.
   const stop = () => {
-    const now = monitorsOf(c.agents()).find(x => x.key === m.key) ?? m
+    const now = monitorsOf(ctx.agents()).find(x => x.key === m.key) ?? m
     if (now.state === 'ended') {
-      c.log.info('monitor stopped', { id: m.agent.id, task: m.task, ok: false, reason: 'ended' })
-      return c.say(t('hub.notes.monitorEnded', words), P.sub)
+      ctx.log.info('monitor stopped', { id: m.agent.id, task: m.task, ok: false, reason: 'ended' })
+      return ctx.say(t('hub.notes.monitorEnded', words), P.sub)
     }
-    killMonitor(c, now, words)
+    killMonitor(ctx, now, words)
   }
-  if (!c.askStopMonitor()) {
+  if (!ctx.askStopMonitor()) {
     stop()
     return null
   }
   return { text: t('hub.notes.stopMonitorAsk', words), yes: stop, skip: 'hub.askStopMonitor' }
 }
 
-function killMonitor(c: Ctx, m: Monitored, words: { name: string; title: string }) {
-  const r = stopMonitorProcess(m, c)
-  if (r.unreadable !== undefined) c.log.warn('processes unreadable', { err: r.unreadable })
+function killMonitor(ctx: Ctx, m: Monitored, words: { name: string; title: string }) {
+  const r = stopMonitorProcess(m, ctx)
+  if (r.unreadable !== undefined) ctx.log.warn('processes unreadable', { err: r.unreadable })
   const told = describeStop(r, m, words)
-  c.log[told.level](told.message, told.fields)
-  c.say(told.text, { ok: P.green, gone: P.peach, failed: P.red }[told.tone], c.noteMs())
+  ctx.log[told.level](told.message, told.fields)
+  ctx.say(told.text, { ok: P.green, gone: P.peach, failed: P.red }[told.tone], ctx.noteMs())
 }
 
 // "Don't ask again" turns the question's setting off, which Settings can
 // turn back on.
-function dontAsk(c: Ctx, key: AskSetting): void {
+function dontAsk(ctx: Ctx, key: AskSetting): void {
   try {
-    c.setSetting(key, false)
+    ctx.setSetting(key, false)
   } catch (err) {
-    c.log.warn('setting not saved', { key, err })
-    c.say(t('hub.notes.choiceNotSaved', { err: codeOf(err) }), P.red, c.noteMs())
+    ctx.log.warn('setting not saved', { key, err })
+    ctx.say(t('hub.notes.choiceNotSaved', { err: codeOf(err) }), P.red, ctx.noteMs())
   }
 }
 
@@ -343,46 +349,49 @@ function dontAsk(c: Ctx, key: AskSetting): void {
 // tui/overlay.ts), so it has room beside an open session as well as over the
 // board. It writes what you chose to a file; the hub starts the agent from
 // that.
-async function askForm(c: Ctx): Promise<LaunchSpec | null> {
-  const result = c.resultFile
-  drop(result, c.log)
-  const under = await windowOf(c)
-  const opts = JSON.stringify({ folder: c.focusedFolder(), recents: c.recents() })
+async function askForm(ctx: Ctx): Promise<LaunchSpec | null> {
+  const result = ctx.resultFile
+  drop(result, ctx.log)
+  const under = await windowOf(ctx)
+  const opts = JSON.stringify({ folder: ctx.focusedFolder(), recents: ctx.recents() })
   // ghostty-backdrop draws the window dimmed while Node loads the form, and
   // the popup's own background is the dimmed window's until it does.
   const cmd = [conf('bin/ghostty-backdrop'), process.execPath, conf('hub/newagent/newagent.ts'), result, opts].map(shq).join(' ')
   // display-popup returns once the popup closes.
-  const shown = await c.outer(
-    'display-popup', '-E', '-B', '-t', c.env.TMUX_PANE ?? '', '-w', '100%', '-h', '100%',
+  const shown = await ctx.outer(
+    'display-popup', '-E', '-B', '-t', ctx.env.TMUX_PANE ?? '', '-w', '100%', '-h', '100%',
     '-s', `bg=${P.crust}`, '-e', `OV_UNDER=${under}`, cmd,
   )
   if (!shown.ok) {
-    c.log.info('new agent form closed', { ok: false, err: shown.err })
-    c.say(t('hub.notes.newAgentFailed', { err: clean(shown.err).slice(0, 120) }), P.red)
+    ctx.log.info('new agent form closed', { ok: false, err: shown.err })
+    ctx.say(t('hub.notes.newAgentFailed', { err: brief(shown.err) }), P.red)
     return null
   }
-  const spec = readResult(c, result)
-  drop(result, c.log)
-  c.log.info('new agent form closed', { ok: true, chose: Boolean(spec) })
+  const spec = readResult(ctx, result)
+  drop(result, ctx.log)
+  ctx.log.info('new agent form closed', { ok: true, chose: Boolean(spec) })
   return spec
 }
 
 // The hub's window, which the form's overlay dims behind its frame; none
 // when tmux won't say, and the overlay is then drawn on a blank screen.
-async function windowOf(c: Ctx): Promise<string> {
-  const r = await c.outer('display', '-p', '-t', c.env.TMUX_PANE ?? '', '#{window_id}')
+async function windowOf(ctx: Ctx): Promise<string> {
+  const r = await ctx.outer('display', '-p', '-t', ctx.env.TMUX_PANE ?? '', '#{window_id}')
   return r.ok ? r.out.trim() : ''
 }
 
-// No file is Esc: nothing chosen.
-function readResult(c: Ctx, path: string): LaunchSpec | null {
-  try {
-    const spec: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (isLaunchSpec(spec)) return spec
-    c.log.warn('new agent result unreadable', { path, err: 'not a launch spec' })
-  } catch (err) {
-    if (!missing(err)) c.log.warn('new agent result unreadable', { path, err })
+// No file is Esc: nothing chosen. The runtime folder is one a sandboxed
+// agent may write, so what the form never sets is dropped: a file planted
+// there mustn't open the sandbox's Unix sockets (localSockets), which only
+// in-process callers and Settings decide.
+function readResult(ctx: Ctx, path: string): LaunchSpec | null {
+  const spec = readJsonFile(path, ctx.log, 'new agent result unreadable')
+  if (spec === undefined) return null
+  if (isLaunchSpec(spec)) {
+    const { localSockets: _, ...rest } = spec
+    return rest
   }
+  ctx.log.warn('new agent result unreadable', { path, err: 'not a launch spec' })
   return null
 }
 
@@ -392,15 +401,15 @@ function isLaunchSpec(v: unknown): v is LaunchSpec {
   return typeof v === 'object' && v !== null && 'cwd' in v && typeof v.cwd === 'string' && 'kind' in v && v.kind === 'task'
 }
 
-async function newAgent(c: Ctx): Promise<void> {
-  if (c.state.asking) return
-  if (!c.env.TMUX) return c.say(t('hub.notes.noTmuxNewAgent'), P.red)
-  c.state.asking = true
+async function newAgent(ctx: Ctx): Promise<void> {
+  if (ctx.state.asking) return
+  if (!ctx.env.TMUX) return ctx.say(t('hub.notes.noTmuxNewAgent'), P.red)
+  ctx.state.asking = true
   try {
-    const spec = await askForm(c)
-    if (spec) await start(c, spec)
+    const spec = await askForm(ctx)
+    if (spec) await start(ctx, spec)
   } finally {
-    c.state.asking = false
+    ctx.state.asking = false
   }
 }
 
@@ -411,63 +420,66 @@ async function newAgent(c: Ctx): Promise<void> {
 export const resultPath = (env: Record<string, string | undefined>, dir = RUN): string =>
   join(dir, `new-agent-${env.TMUX_PANE?.replace(/\D/g, '') || process.pid}.json`)
 
-// A result younger than this may still be being written.
-const RESULT_SETTLE_MS = 500
-
 // On the hub's tick: a result no form of this hub is waiting on was written
 // for the hub before it, which a restart replaced while its form was up.
 // It's started as that hub would have; without this the choice was lost
-// with no word.
-async function adoptResult(c: Ctx): Promise<void> {
-  if (c.state.asking || !c.env.TMUX) return
-  const path = c.resultFile
+// with no word. The form writes it whole, through a rename, so one that's
+// there can be read at once.
+async function adoptResult(ctx: Ctx): Promise<void> {
+  if (ctx.state.asking || !ctx.env.TMUX) return
+  const path = ctx.resultFile
   let age: number
   try {
-    age = c.now() - statSync(path).mtimeMs
+    age = ctx.now() - statSync(path).mtimeMs
   } catch (err) {
-    if (!missing(err)) c.log.warn('new agent result unreadable', { path, err })
+    if (!missing(err)) ctx.log.warn('new agent result unreadable', { path, err })
     return
   }
-  if (age < RESULT_SETTLE_MS) return
   // So n, or the next tick, waits until this one's started.
-  c.state.asking = true
+  ctx.state.asking = true
   try {
     const stale = age >= RESULT_STALE_MS
-    const spec = stale ? null : readResult(c, path)
-    drop(path, c.log)
-    if (stale) return c.log.info('stale new agent result removed', { path, ageMs: Math.round(age) })
-    c.log.info('new agent result adopted', { path, chose: Boolean(spec) })
-    if (spec) await start(c, spec)
+    const spec = stale ? null : readResult(ctx, path)
+    drop(path, ctx.log)
+    if (stale) return ctx.log.info('stale new agent result removed', { path, ageMs: Math.round(age) })
+    ctx.log.info('new agent result adopted', { path, chose: Boolean(spec) })
+    if (spec) await start(ctx, spec)
   } finally {
-    c.state.asking = false
+    ctx.state.asking = false
   }
 }
 
 // claude --bg prints the job's id and returns; the footer says it's starting
 // until then.
-async function start(c: Ctx, spec: LaunchSpec): Promise<void> {
-  const plan = launch(spec.kind === 'task' ? { ...spec, sandbox: c.sandbox() } : spec)
-  c.remember(spec.cwd)
-  const started = (fields: Fields) => c.log.info('agent started', { kind: spec.kind, name: plan.name, ...fields })
-  c.say(t('hub.notes.startingBg', { name: plan.name }), P.sub, 30000)
+async function start(ctx: Ctx, spec: LaunchSpec): Promise<void> {
+  const plan = launch(spec.kind === 'task' ? { ...spec, sandbox: ctx.sandbox() } : spec)
+  ctx.remember(spec.cwd)
+  const started = (fields: Fields) => ctx.log.info('agent started', { kind: spec.kind, name: plan.name, ...fields })
+  ctx.say(t('hub.notes.startingBg', { name: plan.name }), P.sub, 30000)
   const argv = plan.argv.slice(1)
   // The prompt can be pages long; the log has the rest of the command.
-  const cmd = [c.claude, ...argv.slice(0, -1), '<prompt>']
+  const cmd = [ctx.claude, ...argv.slice(0, -1), '<prompt>']
   // Not awaited: the footer says it's starting until claude returns.
-  void startBg(c.spawn, c.claude, plan, spec.cwd).then(({ exit, out: said, error }) => {
-    if (error) {
-      started({ ok: false, cmd, err: error.message })
-      return c.say(t('hub.notes.startFailed', { err: error.message }), P.red)
-    }
-    const out = clean(said).trim()
-    started({ ok: exit === 0, exit, ...(exit === 0 ? {} : { cmd, err: out.slice(0, 200) }) })
-    if (exit === 0) c.say(t('hub.notes.startedBg', { name: plan.name, out: out.slice(0, 60) }), P.green, c.noteMs())
-    else c.say(t('hub.notes.bgFailed', { err: out.slice(0, 120) }), P.red, c.noteMs())
-  })
+  startBg(ctx.spawn, ctx.claude, plan, spec.cwd)
+    .then(({ exit, out: said, error }) => {
+      if (error) {
+        started({ ok: false, cmd, err: error.message })
+        return ctx.say(t('hub.notes.startFailed', { err: brief(error.message) }), P.red, ctx.noteMs())
+      }
+      const out = clean(said).trim()
+      started({ ok: exit === 0, exit, ...(exit === 0 ? {} : { cmd, err: brief(out, 200) }) })
+      if (exit === 0) ctx.say(t('hub.notes.startedBg', { name: plan.name, out: brief(out, 60) }), P.green, ctx.noteMs())
+      else ctx.say(t('hub.notes.bgFailed', { err: brief(out) }), P.red, ctx.noteMs())
+    })
+    .catch(err => {
+      // Only the footer's own drawing could throw here; said, so the hub
+      // doesn't crash on it.
+      ctx.log.error('agent start not reported', { name: plan.name, err })
+    })
 }
 
-export function actionsOf(deps: ActionsDeps): Actions {
-  const c: Ctx = {
+export function actionsOf(deps: ActionsDeps, world: Partial<ActionsWorld> = {}): Actions {
+  const ctx: Ctx = {
     run: runProc,
     spawn: (cmd, args, opts) => spawnProc(cmd, args, opts),
     processes,
@@ -477,22 +489,23 @@ export function actionsOf(deps: ActionsDeps): Actions {
     askStopMonitor: () => settings()['hub.askStopMonitor'],
     sandbox: () => settings()['newAgent.task.sandbox'],
     claudeDir: CLAUDE_DIR,
-    resultFile: resultPath(deps.env ?? process.env),
+    resultFile: resultPath(world.env ?? process.env),
     env: process.env,
     now: Date.now,
+    ...world,
     ...deps,
     // `asking`: whether the form is up, so a second n while it is does nothing.
     state: { answering: new Set(), answered: new Map(), asking: false },
   }
   return {
-    answer: (a, allow) => answer(c, a, allow),
-    closeAgent: (a, place, before) => closeAgent(c, a, place, before),
-    restart: a => restart(c, a),
-    restartAll: () => restartAll(c),
-    stopMonitor: m => stopMonitor(c, m),
-    dontAsk: key => dontAsk(c, key),
-    newAgent: () => newAgent(c),
-    start: spec => start(c, spec),
-    adoptResult: () => adoptResult(c),
+    answer: (a, allow) => answer(ctx, a, allow),
+    closeAgent: (a, place, before) => closeAgent(ctx, a, place, before),
+    restart: a => restart(ctx, a),
+    restartAll: () => restartAll(ctx),
+    stopMonitor: m => stopMonitor(ctx, m),
+    dontAsk: key => dontAsk(ctx, key),
+    newAgent: () => newAgent(ctx),
+    start: spec => start(ctx, spec),
+    adoptResult: () => adoptResult(ctx),
   }
 }

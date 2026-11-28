@@ -1,29 +1,22 @@
 // The clients' side of agentd: start it, stay registered so it keeps
 // running, and follow state.json.
 
-import { spawn } from 'node:child_process'
+import { spawn as spawnProc } from 'node:child_process'
 import { type FSWatcher, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { errCode, logger, warnOnce } from '../core/log.ts'
+import { readJsonFile, writeAtomic } from '../core/json.ts'
+import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { RUN, conf } from '../core/paths.ts'
+import { alivePid } from '../core/procfs.ts'
 import type { AgentdState } from './tick.ts'
-
-export { RUN }
 
 const log = logger('client')
 
-export function alivePid(pid: number | undefined): boolean {
-  if (!pid) return false
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch (err) {
-    return errCode(err) === 'EPERM'
-  }
-}
+type Detached = { pid?: number; on(event: 'error', fn: (err: Error) => void): unknown; unref(): void }
+export type SpawnDetached = (cmd: string, args: string[], opts: { detached: true; stdio: 'ignore' }) => Detached
 
 // A copy started while another is starting finds the pid file taken and exits.
-export function ensureDaemon(): void {
+export function ensureDaemon(spawn: SpawnDetached = spawnProc): void {
   const pidFile = join(RUN, 'agentd.pid')
   let pid = 0
   try {
@@ -32,7 +25,11 @@ export function ensureDaemon(): void {
     warnOnce(log, 'agentd pid unreadable', err, { path: pidFile })
   }
   if (alivePid(pid)) return
-  const child = spawn(process.execPath, [conf('agents/agentd.ts')], { detached: true, stdio: 'ignore' })
+  const cmd = [process.execPath, conf('agents/agentd.ts')]
+  const child = spawn(cmd[0], cmd.slice(1), { detached: true, stdio: 'ignore' })
+  // Node can't start it (no such file, out of processes): the next check
+  // tries again, so this only says why the board stays empty.
+  child.on('error', err => warnOnce(log, 'agentd not started', err, { cmd }))
   child.unref()
   log.info('agentd starting', { pid: child.pid, stalePid: pid || undefined })
 }
@@ -44,23 +41,29 @@ const isState = (v: unknown): v is AgentdState =>
 
 export function readState(): AgentdState | null {
   const path = join(RUN, 'state.json')
-  try {
-    const state: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (isState(state)) return state
-    warnOnce(log, 'state unreadable', new Error('not an agentd state'), { path })
-  } catch (err) {
-    warnOnce(log, 'state unreadable', err, { path })
-  }
+  const state = readJsonFile(path, onceLogger(log), 'state unreadable')
+  if (isState(state)) return state
+  if (state !== undefined) warnOnce(log, 'state unreadable', new Error('not an agentd state'), { path })
   return null
 }
 
 // Checks every few seconds that agentd still runs: it exits when it finds no
 // clients for a while, and a client can outlive a crash of it. The returned
 // stop function is for tests; the hub and the rail follow until they exit.
-export function follow(onState: (state: AgentdState) => void): () => void {
-  mkdirSync(join(RUN, 'clients'), { recursive: true })
+export function follow(onState: (state: AgentdState) => void, spawn: SpawnDetached = spawnProc): () => void {
   const me = join(RUN, 'clients', String(process.pid))
-  writeFileSync(me, '')
+  // Every check, so a runtime folder cleared under a long-lived client gets
+  // its registration back. A failure costs only agentd's company: it may
+  // exit thinking no one follows, and the next check starts it again.
+  const register = () => {
+    try {
+      mkdirSync(join(RUN, 'clients'), { recursive: true })
+      writeFileSync(me, '')
+    } catch (err) {
+      warnOnce(log, 'client not registered', err, { path: me })
+    }
+  }
+  register()
   process.on('exit', () => {
     try {
       unlinkSync(me)
@@ -68,7 +71,7 @@ export function follow(onState: (state: AgentdState) => void): () => void {
       warnOnce(log, 'client file not removed', err, { path: me })
     }
   })
-  ensureDaemon()
+  ensureDaemon(spawn)
   let at = 0
   const check = () => {
     const s = readState()
@@ -77,16 +80,29 @@ export function follow(onState: (state: AgentdState) => void): () => void {
       onState(s)
     }
   }
+  // Without the watch, the three-second check below still follows, and
+  // watches again: a watch fails when the runtime folder goes from under a
+  // long-lived client, and an 'error' with no listener would crash it.
   let watcher: FSWatcher | null = null
-  try {
-    watcher = watch(RUN, (_, name) => name === 'state.json' && check())
-  } catch (err) {
-    // Without the watch, the three-second check below still follows.
-    warnOnce(log, 'state not watched', err, { path: RUN })
+  const rewatch = () => {
+    if (watcher) return
+    try {
+      const w = watch(RUN, (_, name) => name === 'state.json' && check())
+      w.on('error', err => {
+        warnOnce(log, 'state watch failed', err, { path: RUN })
+        w.close()
+        if (watcher === w) watcher = null
+      })
+      watcher = w
+    } catch (err) {
+      warnOnce(log, 'state not watched', err, { path: RUN })
+    }
   }
+  rewatch()
   const timer = setInterval(() => {
-    writeFileSync(me, '')
-    ensureDaemon()
+    register()
+    rewatch()
+    ensureDaemon(spawn)
     check()
   }, 3000)
   check()
@@ -99,14 +115,14 @@ export function follow(onState: (state: AgentdState) => void): () => void {
 // So the monitor leaves the board at once rather than lingering as ended.
 // The session sees only that its watcher died and re-arms it; the request
 // in stop-requests/ makes the watcher it starts say the user stopped it
-// (hub-plugin/lib/py/agent_hub/stops.py).
+// (hub-plugin/lib/py/agent_hub/stops.py), which mustn't read half a
+// command, so each is written whole.
 export function markStopped(sessionId: string, task: string, command: string): void {
   const name = `${sessionId}.${task}`
   for (const [dir, text] of [['stopped', ''], ['stop-requests', command]]) {
     const path = join(RUN, dir, name)
     try {
-      mkdirSync(join(RUN, dir), { recursive: true })
-      writeFileSync(path, text)
+      writeAtomic(path, text)
     } catch (err) {
       warnOnce(log, 'stop mark not written', err, { path })
     }

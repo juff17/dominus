@@ -2,6 +2,8 @@
 // one thing that knows a tracker's own: an adapter. Jira is the only one
 // today (jira.ts); another tracker is another adapter filling these types.
 
+import { isRecord } from '../../core/json.ts'
+
 // Where a column sits in the flow, from its statuses' categories (Jira's
 // new / indeterminate / done).
 export type Phase = 'todo' | 'doing' | 'done'
@@ -43,6 +45,18 @@ export type Board = {
 }
 
 export type BoardChoice = { id: string; name: string; project: string }
+
+const isColumn = (v: unknown): v is Column =>
+  isRecord(v) && typeof v.id === 'string' && typeof v.name === 'string' && typeof v.phase === 'string' && Array.isArray(v.statusIds)
+const isTicket = (v: unknown): v is Ticket =>
+  isRecord(v) && typeof v.key === 'string' && typeof v.title === 'string' && typeof v.url === 'string' && typeof v.column === 'string'
+
+// A board as a cache kept it: every column and ticket checked, since one
+// from an older version would otherwise be drawn as if it were whole.
+export function isBoard(v: unknown): v is Board {
+  if (!isRecord(v) || typeof v.id !== 'string' || !Array.isArray(v.columns) || !Array.isArray(v.unassigned) || !Array.isArray(v.mine)) return false
+  return v.columns.every(isColumn) && v.unassigned.every(isTicket) && v.mine.every(isTicket)
+}
 
 // What went wrong, as the popup shows it: a setting or .env value missing,
 // the token refused, the tracker asking us to wait, anything else.

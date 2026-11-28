@@ -1,4 +1,4 @@
-// The Diff mode's rows as the terminal draws them, shared by diff-view.ts and
+// The Diff mode's rows as the terminal draws them, shared by draw.ts and
 // the approvals panel's diff of a push (viewer/approvals/draw.ts).
 
 import { t } from '../../core/text.ts'
@@ -52,7 +52,8 @@ export function fileRow(file: DiffFile, { open, selected, width, most }: FileRow
   const nameColor = open ? C.accent : C.text
   const pad = ' '.repeat(Math.max(0, room - cells(dir) - cells(name)))
   const status = `${STATUS_COLORS[file.status] ?? C.text}${C.bold}${file.status}${C.reset}${back}`
-  return `${back} ${C.overlay}${open ? '▾' : '▸'}${C.reset}${back} ${status} ${C.overlay}${dir}${C.reset}${back}${nameColor}${C.bold}${name}${C.reset}${back}${pad}${right}${C.reset}`
+  const lead = `${back} ${C.overlay}${open ? '▾' : '▸'}${C.reset}${back} ${status} ${C.overlay}${dir}${C.reset}`
+  return `${lead}${back}${nameColor}${C.bold}${name}${C.reset}${back}${pad}${right}${C.reset}`
 }
 
 export function diffRow(row: DiffRow, width: number): string {

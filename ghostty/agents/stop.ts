@@ -2,12 +2,11 @@
 // session's other monitors running. It's marked stopped so it leaves the
 // board at once.
 
-import { readFileSync, readdirSync } from 'node:fs'
 import { type Fields, errCode, errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { type Agent, type Monitor, type Proc, monitorProcess } from './classify.ts'
+import { type Agent, type Monitor, monitorProcess } from './classify.ts'
 import { markStopped } from './client.ts'
-import { readCmdline, statFields } from './procfs.ts'
+import { type Proc, processes } from '../core/procfs.ts'
 
 export type StopWorld = {
   processes: () => Proc[]
@@ -23,22 +22,7 @@ export type StopResult =
   | { ok: false; reason: 'no process'; unreadable?: unknown }
   | { ok: false; reason: 'kill failed'; pid: number; err: unknown; unreadable?: unknown }
 
-export function processes(): Proc[] {
-  const list: Proc[] = []
-  for (const pid of readdirSync('/proc')) {
-    if (!/^\d+$/.test(pid)) continue
-    try {
-      const f = statFields(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-      list.push({ pid: Number(pid), ppid: Number(f[1]), pgid: Number(f[2]), start: Number(f[19]), cmdline: readCmdline(pid) })
-    } catch (err) {
-      // It ended between the listing and the read: not one to stop.
-      if (errCode(err) !== 'ENOENT' && errCode(err) !== 'ESRCH') throw err
-    }
-  }
-  return list
-}
-
-export const stopWorld = (): StopWorld => ({ processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
+export const stopWorld = (): StopWorld => ({ processes: () => processes(), kill: (pid, signal) => process.kill(pid, signal), markStopped })
 
 export function stopMonitor(m: StopTarget, w: StopWorld): StopResult {
   let p: Proc | null = null

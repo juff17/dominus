@@ -93,6 +93,9 @@ test('in the filter ← and → move the caret, and keys type and delete there',
 test('the wheel moves the selection: down a step, up a step', () => {
   assert.deepEqual(mouseAction({ button: 65, up: false }), { wheel: 1 })
   assert.deepEqual(mouseAction({ button: 64, up: false }), { wheel: -1 })
+  // Sideways is neither.
+  assert.equal(mouseAction({ button: 66, up: false }), null)
+  assert.equal(mouseAction({ button: 67, up: false }), null)
 })
 
 test('a left press clicks; releases, other buttons and drags do not', () => {

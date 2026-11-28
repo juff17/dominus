@@ -6,14 +6,18 @@ import { fileURLToPath } from 'node:url'
 import { skillCommand } from '../core/hub-skills.ts'
 import { OWN_WORKTREE, SANDBOX } from '../core/prompts/shared.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
+import { oneLine } from '../core/plain.ts'
 import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
+import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
+import sandboxFile from './sandbox.json' with { type: 'json' }
 
 // `model`, `mode` and `effort` are claude's --model, --permission-mode and
 // --effort, left out at 'default'. `images` are those pasted into the
 // prompt, which names each [Image #n] (core/images.ts). `sandbox` runs its
 // shell commands in Claude Code's sandbox (sandbox.json), as Settings ask for
-// New agent, todo hand-offs and tickets.
+// New agent, todo hand-offs and tickets; `localSockets` lets it reach Unix
+// sockets, as General › Allow local sockets does when left out.
 type SpecBase = {
   cwd: string
   model?: string
@@ -21,6 +25,7 @@ type SpecBase = {
   effort?: string
   chrome?: boolean
   sandbox?: boolean
+  localSockets?: boolean
   prompt?: string
   name?: string
   images?: Image[]
@@ -114,6 +119,19 @@ export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m
 // and can't work in the sandbox. Sessions you start yourself don't load it.
 export const SANDBOX_SETTINGS = fileURLToPath(new URL('./sandbox.json', import.meta.url))
 
+// sandbox.json keeps Unix sockets closed: one open would reach the layout's
+// tmux servers, and through them run anything outside the sandbox. With
+// local sockets allowed, the agent gets the same settings with them open, as
+// JSON on the command line rather than a file, so nothing a sandboxed agent
+// can write is read by the next one's claude. A second --settings file
+// wouldn't do: claude reads only one.
+export function sandboxSettings(localSockets: boolean): string {
+  if (!localSockets) return SANDBOX_SETTINGS
+  const s = structuredClone(sandboxFile)
+  s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
+  return JSON.stringify(s)
+}
+
 function options(spec: LaunchSpec): string[] {
   const opts: string[] = []
   const flags = [
@@ -123,7 +141,7 @@ function options(spec: LaunchSpec): string[] {
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
   if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')
-  if (spec.sandbox && spec.kind !== 'monitor') opts.push('--settings', SANDBOX_SETTINGS)
+  if (spec.sandbox && spec.kind !== 'monitor') opts.push('--settings', sandboxSettings(spec.localSockets ?? settings()['sandbox.localSockets']))
   return opts
 }
 
@@ -142,7 +160,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   }
   if (spec.kind === 'ticket') {
     const role = spec.role ?? Role.Work
-    const own = [spec.sandbox && SANDBOX, instructions(ROLE_PROMPT[role]).replace(/\s*\n\s*/g, ' ').trim()].filter(Boolean).join(' ')
+    const own = [spec.sandbox && SANDBOX, oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
     const prompt = [`${skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
@@ -179,27 +197,46 @@ export type BgChild = {
 }
 export type BgSpawn = (cmd: string, args: string[], opts: { cwd: string; detached: true; stdio: ['ignore', 'pipe', 'pipe'] }) => BgChild
 
+// claude --bg returns within seconds once the agent runs. One that hasn't
+// after this is stuck (a login prompt it can't show, a hung service), and
+// the screen stops saying it's starting.
+export const BG_TIMEOUT_MS = 60_000
+
+export class BgTimeout extends Error {}
+
 // Runs plan with `claude` (the binary to run it with), detached, so the
-// agent outlives the screen that started it.
-export function startBg(spawn: BgSpawn, claude: string, plan: LaunchPlan, cwd = plan.cwd): Promise<BgRun> {
-  return new Promise(done => {
+// agent outlives the screen that started it. Never rejects: a spawn that
+// throws, an 'error' and a run past `timeoutMs` all come back as `error`.
+// A run that times out is left running, since it may yet start the agent.
+export function startBg(spawn: BgSpawn, claude: string, plan: LaunchPlan, cwd = plan.cwd, timeoutMs = BG_TIMEOUT_MS): Promise<BgRun> {
+  return new Promise(resolve => {
     let out = ''
+    let settled = false
+    const done = (r: BgRun) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      resolve(r)
+    }
+    const timer = setTimeout(() => done({ exit: null, out, error: new BgTimeout(`claude --bg gave no answer in ${Math.round(timeoutMs / 1000)}s`) }), timeoutMs)
+    // Like the child, the wait mustn't keep a screen that's closing alive.
+    timer.unref()
+    let child: BgChild
+    try {
+      child = spawn(claude, plan.argv.slice(1), { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    } catch (err) {
+      done({ exit: null, out, error: err instanceof Error ? err : new Error(String(err)) })
+      return
+    }
     const collect = (b: Buffer | string) => {
       out += b.toString()
     }
-    const child = spawn(claude, plan.argv.slice(1), { cwd, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
     child.stdout?.on('data', collect)
     child.stderr?.on('data', collect)
     // A claude that couldn't be run (ENOENT) emits 'error', then 'close' with
     // nothing said: the error says why, once.
-    let failed = false
-    child.on('error', error => {
-      failed = true
-      done({ exit: null, out, error })
-    })
-    child.on('close', exit => {
-      if (!failed) done({ exit, out })
-    })
+    child.on('error', error => done({ exit: null, out, error }))
+    child.on('close', exit => done({ exit, out }))
     child.unref()
   })
 }

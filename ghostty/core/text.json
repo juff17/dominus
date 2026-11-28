@@ -14,7 +14,8 @@
         "name": "General",
         "where": "what every part of the hub shares",
         "heads": {
-          "folders": "Folders"
+          "folders": "Folders",
+          "sandbox": "Sandbox"
         }
       },
       "newAgent": {
@@ -213,6 +214,10 @@
       }
     },
     "rows": {
+      "sandbox.localSockets": {
+        "label": "Allow local sockets",
+        "sub": "lets sandboxed agents reach Unix sockets on this computer, such as a local database's, and also the hub's tmux servers, through which an agent could run commands outside the sandbox; Linux can't allow one socket alone, so it's all of them or none"
+      },
       "general.folder": {
         "label": "Default folder",
         "sub": "where an agent starts when nothing names a folder: New agent, Logs, a pipeline with no clone, a todo with no repo",
@@ -1765,7 +1770,8 @@
       "unknownAction": "Unknown action {action}",
       "notPermission": "Only a permission prompt takes allow or deny",
       "changed": "That changed since the inbox showed it; look again",
-      "movedOn": "{title} has moved on since the inbox showed it"
+      "movedOn": "{title} has moved on since the inbox showed it",
+      "failed": "That didn't work: {err}"
     },
     "approval": {
       "failed": "{title} failed",
@@ -1805,7 +1811,8 @@
       "tabNotShown": "Couldn't show {title}'s tab: {err}",
       "hub": "The hub",
       "inPopup": "In Monitors",
-      "popupNotOpened": "Couldn't open Monitors: {err}"
+      "popupNotOpened": "Couldn't open Monitors: {err}",
+      "busy": "Another Go to this window is still waiting for its hub; try again"
     },
     "permission": {
       "openToAnswer": "Open {title} to answer it",
@@ -1879,6 +1886,7 @@
     "staleSince": "Not updating since {time}: {err}",
     "exited": "it exited with {code}",
     "printedNothing": "it printed nothing",
+    "timedOut": "it took too long and was stopped",
     "noSnapshot": "it printed no snapshot"
   },
   "states": {
@@ -2295,6 +2303,8 @@
       "sessionGone": "The session that proposed this is gone",
       "editorFailed": "$EDITOR exited with {exit}; reply unchanged",
       "noOpener": "Couldn't open {url}: no xdg-open",
+      "notWritten": "Couldn't write the reply: {err}",
+      "notDone": "That didn't work: {err}",
       "opened": "Opened {url}",
       "closesWhenDone": "Closes when this is done; press again to close now",
       "commentAsks": "A comment always asks"
@@ -2664,6 +2674,7 @@
         "other": "Started {n} monitors on {refs}; they show here once they're watching"
       },
       "startFailed": "Couldn't start {what}",
+      "closing": "Closing once the monitors being started have started… (press again to close now)",
       "noCheckout": "no clone of {repo} on this machine"
     },
     "pipes": {
@@ -2864,6 +2875,7 @@
     "banner": {
       "auth": "Jira refused the token ({status}). It may have expired: tokens last at most a year.",
       "limited": "Jira asked us to wait {secs} s.",
+      "waitHint": "R works again once the wait is over",
       "missing": "Missing: {what}.",
       "failed": "Couldn't reach Jira: {err}.",
       "authHint": "s settings · R retry",
@@ -2916,11 +2928,13 @@
       "notSaved": "Couldn't save the board: {err}",
       "boardPicked": "Board set to {name}",
       "noOpener": "No xdg-open to open the browser with",
+      "waiting": "Jira asked us to wait: {secs} s more",
       "opened": "✓ Opened {key} in your browser",
       "noMe": "Couldn't ask Jira who you are: {err}",
       "findingRepo": "Finding the repo for {key}…",
       "starting": "Starting a {role} on {key}…",
       "startFailed": "{key}: the agent didn't start: {err}",
+      "closing": "Closing once the agent being started has started… (press again to close now)",
       "untrusted": "{key}: Claude Code doesn't trust {dir} yet. Run claude there once and accept, then press a again",
       "started": "✻ Started a {role} on {key} · it’s in the hub as a background agent",
       "notOpened": "Couldn't open the agent",

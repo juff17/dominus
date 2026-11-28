@@ -41,13 +41,14 @@ repos:
   - repo: local
     hooks:
       # Checks the whole program, not the staged files, since a change to one
-      # module can break the types of another. Needs `npm install` once.
+      # module can break the types of another: ghostty/ and install/, then the
+      # tests' .mjs (tests/tsconfig.json, from their JSDoc). Needs `npm install` once.
       - id: typecheck
         name: typecheck (tsc)
-        entry: npx --no-install tsc -p tsconfig.json
+        entry: npm run --silent typecheck
         language: system
         pass_filenames: false
-        files: ^((ghostty|install)/.*\.ts|tsconfig\.json|package(-lock)?\.json)$
+        files: ^((ghostty|install)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
       - id: test-ghostty
         name: tests (ghostty)
         entry: ./test.sh ghostty

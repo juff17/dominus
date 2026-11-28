@@ -12,10 +12,12 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 const { monitorsEffects } = await import('./effects.ts')
 const { readCache, configuredHosts } = await import('./cache.ts')
 const { onKey, start, setAgents } = await import('./state.ts')
+const { keyReader } = await import('./keys.ts')
+type KeysIo = import('./keys.ts').KeysIo
 const { load } = await import('../../settings/settings.ts')
 type World = import('./effects.ts').World
-type HostResult = import('./forge.ts').HostResult
-type Pr = import('./forge.ts').Pr
+type HostResult = import('./prs/forge.ts').HostResult
+type Pr = import('./prs/forge.ts').Pr
 type Agent = import('../../agents/model.ts').Agent
 type Settings = import('../../settings/catalog.ts').Settings
 type ApprovalsWorld = import('../approvals/effects.ts').ApprovalsWorld
@@ -171,8 +173,26 @@ test('ctrl+s starts claude --bg in each PR’s clone with the options in its pro
     assert.equal(s.view, 'running')
     assert.equal(s.drawer, null)
     assert.equal(s.prs.marked.size, 0)
-    assert.equal(s.note?.tone, 'red')
+    assert.equal(s.note?.tone, 'bad')
     assert.match(s.note?.text ?? '', /Started a monitor on #77.*Couldn't start jl\/elsewhere #5: no clone of jl\/elsewhere/)
+  } finally {
+    done()
+  }
+})
+
+test('ctrl+s pressed again while monitors start starts no second one', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    const { io, calls } = world(dir)
+    const fx = monitorsEffects(s, io)
+    s.hosts = [host([PR])]
+    s.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    setAgents(s, [])
+    s.view = 'prs'
+    onKey(s, '\r')
+    const act = onKey(s, '\x13')
+    await Promise.all([fx.run(act), fx.run(act)])
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
   } finally {
     done()
   }
@@ -281,7 +301,7 @@ test('a session the hub can’t open says why and stays open', async () => {
     fx.load()
     await fx.run(onKey(s, '\r'))
     assert.deepEqual(views, [])
-    assert.deepEqual(s.note, { text: 'The hub isn’t running', tone: 'red' })
+    assert.deepEqual(s.note, { text: 'The hub isn’t running', tone: 'bad' })
   } finally {
     done()
   }
@@ -291,7 +311,7 @@ test('a session the hub can’t open says why and stays open', async () => {
 
 const { pipeQueries } = await import('./cache.ts')
 const { allRunning } = await import('./state.ts')
-type Pipe = import('./pipelines.ts').Pipe
+type Pipe = import('./pipes/pipelines.ts').Pipe
 
 const PIPE: Pipe = {
   forge: 'gl',
@@ -346,10 +366,10 @@ test('y on a gate runs it through the client, says so, and fetches the pipelines
       calls.filter(c => c[0] === 'gate' || c[0] === 'pipes').map(c => c[0]),
       ['gate', 'pipes'],
     )
-    assert.deepEqual(s.note, { text: 'Ran deploy:prod-eu on v2.14.0', tone: 'green' })
+    assert.deepEqual(s.note, { text: 'Ran deploy:prod-eu on v2.14.0', tone: 'ok' })
     const refused = world(dir, { pipelines: { fetch: io.pipelines.fetch, run: async () => ({ ok: false, why: 'changed', err: 'running' }) } })
     await monitorsEffects(s, refused.io).run({ do: 'gate', pipe: PIPE, gate: PIPE.gates[0] })
-    assert.equal(s.note?.tone, 'peach')
+    assert.equal(s.note?.tone, 'warn')
     assert.match(s.note?.text ?? '', /deploy:prod-eu changed since it was shown \(running\), so it didn't run/)
   } finally {
     done()
@@ -472,7 +492,7 @@ test('the panel settles through approval.py, re-reads the proposals, and closes 
     await fx.run(onKey(s, 'a'))
     assert.deepEqual(calls.at(-1), ['approval', 'approve', 'p1'])
     assert.equal(s.panel, null)
-    assert.deepEqual(s.note, { text: 'Retried · nothing left on gad #77', tone: 'green' })
+    assert.deepEqual(s.note, { text: 'Retried · nothing left on gad #77', tone: 'ok' })
     assert.deepEqual(s.proposals, [])
     assert.deepEqual(views, [])
   } finally {
@@ -491,6 +511,199 @@ test('g in the panel goes to the session that proposed it, in this window, and c
     await fx.run(onKey(s, 'g'))
     assert.deepEqual(calls.at(-1), ['go', 's1'])
     assert.deepEqual(views, ['quit'])
+  } finally {
+    done()
+  }
+})
+
+test('a fetch that throws leaves neither list refreshing, so the next refresh still runs', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    let fail = true
+    const { io, calls } = world(dir, {
+      forge: {
+        fetch: async (forge, h) => {
+          calls.push(['fetch', forge, h])
+          if (fail) throw new Error('gh crashed')
+          return host([PR])
+        },
+      },
+      pipelines: {
+        fetch: async () => {
+          throw new Error('pipelines crashed')
+        },
+        run: async () => ({ ok: true }),
+      },
+    })
+    const fx = monitorsEffects(s, io)
+    await assert.rejects(fx.refresh(), /gh crashed/)
+    assert.equal(s.refreshing, false)
+    s.hosts = [host([PR])]
+    await assert.rejects(fx.refreshPipes(), /pipelines crashed/)
+    assert.equal(s.pipes.refreshing, false)
+    s.hosts = []
+    io.pipelines.fetch = async q => ({ forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true })
+    fail = false
+    await fx.refresh()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 2)
+    assert.equal(s.hosts[0].prs.length, 1)
+  } finally {
+    done()
+  }
+})
+
+test('PRs asked for while a fetch runs are fetched again once it ends, not dropped', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    const finish: (() => void)[] = []
+    const { io, calls } = world(dir, {
+      forge: {
+        fetch: (forge, h) =>
+          new Promise(resolve => {
+            calls.push(['fetch', forge, h])
+            finish.push(() => resolve(host([PR])))
+          }),
+      },
+    })
+    const fx = monitorsEffects(s, io)
+    const first = fx.refresh()
+    void fx.refresh()
+    void fx.refresh()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 1)
+    finish[0]()
+    await new Promise(r => setImmediate(r))
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 2, 'one more fetch for everything asked meanwhile')
+    finish[1]()
+    await first
+    assert.equal(s.refreshing, false)
+  } finally {
+    done()
+  }
+})
+
+test('m or ctrl+s pressed again while a pipeline-watch or log-watcher starts starts no second one', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    const { io, calls } = world(dir)
+    const fx = monitorsEffects(s, io)
+    const watch = { do: 'watchPipe' as const, target: PIPE.url }
+    await Promise.all([fx.run(watch), fx.run(watch)])
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
+    await fx.readLogsWorld()
+    s.view = 'logs'
+    s.logs.task = '500s on /v2/export'
+    s.logs.field = 'task'
+    const act = onKey(s, '\x13')
+    await Promise.all([fx.run(act), fx.run(act)])
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 2)
+  } finally {
+    done()
+  }
+})
+
+test('pipelines asked for while a fetch runs are fetched again once it ends, not dropped', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    const finish: (() => void)[] = []
+    const { io, calls } = world(dir, {
+      pipelines: {
+        fetch: q =>
+          new Promise(resolve => {
+            calls.push(['pipes', q.host])
+            finish.push(() => resolve({ forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }))
+          }),
+        run: async () => ({ ok: true }),
+      },
+    })
+    const fx = monitorsEffects(s, io)
+    s.hosts = [host([PR])]
+    const first = fx.refreshPipes()
+    // A gate run meanwhile asks again; so does a second key.
+    void fx.refreshPipes()
+    void fx.refreshPipes()
+    assert.equal(calls.length, 1)
+    finish[0]()
+    await new Promise(r => setImmediate(r))
+    assert.equal(calls.length, 2, 'one more fetch for everything asked meanwhile')
+    finish[1]()
+    await first
+    assert.equal(s.pipes.refreshing, false)
+  } finally {
+    done()
+  }
+})
+
+type Fx = ReturnType<typeof monitorsEffects>
+type S = ReturnType<typeof fresh>['s']
+
+// The view's draw: all of a short proposal fits, so drawing it counts it as
+// seen.
+const drawn = (s: S) => () => {
+  if (s.panel) s.panel.ap.hidden = false
+}
+
+function keys(s: S, fx: Fx) {
+  const io: KeysIo = {
+    closes: key => key === 'CLOSE',
+    clickCloses: () => false,
+    close: () => {},
+    closeWhenDone: () => fx.closeWhenDone(),
+    input: () => false,
+    act: a => fx.run(a),
+    draw: drawn(s),
+  }
+  return keyReader(s, io)
+}
+
+const turn = () => new Promise(r => setImmediate(r))
+
+test('aa in one read approves only the first proposal, never the one its settle drew', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    const one: Proposal = { id: 'p1', kind: 'retry', status: 'pending', title: 'Retry test:unit', claude_session: 's1', at: NOW }
+    const two: Proposal = { ...one, id: 'p2', title: 'Retry test:e2e' }
+    let waiting = [one, two]
+    const { io, calls } = world(dir, { proposals: () => waiting })
+    io.approvals.runApproval = async (p, args) => {
+      calls.push(['approval', ...args])
+      waiting = waiting.filter(w => w.id !== p.id)
+      return { ok: true, message: 'Retried' }
+    }
+    const fx = monitorsEffects(s, { ...io, draw: drawn(s) })
+    fx.load()
+    const take = keys(s, fx)
+    take([{ key: 'a' }])
+    take([{ key: 'a' }, { key: 'a' }])
+    await turn()
+    await turn()
+    assert.deepEqual(calls.filter(c => c[0] === 'approval'), [['approval', 'approve', 'p1']])
+    assert.equal(s.panel?.ap.list[0]?.id, 'p2')
+  } finally {
+    done()
+  }
+})
+
+test('a close key while a slow panel action holds the keys after it closes when done, or now when pressed again', async () => {
+  const { dir, s, done } = fresh()
+  try {
+    const retry: Proposal = { id: 'p1', kind: 'retry', status: 'pending', title: 'Retry test:unit', claude_session: 's1', at: NOW }
+    let arrive = () => {}
+    const { io, views } = world(dir, {
+      proposals: () => [retry],
+      go: () => new Promise(resolve => (arrive = () => resolve({ ok: false, message: 'no window' }))),
+    })
+    const fx = monitorsEffects(s, io)
+    fx.load()
+    const take = keys(s, fx)
+    take([{ key: 'a' }])
+    take([{ key: 'g' }, { key: 'j' }])
+    take([{ key: 'CLOSE' }])
+    assert.match(s.panel?.ap.busy ?? '', /^Closes when this is done/)
+    assert.deepEqual(views, [])
+    take([{ key: 'CLOSE' }])
+    assert.deepEqual(views, ['quit'], 'while the session is still opening')
+    arrive()
+    await turn()
   } finally {
     done()
   }

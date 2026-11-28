@@ -123,7 +123,7 @@ if [[ $(layout display -p -t "$pane" '#{pane_start_command}' 2>/dev/null) =~ gho
     dir=$("$NODE" -e '
       const [state, job] = process.argv.slice(1)
       const a = JSON.parse(require("node:fs").readFileSync(state, "utf8")).agents?.find(x => x.jobId === job)
-      if (a?.cwd) console.log(a.cwd)' "${XDG_RUNTIME_DIR:-/tmp}/agent-hub/state.json" "$job" 2>/dev/null)
+      if (a?.cwd) console.log(a.cwd)' "$AH_RUN/state.json" "$job" 2>/dev/null)
     [[ -d $dir ]] && from=agentd
   fi
 fi

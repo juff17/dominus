@@ -4,7 +4,7 @@
 
 import { homedir } from 'node:os'
 
-import { load as settings } from '../../settings/settings.ts'
+import type { Settings } from '../../settings/catalog.ts'
 import { type CellSize, type Mouse, leftPress } from '../../tui/input.ts'
 import { type PaneModes, paneModes, tabs as modeTabs } from '../modes.ts'
 import { type Region, type View, home } from '../view.ts'
@@ -24,6 +24,8 @@ import {
   picture,
   pointer as pointerAt,
 } from './diagram.ts'
+import { wheelOf } from '../../tui/wheel.ts'
+import type { Note } from '../shared/note.ts'
 
 // exit is the code dv exits with to switch to the mode, 0 for its own.
 export type ModeLink = { label: string; exit: number }
@@ -64,7 +66,9 @@ export type Config = {
   below: number
 }
 
-export function config(env: NodeJS.ProcessEnv = process.env): Config {
+// percent is Settings' layout.diagramsPercent, which the view reads and
+// hands in: the frame's share of the screen.
+export function config(env: NodeJS.ProcessEnv = process.env, percent = 100): Config {
   const [tabsSocket = '', tabsSession = ''] = (env.DV_TABS ?? '').split(':')
   const [pinSocket = '', pinPane = ''] = (env.DV_PANE ?? '').split(':')
   const frame = Boolean(env.DV_FRAME)
@@ -87,7 +91,7 @@ export function config(env: NodeJS.ProcessEnv = process.env): Config {
     modes,
     header,
     edge,
-    share: frame ? settings()['layout.diagramsPercent'] : 100,
+    share: frame ? percent : 100,
     above: edge + (header ? 1 : 0) + 1,
     below: 1 + edge,
   }
@@ -115,7 +119,7 @@ export type DiagramState = {
   drag: Point | undefined
   chips: ChipHit[]
   // Shown in the footer in place of its keys, for a few seconds.
-  note: string
+  note: Note | null
   pic: Picture
   // The window Alt+D was pressed in, as it looked when dv started.
   backdrop: Grid
@@ -135,15 +139,16 @@ export function createState(conf: Config): DiagramState {
     pixelMouse: false,
     drag: undefined,
     chips: [],
-    note: '',
+    note: null,
     pic: picture(conf.frame ? FRAME_FIRST_ID : 1),
     backdrop: [],
   }
 }
 
-// Settings › Viewers, read on each step so a change applies at once.
-export const zoomStep = (): number => 1 + settings()['viewer.zoomStep'] / 100
-export const panStep = (): number => settings()['viewer.panPercent'] / 100
+// Settings › Viewers, which the view reads on each step so a change applies
+// at once.
+export const zoomStep = (v: Pick<Settings, 'viewer.zoomStep'>): number => 1 + v['viewer.zoomStep'] / 100
+export const panStep = (v: Pick<Settings, 'viewer.panPercent'>): number => v['viewer.panPercent'] / 100
 
 // The terminal's size in cells.
 export type Size = { cols: number; rows: number }
@@ -163,7 +168,7 @@ export const region = (s: DiagramState, size: Size): Region => ({
 export const middle = (r: Region): Point => ({ px: (r.cols * r.cw) / 2, py: (r.rows * r.ch) / 2 })
 
 // x and y are shares of the region.
-export const panPixels = (r: Region, x: number, y: number, share = panStep()): Point => ({
+export const panPixels = (r: Region, x: number, y: number, share: number): Point => ({
   px: x * r.cols * r.cw * share,
   py: y * r.rows * r.ch * share,
 })
@@ -189,7 +194,10 @@ export type MouseAction =
 export function mouseAction(s: DiagramState, size: Size, mouse: Mouse): MouseAction | undefined {
   const { button, x, y } = mouse
   const at = pointer(s, size, x, y)
-  if (button & 64) return { act: 'zoom', dir: (button & 1) === 0 ? 1 : -1, at }
+  const wheel = wheelOf(button)
+  // Up zooms in; a sideways swipe does nothing.
+  if (wheel === 'up' || wheel === 'down') return { act: 'zoom', dir: wheel === 'up' ? 1 : -1, at }
+  if (wheel) return undefined
   if (mouse.released) return { act: 'release' }
   if (button & 32) return { act: 'drag', at }
   if (!leftPress(mouse)) return undefined

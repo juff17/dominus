@@ -12,7 +12,7 @@ type Placed = Pick<Agent, 'state' | 'since' | 'monitor' | 'prompt'>
 
 // A session started to watch something stays one after its watcher ends, so
 // it never turns into a finished task in Done or Idle.
-const WATCHER = new RegExp(skillAt('pr-babysit|pipeline-watch|log-watcher|logger'))
+const WATCHER = new RegExp(skillAt('pr-babysit|pipeline-watch|log-watcher'))
 // prompt can be missing from an older agentd's snapshot.
 export const watches = (a: Placed): boolean => a.monitor || WATCHER.test((a.prompt ?? '').trim())
 

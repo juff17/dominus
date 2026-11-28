@@ -110,8 +110,10 @@ Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
 ## 5. Keep it running
 
 - Monitor stops after 30 minutes. On expiry, re-arm the same command with
-  `--since <expiry time, RFC3339>` so no lines are lost. Keep re-arming until
-  the user says stop or the watcher prints `[unwatched]`.
+  `--since <expiry time, RFC3339>` so no lines are lost: this watcher has no
+  session id to pick up from. Otherwise re-arm as the shared rules in
+  `${CLAUDE_PLUGIN_ROOT}/references/watching.md` say, until the user says
+  stop or the watcher prints `[unwatched]`.
 - To stop: TaskStop on the monitor, then a short report
   ([reporting.md](reporting.md), "Watch summary").
 - If the user changes what to watch, stop the monitor and start a new one.

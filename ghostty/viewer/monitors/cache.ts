@@ -2,14 +2,15 @@
 // you skipped and the pipelines you dismissed), and which hosts and projects
 // it asks.
 
-import { isRecord, readJsonFile, writeAtomic } from '../../core/json.ts'
+import { isRecord } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { ForgeId } from '../../core/forge.ts'
-import type { HostResult } from './forge.ts'
-import type { PipeHost, PipeQuery, PrSource } from './pipelines.ts'
+import type { HostResult } from './prs/forge.ts'
+import type { PipeHost, PipeQuery, PrSource } from './pipes/pipelines.ts'
 import { type RunRow, parsePrUrl } from './rows.ts'
 import type { MonitorsState } from './state.ts'
+import { readStateFile, writeStateFile } from '../shared/state-file.ts'
 
 const log = logger('monitors')
 
@@ -25,12 +26,13 @@ export type Cache = { prs: HostResult[]; pipes: PipesCache }
 
 // We wrote the cache, so only its outline is checked: one that parses to
 // something else is from another version, and the next fetch replaces it.
-const isHostResult = (v: unknown): v is HostResult => isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && typeof v.host === 'string' && Array.isArray(v.prs) && typeof v.ok === 'boolean'
-const isPipeHost = (v: unknown): v is PipeHost => isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && typeof v.host === 'string' && Array.isArray(v.pipes) && typeof v.ok === 'boolean'
+const isHost = (v: unknown, list: 'prs' | 'pipes'): boolean =>
+  isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && typeof v.host === 'string' && Array.isArray(v[list]) && typeof v.ok === 'boolean'
+const isHostResult = (v: unknown): v is HostResult => isHost(v, 'prs')
+const isPipeHost = (v: unknown): v is PipeHost => isHost(v, 'pipes')
 
-export function readCache(file: string): Cache {
+function cacheOf(v: unknown): Cache {
   const none: Cache = { prs: [], pipes: { hosts: [], skipped: {}, dismissed: [] } }
-  const v = readJsonFile(file, log, 'cache unreadable')
   if (!isRecord(v)) return none
   const p = isRecord(v.pipelines) ? v.pipelines : {}
   const skipped = isRecord(p.skipped) ? Object.fromEntries(Object.entries(p.skipped).filter((e): e is [string, string] => typeof e[1] === 'string')) : {}
@@ -41,10 +43,12 @@ export function readCache(file: string): Cache {
   }
 }
 
+export const readCache = (file: string): Cache => readStateFile({ file, parse: cacheOf, log, unreadable: 'cache unreadable' })
+
 export function writeCache(file: string, s: Pick<MonitorsState, 'hosts' | 'pipes'>): void {
   const value = { v: 1, prs: s.hosts, pipelines: { hosts: s.pipes.hosts, skipped: s.pipes.skipped, dismissed: [...s.pipes.dismissed] } }
   try {
-    writeAtomic(file, `${JSON.stringify(value)}\n`)
+    writeStateFile(file, value)
   } catch (err) {
     log.warn('cache not written', { path: file, err: errorMessage(err) })
   }

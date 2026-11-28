@@ -1,9 +1,10 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Diagram } from '../types'
+import { CHROME } from './chrome'
+import { log } from './log'
 import { ghosttyColors, mermaidConfig } from './theme'
 
-const CHROME = '/usr/bin/google-chrome'
 // Rendered larger than the pane needs so zooming in stays sharp.
 export const SCALE = 4
 // An Image takes at most 2 MiB of PNG. Raw pixel sources stop at 2048 a
@@ -25,6 +26,30 @@ const decodedBytes = (base64: string) => (base64.length * 3) / 4
 export async function cacheDir($: EngineInterface) {
   const root = (await $.env.get('XDG_CACHE_HOME')) || `${await $.env.get('HOME')}/.cache`
   return `${root}/claude-diagram-pane`
+}
+
+// ImageMagick's resizer: `magick` from 7, `convert` from 6 (Ubuntu's own
+// until 25.10). The one that ran last time goes first.
+const RESIZERS = [['magick'], ['convert']]
+let resizer: string[] | undefined
+
+// Resizes the PNG in place; false when no ImageMagick could, which is logged.
+async function resize($: EngineInterface, file: string, geometry: string) {
+  const tried: { cmd: string; exit: number; err: string }[] = []
+  for (const cmd of resizer ? [resizer] : RESIZERS) {
+    const ran = await $.process.run([...cmd, file, '-resize', geometry, file], { timeoutMs: 30_000 }).catch(error => ({
+      exitCode: -1,
+      stderr: error instanceof Error ? error.message : String(error),
+    }))
+    if (ran.exitCode === 0) {
+      resizer = cmd
+      return true
+    }
+    tried.push({ cmd: cmd[0]!, exit: ran.exitCode, err: ran.stderr.trim().split('\n')[0] ?? '' })
+  }
+  resizer = undefined
+  log($, 'warn', 'resize failed', { path: file, geometry, tried })
+  return false
 }
 
 export async function renderMermaid(
@@ -58,14 +83,15 @@ export async function renderMermaid(
     return { error: error.trim().slice(0, 1500) }
   }
 
+  // Without ImageMagick a big PNG stays as drawn: the pane may refuse it,
+  // and the Ghostty viewer shows it as it is.
   let { base64 } = await $.fs.read(output, { as: 'bytes' })
   const { width, height } = pngSize(base64)
-  if (Math.max(width, height) > MAX_SIDE) {
-    await $.process.run(['magick', output, '-resize', `${MAX_SIDE}x${MAX_SIDE}>`, output])
+  if (Math.max(width, height) > MAX_SIDE && (await resize($, output, `${MAX_SIDE}x${MAX_SIDE}>`))) {
     ;({ base64 } = await $.fs.read(output, { as: 'bytes' }))
   }
   for (let tries = 0; decodedBytes(base64) > MAX_BYTES && tries < 4; tries++) {
-    await $.process.run(['magick', output, '-resize', '70%', output])
+    if (!(await resize($, output, '70%'))) break
     ;({ base64 } = await $.fs.read(output, { as: 'bytes' }))
   }
 

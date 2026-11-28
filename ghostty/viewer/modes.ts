@@ -30,7 +30,9 @@ export const onModes = (values: Settings = load()): OnMode[] =>
 export function startMode(values: Settings = load()): string {
   const on = onModes(values)
   const want = values['workspace.startMode']
-  return (on.find(m => m.id === want) ?? on[0]).id
+  // The store keeps one mode on, but a file edited by hand can turn them all
+  // off: the first mode listed still opens rather than the pane failing.
+  return (on.find(m => m.id === want) ?? on[0])?.id ?? values['workspace.modes'][0]?.id ?? 'todo'
 }
 
 // Whether Alt+T (todo) or Alt+D (diagrams) opens its popup: always while the

@@ -1,6 +1,6 @@
 import { t } from '../core/text.ts'
 import { BG, BOLD, FG, RESET } from './palette.ts'
-import type { Span } from './term.ts'
+import { type Span, width } from './term.ts'
 
 export type Hint = readonly [key: string, what: string]
 export type HintOptions = { noBreak?: boolean }
@@ -8,7 +8,9 @@ export type ModeTab = string | { label: string }
 
 // As an escape-coded string, for Todo and Diff.
 export const keyHints = (pairs: readonly Hint[]): string => pairs.map(([key, what]) => `${FG.accent}${key}${FG.sub} ${what}${RESET}`).join('  ')
-export const keyHintsWidth = (pairs: readonly Hint[]): number => pairs.map(([key, what]) => `${key} ${what}`).join('  ').length
+// In cells, so a wide character in a translated hint or a mode's name
+// doesn't put what follows it off by one.
+export const keyHintsWidth = (pairs: readonly Hint[]): number => width(pairs.map(([key, what]) => `${key} ${what}`).join('  '))
 
 // As spans, for the hub and the diagrams viewer. With noBreak each key keeps
 // to its label when the line is wrapped.
@@ -42,7 +44,7 @@ export const switchCol = (cols: number): number => cols - keyHintsWidth(SWITCH_K
 export function tabAt(modes: readonly ModeTab[], col: number): number {
   let from = 1
   for (const [i, m] of modes.entries()) {
-    const w = labelOf(m).length
+    const w = width(labelOf(m))
     if (col >= from && col < from + w) return i
     from += w + 1
   }

@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { type ActionsDeps, type Child, type Spawn, type SpawnOptions, actionsOf, pruneResults, resultPath } from './actions.ts'
+import { type ActionsDeps, type ActionsWorld, type Child, type Spawn, type SpawnOptions, actionsOf, pruneResults, resultPath } from './actions.ts'
 import type { Monitored } from './board.ts'
 import type { Agent, LaunchSpec, Monitor, Pane, Proc } from '../agents/model.ts'
 import { SANDBOX_SETTINGS } from '../agents/launch.ts'
@@ -25,7 +25,7 @@ type Rule = { kind?: string; has: string[]; r?: Partial<RunResult>; effect?: () 
 type Logged = { level: Level; message: string; [field: string]: unknown }
 type Note = { text: string; color?: string; ms?: number }
 
-function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDeps> = {}) {
+function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDeps & ActionsWorld> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hub-actions-'))
   mkdirSync(join(dir, 'sessions'))
   const calls: unknown[][] = []
@@ -81,9 +81,10 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
     resultFile: join(dir, 'new-agent.json'),
     env: { TMUX: '/tmp/tmux,1,0', TMUX_PANE: '%1' },
     ...extra,
-  } satisfies ActionsDeps
+  } satisfies ActionsDeps & Partial<ActionsWorld>
   const session = (pid: number, status: string) => writeFileSync(join(dir, 'sessions', `${pid}.json`), JSON.stringify({ status }))
-  return { act: actionsOf(deps), deps, calls, notes, logs, dir, session }
+  // One fake holds both the hub's deps and the world's.
+  return { act: actionsOf(deps, deps), deps, calls, notes, logs, dir, session }
 }
 
 // Partial agents and monitors, with what the actions read of them.
@@ -215,7 +216,7 @@ test('y runs what comes before the close first, and not when the close is called
 test('a tab ghostty-tabs could not close says why', async () => {
   const w = world({ rules: [{ kind: 'run', has: ['--close'], r: { ok: false, err: "can't find window: @12\n" } }], agents: () => [doneTab] })
   await w.act.closeAgent(doneTab, 'tab 2')?.yes()
-  assert.deepEqual(w.notes, [{ text: "Couldn't close Run the suite: can't find window: @12 ", color: P.red, ms: 7000 }])
+  assert.deepEqual(w.notes, [{ text: "Couldn't close Run the suite: can't find window: @12", color: P.red, ms: 7000 }])
   assert.deepEqual(info(w, 'agent closed').map(l => [l.how, l.ok]), [['tab', false]])
 })
 
@@ -231,7 +232,7 @@ test('a parked tab stops its job first, and keeps the tab when the stop fails', 
   const bad = world({ rules: [{ kind: 'run', has: ['stop'], r: { ok: false, err: 'no such job\n' } }], agents: () => [parked] })
   await bad.act.closeAgent(parked, 'tab 2')?.yes()
   assert.deepEqual(bad.calls, [['run', '/bin/claude', 'stop', 'job1']])
-  assert.deepEqual(bad.notes, [{ text: "Couldn't close Run the suite: no such job ", color: P.red, ms: 7000 }])
+  assert.deepEqual(bad.notes, [{ text: "Couldn't close Run the suite: no such job", color: P.red, ms: 7000 }])
   assert.deepEqual(info(bad, 'agent closed').map(l => [l.how, l.ok, l.err]), [['tab+job', false, 'no such job\n']])
 })
 
@@ -429,16 +430,14 @@ test('the form’s result is named after the hub’s pane, which the next hub th
   assert.equal(resultPath({ TMUX_PANE: '%12' }, '/run/agent-hub'), '/run/agent-hub/new-agent-12.json')
 })
 
-test('a result no form of this hub waits on is started, once written; one long left is removed', async () => {
+test('a result no form of this hub waits on is started at once; one long left is removed', async () => {
   let now = Date.now()
   const w = world({ now: () => now })
   await w.act.adoptResult()
   assert.deepEqual(w.calls, [])
-  // The form of the hub this one replaced writes its choice.
+  // The form of the hub this one replaced writes its choice, whole, through
+  // a rename, so it's read as soon as it's there.
   writeFileSync(w.deps.resultFile, JSON.stringify(spec))
-  await w.act.adoptResult()
-  assert.ok(existsSync(w.deps.resultFile), 'may still be being written')
-  now += 1000
   await w.act.adoptResult()
   assert.ok(!existsSync(w.deps.resultFile))
   assert.deepEqual(w.calls.at(-1), ['spawn', '/bin/claude', '--bg', '--name', 'do-it', 'do it'])
@@ -450,6 +449,14 @@ test('a result no form of this hub waits on is started, once written; one long l
   assert.ok(!existsSync(w.deps.resultFile))
   assert.deepEqual(w.calls, [])
   assert.equal(info(w, 'stale new agent result removed').length, 1)
+})
+
+test('a result file never opens the sandbox’s sockets: only Settings do', async () => {
+  const w = world({ sandbox: () => true })
+  writeFileSync(w.deps.resultFile, JSON.stringify({ ...spec, localSockets: true }))
+  await w.act.adoptResult()
+  const argv = w.calls.find(c => c[0] === 'spawn') as string[]
+  assert.equal(argv[argv.indexOf('--settings') + 1], SANDBOX_SETTINGS)
 })
 
 test('a popup tmux won’t show says why', async () => {
