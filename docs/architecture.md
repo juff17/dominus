@@ -68,8 +68,7 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            locate (the read-only claude -p that picks an agent's repo),
 │                            stop (stopping one monitor, for the hub and Monitors),
 │                            proposals (babysit proposal files: read and run them),
-│                            orphans (agentd dropping proposals whose session ended);
-│                            model re-exports transcript, classify, board and launch
+│                            orphans (agentd dropping proposals whose session ended)
 ├── hub/                     hub (entry: wires the rest), state (the state and what each
 │   │                        key does to it), view (pure frames), peek (the open
 │   │                        session's pane), peek-nav (going to a tab, diagrams, the
@@ -101,8 +100,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
     │                        reads Jira, never writes); its token is in settings/env's .env
     └── monitors/            monitors-view (entry), state, draw, effects: the Alt+M popup;
         │                    world (what effects reach the world through, and the context
-        │                    each view's effects get), look, heading and lit (the views'
-        │                    colours and headings), cache (what it keeps between openings),
+        │                    each view's effects get), look (the views' colours, headings
+        │                    and lit hits), cache (what it keeps between openings),
         │                    rows (Running's and PRs' rows, and the proposals on each),
         │                    pages (following a forge's pages, up to a cap)
         ├── running/         draw, effects (the Running view: going to and stopping a monitor)

@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { LANES } from './board.ts'
 import { hitAt } from './keys.ts'
 import { type ClickActs, type HubFrame, type HubPrefs, type HubUi, boardFrame, footer, listFrame } from './view.ts'
-import type { Agent, Monitor } from '../agents/model.ts'
+import type { Agent, Monitor } from '../agents/classify.ts'
 import type { Hint } from '../tui/chrome.ts'
 import { P, bg, fg, width } from '../tui/term.ts'
 

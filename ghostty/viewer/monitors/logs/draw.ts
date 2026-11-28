@@ -7,11 +7,8 @@ import { CARET_MARK, caretShown, withCaret } from '../../../tui/line.ts'
 import { BOLD, P, type Span, bg, fg, render, wrap } from '../../../tui/term.ts'
 import { type LogsField, type LogsState, envOpen, envsOf, isProtected, sourcesFor } from './state.ts'
 import { REMOTES, type Source } from './sources.ts'
+import { BASE, BOX, DIM, blank } from '../look.ts'
 
-const BASE = bg(P.base)
-const BOX = bg(P.mantle)
-const DIM = fg(P.overlay1)
-const blank = (w: number): string => render([], w, BASE)
 const L = (k: string, vars?: Record<string, string | number>): string => t(`monitors.logs.${k}`, vars)
 
 const MARGIN = 4

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { Agent } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
 import { type Setup, type TicketsState, agentOf, agentsOf, missing, onKey, screenFor, selected, setBoard, start } from './state.ts'
 import { BOARD, prefsAt, tk } from './fixtures.test.ts'
 

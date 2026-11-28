@@ -4,15 +4,13 @@
 import { brief } from '../../../core/plain.ts'
 import { tilde } from '../../../core/paths.ts'
 import { t } from '../../../core/text.ts'
-import { button, field, frameBottom, frameTop, select, spanWidth } from '../../../tui/controls.ts'
+import { button, field, frameBottom, frameTop, select } from '../../../tui/controls.ts'
 import { clampScroll, keepInView } from '../../../tui/list.ts'
 import { TINT } from '../../../tui/palette.ts'
-import { BOLD, ITALIC, P, type Span, ago, bg, clean, fg, render, split } from '../../../tui/term.ts'
+import { BOLD, ITALIC, P, type Span, ago, bg, clean, fg, render, spanWidth, split } from '../../../tui/term.ts'
 import { WATCH_KEYS } from './attach.ts'
 import { babysitBranch, repoKey } from './checkout.ts'
 import type { Branch, HostResult, Pipeline, Pr, Reviews } from './forge.ts'
-import { rule } from '../heading.ts'
-import { lit } from '../lit.ts'
 import { type PrRow, refLabel, sameUrl } from '../rows.ts'
 import {
   type Drawer,
@@ -21,7 +19,7 @@ import {
   selectedPr,
   targets,
 } from '../state.ts'
-import { BASE, BOX, DIM, SEL, SUB, blank, cell, hiddenLine } from '../look.ts'
+import { BASE, BOX, DIM, SEL, SUB, blank, hiddenLine, lit, rule } from '../look.ts'
 
 type Col = 'ref' | 'title' | 'pipe' | 'rev' | 'branch' | 'mon'
 const FIXED: Record<Exclude<Col, 'title'>, number> = { ref: 24, pipe: 24, rev: 29, branch: 13, mon: 13 }
@@ -102,11 +100,11 @@ function colSpans(c: Col, row: PrRow, on: boolean): Span[] {
 function prLine(row: PrRow, on: boolean, marked: boolean, layout: ReturnType<typeof prColumns>): string {
   const fill = on ? SEL : BASE
   const out = [
-    cell([[on ? ' ▌' : '  ', fg(P.rose)]], 2, fill),
-    cell([[marked ? '[x]' : '[ ]', fg(marked ? P.rose : P.overlay1)]], 4, fill),
-    cell([[row.pr.forge, DIM]], 3, fill),
+    render([[on ? ' ▌' : '  ', fg(P.rose)]], 2, fill),
+    render([[marked ? '[x]' : '[ ]', fg(marked ? P.rose : P.overlay1)]], 4, fill),
+    render([[row.pr.forge, DIM]], 3, fill),
   ]
-  for (const c of layout.cols) out.push(cell(colSpans(c, row, on), c === 'title' ? layout.title : FIXED[c], fill), cell([], 1, fill))
+  for (const c of layout.cols) out.push(render(colSpans(c, row, on), c === 'title' ? layout.title : FIXED[c], fill), render([], 1, fill))
   return out.join('')
 }
 

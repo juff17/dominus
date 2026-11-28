@@ -1,4 +1,4 @@
-import type { Agent } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
 import { answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
 import { logger } from '../core/log.ts'
 import { CLAUDE_DIR } from '../core/paths.ts'

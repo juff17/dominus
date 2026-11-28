@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { Agent } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
 import { columnsShown, frame, shortDate, title } from './draw.ts'
 import { type Setup, type TicketsState, onKey, setBoard, start } from './state.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'

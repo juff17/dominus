@@ -1,7 +1,12 @@
 // node --test ghostty/agents/model.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type AgentState, type Session, type Transcript, addEntry, brokeTags, cardHeights, classify, counts, describeTool, emptyTranscript, eventTag, lanes, launch, monitorProcess, monitorsOf, pairParked, parseNotification, permissionTool, repoOf, scrollTo, showsPermission } from './model.ts'
+import { type AgentState, brokeTags, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
+import type { Session } from './sessions.ts'
+import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
+import { cardHeights, counts, lanes, monitorsOf, scrollTo } from './board.ts'
+import { launch } from './launch.ts'
+import { permissionTool, showsPermission } from './permission.ts'
 import { clean, render, width } from '../tui/term.ts'
 import { promptLine } from './text.ts'
 import { type BgChild, BgTimeout, SANDBOX_SETTINGS, startBg } from './launch.ts'

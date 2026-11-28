@@ -152,64 +152,63 @@ def state_file(session, what="moves"):
     return folder / (re.sub(r"[^A-Za-z0-9_.-]", "_", session) + tail + ".json")
 
 
-def check_comment(event, args, started):
-    """A test session's one comment: its evidence. One that failed doesn't
-    use it up. Locked, so two comments sent in one turn can't both pass."""
+def issue_of(args):
+    return args.get("issueIdOrKey") or args.get("issueKey")
+
+
+def claim_once(event, what, record):
+    """Takes the session's one `what` (moves or comments) for this call,
+    keeping `record` about it. Returns the earlier one that still holds, or
+    None when this call got it. One whose call failed doesn't use it up.
+    Locked, so two calls sent in one turn can't both read "none yet"."""
     session = event.get("session_id")
     if not isinstance(session, str) or not session:
         raise ValueError("no session_id")
     transcript = event.get("transcript_path")
-    issue = args.get("issueIdOrKey") or args.get("issueKey")
-    fd = os.open(state_file(session, "comments"), os.O_RDWR | os.O_CREAT, 0o600)
+    fd = os.open(state_file(session, what), os.O_RDWR | os.O_CREAT, 0o600)
     with os.fdopen(fd, "r+", encoding="utf-8") as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         text = f.read()
-        comments = json.loads(text) if text.strip() else []
-        done = [c for c in comments if not failed(transcript, c.get("toolUseId"))]
+        claims = json.loads(text) if text.strip() else []
+        done = [c for c in claims if not failed(transcript, c.get("toolUseId"))]
         if done:
-            LOG.info("comment denied", id=issue, before=done[0].get("id"),
-                     ms=round((time.monotonic() - started) * 1000))
-            return COMMENT_REASON
-        comments.append({"id": issue, "toolUseId": event.get("tool_use_id"),
-                         "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+            return done[0]
+        claims.append({**record, "toolUseId": event.get("tool_use_id"),
+                       "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         f.seek(0)
         f.truncate()
-        json.dump(comments, f)
-    LOG.info("comment allowed", id=issue, ms=round((time.monotonic() - started) * 1000))
+        json.dump(claims, f)
+    return None
+
+
+def check_comment(event, args, started):
+    """A test session's one comment: its evidence."""
+    issue = issue_of(args)
+    before = claim_once(event, "comments", {"id": issue})
+    ms = round((time.monotonic() - started) * 1000)
+    if before:
+        LOG.info("comment denied", id=issue, before=before.get("id"), ms=ms)
+        return COMMENT_REASON
+    LOG.info("comment allowed", id=issue, ms=ms)
     return None
 
 
 def check_move(event, args, started):
-    session = event.get("session_id")
-    if not isinstance(session, str) or not session:
-        raise ValueError("no session_id")
-    transcript = event.get("transcript_path")
-    issue = args.get("issueIdOrKey") or args.get("issueKey")
+    issue = issue_of(args)
     move = parsed(args.get("transition"))
     transition = (move.get("id") if isinstance(move, dict) else move) or args.get("transitionId") \
         or args.get("transitionName")
-    # Locked, so two moves sent in one turn can't both read "none yet".
-    fd = os.open(state_file(session), os.O_RDWR | os.O_CREAT, 0o600)
-    with os.fdopen(fd, "r+", encoding="utf-8") as f:
-        fcntl.flock(f, fcntl.LOCK_EX)
-        text = f.read()
-        moves = json.loads(text) if text.strip() else []
-        done = [m for m in moves if not failed(transcript, m.get("toolUseId"))]
-        if done:
-            LOG.info("move denied", id=issue, transition=transition, before=done[0].get("id"),
-                     ms=round((time.monotonic() - started) * 1000))
-            return MOVE_REASON
-        moves.append({"id": issue, "transition": transition, "toolUseId": event.get("tool_use_id"),
-                      "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
-        f.seek(0)
-        f.truncate()
-        json.dump(moves, f)
-    LOG.info("move allowed", id=issue, transition=transition, ms=round((time.monotonic() - started) * 1000))
+    before = claim_once(event, "moves", {"id": issue, "transition": transition})
+    ms = round((time.monotonic() - started) * 1000)
+    if before:
+        LOG.info("move denied", id=issue, transition=transition, before=before.get("id"), ms=ms)
+        return MOVE_REASON
+    LOG.info("move allowed", id=issue, transition=transition, ms=ms)
     return None
 
 
 def check_edit(args, started):
-    issue = args.get("issueIdOrKey") or args.get("issueKey")
+    issue = issue_of(args)
     others = sorted(set_fields(args) - {"assignee"})
     ms = round((time.monotonic() - started) * 1000)
     if others:
@@ -231,7 +230,7 @@ def check(event, started):
     if not skill:
         LOG.debug("not a ticket session", tool=tool)
         return None
-    issue = args.get("issueIdOrKey") or args.get("issueKey")
+    issue = issue_of(args)
     if name in COMMENTS and args.get("commentId"):
         LOG.info("comment edit denied", id=issue, skill=skill, comment=args.get("commentId"))
         return COMMENT_EDIT_REASON.format(skill=SKILLS[skill])

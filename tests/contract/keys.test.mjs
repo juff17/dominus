@@ -1,15 +1,14 @@
 // Contract: the keys the parts send each other. Ghostty turns tab keys into
 // csi:900N~, layout.conf binds them as user-keys, Settings › Keybinds lists what
-// each sends, and layout.conf hands the hub \e[910N~ that hub/keys.ts names.
+// each sends, and layout.conf hands the hub \e[910N~ that core/keys.ts names.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF, HUB } from '../harness.mjs'
+import { CONF } from '../harness.mjs'
 
-const keys = await import(join(HUB, 'keys.ts'))
-const { DIAGRAMS_CLOSE_KEY } = await import(join(CONF, 'core/keys.ts'))
+const keys = await import(join(CONF, 'core/keys.ts'))
 const { SECTIONS } = await import(join(CONF, 'settings/catalog.ts'))
 const { RESERVED, statements, tmuxKey } = await import(join(CONF, 'settings/keybinds.ts'))
 
@@ -85,9 +84,10 @@ test('each Ghostty tab key does in tmux what its name says', () => {
   // Close goes through ghostty-tabs --close (close_tab in bin/lib/tabs.sh,
   // which finds the tab server as core.sh does), on the same tab session as
   // the rest, keeping the workspace open from anywhere but the work window.
+  assert.match(layout, /^set -g @tab_session "#\{\?#\{@peek\},peek-#\{s\/%\/\/:pane_id\},#\{s\/\^layout-\/ghostty-\/:session_name\}\}"$/m)
   assert.match(
     userBinds.get(1) ?? '',
-    /^run-shell -b '"#\{@conf\}\/bin\/ghostty-tabs" --close "#\{\?#\{@peek\},peek-#\{s\/%\/\/:pane_id\},#\{s\/\^layout-\/ghostty-\/:session_name\}\}" "" "#\{\?#\{==:#\{window_name\},work\},,keep\}"'$/,
+    /^run-shell -b '"#\{@conf\}\/bin\/ghostty-tabs" --close "#\{E:@tab_session\}" "" "#\{\?#\{==:#\{window_name\},work\},,keep\}"'$/,
   )
   // Ctrl+Shift+W the workspace; Ctrl+Shift+A the hub, focusing the session
   // open beside its list, else asking the hub to open one (AGENT_VIEW_KEY).
@@ -150,7 +150,7 @@ test('Settings › Keybinds’ alt rows are exactly the M-<letter> keys layout.c
     'keys.todo': 'ghostty-todo-panel',
     'keys.settings': 'ghostty-settings',
     'keys.diagrams': 'ghostty-diagrams',
-    'keys.approvals': 'ghostty-approvals',
+    'keys.approvals': 'ghostty-monitors',
     'keys.viewer': 'ghostty-viewer-toggle',
     'keys.editor': 'ghostty-editor',
     'keys.monitors': 'ghostty-monitors',
@@ -161,7 +161,7 @@ test('Settings › Keybinds’ alt rows are exactly the M-<letter> keys layout.c
   assert.match(all.get('M-n'), /\\e\[9100~/)
 })
 
-test('the \\e[910N~ sequences layout.conf sends the hub are hub/keys.ts’s constants', () => {
+test('the \\e[910N~ sequences layout.conf sends the hub are core/keys.ts’s constants', () => {
   const sent = [...new Set([...layout.matchAll(/\\e\[(91\d\d)~/g)].map(m => m[1]))].sort()
   assert.deepEqual(sent, ['9100', '9101', '9103', '9104', '9105', '9106'])
   const esc = code => `\x1b[${code}~`
@@ -169,7 +169,7 @@ test('the \\e[910N~ sequences layout.conf sends the hub are hub/keys.ts’s cons
   assert.equal(keys.PEEK_CLOSING_KEY, esc(9101))
   assert.equal(keys.OPEN_AGENT_KEY, esc(9102))
   assert.equal(keys.DIAGRAMS_KEY, esc(9103))
-  assert.equal(DIAGRAMS_CLOSE_KEY, esc(9104))
+  assert.equal(keys.DIAGRAMS_CLOSE_KEY, esc(9104))
   assert.equal(keys.EDITOR_KEY, esc(9105))
   assert.equal(keys.AGENT_VIEW_KEY, esc(9106))
   const all = statements(layout)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { Proc } from './classify.ts'
+import type { Proc } from '../core/procfs.ts'
 import { type StopWorld, stopMonitor } from './stop.ts'
 
 const target = { task: 't1', command: 'python3 watch_pr.py 7', agent: { id: 'sess', pid: 900 } }

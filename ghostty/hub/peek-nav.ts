@@ -5,24 +5,25 @@
 
 import { join } from 'node:path'
 
-import type { Agent } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
+import type { Pane } from '../agents/panes.ts'
 import { brief } from '../core/plain.ts'
 import { shWord } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { P } from '../tui/term.ts'
-import type { OpenTarget, Peek, PeekDeps } from './peek.ts'
+import type { Peek, PeekDeps } from './peek.ts'
 
 export type NavDeps = Pick<PeekDeps, 'outer' | 'tabs' | 'run' | 'say' | 'agents' | 'focused' | 'win' | 'CONF' | 'claude' | 'log'>
 // What navigation reads of the open session.
 export type OpenSession = {
   current: () => Peek | null
   paneAlive: (pane: string) => Promise<boolean>
-  openSession: (a: OpenTarget | null) => Promise<void>
+  openSession: (a: Agent | null) => Promise<void>
 }
 
 export type Navigation = {
   goToTab(a: Agent | null): Promise<void>
-  toWorkspace(a: OpenTarget, pane: NonNullable<OpenTarget['pane']>): Promise<void>
+  toWorkspace(a: Agent, pane: Pane): Promise<void>
   showDiagrams(): Promise<void>
   openEditor(): Promise<void>
 }
@@ -40,7 +41,7 @@ export function navigationOf({ outer, tabs, run, say, agents, focused, win: WIN,
     return toWorkspace(a, a.pane)
   }
 
-  async function toWorkspace(a: OpenTarget, pane: NonNullable<OpenTarget['pane']>) {
+  async function toWorkspace(a: Agent, pane: Pane) {
     // By session as well: a bare window id picks whichever session used it last,
     // which can be the hub's own peek session.
     const r = await tabs('select-window', '-t', `${pane.session}:${pane.window}`)

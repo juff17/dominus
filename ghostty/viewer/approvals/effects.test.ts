@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import type { Agent } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
 import type { ApprovalResult, Proposal } from '../../agents/proposals.ts'
 import { start } from './state.ts'
 import { type ApprovalsIo, approvalEffects } from './effects.ts'

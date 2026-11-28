@@ -8,9 +8,6 @@ import { caretParts, head as fitHead, length } from './line.ts'
 import type { Look } from './palette.ts'
 import { ACCENT, ACCENT_INK, BOLD, CAP_L, CAP_R, ITALIC, type Line, P, RESET, type Span, bar, bg, clean, fg, mix, render, spanWidth, split, width } from './term.ts'
 
-// Screens take it from here with the controls.
-export { spanWidth }
-
 // An option that's off is grayed out: shown, but it can't be picked.
 export type RadioOption = { label: string; color?: string; key?: string | number; off?: boolean }
 export type RadioOptions = { color?: string }

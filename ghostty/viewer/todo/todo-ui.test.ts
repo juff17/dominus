@@ -6,7 +6,8 @@ import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { type Agent, launch } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
+import { launch } from '../../agents/launch.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import { FILING_TIMEOUT_MS, type Here, type Item, arrange, handoffPlace, handoffSpec } from './todo.ts'
 import { load } from '../../settings/settings.ts'
@@ -153,18 +154,6 @@ test('the mouse: the wheel moves, a left press picks a row or a mode, nothing el
   assert.deepEqual(ui.mouseAction({ button: 65, x: 4, y: 5 }, { ...at, prompt: {} as ui.Prompt }), { move: 1 }, 'the wheel still moves under a prompt')
   const edit = ui.editPrompt({ id: 'a1', title: 'a1', cat: 'bug', note: '', repo: 'none', root: '' })
   assert.equal(ui.mouseAction({ button: 65, x: 4, y: 5 }, { ...at, prompt: edit }), null, 'but not under the edit form, drawn in its item’s card')
-})
-
-test('the mode header maps columns to its tabs, the gap between to none', () => {
-  const modes = [{ label: ' Diagrams ' }, { label: ' Files ' }, { label: ' Diff ' }, { label: ' Todo ' }]
-  assert.equal(ui.modeAt(1, modes), modes[0])
-  assert.equal(ui.modeAt(10, modes), modes[0])
-  assert.equal(ui.modeAt(11, modes), undefined, 'the space between tabs')
-  assert.equal(ui.modeAt(12, modes), modes[1])
-  assert.equal(ui.modeAt(26, modes), undefined)
-  assert.equal(ui.modeAt(27, modes), modes[3])
-  assert.equal(ui.modeAt(32, modes), modes[3])
-  assert.equal(ui.modeAt(99, modes), undefined)
 })
 
 test('a line being typed: backspace, Ctrl+U, Ctrl+W, and printable keys only', () => {

@@ -4,9 +4,9 @@ import { readdirSync, statSync } from 'node:fs'
 import { DIAGRAMS_CLOSE_KEY } from '../../core/keys.ts'
 import { t } from '../../core/text.ts'
 
-import { type Hint, type ModeTab, hintSpans, tabAt } from '../../tui/chrome.ts'
+import { type Hint, hintSpans } from '../../tui/chrome.ts'
 import { type CellSize, type Tokenizer, tokenizer } from '../../tui/input.ts'
-import { type Span, width } from '../../tui/term.ts'
+import { width } from '../../tui/term.ts'
 import type { Image } from '../view.ts'
 import { type ImageId, type PlacementId, deleteImage, placeGrid, transmitFile } from '../../tui/kitty.ts'
 
@@ -106,15 +106,10 @@ export function dropTab<S extends PaneState>(state: S, i: number, index: number)
 
 export const truncate = (title: string): string => (title.length > TAB_MAX ? `${title.slice(0, TAB_MAX - 1)}…` : title)
 
-// col is counted from 1.
-export const modeAt = <M extends ModeTab>(modes: readonly M[], col: number): M | undefined => modes[tabAt(modes, col)]
-
-export const hints = (pairs: readonly Hint[]): Span[] => hintSpans(pairs)
-
 // Whole hints only, dropped from the end, but always the first.
 export function fitHints(keys: readonly Hint[], room: number): readonly Hint[] {
   let shown = keys
-  while (shown.length > 1 && hints(shown).reduce((n, [t]) => n + width(t), 0) > room) shown = shown.slice(0, -1)
+  while (shown.length > 1 && hintSpans(shown).reduce((n, [t]) => n + width(t), 0) > room) shown = shown.slice(0, -1)
   return shown
 }
 

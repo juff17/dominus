@@ -27,10 +27,7 @@ test('.env lines: comments, quotes, export and a trailing comment', () => {
 test('the environment wins over the file, and a missing file reads as empty', () => {
   const read = () => 'JIRA_SITE=https://file.test\nJIRA_EMAIL=file@test'
   assert.deepEqual(readEnv({ read, environ: { JIRA_SITE: 'https://env.test' } }), { JIRA_SITE: 'https://env.test', JIRA_EMAIL: 'file@test' })
-  const gone = () => {
-    throw new Error('ENOENT')
-  }
-  assert.deepEqual(readEnv({ read: gone, environ: {} }), {})
+  assert.deepEqual(readEnv({ read: () => undefined, environ: {} }), {})
 })
 
 test('envSet says only whether each key has a value', () => {

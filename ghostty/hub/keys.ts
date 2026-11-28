@@ -8,9 +8,6 @@ import { type Mouse, leftPress } from '../tui/input.ts'
 import { editField } from '../tui/line.ts'
 import { wheelOf, wheelStep } from '../tui/wheel.ts'
 
-// The escape sequences other programs send the hub (core/keys.ts).
-export { AGENT_VIEW_KEY, DIAGRAMS_KEY, EDITOR_KEY, NEW_AGENT_KEY, OPEN_AGENT_KEY, PEEK_CLOSING_KEY } from '../core/keys.ts'
-
 export type Action =
   | 'laneLeft'
   | 'laneRight'

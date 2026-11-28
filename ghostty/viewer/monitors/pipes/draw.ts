@@ -1,26 +1,18 @@
 // The Pipelines view's body, for draw.ts.
 
 import { t } from '../../../core/text.ts'
-import { field, frameBottom, frameTop, spanWidth } from '../../../tui/controls.ts'
+import { field, frameBottom, frameTop } from '../../../tui/controls.ts'
 import { clampScroll, keepInView } from '../../../tui/list.ts'
 import { TINT } from '../../../tui/palette.ts'
-import { BOLD, ITALIC, P, type Span, ago, bg, clean, fg, render, split } from '../../../tui/term.ts'
+import { BOLD, ITALIC, P, type Span, ago, bg, clean, fg, render, spanWidth, split } from '../../../tui/term.ts'
 import { type PipeItem, type PipeMonitor, nowOf, shownGates } from './rows.ts'
 import { selectedItem } from './state.ts'
 import type { Gate, PipeHost, Stage, StageState } from './pipelines.ts'
-import { heading } from '../heading.ts'
-import { lit } from '../lit.ts'
+import { BASE, BOX, DIM, SEL, SUB, blank, heading, lit } from '../look.ts'
 import { type MonitorsState, pipeItemsOf } from '../state.ts'
 import { TONE_COLOR } from '../../shared/note.ts'
 
-const BASE = bg(P.base)
-const SEL = bg(P.surface0)
-const BOX = bg(P.mantle)
 const LITBG = bg(TINT.bad)
-const DIM = fg(P.overlay1)
-const SUB = fg(P.sub)
-const blank = (w: number, fill = BASE): string => render([], w, fill)
-const cell = (spans: readonly Span[], w: number, fill: string): string => render(spans, w, fill)
 const W = (k: string, vars?: Record<string, string | number>): string => t(`monitors.pipes.${k}`, vars)
 
 // ------------------------------------------------------------ columns
@@ -78,7 +70,7 @@ function pipeLine(
   const fill = on || near ? SEL : BASE
   const gates = shownGates(pipe, s.pipes.skipped)
   const nowLine = nowOf(pipe, gates, (k, vars) => W(`now.${k}`, vars))
-  const out = [cell([[on || near ? ' ▌' : '  ', fg(on ? P.rose : P.surface2)]], LEAD, fill), cell([[pipe.forge, DIM]], FORGE, fill)]
+  const out = [render([[on || near ? ' ▌' : '  ', fg(on ? P.rose : P.surface2)]], LEAD, fill), render([[pipe.forge, DIM]], FORGE, fill)]
   for (const c of layout.cols) {
     const spans: Span[] =
       c === 'project'
@@ -94,7 +86,7 @@ function pipeLine(
                 : c === 'age'
                   ? [[(ago(pipe.at, now) || '0s').padStart(FIXED.age), fg(P.overlay2)]]
                   : [monitorSpan(it.monitor)]
-    out.push(cell(spans, c === 'now' ? layout.now : FIXED[c], fill), cell([], 1, fill))
+    out.push(render(spans, c === 'now' ? layout.now : FIXED[c], fill), render([], 1, fill))
   }
   return out.join('')
 }

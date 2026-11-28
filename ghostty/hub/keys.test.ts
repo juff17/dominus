@@ -1,10 +1,11 @@
 // node --test ghostty/hub/keys.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { DIAGRAMS_KEY, KEYS, NEW_AGENT_KEY, OPEN_AGENT_KEY, PEEK_CLOSING_KEY, answerConfirm, filterKey, hitAt, keyAction, mouseAction, splashAction } from './keys.ts'
+import { KEYS, answerConfirm, filterKey, hitAt, keyAction, mouseAction, splashAction } from './keys.ts'
 import type { Asked } from './actions.ts'
 import type { Hit } from './view.ts'
 import { tokens } from '../tui/term.ts'
+import { DIAGRAMS_KEY, NEW_AGENT_KEY, OPEN_AGENT_KEY, PEEK_CLOSING_KEY } from '../core/keys.ts'
 
 test('every board key names its action', () => {
   assert.deepEqual(KEYS, {

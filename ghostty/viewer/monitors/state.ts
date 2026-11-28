@@ -2,11 +2,11 @@
 // tested. Pipelines and Logs keep theirs in pipes/state.ts and logs/state.ts.
 // Keys that need the world come back as an Act for effects.ts to carry out.
 
-import type { Agent } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
 import { t } from '../../core/text.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { type Image, keptImages } from '../../core/images.ts'
-import { editField, oneLine, pasteField } from '../../tui/line.ts'
+import { editField, pasteField } from '../../tui/line.ts'
 import {
   type Effect as ApprovalEffect,
   type State as ApprovalsState,
@@ -27,6 +27,7 @@ import { CTRL_S } from '../../tui/input.ts'
 import { attachImageTo } from '../shared/images.ts'
 import type { Note } from '../shared/note.ts'
 import { around } from '../shared/ring.ts'
+import { oneLine } from '../../core/plain.ts'
 
 export type View = 'running' | 'prs' | 'pipes' | 'logs'
 export const VIEWS: readonly View[] = ['running', 'prs', 'pipes', 'logs']

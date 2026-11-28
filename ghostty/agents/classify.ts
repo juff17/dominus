@@ -123,8 +123,6 @@ export function monitorKind(command: string): string {
   return basename(command.trim().split(/\s+/).find(w => !/^(python3?|node|bash|sh|-u)$/.test(w)) ?? 'monitor')
 }
 
-export type { Proc } from '../core/procfs.ts'
-
 // Claude runs each monitor as a shell of its own, a child of the session's
 // claude process that leads its own process group, as `eval '<command>'` (or
 // `-c <command>` at the end, for other shells). The whole command must match:

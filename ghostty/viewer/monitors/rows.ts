@@ -1,8 +1,8 @@
 // Running's and PRs & MRs' rows, each matched to the other by the PR's
 // address.
 
-import type { Agent, MonitorState, StripMonitor } from '../../agents/model.ts'
-import { monitorsOf } from '../../agents/model.ts'
+import type { Agent, MonitorState } from '../../agents/classify.ts'
+import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { sessionOf } from '../../tray/approvals.ts'
 import type { ForgeId } from '../../core/forge.ts'

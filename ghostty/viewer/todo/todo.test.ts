@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
-import { launch } from '../../agents/model.ts'
+import { launch } from '../../agents/launch.ts'
 import {
   FILING_TIMEOUT_MS,
   type Here,

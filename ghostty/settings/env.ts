@@ -3,10 +3,10 @@
 // it in. Only a fetch reads a value, and the setup screen and Settings only
 // ask whether each key is set.
 
-import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { errCode, errorMessage, logger } from '../core/log.ts'
+import { readTextFile } from '../core/json.ts'
+import { logger } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
 
 const log = logger('settings')
@@ -39,19 +39,15 @@ export function parseEnv(text: string): Record<string, string> {
   return out
 }
 
-export type EnvSource = { file?: string; environ?: Record<string, string | undefined>; read?: (file: string) => string }
+// `read` gives undefined for a file that's missing or unreadable.
+export type EnvSource = { file?: string; environ?: Record<string, string | undefined>; read?: (file: string) => string | undefined }
 
 // A value already in the environment wins over the file's, so tests and CI
-// need no file. A missing or unreadable file reads as empty.
-export function readEnv({ file = envFile(), environ = process.env, read = f => readFileSync(f, 'utf8') }: EnvSource = {}): Record<string, string> {
-  let fromFile: Record<string, string> = {}
-  try {
-    fromFile = parseEnv(read(file))
-  } catch (err) {
-    // No .env yet: the setup screen says so, by key. One that's there but
-    // can't be read reads the same, and is said here, as nothing else would.
-    if (errCode(err) !== 'ENOENT') log.warn('env file unreadable', { path: file, err: errorMessage(err) })
-  }
+// need no file. A missing or unreadable file reads as empty: no .env yet,
+// and the setup screen says so, by key. One that's there but can't be read
+// is said in the log, as nothing else would.
+export function readEnv({ file = envFile(), environ = process.env, read = f => readTextFile(f, log, 'env file unreadable') }: EnvSource = {}): Record<string, string> {
+  const fromFile = parseEnv(read(file) ?? '')
   const out: Record<string, string> = { ...fromFile }
   for (const k of JIRA_KEYS) {
     const v = environ[k]

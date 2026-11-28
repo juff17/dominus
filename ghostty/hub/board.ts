@@ -4,7 +4,8 @@
 // they can be tested (board.test.ts); the settings they follow come in as
 // arguments.
 
-import type { Agent, Lane, Lanes, StripMonitor } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
+import type { Lane, Lanes, StripMonitor } from '../agents/board.ts'
 import { t } from '../core/text.ts'
 
 export const LANES = ['needs', 'working', 'done', 'idle'] as const satisfies readonly Lane[]

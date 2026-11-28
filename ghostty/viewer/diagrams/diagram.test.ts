@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { DIAGRAMS_CLOSE_KEY } from '../../core/keys.ts'
-import type { Hint } from '../../tui/chrome.ts'
+import { type Hint, hintSpans } from '../../tui/chrome.ts'
 import { width } from '../../tui/term.ts'
 import {
   FRAME_FIRST_ID,
@@ -16,9 +16,7 @@ import {
   dropPicture,
   dropTab,
   fitHints,
-  hints,
   keyAction,
-  modeAt,
   newestPane,
   paneFile,
   parseInput,
@@ -174,25 +172,13 @@ test('titles past the chip width end in …', () => {
   assert.equal(truncate(''), '')
 })
 
-test('header columns map to modes', () => {
-  const modes = [
-    { label: ' Diagrams ', exit: 0 },
-    { label: ' Files ', exit: 3 },
-  ]
-  assert.equal(modeAt(modes, 1), modes[0])
-  assert.equal(modeAt(modes, 11), undefined)
-  assert.equal(modeAt(modes, 12), modes[1])
-  assert.equal(modeAt(modes, 18), modes[1])
-  assert.equal(modeAt(modes, 19), undefined)
-})
-
 test('footer hints drop from the end until they fit, keeping the first', () => {
   const keys: Hint[] = [
     ['[ ]', 'diagrams'],
     ['scroll', 'zoom'],
     ['q', 'quit'],
   ]
-  const w = (shown: readonly Hint[]) => hints(shown).reduce((n, [t]) => n + width(t), 0)
+  const w = (shown: readonly Hint[]) => hintSpans(shown).reduce((n, [t]) => n + width(t), 0)
   assert.equal(w(keys), '[ ] diagrams  scroll zoom  q quit'.length)
   assert.equal(fitHints(keys, 100), keys)
   assert.deepEqual(fitHints(keys, w(keys)), keys)

@@ -81,7 +81,7 @@ open_viewer() {
   # DV_TABS tells Diagrams and Diff whose active tab to follow.
   viewer=$(layout split-window -d -h -b -l "$share%" \
     -t "$tabs" -P -F '#{pane_id}' -c "$dir" \
-    -e "DV_TABS=$TABS_SOCKET:ghostty-$win" -e "VIEWER_ID=$(viewer_id "$win")" \
+    -e "DV_TABS=$AH_TABS_SOCKET:ghostty-$win" -e "VIEWER_ID=$(viewer_id "$win")" \
     "$GHOSTTY_CONF/bin/ghostty-viewer" "$dir" 2>/dev/null) || {
     pane_failed "$?" viewer "$win"
     return

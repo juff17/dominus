@@ -138,9 +138,9 @@ test('shell: contract.sh and the libraries that source it resolve what the JSON 
     const lines = [
       ...Object.keys(vars.dirs).map(n => `dirs.${n}=$${shName(n)}`),
       ...Object.keys(vars.files).map(n => `files.${n}=$${shName(n)}`),
-      'sockets.tabs=$TABS_SOCKET',
-      'sockets.layout=$LAYOUT_SOCKET',
-      'users.cache=$GHOSTTY_CACHE',
+      'sockets.tabs=$AH_TABS_SOCKET',
+      'sockets.layout=$AH_LAYOUT_SOCKET',
+      'users.cache=$AH_LAYOUT_CACHE',
     ]
     const script = `source "$GHOSTTY_CONF/bin/ghostty-lib.sh" || exit 9
 printf '%s\\n' ${lines.map(l => `"${l}"`).join(' ')}

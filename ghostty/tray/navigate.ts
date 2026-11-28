@@ -1,6 +1,6 @@
 import { existsSync, unlinkSync, writeFileSync } from 'node:fs'
 
-import type { Agent } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
 import { OPEN_AGENT_KEY } from '../core/keys.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { errCode, logger } from '../core/log.ts'

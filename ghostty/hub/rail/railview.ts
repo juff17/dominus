@@ -1,7 +1,7 @@
 // The rail's frame and its buttons, apart from the terminal, so where each
 // button sits and what a click reaches can be tested (rail.test.ts).
 
-import type { Lane } from '../../agents/model.ts'
+import type { Lane } from '../../agents/board.ts'
 import { t } from '../../core/text.ts'
 import { type Mouse, leftPress } from '../../tui/input.ts'
 import { type GearCells, centredRow } from '../../tui/gear.ts'

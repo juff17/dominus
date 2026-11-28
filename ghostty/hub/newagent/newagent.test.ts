@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
-import { type TaskSpec, launch } from '../../agents/model.ts'
+import { type TaskSpec, launch } from '../../agents/launch.ts'
 import type { Done, Field, Form } from './newagent.ts'
 
 // The form reads home once, as it loads, for ~ and the default folder.

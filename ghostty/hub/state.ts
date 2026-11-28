@@ -5,7 +5,8 @@
 // screen's width, the open session, settings) comes in as a Place, read
 // afresh by the caller each time.
 
-import { type Agent, lanes, monitorsOf } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
+import { lanes, monitorsOf } from '../agents/board.ts'
 import type { Actions, Asked } from './actions.ts'
 import {
   type Focus,

@@ -4,10 +4,10 @@
 
 import { t } from '../../core/text.ts'
 import { type Hint, hintSpansAfter } from '../../tui/chrome.ts'
-import { confirm, field, pressAgain, spanWidth } from '../../tui/controls.ts'
+import { confirm, field, pressAgain } from '../../tui/controls.ts'
 import type { Size } from '../../tui/overlay.ts'
 import { MONITOR } from '../../tui/palette.ts'
-import { ACCENT, BOLD, P, type Span, ago, bg, clean, fg, render, split } from '../../tui/term.ts'
+import { ACCENT, BOLD, P, type Span, ago, bg, clean, fg, render, spanWidth, split } from '../../tui/term.ts'
 import { current } from '../approvals/state.ts'
 import { type Drawn, keysFor } from '../approvals/draw.ts'
 import { logsBody } from './logs/draw.ts'

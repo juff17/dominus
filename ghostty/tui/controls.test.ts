@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { ansi, button, card, checks, chips, confirm, field, frameBottom, frameRow, frameTop, header, keyName, laneHeader, onOff, pressAgain, radio, select, spanWidth } from './controls.ts'
-import { type Line, render } from './term.ts'
+import { ansi, button, card, checks, chips, confirm, field, frameBottom, frameRow, frameTop, header, keyName, laneHeader, onOff, pressAgain, radio, select } from './controls.ts'
+import { type Line, render, spanWidth } from './term.ts'
 
 const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*m/g, '')
 const words = (spans: Line): string => spans.map(([s]) => s).join('')

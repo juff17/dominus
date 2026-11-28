@@ -18,7 +18,7 @@ import { t, text } from '../core/text.ts'
 import { load, settingsFile } from './settings.ts'
 import { ROWS, type SettingRow } from './catalog.ts'
 import type { KeyRow } from './rows.ts'
-import { writeAtomic } from '../core/json.ts'
+import { readTextFile, writeAtomic } from '../core/json.ts'
 
 const log = logger('settings')
 
@@ -148,16 +148,6 @@ export const ghosttyFile = (): string => join(process.env.XDG_CONFIG_HOME || joi
 // start-up and a panel save can both be writing one.
 const write = writeAtomic
 
-const readOrNull = (file: string): string | null => {
-  try {
-    return readFileSync(file, 'utf8')
-  } catch (e) {
-    // Not written yet, or a process gone since it was listed.
-    if (errCode(e) !== 'ENOENT') log.warn('file unreadable', { path: file, err: errorMessage(e) })
-    return null
-  }
-}
-
 const SIGUSR2 = 12
 
 // Your Ghostty processes that catch SIGUSR2, so the signal reloads their
@@ -204,7 +194,8 @@ export function apply(values: KeyValues = load(), { ghostty = true }: ApplyOptio
   if (!ghostty) return tmux
   const file = ghosttyFile()
   const next = ghosttyConf(values)
-  const changed = next !== readOrNull(file)
+  // Not written yet reads as changed.
+  const changed = next !== readTextFile(file, log)
   if (changed) write(file, next)
   const pids = changed ? reloadableGhosttys() : [...unreloaded]
   unreloaded.clear()

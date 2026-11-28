@@ -16,12 +16,13 @@ import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
 import { LockHeld, lockSync } from '../../core/lock.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
 import { t, text } from '../../core/text.ts'
-import { type TaskSpec, slug } from '../../agents/model.ts'
+import { type TaskSpec, slug } from '../../agents/launch.ts'
 import { readCmdline } from '../../core/procfs.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
-import { expandHome, load as settings } from '../../settings/settings.ts'
+import { load as settings } from '../../settings/settings.ts'
 import { P } from '../../tui/palette.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { expandHome } from '../../core/paths.ts'
 
 const log = logger('todo')
 

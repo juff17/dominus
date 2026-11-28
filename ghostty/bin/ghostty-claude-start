@@ -17,11 +17,11 @@ session_window "$(tmux display -p '#S' 2>/dev/null)" ghostty- || exit 0
 # Only a node that runs TypeScript is saved: a project that pins an older one
 # would otherwise leave every popup and pane started after it unable to run.
 if node=$(command -v node) && node=$(readlink -f "$node") && node_runs_ts "$node"; then
-  mkdir -p "$GHOSTTY_CACHE" && echo "$node" >"$GHOSTTY_CACHE/node"
+  mkdir -p "$AH_LAYOUT_CACHE" && echo "$node" >"$AH_LAYOUT_CACHE/node"
 fi
 # Not resolved: claude's link points at one version, which an update removes.
 if claude=$(command -v claude); then
-  mkdir -p "$GHOSTTY_CACHE" && echo "$claude" >"$AH_CLAUDE"
+  mkdir -p "$AH_LAYOUT_CACHE" && echo "$claude" >"$AH_CLAUDE"
 fi
 
 dir_file=$(viewer_dir_file "$WIN")

@@ -102,7 +102,7 @@ if [[ ${1:-} == --attach ]]; then
   # Showing a workspace tab (its window is linked in another session too),
   # the session goes back to the global destroy-unattached on, so it ends
   # when the popup closes and the tab stays where it is.
-  exec tmux -L "$TABS_SOCKET" -f "$GHOSTTY_CONF/tmux.conf" -T RGB,clipboard,hyperlinks,usstyle,focus,sync attach-session -t "=$name" \; \
+  exec tmux -L "$AH_TABS_SOCKET" -f "$GHOSTTY_CONF/tmux.conf" -T RGB,clipboard,hyperlinks,usstyle,focus,sync attach-session -t "=$name" \; \
     if -F -t "=$name:" '#{>:#{window_linked_sessions},1}' "set -u -t '=$name:' destroy-unattached"
 fi
 

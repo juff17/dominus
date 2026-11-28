@@ -51,7 +51,7 @@ run_layout() {
   add_hub "$win"
   [[ $panel != false && $(setting workspace.viewerShown '' hidden) == shown ]] &&
     setsid -f "$SELF" viewer "$win" "$PWD" >/dev/null 2>&1
-  exec tmux -L "$LAYOUT_SOCKET" attach-session -t "$session"
+  exec tmux -L "$AH_LAYOUT_SOCKET" attach-session -t "$session"
 }
 
 # Opens the viewer once the window's session is attached: yazi needs Ghostty

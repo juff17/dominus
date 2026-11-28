@@ -26,6 +26,7 @@ import { todoEffects, world } from './effects.ts'
 import { config, confirmPrompt, createState, cursorItem, moveCursor as move, pinEdit, selectable } from './state.ts'
 import { type Item, STORE, filingState, filingTimeoutMs, knownRepos, moveOldStoreOnce } from './todo.ts'
 import * as ui from './todo-ui.ts'
+import { modeAt } from '../modes.ts'
 import { type EditPrompt, type HandoffPrompt, KEYS, type KeyAction, type Prompt } from './todo-ui.ts'
 import { onTabChanged, watchName } from '../tab.ts'
 import { CTRL_C, CTRL_V } from '../../tui/input.ts'
@@ -258,7 +259,7 @@ function onMouse(raw: Mouse) {
   if (!action) return
   if ('move' in action) return moveCursor(action.move)
   if ('header' in action) {
-    const mode = POPUP ? undefined : ui.modeAt(action.header, MODES)
+    const mode = POPUP ? undefined : modeAt(MODES, action.header)
     if (mode?.exit) quitWhenDone(mode.exit)
     return
   }

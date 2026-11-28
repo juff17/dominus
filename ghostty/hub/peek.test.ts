@@ -2,7 +2,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type PeekDeps, peekOf } from './peek.ts'
-import type { Agent, Pane } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
+import type { Pane } from '../agents/panes.ts'
 import type { Level } from '../core/log.ts'
 import type { RunResult } from '../core/proc.ts'
 import { P } from '../tui/term.ts'
@@ -207,16 +208,14 @@ test('following the session: its pane gone lets it go, a tab switched in it move
   assert.deepEqual(w.calls.at(-1), ['outer', 'set', '-wu', '-t', '%1', '@peek_pane', ';', 'set', '-wu', '-t', '%1', 'pane-border-status'])
 })
 
-test('a tab New agent made is followed to the agent agentd finds in it', async () => {
-  const made = { id: 'new:%30', title: 'do-it', pane: { session: 'ghostty-1', window: '@30', pane: '%30', win: 1, hub: true } }
+test('a session whose agent agentd doesn’t list is followed to the agent agentd finds in its tab', async () => {
+  const made = { ...tabAgent, id: 'old', pane: { ...tabPane, pane: '%30', window: '@30' } }
   const agents: Agent[] = []
   const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }, alive('%5')], agents })
   await w.peek.openSession(made)
-  assert.equal(w.peek.current?.id, 'new:%30')
-  // Not reviewed: there is no agent by that id to review.
-  assert.ok(!w.calls.some(c => c[0] === 'reviewed'))
+  assert.equal(w.peek.current?.id, 'old')
   await w.peek.watchPeek()
-  assert.equal(w.peek.current?.id, 'new:%30')
+  assert.equal(w.peek.current?.id, 'old')
   agents.push({ ...tabAgent, id: 'n1', pane: { ...tabPane, pane: '%30', window: '@30' } })
   await w.peek.watchPeek()
   assert.equal(w.peek.current?.id, 'n1')

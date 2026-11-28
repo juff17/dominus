@@ -6,7 +6,7 @@ import { homedir } from 'node:os'
 
 import type { Settings } from '../../settings/catalog.ts'
 import { type CellSize, type Mouse, leftPress } from '../../tui/input.ts'
-import { type PaneModes, paneModes, tabs as modeTabs } from '../modes.ts'
+import { type ModeLink, type PaneModes, modeAt, modeLinks, paneModes } from '../modes.ts'
 import { type Region, type View, home } from '../view.ts'
 import { type Box, type Grid, frameBox } from '../../tui/backdrop.ts'
 import { closeLabel, mouseIn } from '../../tui/overlay.ts'
@@ -20,15 +20,11 @@ import {
   type Point,
   cellAt,
   clampIndex,
-  modeAt,
   picture,
   pointer as pointerAt,
 } from './diagram.ts'
 import { wheelOf } from '../../tui/wheel.ts'
 import type { Note } from '../shared/note.ts'
-
-// exit is the code dv exits with to switch to the mode, 0 for its own.
-export type ModeLink = { label: string; exit: number }
 
 export type Config = {
   panes: string
@@ -73,7 +69,7 @@ export function config(env: NodeJS.ProcessEnv = process.env, percent = 100): Con
   const [pinSocket = '', pinPane = ''] = (env.DV_PANE ?? '').split(':')
   const frame = Boolean(env.DV_FRAME)
   const pane = paneModes(t('settings.modes.diagrams.name'), frame ? {} : env)
-  const modes = modeTabs(pane).map(tab => ({ label: tab.label, exit: pane.exitOf(tab.i) }))
+  const modes = modeLinks(pane)
   const header = !frame && modes.length > 1
   const edge = frame ? 1 : 0
   return {

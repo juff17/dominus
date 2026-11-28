@@ -9,10 +9,10 @@ import { modeHeader, switchCol } from '../../tui/chrome.ts'
 import { type Mouse, leftPress } from '../../tui/input.ts'
 import { leave, needTerminal, paint, startPane } from '../../tui/screen.ts'
 import { logCrashes } from '../logging.ts'
-import { type BodyRow, bodyRows as listRows, clampScroll, keyAction, modeAt as modeIn, parseInput, scrollLines } from './diff.ts'
+import { type BodyRow, bodyRows as listRows, clampScroll, keyAction, parseInput, scrollLines } from './diff.ts'
 import { type Shown, TOP, bodyHeight as drawnHeight, frame } from './draw.ts'
 import { createState, diffEffects, world } from './effects.ts'
-import { paneModes, tabs as modeTabs } from '../modes.ts'
+import { modeAt, modeLinks, paneModes } from '../modes.ts'
 import { onTabChanged } from '../tab.ts'
 import { wheelOf, wheelStep } from '../../tui/wheel.ts'
 import { debounce } from '../shared/debounce.ts'
@@ -23,7 +23,7 @@ logCrashes(log)
 const DIR = process.argv[2] || process.cwd()
 const [TABS_SOCKET = '', TABS_SESSION = ''] = (process.env.DV_TABS ?? '').split(':')
 const PANE = paneModes(t('settings.modes.diff.name'))
-const MODES = modeTabs(PANE).map(t => t.label)
+const MODES = modeLinks(PANE)
 const REFRESH_MS = 1000
 // A drag resizes the pane many times a second.
 const RESIZE_SETTLE_MS = 150
@@ -81,8 +81,6 @@ function quit(code = 0): never {
   process.exit(code)
 }
 
-const modeAt = (col: number): number => modeIn(MODES, col)
-
 function onMouse(mouse: Mouse): void {
   const { button, x, y } = mouse
   if (wheelOf(button)) {
@@ -92,7 +90,7 @@ function onMouse(mouse: Mouse): void {
   }
   if (!leftPress(mouse)) return
   if (y === 1) {
-    const code = PANE.exitOf(modeAt(x))
+    const code = modeAt(MODES, x)?.exit
     if (code) quit(code)
     return
   }

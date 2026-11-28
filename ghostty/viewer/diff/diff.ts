@@ -5,7 +5,6 @@ import { join } from 'node:path'
 import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { type ModeTab, tabAt } from '../../tui/chrome.ts'
 import { type Tokenizer, tokenizer } from '../../tui/input.ts'
 import { head, tail } from '../../tui/line.ts'
 import { clampScroll, keepInView } from '../../tui/list.ts'
@@ -248,9 +247,6 @@ export const fit = (text: string, w: number): string => {
   const shown = head(tidy(text), w)
   return shown + ' '.repeat(Math.max(0, w - cells(shown)))
 }
-
-// col is counted from 1; -1 when no tab is there.
-export const modeAt = (modes: readonly ModeTab[], col: number): number => tabAt(modes, col)
 
 // `quit` goes to Files. `page` is half a screen.
 export function keyAction(key: string, page: number): KeyAction | undefined {

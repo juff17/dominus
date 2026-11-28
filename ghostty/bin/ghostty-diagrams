@@ -21,9 +21,9 @@ if [[ $from == job:* ]]; then
   pick="DV_JOB=${from#job:}"
   pick_title=(-e "DV_TITLE=$title")
 elif [[ $from == %* ]]; then
-  pick="DV_PANE=$TABS_SOCKET:$from"
+  pick="DV_PANE=$AH_TABS_SOCKET:$from"
 else
-  pick="DV_TABS=$TABS_SOCKET:$from"
+  pick="DV_TABS=$AH_TABS_SOCKET:$from"
 fi
 popup_opens diagrams || {
   layout display -t "$session:" "Diagrams are off in Settings › Workspace"

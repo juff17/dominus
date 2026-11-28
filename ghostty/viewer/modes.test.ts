@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url'
 import { test } from 'node:test'
 
 import { load } from '../settings/settings.ts'
-import { FIRST_EXIT, onModes, paneModes, popupOpens, startMode, tabs } from './modes.ts'
+import { FIRST_EXIT, modeAt, modeLinks, onModes, paneModes, popupOpens, startMode } from './modes.ts'
 
 const MODES_JS = fileURLToPath(new URL('./modes.ts', import.meta.url))
 
@@ -48,13 +48,30 @@ test('a popup key opens while its mode is off, unless Settings turns it off too'
 
 test('a view in the pane switches by its tab’s exit code, Tab to the next round the list', () => {
   const pane = paneModes('Diff', { GV_MODES: 'Files\tDiff\tTodo', GV_AT: '2', GV_QUIT: '10' })
-  assert.deepEqual(tabs(pane).map(t => t.label), [' Files ', ' Diff ', ' Todo '])
+  assert.deepEqual(modeLinks(pane), [
+    { label: ' Files ', exit: FIRST_EXIT },
+    { label: ' Diff ', exit: FIRST_EXIT + 1 },
+    { label: ' Todo ', exit: 0 },
+  ])
   assert.equal(pane.at, 2)
   assert.equal(pane.next, FIRST_EXIT)
   assert.equal(pane.exitOf(1), FIRST_EXIT + 1)
   assert.equal(pane.exitOf(2), 0, 'its own tab')
   assert.equal(pane.exitOf(-1), 0, 'no tab')
   assert.equal(pane.quit, 10)
+})
+
+test('the mode header maps columns to its tabs, the gap between to none', () => {
+  const modes = [' Diagrams ', ' Files ', ' Diff ', ' Todo '].map(label => ({ label, exit: 0 }))
+  assert.equal(modeAt(modes, 1), modes[0])
+  assert.equal(modeAt(modes, 10), modes[0])
+  assert.equal(modeAt(modes, 11), undefined, 'the space between tabs')
+  assert.equal(modeAt(modes, 12), modes[1])
+  assert.equal(modeAt(modes, 20), modes[2])
+  assert.equal(modeAt(modes, 26), undefined)
+  assert.equal(modeAt(modes, 27), modes[3])
+  assert.equal(modeAt(modes, 32), modes[3])
+  assert.equal(modeAt(modes, 99), undefined)
 })
 
 test('a view on its own, or alone in the pane, switches nowhere', () => {

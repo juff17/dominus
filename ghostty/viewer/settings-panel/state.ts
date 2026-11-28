@@ -7,12 +7,13 @@ import { run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { type Menu, complete, suggestion } from '../../tui/complete.ts'
 import { editField, insertAt, length } from '../../tui/line.ts'
-import { addedId, expandHome, load, parseHosts, parseList, reset, set, step, toggleFlag } from '../../settings/settings.ts'
+import { addedId, load, parseHosts, parseList, reset, set, step, toggleFlag } from '../../settings/settings.ts'
 import { BUILTIN_MODES, type RowOf, SECTIONS, type SettingKey, type SettingRow, type Settings, isAdded, modeName, row } from '../../settings/catalog.ts'
 import { type Mode, isSetting } from '../../settings/rows.ts'
 import { type KeybindRow, apply, captured, clash } from '../../settings/keybinds.ts'
 import { type ForgeId, loggedIn, onPath } from '../../core/forge.ts'
 import type { Note } from '../shared/note.ts'
+import { expandHome } from '../../core/paths.ts'
 
 const log = logger('settings-panel')
 

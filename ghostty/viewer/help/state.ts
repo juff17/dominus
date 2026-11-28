@@ -4,10 +4,11 @@
 import { t } from '../../core/text.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import { type Mouse, leftPress } from '../../tui/input.ts'
-import { editField, oneLine, pasteField } from '../../tui/line.ts'
+import { editField, pasteField } from '../../tui/line.ts'
 import { width } from '../../tui/term.ts'
 import { wheelStep } from '../../tui/wheel.ts'
 import { type HelpSection, SECTIONS, filter, startAt } from './help.ts'
+import { oneLine } from '../../core/plain.ts'
 
 // at is the filter's caret (tui/line.ts; none is the end). Drawing sets
 // maxScroll from the body's length.

@@ -7,7 +7,8 @@ import {
   LANES, LANE_GAP, MIN_LANE_ROWS, shownLanes, MONITOR_ROWS, boardRows, closeQuestion, keptFocus, laneColumns, listItems, listMode,
   listScroll, listSelection, nextAfter, nextLane, pickable, selection, step, stepList, tabFocus, trayWindow, visible, where,
 } from './board.ts'
-import { type Agent, type Monitor, lanes, monitorsOf } from '../agents/model.ts'
+import type { Agent, Monitor } from '../agents/classify.ts'
+import { lanes, monitorsOf } from '../agents/board.ts'
 import { shq } from '../core/proc.ts'
 import { activeWindow, markedPane } from '../core/tmux.ts'
 

@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { watches } from '../agents/board.ts'
-import type { Agent } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
 import { kindOf, monitorUrl, pipeTargetOf } from '../viewer/monitors/rows.ts'
 import { pluginInstalled, skillAt, skillCommand } from './hub-skills.ts'
 

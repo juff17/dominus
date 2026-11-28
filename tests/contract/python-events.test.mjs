@@ -53,7 +53,7 @@ test('watch_pr.py’s event lines survive parseNotification, and monitorLink fin
     ])
     const got = nodeJson(
       box,
-      `const m = await import(${JSON.stringify(join(CONF, 'agents/model.ts'))})
+      `const m = await import(${JSON.stringify(join(CONF, 'agents/transcript.ts'))})
 const t = await import(${JSON.stringify(join(CONF, 'tray/links.ts'))})
 const n = m.parseNotification(${JSON.stringify(notification('bx7', lines))})
 console.log(JSON.stringify({ n, links: n.lines.map(line => t.monitorLink({ event: { line } })), watched: t.monitorLink({ command: 'python3 watch_pr.py ${URL} --session s1' }) }))`,
@@ -85,12 +85,13 @@ test('a [failed] event makes the babysit a ✗ row, which a retry proposal for t
     const retry = { id: '1-retry-aa', kind: 'retry', status: 'pending', at: 1, title: 'Retry build', pr: { url: URL, project: 'u/gad', forge: 'github', repo: 'gad', ref: '#91' }, job: { id: '77', name: 'build', run_id: 555, reason: '' }, claude_session: 'claude-1' }
     const got = nodeJson(
       box,
-      `const m = await import(${JSON.stringify(join(CONF, 'agents/model.ts'))})
+      `const m = await import(${JSON.stringify(join(CONF, 'agents/transcript.ts'))})
 const tray = await import(${JSON.stringify(join(CONF, 'tray/items.ts'))})
+const c = await import(${JSON.stringify(join(CONF, 'agents/classify.ts'))})
 const t = m.emptyTranscript()
 for (const e of ${JSON.stringify(entries)}) m.addEntry(t, e)
 const now = Date.parse('2026-11-09T12:02:00.000Z')
-const a = m.classify({ session: { sessionId: 'claude-1', pid: 1, cwd: '/home/u/gad', status: 'idle', startedAt: 0, statusUpdatedAt: 0 }, t, alive: () => true, now })
+const a = c.classify({ session: { sessionId: 'claude-1', pid: 1, cwd: '/home/u/gad', status: 'idle', startedAt: 0, statusUpdatedAt: 0 }, t, alive: () => true, now })
 const strip = out => out.items.map(({ since, age, agent, ...it }) => it)
 console.log(JSON.stringify({
   agent: { state: a.state, need: a.need, cmd: a.cmd, monitor: a.monitors.map(x => ({ state: x.state, kind: x.kind, event: x.event })) },
@@ -137,12 +138,13 @@ function trayIds(box, line, approvals) {
   ]
   return nodeJson(
     box,
-    `const m = await import(${JSON.stringify(join(CONF, 'agents/model.ts'))})
+    `const m = await import(${JSON.stringify(join(CONF, 'agents/transcript.ts'))})
 const tray = await import(${JSON.stringify(join(CONF, 'tray/items.ts'))})
+const c = await import(${JSON.stringify(join(CONF, 'agents/classify.ts'))})
 const t = m.emptyTranscript()
 for (const e of ${JSON.stringify(entries)}) m.addEntry(t, e)
 const now = Date.parse('2026-11-09T12:02:00.000Z')
-const a = m.classify({ session: { sessionId: 'claude-1', pid: 1, cwd: '/home/u/gad', status: 'idle', startedAt: 0, statusUpdatedAt: 0 }, t, alive: () => true, now })
+const a = c.classify({ session: { sessionId: 'claude-1', pid: 1, cwd: '/home/u/gad', status: 'idle', startedAt: 0, statusUpdatedAt: 0 }, t, alive: () => true, now })
 console.log(JSON.stringify(tray.trayItems([a], new Set(), new Set(), [], ${JSON.stringify(approvals)}, now).items.map(it => it.id)))`,
   )
 }

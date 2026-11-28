@@ -9,7 +9,7 @@ import { sessions } from './sessions.ts'
 import { hubUnlinkArgs, paneOf, parseHubShown, parsePanes, sessionRank, tabMarkArgs, type HubShown, type MarkedAgent, type Pane } from './panes.ts'
 import { findTranscript, readLines, transcriptReader } from './tail.ts'
 import { aliveIn, catchesSignal, coreOf, parentPid, procStart, scanProcs } from '../core/procfs.ts'
-import { emptyTranscript } from './model.ts'
+import { emptyTranscript } from './transcript.ts'
 import type { Look } from '../tui/palette.ts'
 import { MONITOR, STATE } from '../tui/term.ts'
 

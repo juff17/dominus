@@ -7,10 +7,10 @@ import { t } from '../../core/text.ts'
 import { LONGEST_MODEL_ID, modelLabel, modelName } from '../../settings/models.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type Hint, keyHints, keyHintsWidth, modeHeader, switchCol } from '../../tui/chrome.ts'
-import { ansi, chips, confirm, field, fieldLabel, radio, select, spanWidth } from '../../tui/controls.ts'
+import { ansi, chips, confirm, field, fieldLabel, radio, select } from '../../tui/controls.ts'
 import { ACCENT, BG, BOLD, FG, ITALIC, P, RESET, STRIKE, fg } from '../../tui/palette.ts'
 import { frame as screenFrame } from '../../tui/screen.ts'
-import { type Span, render } from '../../tui/term.ts'
+import { type Span, render, spanWidth } from '../../tui/term.ts'
 import { fit, visible, wrapText as wrap } from '../../tui/text.ts'
 import {
   type Arranged,

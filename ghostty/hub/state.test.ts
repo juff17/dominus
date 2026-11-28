@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import type { Agent, Monitor } from '../agents/model.ts'
+import type { Agent, Monitor } from '../agents/classify.ts'
 import type { Question } from './actions.ts'
 import { STRIP } from './board.ts'
 import type { Peek } from './peek.ts'

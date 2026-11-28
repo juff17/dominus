@@ -4,23 +4,20 @@
 # ghostty-lib.sh, which sets GHOSTTY_CONF first. Nothing here runs another
 # program as it's sourced.
 
-# The sockets can be moved for tests, which then never touch the real servers.
-# Their names and the folders below come from lib/contract.sh, which
-# ghostty-lib.sh sources first.
-LAYOUT_SOCKET=$AH_LAYOUT_SOCKET
-TABS_SOCKET=$AH_TABS_SOCKET
-# Where ghostty-claude-start saves where node and claude are, which Ghostty's
-# own PATH usually lacks.
-GHOSTTY_CACHE=$AH_LAYOUT_CACHE
+# The sockets ($AH_LAYOUT_SOCKET, $AH_TABS_SOCKET) can be moved for tests,
+# which then never touch the real servers. Their names and the folders below
+# come from lib/contract.sh, which ghostty-lib.sh sources first.
+# $AH_LAYOUT_CACHE is where ghostty-claude-start saves where node and claude
+# are, which Ghostty's own PATH usually lacks.
 AH_COMPONENT=${0##*/}
 AH_COMPONENT=${AH_COMPONENT#ghostty-}
 
 layout() {
-  tmux -L "$LAYOUT_SOCKET" -f "$GHOSTTY_CONF/layout.conf" "$@"
+  tmux -L "$AH_LAYOUT_SOCKET" -f "$GHOSTTY_CONF/layout.conf" "$@"
 }
 
 tab_server() {
-  tmux -L "$TABS_SOCKET" -f "$GHOSTTY_CONF/tmux.conf" "$@"
+  tmux -L "$AH_TABS_SOCKET" -f "$GHOSTTY_CONF/tmux.conf" "$@"
 }
 
 # session_window <session> <prefix>: sets WIN to the window number of a
@@ -42,7 +39,7 @@ find_node() {
   NODE=''
   local on_path='' cached='' n
   hash node 2>/dev/null && on_path=${BASH_CMDS[node]}
-  { IFS= read -r -d '' cached <"$GHOSTTY_CACHE/node"; } 2>/dev/null
+  { IFS= read -r -d '' cached <"$AH_LAYOUT_CACHE/node"; } 2>/dev/null
   while [[ $cached == *$'\n' ]]; do cached=${cached%$'\n'}; done
   if [[ -n $on_path ]] && node_runs_ts "$on_path"; then
     NODE=$on_path
@@ -59,14 +56,14 @@ find_node() {
     [[ -n $NODE ]] || NODE=$on_path
   fi
   [[ -n $NODE ]] && return 0
-  ah_log warn "$AH_COMPONENT" "node not found" path "$GHOSTTY_CACHE/node" cached "$cached"
+  ah_log warn "$AH_COMPONENT" "node not found" path "$AH_LAYOUT_CACHE/node" cached "$cached"
   return 1
 }
 
 # node_runs_ts <node>: whether that node fits (node_fits in lib/node.sh), kept
-# in $GHOSTTY_CACHE/node-fits/ until that node changes.
+# in $AH_LAYOUT_CACHE/node-fits/ until that node changes.
 node_runs_ts() {
-  local memo="$GHOSTTY_CACHE/node-fits/${1//\//%}" answer=no
+  local memo="$AH_LAYOUT_CACHE/node-fits/${1//\//%}" answer=no
   if [[ -f $memo && ! $1 -nt $memo ]]; then
     read -r answer <"$memo"
     [[ $answer == yes ]]

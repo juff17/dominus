@@ -2,13 +2,13 @@
 // again are settings now; settings.ts reads the old prefs.json they were
 // kept in. The file is passed in, so tests can use their own.
 
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, isAbsolute, join } from 'node:path'
 
 import { file } from '../core/contract.ts'
-import { readJsonFile, writeAtomic } from '../core/json.ts'
-import { errCode, errorMessage, logger } from '../core/log.ts'
+import { readJsonFile, readTextFile, writeAtomic } from '../core/json.ts'
+import { errorMessage, logger } from '../core/log.ts'
 import { load as settings } from './settings.ts'
 
 const log = logger('prefs')
@@ -39,14 +39,9 @@ function lastUsed(file: string, agents: readonly AgentFolder[], home: string): s
 // them, so a folder you cd into often and lately scores highest.
 export function frecency(home: string, now = Date.now() / 1000, file = process.env._Z_DATA || join(home, '.z')): Map<string, number> {
   const scores = new Map<string, number>()
-  let text: string
-  try {
-    text = readFileSync(file, 'utf8')
-  } catch (err) {
-    // No z.sh data: nothing ranks.
-    if (errCode(err) !== 'ENOENT') log.warn('z data unreadable', { path: file, err: errorMessage(err) })
-    return scores
-  }
+  const text = readTextFile(file, log, 'z data unreadable')
+  // No z.sh data: nothing ranks.
+  if (text === undefined) return scores
   for (const line of text.split('\n')) {
     const [path, rank, time] = line.split('|')
     if (!path || !rank || !time || !Number.isFinite(+rank) || !Number.isFinite(+time)) continue

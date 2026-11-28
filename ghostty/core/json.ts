@@ -63,3 +63,14 @@ export function readJsonFile(file: string, log?: Pick<Logger, 'warn'>, message =
   if (!r.missing) log?.warn(message, { path: file, err: errorMessage(r.err) })
   return undefined
 }
+
+// The file's text, or undefined when it's missing (none yet) or unreadable.
+// Only an unreadable one is told to `log`, as `message`.
+export function readTextFile(file: string, log?: Pick<Logger, 'warn'>, message = 'file unreadable'): string | undefined {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log?.warn(message, { path: file, err: errorMessage(err) })
+    return undefined
+  }
+}

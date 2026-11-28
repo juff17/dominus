@@ -105,7 +105,6 @@ test('every program in bin/ is executable and named somewhere; ghostty-lib.sh is
 test('every bin/ script that sources ghostty-lib.sh finds it beside its own real path', () => {
   const sourcing = scripts.filter(s => read(join(BIN, s)).includes('ghostty-lib.sh"'))
   assert.deepEqual(sourcing, [
-    'ghostty-approvals',
     'ghostty-backdrop',
     'ghostty-claude-start',
     'ghostty-diagrams',

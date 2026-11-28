@@ -25,7 +25,6 @@ import {
   followCursor,
   keepCursor,
   keyAction,
-  modeAt,
   openAfter,
   parseDiff,
   parseInput,
@@ -426,17 +425,6 @@ test('fit counts cells, so wide characters never run past the width', () => {
   assert.equal(fit('a🙂b', 6), 'a🙂b  ')
   for (const text of ['日本語のテキスト', 'x🙂🙂🙂🙂', 'mixed 漢字 and ascii'])
     for (const w of [1, 2, 3, 7, 10]) assert.equal(width(fit(text, w)), w, `${text} in ${w}`)
-})
-
-test('mode header columns map to tabs, the gaps between to none', () => {
-  const modes = [' Diagrams ', ' Files ', ' Diff ']
-  assert.equal(modeAt(modes, 1), 0)
-  assert.equal(modeAt(modes, 10), 0)
-  assert.equal(modeAt(modes, 11), -1)
-  assert.equal(modeAt(modes, 12), 1)
-  assert.equal(modeAt(modes, 20), 2)
-  assert.equal(modeAt(modes, 25), 2)
-  assert.equal(modeAt(modes, 26), -1)
 })
 
 test('keys map to actions', () => {

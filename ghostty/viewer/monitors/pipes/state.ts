@@ -2,10 +2,11 @@
 // Pipelines is the view.
 
 import { t } from '../../../core/text.ts'
-import { editField, oneLine, pasteField } from '../../../tui/line.ts'
+import { editField, pasteField } from '../../../tui/line.ts'
 import { type PipeItem, type PipeView, pipeItems } from './rows.ts'
 import { type Gate, type Pipe, type PipeHost, gateKey, gateSig, parsePipeTarget, pipeKey } from './pipelines.ts'
 import type { Tone } from '../../shared/note.ts'
+import { oneLine } from '../../../core/plain.ts'
 
 // The + watch field.
 export type WatchField = { text: string; at?: number; typing: boolean }

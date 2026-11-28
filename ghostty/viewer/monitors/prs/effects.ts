@@ -1,7 +1,7 @@
 // What the PRs view does to the world: finding clones, and starting a
 // pr-babysit monitor on each PR the drawer attaches.
 
-import type { MonitorSpec } from '../../../agents/model.ts'
+import type { MonitorSpec } from '../../../agents/launch.ts'
 import type { Image } from '../../../core/images.ts'
 import { errorMessage } from '../../../core/log.ts'
 import { t } from '../../../core/text.ts'

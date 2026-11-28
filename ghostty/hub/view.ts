@@ -27,14 +27,14 @@ import {
 } from './board.ts'
 import type { Peek } from './peek.ts'
 import { type GearCells, centredRow } from '../tui/gear.ts'
-import { type Agent, type Lane, type Lanes, type Monitor, cardHeights, counts, lanes, monitorsOf, scrollTo, watches } from '../agents/model.ts'
-import type { Counts } from '../agents/model.ts'
+import type { Agent, Monitor } from '../agents/classify.ts'
+import { type Counts, type Lane, type Lanes, cardHeights, counts, lanes, monitorsOf, scrollTo, watches } from '../agents/board.ts'
 import { pipelineResult } from '../agents/transcript.ts'
 import { lookup, t } from '../core/text.ts'
 import { type Hint, hintSpans } from '../tui/chrome.ts'
-import { type BoxLine, button as buttonSpans, card, confirm as question, field, laneHeader, pressAgain, spanWidth } from '../tui/controls.ts'
+import { type BoxLine, button as buttonSpans, card, confirm as question, field, laneHeader, pressAgain } from '../tui/controls.ts'
 import type { Look } from '../tui/palette.ts'
-import { ACCENT, BOLD, ITALIC, type Line, MONITOR, P, STATE, STOPPED, type Span, ago, bg, clean, fg, render, split, width, wrap } from '../tui/term.ts'
+import { ACCENT, BOLD, ITALIC, type Line, MONITOR, P, STATE, STOPPED, type Span, ago, bg, clean, fg, render, spanWidth, split, width, wrap } from '../tui/term.ts'
 
 // A clickable region of a frame, its cells counted from 1; `wheel` is the
 // lane (4: the monitors strip) the wheel scrolls over it.

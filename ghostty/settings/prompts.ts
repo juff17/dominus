@@ -8,11 +8,11 @@
 // <name>.md.example the repo keeps in prompts/, once. HTML comments in a file
 // are left out.
 
-import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { errCode, errorMessage, logger } from '../core/log.ts'
+import { readTextFile } from '../core/json.ts'
+import { logger } from '../core/log.ts'
 import { oneLine } from '../core/plain.ts'
 
 const log = logger('settings')
@@ -27,15 +27,10 @@ export type PromptId = (typeof AGENTS)[number]
 export const fileOf = (id: PromptId): string => join(promptsDir(), `${id}.md`)
 
 export function instructions(id: PromptId): string {
-  let body: string
-  try {
-    body = readFileSync(fileOf(id), 'utf8')
-  } catch (err) {
-    // No file: no instructions. One that's there but unreadable sends none
-    // too, which only the log says.
-    if (errCode(err) !== 'ENOENT') log.warn('prompt file unreadable', { path: fileOf(id), err: errorMessage(err) })
-    return ''
-  }
+  // No file: no instructions. One that's there but unreadable sends none
+  // too, which only the log says.
+  const body = readTextFile(fileOf(id), log, 'prompt file unreadable')
+  if (body === undefined) return ''
   return body.replace(/<!--[\s\S]*?-->/g, '').trim()
 }
 

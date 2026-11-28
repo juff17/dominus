@@ -9,7 +9,7 @@
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { resolve } from 'node:path'
-import type { TaskSpec } from '../../agents/model.ts'
+import type { TaskSpec } from '../../agents/launch.ts'
 import { logCrashes } from '../../core/crash.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { oneLine } from '../../core/plain.ts'

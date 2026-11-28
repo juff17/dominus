@@ -16,7 +16,6 @@ import { CTRL_C, type Mouse, leftPress } from './input.ts'
 import { ACCENT, P, RESET, bg, fg } from './palette.ts'
 import { type PaintOptions, type ScreenModes, leave, needTerminal, paint, startPane } from './screen.ts'
 
-export type { Box, BoxSpec, Grid }
 export type Size = { cols: number; rows: number }
 // color is the edge's, the theme's ACCENT by default.
 export type Look = { title: HeaderTitle; close: string; color?: string }

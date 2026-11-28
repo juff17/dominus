@@ -10,9 +10,8 @@
 
 import { join } from 'node:path'
 import { follow } from '../../agents/client.ts'
-import { type Counts, counts } from '../../agents/model.ts'
+import { type Counts, counts } from '../../agents/board.ts'
 import { logCrashes } from '../../core/crash.ts'
-import { NEW_AGENT_KEY } from '../keys.ts'
 import { type Mark, type Pressable, type RailActs, type RailButton, type RailView, frame, pressed, stepped } from './railview.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { RAIL_IDS, gearCells, gearSender } from '../../tui/gear.ts'
@@ -24,6 +23,7 @@ import { RUN, conf } from '../../core/paths.ts'
 import { run } from '../../core/proc.ts'
 import { CELL_ARGS, parseCell, tmuxOf } from '../../core/tmux.ts'
 import { needTerminal, startPane } from '../../tui/screen.ts'
+import { NEW_AGENT_KEY } from '../../core/keys.ts'
 
 const log = logger('rail')
 logCrashes(log)

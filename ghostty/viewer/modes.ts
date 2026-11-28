@@ -7,6 +7,7 @@
 
 import { load } from '../settings/settings.ts'
 import { type Settings, modeName } from '../settings/catalog.ts'
+import { tabAt } from '../tui/chrome.ts'
 
 export const FIRST_EXIT = 10
 
@@ -22,7 +23,9 @@ export type PaneModes = {
   alone: boolean
 }
 
-export type ModeTab = { label: string; i: number }
+// A tab of the pane's mode header: exit is the code to exit with to switch
+// to its mode, 0 for the view's own.
+export type ModeLink = { label: string; exit: number }
 
 export const onModes = (values: Settings = load()): OnMode[] =>
   values['workspace.modes'].filter(m => m.on).map(m => ({ id: m.id, name: modeName(m), cmd: m.cmd ?? '' }))
@@ -57,7 +60,11 @@ export function paneModes(self: string, env: Record<string, string | undefined> 
   }
 }
 
-export const tabs = (pane: Pick<PaneModes, 'names'>): ModeTab[] => pane.names.map((name, i) => ({ label: ` ${name} `, i }))
+export const modeLinks = (pane: Pick<PaneModes, 'names' | 'exitOf'>): ModeLink[] =>
+  pane.names.map((name, i) => ({ label: ` ${name} `, exit: pane.exitOf(i) }))
+
+// col counts from 1.
+export const modeAt = (links: readonly ModeLink[], col: number): ModeLink | undefined => links[tabAt(links, col)]
 
 if (import.meta.main) {
   const [cmd, arg] = process.argv.slice(2)

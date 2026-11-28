@@ -8,7 +8,7 @@
 
 import { join } from 'node:path'
 
-import type { Agent, Pane } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
 import type { Fields, Logger } from '../core/log.ts'
 import { type Runner, shWord } from '../core/proc.ts'
 import { t } from '../core/text.ts'
@@ -21,12 +21,6 @@ export type Say = (text: string, color?: string, ms?: number) => void
 export type HubLog = Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
 // `window` is the tab's window id; null for `claude attach`.
 export type Peek = { pane: string; id: string | null; window: string | null }
-// An agent to open: one from agentd, or a tab New agent has just made.
-export type OpenTarget = Pick<Agent, 'id' | 'title'> &
-  Partial<Pick<Agent, 'cwd'>> & {
-  pane: Pick<Pane, 'session' | 'window' | 'pane' | 'win' | 'hub'> | null
-  jobId?: string | null
-}
 
 export type PeekDeps = {
   outer: Tmux
@@ -54,11 +48,11 @@ export type PeekDeps = {
 
 export type PeekController = Navigation & {
   readonly current: Peek | null
-  openSession(a: OpenTarget | null): Promise<void>
+  openSession(a: Agent | null): Promise<void>
   preview(): void
   showSelected(): Promise<void>
-  showInstead(a: OpenTarget): Promise<void>
-  opensHere(a: OpenTarget): boolean
+  showInstead(a: Agent): Promise<void>
+  opensHere(a: Agent): boolean
   agentView(): Promise<void>
   paneAlive(id: string): Promise<boolean>
   closePeek(): Promise<void>
@@ -75,12 +69,12 @@ export function peekOf(deps: PeekDeps): PeekController {
 
 // What has `a` open beside the list rather than in the workspace: a hub
 // tab, or a background agent's job.
-const showsTab = (a: OpenTarget) => Boolean(a.pane?.win && a.pane.window)
-export const opensHere = (a: OpenTarget): boolean => (a.pane ? Boolean(a.pane.hub) && showsTab(a) : Boolean(a.jobId))
+const showsTab = (a: Agent) => Boolean(a.pane?.win && a.pane.window)
+export const opensHere = (a: Agent): boolean => (a.pane ? Boolean(a.pane.hub) && showsTab(a) : Boolean(a.jobId))
 
 // What the pane runs to show `a`: its tab, or `claude attach` for a job.
 // Each word is quoted when it needs to be, as tmux hands the command to sh.
-function attachCmd(bin: string, a: OpenTarget): string | null {
+function attachCmd(bin: string, a: Agent): string | null {
   if (showsTab(a)) return `${shWord(bin)} peek ${shWord(a.pane?.win)} ${shWord(a.pane?.window)}`
   if (a.jobId) return `${shWord(bin)} attach ${shWord(a.jobId)}`
   return null
@@ -102,7 +96,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
   const debug = (message: string, fields: () => Fields) => {
     if (log.enabled('debug')) log.debug(message, fields())
   }
-  const opened = (a: OpenTarget, fields: Fields) => log.info('session opened', { id: a.id, ...fields })
+  const opened = (a: Agent, fields: Fields) => log.info('session opened', { id: a.id, ...fields })
   const bin = join(CONF, 'bin', 'ghostty-hub')
   // The window names its open session in @peek_pane, for layout.conf's keys
   // (Ctrl+Shift+B closes it from any pane), and while one is open draws a
@@ -126,7 +120,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     }
   }
 
-  async function openSession(a: OpenTarget | null) {
+  async function openSession(a: Agent | null) {
     if (!a || opening) return
     cancelPreview()
     await exclusively(() => open(a))
@@ -164,7 +158,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
 
   // The open session moves to `a`, focus staying where it is: the list, when
   // the agent it showed is closing.
-  async function showInstead(a: OpenTarget) {
+  async function showInstead(a: Agent) {
     if (!peek || opening) return
     cancelPreview()
     await exclusively(() => open(a, false))
@@ -190,7 +184,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
   // a terminal in a popup instead (bin/ghostty-term). A tab's pane names
   // none, so the key opens a tab beside it as usual. Only that key is the
   // worse for a failure here, so it's logged and the session still shows.
-  async function nameFolder(pane: string, a: OpenTarget) {
+  async function nameFolder(pane: string, a: Agent) {
     const r = showsTab(a) ? await outer('set', '-pu', '-t', pane, '@peek_bg') : await outer('set', '-p', '-t', pane, '@peek_bg', a.cwd || env.HOME || '/')
     if (!r.ok) log.warn('session folder not named', { id: a.id, pane, err: r.err })
   }
@@ -199,7 +193,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
   // the workspace instead. `focusPane` false keeps focus where it is (the
   // list, as you move in it). The session counts as looked at only once
   // it's on screen.
-  async function open(a: OpenTarget, focusPane = true) {
+  async function open(a: Agent, focusPane = true) {
     if (a.pane && !a.pane.hub) return elsewhere.toWorkspace(a, a.pane)
     if (!env.TMUX) {
       opened(a, { ok: false, reason: 'not in tmux' })
@@ -213,14 +207,14 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     if (!peek) await findPeek()
     const shown = peek && (await paneAlive(peek.pane)) ? await reuse(peek, a, cmd, focusPane) : await split(a, cmd, focusPane)
     if (!shown) return
-    if (a.id && !a.id.startsWith('new:')) markReviewed(a.id)
+    if (a.id) markReviewed(a.id)
     select(a.id)
     draw()
   }
 
   // A tab of the session the pane already shows is one tab switch away;
   // anything else (a background agent, another window's tab) restarts it.
-  async function reuse(p: Peek, a: OpenTarget, cmd: string, focusPane: boolean): Promise<boolean> {
+  async function reuse(p: Peek, a: Agent, cmd: string, focusPane: boolean): Promise<boolean> {
     const switched = Boolean(a.pane?.window && p.window && (await probeTabs('select-window', '-t', `=${peekSession(p.pane)}:${a.pane.window}`)).ok)
     if (!switched) {
       const respawned = await outer('respawn-pane', '-k', '-t', p.pane, cmd)
@@ -238,7 +232,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     return true
   }
 
-  async function split(a: OpenTarget, cmd: string, focusPane: boolean): Promise<boolean> {
+  async function split(a: Agent, cmd: string, focusPane: boolean): Promise<boolean> {
     const size = Math.max(20, cols() - listCols() - 1)
     const made = await outer('split-window', '-h', ...(focusPane ? [] : ['-d']), '-t', env.TMUX_PANE ?? '', '-l', String(size), '-P', '-F', '#{pane_id}', cmd)
     if (!made.ok) {
@@ -349,8 +343,7 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     // longer the list's to select.
     if (peek !== p || !p.window) return
     // Its agent by its tab, while agentd hasn't named it yet: one taken back
-    // at startup may predate the first state from agentd, and a tab New
-    // agent just made opens as `new:<pane>` until agentd sees Claude in it.
+    // at startup may predate the first state from agentd.
     if (!p.id || !agents().some(a => a.id === p.id)) {
       const a = agentIn(p.window)
       if (a) {

@@ -3,16 +3,13 @@
 
 import { socket } from '../../core/contract.ts'
 import { t } from '../../core/text.ts'
-import type { Agent } from '../../agents/model.ts'
-import { type PaneModes, paneModes, tabs as modeTabs } from '../modes.ts'
+import type { Agent } from '../../agents/classify.ts'
+import { type ModeLink, type PaneModes, modeLinks, paneModes } from '../modes.ts'
 import type { BodyRow } from './draw.ts'
 import { type Arranged, type Here, type Item, arrange } from './todo.ts'
 import * as ui from './todo-ui.ts'
 import type { ConfirmPrompt, Prompt } from './todo-ui.ts'
 import type { Note } from '../shared/note.ts'
-
-// exit is 0 for this mode's own tab.
-export type ModeTabExit = { label: string; exit: number }
 
 export type Config = {
   dir: string
@@ -21,7 +18,7 @@ export type Config = {
   win: number
   popup: boolean
   pane: PaneModes
-  modes: ModeTabExit[]
+  modes: ModeLink[]
 }
 
 // window is tmux's window id (@N), win the Ghostty window's number. server is
@@ -64,7 +61,7 @@ export function config(env: NodeJS.ProcessEnv = process.env, argv = process.argv
     win: Number(/^ghostty-(\d+)$/.exec(tabsSession)?.[1]) || 0,
     popup,
     pane,
-    modes: modeTabs(pane).map(tab => ({ label: tab.label, exit: pane.exitOf(tab.i) })),
+    modes: modeLinks(pane),
   }
 }
 

@@ -3,15 +3,12 @@
 
 import { pipelineResult } from '../../../agents/transcript.ts'
 import { t } from '../../../core/text.ts'
-import { spanWidth } from '../../../tui/controls.ts'
 import { clampScroll, keepInView } from '../../../tui/list.ts'
 import { MONITOR } from '../../../tui/palette.ts'
-import { BOLD, ITALIC, type Line, P, type Span, ago, clean, fg, render, split } from '../../../tui/term.ts'
+import { BOLD, ITALIC, type Line, P, type Span, ago, clean, fg, render, spanWidth, split } from '../../../tui/term.ts'
 import { glyphOf } from '../../../tray/approvals.ts'
 import { type Drawn, dots, panel as drawPanel } from '../../approvals/draw.ts'
 import { WATCH_KEYS } from '../prs/attach.ts'
-import { heading } from '../heading.ts'
-import { lit } from '../lit.ts'
 import { RUN_GROUPS, type RunGroup, type RunRow, sameUrl } from '../rows.ts'
 import {
   type MonitorsState,
@@ -21,7 +18,7 @@ import {
   runningRows,
   selectedRun,
 } from '../state.ts'
-import { BASE, BOX, DIM, SEL, SUB, blank, cell, hiddenLine } from '../look.ts'
+import { BASE, BOX, DIM, SEL, SUB, blank, hiddenLine, heading, lit } from '../look.ts'
 
 const STATE_W = 16
 const KIND_W = 6
@@ -69,14 +66,14 @@ function runLine(r: RunRow, on: boolean, w: number, now: number, narrow = false)
   const [kind, kc] = KIND_LOOK[r.kind]
   const ev = r.m.event
   const lead =
-    cell([[on ? ' ▌' : '  ', fg(P.rose)]], 2, fill) +
-    cell([[state, fg(sc)]], STATE_W, fill) +
-    cell([[kind || r.m.kind.slice(0, 5), BOLD + fg(kc)]], KIND_W, fill)
+    render([[on ? ' ▌' : '  ', fg(P.rose)]], 2, fill) +
+    render([[state, fg(sc)]], STATE_W, fill) +
+    render([[kind || r.m.kind.slice(0, 5), BOLD + fg(kc)]], KIND_W, fill)
   const target: Line = [...(r.forge ? ([[`${r.forge} `, DIM]] as Span[]) : []), ...lit(clean(r.target), r.hit, fg(P.text))]
-  if (narrow) return lead + cell(target, Math.max(1, w - 2 - STATE_W - KIND_W), fill)
+  if (narrow) return lead + render(target, Math.max(1, w - 2 - STATE_W - KIND_W), fill)
   const latestW = Math.max(4, w - 2 - STATE_W - KIND_W - TARGET_W - AGE_W)
   const age = r.m.ended ? ago(r.m.ended.at, now) : ago(ev?.at ?? r.m.startedAt, now)
-  return lead + cell(target, TARGET_W - 1, fill) + cell([], 1, fill) + cell(latestSpans(r), latestW, fill) + cell([[age.padStart(AGE_W - 1), SUB]], AGE_W, fill)
+  return lead + render(target, TARGET_W - 1, fill) + render([], 1, fill) + render(latestSpans(r), latestW, fill) + render([[age.padStart(AGE_W - 1), SUB]], AGE_W, fill)
 }
 
 function groupLine(s: MonitorsState, g: RunGroup, n: number, w: number): string {

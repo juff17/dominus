@@ -2,7 +2,7 @@
 // goes to, and what the row says when there's nowhere to go.
 
 import { t } from '../../core/text.ts'
-import type { Agent } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
 import type { Panes, TabPane } from './state.ts'
 import type { Item } from './todo.ts'
 
@@ -28,7 +28,7 @@ export function tabOf(pane: string | undefined, panes: Panes, win: number, serve
 }
 
 // A tab agent is found by its pane, a background one by the name it was
-// started with (launch in agents/model.ts). A pane recorded under another
+// started with (launch in agents/launch.ts). A pane recorded under another
 // tab server than `server` is some other tab's.
 export function hubAgent(item: Pick<Item, 'handoff'>, agents: readonly Agent[], server = ''): Agent | null {
   const { pane, name, server: was } = item.handoff ?? {}

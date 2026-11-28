@@ -62,7 +62,7 @@ case ${1:-} in
       exit 1
     }
     tab_server kill-session -t "=$name" 2>/dev/null
-    exec tmux -L "$TABS_SOCKET" -f "$GHOSTTY_CONF/tmux.conf" \
+    exec tmux -L "$AH_TABS_SOCKET" -f "$GHOSTTY_CONF/tmux.conf" \
       new-session -t "$group" -s "$name" \; set destroy-unattached on \; select-window -t "$name:$3"
     ;;
   attach)

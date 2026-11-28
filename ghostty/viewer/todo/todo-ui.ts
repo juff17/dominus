@@ -8,9 +8,9 @@ import { type Image, keptImages, renumber } from '../../core/images.ts'
 import { shWord } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { width as cells } from '../../tui/term.ts'
-import { type Hint, type ModeTab, keyHintsWidth, tabAt } from '../../tui/chrome.ts'
+import { type Hint, keyHintsWidth } from '../../tui/chrome.ts'
 import { type Mouse, type Token, leftPress, tokenizer } from '../../tui/input.ts'
-import { caretParts, caretShown, editField, editLine, head, oneLine, pasteField, tail, withCaret } from '../../tui/line.ts'
+import { caretParts, caretShown, editField, editLine, head, pasteField, tail, withCaret } from '../../tui/line.ts'
 import { clampScroll, keepInView } from '../../tui/list.ts'
 import { fit, tidy, visible, wrapText as wrap } from '../../tui/text.ts'
 import {
@@ -34,6 +34,7 @@ import { around } from '../shared/ring.ts'
 import { attachImageTo } from '../shared/images.ts'
 import type { Note } from '../shared/note.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { oneLine } from '../../core/plain.ts'
 
 // Widths are in terminal cells: a CJK character or an emoji takes two.
 export { cells, caretParts, caretShown, editLine, fit, head, tail, tidy, visible, withCaret, wrap }
@@ -544,9 +545,6 @@ export const reopenLine = (claude: string, session: string | undefined): string 
 
 export const reopenDir = (item: Pick<Item, 'worktree' | 'cwd' | 'root'>, exists: Exists = existsSync): string | undefined =>
   [item.worktree, item.cwd, item.root].find(d => d && exists(d))
-
-// col counts from 1.
-export const modeAt = <M extends ModeTab>(col: number, modes: readonly M[]): M | undefined => modes[tabAt(modes, col)]
 
 // `header` is a column on the top row; `row` an index into the body rows as
 // scrolled.

@@ -8,9 +8,13 @@ import { readdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Readable } from 'node:stream'
 import { type CloseHow, type Monitored, closeQuestion } from './board.ts'
-import type { HubLog, OpenTarget, Say } from './peek.ts'
+import type { HubLog, Say } from './peek.ts'
 import type { Tmux } from '../core/tmux.ts'
-import { type Agent, type LaunchSpec, type Proc, launch, monitorsOf, permissionTool, watches } from '../agents/model.ts'
+import type { Agent } from '../agents/classify.ts'
+import { type LaunchSpec, launch } from '../agents/launch.ts'
+import type { Proc } from '../core/procfs.ts'
+import { monitorsOf, watches } from '../agents/board.ts'
+import { permissionTool } from '../agents/permission.ts'
 import { processes } from '../core/procfs.ts'
 import { describeStop, stopMonitor as stopMonitorProcess } from '../agents/stop.ts'
 import { markStopped as markStoppedIn } from '../agents/client.ts'
@@ -48,7 +52,7 @@ export type ActionsDeps = {
   tabs: Tmux
   say: Say
   noteMs: () => number
-  openSession: (a: OpenTarget) => Promise<void>
+  openSession: (a: Agent) => Promise<void>
   // The latest agents from agentd, for checking a question still holds when
   // it's answered.
   agents: () => Agent[]

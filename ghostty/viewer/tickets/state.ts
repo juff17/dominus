@@ -1,7 +1,7 @@
 // The Tickets popup's state and what each key does to it. Pure: what a key
 // asks of the world comes back as an Act, which effects.ts carries out.
 
-import type { Agent } from '../../agents/model.ts'
+import type { Agent } from '../../agents/classify.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import type { Board, BoardChoice, Person, Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'

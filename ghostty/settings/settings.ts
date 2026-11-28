@@ -262,7 +262,6 @@ export function step(r: Setting, value: SettingValue, dir: -1 | 1): SettingValue
 export const toggleFlag = (r: FlagsRow, value: readonly string[], flag: string): string[] =>
   r.choices.map(c => c.value).filter(v => (v === flag ? !value.includes(v) : value.includes(v)))
 
-export { expandHome } from '../core/paths.ts'
 
 // v is r's own value, so the row's type says what it is.
 export function show(r: Setting, v: SettingValue): string {

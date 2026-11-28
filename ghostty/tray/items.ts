@@ -4,7 +4,7 @@ import { join } from 'node:path'
 
 import { lanes, monitorsOf } from '../agents/board.ts'
 import { brokeTags } from '../agents/classify.ts'
-import type { Agent, Monitor } from '../agents/model.ts'
+import type { Agent, Monitor } from '../agents/classify.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { withLockSync } from '../core/lock.ts'
 import { RUN } from '../core/paths.ts'

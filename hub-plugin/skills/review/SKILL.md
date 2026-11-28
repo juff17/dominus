@@ -39,32 +39,9 @@ From the hub: <the user's instructions for reviewers>
 `Repo:` is the repo to review. `Folder:` in its place holds the user's
 repos, and you pick the one the ticket belongs to (step 1).
 
-The mode is a block in `${CLAUDE_PLUGIN_ROOT}/references/`. Read it before
-step 3.
-
-| Flag | Read |
-| --- | --- |
-| `--fix` | `allowed-edits.md` |
-| `--feedback` | `feedback-only.md` |
-| none | Your own ticket branch gets `--fix`, someone else's PR gets `--feedback`. Ask if unsure |
-
 ## 1. Find the change
 
-For a ticket, read it through the Atlassian MCP. Its branch is the one named
-`<KEY>-*`, or the PR linked on the ticket.
-
-```bash
-git fetch --quiet origin
-git worktree list | grep -i <KEY>
-git branch -a -i --list '*<KEY>*'
-```
-
-With `Folder:`, look for that branch in each git repo under the folder, up
-to three levels down. If no branch or several turn up, ask with
-AskUserQuestion, one option per candidate.
-
-For a PR or MR link, take its head branch and base from `gh pr view` or
-`glab mr view`. For a branch, compare it with `origin/<default>`.
+Pick the mode and find the branch as `${CLAUDE_PLUGIN_ROOT}/references/find-the-change.md` says.
 
 The diff is `git diff origin/<base>...<branch>`.
 
