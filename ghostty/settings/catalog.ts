@@ -243,7 +243,7 @@ const DEFINED = [
   ]),
   define('editor', [
     head('opening'),
-    choice('editor.app', ['code', 'zed'], 'code'),
+    choice('editor.app', ['code'], 'code'),
     choice('editor.window', ['default', 'new', 'reuse'], 'default'),
     choice('editor.open', ['root', 'folder'], 'root'),
   ]),

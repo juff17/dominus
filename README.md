@@ -32,7 +32,7 @@ Ubuntu or Kubuntu, with Node.js 26 or later (the hub, tray and viewer run on it;
 
 - **Asks first, installs after.** A short walkthrough (Inquirer, in the hub's colours) asks five
   things: the optional parts (the btop Header, the Side panel, the KDE widget under Plasma 6), the
-  editor Alt+E opens (VS Code or Zed), whether to restart stopped agents after a reboot, the
+  editor Alt+E opens (VS Code), whether to restart stopped agents after a reboot, the
   default folder, and whether the agents the hub starts run in Claude Code's sandbox. Agent Hub and its plugin are always installed. Then a review lists, like apt,
   what's missing: packages with versions and sizes, yazi, Claude Code, the plugin. Nothing is
   installed until you say yes, and sudo asks once.

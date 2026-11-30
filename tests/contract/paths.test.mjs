@@ -128,10 +128,10 @@ test('every bin/ script that sources ghostty-lib.sh finds it beside its own real
 test('lib/core.sh’s setting reads a value through settings.ts, and falls back without one', () => {
   const box = sandbox('contract-paths')
   try {
-    box.settings({ 'editor.app': 'zed' })
+    box.settings({ 'editor.window': 'new' })
     const setting = (...args) =>
       spawnSync('bash', ['-c', 'source "$1"; shift; setting "$@"', 'bash', join(BIN, 'ghostty-lib.sh'), ...args], { env: box.env, encoding: 'utf8' })
-    assert.equal(setting('editor.app', '', 'code').stdout, 'zed\n')
+    assert.equal(setting('editor.window', '', 'default').stdout, 'new\n')
     assert.equal(setting('no.such.key', '', 'fallback').stdout, 'fallback\n')
   } finally {
     box.cleanup()

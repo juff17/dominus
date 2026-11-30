@@ -14,7 +14,7 @@ window=$(setting editor.window '' default)
 open=$(setting editor.open '' root)
 case $editor in
   code) name='VS Code' ;;
-  zed) name=Zed ;; *) name=$editor ;;
+  *) name=$editor ;;
 esac
 
 # From the hub, the hub shows what went wrong in its footer, so it goes to

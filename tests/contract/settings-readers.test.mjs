@@ -30,9 +30,10 @@ test('the scan finds the shell’s setting calls, and each reads its key through
   for (const script of ['ghostty-editor', 'ghostty-surface', 'ghostty-term', 'lib/layout.sh']) assert.ok(readers.has(script), `no setting call found in ${script}`)
   const box = sandbox('contract-settings')
   try {
-    // A value unlike its default where there's one, so the answer can only have come through Node.
+    // A value unlike its default where there's one, so the answer can only have
+    // come through Node. A choice with one value (editor.app) has no other.
     const other = row =>
-      row.type === 'number' ? row.max : row.type === 'bool' ? !row.default : row.type === 'choice' ? row.choices.find(c => c.value !== row.default).value : row.default
+      row.type === 'number' ? row.max : row.type === 'bool' ? !row.default : row.type === 'choice' ? (row.choices.find(c => c.value !== row.default)?.value ?? row.default) : row.default
     box.settings(Object.fromEntries(calls.map(([, key]) => [key, other(settings.row(key))])))
     for (const [script, key, , fallback] of calls) {
       const r = spawnSync('bash', ['-c', 'source "$1"; setting "$2" "" "$3"', 'bash', join(BIN, 'ghostty-lib.sh'), key, fallback], { env: box.env, encoding: 'utf8' })
@@ -62,7 +63,7 @@ test('the values the scripts compare a choice with are its choices', () => {
   const values = key => settings.row(key).choices.map(c => c.value)
   const editor = read(join(BIN, 'ghostty-editor'))
   const named = [...editor.matchAll(/\b(\w+)\) name=/g)].map(m => m[1])
-  assert.deepEqual(named, ['code', 'zed'])
+  assert.deepEqual(named, ['code'])
   assert.deepEqual(values('editor.app'), named)
   assert.match(editor, /^ {2}new\) args=\(-n\) ;;$/m)
   assert.match(editor, /^ {2}reuse\) /m)

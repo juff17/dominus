@@ -574,10 +574,9 @@
       },
       "editor.app": {
         "label": "Editor",
-        "sub": "its command (code, zed) has to be on PATH",
+        "sub": "its command (code) has to be on PATH",
         "choices": {
-          "code": "VS Code",
-          "zed": "Zed"
+          "code": "VS Code"
         }
       },
       "editor.window": {
