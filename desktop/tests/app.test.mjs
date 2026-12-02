@@ -259,7 +259,11 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Log watcher' }).click()
   const form = page.locator('form[aria-label="New log watcher"]')
   await form.waitFor()
-  await form.getByRole('radio', { name: 'local' }).click()
+  // As in the TUI, a remote environment's logs aren't Docker's.
+  await form.getByRole('radio', { name: 'qa', exact: true }).click()
+  assert.equal(await form.getByRole('radio', { name: /Docker/ }).isDisabled(), true)
+  await form.getByRole('radio', { name: 'local', exact: true }).click()
+  assert.equal(await form.getByRole('radio', { name: /Docker/ }).getAttribute('aria-checked'), 'true')
   await form.getByRole('radio', { name: /Docker/ }).click()
   await form.getByLabel('Watch for').fill('TimeoutError in the worker')
   await shot('monitors-logs')
@@ -310,13 +314,19 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await drawer.getByRole('button', { name: 'Start worker' }).click()
   const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(bg.args.at(-1), /ticket-work .*ENG-1/)
+  // Escape closes the drawer, as its × does.
+  await page.keyboard.press('Escape')
+  await drawer.waitFor({ state: 'detached' })
+  await page.locator('[data-ticket=ENG-1]').click()
+  await drawer.waitFor()
   const picker = page.getByRole('dialog', { name: 'Pick a board' })
-  // Escape closes it, wherever the focus is.
+  // Escape closes it, wherever the focus is, and only it: the drawer under it stays.
   await page.getByRole('button', { name: 'Board…' }).click()
   await picker.waitFor()
   await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press('Escape')
   await picker.waitFor({ state: 'detached' })
+  assert.equal(await drawer.count(), 1)
   await page.getByRole('button', { name: 'Board…' }).click()
   await picker.getByLabel('Board name').fill('Pay')
   await picker.getByRole('button', { name: 'Search' }).click()

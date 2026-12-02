@@ -169,6 +169,19 @@ export function AskDialog({ q }: { q: Question }) {
   )
 }
 
+// Escape closes a drawer as it closes a dialog, unless a dialog is open over
+// it (that Escape is the dialog's) or the keys are in a terminal.
+export function useEscape(close: () => void): void {
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || document.querySelector('.scrim') || (e.target as HTMLElement | null)?.closest('.xterm')) return
+      close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
+}
+
 // A ref that focuses its element once, when it mounts. The autofocus
 // attribute only works on page load, not on a dialog opened later. Stable,
 // so Preact calls it on mount and unmount only.

@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from 'preact/hooks'
 import { D, act, ago, ask, enc, go, home, openAgent, stopMonitor, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
-import { Empty, Search, Seg, pastedImages } from '../ui.tsx'
+import { Empty, Search, Seg, pastedImages, useEscape } from '../ui.tsx'
 
 const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
 const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
@@ -209,6 +209,8 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
   const [whose, setWhose] = useState<'mine' | 'reviewer'>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
+  // Escape closes the attach drawer, as its × does.
+  useEscape(() => setMarked(m => (m.size ? new Set() : m)))
   const [watch, setWatch] = useState({ pipeline: true, comments: true, rebase: true, ping: false })
   const [until, setUntil] = useState<'merged' | 'pipeline' | '8h' | '24h'>('merged')
   const [model, setModel] = useState<'opus' | 'sonnet' | 'haiku'>('sonnet')
@@ -515,6 +517,10 @@ function PipelinesView({ data }: { data: PipeList | null }) {
 
 type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; protectedEnvs: string[]; levels: string[]; fors: string[]; defaults: { level: string; for: string; model: string; effort: string } }
 const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elastic' }
+// Local logs are Docker's; every other environment's are a cluster's or
+// Elastic's (viewer/monitors/logs/state.ts sourcesFor). No environment yet
+// rules nothing out.
+const fitsEnv = (env: string, source: string) => !env || (env === 'local' ? source === 'docker' : source !== 'docker')
 
 function LogsView() {
   const { snapshot } = useLive()
@@ -544,6 +550,12 @@ function LogsView() {
   }, [d])
   const preview = useMemo(() => ['/log-watcher watch', `Environment: ${env || '—'}`, `Source: ${source ? SOURCE_NAME[source] : '—'}`, `Folder: ${home(folder)}`, `Level: ${level}`, `For: ${forTime}`, '', 'Watch for:', watchFor || '—'].join('\n'), [env, source, folder, level, forTime, watchFor])
   if (!d) return <Empty>Reading where logs can come from…</Empty>
+  // As the TUI's sourcesFor: a choice of environment keeps the source only
+  // if it can read that environment, else takes the first one that can.
+  const pickEnv = (e: string) => {
+    setEnv(e)
+    if (!source || !fitsEnv(e, source)) setSource(d.sources.find(x => x.isAvailable && fitsEnv(e, x.id))?.id ?? '')
+  }
   const start = async () => {
     const isProtected = d.protectedEnvs.includes(env)
     if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
@@ -565,7 +577,7 @@ function LogsView() {
               const prot = d.protectedEnvs.includes(e)
               return (
                 // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-                <button type="button" key={e} role="radio" aria-checked={on} onClick={() => setEnv(e)} class="mono" style={{ height: 28, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : prot ? 'rgba(242, 100, 126, 0.6)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : prot ? 'var(--red)' : 'var(--text)', fontSize: 12 }}>
+                <button type="button" key={e} role="radio" aria-checked={on} onClick={() => pickEnv(e)} class="mono" style={{ height: 28, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : prot ? 'rgba(242, 100, 126, 0.6)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : prot ? 'var(--red)' : 'var(--text)', fontSize: 12 }}>
                   {e}
                 </button>
               )
@@ -580,12 +592,13 @@ function LogsView() {
           <div role="radiogroup" aria-label="Source" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {d.sources.map(s => {
               const on = s.id === source
+              const fits = fitsEnv(env, s.id)
               return (
                 // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-                <button type="button" key={s.id} role="radio" aria-checked={on} disabled={!s.isAvailable} onClick={() => setSource(s.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '10px 14px', borderRadius: 10, minWidth: 180, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface0)'}`, background: on ? 'rgba(95, 204, 169, 0.10)' : 'var(--mantle)', textAlign: 'left' }}>
+                <button type="button" key={s.id} role="radio" aria-checked={on} disabled={!s.isAvailable || !fits} onClick={() => setSource(s.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '10px 14px', borderRadius: 10, minWidth: 180, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface0)'}`, background: on ? 'rgba(95, 204, 169, 0.10)' : 'var(--mantle)', textAlign: 'left' }}>
                   <b>{SOURCE_NAME[s.id]}</b>
                   <span class="sub" style={{ fontSize: 11.5 }}>
-                    {s.isAvailable ? 'available' : `no ${s.blockedBy}`}
+                    {!s.isAvailable ? `no ${s.blockedBy}` : fits ? 'available' : env === 'local' ? 'not for local' : 'local only'}
                   </span>
                 </button>
               )

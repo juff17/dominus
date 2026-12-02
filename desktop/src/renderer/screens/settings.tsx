@@ -19,6 +19,10 @@ type Row = {
   default?: unknown
   value?: unknown
   prompt?: string
+  // Rows to read, not change here: a key that lives in .env (its value is
+  // never sent), and a fixed fact such as the tray's shortcut.
+  env?: string
+  fixed?: string
 }
 type View = { sections: { id: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string }
@@ -65,7 +69,8 @@ export function Settings() {
           <>
             <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
             {hits.map(({ s, r }) => (
-              <SettingRow key={r.key} r={r} where={s.name} change={change} reset={reset} />
+              // A setting can show in two sections (an alias): one key each.
+              <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} reset={reset} />
             ))}
             {!hits.length && <Empty>No setting has that in it.</Empty>}
           </>
@@ -84,6 +89,20 @@ export function Settings() {
                 <SettingRow key={r.key} r={r} change={change} reset={reset} />
               ) : r.prompt ? (
                 <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
+              ) : r.env || r.fixed !== undefined ? (
+                <div key={`f${i}`} data-setting-fact={r.env ?? r.label} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+                  <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <b style={{ fontWeight: 600 }}>{r.label}</b>
+                    {r.sub && (
+                      <span class="sub" style={{ fontSize: 12 }}>
+                        {r.sub}
+                      </span>
+                    )}
+                  </div>
+                  <span class="sub mono" style={{ fontSize: 12 }}>
+                    {r.env ? `${r.env} in .env` : r.fixed}
+                  </span>
+                </div>
               ) : null,
             )}
           </>

@@ -1,7 +1,7 @@
 // Session: the agents down the side, the chosen one's live terminal or
 // transcript, and what it runs with.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav } from '../api.ts'
 import { Empty, Ring, STATE, Search } from '../ui.tsx'
 import { nameOf, whereOf } from './board.tsx'
@@ -132,7 +132,8 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
               Shell
             </button>
           )}
-          <button type="button" role="tab" class="tab" aria-selected="false" onClick={() => go({ screen: 'diagrams', agentId: a.id })}>
+          {/* With none drawn there is nothing of this agent's to open. */}
+          <button type="button" role="tab" class="tab" aria-selected="false" disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => go({ screen: 'diagrams', agentId: a.id })}>
             Diagrams <span class="pill">{ndiagrams}</span>
           </button>
         </div>
@@ -178,19 +179,40 @@ function Transcript({ a }: { a: Agent }) {
   const [turns, setTurns] = useState<Turn[]>([])
   const [cursor, setCursor] = useState<string | null>(null)
   const [why, setWhy] = useState('')
+  const box = useRef<HTMLDivElement>(null)
+  // Follows the newest turn, as a terminal does, unless the reader has
+  // scrolled up to read.
+  const follows = useRef(true)
   const load = async (from: string | null, replace: boolean) => {
     const r = await call<{ turns: Turn[]; nextCursor: string | null }>('GET', `/v1/agents/${enc(a.id)}/transcript?limit=60${from ? `&cursor=${enc(from)}` : ''}`)
     if (r.status !== 200) return setWhy(messageOf(r).message)
+    setWhy('')
     setTurns(t => (replace ? r.body.turns : [...t, ...r.body.turns]))
     setCursor(r.body.nextCursor)
   }
   // Newest first from the API; drawn oldest at the top, like the terminal.
+  // Read again when the agent moves on: a new state, or a new tool at work.
+  useEffect(() => {
+    follows.current = true
+  }, [a.id])
   useEffect(() => {
     void load(null, true)
-  }, [a.id, a.stateSince])
+  }, [a.id, a.stateSince, a.since, a.cmd])
+  useLayoutEffect(() => {
+    const el = box.current
+    if (el && follows.current) el.scrollTop = el.scrollHeight
+  }, [turns])
   const shown = [...turns].reverse()
   return (
-    <div class="term stack" data-testid="transcript" style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6, font: '12.5px/19px var(--font-mono)', whiteSpace: 'pre-wrap', padding: '14px 16px' }}>
+    <div
+      ref={box}
+      onScroll={e => {
+        const el = e.currentTarget as HTMLDivElement
+        follows.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
+      }}
+      class="term stack"
+      data-testid="transcript"
+      style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6, font: '12.5px/19px var(--font-mono)', whiteSpace: 'pre-wrap', padding: '14px 16px' }}>
       {cursor && (
         <button type="button" class="b b-line" style={{ alignSelf: 'center' }} onClick={() => void load(cursor, false)}>
           Load older

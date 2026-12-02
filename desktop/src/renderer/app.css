@@ -58,6 +58,9 @@ h2, h3 { margin: 0; }
 .b-peach { border: 0; background: var(--peach); color: var(--crust); }
 .b-rose { border: 1px solid var(--rose); background: transparent; color: var(--rose); }
 .b-danger { border: 1px solid rgba(242, 100, 126, .5); background: transparent; color: var(--red); font-weight: 500; }
+/* A filled button that can't be pressed goes grey: faded, the colour still
+   reads as ready. */
+.b-fill:disabled, .b-peach:disabled { background: var(--surface0); color: var(--overlay0); opacity: 1; }
 .b-big { height: 34px; padding: 0 16px; border-radius: 8px; font-size: 13px; }
 
 /* Segmented choices, switches, fields */

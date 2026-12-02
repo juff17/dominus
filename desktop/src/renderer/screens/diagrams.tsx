@@ -13,7 +13,9 @@ export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const [all, setAll] = useState<ByAgent[] | null>(null)
-  const ids = (snapshot?.agents ?? []).map(a => a.id).join(',')
+  // Read again when an agent comes, goes or changes state: a diagram is
+  // drawn while it works and is there by the time it is done.
+  const ids = (snapshot?.agents ?? []).map(a => `${a.id}:${a.stateSince}`).join(',')
   useEffect(() => {
     if (!snapshot) return
     let gone = false

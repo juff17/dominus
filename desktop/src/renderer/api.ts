@@ -232,7 +232,10 @@ export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | und
 
 // Data a screen fetches, fetched again after any action and when asked.
 export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: string | null; reload: () => void; isLoading: boolean } {
-  const [state, setState] = useState<{ data: T | null; error: string | null; isLoading: boolean }>({ data: null, error: null, isLoading: true })
+  // What was read is kept with the path it came from. Read again for the
+  // same path, the old data stays up until the new arrives; for another path
+  // (another agent) it is not that path's data, so there is none meanwhile.
+  const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; isLoading: boolean }>({ path: null, data: null, error: null, isLoading: true })
   const [n, setN] = useState(0)
   const { result } = useLive()
   const acted = useActs()
@@ -242,14 +245,15 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
     setState(s => ({ ...s, isLoading: true }))
     void call<T>('GET', path).then(r => {
       if (gone) return
-      if (r.status === 200) setState({ data: r.body, error: null, isLoading: false })
-      else setState(s => ({ data: s.data, error: messageOf(r).message, isLoading: false }))
+      if (r.status === 200) setState({ path, data: r.body, error: null, isLoading: false })
+      else setState(s => ({ path, data: s.path === path ? s.data : null, error: messageOf(r).message, isLoading: false }))
     })
     return () => {
       gone = true
     }
   }, [path, n, result, acted, ...deps])
-  return { ...state, reload: () => setN(x => x + 1) }
+  const isThis = state.path === path
+  return { data: isThis ? state.data : null, error: isThis ? state.error : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
 }
 
 // Where the app is. Screens are routes; New agent and the palette open over them.

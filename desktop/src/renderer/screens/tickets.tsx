@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { autoFocus, Empty, Scrim, Seg, STATE } from '../ui.tsx'
+import { autoFocus, Empty, Scrim, Seg, STATE, useEscape } from '../ui.tsx'
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; agents: Record<Role, string | null> }
@@ -205,6 +205,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
 function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined }) {
   const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
   const [busy, once] = useOnce()
+  useEscape(() => go({ screen: 'tickets' }))
   return (
     <aside aria-label={t.key} class="drawer" style={{ width: 360 }}>
       <header style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '18px 18px 14px', borderBottom: '1px solid var(--surface0)' }}>
