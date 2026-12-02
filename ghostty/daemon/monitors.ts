@@ -3,8 +3,10 @@
 // any of them. dominusd keeps one Monitors state, as the Alt+M popup does
 // while it's open, and runs that popup's own effects on it with no screen.
 
+import { statSync } from 'node:fs'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
+import { expandHome } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { monitorsEffects, world } from '../viewer/monitors/effects.ts'
 import { startOptions } from '../viewer/monitors/options.ts'
@@ -59,6 +61,9 @@ const hostView = (h: { forge: string; host: string; at: number; ok: boolean } & 
 })
 
 export function prsView(m: Monitors) {
+  // The running monitors come from the agents: read them first, as
+  // runningView does, or no PR shows the monitor already on it.
+  m.fx.agents()
   const watched = new Map(allRunning(m.s).filter(r => r.pr).map(r => [sameUrl(r.pr!.url), r.key]))
   const prs = m.s.hosts.flatMap(h => h.prs.map(pr => ({ ...pr, monitorKey: watched.get(sameUrl(pr.url)) ?? null })))
   return {
@@ -172,7 +177,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     }),
 
     route('GET', '/v1/logs/sources', async req => {
-      const folder = req.query.get('folder') ?? ''
+      const folder = expandHome(req.query.get('folder') ?? '')
       m.s.logs.folder = folder
       await m.fx.readLogsWorld()
       const blocked = m.s.logs.blocked ?? {}
@@ -194,7 +199,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const spec = {
         env: str(o, 'env', { required: true }) ?? '',
         source: oneOf(o, 'source', SOURCES, true) as Source,
-        folder: str(o, 'folder', { required: true }) ?? '',
+        folder: expandHome(str(o, 'folder', { required: true }) ?? ''),
         level: str(o, 'level') || d.level,
         for: str(o, 'for') || d.for,
         watchFor: str(o, 'watchFor', { empty: true }) ?? '',
@@ -203,7 +208,18 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         protected: bool(o, 'isProtected') ?? false,
         images: images(o),
       }
+      // The watcher starts in this folder: a missing one fails the spawn
+      // with an ENOENT that names claude, not the folder.
+      if (!isFolder(spec.folder)) throw invalid('folder', t('newAgent.noFolder', { path: spec.folder }))
       return ctx.act(req, 'start log watcher', { env: spec.env, source: spec.source }, () => runAct(m, { do: 'logs', spec }))
     }),
   ]
+}
+
+function isFolder(path: string): boolean {
+  try {
+    return statSync(path).isDirectory()
+  } catch {
+    return false
+  }
 }

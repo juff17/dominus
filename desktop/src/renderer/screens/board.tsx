@@ -2,7 +2,7 @@
 // A card only opens its agent; answering happens in the session.
 
 import { useState } from 'preact/hooks'
-import { type Agent, type Monitor, act, ago, enc, go, openAgent, useLive } from '../api.ts'
+import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
 export const nameOf = (a: Agent): string => (a.worktree && a.branch ? `${a.title} ⑂ ${a.branch}` : a.title)
@@ -68,7 +68,12 @@ export function Board() {
       </header>
 
       {view === 'List' ? (
-        <AgentList agents={agents.filter(a => !hidden.has(a.state))} />
+        // Lane by lane, as the lanes show them: needs you first.
+        <AgentList agents={LANES.filter(l => !hidden.has(l)).flatMap(by)} empty={hidden.size === LANES.length ? ALL_HIDDEN : ql ? `No agent matches “${q}”.` : 'No agents.'} />
+      ) : hidden.size === LANES.length ? (
+        <Empty>{ALL_HIDDEN}</Empty>
+      ) : ql && !agents.length && !acting.length ? (
+        <Empty>No agent matches “{q}”.</Empty>
       ) : (
         <div class="lanes">
           {!hidden.has('needs') && (
@@ -276,7 +281,7 @@ export function Board() {
                 <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => openAgent(a)}>
                   Open
                 </button>
-                <button type="button" class="b b-line" style={{ height: 24 }} aria-label="Stop monitor" onClick={() => void act('POST', `/v1/monitors/${enc(m.key)}/stop`)}>
+                <button type="button" class="b b-line" style={{ height: 24 }} aria-label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))}>
                   Stop
                 </button>
               </span>
@@ -289,7 +294,10 @@ export function Board() {
   )
 }
 
-function AgentList({ agents }: { agents: Agent[] }) {
+const LANES: Lane[] = ['needs', 'working', 'done', 'idle']
+const ALL_HIDDEN = 'Every lane is hidden. Click a count above to show its lane.'
+
+function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>
       <table class="grid" aria-label="Agents">
@@ -307,13 +315,27 @@ function AgentList({ agents }: { agents: Agent[] }) {
           {agents.map(a => {
             const s = a.isStopped ? STATE.stopped : STATE[a.state]
             return (
-              <tr key={a.id} data-agent={a.id} onClick={() => openAgent(a)} style={{ cursor: 'pointer' }}>
+              <tr
+                key={a.id}
+                data-agent={a.id}
+                tabIndex={0}
+                onClick={() => openAgent(a)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    openAgent(a)
+                  }
+                }}
+                style={{ cursor: 'pointer' }}
+              >
                 <td style={{ color: s.color, fontWeight: 600 }}>
                   {s.glyph} {s.name}
                 </td>
                 <td style={{ fontWeight: 600 }}>{nameOf(a)}</td>
                 <td class="sub">{whereOf(a)}</td>
-                <td class="mono ellipsis" style={{ maxWidth: 420, fontSize: 12 }}>
+                {/* Takes the room the other columns leave and cuts its text to
+                    fit, so Since and Context stay on screen in a small window. */}
+                <td class="mono ellipsis" style={{ maxWidth: 0, width: '100%', fontSize: 12 }}>
                   {a.cmd || a.prompt.split('\n')[0]}
                 </td>
                 <td class="sub">{ago(a.stateSince)}</td>
@@ -325,7 +347,7 @@ function AgentList({ agents }: { agents: Agent[] }) {
           })}
         </tbody>
       </table>
-      {!agents.length && <Empty>No agents.</Empty>}
+      {!agents.length && <Empty>{empty}</Empty>}
     </div>
   )
 }

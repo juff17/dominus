@@ -56,6 +56,15 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
     toast: () => page.getByTestId('toast'),
+    // Answers the app's yes-or-no question (ask() in api.ts), by its buttons.
+    async answer(yes = true) {
+      const q = page.getByRole('alertdialog')
+      await q.waitFor()
+      const text = (await q.locator('p').innerText()).trim()
+      await (yes ? q.getByRole('button').last() : q.getByRole('button', { name: 'Cancel' })).click()
+      await q.waitFor({ state: 'detached' })
+      return text
+    },
     // Closes whatever dialog is open.
     async escape() {
       for (let i = 0; i < 3 && (await page.locator('.scrim').count()); i++) await page.keyboard.press('Escape')

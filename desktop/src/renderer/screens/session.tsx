@@ -2,7 +2,7 @@
 // transcript, and what it runs with.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, call, enc, go, home, messageOf, openAgent, say, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav } from '../api.ts'
 import { Empty, Ring, STATE, Search } from '../ui.tsx'
 import { nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
@@ -64,7 +64,10 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
   const stop = async () => {
-    if (!confirm(`Stop ${nameOf(a)}? Its tab or background job ends.`)) return
+    // The hub's own question (hub/board.ts closeQuestion), monitors and all.
+    const live = a.monitors.filter(m => m.state !== 'ended').length
+    const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
+    if (!(await ask(a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`, a.jobId ? 'Stop' : 'Close', true))) return
     await act('POST', `/v1/agents/${enc(a.id)}/close`)
   }
   const opened = (why: string) => why && say({ isOk: false, message: why })
@@ -80,7 +83,8 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
               {a.title}
             </h1>
             <span class="sub" style={{ fontSize: 12 }}>
-              {whereOf(a)} · started {ago(a.since)} ago · {s.name}
+              {/* since is when it came to this state, not when it started. */}
+              {whereOf(a)} · {s.name} · {ago(a.since)}
             </span>
           </span>
           {a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⑂ {a.branch}</span>}
@@ -105,7 +109,9 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
               Restart
             </button>
           ) : (
-            <button type="button" class="b b-danger" onClick={() => void stop()}>
+            // Like x in the hub, only a Done or Idle agent closes: a busy one
+            // would lose what it's doing.
+            <button type="button" class="b b-danger" disabled={a.state === 'working' || a.state === 'needs'} title={a.state === 'working' || a.state === 'needs' ? 'Only Done and Idle agents close from here' : undefined} onClick={() => void stop()}>
               Stop
             </button>
           )}
@@ -256,7 +262,7 @@ function Inspector({ a }: { a: Agent }) {
                 {m.description}
               </span>
               {m.state !== 'ended' && (
-                <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void act('POST', `/v1/monitors/${enc(m.key)}/stop`)}>
+                <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => void stopMonitor(m, nameOf(a))}>
                   Stop
                 </button>
               )}

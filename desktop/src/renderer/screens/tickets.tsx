@@ -2,7 +2,7 @@
 // worker, reviewer and tester to start on a ticket.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { autoFocus, Empty, Scrim, Seg, STATE } from '../ui.tsx'
 
 type Role = 'work' | 'review' | 'test'
@@ -117,7 +117,7 @@ export function Tickets() {
           data.missing.length > 0 ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== 'failed' && <Empty>Reading the board…</Empty>
         )}
       </main>
-      {chosen && <Drawer t={chosen} agentOf={agentOf} />}
+      {chosen && <Drawer key={chosen.key} t={chosen} agentOf={agentOf} />}
       {picking && <BoardPicker close={() => setPicking(false)} />}
     </div>
   )
@@ -204,6 +204,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
 
 function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined }) {
   const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
+  const [busy, once] = useOnce()
   return (
     <aside aria-label={t.key} class="drawer" style={{ width: 360 }}>
       <header style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '18px 18px 14px', borderBottom: '1px solid var(--surface0)' }}>
@@ -247,7 +248,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {role !== 'work' && <Seg label={`${ROLE_NAME[role]} may`} value={isFix[role] ? 'fix' : 'feedback'} options={['fix', 'feedback'] as const} names={{ fix: 'Fixes allowed', feedback: 'Feedback only' }} onChange={v => setIsFix(x => ({ ...x, [role]: v === 'fix' }))} />}
                   <span class="grow" />
-                  <button type="button" class="b b-fill" onClick={() => void act('POST', `/v1/tickets/${enc(t.key)}/agents`, role === 'work' ? { role } : { role, isFix: isFix[role] })}>
+                  <button type="button" class="b b-fill" disabled={busy} onClick={() => void once(() => act('POST', `/v1/tickets/${enc(t.key)}/agents`, role === 'work' ? { role } : { role, isFix: isFix[role] }))}>
                     Start {ROLE_NAME[role].toLowerCase()}
                   </button>
                 </div>

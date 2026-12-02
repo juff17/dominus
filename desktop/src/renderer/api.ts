@@ -2,7 +2,7 @@
 // the snapshot every screen draws from (kept current by the event stream),
 // calls, and where the app is.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Dominus } from '../preload.ts'
 
 declare global {
@@ -108,7 +108,8 @@ export function messageOf(r: Reply): Result {
     return { isOk: true, message: '' }
   }
   const title = b && typeof b === 'object' ? String(b.title ?? b.detail ?? '') : String(b ?? '')
-  const field = b && typeof b === 'object' && Array.isArray(b.errors) ? b.errors.map((e: { message?: string }) => e.message).join(' · ') : ''
+  // Field errors that only repeat the title (one bad field) are said once.
+  const field = b && typeof b === 'object' && Array.isArray(b.errors) ? b.errors.map((e: { message?: string }) => e.message).filter(m => m && m !== title).join(' · ') : ''
   return { isOk: false, message: [title, field].filter(Boolean).join(': ') || `dominusd answered ${r.status}` }
 }
 
@@ -164,6 +165,69 @@ export async function act(method: string, path: string, body?: unknown): Promise
   acts++
   for (const f of actWatchers) f()
   return res
+}
+
+// A yes-or-no question in the window, in place of confirm(): Electron draws
+// confirm() as a native box, out of the theme, and with no display at all
+// (headless) it crashes. A new question answers the open one no.
+export type Question = { text: string; yes: string; isDanger: boolean; answer: (yes: boolean) => void }
+let question: Question | null = null
+const questionListeners = new Set<() => void>()
+export function ask(text: string, yes: string, isDanger = false): Promise<boolean> {
+  question?.answer(false)
+  return new Promise(resolve => {
+    const q: Question = {
+      text,
+      yes,
+      isDanger,
+      answer: v => {
+        if (question !== q) return
+        question = null
+        for (const l of questionListeners) l()
+        resolve(v)
+      },
+    }
+    question = q
+    for (const l of questionListeners) l()
+  })
+}
+export function useQuestion(): Question | null {
+  const [, bump] = useState(0)
+  useEffect(() => {
+    const l = () => bump(n => n + 1)
+    questionListeners.add(l)
+    return () => {
+      questionListeners.delete(l)
+    }
+  }, [])
+  return question
+}
+
+// Stops a monitor once the user says yes, with the question x asks in the
+// hub. dominusd doesn't ask again: it takes the call as the answer.
+export async function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: string): Promise<Result | null> {
+  if (!(await ask(`Stop monitor ${m.description}? ${owner} and its other monitors keep running.`, 'Stop monitor', true))) return null
+  return act('POST', `/v1/monitors/${enc(m.key)}/stop`)
+}
+
+// One action at a time from a button: busy from the click until dominusd
+// answers, and a second click meanwhile sends nothing. A ref, as two clicks
+// in one frame see the same render.
+export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | undefined>] {
+  const [busy, setBusy] = useState(false)
+  const running = useRef(false)
+  const once = async <T,>(f: () => Promise<T>): Promise<T | undefined> => {
+    if (running.current) return undefined
+    running.current = true
+    setBusy(true)
+    try {
+      return await f()
+    } finally {
+      running.current = false
+      setBusy(false)
+    }
+  }
+  return [busy, once]
 }
 
 // Data a screen fetches, fetched again after any action and when asked.

@@ -2,7 +2,8 @@
 // and their manual gates, and a new log watcher.
 
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { D, act, ago, enc, go, home, openAgent, useApi, useLive, useNav } from '../api.ts'
+import { D, act, ago, ask, enc, go, home, openAgent, stopMonitor, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, pastedImages } from '../ui.tsx'
 
 const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
@@ -80,7 +81,11 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               {rows.map(m => (
                 <button type="button" key={m.key} class={`link row ${m.key === chosen?.key ? 'sel' : ''}`} aria-current={m.key === chosen?.key ? 'page' : undefined} data-monitor={m.key} onClick={() => go({ screen: 'monitors', tab: 'running', id: m.key })} style={{ display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
                   <span style={{ color: STATE_COLOR[m.state] }}>{STATE_GLYPH[m.state]}</span>
-                  <span class="kind">{KIND[m.kind]}</span>
+                  {/* Its own width: stretched to the grid column, the pill
+                      ran past its text. */}
+                  <span class="kind" style={{ justifySelf: 'start' }}>
+                    {KIND[m.kind]}
+                  </span>
                   <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                     <span class="ellipsis" style={{ fontWeight: 600 }}>
                       {m.target || m.title}
@@ -127,7 +132,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               </button>
             )}
             {chosen.group !== 'ended' && (
-              <button type="button" class="b b-danger" onClick={() => void act('POST', `/v1/monitors/${enc(chosen.key)}/stop`)}>
+              <button type="button" class="b b-danger" onClick={() => void stopMonitor({ key: chosen.key, description: mon?.description ?? chosen.title }, agent ? nameOf(agent) : chosen.title)}>
                 Stop
               </button>
             )}
@@ -200,6 +205,7 @@ const branchText = (b: Pr['branch']) => (b.state === 'conflict' ? '⚠ conflicts
 
 function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) {
   const { snapshot } = useLive()
+  const [busy, once] = useOnce()
   const [whose, setWhose] = useState<'mine' | 'reviewer'>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
@@ -219,8 +225,8 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
     reload()
   }
   const start = async () => {
-    const res = await act('POST', '/v1/monitors/pr', { prUrls: chosen.map(p => p.url), watch, until, model, effort, brief })
-    if (res.isOk) {
+    const res = await once(() => act('POST', '/v1/monitors/pr', { prUrls: chosen.map(p => p.url), watch, until, model, effort, brief }))
+    if (res?.isOk) {
       setMarked(new Set())
       setBrief('')
     }
@@ -252,7 +258,6 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                   <input type="checkbox" aria-label="Mark all" checked={prs.length > 0 && prs.every(p => p.monitorKey || marked.has(p.url))} onChange={e => setMarked((e.target as HTMLInputElement).checked ? new Set(prs.filter(p => !p.monitorKey).map(p => p.url)) : new Set())} />
                 </th>
                 <th>PR</th>
-                <th>Title</th>
                 <th>Pipeline</th>
                 <th>Reviews</th>
                 <th>Branch</th>
@@ -268,21 +273,25 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                     <td>
                       <input type="checkbox" aria-label={`Mark ${ref}`} disabled={!!p.monitorKey} checked={marked.has(p.url)} onChange={e => mark(p.url, (e.target as HTMLInputElement).checked)} />
                     </td>
-                    <td>
+                    {/* The ref over its title, the title wrapping, Pipeline and
+                        Reviews cutting their text: so the Monitor
+                        column stays on screen beside the attach drawer and in
+                        a small window. */}
+                    <td style={{ whiteSpace: 'normal', minWidth: 170 }}>
                       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <span class="kind">{p.forge}</span>
                         <button type="button" class="link mono" style={{ fontSize: 12 }} onClick={() => void D().open.url(p.url)}>
                           {ref}
                         </button>
                       </span>
+                      <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
                     </td>
-                    <td class="ellipsis" style={{ maxWidth: 360 }}>
-                      {p.title}
-                    </td>
-                    <td class="mono" style={{ fontSize: 12 }}>
+                    <td class="mono ellipsis" style={{ fontSize: 12, maxWidth: 150 }} title={pipeText(p.pipeline)}>
                       {pipeText(p.pipeline)}
                     </td>
-                    <td class="sub">{reviewText(p.reviews)}</td>
+                    <td class="sub ellipsis" style={{ maxWidth: 140 }} title={reviewText(p.reviews)}>
+                      {reviewText(p.reviews)}
+                    </td>
                     <td style={{ color: p.branch.state === 'conflict' ? 'var(--red)' : p.branch.state === 'behind' ? 'var(--yellow)' : 'var(--subtext0)' }}>{branchText(p.branch)}</td>
                     <td style={{ color: mon ? (mon.state === 'action' ? 'var(--peach)' : 'var(--rose)') : 'var(--patina)' }}>
                       {mon ? (
@@ -358,7 +367,7 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
             <span class="sub grow" style={{ fontSize: 12 }}>
               Starts {chosen.length} background pr-babysit{chosen.length > 1 ? 's' : ''}
             </span>
-            <button type="button" class="b b-fill" onClick={() => void start()}>
+            <button type="button" class="b b-fill" disabled={busy} onClick={() => void start()}>
               Start
             </button>
           </footer>
@@ -381,6 +390,7 @@ const STAGE: Record<string, [string, string, string]> = {
 const stageOf = (s: string) => STAGE[s] ?? ['·', 'var(--subtext0)', '#1d2120']
 
 function PipelinesView({ data }: { data: PipeList | null }) {
+  const [busy, once] = useOnce()
   const [q, setQ] = useState('')
   const [fromPrs, setFromPrs] = useState(true)
   const [hidden, setHidden] = useState<string[]>([])
@@ -394,8 +404,8 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   ]
   const fetched = Math.max(0, ...data.hosts.map(h => h.at))
   const watchStart = async () => {
-    const res = await act('POST', '/v1/monitors/pipeline', { target: link.trim() })
-    if (res.isOk) setLink('')
+    const res = await once(() => act('POST', '/v1/monitors/pipeline', { target: link.trim() }))
+    if (res?.isOk) setLink('')
   }
   return (
     <>
@@ -475,7 +485,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                           {[g.sha?.slice(0, 7), g.stage && `stage ${g.stage}`, g.env && `environment ${g.env}`].filter(Boolean).join(' · ')}
                         </span>
                       </span>
-                      <button type="button" class="b b-peach" onClick={() => void act('POST', `/v1/pipelines/${enc(p.key)}/gates/${enc(g.key)}/run`)}>
+                      <button type="button" class="b b-peach" disabled={busy} onClick={() => void once(() => act('POST', `/v1/pipelines/${enc(p.key)}/gates/${enc(g.key)}/run`))}>
                         Run
                       </button>
                       {g.url && (
@@ -495,7 +505,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
       <footer style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)' }}>
         <span style={{ color: 'var(--patina)', fontWeight: 600 }}>+ Watch</span>
         <input aria-label="Pipeline to watch" class="grow field" placeholder="A pipeline link, a run link, or project@ref" value={link} onInput={e => setLink((e.target as HTMLInputElement).value)} style={{ height: 30, border: '1px solid var(--surface0)', outline: 'none' }} />
-        <button type="button" class="b b-accent" disabled={!link.trim()} onClick={() => void watchStart()}>
+        <button type="button" class="b b-accent" disabled={busy || !link.trim()} onClick={() => void watchStart()}>
           Start watching
         </button>
       </footer>
@@ -508,6 +518,7 @@ const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elas
 
 function LogsView() {
   const { snapshot } = useLive()
+  const [busy, once] = useOnce()
   const folders = useApi<{ folders: { path: string }[] }>('/v1/folders?limit=8')
   const [folder, setFolder] = useState('')
   useEffect(() => {
@@ -535,9 +546,9 @@ function LogsView() {
   if (!d) return <Empty>Reading where logs can come from…</Empty>
   const start = async () => {
     const isProtected = d.protectedEnvs.includes(env)
-    if (isProtected && !confirm(`${env} is protected. Watch its logs anyway?`)) return
-    const res = await act('POST', '/v1/monitors/logs', { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map((path, i) => ({ n: i + 1, path })) })
-    if (res.isOk) go({ screen: 'monitors', tab: 'running' })
+    if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
+    const res = await once(() => act('POST', '/v1/monitors/logs', { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map((path, i) => ({ n: i + 1, path })) }))
+    if (res?.isOk) go({ screen: 'monitors', tab: 'running' })
   }
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16, overflow: 'auto' }}>
@@ -619,7 +630,7 @@ function LogsView() {
         <pre class="mono" style={{ margin: 0, padding: 12, borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', whiteSpace: 'pre-wrap', color: 'var(--subtext0)' }}>
           {preview}
         </pre>
-        <button type="button" class="b b-fill b-big" disabled={!env || !source || !watchFor.trim()} onClick={() => void start()}>
+        <button type="button" class="b b-fill b-big" disabled={busy || !env || !source || !watchFor.trim()} onClick={() => void start()}>
           Start watching
         </button>
       </aside>

@@ -61,6 +61,8 @@ test('the working card shows its task on hover, and the filter narrows the board
   await page.getByLabel('Filter agents').fill('')
   await page.getByRole('radio', { name: 'List' }).click()
   await page.locator('table[aria-label=Agents] [data-agent=s-done]').waitFor()
+  // Lane by lane, needs you first, as the lanes read.
+  assert.equal(await page.locator('table[aria-label=Agents] tr[data-agent]').first().getAttribute('data-agent'), 's-perm')
   await page.getByRole('radio', { name: 'Lanes' }).click()
 })
 
@@ -147,6 +149,33 @@ test('the palette finds agents and runs actions', async () => {
   await page.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
 })
 
+test('a dialog keeps Tab inside it, and New agent keeps what was chosen while the app reloads', async () => {
+  await nav('board')
+  await page.keyboard.press('Control+k')
+  await page.getByRole('dialog', { name: 'Search or run' }).waitFor()
+  const inDialog = () => page.evaluate(() => !!document.activeElement?.closest('[role=dialog]'))
+  for (let i = 0; i < 10; i++) await page.keyboard.press('Tab')
+  assert.equal(await inDialog(), true, 'Tab left the palette')
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Shift+Tab')
+  assert.equal(await inDialog(), true, 'Shift+Tab left the palette')
+  await t.escape()
+
+  await page.keyboard.press('Control+n')
+  const dialog = page.getByRole('dialog', { name: 'New agent' })
+  await dialog.waitFor()
+  await dialog.getByRole('radio', { name: 'Haiku' }).click()
+  await dialog.getByRole('radio', { name: 'xhigh' }).click()
+  // An action from anywhere makes every screen read its data again,
+  // settings included: the form's choices must stand.
+  await d.post('/v1/prs/refresh?wait=true')
+  await new Promise(r => setTimeout(r, 1000))
+  assert.equal(await dialog.getByRole('radio', { name: 'Haiku' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await dialog.getByRole('radio', { name: 'xhigh' }).getAttribute('aria-checked'), 'true')
+  for (let i = 0; i < 30; i++) await page.keyboard.press('Tab')
+  assert.equal(await inDialog(), true, 'Tab left New agent')
+  await t.escape()
+})
+
 test('approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed', async () => {
   await nav('approvals')
   await page.locator('[data-proposal="1001-push-gad"]').click()
@@ -165,6 +194,13 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
 
   await page.locator('[data-proposal="1002-reply-ci"]').click()
   await page.getByLabel('Body').fill('Fixed in the next commit, thanks.')
+  // Looking at another proposal and back keeps the edit.
+  await page.locator('[data-proposal="1003-retry"]').click()
+  await page.getByTestId('proposal-title').filter({ hasText: 'Retry' }).waitFor()
+  await page.locator('[data-proposal="1002-reply-ci"]').click()
+  await until('the edited reply back', async () => (await page.getByLabel('Body').inputValue()) === 'Fixed in the next commit, thanks.')
+  // The PR as everywhere else in the app: forge, repo, its ref.
+  assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /gl ci-playground !128/)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
   const reply = await until('approve 1002', async () => w.calls('approval-calls').find(c => c.id === '1002-reply-ci' && c.cmd === 'approve'))
   assert.match(JSON.stringify(reply), /Fixed in the next commit/)
@@ -176,6 +212,8 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   // The fake approval.py refuses this push: it fails, says why, and can be dismissed.
   await page.locator('[data-proposal="1004-push-fail"]').click()
   await page.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
+  // Locked from the first frame: while its diff loads nothing has been seen.
+  assert.equal(await push.isDisabled(), true)
   await page.getByTestId('diff').waitFor()
   for (let i = 0; i < (await files.count()); i++) await files.nth(i).click()
   await until('Push to unlock', async () => !(await push.isDisabled()))
@@ -236,11 +274,27 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   const said = async () => ((await toast().count()) ? await toast().innerText() : '')
   const saidBefore = await said()
   await page.locator('aside[aria-label="Selected monitor"]').getByRole('button', { name: 'Stop' }).click()
+  await t.answer(true)
   // The fake world's agent can't stop a task; dominusd's answer is shown.
   await until('the stop’s answer', async () => {
     const now = await said()
     return now && now !== saidBefore
   })
+})
+
+test('Stop offers only what the hub would: not on a busy agent, and a monitor asks first', async () => {
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
+  const stop = page.getByRole('button', { name: 'Stop', exact: true })
+  assert.equal(await stop.isDisabled(), true)
+  assert.match(await stop.getAttribute('title'), /Only Done and Idle/)
+  await nav('board')
+  const before = (await d.get('/v1/monitors')).body.monitors.length
+  await page.locator('section[aria-label=Monitors]').getByRole('button', { name: 'Stop monitor' }).click()
+  // Asked in the window, and Cancel leaves it running.
+  assert.equal(await t.answer(false), 'Stop monitor PR #77 pipeline? babysit-77 and its other monitors keep running.')
+  assert.equal((await d.get('/v1/monitors')).body.monitors.length, before)
+  await page.locator('section[aria-label=Monitors] [data-monitor="s-mon:t1"]').waitFor()
 })
 
 test('tickets: the sprint board from Jira, a ticket’s drawer, starting its worker', async () => {

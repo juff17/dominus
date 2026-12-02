@@ -1,7 +1,7 @@
 // New agent: a task, a folder, and what it runs with. It starts in the
 // background, and opens in Session once agentd sees it.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, call, home, openAgent, openDialog, useApi, useLive, useNav } from '../api.ts'
 import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
 
@@ -30,10 +30,15 @@ export function NewAgent() {
   const [busy, setBusy] = useState(false)
   const [defaultFolder, setDefaultFolder] = useState('')
 
-  // The form starts from the New agent settings, as the TUI's does.
+  // The form starts from the New agent settings, as the TUI's does: once.
+  // Settings are read again after any action anywhere, and the choices made
+  // in the form since must stand.
+  const started = useRef(false)
+  const sending = useRef(false)
   useEffect(() => {
     const rows = new Map(settings.data?.sections.flatMap(s => s.rows).filter(r => r.key).map(r => [r.key, r.value]) ?? [])
-    if (!rows.size) return
+    if (!rows.size || started.current) return
+    started.current = true
     const v = <T,>(k: string, d: T) => (rows.has(k) ? (rows.get(k) as T) : d)
     setModel(v('newAgent.task.model', 'default'))
     setMode(v('newAgent.task.mode', 'auto'))
@@ -50,7 +55,9 @@ export function NewAgent() {
   const close = () => openDialog(null)
   const where = runsIn === 'default' ? defaultFolder : folder
   const start = async () => {
-    if (!prompt.trim() || !where) return
+    // A ref, not busy: Ctrl+Enter twice in a frame sees the same render.
+    if (!prompt.trim() || !where || sending.current) return
+    sending.current = true
     setBusy(true)
     const body = {
       folder: where,
@@ -65,6 +72,7 @@ export function NewAgent() {
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
     const res = await act('POST', '/v1/agents', body)
+    sending.current = false
     setBusy(false)
     if (!res.isOk) return
     close()

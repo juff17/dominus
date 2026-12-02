@@ -249,6 +249,7 @@ test('PRs and MRs from every host, and babysitting one', async () => {
   ])
   const pr = prs.prs.find(p => p.url === 'https://github.com/jl/dotfiles/pull/44')
   assert.ok(pr)
+  assert.equal(pr.monitorKey, null)
   const r = await call('POST', '/v1/monitors/pr?wait=true', { prUrls: [pr.url], until: '24h', watch: { rebase: false } })
   assert.equal(r.body.isOk, true, r.body.message)
   const bg = w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
@@ -285,6 +286,10 @@ test('logs: where they can be read from, and starting a watcher', async () => {
   assert.equal(r.status, 200)
   assert.ok(r.body.message)
   assert.equal((await post('/v1/monitors/logs', { env: 'local', source: 'syslog', folder })).status, 422)
+  // A folder that isn't there is named as such, not as claude failing to start.
+  const gone = await post('/v1/monitors/logs', { env: 'local', source: 'docker', folder: join(w.root, 'no-such-folder'), watchFor: 'x' })
+  assert.equal(gone.status, 422)
+  assert.match(gone.body.title, /No folder .*no-such-folder/)
 })
 
 test('monitors: the running one listed, then stopped', async () => {

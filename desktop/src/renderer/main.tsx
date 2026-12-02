@@ -6,7 +6,7 @@ import { render } from 'preact'
 // dropped; compat's hook adds the px, as the screens' styles expect.
 import 'preact/compat'
 import { useEffect } from 'preact/hooks'
-import { openDialog, startLive, useLive, useNav, useToast } from './api.ts'
+import { openDialog, startLive, useLive, useNav, useQuestion, useToast } from './api.ts'
 import { Approvals } from './screens/approvals.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
@@ -18,6 +18,7 @@ import { Session } from './screens/session.tsx'
 import { Settings } from './screens/settings.tsx'
 import { Tickets } from './screens/tickets.tsx'
 import { TodoScreen } from './screens/todo.tsx'
+import { AskDialog } from './ui.tsx'
 
 const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, settings: Settings }
 
@@ -25,15 +26,18 @@ function App() {
   const { route, dialog } = useNav()
   const { isUp, snapshot } = useLive()
   const toast = useToast()
+  const question = useQuestion()
   // Ctrl+K searches, Ctrl+N starts an agent, from anywhere but a terminal.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if ((e.target as HTMLElement | null)?.closest('.xterm')) return
-      if (e.key === 'k') {
+      // Either case: Caps Lock turns Ctrl+K into a "K".
+      const key = e.key.toLowerCase()
+      if (key === 'k') {
         e.preventDefault()
         openDialog('palette')
-      } else if (e.key === 'n') {
+      } else if (key === 'n') {
         e.preventDefault()
         openDialog('newAgent', {})
       }
@@ -54,6 +58,7 @@ function App() {
       </div>
       {dialog === 'newAgent' && <NewAgent />}
       {dialog === 'palette' && <Palette />}
+      {question && <AskDialog q={question} />}
       {toast && (
         <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast">
           {toast.message}

@@ -2,7 +2,7 @@
 // before it runs. A push's diff must all have been on screen first.
 
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, enc, go, openAgent, useApi, useLive, useNav } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, enc, go, openAgent, useApi, useLive, useNav } from '../api.ts'
 import { Empty } from '../ui.tsx'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
@@ -25,7 +25,7 @@ const VERB: Record<string, string> = { push: 'Push', reply: 'Post', comment: 'Po
 
 const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
   const pr = 'pr' in p ? p.pr : null
-  if (pr?.repo || pr?.project) return `${pr.repo ?? pr.project} ${pr.forge === 'gl' ? '!' : '#'}${pr.number ?? ''}`.toUpperCase()
+  if (pr?.repo || pr?.project) return `${pr.repo ?? pr.project} ${prRef(pr)}`.trim().toUpperCase()
   return agentTitle.toUpperCase() || 'OTHER'
 }
 
@@ -83,10 +83,26 @@ export function Approvals() {
   )
 }
 
+// A proposal's PR as the rest of the app writes it: "gl", "!128". Babysitters
+// write forge as github or gitlab and the ref with its sign; older ones a bare
+// number.
+type PrRef = { forge?: string; ref?: string; number?: string | number }
+const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
+const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
+const prRef = (pr: PrRef) => pr.ref ?? (pr.number != null && pr.number !== '' ? `${isGitlab(pr) ? '!' : '#'}${pr.number}` : '')
+
+// Edited reply bodies by proposal, so looking at another proposal and coming
+// back keeps what was typed. Dropped once the proposal is approved or turned down.
+const drafts = new Map<string, string>()
+
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
   const { data: p, error } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
-  const [body, setBody] = useState<string | null>(null)
+  const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
+  const setBody = (text: string) => {
+    drafts.set(id, text)
+    setBodyState(text)
+  }
   const [drop, setDrop] = useState<Set<string>>(new Set())
   const [seen, setSeen] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
@@ -94,7 +110,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const files = diff.data?.files ?? []
   const [file, setFile] = useState<string | null>(null)
   useEffect(() => {
-    if (p && body === null) setBody(p.body ?? '')
+    if (p && body === null) setBodyState(p.body ?? '')
   }, [p])
   useEffect(() => {
     if (files.length && !file) setFile(files[0].path)
@@ -102,24 +118,39 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   useEffect(() => {
     if (file) setSeen(s => new Set([...s, file]))
   }, [file])
+  // A new head is a new diff: what was seen of the old one doesn't count.
+  useEffect(() => {
+    setSeen(new Set())
+    setFile(null)
+  }, [p?.push?.head])
   if (error) return <Empty>{error}</Empty>
   if (!p) return <Empty>Reading the proposal…</Empty>
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
-  const allSeen = !p.push || files.every(f => seen.has(f.path))
+  // A push unlocks once its diff has loaded and every file of it has been
+  // on screen. While the diff loads, or when it can't, nothing has been seen.
+  const allSeen = !p.push || (!!diff.data && !diff.error && files.every(f => seen.has(f.path)))
   const failed = p.status === 'failed'
   const approve = async (always: boolean) => {
-    if (always && !confirm(`Approve this and every ${p.kind} like it from now on?${p.alwaysSetting ? ` (Settings: ${p.alwaysSetting})` : ''}`)) return
+    if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysSetting ? ` (Settings: ${p.alwaysSetting})` : ''}`, 'Approve always'))) return
     setBusy(true)
     const res = await act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size ? { drop: [...drop] } : {}), always })
     setBusy(false)
     if (res.isOk) next()
   }
+  // Reject and Dismiss, busy while they run so a second click sends nothing.
+  const decide = async (method: string, path: string) => {
+    setBusy(true)
+    const res = await act(method, path)
+    setBusy(false)
+    if (res.isOk) next()
+  }
   const next = () => {
+    drafts.delete(id)
     const after = list[i + 1] ?? list[i - 1]
     go({ screen: 'approvals', id: after && after.id !== id ? after.id : undefined })
   }
-  const where = p.pr ? `${p.pr.forge ?? ''} ${p.pr.repo ?? p.pr.project ?? ''} ${p.pr.forge === 'gl' ? '!' : '#'}${p.pr.number ?? ''}`.trim() : (agent?.title ?? '')
+  const where = p.pr ? `${forgeOf(p.pr)} ${p.pr.repo ?? p.pr.project ?? ''} ${prRef(p.pr)}`.trim() : (agent?.title ?? '')
   return (
     <section aria-label="Proposal" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <header class="head" style={{ gap: 10, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
@@ -242,7 +273,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       </div>
       <footer style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 22px', borderTop: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
         <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
-          {p.push && files.length ? (
+          {p.push && !diff.data ? (
+            <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once all of it has been on screen.'}</span>
+          ) : p.push && files.length ? (
             <>
               <span style={{ color: allSeen ? 'var(--green)' : 'var(--yellow)' }}>
                 {files.filter(f => seen.has(f.path)).length} of {files.length} files seen.
@@ -264,11 +297,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           </button>
         )}
         {failed ? (
-          <button type="button" class="b b-line" disabled={busy} onClick={() => void act('DELETE', `/v1/proposals/${enc(id)}`).then(r => r.isOk && next())}>
+          <button type="button" class="b b-line" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
             Dismiss
           </button>
         ) : (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void act('POST', `/v1/proposals/${enc(id)}/reject`).then(r => r.isOk && next())}>
+          <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
             Reject
           </button>
         )}

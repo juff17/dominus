@@ -109,6 +109,38 @@ function measure() {
       if (x > 2 && y > 2) out.push(`${labelOf(a)} overlaps ${labelOf(b)} by ${Math.round(x)}×${Math.round(y)}px`)
     }
   }
+
+  // 6. A highlight drawn in full: the focus ring of each control, focused
+  // as the keyboard would, and the outline of each selected row. A box
+  // that clips its overflow cuts off whatever is drawn past its edge, which
+  // leaves a ring or border with sides missing.
+  const before = document.activeElement
+  const outlined = [...controls.filter(el => !el.disabled && el.tabIndex >= 0), ...document.querySelectorAll('.sel')].filter(shown)
+  for (const el of new Set(outlined)) {
+    if (el.matches('button, input, textarea, select, [role=tab], [role=option]')) el.focus({ preventScroll: true, focusVisible: true })
+    const cs = getComputedStyle(el)
+    const reach = cs.outlineStyle === 'none' ? 0 : Number.parseFloat(cs.outlineWidth) + Number.parseFloat(cs.outlineOffset)
+    if (reach <= 0) continue
+    const r = el.getBoundingClientRect()
+    for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+      const s = getComputedStyle(a)
+      if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
+      const ar = a.getBoundingClientRect()
+      const box = { l: ar.left + a.clientLeft, t: ar.top + a.clientTop, r: ar.left + a.clientLeft + a.clientWidth, b: ar.top + a.clientTop + a.clientHeight }
+      // Only sides the element itself is inside of: one scrolled half out
+      // of view is where the scroll is, not a clipped ring.
+      const cut = [
+        r.left >= box.l - 0.5 && r.left - reach < box.l - 0.5 && 'left',
+        r.right <= box.r + 0.5 && r.right + reach > box.r + 0.5 && 'right',
+        r.top >= box.t - 0.5 && r.top - reach < box.t - 0.5 && 'top',
+        r.bottom <= box.b + 0.5 && r.bottom + reach > box.b + 0.5 && 'bottom',
+      ].filter(Boolean)
+      if (cut.length) out.push(`${labelOf(el)}: its ${el.classList.contains('sel') ? 'selection outline' : 'focus ring'} is cut off on the ${cut.join(' and ')} by ${labelOf(a)}`)
+      break
+    }
+  }
+  if (before instanceof HTMLElement) before.focus({ preventScroll: true })
+  else document.activeElement?.blur()
   return out
 }
 

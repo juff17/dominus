@@ -2,7 +2,7 @@
 // handed to agents a few at a time.
 
 import { useState } from 'preact/hooks'
-import { act, ago, enc, home, openAgent, useApi, useLive, useNav } from '../api.ts'
+import { act, ago, enc, home, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Seg, pastedImages } from '../ui.tsx'
 
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number } | null; images?: { n: number; path: string }[] }
@@ -14,6 +14,7 @@ export function TodoScreen() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const { data } = useApi<List>('/v1/todos')
+  const [busy, once] = useOnce()
   const [scope, setScope] = useState<'all' | 'repo'>('all')
   const [by, setBy] = useState<'category' | 'repo'>('category')
   const [text, setText] = useState('')
@@ -24,7 +25,10 @@ export function TodoScreen() {
   if (!data) return <Empty>Reading the list…</Empty>
   // "This repo" is the one you last had open, else your newest agent's.
   const here = snapshot?.agents.find(a => a.id === route.agentId)?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
-  const hereRoot = data.todos.find(t => here.startsWith(t.root))?.root ?? here
+  // The todo root that holds it: the root itself or a folder under it, never
+  // a sibling that only shares the start (~/x/api2 isn't in ~/x/api), and
+  // never a todo with no root at all.
+  const hereRoot = data.todos.find(t => t.root && (here === t.root || here.startsWith(`${t.root}/`)))?.root ?? here
   const inScope = data.todos.filter(t => scope === 'all' || t.root === hereRoot)
   const open = inScope.filter(t => !t.doneAt)
   const doneToday = inScope.filter(t => t.doneAt && Date.now() - t.doneAt < DAY)
@@ -51,8 +55,15 @@ export function TodoScreen() {
     // One call per repo: each todo's agent starts in the repo it belongs to.
     const roots = new Map<string, string[]>()
     for (const t of chosen) roots.set(t.root, [...(roots.get(t.root) ?? []), t.id])
-    for (const [root, ids] of roots) await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, inWorktree: where === 'worktree' })
-    setSel(new Set())
+    // What failed stays chosen, so Hand off can be pressed again for it.
+    await once(async () => {
+      const left = new Set<string>()
+      for (const [root, ids] of roots) {
+        const res = await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, inWorktree: where === 'worktree' })
+        if (!res.isOk) for (const id of ids) left.add(id)
+      }
+      setSel(left)
+    })
   }
   const toggle = (id: string, on: boolean) => setSel(s => (on ? new Set([...s, id]) : new Set([...s].filter(x => x !== id))))
   const item = (t: Todo) => {
@@ -191,7 +202,7 @@ export function TodoScreen() {
           <button type="button" class="b b-line" onClick={() => setSel(new Set())}>
             Clear
           </button>
-          <button type="button" class="b b-fill" onClick={() => void handOff()}>
+          <button type="button" class="b b-fill" disabled={busy} onClick={() => void handOff()}>
             Hand off
           </button>
         </section>

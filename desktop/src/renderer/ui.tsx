@@ -3,7 +3,7 @@
 
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect } from 'preact/hooks'
-import type { State } from './api.ts'
+import type { Question, State } from './api.ts'
 
 export const ICON = {
   board: 'M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z',
@@ -122,17 +122,51 @@ export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo')
 }
 
 // The dimmed backdrop behind a dialog. A click on it, or Escape wherever the
-// focus is, closes the dialog. A layout effect listens from the render on;
-// a plain effect starts a frame later and misses an Escape pressed at once.
+// focus is, closes the dialog. Tab and Shift+Tab go round the dialog's own
+// controls: the page behind the scrim can't be clicked, so it can't take the
+// keys either. A layout effect listens from the render on; a plain effect
+// starts a frame later and misses an Escape pressed at once.
 export function Scrim({ close, style }: { close: () => void; style?: Record<string, string> }) {
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') close()
+      if (e.key !== 'Tab') return
+      const dialogs = document.querySelectorAll<HTMLElement>('[role=dialog], [role=alertdialog]')
+      const dialog = dialogs[dialogs.length - 1]
+      if (!dialog) return
+      const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], [tabindex]')].filter(el => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0)
+      if (!stops.length) return
+      const at = stops.indexOf(document.activeElement as HTMLElement)
+      const to = e.shiftKey ? (at <= 0 ? stops.length - 1 : -1) : at === -1 || at === stops.length - 1 ? 0 : -1
+      if (to === -1) return
+      e.preventDefault()
+      stops[to].focus()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
   return <button type="button" class="scrim" aria-label="Close" tabIndex={-1} style={style} onClick={close} />
+}
+
+// The question ask() puts: what it does, Cancel, and the answer that goes
+// ahead, which has the keys so Enter says yes.
+export function AskDialog({ q }: { q: Question }) {
+  return (
+    <>
+      <Scrim close={() => q.answer(false)} />
+      <div role="alertdialog" aria-modal="true" aria-label="Confirm" class="dialog" style={{ top: '28%', transform: 'translateX(-50%)', width: 'min(460px, 92vw)', padding: 20, gap: 18 }}>
+        <p style={{ margin: 0, lineHeight: '21px' }}>{q.text}</p>
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" class="b b-line" onClick={() => q.answer(false)}>
+            Cancel
+          </button>
+          <button type="button" class={q.isDanger ? 'b b-danger' : 'b b-fill'} ref={autoFocus} onClick={() => q.answer(true)}>
+            {q.yes}
+          </button>
+        </div>
+      </div>
+    </>
+  )
 }
 
 // A ref that focuses its element once, when it mounts. The autofocus

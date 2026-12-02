@@ -160,6 +160,12 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<void> 
   const isList = r.type === 'list' || r.type === 'hosts' || Array.isArray(r.default)
   const save = () => {
     const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? Number(text) : text
+    // Not a number: NaN goes out as null, which would wipe the setting.
+    if (r.type === 'number' && (text.trim() === '' || !Number.isFinite(v))) {
+      say({ isOk: false, message: `${label} takes a number` })
+      setText(String(r.value ?? ''))
+      return
+    }
     if (!same(v, r.value)) void change(v)
   }
   return (

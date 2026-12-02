@@ -10,7 +10,9 @@ button:disabled { cursor: default; opacity: .55; }
 /* A button that looks like the text or card it is: a row, a card, a link. */
 .link { margin: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: inherit; }
 input, textarea { font: inherit; color: var(--text); }
-:focus-visible { outline: 2px solid var(--patina); outline-offset: 1px; }
+/* Rings and outlines sit inside the element's edge: most rows and controls
+   sit flush in a scrolling box, which would cut off any part drawn outside. */
+:focus-visible { outline: 2px solid var(--patina); outline-offset: -2px; }
 .mono { font-family: var(--font-mono); }
 .sub { color: var(--subtext0); }
 .muted { color: var(--overlay1); }
@@ -69,6 +71,8 @@ h2, h3 { margin: 0; }
 .switch[aria-checked=true] .knob { background: var(--crust); }
 .field { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; background: var(--crust); border: 1px solid var(--surface0); color: var(--subtext0); }
 .field input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 12px; }
+/* A text field shows it has the keys by its border, as .textarea does. */
+.field:focus, .field:focus-within { border-color: var(--patina); }
 .textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--crust); border: 1px solid var(--surface1); outline: none; resize: vertical; font: 13px/20px var(--font-ui); }
 .textarea:focus { border-color: var(--patina); }
 .lbl { color: var(--subtext0); font-size: 12px; font-weight: 500; }
@@ -99,7 +103,7 @@ h2, h3 { margin: 0; }
 .stack > *, .side > *, .drawer > * { flex-shrink: 0; }
 .side { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #1d2120; overflow: auto; }
 .drawer { flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid #1d2120; background: var(--mantle); overflow: auto; }
-.sel { background: #1f2625; outline: 1px solid var(--patina); }
+.sel { background: #1f2625; outline: 1px solid var(--patina); outline-offset: -1px; }
 .scrim { position: fixed; inset: 0; border: 0; padding: 0; cursor: default; background: rgba(5, 6, 6, .6); backdrop-filter: blur(2px); z-index: 20; }
 .dialog { position: fixed; left: 50%; z-index: 21; display: flex; flex-direction: column; border-radius: 14px; background: var(--base); border: 1px solid var(--surface1); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); overflow: hidden; }
 .dialog > header, .dialog > footer { display: flex; align-items: center; gap: 10px; padding: 14px 20px; }
