@@ -3,7 +3,7 @@
 
 import { useState } from 'preact/hooks'
 import { act, go, openAgent, openDialog, useApi, useLive } from '../api.ts'
-import { autoFocus, Hit, ICON, Icon, STATE } from '../ui.tsx'
+import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
 import { nameOf, whereOf } from './board.tsx'
 
 type Row = { glyph: string; color: string; text: string; sub: string; run: () => void }
@@ -70,8 +70,8 @@ export function Palette() {
   let i = -1
   return (
     <>
-      <button type="button" class="scrim" aria-label="Close" tabIndex={-1} style={{ backdropFilter: 'none', background: 'rgba(5, 6, 6, 0.55)' }} onClick={close} />
-      <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(660px, 92vw)' }}>
+      <Scrim close={close} style={{ backdropFilter: 'none', background: 'rgba(5, 6, 6, 0.55)' }} />
+      <div role="dialog" aria-modal="true" aria-label="Search or run" class="dialog" style={{ top: 110, transform: 'translateX(-50%)', width: 'min(660px, 92vw)', maxHeight: 'calc(100vh - 130px)' }}>
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '14px 16px', borderBottom: '1px solid var(--surface0)' }}>
           <Icon d={ICON.search} color="var(--patina)" width={2} />
           <input
@@ -83,8 +83,7 @@ export function Palette() {
               setSel(0)
             }}
             onKeyDown={e => {
-              if (e.key === 'Escape') close()
-              else if (e.key === 'ArrowDown') {
+              if (e.key === 'ArrowDown') {
                 e.preventDefault()
                 setSel(Math.min(at + 1, flat.length - 1))
               } else if (e.key === 'ArrowUp') {
@@ -95,7 +94,7 @@ export function Palette() {
             style={{ flex: 1, border: 0, background: 'transparent', font: '16px var(--font-ui)', outline: 'none' }}
           />
         </label>
-        <div class="stack" role="listbox" aria-label="Results" style={{ display: 'flex', flexDirection: 'column', padding: 6, maxHeight: 560, overflow: 'auto' }}>
+        <div class="stack" role="listbox" aria-label="Results" style={{ display: 'flex', flexDirection: 'column', padding: 6, flex: '0 1 auto', minHeight: 0, maxHeight: 560, overflow: 'auto' }}>
           {shown.map(([name, rows]) => (
             <div key={name} style={{ display: 'flex', flexDirection: 'column' }}>
               <span class="sub" style={{ padding: '10px 10px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>

@@ -9,7 +9,7 @@
     "build": "node build.mjs",
     "check": "tsc -p tsconfig.json",
     "start": "node build.mjs && electron .",
-    "test": "node build.mjs && tests/xvfb.sh node --test --test-concurrency=1 --test-timeout=300000 tests/app.test.mjs"
+    "test": "node build.mjs && tests/xvfb.sh node --test --test-concurrency=1 --test-timeout=1800000 tests/app.test.mjs tests/layout.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",

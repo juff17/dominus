@@ -1,5 +1,7 @@
 /* The desktop's components, in the Verdigris palette (theme.css). */
 * { box-sizing: border-box; }
+/* Dark scroll bars and form controls, not Chromium's light ones. */
+:root { color-scheme: dark; scrollbar-color: var(--surface1) transparent; }
 html, body, #app { margin: 0; height: 100%; }
 body { background: var(--mantle); color: var(--text); font: 13px/18px var(--font-ui); overflow: hidden; }
 a { color: var(--text); text-decoration: none; cursor: pointer; }

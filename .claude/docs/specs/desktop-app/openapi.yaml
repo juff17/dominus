@@ -428,20 +428,56 @@ paths:
           schema: { type: boolean, default: false }
       responses:
         '200':
-          description: Tickets in two lanes
+          description: The board, its tickets in two lanes, and what setup still needs
           content:
             application/json:
               schema:
                 type: object
-                required: [unassigned, mine, fetchedAt]
+                required: [missing, setup, fetch, fetchedAt, board, tickets]
                 properties:
-                  unassigned:
+                  missing:
                     type: array
-                    items: { $ref: '#/components/schemas/Ticket' }
-                  mine:
-                    type: array
-                    items: { $ref: '#/components/schemas/Ticket' }
+                    description: The .env keys not set (JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN), and `board` when none is chosen
+                    items: { type: string }
+                  setup:
+                    type: object
+                    required: [env, envFile, board, team, mcp, check]
+                    properties:
+                      env:
+                        type: object
+                        description: Whether each Jira key is set in .env. Never its value.
+                        additionalProperties: { type: boolean }
+                      envFile: { type: string, description: The .env file the keys go in }
+                      board: { type: string, description: The chosen board's id, or empty }
+                      team: { type: string }
+                      mcp: { type: [boolean, 'null'], description: Whether the Atlassian MCP is set up; null while still checking }
+                      check:
+                        type: object
+                        description: The test call that asks Jira who the user is
+                        required: [state]
+                        properties:
+                          state: { type: string, enum: [idle, running, ok, failed] }
+                          name: { type: string }
+                          why: { type: string }
+                          err: { type: string }
+                  fetch:
+                    type: object
+                    required: [state]
+                    properties:
+                      state: { type: string, enum: [idle, loading, failed] }
+                      why: { type: string }
+                      err: { type: string }
                   fetchedAt: { type: number }
+                  board:
+                    type: [object, 'null']
+                    properties:
+                      id: { type: string }
+                      name: { type: string }
+                      sprint: { type: [object, 'null'] }
+                      columns: { type: array, items: { type: object } }
+                  tickets:
+                    type: array
+                    items: { $ref: '#/components/schemas/Ticket' }
         '502':
           description: Jira could not be read
           content:

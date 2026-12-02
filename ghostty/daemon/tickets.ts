@@ -6,6 +6,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ROLES, type Role } from '../agents/launch.ts'
+import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import { prefsOf, setupOf, ticketsEffects, world } from '../viewer/tickets/effects.ts'
@@ -13,7 +14,9 @@ import { type Act, type TicketsState, agentsOf, missing, start } from '../viewer
 import { type ActionResult, type Context, noteResult } from './context.ts'
 import { type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 
-export type Tickets = { s: TicketsState; fx: ReturnType<typeof ticketsEffects> }
+const log = logger('dominusd')
+
+export type Tickets = { s: TicketsState; fx: ReturnType<typeof ticketsEffects>; envFile: string; isOpened: boolean }
 
 export function openTickets(ctx: Context): Tickets {
   const w = world()
@@ -32,7 +35,7 @@ export function openTickets(ctx: Context): Tickets {
     { client: '', layout: '' },
   )
   fx.load()
-  return { s, fx }
+  return { s, fx, envFile: w.envFile, isOpened: false }
 }
 
 async function runAct(k: Tickets, act: Act): Promise<ActionResult> {
@@ -52,7 +55,8 @@ export function ticketsView(k: Tickets) {
   const tickets = s.board ? [...s.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...s.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
   return {
     missing: missing(s.setup),
-    setup: { board: s.setup.board, team: s.setup.team, check: s.setup.check },
+    // Whether each .env key is set, never its value.
+    setup: { env: s.setup.env, envFile: k.envFile, board: s.setup.board, team: s.setup.team, mcp: s.setup.mcp, check: s.setup.check },
     fetch: s.fetch,
     fetchedAt: s.fetchedAt,
     me: s.me,
@@ -67,7 +71,17 @@ export function ticketsView(k: Tickets) {
 
 export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
   return [
-    route('GET', '/v1/tickets', () => ok(ticketsView(k))),
+    route('GET', '/v1/tickets', () => {
+      // The first look does what opening Alt+J does: the setup check while
+      // something is missing, else a read of the board. Not at startup, so
+      // Jira isn't asked until someone looks.
+      if (!k.isOpened) {
+        k.isOpened = true
+        const first = missing(k.s.setup).length ? k.fx.check() : k.fx.refresh()
+        first.catch(err => log.warn('tickets first read failed', { err: errorMessage(err) }))
+      }
+      return ok(ticketsView(k))
+    }),
 
     route('POST', '/v1/tickets/refresh', req =>
       ctx.act(req, 'refresh tickets', {}, () => runAct(k, missing(k.s.setup).length ? { do: 'check' } : { do: 'refresh' })),

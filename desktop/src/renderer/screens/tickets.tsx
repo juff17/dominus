@@ -1,15 +1,18 @@
 // Tickets: your team's sprint board from Jira, unassigned and yours, and a
 // worker, reviewer and tester to start on a ticket.
 
-import { useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, useApi, useLive, useNav } from '../api.ts'
-import { autoFocus, Empty, Seg, STATE } from '../ui.tsx'
+import { autoFocus, Empty, Scrim, Seg, STATE } from '../ui.tsx'
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; agents: Record<Role, string | null> }
 type Column = { id: string; name: string; phase: 'todo' | 'doing' | 'done' }
+type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
 type View = {
   missing: string[]
+  // Whether each .env key is set, never its value.
+  setup: { env: Record<string, boolean>; envFile: string; board: string; team: string; mcp: boolean | null; check: Check }
   fetch: { state: 'idle' | 'loading' | 'failed'; why?: string; err?: string }
   fetchedAt: number
   board: { id: string; name: string; sprint: { name: string; ends?: string } | null; columns: Column[] } | null
@@ -20,8 +23,16 @@ const ROLE_NAME: Record<Role, string> = { work: 'Worker', review: 'Reviewer', te
 export function Tickets() {
   const { route } = useNav()
   const { snapshot } = useLive()
-  const { data, error } = useApi<View>('/v1/tickets')
+  const { data, error, reload } = useApi<View>('/v1/tickets')
   const [picking, setPicking] = useState(false)
+  // dominusd reads Jira in the background and says nothing when it's done,
+  // so the screen asks again while a read, the check or the MCP lookup runs.
+  const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || data.setup.mcp === null || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
+  useEffect(() => {
+    if (!pending) return
+    const id = setTimeout(reload, 1000)
+    return () => clearTimeout(id)
+  }, [pending, data])
   if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = data.tickets.find(t => t.key === route.id)
@@ -48,16 +59,7 @@ export function Tickets() {
             Board…
           </button>
         </header>
-        {data.missing.length > 0 && !data.board && (
-          <div class="banner">
-            Tickets needs {data.missing.join(', ')} before it can read Jira. Set {data.missing.length > 1 ? 'them' : 'it'} in{' '}
-            <button type="button" class="link" style={{ color: 'var(--patina)' }} onClick={() => go({ screen: 'settings', id: 'tickets' })}>
-              Settings › Tickets
-            </button>
-            , or pick a board.
-          </div>
-        )}
-        {data.fetch.state === 'failed' && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
+        {data.fetch.state === 'failed' && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
         {data.board ? (
           <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
             {(['unassigned', 'mine'] as const).map(lane => {
@@ -112,12 +114,91 @@ export function Tickets() {
             })}
           </div>
         ) : (
-          !data.missing.length && <Empty>No board yet. Pick one with Board….</Empty>
+          data.missing.length > 0 ? <Setup v={data} pick={() => setPicking(true)} /> : data.fetch.state !== 'failed' && <Empty>Reading the board…</Empty>
         )}
       </main>
       {chosen && <Drawer t={chosen} agentOf={agentOf} />}
       {picking && <BoardPicker close={() => setPicking(false)} />}
     </div>
+  )
+}
+
+const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
+
+// The lines to put in .env, as Alt+J shows them: fixed text, never the file's
+// own values.
+const ENV_TEMPLATE = [
+  '# in .env (install copied it from .env.example):',
+  'JIRA_SITE=https://<site>.atlassian.net',
+  'JIRA_EMAIL=you@company.com',
+  'JIRA_API_TOKEN=          # a scoped, read-only token with:',
+  '#   read:jira-work  read:jira-user  read:project:jira',
+  '#   read:board-scope:jira-software  read:board-scope.admin:jira-software',
+  '#   read:sprint:jira-software  read:issue-details:jira  read:jql:jira',
+  'JIRA_TOKEN_KIND=scoped   # scoped | classic',
+]
+
+const MARK = {
+  ok: { glyph: '✓', color: 'var(--green)' },
+  warn: { glyph: '!', color: 'var(--yellow)' },
+  no: { glyph: '✗', color: 'var(--red)' },
+  wait: { glyph: '…', color: 'var(--subtext0)' },
+}
+
+// Setup, the way Alt+J's setup screen walks it: the .env keys, the board, the
+// Atlassian MCP and a test call, until there's a board to show.
+function Setup({ v, pick }: { v: View; pick: () => void }) {
+  const u = v.setup
+  const keysMissing = JIRA_KEYS.filter(k => !u.env[k])
+  const c = u.check
+  const check: [keyof typeof MARK, string] =
+    c.state === 'ok'
+      ? ['ok', `Jira says you are ${c.name ?? ''}`]
+      : c.state === 'failed'
+        ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn't reach Jira: ${c.err ?? ''}`]
+        : ['wait', c.state === 'running' ? 'Asking Jira who you are…' : 'Not run yet']
+  const rows: [string, keyof typeof MARK, string][] = [
+    ...JIRA_KEYS.map(k => [k, u.env[k] ? 'ok' : 'no', u.env[k] ? 'set in .env' : 'not set in .env'] as [string, keyof typeof MARK, string]),
+    ['Team board', u.board ? 'ok' : 'no', u.board ? `board ${u.board}` : 'not chosen'],
+    ['Atlassian MCP', u.mcp === true ? 'ok' : u.mcp === null ? 'wait' : 'warn', u.mcp === true ? 'set up' : u.mcp === null ? 'checking…' : "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can't assign or move tickets"],
+    ...(keysMissing.length ? [] : [['Test call', ...check] as [string, keyof typeof MARK, string]]),
+  ]
+  return (
+    <section aria-label="Set up Tickets" class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
+      <h2 style={{ fontSize: 15 }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
+      <p class="sub">
+        Credentials live in <span class="mono">{u.envFile}</span>, never in Settings.
+      </p>
+      <div class="card" style={{ display: 'grid', gridTemplateColumns: '20px minmax(120px, max-content) minmax(0, 1fr)', gap: '10px 12px', alignItems: 'baseline' }}>
+        {rows.map(([name, m, text]) => (
+          <div key={name} data-setup={name} style={{ display: 'contents' }}>
+            <span style={{ color: MARK[m].color, fontWeight: 700 }}>{MARK[m].glyph}</span>
+            <span class={name.startsWith('JIRA_') ? 'mono' : ''}>{name}</span>
+            <span style={{ color: m === 'no' && name === 'Test call' ? 'var(--red)' : 'var(--subtext0)', minWidth: 0 }}>{text}</span>
+          </div>
+        ))}
+      </div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira keys in .env first' : undefined}>
+          Pick a board…
+        </button>
+        <button type="button" class="b b-line" onClick={() => void D().open.editor(u.envFile)}>
+          Open .env
+        </button>
+        <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
+          Check again
+        </button>
+      </div>
+      {(keysMissing.length > 0 || c.why === 'auth') && (
+        <pre class="mono card" style={{ margin: 0, gap: 0, fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+          {ENV_TEMPLATE.map(l => (
+            <div key={l} style={{ color: l.startsWith('#') ? 'var(--overlay1)' : 'var(--text)' }}>
+              {l}
+            </div>
+          ))}
+        </pre>
+      )}
+    </section>
   )
 }
 
@@ -199,7 +280,7 @@ function BoardPicker({ close }: { close: () => void }) {
   }
   return (
     <>
-      <button type="button" class="scrim" aria-label="Close" tabIndex={-1} onClick={close} />
+      <Scrim close={close} />
       <div role="dialog" aria-modal="true" aria-label="Pick a board" class="dialog" style={{ top: 120, transform: 'translateX(-50%)', width: 'min(520px, 92vw)' }}>
         <header>
           <h2 class="grow" style={{ fontSize: 15 }}>

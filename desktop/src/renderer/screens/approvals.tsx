@@ -241,7 +241,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         )}
       </div>
       <footer style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 22px', borderTop: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
-        <span class="grow sub" style={{ fontSize: 12 }}>
+        <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
           {p.push && files.length ? (
             <>
               <span style={{ color: allSeen ? 'var(--green)' : 'var(--yellow)' }}>

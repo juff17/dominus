@@ -2,6 +2,7 @@
 // context ring, state glyphs and colours.
 
 import type { ComponentChildren } from 'preact'
+import { useLayoutEffect } from 'preact/hooks'
 import type { State } from './api.ts'
 
 export const ICON = {
@@ -118,6 +119,20 @@ export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo')
     if (r.status === 201) out.push((r.body as { path: string }).path)
   }
   return out
+}
+
+// The dimmed backdrop behind a dialog. A click on it, or Escape wherever the
+// focus is, closes the dialog. A layout effect listens from the render on;
+// a plain effect starts a frame later and misses an Escape pressed at once.
+export function Scrim({ close, style }: { close: () => void; style?: Record<string, string> }) {
+  useLayoutEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [close])
+  return <button type="button" class="scrim" aria-label="Close" tabIndex={-1} style={style} onClick={close} />
 }
 
 // A ref that focuses its element once, when it mounts. The autofocus

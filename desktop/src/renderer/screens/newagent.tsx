@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Agent, act, call, home, openAgent, openDialog, useApi, useLive, useNav } from '../api.ts'
-import { pastedImages, autoFocus, ICON, Icon, Seg, Switch } from '../ui.tsx'
+import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
 
 type Row = { key: string; value: unknown }
 type SettingsView = { sections: { id: string; rows: Row[] }[] }
@@ -86,7 +86,7 @@ export function NewAgent() {
   }
   return (
     <>
-      <button type="button" class="scrim" aria-label="Close" tabIndex={-1} onClick={close} />
+      <Scrim close={close} />
       <div
         role="dialog"
         aria-modal="true"
@@ -94,7 +94,6 @@ export function NewAgent() {
         class="dialog"
         style={{ top: '50%', transform: 'translate(-50%, -50%)', width: 'min(720px, 92vw)', maxHeight: '92vh' }}
         onKeyDown={e => {
-          if (e.key === 'Escape') close()
           if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) void start()
         }}
       >

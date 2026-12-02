@@ -70,7 +70,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const waits = (snapshot?.proposals ?? []).filter(p => chosen?.waits.includes(p.id))
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
-      <section class="stack" aria-label="Running monitors" style={{ width: 420, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
+      <section class="stack" aria-label="Running monitors" style={{ width: 'clamp(260px, 34%, 420px)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
         {groups.map(([g, name, color]) => {
           const rows = list.filter(m => m.group === g)
           if (!rows.length) return null

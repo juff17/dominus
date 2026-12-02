@@ -3,75 +3,32 @@
 // fake world of tests/e2e/world.mjs. Each screen is used the way a person
 // would, and what it did is checked where it lands: the fake claude's and
 // approval.py's call logs, the settings and todo files, the API.
-// Screenshots of each screen go to test-results/shots/.
+// Screenshots of each screen go to test-results/shots/ (not headless).
 
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { setTimeout as sleep } from 'node:timers/promises'
-import { _electron } from '@playwright/test'
-import { world } from '../../tests/e2e/world.mjs'
-
-const HERE = import.meta.dirname
-const APP = join(HERE, '..')
-const SHOTS = join(APP, 'test-results', 'shots')
-mkdirSync(SHOTS, { recursive: true })
+import { launch, until } from './harness.mjs'
 
 let w
 let d
-let app
 let page
-let stderr = ''
-
-// Headless Electron (no X display) draws nothing a screenshot can take.
-const isHeadless = !process.env.DISPLAY
-const shot = name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) }))
-async function until(what, fn, ms = 15000) {
-  const end = Date.now() + ms
-  for (;;) {
-    const v = await fn()
-    if (v) return v
-    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
-    await sleep(150)
-  }
-}
-const lastBg = () => w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
-const nav = name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click()
-const toast = () => page.getByTestId('toast')
+let shot
+let nav
+let toast
+let t
 
 before(async () => {
-  w = await world()
-  d = await w.dominusd()
-  const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu'] : []
-  app = await _electron.launch({
-    executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
-    args: ['--no-sandbox', ...display, `--user-data-dir=${join(w.root, 'electron')}`, APP],
-    env: { ...w.env, ...(isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
-  })
-  app.process().stderr?.on('data', b => (stderr += b))
-  app.process().on('exit', (code, signal) => console.error(`electron exited ${code} ${signal}:\n${stderr.slice(-3000)}`))
-  page = await app.firstWindow()
-  page.on('dialog', dialog => void dialog.accept())
-  page.on('crash', () => console.error('renderer crashed'))
-  page.on('close', () => console.error('page closed'))
-  page.on('pageerror', e => console.error('page error', e))
-  page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
-  await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  t = await launch()
+  ;({ w, d, page, shot, nav, toast } = t)
 })
 
 after(async () => {
-  // The app's own log, for whatever a failing test needs to see.
-  if (process.env.DESKTOP_TEST_LOG && w) {
-    for (const f of readdirSync(w.root, { recursive: true })) if (String(f).endsWith('desktop.log')) console.error(readFileSync(join(w.root, String(f)), 'utf8').slice(-6000))
-  }
-  await app?.close()
-  await w?.close()
+  await t?.close()
 })
 
 // Each test starts with no dialog open, whatever the one before left.
 beforeEach(async () => {
-  for (let i = 0; i < 3 && (await page.locator('.scrim').count()); i++) await page.keyboard.press('Escape')
+  await t.escape()
 })
 
 test('the board puts every agent in its lane, and the monitors under them', async () => {
@@ -288,7 +245,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
 
 test('tickets: the sprint board from Jira, a ticket’s drawer, starting its worker', async () => {
   await nav('tickets')
-  await page.getByRole('button', { name: 'Refresh' }).click()
+  // The first look reads the board, as opening Alt+J does: no Refresh.
   await page.locator('[data-ticket=ENG-1]').waitFor()
   assert.match(await page.locator('main[aria-label=Tickets] header').innerText(), /Payments/)
   await page.locator('[data-ticket=ENG-1]').click()
@@ -299,12 +256,39 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await drawer.getByRole('button', { name: 'Start worker' }).click()
   const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(bg.args.at(-1), /ticket-work .*ENG-1/)
-  await page.getByRole('button', { name: 'Board…' }).click()
   const picker = page.getByRole('dialog', { name: 'Pick a board' })
+  // Escape closes it, wherever the focus is.
+  await page.getByRole('button', { name: 'Board…' }).click()
+  await picker.waitFor()
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press('Escape')
+  await picker.waitFor({ state: 'detached' })
+  await page.getByRole('button', { name: 'Board…' }).click()
   await picker.getByLabel('Board name').fill('Pay')
   await picker.getByRole('button', { name: 'Search' }).click()
   await picker.getByRole('option').filter({ hasText: 'Payments' }).click()
   await picker.waitFor({ state: 'detached' })
+})
+
+test('tickets: with no Jira token, setup says what is missing, as Alt+J does', async () => {
+  // A second app, on a world whose .env has no token.
+  const s = await launch({ prepare: x => delete x.env.JIRA_API_TOKEN })
+  try {
+    await s.nav('tickets')
+    const panel = s.page.getByRole('region', { name: 'Set up Tickets' })
+    await panel.waitFor()
+    const row = name => panel.locator(`[data-setup="${name}"]`).textContent()
+    assert.match(await row('JIRA_API_TOKEN'), /not set in \.env/)
+    assert.match(await row('JIRA_SITE'), /set in \.env/)
+    assert.match(await row('Team board'), /board 42/)
+    assert.equal(await panel.getByRole('button', { name: 'Pick a board…' }).isDisabled(), true)
+    const text = await panel.textContent()
+    assert.match(text, /read:jira-work/)
+    // Whether a key is set, never its value.
+    assert.doesNotMatch(text, /me@example\.com|127\.0\.0\.1/)
+  } finally {
+    await s.close()
+  }
 })
 
 test('todo: add by hand, finish, undo, and hand one off', async () => {

@@ -18,7 +18,14 @@ export function Board() {
   const [q, setQ] = useState('')
   const [view, setView] = useState<'Lanes' | 'List'>('Lanes')
   const [hidden, setHidden] = useState<Set<Lane>>(new Set())
-  const [hover, setHover] = useState<{ a: Agent; top: number } | null>(null)
+  // The tooltip sits on the page, not in the lane, which would clip it: below
+  // the card, or above it near the window's foot, and always inside the window.
+  const [hover, setHover] = useState<{ a: Agent; x: number; y: number; isAbove: boolean } | null>(null)
+  const hoverOn = (a: Agent, el: HTMLElement) => {
+    const r = el.getBoundingClientRect()
+    const isAbove = r.bottom + 200 > innerHeight
+    setHover({ a, x: Math.max(8, Math.min(r.left + r.width * 0.4, innerWidth - 316)), y: isAbove ? r.top - 6 : r.bottom + 6, isAbove })
+  }
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
@@ -124,7 +131,7 @@ export function Board() {
           )}
 
           {!hidden.has('working') && (
-            <section class="lane" aria-label="Working" style={{ position: 'relative', overflow: 'visible auto' }} onMouseLeave={() => setHover(null)}>
+            <section class="lane" aria-label="Working" onMouseLeave={() => setHover(null)}>
               <h2 style={{ color: 'var(--blue)' }}>
                 <span>✻ Working</span>
                 <span class="pill" style={{ background: STATE.working.wash }}>
@@ -134,7 +141,7 @@ export function Board() {
               {working.map(a => {
                 const sel = hover?.a.id === a.id
                 return (
-                  <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} onMouseEnter={e => setHover({ a, top: (e.currentTarget as HTMLElement).offsetTop })} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
+                  <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} onMouseEnter={e => hoverOn(a, e.currentTarget as HTMLElement)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         {nameOf(a)}
@@ -152,7 +159,7 @@ export function Board() {
               })}
               {!working.length && <Empty>Nothing running.</Empty>}
               {hover && working.some(a => a.id === hover.a.id) && (
-                <div role="tooltip" class="tip" style={{ left: '70%', top: hover.top + 34 }}>
+                <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
                   <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
                     {hover.a.title.toUpperCase()} · TASK
                   </span>
