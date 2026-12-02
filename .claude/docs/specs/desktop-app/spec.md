@@ -1,6 +1,6 @@
 # Spec: Dominus desktop app and shared backend
 
-**Owner:** juff17 · **Status:** Draft · **Updated:** 2026-12-01
+**Owner:** juff17 · **Status:** In progress (stages 1 to 6 built as dominusd, the theme and the whole desktop app, with end-to-end tests; 7 and 8, the tray and TUI onto the API, are next) · **Updated:** 2026-12-02
 **Design:** the "Desktop: one backend, three apps" and "Desktop app (draft)" pages of the Dominus canvas
 **Contract:** [openapi.yaml](openapi.yaml)
 

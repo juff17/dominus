@@ -1,0 +1,324 @@
+// Board: every agent in four lanes by state, and the monitors under them.
+// A card only opens its agent; answering happens in the session.
+
+import { useState } from 'preact/hooks'
+import { type Agent, type Monitor, act, ago, enc, go, openAgent, useLive } from '../api.ts'
+import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
+
+export const nameOf = (a: Agent): string => (a.worktree && a.branch ? `${a.title} ⑂ ${a.branch}` : a.title)
+export const whereOf = (a: Agent): string => (a.isStopped ? 'background · stopped' : a.pane ? `tab ${a.pane.win}` : 'background')
+const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'pipeline-watch': 'PIPE', 'log-watcher': 'LOGS' }
+export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
+const MON_STATE = { action: ['▲', 'needs action', 'var(--peach)'], watching: ['◉', 'watching', 'var(--rose)'], stale: ['◌', 'stale', 'var(--subtext0)'], ended: ['✓', 'ended', 'var(--subtext0)'] } as const
+
+type Lane = 'needs' | 'working' | 'done' | 'idle'
+
+export function Board() {
+  const { snapshot } = useLive()
+  const [q, setQ] = useState('')
+  const [view, setView] = useState<'Lanes' | 'List'>('Lanes')
+  const [hidden, setHidden] = useState<Set<Lane>>(new Set())
+  const [hover, setHover] = useState<{ a: Agent; top: number } | null>(null)
+  if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
+  const ql = q.toLowerCase()
+  const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
+  const agents = snapshot.agents.filter(a => !a.isWatcher && match(a))
+  const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
+  const by = (s: Lane) => agents.filter(a => a.state === s).sort((x, y) => (s === 'needs' ? x.stateSince - y.stateSince : y.stateSince - x.stateSince))
+  const needs = by('needs')
+  const acting = watchers.filter(w => w.monitors.some(m => m.state === 'action') && match(w))
+  const working = by('working')
+  const done = by('done')
+  const idle = by('idle')
+  const monitors = watchers.flatMap(a => a.monitors.filter(m => m.state !== 'ended').map(m => ({ a, m })))
+  const toggle = (l: Lane) => setHidden(h => (h.has(l) ? new Set([...h].filter(x => x !== l)) : new Set([...h, l])))
+  const chip = (l: Lane, n: number, label: string) => {
+    const s = STATE[l]
+    const on = !hidden.has(l)
+    return (
+      <button type="button" key={l} aria-pressed={on} onClick={() => toggle(l)} style={{ height: 26, padding: '0 10px', borderRadius: 999, border: 0, background: on ? s.wash : 'transparent', color: s.color, font: '600 12px var(--font-ui)', opacity: on ? 1 : 0.5 }}>
+        {s.glyph} {n} {label}
+      </button>
+    )
+  }
+  const tasks = snapshot.agents.filter(a => !a.isWatcher).length
+  return (
+    <main class="main" aria-label="Board">
+      <header class="head">
+        <h1>Board</h1>
+        <span class="sub">
+          {tasks} tasks · {monitors.length} monitors
+        </span>
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {chip('needs', needs.length + acting.length, 'need you')}
+          {chip('working', working.length, 'working')}
+          {chip('done', done.length, 'done')}
+          {chip('idle', idle.length, 'idle')}
+        </div>
+        <span class="grow" />
+        <Search label="Filter agents" placeholder="Filter by repo, branch, prompt" value={q} onInput={setQ} width={240} />
+        <Seg label="View" value={view} options={['Lanes', 'List'] as const} onChange={setView} />
+      </header>
+
+      {view === 'List' ? (
+        <AgentList agents={agents.filter(a => !hidden.has(a.state))} />
+      ) : (
+        <div class="lanes">
+          {!hidden.has('needs') && (
+            <section class="lane" aria-label="Needs you" style={{ gap: 10 }}>
+              <h2 style={{ color: 'var(--peach)' }}>
+                <span>▲ Needs you</span>
+                <span class="pill" style={{ background: STATE.needs.wash }}>
+                  {needs.length + acting.length}
+                </span>
+                <span class="grow" />
+                <span class="sub" style={{ fontWeight: 400, fontSize: 12 }}>
+                  oldest first
+                </span>
+              </h2>
+              {needs.map(a => (
+                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} style={{ borderColor: 'rgba(255, 160, 77, 0.45)', boxShadow: '0 6px 18px rgba(0,0,0,.25)' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                    <span class="glyph-box" style={{ background: STATE.needs.wash, color: STATE.needs.color }}>
+                      ▲
+                    </span>
+                    <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+                      <span class="ellipsis" style={{ fontWeight: 600 }}>
+                        {nameOf(a)}
+                      </span>
+                      <span class="sub" style={{ fontSize: 11.5 }}>
+                        {whereOf(a)} · {a.need ?? 'input'} · {ago(a.stateSince)}
+                      </span>
+                    </span>
+                  </div>
+                  <div class="quote" style={{ color: 'var(--peach)' }}>
+                    {a.cmd || a.prompt}
+                  </div>
+                </button>
+              ))}
+              {acting.map(w => {
+                const m = w.monitors.find(x => x.state === 'action') as Monitor
+                return (
+                  <button type="button" key={w.id} class="link card" data-agent={w.id} onClick={() => openAgent(w)} style={{ border: '1px dashed rgba(217, 139, 196, 0.6)' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
+                      <span class="glyph-box" style={{ background: STATE.watching.wash, color: STATE.watching.color }}>
+                        ◉
+                      </span>
+                      <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+                        <span class="ellipsis" style={{ fontWeight: 600 }}>
+                          {m.description}
+                        </span>
+                        <span class="sub" style={{ fontSize: 11.5 }}>
+                          monitor · {monKind(m).toLowerCase()} · {ago(m.event?.at ?? m.startedAt)}
+                        </span>
+                      </span>
+                    </div>
+                    <div class="quote" style={{ color: 'var(--rose)' }}>
+                      {m.event?.line ?? 'waiting for you'}
+                    </div>
+                  </button>
+                )
+              })}
+              {!needs.length && !acting.length && <Empty>Nothing needs you.</Empty>}
+            </section>
+          )}
+
+          {!hidden.has('working') && (
+            <section class="lane" aria-label="Working" style={{ position: 'relative', overflow: 'visible auto' }} onMouseLeave={() => setHover(null)}>
+              <h2 style={{ color: 'var(--blue)' }}>
+                <span>✻ Working</span>
+                <span class="pill" style={{ background: STATE.working.wash }}>
+                  {working.length}
+                </span>
+              </h2>
+              {working.map(a => {
+                const sel = hover?.a.id === a.id
+                return (
+                  <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} onMouseEnter={e => setHover({ a, top: (e.currentTarget as HTMLElement).offsetTop })} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
+                    <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <span class="ellipsis grow" style={{ fontWeight: 600 }}>
+                        {nameOf(a)}
+                      </span>
+                      <span class="mono sub" style={{ fontSize: 11 }}>
+                        {ago(a.stateSince)}
+                      </span>
+                      <Ring pct={a.ctx ?? 0} />
+                    </span>
+                    <span class="mono ellipsis" style={{ fontSize: 11.5, color: 'var(--blue)' }}>
+                      {a.cmd || 'Thinking…'}
+                    </span>
+                  </button>
+                )
+              })}
+              {!working.length && <Empty>Nothing running.</Empty>}
+              {hover && working.some(a => a.id === hover.a.id) && (
+                <div role="tooltip" class="tip" style={{ left: '70%', top: hover.top + 34 }}>
+                  <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+                    {hover.a.title.toUpperCase()} · TASK
+                  </span>
+                  <span>{hover.a.prompt || hover.a.cmd}</span>
+                  <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    {hover.a.branch && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>⑂ {hover.a.branch}</span>}
+                    {hover.a.model && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>{hover.a.model}</span>}
+                    <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
+                      ctx {Math.round(hover.a.ctx ?? 0)}%
+                    </span>
+                  </span>
+                </div>
+              )}
+            </section>
+          )}
+
+          {!hidden.has('done') && (
+            <section class="lane" aria-label="Done">
+              <h2 style={{ color: 'var(--green)' }}>
+                <span>✓ Done</span>
+                <span class="pill" style={{ background: 'rgba(166, 227, 95, 0.14)' }}>
+                  {done.length}
+                </span>
+              </h2>
+              {done.slice(0, 4).map(a => (
+                <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} style={{ gap: 5 }}>
+                  <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                    <span class="ellipsis" style={{ fontWeight: 600 }}>
+                      {nameOf(a)}
+                    </span>
+                    <span class="sub" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
+                      {ago(a.stateSince)} ago
+                    </span>
+                  </span>
+                  <span class="ellipsis">{a.prompt.split('\n')[0]}</span>
+                </button>
+              ))}
+              {done.length > 4 && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 6, borderTop: '1px dashed var(--surface0)' }}>
+                  <span class="sub" style={{ fontSize: 12, padding: '2px 4px' }}>
+                    {done.length - 4} older
+                  </span>
+                  {done.slice(4).map(a => (
+                    <button type="button" key={a.id} class="link row sub" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
+                      <span style={{ color: 'var(--green)' }}>✓</span>
+                      <span class="ellipsis">
+                        {a.title} · {a.prompt.split('\n')[0]}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!done.length && <Empty>Nothing finished yet.</Empty>}
+            </section>
+          )}
+
+          {!hidden.has('idle') && (
+            <section class="lane" aria-label="Idle" style={{ gap: 6 }}>
+              <h2 style={{ color: 'var(--subtext0)' }}>
+                <span>○ Idle</span>
+                <span class="pill">{idle.length}</span>
+              </h2>
+              {idle.map(a => {
+                const s = a.isStopped ? STATE.stopped : STATE.idle
+                return (
+                  <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
+                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
+                      <span class="ellipsis" style={{ fontWeight: 600 }}>
+                        {s.glyph} {nameOf(a)}
+                      </span>
+                      <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(a.stateSince)}</span>
+                    </span>
+                    <span class="sub" style={{ fontSize: 11.5 }}>
+                      {whereOf(a)}
+                    </span>
+                  </button>
+                )
+              })}
+              {!idle.length && <Empty>No idle agents.</Empty>}
+            </section>
+          )}
+        </div>
+      )}
+
+      <section class="strip" aria-label="Monitors">
+        <h2 style={{ margin: '0 0 4px', display: 'flex', alignItems: 'center', gap: 8, fontSize: 13, color: 'var(--rose)' }}>
+          <span>◉ Monitors</span>
+          <span class="pill" style={{ background: STATE.watching.wash }}>
+            {monitors.length}
+          </span>
+          <span class="grow" />
+          <button type="button" class="link" onClick={() => go({ screen: 'monitors' })} style={{ fontWeight: 500, fontSize: 12, color: 'var(--patina)' }}>
+            Open Monitors →
+          </button>
+        </h2>
+        {monitors.map(({ a, m }) => {
+          const [glyph, state, color] = MON_STATE[m.state]
+          return (
+            <div key={m.key} class="row mon-row" data-monitor={m.key} style={{ background: m.state === 'action' ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
+              <span style={{ color, fontWeight: 600 }}>
+                {glyph} {state}
+              </span>
+              <span class="kind" style={{ justifySelf: 'start' }}>
+                {monKind(m)}
+              </span>
+              <span class="ellipsis">
+                <b>{m.description}</b> <span class="sub">{a.repo}</span>
+              </span>
+              <span class="ellipsis sub">{m.event?.line ?? ''}</span>
+              <span class="sub" style={{ fontSize: 11.5, textAlign: 'right' }}>
+                {m.event ? `${ago(m.event.at)} ago` : ''}
+              </span>
+              <span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => openAgent(a)}>
+                  Open
+                </button>
+                <button type="button" class="b b-line" style={{ height: 24 }} aria-label="Stop monitor" onClick={() => void act('POST', `/v1/monitors/${enc(m.key)}/stop`)}>
+                  Stop
+                </button>
+              </span>
+            </div>
+          )
+        })}
+        {!monitors.length && <span class="sub" style={{ padding: '4px 8px' }}>No monitors running.</span>}
+      </section>
+    </main>
+  )
+}
+
+function AgentList({ agents }: { agents: Agent[] }) {
+  return (
+    <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>
+      <table class="grid" aria-label="Agents">
+        <thead>
+          <tr>
+            <th>State</th>
+            <th>Agent</th>
+            <th>Where</th>
+            <th>Doing</th>
+            <th>Since</th>
+            <th>Context</th>
+          </tr>
+        </thead>
+        <tbody>
+          {agents.map(a => {
+            const s = a.isStopped ? STATE.stopped : STATE[a.state]
+            return (
+              <tr key={a.id} data-agent={a.id} onClick={() => openAgent(a)} style={{ cursor: 'pointer' }}>
+                <td style={{ color: s.color, fontWeight: 600 }}>
+                  {s.glyph} {s.name}
+                </td>
+                <td style={{ fontWeight: 600 }}>{nameOf(a)}</td>
+                <td class="sub">{whereOf(a)}</td>
+                <td class="mono ellipsis" style={{ maxWidth: 420, fontSize: 12 }}>
+                  {a.cmd || a.prompt.split('\n')[0]}
+                </td>
+                <td class="sub">{ago(a.stateSince)}</td>
+                <td>
+                  <Ring pct={a.ctx ?? 0} />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+      {!agents.length && <Empty>No agents.</Empty>}
+    </div>
+  )
+}

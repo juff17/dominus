@@ -1,0 +1,67 @@
+// The window: sidebar, the screen the route names, the dialogs over it,
+// and the toast that says how an action went.
+
+import { render } from 'preact'
+// Preact 11 sets a numeric style value as is, so `width: 250` would be
+// dropped; compat's hook adds the px, as the screens' styles expect.
+import 'preact/compat'
+import { useEffect } from 'preact/hooks'
+import { openDialog, startLive, useLive, useNav, useToast } from './api.ts'
+import { Approvals } from './screens/approvals.tsx'
+import { Board } from './screens/board.tsx'
+import { Diagrams } from './screens/diagrams.tsx'
+import { Monitors } from './screens/monitors.tsx'
+import { Nav } from './screens/nav.tsx'
+import { NewAgent } from './screens/newagent.tsx'
+import { Palette } from './screens/palette.tsx'
+import { Session } from './screens/session.tsx'
+import { Settings } from './screens/settings.tsx'
+import { Tickets } from './screens/tickets.tsx'
+import { TodoScreen } from './screens/todo.tsx'
+
+const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, settings: Settings }
+
+function App() {
+  const { route, dialog } = useNav()
+  const { isUp, snapshot } = useLive()
+  const toast = useToast()
+  // Ctrl+K searches, Ctrl+N starts an agent, from anywhere but a terminal.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
+      if ((e.target as HTMLElement | null)?.closest('.xterm')) return
+      if (e.key === 'k') {
+        e.preventDefault()
+        openDialog('palette')
+      } else if (e.key === 'n') {
+        e.preventDefault()
+        openDialog('newAgent', {})
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+  const Screen = SCREENS[route.screen]
+  return (
+    <div class="shell">
+      <Nav />
+      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+        {!isUp && snapshot && <div class="banner" style={{ borderRadius: 0 }}>Lost dominusd; reconnecting. What you see may be out of date.</div>}
+        {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
+        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+          <Screen />
+        </div>
+      </div>
+      {dialog === 'newAgent' && <NewAgent />}
+      {dialog === 'palette' && <Palette />}
+      {toast && (
+        <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast">
+          {toast.message}
+        </div>
+      )}
+    </div>
+  )
+}
+
+startLive()
+render(<App />, document.getElementById('app') as HTMLElement)

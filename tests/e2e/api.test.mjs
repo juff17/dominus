@@ -280,6 +280,7 @@ test('logs: where they can be read from, and starting a watcher', async () => {
   const folder = join(w.root, 'projects', 'api')
   const s = (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body
   assert.deepEqual(s.sources.map(x => x.id), ['docker', 'kubernetes', 'elastic'])
+  assert.deepEqual(s.protectedEnvs, ['us'])
   const r = await call('POST', '/v1/monitors/logs?wait=true', { env: 'local', source: 'docker', folder, watchFor: 'timeouts' })
   assert.equal(r.status, 200)
   assert.ok(r.body.message)

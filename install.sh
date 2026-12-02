@@ -7,6 +7,8 @@
 #   ./install.sh --reconfigure   asks every page again
 #   ./install.sh --yes           says yes to the review for you (no terminal)
 #   ./install.sh --links         only the links: no questions, sudo or installers
+#   ./install.sh --desktop       only the desktop app (desktop/): its npm
+#                                packages, a build, and Dominus in the app menu
 #
 # The walkthrough (install/walkthrough, Node with @inquirer/prompts) has five
 # pages: the optional parts (the btop header, the side panel, the KDE widget),
@@ -225,6 +227,7 @@ parse_args() {
   for a in "$@"; do
     case "$a" in
       --links) mode=links flags+=(--links) ;;
+      --desktop) mode=desktop ;;
       --reconfigure | --yes) flags+=("$a") ;;
       -h | --help)
         # The whole comment header, up to the first line of code.
@@ -232,7 +235,7 @@ parse_args() {
         exit 0
         ;;
       *)
-        echo "unknown argument: $a (--reconfigure, --yes, --links)" >&2
+        echo "unknown argument: $a (--reconfigure, --yes, --links, --desktop)" >&2
         exit 1
         ;;
     esac
@@ -306,11 +309,36 @@ install_plugins() {
   for t in "${toolkits[@]}"; do install_toolkit "$t"; done
 }
 
+# The desktop app: Electron and the rest from npm into desktop/node_modules,
+# a build into desktop/dist, and a launcher in the app menu that runs it from
+# this checkout. It talks to dominusd, which it starts when it isn't running.
+install_desktop() {
+  local dir=$HERE/desktop apps=$DEST/.local/share/applications
+  echo "==> [desktop] npm ci, build"
+  (cd "$dir" && "$(dirname "$NODE")/npm" ci && "$NODE" build.mjs)
+  mkdir -p "$apps"
+  cat >"$apps/dominus.desktop" <<EOF
+[Desktop Entry]
+Type=Application
+Name=Dominus
+Comment=Your Claude agents, monitors and approvals
+Exec="$dir/node_modules/electron/dist/electron" "$dir"
+Icon=utilities-terminal
+Terminal=false
+Categories=Development;
+EOF
+  echo "==> Done: Dominus is in the app menu ($apps/dominus.desktop)"
+}
+
 main() {
   parse_args "$@"
   if ! NODE=$(usable_node); then
     echo "install.sh needs Node.js $DOMINUS_NODE_MAJOR or later (the hub runs on it): install one, for example with fnm, then run this again" >&2
     exit 1
+  fi
+  if [[ $mode == desktop ]]; then
+    install_desktop
+    return
   fi
   plan=$(mktemp "${TMPDIR:-/tmp}/dominus-plan.XXXXXX")
   trap 'rm -f "$plan"' EXIT

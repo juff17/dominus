@@ -1,0 +1,209 @@
+// Settings: every setting the TUI's Settings panel has, from the same file.
+// A change here shows in the TUI and the tray at once.
+
+import { useEffect, useState } from 'preact/hooks'
+import { act, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
+import { Empty, Search, Seg, Switch } from '../ui.tsx'
+
+type Choice = { value: string; label: string }
+type Row = {
+  key?: string
+  head?: string
+  label?: string
+  sub?: string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'key' | 'modes' | 'prompt' | string
+  choices?: Choice[]
+  min?: number
+  max?: number
+  empty?: string
+  default?: unknown
+  value?: unknown
+  prompt?: string
+}
+type View = { sections: { id: string; name: string; where: string; rows: Row[] }[] }
+type Prompt = { id: string; path: string; body: string }
+
+const PROMPT_NAME: Record<string, string> = { task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+
+export function Settings() {
+  const { route } = useNav()
+  const { data, reload } = useApi<View>('/v1/settings')
+  const [q, setQ] = useState('')
+  if (!data) return <Empty>Reading settings…</Empty>
+  const ql = q.toLowerCase()
+  const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
+  const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
+  const change = async (key: string, value: unknown) => {
+    const r = await call<{ warning: string | null }>('PATCH', '/v1/settings', { [key]: value })
+    const res = messageOf(r)
+    if (!res.isOk) say(res)
+    else if (r.body.warning) say({ isOk: false, message: r.body.warning })
+    reload()
+  }
+  const reset = async (key: string) => {
+    await act('DELETE', `/v1/settings/${enc(key)}`)
+    reload()
+  }
+  return (
+    <div class="page">
+      <aside class="side" aria-label="Sections" style={{ width: 250, padding: '18px 12px', gap: 4 }}>
+        <h1 style={{ margin: '0 6px 8px' }}>Settings</h1>
+        <Search label="Search settings" placeholder="Search every setting" value={q} onInput={setQ} />
+        <div style={{ height: 6 }} />
+        {data.sections.map(s => {
+          const on = !ql && s.id === sec.id
+          return (
+            <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: 'settings', id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 32, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
+              {s.name}
+            </button>
+          )
+        })}
+      </aside>
+      <main class="main stack" aria-label={ql ? 'Search results' : sec.name} style={{ overflow: 'auto', gap: 4 }}>
+        {ql ? (
+          <>
+            <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
+            {hits.map(({ s, r }) => (
+              <SettingRow key={r.key} r={r} where={s.name} change={change} reset={reset} />
+            ))}
+            {!hits.length && <Empty>No setting has that in it.</Empty>}
+          </>
+        ) : (
+          <>
+            <h2 style={{ fontSize: 18 }}>{sec.name}</h2>
+            <span class="sub" style={{ marginBottom: 10 }}>
+              {sec.where || 'The TUI, the tray and this app read the same file, so a change here shows everywhere at once.'}
+            </span>
+            {sec.rows.map((r, i) =>
+              r.head ? (
+                <h3 key={`h${i}`} class="sub" style={{ marginTop: 16, fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+                  {r.head.toUpperCase()}
+                </h3>
+              ) : r.key ? (
+                <SettingRow key={r.key} r={r} change={change} reset={reset} />
+              ) : r.prompt ? (
+                <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
+              ) : null,
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  )
+}
+
+function SettingRow({ r, where, change, reset }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<void>; reset: (k: string) => Promise<void> }) {
+  const key = r.key as string
+  const changed = !same(r.value, r.default)
+  return (
+    <div data-setting={key} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+      <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
+          <b style={{ fontWeight: 600 }}>{r.label}</b>
+          {where && <span class="sub" style={{ fontSize: 11.5 }}>{where}</span>}
+          {changed && (
+            <button type="button" class="link" style={{ color: 'var(--patina)', fontSize: 12 }} onClick={() => void reset(key)}>
+              Reset
+            </button>
+          )}
+        </span>
+        {r.sub && (
+          <span class="sub" style={{ fontSize: 12 }}>
+            {r.sub}
+          </span>
+        )}
+      </div>
+      <div style={{ flexShrink: 0, maxWidth: '55%' }}>
+        <Control r={r} change={v => change(key, v)} />
+      </div>
+    </div>
+  )
+}
+
+function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<void> }) {
+  const [text, setText] = useState('')
+  const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v))
+  useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
+  const label = r.label ?? r.key ?? ''
+  if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
+  if (r.type === 'choice' && r.choices) return <Seg label={label} value={String(r.value)} options={r.choices.map(c => c.value)} names={Object.fromEntries(r.choices.map(c => [c.value, c.label]))} onChange={v => void change(v)} />
+  if (r.type === 'number' && r.min !== undefined && r.max !== undefined && r.max - r.min <= 8) {
+    const opts = Array.from({ length: r.max - r.min + 1 }, (_, i) => String((r.min as number) + i))
+    return <Seg label={label} value={String(r.value)} options={opts} onChange={v => void change(Number(v))} />
+  }
+  if (r.type === 'flags' && r.choices) {
+    const on = new Set(Array.isArray(r.value) ? (r.value as string[]) : [])
+    return (
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        {r.choices.map(c => (
+          <Switch key={c.value} label={c.label} on={on.has(c.value)} onChange={v => void change(r.choices?.map(x => x.value).filter(x => (x === c.value ? v : on.has(x))))}>
+            {c.label}
+          </Switch>
+        ))}
+      </div>
+    )
+  }
+  if (r.type === 'modes' && Array.isArray(r.value)) {
+    const modes = r.value as { id: string; on: boolean; name?: string }[]
+    return (
+      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+        {modes.map(m => (
+          <Switch key={m.id} label={m.name ?? m.id} on={m.on} onChange={v => void change(modes.map(x => (x.id === m.id ? { ...x, on: v } : x)))}>
+            {m.name ?? m.id}
+          </Switch>
+        ))}
+      </div>
+    )
+  }
+  // Text, a file, a key, a list or hosts: typed, then saved.
+  const isList = r.type === 'list' || r.type === 'hosts' || Array.isArray(r.default)
+  const save = () => {
+    const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? Number(text) : text
+    if (!same(v, r.value)) void change(v)
+  }
+  return (
+    <form
+      style={{ display: 'flex', gap: 6 }}
+      onSubmit={e => {
+        e.preventDefault()
+        save()
+      }}
+    >
+      <input aria-label={label} class="field mono" placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} style={{ width: 280, outline: 'none', fontSize: 12 }} />
+    </form>
+  )
+}
+
+function PromptRow({ id, label }: { id: string; label: string }) {
+  const { data } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
+  const p = data?.prompts.find(x => x.id === id)
+  const [open, setOpen] = useState(false)
+  const [body, setBody] = useState('')
+  useEffect(() => setBody(p?.body ?? ''), [p?.body])
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
+        <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <b style={{ fontWeight: 600 }}>{label}</b>
+          <span class="sub" style={{ fontSize: 12 }}>
+            Added to every new agent’s first prompt. <span class="mono">{p?.path}</span>
+          </span>
+        </div>
+        <button type="button" class="b b-line" onClick={() => setOpen(o => !o)}>
+          {open ? 'Close' : 'Edit'}
+        </button>
+      </div>
+      {open && (
+        <>
+          <textarea class="textarea mono" aria-label={`${label} text`} rows={10} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} style={{ fontSize: 12 }} />
+          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
+            <button type="button" class="b b-fill" onClick={() => void act('PUT', `/v1/prompts/${enc(id)}`, { body }).then(r => r.isOk && setOpen(false))}>
+              Save
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

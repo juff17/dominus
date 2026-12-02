@@ -85,6 +85,10 @@ with open(os.path.join(os.environ['E2E_WORLD'], 'approval-calls'), 'a') as f:
 path = os.path.join(run, pid + '.json')
 p = json.load(open(path))
 if cmd == 'approve' and p.get('title', '').startswith('FAIL'):
+    # As the real one's finish(): the file says it failed, and why.
+    p['status'] = 'failed'
+    p['result'] = {'ok': False, 'message': 'The push was refused', 'at': 0, 'auto': False}
+    json.dump(p, open(path, 'w'))
     print(json.dumps({'ok': False, 'message': 'The push was refused'}))
     sys.exit(1)
 if cmd == 'dismiss':
@@ -231,6 +235,7 @@ export async function world() {
   box.settings({
     'monitors.githubHosts': ['github.com'],
     'monitors.gitlabHosts': ['gitlab.example.com'],
+    'monitors.logs.protected': ['u*'],
     'jira.board': '42',
     'general.folder': join(root, 'projects'),
   })

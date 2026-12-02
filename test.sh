@@ -38,12 +38,12 @@ suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.tes
 # dominusd end to end, in a fake world, every response checked against
 # docs/api/openapi.yaml (tests/e2e/).
 suite_api() { node --test "$ROOT"/tests/e2e/*.test.mjs; }
-# The desktop app driven by Playwright on a private X display
-# (desktop/tests/). Needs `npm ci` in desktop/ and Xvfb; skipped without them
-# except on CI.
+# The desktop app driven by Playwright (desktop/tests/), on a private X
+# display where Xvfb can start and headless where it can't. Needs `npm ci` in
+# desktop/; skipped without it except on CI.
 suite_desktop() {
-  if [[ ! -d $ROOT/desktop/node_modules ]] || ! command -v Xvfb >/dev/null; then
-    echo "skip: desktop/node_modules or Xvfb missing (cd desktop && npm ci)"
+  if [[ ! -d $ROOT/desktop/node_modules ]]; then
+    echo "skip: desktop/node_modules missing (cd desktop && npm ci)"
     [[ ${CI:-} != true ]]
     return
   fi

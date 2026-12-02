@@ -13,6 +13,7 @@ import type { MonitorsState } from '../viewer/monitors/state.ts'
 import { UNTILS, type AttachOptions } from '../viewer/monitors/prs/attach.ts'
 import { gateKey, pipeKey } from '../viewer/monitors/pipes/pipelines.ts'
 import type { Source } from '../viewer/monitors/logs/sources.ts'
+import { isProtected } from '../viewer/monitors/logs/state.ts'
 import { roleCounts, sameUrl } from '../viewer/monitors/rows.ts'
 import { type ActionResult, type Context, noteResult } from './context.ts'
 import { type Route, bool, invalid, isObj, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
@@ -180,6 +181,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         folder,
         sources: SOURCES.map(id => ({ id, isAvailable: !(id in blocked), blockedBy: (blocked as Record<string, string>)[id] ?? null })),
         envs: o.envs,
+        protectedEnvs: o.envs.filter(e => isProtected(m.s.logs, e)),
         levels: o.levels,
         fors: o.fors,
         defaults: { level: o.level, for: o.for, model: o.model, effort: o.effort },

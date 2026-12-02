@@ -1,0 +1,70 @@
+// A live terminal in the window: xterm drawing what pty.py runs.
+
+import { FitAddon } from '@xterm/addon-fit'
+import { Terminal } from '@xterm/xterm'
+import { useEffect, useRef } from 'preact/hooks'
+import { D } from '../api.ts'
+
+const THEME = {
+  background: '#0a0b0b',
+  foreground: '#d9e9e3',
+  cursor: '#5fcca9',
+  cursorAccent: '#0a0b0b',
+  selectionBackground: '#373d3c',
+  black: '#373d3c',
+  red: '#f2647e',
+  green: '#a6e35f',
+  yellow: '#e6d27c',
+  blue: '#86afe2',
+  magenta: '#d98bc4',
+  cyan: '#5fcca9',
+  white: '#bed3cc',
+  brightBlack: '#61706c',
+  brightRed: '#f2647e',
+  brightGreen: '#a6e35f',
+  brightYellow: '#e6d27c',
+  brightBlue: '#86afe2',
+  brightMagenta: '#d98bc4',
+  brightCyan: '#5fcca9',
+  brightWhite: '#a2bdb5',
+}
+
+let next = 0
+
+// argv empty runs your shell. `onExit` hears the program end.
+export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void }) {
+  const host = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const el = host.current
+    if (!el) return
+    const id = `t${++next}`
+    const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000 })
+    const fit = new FitAddon()
+    term.loadAddon(fit)
+    term.open(el)
+    fit.fit()
+    const offData = D().pty.onData((tid, text) => tid === id && term.write(text))
+    const offExit = D().pty.onExit((tid, code) => {
+      if (tid !== id) return
+      term.write(`\r\n\x1b[2m[ended${code ? ` with ${code}` : ''}]\x1b[0m\r\n`)
+      onExit?.(code)
+    })
+    const input = term.onData(d => D().pty.write(id, d))
+    void D().pty.open(id, argv, cwd, term.cols, term.rows)
+    const ro = new ResizeObserver(() => {
+      fit.fit()
+      D().pty.resize(id, term.cols, term.rows)
+    })
+    ro.observe(el)
+    term.focus()
+    return () => {
+      ro.disconnect()
+      input.dispose()
+      offData()
+      offExit()
+      D().pty.close(id)
+      term.dispose()
+    }
+  }, [argv.join('\0'), cwd])
+  return <div ref={host} class="term" data-testid="terminal" />
+}

@@ -18,3 +18,7 @@ node_modules/
 
 # type declarations Claude Code writes beside a loaded mod
 diagram-plugin/.claude-plugin/types/
+
+# the desktop app's build and its UI tests' screenshots
+desktop/dist/
+desktop/test-results/

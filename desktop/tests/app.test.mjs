@@ -1,0 +1,361 @@
+// The desktop app end to end: the real Electron app, driven by Playwright
+// on a private X display (tests/xvfb.sh), against the real dominusd in the
+// fake world of tests/e2e/world.mjs. Each screen is used the way a person
+// would, and what it did is checked where it lands: the fake claude's and
+// approval.py's call logs, the settings and todo files, the API.
+// Screenshots of each screen go to test-results/shots/.
+
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, beforeEach, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { _electron } from '@playwright/test'
+import { world } from '../../tests/e2e/world.mjs'
+
+const HERE = import.meta.dirname
+const APP = join(HERE, '..')
+const SHOTS = join(APP, 'test-results', 'shots')
+mkdirSync(SHOTS, { recursive: true })
+
+let w
+let d
+let app
+let page
+let stderr = ''
+
+// Headless Electron (no X display) draws nothing a screenshot can take.
+const isHeadless = !process.env.DISPLAY
+const shot = name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) }))
+async function until(what, fn, ms = 15000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn()
+    if (v) return v
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`)
+    await sleep(150)
+  }
+}
+const lastBg = () => w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
+const nav = name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click()
+const toast = () => page.getByTestId('toast')
+
+before(async () => {
+  w = await world()
+  d = await w.dominusd()
+  const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu'] : []
+  app = await _electron.launch({
+    executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
+    args: ['--no-sandbox', ...display, `--user-data-dir=${join(w.root, 'electron')}`, APP],
+    env: { ...w.env, ...(isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1' },
+  })
+  app.process().stderr?.on('data', b => (stderr += b))
+  app.process().on('exit', (code, signal) => console.error(`electron exited ${code} ${signal}:\n${stderr.slice(-3000)}`))
+  page = await app.firstWindow()
+  page.on('dialog', dialog => void dialog.accept())
+  page.on('crash', () => console.error('renderer crashed'))
+  page.on('close', () => console.error('page closed'))
+  page.on('pageerror', e => console.error('page error', e))
+  page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
+  await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+})
+
+after(async () => {
+  // The app's own log, for whatever a failing test needs to see.
+  if (process.env.DESKTOP_TEST_LOG && w) {
+    for (const f of readdirSync(w.root, { recursive: true })) if (String(f).endsWith('desktop.log')) console.error(readFileSync(join(w.root, String(f)), 'utf8').slice(-6000))
+  }
+  await app?.close()
+  await w?.close()
+})
+
+// Each test starts with no dialog open, whatever the one before left.
+beforeEach(async () => {
+  for (let i = 0; i < 3 && (await page.locator('.scrim').count()); i++) await page.keyboard.press('Escape')
+})
+
+test('the board puts every agent in its lane, and the monitors under them', async () => {
+  const lane = name => page.locator(`section[aria-label="${name}"]`)
+  await lane('Needs you').locator('[data-agent=s-perm]').waitFor()
+  await lane('Working').locator('[data-agent=s-work]').waitFor()
+  await lane('Done').locator('[data-agent=s-done]').waitFor()
+  await lane('Idle').getByText('nightly').waitFor()
+  assert.match(await lane('Needs you').locator('[data-agent=s-perm]').innerText(), /npm test -- checkout/)
+  // Done has no buttons; cards only open their agent.
+  assert.equal(await lane('Done').locator('button:not([data-agent])').count(), 0)
+  assert.equal(await lane('Needs you').locator('button:not([data-agent])').count(), 0)
+  await page.locator('section[aria-label=Monitors] [data-monitor="s-mon:t1"]').waitFor()
+  assert.match(await page.locator('section[aria-label=Monitors]').innerText(), /PR #77 pipeline/)
+  // The badges: one needs you, and proposals wait.
+  assert.match(await page.locator('[data-screen=board]').innerText(), /▲ 1/)
+  assert.match(await page.locator('[data-screen=approvals]').innerText(), /\d/)
+  await shot('board')
+})
+
+test('the working card shows its task on hover, and the filter narrows the board', async () => {
+  await page.locator('section[aria-label=Working] [data-agent=s-work]').hover()
+  const tip = page.getByRole('tooltip')
+  await tip.waitFor()
+  assert.match(await tip.innerText(), /Refactor the parser/)
+  await shot('board-tooltip')
+  await page.mouse.move(5, 5)
+  await page.getByLabel('Filter agents').fill('parser')
+  await until('the filter', async () => (await page.locator('.lanes [data-agent]').count()) === 1)
+  await page.getByLabel('Filter agents').fill('')
+  await page.getByRole('radio', { name: 'List' }).click()
+  await page.locator('table[aria-label=Agents] [data-agent=s-done]').waitFor()
+  await page.getByRole('radio', { name: 'Lanes' }).click()
+})
+
+test('the sidebar folds to icons and opens again', async () => {
+  const width = () => page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width)
+  await page.getByRole('button', { name: 'Collapse sidebar' }).click()
+  await until('the sidebar to fold', async () => (await width()) === 64)
+  await shot('sidebar-folded')
+  await page.getByRole('button', { name: 'Expand sidebar' }).click()
+  await until('the sidebar to open', async () => (await width()) === 232)
+})
+
+test('a card opens its session: folded sidebar, live terminal, transcript, inspector', async () => {
+  await nav('board')
+  await page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
+  await until('the sidebar to fold', async () => (await page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width)) === 64)
+  // The terminal runs ghostty-hub attach, which runs the fake claude attach.
+  await until('the attached terminal', async () => /attached to job-perm/.test(await page.getByTestId('terminal').innerText()))
+  await page.getByTestId('terminal').click()
+  await page.keyboard.type('yes please')
+  await until('the echo', async () => /yes please/.test(await page.getByTestId('terminal').innerText()))
+  await shot('session-terminal')
+  await page.getByRole('tab', { name: 'Transcript' }).click()
+  await until('the transcript', async () => /Fix the flaky checkout test/.test(await page.getByTestId('transcript').innerText()))
+  assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context/)
+  await shot('session-transcript')
+})
+
+test('Shell here opens your shell in the agent’s folder', async () => {
+  await page.getByRole('button', { name: 'Shell here' }).click()
+  const term = page.getByTestId('terminal')
+  await term.waitFor()
+  await term.click()
+  await page.keyboard.type('pwd; echo pty-$((6*7))\n')
+  await until('the shell', async () => /pty-42/.test(await term.innerText()))
+  assert.match(await term.innerText(), /projects\/api/)
+})
+
+test('opening a finished agent marks it read, and a stopped one restarts', async () => {
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
+  await until('s-done to move to Idle', async () => (await d.get('/v1/agents')).body.agents.find(a => a.id === 's-done')?.state === 'idle')
+  await nav('board')
+  await page.locator('section[aria-label=Idle]').getByText('nightly').click()
+  await page.getByRole('button', { name: 'Restart' }).first().click()
+  await until('claude respawn', async () => w.calls('claude-calls').some(c => c.args[0] === 'respawn' && c.args[1] === 'job-stopped'))
+})
+
+test('New agent starts a background agent with what the form says', async () => {
+  await nav('board')
+  await page.getByRole('button', { name: 'New agent' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New agent' })
+  await dialog.waitFor()
+  await dialog.getByLabel('Task').fill('Add a health check endpoint')
+  await dialog.locator('button[aria-pressed]').filter({ hasText: 'web' }).click()
+  await dialog.getByRole('radio', { name: 'Current branch' }).click()
+  await dialog.getByRole('radio', { name: 'Sonnet' }).click()
+  await dialog.getByRole('radio', { name: 'plan' }).click()
+  await dialog.getByRole('radio', { name: 'high', exact: true }).click()
+  await shot('new-agent')
+  const before = w.calls('claude-calls').length
+  await dialog.getByRole('button', { name: 'Start agent' }).click()
+  const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  assert.ok(bg.args.includes('plan'), bg.args.join(' '))
+  assert.ok(bg.args.includes('sonnet'), bg.args.join(' '))
+  assert.match(bg.args.at(-1), /Add a health check endpoint/)
+  assert.match(bg.cwd ?? JSON.stringify(bg), /projects\/web/)
+  // It opens in Session once agentd sees it.
+  await page.getByTestId('session-title').waitFor()
+  await page.getByTestId('session-title').filter({ hasText: 'add-a-health-check-endpoint' }).waitFor()
+})
+
+test('the palette finds agents and runs actions', async () => {
+  await nav('board')
+  await page.keyboard.press('Control+k')
+  const dialog = page.getByRole('dialog', { name: 'Search or run' })
+  await dialog.waitFor()
+  await page.keyboard.type('parser')
+  await dialog.getByRole('option').first().waitFor()
+  assert.match(await dialog.getByRole('option').first().innerText(), /parser/)
+  await shot('palette')
+  await page.keyboard.press('Enter')
+  await page.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
+})
+
+test('approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed', async () => {
+  await nav('approvals')
+  await page.locator('[data-proposal="1001-push-gad"]').click()
+  await page.getByTestId('proposal-title').waitFor()
+  await page.getByTestId('diff').waitFor()
+  const push = page.getByRole('button', { name: 'Push', exact: true })
+  const files = page.locator('section[aria-label=Diff] button[aria-pressed]')
+  const n = await files.count()
+  assert.ok(n >= 1)
+  if (n > 1) assert.equal(await push.isDisabled(), true)
+  for (let i = 0; i < n; i++) await files.nth(i).click()
+  await shot('approvals-push')
+  await until('Push to unlock once every file was seen', async () => !(await push.isDisabled()))
+  await push.click()
+  await until('approve 1001', async () => w.calls('approval-calls').find(c => c.id === '1001-push-gad' && c.cmd === 'approve'))
+
+  await page.locator('[data-proposal="1002-reply-ci"]').click()
+  await page.getByLabel('Body').fill('Fixed in the next commit, thanks.')
+  await page.getByRole('button', { name: 'Post', exact: true }).click()
+  const reply = await until('approve 1002', async () => w.calls('approval-calls').find(c => c.id === '1002-reply-ci' && c.cmd === 'approve'))
+  assert.match(JSON.stringify(reply), /Fixed in the next commit/)
+
+  await page.locator('[data-proposal="1003-retry"]').click()
+  await page.getByRole('button', { name: 'Reject' }).click()
+  await until('reject 1003', async () => w.calls('approval-calls').find(c => c.id === '1003-retry' && c.cmd === 'reject'))
+
+  // The fake approval.py refuses this push: it fails, says why, and can be dismissed.
+  await page.locator('[data-proposal="1004-push-fail"]').click()
+  await page.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
+  await page.getByTestId('diff').waitFor()
+  for (let i = 0; i < (await files.count()); i++) await files.nth(i).click()
+  await until('Push to unlock', async () => !(await push.isDisabled()))
+  await push.click()
+  await page.locator('.banner').filter({ hasText: 'This failed' }).waitFor()
+  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await until('1004 gone', async () => (await d.get('/v1/proposals/1004-push-fail')).status === 404)
+})
+
+test('monitors: running, PRs with the attach drawer, pipelines and their gates, a log watcher', async () => {
+  await nav('monitors')
+  await page.locator('[data-monitor="s-mon:t1"]').waitFor()
+  await shot('monitors-running')
+
+  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'PRs' }).click()
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  const row = page.locator('tr[data-pr="https://github.com/jl/dotfiles/pull/44"]')
+  await row.waitFor()
+  await row.locator('input[type=checkbox]').check()
+  const drawer = page.locator('aside[aria-label="Attach a monitor"]')
+  await drawer.waitFor()
+  await drawer.getByRole('radio', { name: '24h' }).click()
+  await shot('monitors-prs')
+  const before = w.calls('claude-calls').length
+  await drawer.getByRole('button', { name: 'Start' }).click()
+  const bg = await until('pr-babysit', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  assert.match(bg.args.at(-1), /pr-babysit/)
+  assert.match(bg.args.at(-1), /dotfiles\/pull\/44/)
+
+  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Pipelines' }).click()
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  const gate = page.locator('[data-gate]').first()
+  await gate.waitFor()
+  await shot('monitors-pipelines')
+  await gate.getByRole('button', { name: 'Run' }).click()
+  await until('the gate’s result', async () => (await toast().count()) > 0)
+  const pipesBefore = w.calls('claude-calls').length
+  await page.getByLabel('Pipeline to watch').fill('github.com/jl/dotfiles@main')
+  await page.getByRole('button', { name: 'Start watching' }).click()
+  const watch = await until('pipeline-watch', async () => w.calls('claude-calls').slice(pipesBefore).find(c => c.args[0] === '--bg'))
+  assert.match(watch.args.at(-1), /pipeline-watch/)
+
+  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Log watcher' }).click()
+  const form = page.locator('form[aria-label="New log watcher"]')
+  await form.waitFor()
+  await form.getByRole('radio', { name: 'local' }).click()
+  await form.getByRole('radio', { name: /Docker/ }).click()
+  await form.getByLabel('Watch for').fill('TimeoutError in the worker')
+  await shot('monitors-logs')
+  const logsBefore = w.calls('claude-calls').length
+  await page.getByRole('button', { name: 'Start watching' }).click()
+  const logs = await until('log-watcher', async () => w.calls('claude-calls').slice(logsBefore).find(c => c.args[0] === '--bg'))
+  assert.match(logs.args.at(-1), /log-watcher/)
+
+  await nav('monitors')
+  await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Running' }).click()
+  await page.locator('[data-monitor="s-mon:t1"]').click()
+  const said = async () => ((await toast().count()) ? await toast().innerText() : '')
+  const saidBefore = await said()
+  await page.locator('aside[aria-label="Selected monitor"]').getByRole('button', { name: 'Stop' }).click()
+  // The fake world's agent can't stop a task; dominusd's answer is shown.
+  await until('the stop’s answer', async () => {
+    const now = await said()
+    return now && now !== saidBefore
+  })
+})
+
+test('tickets: the sprint board from Jira, a ticket’s drawer, starting its worker', async () => {
+  await nav('tickets')
+  await page.getByRole('button', { name: 'Refresh' }).click()
+  await page.locator('[data-ticket=ENG-1]').waitFor()
+  assert.match(await page.locator('main[aria-label=Tickets] header').innerText(), /Payments/)
+  await page.locator('[data-ticket=ENG-1]').click()
+  const drawer = page.locator('aside[aria-label=ENG-1]')
+  await drawer.waitFor()
+  await shot('tickets')
+  const before = w.calls('claude-calls').length
+  await drawer.getByRole('button', { name: 'Start worker' }).click()
+  const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  assert.match(bg.args.at(-1), /ticket-work .*ENG-1/)
+  await page.getByRole('button', { name: 'Board…' }).click()
+  const picker = page.getByRole('dialog', { name: 'Pick a board' })
+  await picker.getByLabel('Board name').fill('Pay')
+  await picker.getByRole('button', { name: 'Search' }).click()
+  await picker.getByRole('option').filter({ hasText: 'Payments' }).click()
+  await picker.waitFor({ state: 'detached' })
+})
+
+test('todo: add by hand, finish, undo, and hand one off', async () => {
+  await nav('todo')
+  await page.locator('[data-todo=a1]').waitFor()
+  await shot('todo')
+  await page.getByLabel('Describe a todo').fill('Check the API docs')
+  await page.getByRole('button', { name: 'Add by hand' }).click()
+  const added = await until('the new todo', async () => (await d.get('/v1/todos')).body.todos.find(t => t.title === 'Check the API docs'))
+  const item = page.locator(`[data-todo="${added.id}"]`)
+  await item.waitFor()
+  await item.getByRole('button', { name: 'Done' }).click()
+  await until('it done', async () => (await d.get('/v1/todos')).body.todos.find(t => t.id === added.id)?.doneAt)
+  await page.getByText(/done today/).click()
+  await item.getByRole('button', { name: 'Undo' }).click()
+  await until('it open again', async () => (await d.get('/v1/todos')).body.todos.find(t => t.id === added.id)?.doneAt === null)
+  await page.locator('[data-todo=a1]').getByRole('button', { name: 'Hand off' }).click()
+  const bar = page.locator('[aria-label="Hand off"]')
+  await bar.waitFor()
+  const before = w.calls('claude-calls').length
+  await bar.getByRole('button', { name: 'Hand off' }).click()
+  const bg = await until('the handoff', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  assert.match(bg.args.at(-1), /release notes/)
+})
+
+test('diagrams: the one the finished agent drew, as an image', async () => {
+  await nav('diagrams')
+  await page.locator('[data-diagram]').first().waitFor()
+  const img = page.getByTestId('diagram-image')
+  await img.waitFor()
+  await until('the image to load', async () => (await img.evaluate(i => i.naturalWidth)) > 0)
+  await page.getByRole('button', { name: 'Zoom in' }).click()
+  await shot('diagrams')
+})
+
+test('settings: change one, see it saved, reset it, search them all', async () => {
+  await nav('settings')
+  await page.locator('[data-section=newAgent]').click()
+  const model = page.locator('[data-setting="newAgent.task.model"]')
+  await model.waitFor()
+  await model.getByRole('radio', { name: 'sonnet' }).click()
+  await until('the setting saved', async () => {
+    const s = (await d.get('/v1/settings')).body
+    return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'sonnet'
+  })
+  await shot('settings')
+  await model.getByText('Reset').click()
+  await until('the setting reset', async () => {
+    const s = (await d.get('/v1/settings')).body
+    return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'opus'
+  })
+  await page.getByLabel('Search settings').fill('sandbox')
+  await page.locator('main[aria-label="Search results"] [data-setting]').first().waitFor()
+})

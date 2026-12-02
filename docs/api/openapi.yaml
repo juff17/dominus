@@ -1351,7 +1351,7 @@ components:
 
     LogSources:
       type: object
-      required: [folder, sources, envs, levels, fors, defaults]
+      required: [folder, sources, envs, protectedEnvs, levels, fors, defaults]
       properties:
         folder: { type: string }
         sources:
@@ -1364,6 +1364,7 @@ components:
               isAvailable: { type: boolean }
               blockedBy: { type: [string, 'null'], description: 'What is missing: kubectl, kubeconfig, elastic' }
         envs: { type: array, items: { type: string } }
+        protectedEnvs: { type: array, items: { type: string }, description: 'The envs Settings › Log watcher › Protected names: starting on one needs isProtected, after asking once more' }
         levels: { type: array, items: { type: string } }
         fors: { type: array, items: { type: string } }
         defaults:

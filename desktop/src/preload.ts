@@ -1,0 +1,40 @@
+// What the window may ask of the main process, and nothing else.
+
+import { contextBridge, ipcRenderer } from 'electron'
+
+type Reply = { status: number; type: string; body: unknown }
+type Event = { type: string; data: unknown }
+
+const dominus = {
+  call: (method: string, path: string, body?: unknown): Promise<Reply> => ipcRenderer.invoke('api:call', method, path, body),
+  upload: (path: string, bytes: Uint8Array, type: string): Promise<Reply> => ipcRenderer.invoke('api:upload', path, bytes, type),
+  onEvent: (cb: (e: Event) => void): (() => void) => {
+    const fn = (_: unknown, e: Event) => cb(e)
+    ipcRenderer.on('api:event', fn)
+    return () => ipcRenderer.off('api:event', fn)
+  },
+  pty: {
+    open: (id: string, argv: string[], cwd: string, cols: number, rows: number): Promise<void> => ipcRenderer.invoke('pty:open', id, argv, cwd, cols, rows),
+    write: (id: string, data: string) => ipcRenderer.send('pty:write', id, data),
+    resize: (id: string, cols: number, rows: number) => ipcRenderer.send('pty:resize', id, cols, rows),
+    close: (id: string) => ipcRenderer.send('pty:close', id),
+    onData: (cb: (id: string, text: string) => void): (() => void) => {
+      const fn = (_: unknown, id: string, text: string) => cb(id, text)
+      ipcRenderer.on('pty:data', fn)
+      return () => ipcRenderer.off('pty:data', fn)
+    },
+    onExit: (cb: (id: string, code: number | null) => void): (() => void) => {
+      const fn = (_: unknown, id: string, code: number | null) => cb(id, code)
+      ipcRenderer.on('pty:exit', fn)
+      return () => ipcRenderer.off('pty:exit', fn)
+    },
+  },
+  open: {
+    path: (p: string): Promise<string> => ipcRenderer.invoke('open:path', p),
+    url: (u: string): Promise<string> => ipcRenderer.invoke('open:url', u),
+    editor: (p: string): Promise<string> => ipcRenderer.invoke('open:editor', p),
+  },
+}
+
+export type Dominus = typeof dominus
+contextBridge.exposeInMainWorld('dominus', dominus)

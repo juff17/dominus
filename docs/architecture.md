@@ -20,6 +20,10 @@ points up.
 | 4. agents | `agents/` | The model of Claude sessions: agentd and its scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
 | 5. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other, except through `tray/approvals.ts` and `tray/navigate.ts`, which are libraries |
 
+`daemon/` is dominusd, the HTTP API the desktop app uses (below). Like
+`bin/`, it sits above every layer and may import any of them: it serves what
+the hub, the tray and the viewers already do, rather than doing it again.
+
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell
 lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whose work is TypeScript is a shim over a module there (`bin/ghostty-todo` over `todo-cli.ts`), which sits above every layer and may import any of them.
 
@@ -77,6 +81,11 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   └── rail/                the rail and its drawing
 ├── tray/                    tray (the command), items, rows (row types), approvals, links,
 │                            navigate, permission
+├── daemon/                  dominusd (entry: the server, its idle exit), http (routes, problems,
+│                            the event stream), context (what routes share: agentd, the
+│                            settings, act and noteResult), client (finds or starts dominusd),
+│                            then one file of routes per feature: agents, monitors, proposals,
+│                            tickets, todos, settings, transcript, media, tray
 └── viewer/                  modes, view, logging, tab (the tab-changed and folder watches), and
     │                        one folder per mode or popup:
     ├── shared/              what several viewers do alike: note (the footer note, its tones
@@ -325,6 +334,33 @@ Environment variables say whose they are by their prefix:
 
 New code uses `AGENT_HUB_` for hub state and `DOMINUS_` for install.
 
+## Desktop app
+
+`desktop/` is an Electron app with every screen the TUI has, built from the
+master design canvas. It keeps no state of its own: everything comes from
+dominusd over its Unix socket (`$XDG_RUNTIME_DIR/agent-hub/api.sock`), whose
+contract is `docs/api/openapi.yaml`. Colours come from `theme/verdigris.json`,
+the same source as the TUI's palette (`theme/build.mjs` writes
+`desktop/src/renderer/theme.css`; `tests/contract/colours.test.mjs` keeps them
+equal).
+
+```
+desktop/
+├── build.mjs           esbuild: main, preload and renderer into dist/
+├── src/main/           main (the window, IPC), api (the socket, starting dominusd,
+│                       the event stream), pty and ptybridge.py (terminals)
+├── src/preload.ts      window.dominus: the only door from the page to the machine
+├── src/renderer/       main (the shell), api (the live store, routes, actions), ui
+│   └── screens/        one file per screen: board, session, monitors, approvals,
+│                       tickets, todo, diagrams, settings, and the new agent and
+│                       palette dialogs
+└── tests/              Playwright against the real app and dominusd in the fake
+                        world of tests/e2e/world.mjs; xvfb.sh gives it a display
+```
+
+`./install.sh --desktop` installs its npm packages, builds it, and adds
+Dominus to the app menu.
+
 ## Tests
 
 | Where | What | Run |
@@ -332,3 +368,5 @@ New code uses `AGENT_HUB_` for hub state and `DOMINUS_` for install.
 | next to each module, `*.test.ts` (and in `install/walkthrough/`) | unit tests | `./test.sh ghostty` |
 | `tests/contract/` | files different parts must agree on: keys, colours, settings keys, log format, layers, text paths; and `install.sh` against stub sudo, apt, snap and claude | `./test.sh contract` |
 | `hub-plugin/tests/` | the hub's skill scripts and `agent_hub`, with fake `gh`, `glab`, `kubectl` and `docker` | `./test.sh hub` |
+| `tests/e2e/` | dominusd end to end: every route called against a fake world (claude, gh, glab, Jira, approval.py), every answer checked against `docs/api/openapi.yaml` | `./test.sh api` |
+| `desktop/tests/` | the desktop app end to end: each screen used through Playwright, and what it did checked in the fake world | `./test.sh desktop` |
