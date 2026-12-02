@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import { CONF } from '../harness.mjs'
 
 // bin/lib holds the typed parts of the entry scripts, above every layer.
-const LAYER = { core: 1, settings: 2, tui: 3, agents: 4, hub: 5, tray: 5, viewer: 5, bin: 6 }
+const LAYER = { core: 1, settings: 2, tui: 3, agents: 4, hub: 5, tray: 5, viewer: 5, bin: 6, daemon: 6 }
 // What an app may take from another app.
 const SHARED = new Set(['tray/approvals.ts', 'tray/links.ts', 'tray/navigate.ts', 'tray/permission.ts'])
 

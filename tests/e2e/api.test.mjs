@@ -1,0 +1,442 @@
+// dominusd end to end: the real daemon, over its socket, in the fake world
+// of world.mjs. Every route is called, each of its refusals is tried, and
+// every response is checked against docs/api/openapi.yaml. The last tests
+// fail when a route dominusd serves is missing from the spec, or the spec
+// names one nobody called.
+
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
+import { after, before, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { CONF } from '../harness.mjs'
+import { check, operationOf, operations } from './openapi.mjs'
+import { world } from './world.mjs'
+
+let w
+let d
+const called = new Set()
+
+// Every call goes through here: checked against the spec, and counted.
+async function call(method, path, body, headers) {
+  const res = await d.call(method, path, body, headers)
+  const o = operationOf(method, path)
+  if (o) called.add(`${o.method} ${o.path}`)
+  assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
+  return res
+}
+const get = path => call('GET', path)
+const post = (path, body = {}) => call('POST', path, body)
+const patch = (path, body) => call('PATCH', path, body)
+const put = (path, body) => call('PUT', path, body)
+const del = path => call('DELETE', path)
+
+const snapshot = async () => (await get('/v1/snapshot')).body
+const agentOf = async id => (await snapshot()).agents.find(a => a.id === id)
+async function until(what, fn, ms = 15000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn()
+    if (v) return v
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`)
+    await sleep(100)
+  }
+}
+
+before(async () => {
+  w = await world()
+  d = await w.dominusd()
+})
+after(async () => {
+  await w?.close()
+})
+
+// ------------------------------------------------------------ state
+
+test('health and the snapshot: every agent in its state, the proposals and the note', async () => {
+  const h = (await get('/v1/health')).body
+  assert.equal(h.version, '1')
+  const s = await snapshot()
+  const byId = Object.fromEntries(s.agents.map(a => [a.id, a]))
+  assert.equal(byId['s-perm'].state, 'needs')
+  assert.equal(byId['s-perm'].need, 'permission')
+  assert.match(byId['s-perm'].cmd, /npm test -- checkout/)
+  assert.equal(byId['s-work'].state, 'working')
+  assert.equal(byId['s-done'].state, 'done')
+  assert.equal(byId['s-stopped'].isStopped, true)
+  assert.equal(byId['s-mon'].monitors.length, 1)
+  assert.equal(byId['s-mon'].isWatcher, true)
+  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail'])
+  assert.equal(s.notes[0].title, 'Pipeline passed')
+  assert.equal(s.counts.proposals, 4)
+  assert.equal((await get('/v1/agents')).body.agents.length, s.agents.length)
+})
+
+test('events: a snapshot first, then each action result', async () => {
+  const ev = d.events()
+  try {
+    const first = await ev.until(e => e.event === 'snapshot')
+    assert.ok(Array.isArray(first.data.agents))
+    const r = await post('/v1/prs/refresh')
+    assert.equal(r.status, 202)
+    const done = await ev.until(e => e.event === 'actionResult' && e.data.actionId === r.body.actionId, 30000)
+    assert.equal(done.data.result.isOk, true)
+  } finally {
+    ev.stop()
+  }
+})
+
+test('refusals: no such route, a method it lacks, a body that is not JSON', async () => {
+  assert.equal((await d.get('/v1/nothing')).status, 404)
+  assert.equal((await d.call('DELETE', '/v1/health')).status, 405)
+  const bad = await d.call('POST', '/v1/agents', Buffer.from('{not json'), { 'content-type': 'application/json' })
+  assert.equal(bad.status, 400)
+  assert.equal(bad.body.type, 'bad-json')
+})
+
+// ------------------------------------------------------------ agents
+
+test('start an agent: claude --bg with New agent’s options, then it is on the board', async () => {
+  const folder = join(w.root, 'projects', 'api')
+  const r = await call('POST', '/v1/agents?wait=true', { folder, prompt: 'Add a health check', model: 'sonnet', permissionMode: 'plan', inWorktree: false })
+  assert.equal(r.body.isOk, true, r.body.message)
+  const bg = w.calls('claude-calls').find(c => c.args[0] === '--bg')
+  assert.ok(bg, 'claude --bg was not run')
+  assert.equal(bg.cwd, folder)
+  assert.deepEqual(bg.args.slice(bg.args.indexOf('--model'), bg.args.indexOf('--model') + 2), ['--model', 'sonnet'])
+  assert.ok(bg.args.includes('plan'))
+  assert.match(bg.args.at(-1), /Add a health check/)
+  await until('the new agent', async () => (await snapshot()).agents.find(a => a.prompt.includes('Add a health check')))
+  assert.ok((await get('/v1/folders')).body.folders.some(f => f.path === folder))
+  assert.ok((await get('/v1/folders?q=API')).body.folders.length >= 1)
+})
+
+test('start an agent: what it refuses', async () => {
+  assert.equal((await post('/v1/agents', { folder: '/tmp' })).status, 422)
+  const bad = await post('/v1/agents', { folder: '/tmp', prompt: 'x', model: 'gpt' })
+  assert.equal(bad.status, 422)
+  assert.equal(bad.body.errors[0].field, 'model')
+  assert.equal((await post('/v1/agents', { folder: '/tmp', prompt: '   ' })).status, 422)
+})
+
+test('answer: a background agent has no prompt on screen to answer; one not asking is refused', async () => {
+  const r = await post('/v1/agents/s-perm/answer', { decision: 'allow' })
+  assert.equal(r.status, 200)
+  assert.equal(r.body.isOk, false)
+  assert.ok(r.body.message)
+  assert.equal((await post('/v1/agents/s-work/answer', { decision: 'deny' })).status, 409)
+  assert.equal((await post('/v1/agents/s-perm/answer', { decision: 'maybe' })).status, 422)
+  assert.equal((await post('/v1/agents/nobody/answer', { decision: 'allow' })).status, 404)
+})
+
+test('go: with no workspace running, it says so', async () => {
+  const r = await post('/v1/agents/s-done/go')
+  assert.equal(r.body.isOk, false)
+  assert.ok(r.body.message)
+})
+
+test('terminal and transcript', async () => {
+  const t = (await get('/v1/agents/s-perm/terminal')).body
+  assert.deepEqual(t.argv.slice(-2), ['attach', 'job-perm'])
+  const page = (await get('/v1/agents/s-done/transcript')).body
+  assert.equal(page.turns[0].role, 'assistant')
+  assert.match(page.turns[0].text, /Fixed/)
+  assert.ok(page.turns.some(x => x.role === 'tool' && x.text.startsWith('Edit(')))
+  const one = (await get('/v1/agents/s-done/transcript?limit=1')).body
+  assert.equal(one.turns.length, 1)
+  assert.ok(one.nextCursor)
+  const next = (await get(`/v1/agents/s-done/transcript?limit=1&cursor=${one.nextCursor}`)).body
+  assert.notDeepEqual(next.turns[0], one.turns[0])
+  assert.equal((await get('/v1/agents/nobody/transcript')).status, 404)
+})
+
+test('diagrams: listed and served as the image the pane drew', async () => {
+  const list = (await get('/v1/agents/s-done/diagrams')).body.diagrams
+  assert.deepEqual(list.map(x => x.title), ['Login flow'])
+  const img = await get('/v1/agents/s-done/diagrams/0/image')
+  assert.equal(img.type, 'image/png')
+  assert.equal(img.raw.subarray(1, 4).toString(), 'PNG')
+  assert.equal((await get('/v1/agents/s-done/diagrams/9/image')).status, 404)
+  assert.deepEqual((await get('/v1/agents/s-work/diagrams')).body.diagrams, [])
+})
+
+test('seen moves a finished agent from Done to Idle', async () => {
+  assert.equal((await post('/v1/agents/s-done/seen')).status, 204)
+  await until('s-done idle', async () => (await agentOf('s-done'))?.state === 'idle')
+})
+
+test('restart: a stopped agent is respawned, a live one refused; restart-stopped finds none left', async () => {
+  assert.equal((await post('/v1/agents/s-work/restart')).status, 409)
+  const r = await call('POST', '/v1/agents/s-stopped/restart?wait=true')
+  assert.equal(r.status, 200)
+  assert.ok(w.calls('claude-calls').some(c => c.args[0] === 'respawn' && c.args[1] === 'job-stopped'), 'claude respawn was not run')
+  await until('s-stopped live', async () => (await agentOf('s-stopped'))?.isStopped === false)
+  const all = await post('/v1/agents/restart-stopped')
+  assert.equal(all.status, 200)
+  assert.equal(all.body.isOk, false)
+})
+
+test('close: refused while it works; an idle background agent is ended', async () => {
+  const busy = await post('/v1/agents/s-work/close')
+  assert.equal(busy.status, 409)
+  assert.ok(busy.body.title)
+  const r = await post('/v1/agents/s-done/close')
+  assert.equal(r.status, 200)
+  assert.ok(r.body.message)
+})
+
+// ------------------------------------------------------------ proposals
+
+test('proposals: listed, read whole, and a push’s diff whole or by commit', async () => {
+  const list = (await get('/v1/proposals')).body.proposals
+  assert.equal(list.length, 4)
+  const push = (await get('/v1/proposals/1001-push-gad')).body
+  assert.equal(push.push.commits.length, 2)
+  assert.equal(push.agentId, 's-mon')
+  const whole = (await get('/v1/proposals/1001-push-gad/diff')).body
+  assert.deepEqual(whole.files.map(f => f.path).sort(), ['log.js', 'sync.js'])
+  assert.match(whole.diff, /\+export const log/)
+  const one = (await get(`/v1/proposals/1001-push-gad/diff?commit=${w.shas.first}`)).body
+  assert.deepEqual(one.files.map(f => f.path), ['sync.js'])
+  assert.equal((await get('/v1/proposals/1002-reply-ci/diff')).status, 422)
+  assert.equal((await get('/v1/proposals/nope')).status, 404)
+  assert.equal((await get('/v1/proposals/nope/diff')).status, 404)
+})
+
+test('approve with an edited reply: approval.py gets the new text, and it leaves the list', async () => {
+  const r = await call('POST', '/v1/proposals/1002-reply-ci/approve?wait=true', { body: 'Cached per branch now.' })
+  assert.equal(r.body.isOk, true, r.body.message)
+  const c = w.calls('approval-calls').find(x => x.id === '1002-reply-ci')
+  assert.equal(c.cmd, 'approve')
+  assert.equal(c.body, 'Cached per branch now.')
+  assert.ok(!(await get('/v1/proposals')).body.proposals.some(p => p.id === '1002-reply-ci'))
+  assert.equal((await get('/v1/proposals/1002-reply-ci')).body.status, 'done')
+  const again = await post('/v1/proposals/1002-reply-ci/approve')
+  assert.equal(again.status, 409)
+  assert.equal(again.body.type, 'already-settled')
+})
+
+test('approve a push without a commit, and always: the commit is dropped and the setting saved', async () => {
+  const before = (await get('/v1/proposals/1001-push-gad')).body.alwaysSetting
+  assert.ok(before)
+  const r = await call('POST', '/v1/proposals/1001-push-gad/approve?wait=true', { drop: [w.shas.head], always: true })
+  assert.equal(r.body.isOk, true, r.body.message)
+  const c = w.calls('approval-calls').find(x => x.id === '1001-push-gad')
+  assert.deepEqual(c.drop, [w.shas.head])
+  const settings = JSON.parse(readFileSync(w.env.AGENT_HUB_SETTINGS, 'utf8'))
+  assert.ok(before in settings, `${before} not saved`)
+})
+
+test('reject turns one down; a failing approval says why; dismiss clears it', async () => {
+  const r = await post('/v1/proposals/1003-retry/reject')
+  assert.equal(r.body.isOk, true, r.body.message)
+  assert.equal(w.calls('approval-calls').find(x => x.id === '1003-retry').cmd, 'reject')
+  const fail = await call('POST', '/v1/proposals/1004-push-fail/approve?wait=true')
+  assert.equal(fail.body.isOk, false)
+  assert.match(fail.body.message, /refused/)
+  assert.equal((await del('/v1/proposals/1004-push-fail')).status, 204)
+  assert.equal((await del('/v1/proposals/1004-push-fail')).status, 404)
+  assert.equal((await post('/v1/proposals/nope/reject')).status, 404)
+})
+
+// ------------------------------------------------------------ forge and monitors
+
+test('PRs and MRs from every host, and babysitting one', async () => {
+  const prs = (await get('/v1/prs?refresh=true')).body
+  assert.deepEqual(prs.hosts.map(h => [h.host, h.isOk]), [
+    ['github.com', true],
+    ['gitlab.example.com', true],
+  ])
+  const pr = prs.prs.find(p => p.url === 'https://github.com/jl/dotfiles/pull/44')
+  assert.ok(pr)
+  const r = await call('POST', '/v1/monitors/pr?wait=true', { prUrls: [pr.url], until: '24h', watch: { rebase: false } })
+  assert.equal(r.body.isOk, true, r.body.message)
+  const bg = w.calls('claude-calls').findLast(c => c.args[0] === '--bg')
+  assert.match(bg.args.at(-1), /pr-babysit/)
+  assert.match(bg.args.at(-1), /dotfiles\/pull\/44/)
+  assert.equal((await post('/v1/monitors/pr', { prUrls: [] })).status, 422)
+  assert.equal((await post('/v1/monitors/pr', { prUrls: ['https://github.com/x/y/pull/1'] })).status, 404)
+  assert.equal((await post('/v1/monitors/pr', { prUrls: [pr.url], until: 'forever' })).status, 422)
+})
+
+test('pipelines, their gates, and watching one', async () => {
+  const p = (await get('/v1/pipelines?refresh=true')).body
+  assert.ok(p.pipelines.length > 0)
+  const gated = p.pipelines.find(x => x.gates.length)
+  assert.ok(gated, 'no pipeline with a gate')
+  const g = gated.gates[0]
+  const r = await call('POST', `/v1/pipelines/${encodeURIComponent(gated.key)}/gates/${encodeURIComponent(g.key)}/run?wait=true`)
+  assert.equal(r.status, 200)
+  assert.ok(r.body.message)
+  assert.equal((await post(`/v1/pipelines/${encodeURIComponent(gated.key)}/gates/nope/run`)).status, 404)
+  assert.equal((await post('/v1/pipelines/nope/gates/nope/run')).status, 404)
+  const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jl/dotfiles@main' })
+  assert.equal(watch.body.isOk, true, watch.body.message)
+  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /pipeline-watch/)
+  assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
+})
+
+test('logs: where they can be read from, and starting a watcher', async () => {
+  const folder = join(w.root, 'projects', 'api')
+  const s = (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body
+  assert.deepEqual(s.sources.map(x => x.id), ['docker', 'kubernetes', 'elastic'])
+  const r = await call('POST', '/v1/monitors/logs?wait=true', { env: 'local', source: 'docker', folder, watchFor: 'timeouts' })
+  assert.equal(r.status, 200)
+  assert.ok(r.body.message)
+  assert.equal((await post('/v1/monitors/logs', { env: 'local', source: 'syslog', folder })).status, 422)
+})
+
+test('monitors: the running one listed, then stopped', async () => {
+  const m = (await get('/v1/monitors')).body.monitors.find(x => x.key === 's-mon:t1')
+  assert.ok(m)
+  assert.equal(m.agentId, 's-mon')
+  const r = await post(`/v1/monitors/${encodeURIComponent(m.key)}/stop`)
+  assert.equal(r.status, 200)
+  assert.ok(r.body.message)
+  assert.equal((await post('/v1/monitors/nope/stop')).status, 404)
+})
+
+// ------------------------------------------------------------ tickets
+
+test('tickets: the board from Jira, a board search, and starting a worker', async () => {
+  const r = await call('POST', '/v1/tickets/refresh?wait=true')
+  assert.equal(r.body.isOk, true, r.body.message)
+  const t = (await get('/v1/tickets')).body
+  assert.equal(t.board.name, 'Payments')
+  assert.deepEqual(t.tickets.map(x => x.key).sort(), ['ENG-1', 'ENG-2', 'ENG-3', 'ENG-4'])
+  assert.deepEqual(t.tickets.find(x => x.key === 'ENG-2').lane, 'mine')
+  const boards = (await get('/v1/tickets/boards?q=Pay')).body.boards
+  assert.equal(boards[0].name, 'Payments')
+  const pick = await call('PUT', '/v1/tickets/board?wait=true', { boardId: '42' })
+  assert.equal(pick.status, 200)
+  // A board just picked is fetched again before its tickets are there.
+  await call('POST', '/v1/tickets/refresh?wait=true')
+  const start = await call('POST', '/v1/tickets/ENG-1/agents?wait=true', { role: 'work' })
+  assert.equal(start.body.isOk, true, JSON.stringify(start.body))
+  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /ticket-work .*ENG-1/)
+  assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'boss' })).status, 422)
+  assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'work', isFix: true })).status, 422)
+  assert.equal((await post('/v1/tickets/ENG-99/agents', { role: 'work' })).status, 404)
+  assert.equal((await put('/v1/tickets/board', {})).status, 422)
+})
+
+// ------------------------------------------------------------ todos
+
+test('todos: list, add, change, finish, delete', async () => {
+  const list = (await get('/v1/todos')).body
+  assert.equal(list.todos.length, 3)
+  assert.equal((await get('/v1/todos?done=false')).body.todos.length, 2)
+  const added = await post('/v1/todos', { title: 'Check the API docs', category: 'docs', folder: join(w.root, 'projects', 'web') })
+  assert.equal(added.status, 201)
+  const id = added.body.id
+  const changed = await patch(`/v1/todos/${id}`, { note: 'the yaml', type: 'review', isDone: true })
+  assert.equal(changed.body.note, 'the yaml')
+  assert.ok(changed.body.doneAt)
+  assert.equal((await patch(`/v1/todos/${id}`, { isDone: false })).body.doneAt, null)
+  assert.equal((await patch(`/v1/todos/${id}`, { category: 'nope' })).status, 422)
+  assert.equal((await patch(`/v1/todos/${id}`, { title: '' })).status, 422)
+  assert.equal((await post('/v1/todos', { note: 'no title' })).status, 422)
+  assert.equal((await del(`/v1/todos/${id}`)).status, 204)
+  assert.equal((await del(`/v1/todos/${id}`)).status, 404)
+  assert.equal((await patch('/v1/todos/zzz', { note: 'x' })).status, 404)
+})
+
+test('todos: hand one to an agent, file a message, retry', async () => {
+  const folder = join(w.root, 'projects', 'api')
+  const r = await call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['a1'], folder, inWorktree: false })
+  assert.equal(r.status, 200)
+  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /release notes/)
+  assert.equal((await post('/v1/todos/handoff', { todoIds: [], folder })).status, 422)
+  assert.equal((await post('/v1/todos/handoff', { todoIds: ['zzz'], folder })).status, 404)
+  const filed = await post('/v1/todos/file', { text: 'remember to rotate the keys', folder })
+  assert.equal(filed.status, 200)
+  assert.equal((await post('/v1/todos/file', { folder })).status, 422)
+  assert.equal((await post('/v1/todos/b2/retry')).status, 200)
+  assert.equal((await post('/v1/todos/zzz/retry')).status, 404)
+})
+
+// ------------------------------------------------------------ settings
+
+test('settings: read, change, refuse, reset', async () => {
+  const s = (await get('/v1/settings')).body
+  const row = s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')
+  assert.ok(row)
+  const changed = (await patch('/v1/settings', { 'newAgent.task.model': 'sonnet' })).body
+  assert.equal(changed.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, 'sonnet')
+  assert.equal(changed.warning, null)
+  const bad = await patch('/v1/settings', { 'newAgent.task.model': 'sonnet', 'todo.keepDone': 'lots' })
+  assert.equal(bad.status, 422)
+  assert.equal(bad.body.errors[0].field, 'todo.keepDone')
+  assert.equal((await patch('/v1/settings', { 'no.such': 1 })).status, 422)
+  assert.equal((await patch('/v1/settings', {})).status, 422)
+  // Another key's binding is refused before anything reaches tmux or Ghostty.
+  const keys = s.sections.flatMap(x => x.rows).filter(r => r.type === 'key' && r.kind === 'alt')
+  const taken = await patch('/v1/settings', { [keys[0].key]: keys[1].value })
+  assert.equal(taken.status, 409)
+  const reset = (await del('/v1/settings/newAgent.task.model')).body
+  assert.equal(reset.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, row.default)
+  assert.equal((await del('/v1/settings/no.such')).status, 404)
+})
+
+test('prompts and the keymap', async () => {
+  const prompts = (await get('/v1/prompts')).body.prompts
+  assert.deepEqual(prompts.map(p => p.id), ['task', 'todo-handoff', 'ticket', 'review', 'test'])
+  const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
+  assert.equal(readFileSync(saved.path, 'utf8'), 'Be brief.\n')
+  assert.equal((await get('/v1/prompts')).body.prompts.find(p => p.id === 'review').body, 'Be brief.\n')
+  assert.equal((await put('/v1/prompts/nope', { body: 'x' })).status, 404)
+  assert.equal((await put('/v1/prompts/task', {})).status, 422)
+  const keymap = (await get('/v1/keymap')).body.sections
+  assert.ok(keymap.some(s => s.keys.length > 0))
+})
+
+// ------------------------------------------------------------ media and tray
+
+test('images: saved where prompts name them; anything else refused', async () => {
+  const png = readFileSync(join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes', 'login.png'))
+  const r = await call('POST', '/v1/images', png, { 'content-type': 'image/png' })
+  assert.equal(r.status, 201)
+  assert.ok(existsSync(r.body.path))
+  assert.equal((await call('POST', '/v1/images', Buffer.from('hi'), { 'content-type': 'text/plain' })).status, 415)
+  assert.equal((await call('POST', '/v1/images', Buffer.alloc(0), { 'content-type': 'image/png' })).status, 422)
+})
+
+test('tray: its rows, seen, a button, and dismissing a note', async () => {
+  const tray = (await get('/v1/tray')).body
+  assert.ok(tray.items.length > 0)
+  const seen = (await post('/v1/tray/seen', {})).body
+  assert.ok(seen.count >= 0)
+  const note = tray.items.find(i => i.id.startsWith('n:'))
+  assert.ok(note, 'no note row')
+  const r = (await post('/v1/tray/act', { action: 'dismiss', itemId: note.id })).body
+  assert.equal(r.isOk, true, r.message)
+  assert.equal((await del('/v1/notes/note-1')).status, 404)
+  assert.equal((await post('/v1/tray/act', { action: 'explode', itemId: note.id })).status, 422)
+  const gone = (await post('/v1/tray/act', { action: 'go', itemId: 'x:nothing:1' })).body
+  assert.equal(gone.isOk, false)
+})
+
+test('notes: dismissed by id', async () => {
+  const notes = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'notes')
+  w.box.write(join(notes, 'note-2.json'), { title: 'Deploy waiting', message: 'prod', session: 's-mon', pane: '', at: Date.now() })
+  assert.equal((await del('/v1/notes/note-2')).status, 204)
+  assert.ok(!readdirSync(notes).includes('note-2.json'))
+})
+
+// ------------------------------------------------------------ the spec
+
+test('the spec names every route dominusd serves, and no other', () => {
+  const dir = join(CONF, 'daemon')
+  const served = new Set()
+  for (const f of readdirSync(dir).filter(x => x.endsWith('.ts') && !x.endsWith('.test.ts')))
+    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/route\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)) served.add(`${m[1]} ${m[2]}`)
+  served.add('GET /v1/events')
+  const specd = new Set(operations.map(o => `${o.method} ${o.path}`))
+  assert.deepEqual([...served].filter(r => !specd.has(r)), [], 'served but not in docs/api/openapi.yaml')
+  assert.deepEqual([...specd].filter(r => !served.has(r)), [], 'in the spec but not served')
+})
+
+test('every operation in the spec was called', () => {
+  called.add('GET /v1/events')
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k)), [])
+})

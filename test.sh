@@ -2,7 +2,7 @@
 # Runs every test suite in the repo. Each suite still runs when an earlier one fails,
 # and the exit code is non-zero if any did.
 #   ./test.sh            all suites
-#   ./test.sh ghostty    just these: ghostty, contract, hub, mods
+#   ./test.sh ghostty    just these: ghostty, contract, api, desktop, hub, mods
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 1
@@ -35,6 +35,20 @@ trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 suite_ghostty() { node --test "$GHOSTTY/**/*.test.ts" "install/**/*.test.ts"; }
 # The files different parts (Node, Python, shell, QML) must agree on.
 suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
+# dominusd end to end, in a fake world, every response checked against
+# docs/api/openapi.yaml (tests/e2e/).
+suite_api() { node --test "$ROOT"/tests/e2e/*.test.mjs; }
+# The desktop app driven by Playwright on a private X display
+# (desktop/tests/). Needs `npm ci` in desktop/ and Xvfb; skipped without them
+# except on CI.
+suite_desktop() {
+  if [[ ! -d $ROOT/desktop/node_modules ]] || ! command -v Xvfb >/dev/null; then
+    echo "skip: desktop/node_modules or Xvfb missing (cd desktop && npm ci)"
+    [[ ${CI:-} != true ]]
+    return
+  fi
+  (cd "$ROOT/desktop" && npm test)
+}
 # The hub's own Claude Code plugin: its skills' scripts and agent_hub.
 suite_hub() { (cd hub-plugin && python3 -m unittest discover -s tests); }
 suite_mods() {
@@ -49,13 +63,13 @@ suite_mods() {
 }
 
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(ghostty contract hub mods)
+[ ${#suites[@]} -eq 0 ] && suites=(ghostty contract api desktop hub mods)
 
 failed=()
 for suite in "${suites[@]}"; do
   case $suite in
-    ghostty | contract | hub | mods) ;;
-    *) echo "unknown suite: $suite (ghostty, contract, hub, mods)" >&2; exit 2 ;;
+    ghostty | contract | api | desktop | hub | mods) ;;
+    *) echo "unknown suite: $suite (ghostty, contract, api, desktop, hub, mods)" >&2; exit 2 ;;
   esac
   echo "== $suite"
   "suite_$suite" || failed+=("$suite")

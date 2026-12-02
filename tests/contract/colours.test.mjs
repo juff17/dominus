@@ -181,3 +181,23 @@ test('config.ghostty draws the terminal in the hub palette', () => {
   })
   assert.deepEqual([ansi[0], ansi[7], ansi[8], ansi[15]], [P.surface1, M.subtext1, P.overlay0, P.sub])
 })
+
+// theme/verdigris.json is the palette the desktop draws with, and the one
+// the hub's and the tray's copies are held to; the desktop's CSS is made
+// from it.
+test('theme/verdigris.json gives every colour the hub and the tray use, and the desktop CSS is current', async () => {
+  const theme = JSON.parse(readFileSync(join(REPO, 'theme', 'verdigris.json'), 'utf8'))
+  const { sub, ...rest } = P
+  for (const [k, v] of Object.entries({ ...rest, subtext0: sub })) assert.equal(theme.palette[k], v, `palette.${k} / P`)
+  assert.equal(theme.palette.subtext1, M.subtext1)
+  assert.equal(theme.palette[theme.roles.accent], ACCENT)
+  assert.equal(theme.palette[theme.roles.accentInk], ACCENT_INK)
+  for (const s of ['needs', 'working', 'done', 'idle']) {
+    assert.equal(theme.palette[theme.states[s].color], STATE[s].color, s)
+    assert.equal(theme.states[s].glyph, STATE[s].glyph, s)
+  }
+  assert.equal(theme.palette[theme.states.watching.color], MONITOR.watching.color)
+  assert.equal(theme.palette[theme.states.broke.color], M.section.broke)
+  const { css, CSS_FILE } = await import(join(REPO, 'theme', 'build.mjs'))
+  assert.equal(readFileSync(CSS_FILE, 'utf8'), css(theme), 'run node theme/build.mjs')
+})

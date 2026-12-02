@@ -1,0 +1,58 @@
+{
+  "$comment": "Verdigris, the one palette every Dominus client draws with. The TUI's copy is tui/term.ts P, the tray's plasmoid/.../palette.js; tests/contract/colours.test.mjs holds them to this file. The desktop's CSS is made from it by theme/build.mjs.",
+  "name": "Verdigris",
+  "palette": {
+    "crust": "#0a0b0b",
+    "mantle": "#101212",
+    "base": "#161818",
+    "surface0": "#262b2a",
+    "surface1": "#373d3c",
+    "surface2": "#4a5351",
+    "overlay0": "#61706c",
+    "overlay1": "#738f87",
+    "overlay2": "#8aa59d",
+    "subtext0": "#a2bdb5",
+    "subtext1": "#bed3cc",
+    "text": "#d9e9e3",
+    "patina": "#5fcca9",
+    "blue": "#86afe2",
+    "sapphire": "#73bbe2",
+    "sky": "#8fd3ea",
+    "rose": "#d98bc4",
+    "green": "#a6e35f",
+    "yellow": "#e6d27c",
+    "peach": "#ffa04d",
+    "red": "#f2647e",
+    "pink": "#eaa6d0",
+    "mauve": "#bb9ee2"
+  },
+  "roles": {
+    "accent": "patina",
+    "accentInk": "crust",
+    "bg": "base",
+    "panel": "mantle",
+    "sunken": "crust",
+    "raised": "surface0",
+    "border": "surface1",
+    "muted": "overlay1",
+    "sub": "subtext0",
+    "fg": "text",
+    "link": "patina",
+    "danger": "red",
+    "chip": "surface0",
+    "chipText": "subtext0"
+  },
+  "states": {
+    "needs": { "glyph": "▲", "color": "peach" },
+    "working": { "glyph": "✻", "color": "blue" },
+    "done": { "glyph": "✓", "color": "green" },
+    "idle": { "glyph": "○", "color": "subtext0" },
+    "watching": { "glyph": "◉", "color": "rose" },
+    "broke": { "glyph": "✗", "color": "red" }
+  },
+  "fonts": {
+    "mono": "\"JetBrains Mono\", ui-monospace, monospace",
+    "ui": "Inter, \"Noto Sans\", system-ui, sans-serif"
+  },
+  "radius": { "sm": "4px", "md": "8px", "lg": "12px" }
+}

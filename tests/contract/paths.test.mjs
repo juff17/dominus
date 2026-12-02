@@ -31,7 +31,7 @@ function references() {
     for (const m of read(join(CONF, conf)).matchAll(/#\{@conf\}\/(bin\/[\w.-]+)/g)) add(conf, m[1])
   for (const s of [...scripts, ...libs]) {
     const text = read(join(BIN, s))
-    for (const m of text.matchAll(/\$(?:GHOSTTY_CONF|\{GHOSTTY_CONF\}|conf)\/((?:bin|viewer|hub|tray|agents|settings|tui|core)(?:\/[\w.-]+)+)/g))
+    for (const m of text.matchAll(/\$(?:GHOSTTY_CONF|\{GHOSTTY_CONF\}|conf)\/((?:bin|viewer|hub|tray|agents|settings|tui|core|daemon)(?:\/[\w.-]+)+)/g))
       add(`bin/${s}`, m[1])
     // ghostty-hub's forever <module>: "$GHOSTTY_CONF/hub/$1".
     for (const m of text.matchAll(/^\s*forever ([\w/.-]+\.ts)/gm)) add(`bin/${s}`, `hub/${m[1]}`)
@@ -105,6 +105,7 @@ test('every program in bin/ is executable and named somewhere; ghostty-lib.sh is
 test('every bin/ script that sources ghostty-lib.sh finds it beside its own real path', () => {
   const sourcing = scripts.filter(s => read(join(BIN, s)).includes('ghostty-lib.sh"'))
   assert.deepEqual(sourcing, [
+    'dominusd',
     'ghostty-backdrop',
     'ghostty-claude-start',
     'ghostty-diagrams',

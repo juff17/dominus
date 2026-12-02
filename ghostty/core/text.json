@@ -2944,5 +2944,31 @@
       "review": "reviewer",
       "test": "tester"
     }
+  },
+  "desktop": {
+    "api": {
+      "agentGone": "That agent isn't running any more.",
+      "alreadySettled": "Already settled: {status}.",
+      "badValue": "Not a value for {key}.",
+      "cannotClose": "That agent can't be closed.",
+      "diagramGone": "That diagram is gone.",
+      "gateGone": "That manual job is gone.",
+      "jiraFailed": "Couldn't reach Jira.",
+      "monitorGone": "That monitor isn't running any more.",
+      "noAlways": "This kind of proposal has no \"always\".",
+      "noDiff": "Only a push has a diff.",
+      "noPrompt": "No prompt file called {id}.",
+      "noSetting": "No setting called {key}.",
+      "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
+      "noteGone": "That note is gone.",
+      "notRestarted": "Couldn't restart it.",
+      "pipelineGone": "That pipeline is gone.",
+      "prGone": "Not in your PRs and MRs: {url}",
+      "refreshed": "Refreshed {n} hosts, {bad} failed.",
+      "ticketGone": "That ticket isn't on your board.",
+      "ticketHasAgent": "This ticket has a {role} agent already.",
+      "todoGone": "That todo is gone.",
+      "todoNotSaved": "Couldn't save the todo."
+    }
   }
 }

@@ -1,0 +1,106 @@
+// Tickets: your Jira board's sprint, split into Unassigned and Mine, and
+// starting a worker, reviewer or tester on a ticket. dominusd keeps one
+// Tickets state and runs the Alt+J popup's own effects on it, so the board
+// cache, the ticket's links to its agents and the agents' prompts are the
+// popup's.
+
+import { setTimeout as sleep } from 'node:timers/promises'
+import { ROLES, type Role } from '../agents/launch.ts'
+import { t } from '../core/text.ts'
+import { load as settings } from '../settings/settings.ts'
+import { prefsOf, setupOf, ticketsEffects, world } from '../viewer/tickets/effects.ts'
+import { type Act, type TicketsState, agentsOf, missing, start } from '../viewer/tickets/state.ts'
+import { type ActionResult, type Context, noteResult } from './context.ts'
+import { type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
+
+export type Tickets = { s: TicketsState; fx: ReturnType<typeof ticketsEffects> }
+
+export function openTickets(ctx: Context): Tickets {
+  const w = world()
+  const s = start(setupOf(w), prefsOf(settings()))
+  const fx = ticketsEffects(
+    s,
+    {
+      ...w,
+      agents: () => ctx.agents(),
+      draw: () => {},
+      quit: () => {},
+      outside: () => {
+        throw new Error('no terminal')
+      },
+    },
+    { client: '', layout: '' },
+  )
+  fx.load()
+  return { s, fx }
+}
+
+async function runAct(k: Tickets, act: Act): Promise<ActionResult> {
+  k.s.note = null
+  k.fx.agents()
+  await k.fx.run(act)
+  await k.fx.settled()
+  // A pick starts a fetch it doesn't wait for; the result is the board's.
+  for (let i = 0; i < 300 && k.s.fetch.state === 'loading'; i++) await sleep(100)
+  const n = k.s.note as { text: string; tone: string } | null
+  return n ? noteResult(n) : { isOk: k.s.fetch.state !== 'failed', message: k.s.fetch.err ?? '' }
+}
+
+export function ticketsView(k: Tickets) {
+  k.fx.agents()
+  const { s } = k
+  const tickets = s.board ? [...s.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...s.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
+  return {
+    missing: missing(s.setup),
+    setup: { board: s.setup.board, team: s.setup.team, check: s.setup.check },
+    fetch: s.fetch,
+    fetchedAt: s.fetchedAt,
+    me: s.me,
+    showDone: s.prefs.showDone,
+    board: s.board ? { id: s.board.id, name: s.board.name, sprint: s.board.sprint, columns: s.board.columns } : null,
+    tickets: tickets.map(x => ({
+      ...x,
+      agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(s, x.key).map(({ role, agent }) => [role, agent.id]))),
+    })),
+  }
+}
+
+export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
+  return [
+    route('GET', '/v1/tickets', () => ok(ticketsView(k))),
+
+    route('POST', '/v1/tickets/refresh', req =>
+      ctx.act(req, 'refresh tickets', {}, () => runAct(k, missing(k.s.setup).length ? { do: 'check' } : { do: 'refresh' })),
+    ),
+
+    route('GET', '/v1/tickets/boards', async req => {
+      const query = req.query.get('q') ?? ''
+      // As the popup's picker opens: the search fills it in.
+      k.s.picker = { query, searched: query, state: 'loading', boards: [], sel: 0 }
+      await runAct(k, { do: 'search', query })
+      const p = k.s.picker
+      if (!p || p.state === 'failed') throw conflict('jira-failed', p?.err ?? t('desktop.api.jiraFailed'))
+      return ok({ boards: p.boards })
+    }),
+
+    route('PUT', '/v1/tickets/board', async req => {
+      const o = objectBody(await req.body())
+      const id = str(o, 'boardId', { required: true }) ?? ''
+      const board = k.s.picker?.boards.find(b => b.id === id) ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
+      return ctx.act(req, 'pick board', { id }, () => runAct(k, { do: 'pick', board, query: k.s.picker?.searched ?? '' }))
+    }),
+
+    route('POST', '/v1/tickets/{ticketKey}/agents', async req => {
+      const key = decodeURIComponent(req.params.ticketKey)
+      const ticket = k.s.board ? [...k.s.board.unassigned, ...k.s.board.mine].find(x => x.key === key) : undefined
+      if (!ticket) throw notFound(t('desktop.api.ticketGone'))
+      const o = objectBody(await req.body())
+      const role = oneOf(o, 'role', ROLES, true) as Role
+      const fix = bool(o, 'isFix') ?? false
+      if (role === 'work' && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
+      const has = agentsOf(k.s, key).find(a => a.role === role)
+      if (has) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
+      return ctx.act(req, 'start ticket agent', { id: key, role }, () => runAct(k, { do: 'start', ticket, role, fix }))
+    }),
+  ]
+}

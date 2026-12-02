@@ -1,0 +1,193 @@
+// The small HTTP layer under dominusd's API: a router of METHOD + path
+// patterns, JSON bodies in and out, problem details (RFC 9457) for every
+// error, and server-sent events. Node's own http module, no framework: the
+// API is local, one user, a few clients.
+
+import type { IncomingMessage, ServerResponse } from 'node:http'
+
+export type Params = Record<string, string>
+export type Request = {
+  method: string
+  path: string
+  query: URLSearchParams
+  params: Params
+  headers: IncomingMessage['headers']
+  body: () => Promise<unknown>
+  raw: () => Promise<Buffer>
+}
+// What a handler gives back: JSON with a status, no body, or bytes of a type.
+export type Reply =
+  | { status: number; json: unknown; headers?: Record<string, string> }
+  | { status: number; empty: true }
+  | { status: number; bytes: Buffer; type: string }
+export type Handler = (req: Request) => Promise<Reply> | Reply
+export type Route = { method: string; pattern: RegExp; keys: string[]; handler: Handler }
+
+// The one error a handler throws to answer with a problem.
+export class Problem extends Error {
+  status: number
+  type: string
+  detail: string
+  errors: { field: string; message: string }[]
+  constructor(status: number, type: string, title: string, detail = '', errors: { field: string; message: string }[] = []) {
+    super(title)
+    this.status = status
+    this.type = type
+    this.detail = detail
+    this.errors = errors
+  }
+}
+
+export const notFound = (what: string): Problem => new Problem(404, 'not-found', what)
+export const invalid = (field: string, message: string): Problem => new Problem(422, 'invalid', message, '', [{ field, message }])
+export const conflict = (type: string, title: string): Problem => new Problem(409, type, title)
+
+export const ok = (json: unknown, status = 200): Reply => ({ status, json })
+export const none = (): Reply => ({ status: 204, empty: true })
+
+// `/v1/agents/{agentId}/answer` → a pattern with agentId captured.
+export function route(method: string, path: string, handler: Handler): Route {
+  const keys: string[] = []
+  const source = path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_m, key: string) => {
+    keys.push(key)
+    return '([^/]+)'
+  })
+  return { method, pattern: new RegExp(`^${source}$`), keys, handler }
+}
+
+export const MAX_JSON = 1 << 20
+export const MAX_BYTES = 20 << 20
+
+function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
+  return new Promise((resolve, reject) => {
+    const parts: Buffer[] = []
+    let size = 0
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length
+      if (size > limit) {
+        reject(new Problem(413, 'too-large', 'Too large', `At most ${limit} bytes`))
+        req.destroy()
+        return
+      }
+      parts.push(chunk)
+    })
+    req.on('end', () => resolve(Buffer.concat(parts)))
+    req.on('error', reject)
+  })
+}
+
+export function requestOf(req: IncomingMessage, params: Params, url: URL): Request {
+  let raw: Promise<Buffer> | null = null
+  const bytes = (limit: number) => (raw ??= readAll(req, limit))
+  return {
+    method: req.method ?? 'GET',
+    path: url.pathname,
+    query: url.searchParams,
+    params,
+    headers: req.headers,
+    raw: () => bytes(MAX_BYTES),
+    body: async () => {
+      const b = await bytes(MAX_JSON)
+      if (!b.length) return {}
+      try {
+        return JSON.parse(b.toString('utf8'))
+      } catch {
+        throw new Problem(400, 'bad-json', 'The body is not JSON')
+      }
+    },
+  }
+}
+
+export function send(res: ServerResponse, reply: Reply): void {
+  if ('empty' in reply) {
+    res.writeHead(reply.status)
+    res.end()
+    return
+  }
+  if ('bytes' in reply) {
+    res.writeHead(reply.status, { 'content-type': reply.type, 'content-length': reply.bytes.length })
+    res.end(reply.bytes)
+    return
+  }
+  const body = JSON.stringify(reply.json)
+  const type = reply.status >= 400 ? 'application/problem+json' : 'application/json'
+  res.writeHead(reply.status, { 'content-type': type, 'content-length': Buffer.byteLength(body), ...reply.headers })
+  res.end(body)
+}
+
+export const problemReply = (p: Problem): Reply => ({
+  status: p.status,
+  json: { type: p.type, title: p.message, status: p.status, ...(p.detail ? { detail: p.detail } : {}), ...(p.errors.length ? { errors: p.errors } : {}) },
+})
+
+// ------------------------------------------------------------ body fields
+
+type Obj = Record<string, unknown>
+export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+export function objectBody(v: unknown): Obj {
+  if (!isObj(v)) throw new Problem(400, 'bad-body', 'The body must be a JSON object')
+  return v
+}
+
+export function str(o: Obj, key: string, { required = false, empty = false } = {}): string | undefined {
+  const v = o[key]
+  if (v === undefined || v === null) {
+    if (required) throw invalid(key, `${key} is required`)
+    return undefined
+  }
+  if (typeof v !== 'string') throw invalid(key, `${key} must be a string`)
+  if (!empty && required && !v.trim()) throw invalid(key, `${key} must not be empty`)
+  return v
+}
+
+export function bool(o: Obj, key: string): boolean | undefined {
+  const v = o[key]
+  if (v === undefined || v === null) return undefined
+  if (typeof v !== 'boolean') throw invalid(key, `${key} must be true or false`)
+  return v
+}
+
+export function oneOf<T extends string>(o: Obj, key: string, values: readonly T[], required = false): T | undefined {
+  const v = str(o, key, { required })
+  if (v === undefined) return undefined
+  if (!values.includes(v as T)) throw invalid(key, `${key} must be one of ${values.join(', ')}`)
+  return v as T
+}
+
+export function strings(o: Obj, key: string): string[] | undefined {
+  const v = o[key]
+  if (v === undefined || v === null) return undefined
+  if (!Array.isArray(v) || !v.every(x => typeof x === 'string')) throw invalid(key, `${key} must be a list of strings`)
+  return v
+}
+
+// ------------------------------------------------------------ events
+
+// One open text/event-stream. `send` writes an event; a client gone is
+// dropped on its next write.
+export type Stream = { send: (event: string, data: unknown) => void; close: () => void }
+
+export function eventStream(res: ServerResponse, onClose: () => void): Stream {
+  res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
+  res.write(': dominusd\n\n')
+  const beat = setInterval(() => res.write(': beat\n\n'), 15_000)
+  beat.unref()
+  let closed = false
+  const close = () => {
+    if (closed) return
+    closed = true
+    clearInterval(beat)
+    onClose()
+  }
+  res.on('close', close)
+  return {
+    send: (event, data) => {
+      if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+    },
+    close: () => {
+      res.end()
+      close()
+    },
+  }
+}

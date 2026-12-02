@@ -13,14 +13,12 @@
 import { type Pasted, attachFiles, imageFiles, imagesDir, pasteImage } from '../../core/images.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
-import { MODEL_IDS } from '../../settings/models.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { row } from '../../settings/catalog.ts'
 import { type Overlay, closes, openOverlay } from '../../tui/overlay.ts'
 import { tokens } from '../../tui/term.ts'
 import type { Token } from '../../tui/input.ts'
 import { logCrashes } from '../logging.ts'
-import { untilOf, watchOf } from './prs/attach.ts'
+import { startOptions } from './options.ts'
 import { frame } from './draw.ts'
 import { monitorsEffects, world } from './effects.ts'
 import { keyReader } from './keys.ts'
@@ -37,44 +35,7 @@ const [layout = '', how = '', id = ''] = process.argv.slice(2)
 const AGENTS_MS = 2000
 
 const v = settings()
-const efforts = row('newAgent.pr.effort').choices.map(c => c.value).filter(e => e !== 'default')
-const chosen = (value: string, fallback: string): string => (value === 'default' ? fallback : value)
-// 0 keeps a finished pipeline forever.
-const HOUR = 3600_000
-const KEEP: Record<string, number> = { '6h': 6 * HOUR, '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR }
-const keepMsOf = (value: string): number => KEEP[value] ?? 0
-const s = start({
-  fromPrs: v['monitors.pipelines.fromPrs'],
-  keepMs: keepMsOf(v['monitors.pipelines.keepFinished']),
-  logs: {
-    envs: v['monitors.logs.envs'],
-    levels: row('monitors.logs.level').choices.map(c => c.value),
-    fors: row('monitors.logs.for').choices.map(c => c.value),
-    models: MODEL_IDS,
-    efforts,
-    level: v['monitors.logs.level'],
-    for: v['monitors.logs.for'],
-    model: chosen(v['newAgent.logs.model'], 'haiku'),
-    effort: chosen(v['newAgent.logs.effort'], 'low'),
-    protect: v['monitors.logs.protected'],
-  },
-  role: v['monitors.startOn'],
-  edit: () => {
-    const now = settings()
-    return { editor: now['approvals.editor'], edited: now['approvals.edited'] }
-  },
-  endedFor: v['hub.endedFor'],
-  drafts: v['monitors.drafts'],
-  options: {
-    models: MODEL_IDS,
-    efforts,
-    model: chosen(v['newAgent.pr.model'], 'sonnet'),
-    effort: chosen(v['newAgent.pr.effort'], 'medium'),
-    watch: watchOf(v['monitors.watch']),
-    until: untilOf(v['monitors.until']),
-    askStop: v['hub.askStopMonitor'],
-  },
-})
+const s = start(startOptions(v))
 
 // Typed, so TypeScript knows ov.quit() doesn't come back.
 const ov: Overlay = openOverlay({ name: 'monitors', key: 'keys.monitors', box: () => ({ w: '90%', h: '85%' }) })

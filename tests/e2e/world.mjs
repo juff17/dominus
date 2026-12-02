@@ -1,0 +1,472 @@
+// The world the end-to-end tests run dominusd and the desktop app in: a
+// sandbox (tests/harness.mjs) with agents, proposals, notes, a diagram, a
+// todo list, a Jira board and GitHub/GitLab hosts, every one of them fake.
+// No test here reaches your tmux, your agents, your .env or the network.
+//
+//   const w = await world()       // w.env runs dominusd in it
+//   const d = await w.dominusd()  // d.get('/v1/health'), d.post(...), d.events()
+//   await w.close()
+
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { createServer, request } from 'node:http'
+import { join } from 'node:path'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { CONF, REPO, sandbox } from '../harness.mjs'
+
+const FORGE = join(REPO, 'tests/fixtures/viewer/monitors/fake-forge.mjs')
+const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5d2a1b20000000049454e44ae426082', 'hex')
+
+const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
+const iso = ms => new Date(ms).toISOString()
+
+// ------------------------------------------------------------ fake programs
+
+// claude: lists background jobs from jobs.json, starts one with --bg (a
+// session file and a transcript, as Claude Code writes them), respawns a
+// stopped one, and attaches to one as a terminal would show it.
+const CLAUDE = `
+import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+const W = process.env.E2E_WORLD
+const args = process.argv.slice(2)
+appendFileSync(join(W, 'claude-calls'), JSON.stringify({ args, cwd: process.cwd() }) + '\\n')
+const jobsFile = join(W, 'jobs.json')
+const jobs = () => JSON.parse(readFileSync(jobsFile, 'utf8'))
+const claude = process.env.CLAUDE_CONFIG_DIR
+const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
+function session(id, job, cwd, name, prompt) {
+  mkdirSync(join(claude, 'sessions'), { recursive: true })
+  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid: Number(process.env.E2E_AGENT_PID), cwd, kind: 'bg', jobId: job, status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), name, nameSource: 'flag' }))
+  const dir = join(claude, 'projects', slug(cwd))
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }) + '\\n')
+}
+if (args[0] === 'agents') {
+  process.stdout.write(JSON.stringify(jobs()))
+} else if (args[0] === 'respawn') {
+  const list = jobs()
+  const j = list.find(x => x.id === args[1])
+  if (!j) { process.stderr.write('no such job\\n'); process.exit(1) }
+  j.pid = Number(process.env.E2E_AGENT_PID)
+  writeFileSync(jobsFile, JSON.stringify(list))
+  session(j.sessionId, j.id, j.cwd, j.name, 'again')
+  process.stdout.write('Respawned ' + j.id + '\\n')
+} else if (args[0] === 'attach') {
+  process.stdout.write('attached to ' + args[1] + '\\r\\n> ')
+  process.stdin.on('data', d => process.stdout.write(d))
+  setInterval(() => {}, 1000)
+} else if (args[0] === '--bg') {
+  const name = args[args.indexOf('--name') + 1]
+  const prompt = args.at(-1)
+  const n = jobs().length + 1
+  const id = 'started-' + n
+  const job = 'job-started-' + n
+  session(id, job, process.cwd(), name, prompt)
+  const list = jobs()
+  list.push({ kind: 'background', id: job, sessionId: id, name, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
+  writeFileSync(jobsFile, JSON.stringify(list))
+  process.stdout.write('Started ' + name + ' in the background (' + job + ')\\n')
+} else process.stdout.write('ok\\n')
+`
+
+// approval.py: settles a proposal as the real one does, writing its status
+// back and answering one JSON line; each call is kept for the tests.
+const APPROVAL = `
+import json, os, sys
+run = os.path.join(os.environ['XDG_RUNTIME_DIR'], 'agent-hub', 'approvals')
+cmd, pid, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
+body = None
+if '--body-file' in rest:
+    body = open(rest[rest.index('--body-file') + 1]).read()
+drop = [rest[i + 1] for i, a in enumerate(rest) if a == '--drop']
+with open(os.path.join(os.environ['E2E_WORLD'], 'approval-calls'), 'a') as f:
+    f.write(json.dumps({'cmd': cmd, 'id': pid, 'body': body, 'drop': drop}) + '\\n')
+path = os.path.join(run, pid + '.json')
+p = json.load(open(path))
+if cmd == 'approve' and p.get('title', '').startswith('FAIL'):
+    print(json.dumps({'ok': False, 'message': 'The push was refused'}))
+    sys.exit(1)
+if cmd == 'dismiss':
+    os.remove(path)
+    print(json.dumps({'ok': True, 'message': 'Dismissed'}))
+    sys.exit(0)
+p['status'] = {'approve': 'done', 'reject': 'rejected', 'again': 'done'}.get(cmd, 'done')
+json.dump(p, open(path, 'w'))
+print(json.dumps({'ok': True, 'message': {'approve': 'Approved: ' + p['title'], 'reject': 'Turned down'}.get(cmd, 'Done')}))
+`
+
+function program(dir, name, text) {
+  const path = join(dir, name)
+  writeFileSync(path, text)
+  chmodSync(path, 0o755)
+  return path
+}
+
+// ------------------------------------------------------------ Jira
+
+const JIRA = {
+  '/rest/api/3/myself': { accountId: 'me-1', displayName: 'Me' },
+  '/configuration': {
+    name: 'Payments',
+    columnConfig: {
+      columns: [
+        { name: 'To Do', statuses: [{ id: '1' }] },
+        { name: 'In Progress', statuses: [{ id: '3' }] },
+        { name: 'In Review', statuses: [{ id: '4' }] },
+        { name: 'Done', statuses: [{ id: '5' }] },
+      ],
+    },
+    estimation: { field: { fieldId: 'customfield_10016' } },
+  },
+  '/rest/api/3/status': [
+    { id: '1', statusCategory: { key: 'new' } },
+    { id: '3', statusCategory: { key: 'indeterminate' } },
+    { id: '4', statusCategory: { key: 'indeterminate' } },
+    { id: '5', statusCategory: { key: 'done' } },
+  ],
+  '/sprint?state=': { values: [{ id: 8, name: 'Sprint 42', state: 'active', startDate: '2026-11-18T00:00:00Z', endDate: '2026-12-16T00:00:00Z' }] },
+  '/sprint/8/issue': {
+    issues: [
+      ['ENG-1', '1', null, 'Add rate limits to the export API'],
+      ['ENG-2', '3', 'me-1', 'Retry failed webhook deliveries'],
+      ['ENG-3', '4', 'me-1', 'Show refunds on the invoice page'],
+      ['ENG-4', '1', null, 'Fix the flaky checkout test'],
+    ].map(([key, status, who, summary]) => ({
+      key,
+      fields: {
+        summary,
+        status: { id: status },
+        issuetype: { name: 'Story' },
+        priority: { name: 'High' },
+        updated: '2026-11-22T10:00:00Z',
+        assignee: who ? { accountId: who, displayName: 'Me' } : null,
+        customfield_10016: 3,
+      },
+    })),
+    isLast: true,
+    nextPageToken: null,
+  },
+  '/rest/agile/1.0/board?': { values: [{ id: 42, name: 'Payments', location: { projectKey: 'ENG' } }], isLast: true },
+}
+
+function jiraServer() {
+  const server = createServer((req, res) => {
+    const key = Object.keys(JIRA).find(k => (req.url ?? '').includes(k))
+    if (!key || (req.url ?? '').includes('/rest/software/')) {
+      res.writeHead(404).end()
+      return
+    }
+    const body = JSON.stringify(JIRA[key])
+    res.writeHead(200, { 'content-type': 'application/json' }).end(body)
+  })
+  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
+}
+
+// ------------------------------------------------------------ git
+
+function repo(dir) {
+  mkdirSync(dir, { recursive: true })
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+    if (r.status !== 0) throw new Error(`git ${a.join(' ')}: ${r.stderr}`)
+    return r.stdout.trim()
+  }
+  git('init', '-q', '-b', 'main')
+  writeFileSync(join(dir, 'sync.js'), 'export function sync() {\n  return fetch(url)\n}\n')
+  git('add', '.')
+  git('commit', '-qm', 'Start')
+  const lease = git('rev-parse', 'HEAD')
+  writeFileSync(join(dir, 'sync.js'), 'export async function sync() {\n  try {\n    return await fetch(url)\n  } catch {\n    return fetch(url)\n  }\n}\n')
+  git('commit', '-qam', 'Retry the sync once')
+  const first = git('rev-parse', 'HEAD')
+  writeFileSync(join(dir, 'log.js'), "export const log = msg => console.error('sync', msg)\n")
+  git('add', '.')
+  git('commit', '-qm', 'Log the retry')
+  return { lease, first, head: git('rev-parse', 'HEAD') }
+}
+
+// ------------------------------------------------------------ the world
+
+export async function world() {
+  const box = sandbox('e2e')
+  const root = box.root
+  const bin = join(root, 'bin')
+  mkdirSync(bin, { recursive: true })
+  const now = Date.now()
+  const node = process.execPath
+
+  // Every agent's pid: a process that lives as long as the world does.
+  const agentProc = spawn('sleep', ['86400'], { stdio: 'ignore' })
+  const monitorProc = spawn('sleep', ['86401'], { stdio: 'ignore' })
+
+  program(bin, 'claude', `#!/bin/sh\nexec "${node}" "${join(root, 'claude.mjs')}" "$@"\n`)
+  writeFileSync(join(root, 'claude.mjs'), CLAUDE)
+  program(bin, 'gh', `#!/bin/sh\nexec "${node}" "${FORGE}" gh "$@"\n`)
+  program(bin, 'glab', `#!/bin/sh\nexec "${node}" "${FORGE}" glab "$@"\n`)
+  const approvalPy = program(bin, 'approval.py', APPROVAL)
+  writeFileSync(join(root, 'jobs.json'), '[]')
+  writeFileSync(join(root, 'claude-calls'), '')
+  writeFileSync(join(root, 'approval-calls'), '')
+
+  const jira = await jiraServer()
+  const envFile = join(root, 'dominus.env')
+  writeFileSync(envFile, '')
+
+  const env = {
+    ...box.env,
+    PATH: `${bin}:${box.env.PATH}`,
+    E2E_WORLD: root,
+    E2E_AGENT_PID: String(agentProc.pid),
+    AGENT_HUB_CLAUDE: join(bin, 'claude'),
+    DOMINUS_ENV_FILE: envFile,
+    JIRA_SITE: `http://127.0.0.1:${jira.address().port}`,
+    JIRA_EMAIL: 'me@example.com',
+    JIRA_API_TOKEN: 'not-a-real-token',
+    JIRA_TOKEN_KIND: 'classic',
+    AGENT_HUB_LOG_LEVEL: 'debug',
+  }
+  for (const k of ['TMUX', 'TMUX_PANE', 'DISPLAY', 'WAYLAND_DISPLAY', 'GITHUB_TOKEN', 'GH_TOKEN', 'GITLAB_TOKEN']) delete env[k]
+
+  box.settings({
+    'monitors.githubHosts': ['github.com'],
+    'monitors.gitlabHosts': ['gitlab.example.com'],
+    'jira.board': '42',
+    'general.folder': join(root, 'projects'),
+  })
+
+  // ---- agents, as Claude Code's session files and transcripts
+  const projects = join(box.claude, 'projects')
+  const cwd = name => {
+    const d = join(root, 'projects', name)
+    mkdirSync(d, { recursive: true })
+    spawnSync('git', ['init', '-q', d])
+    return d
+  }
+  const user = (at, content) => ({ type: 'user', timestamp: iso(at), message: { role: 'user', content } })
+  const assistant = (at, content, extra = {}) => ({ type: 'assistant', timestamp: iso(at), message: { role: 'assistant', model: 'claude-opus-5-5', content, ...extra } })
+  const tool = (id, name, input) => ({ type: 'tool_use', id, name, input })
+  const result = (id, content = 'ok') => ({ type: 'tool_result', tool_use_id: id, content })
+  const text = s => [{ type: 'text', text: s }]
+  const min = m => now - m * 60_000
+  const jobs = []
+  const agent = (id, s, entries) => {
+    const file = { sessionId: id, pid: agentProc.pid, kind: 'bg', status: 'idle', startedAt: min(90), statusUpdatedAt: min(30), ...s }
+    box.write(join(box.claude, 'sessions', `${id}.json`), file)
+    box.write(join(projects, slug(file.cwd), `${id}.jsonl`), `${entries.map(e => JSON.stringify(e)).join('\n')}\n`)
+    if (file.jobId) jobs.push({ kind: 'background', id: file.jobId, sessionId: id, name: file.name, cwd: file.cwd, startedAt: file.startedAt, pid: agentProc.pid })
+  }
+  const api = cwd('api')
+  const web = cwd('web')
+  agent('s-perm', { cwd: api, jobId: 'job-perm', name: 'flaky-test', status: 'waiting', statusUpdatedAt: min(2) }, [
+    user(min(6), 'Fix the flaky checkout test'),
+    assistant(min(2), [tool('b1', 'Bash', { command: 'npm test -- checkout' })]),
+  ])
+  agent('s-work', { cwd: web, jobId: 'job-work', name: 'parser', status: 'busy', statusUpdatedAt: min(4) }, [
+    user(min(12), 'Refactor the parser'),
+    assistant(min(4), [tool('r1', 'Read', { file_path: join(web, 'src/parse.js') })]),
+  ])
+  agent('s-done', { cwd: api, jobId: 'job-done', name: 'login-bug', statusUpdatedAt: min(15) }, [
+    user(min(20), 'Fix the login bug'),
+    assistant(min(16), [tool('e1', 'Edit', { file_path: join(api, 'login.js') })]),
+    user(min(16), [result('e1')]),
+    assistant(min(15), text('**Fixed** the login bug: the session cookie had the wrong path.'), { stop_reason: 'end_turn' }),
+  ])
+  agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20) }, [
+    user(min(30), '/dominus:pr-babysit https://github.com/jl/gad/pull/77'),
+    assistant(min(29), [tool('m1', 'Monitor', { command: 'sleep 86401', description: 'PR #77 pipeline' })]),
+    user(min(29), [result('m1', 'Monitor started (task t1, expires in 8h)')]),
+    assistant(min(28), text('Watching PR #77.'), { stop_reason: 'end_turn' }),
+  ])
+  // A job whose process ended: stopped, with no session file.
+  jobs.push({ kind: 'background', id: 'job-stopped', sessionId: 's-stopped', name: 'nightly', cwd: web, startedAt: min(300) })
+  box.write(join(projects, slug(web), 's-stopped.jsonl'), `${JSON.stringify(user(min(300), 'Run the nightly checks'))}\n`)
+  writeFileSync(join(root, 'jobs.json'), JSON.stringify(jobs))
+
+  // ---- clones Monitors finds for the fake forge's PRs, and the dominus
+  // plugin, which every monitor's skill comes from
+  for (const name of ['dotfiles', 'gad-clone']) {
+    const dir = join(box.home, 'projects', name)
+    mkdirSync(dir, { recursive: true })
+    spawnSync('git', ['init', '-q', dir])
+    spawnSync('git', ['-C', dir, 'remote', 'add', 'origin', `https://github.com/jl/${name.replace('-clone', '')}.git`])
+  }
+  box.write(join(box.claude, 'plugins', 'installed_plugins.json'), { version: 2, plugins: { 'dominus@dominus': [{ scope: 'user' }] } })
+
+  // ---- a diagram the finished agent drew
+  const panes = join(box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
+  mkdirSync(panes, { recursive: true })
+  writeFileSync(join(panes, 'login.png'), PNG)
+  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, 'login.png'), width: 1, height: 1 }] }))
+
+  // ---- proposals, for approval.py to settle
+  const gad = join(root, 'projects', 'gad')
+  const shas = repo(gad)
+  const approvals = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  mkdirSync(approvals, { recursive: true })
+  const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', script: approvalPy, ...p }))
+  proposal({
+    id: '1001-push-gad',
+    kind: 'push',
+    at: min(9),
+    title: 'Push 2 commits to jl/sync-retry',
+    claude_session: 's-mon',
+    pr: { url: 'https://github.com/jl/gad/pull/77', project: 'jl/gad', forge: 'github', repo: 'gad', ref: '#77' },
+    local: 'jl/sync-retry',
+    remote: 'origin',
+    branch: 'jl/sync-retry',
+    worktree: gad,
+    lease: shas.lease,
+    head: shas.head,
+    commits: [
+      { sha: shas.head, subject: 'Log the retry', added: 1, removed: 0 },
+      { sha: shas.first, subject: 'Retry the sync once', added: 5, removed: 1 },
+    ],
+    checks: [{ name: 'lint', ok: true }],
+    removes: [],
+  })
+  proposal({
+    id: '1002-reply-ci',
+    kind: 'reply',
+    at: min(6),
+    title: 'Reply to @amy on .gitlab-ci.yml:12',
+    claude_session: 's-mon',
+    pr: { url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', project: 'jl/ci-playground', forge: 'gitlab', repo: 'ci-playground', ref: '!128' },
+    thread: { id: 'note:12', author: 'amy', where: '.gitlab-ci.yml:12', body: 'Cache it per branch?' },
+    body: 'Done: the image is cached per branch.',
+  })
+  proposal({ id: '1003-retry', kind: 'retry', at: min(3), title: 'Retry test:unit on !128', claude_session: 's-mon', job: { name: 'test:unit', url: 'https://gitlab.example.com/g/r/-/jobs/9' } })
+  proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jl/broken', claude_session: 's-mon', worktree: gad, lease: shas.lease, head: shas.head, commits: [] })
+
+  // ---- a note from an agent
+  const notes = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'notes')
+  mkdirSync(notes, { recursive: true })
+  writeFileSync(join(notes, 'note-1.json'), JSON.stringify({ title: 'Pipeline passed', message: 'PR #77 is green', session: 's-mon', pane: '', at: min(1) }))
+
+  // ---- todos
+  box.write(box.env.TODO_FILE, {
+    items: [
+      { id: 'a1', title: 'Write the release notes', cat: 'docs', note: '', created: min(60), done: null, root: api, repo: 'api' },
+      { id: 'b2', title: 'Look into the slow export', cat: 'bug', type: 'research', note: 'Only on big accounts', created: min(50), done: null, root: api, repo: 'api' },
+      { id: 'c3', title: 'Rename the env vars', cat: 'follow-up', note: '', created: min(500), done: min(100), root: web, repo: 'web' },
+    ],
+  })
+
+  const children = new Set()
+  const close = async () => {
+    for (const c of children) c.kill('SIGTERM')
+    for (const c of children) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null ? r() : c.once('exit', () => r()))))
+    // agentd follows dominusd out within 15 s; not waited for.
+    const pid = readText(join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'agentd.pid'))
+    if (pid) spawnSync('kill', [pid])
+    agentProc.kill()
+    monitorProc.kill()
+    jira.close()
+    box.cleanup()
+  }
+
+  return {
+    box,
+    root,
+    env,
+    shas,
+    calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
+    sock: join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock'),
+    close,
+    // dominusd, once it answers and agentd has listed the agents.
+    async dominusd() {
+      const child = spawn(node, [join(CONF, 'daemon/dominusd.ts'), '--stay'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
+      let stderr = ''
+      child.stderr.on('data', d => (stderr += d))
+      children.add(child)
+      const c = client(join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock'))
+      for (let i = 0; i < 200; i++) {
+        if (child.exitCode !== null) throw new Error(`dominusd exited ${child.exitCode}: ${stderr}`)
+        try {
+          const snap = await c.get('/v1/snapshot')
+          if (snap.status === 200 && snap.body.agents.length >= 5) return Object.assign(c, { child, stderr: () => stderr })
+        } catch {}
+        await sleep(100)
+      }
+      throw new Error(`dominusd never listed the agents: ${stderr}`)
+    },
+  }
+}
+
+function readText(path) {
+  try {
+    return readFileSync(path, 'utf8').trim()
+  } catch {
+    return ''
+  }
+}
+
+// ------------------------------------------------------------ the client
+
+export function client(socketPath) {
+  const call = (method, path, body, headers = {}) =>
+    new Promise((resolve, reject) => {
+      const data = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))
+      const req = request(
+        { socketPath, path, method, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } },
+        res => {
+          const parts = []
+          res.on('data', d => parts.push(d))
+          res.on('end', () => {
+            const raw = Buffer.concat(parts)
+            const type = res.headers['content-type'] ?? ''
+            resolve({ status: res.statusCode, type, raw, body: type.includes('json') && raw.length ? JSON.parse(raw.toString()) : raw.toString() })
+          })
+        },
+      )
+      req.on('error', reject)
+      if (data) req.write(data)
+      req.end()
+    })
+  return {
+    call,
+    get: path => call('GET', path),
+    post: (path, body = {}, headers) => call('POST', path, body, headers),
+    patch: (path, body) => call('PATCH', path, body),
+    put: (path, body) => call('PUT', path, body),
+    del: path => call('DELETE', path),
+    // Collects events until stopped: { events, until(pred, ms), stop() }.
+    events() {
+      const events = []
+      let buf = ''
+      let res
+      const req = request({ socketPath, path: '/v1/events' }, r => {
+        res = r
+        r.on('data', d => {
+          buf += d
+          let at
+          while ((at = buf.indexOf('\n\n')) >= 0) {
+            const chunk = buf.slice(0, at)
+            buf = buf.slice(at + 2)
+            const ev = /^event: (.+)$/m.exec(chunk)?.[1]
+            const data = /^data: (.+)$/m.exec(chunk)?.[1]
+            if (ev && data) events.push({ event: ev, data: JSON.parse(data) })
+          }
+        })
+      })
+      req.on('error', () => {})
+      req.end()
+      return {
+        events,
+        async until(pred, ms = 10000) {
+          const end = Date.now() + ms
+          while (Date.now() < end) {
+            const hit = events.find(pred)
+            if (hit) return hit
+            await sleep(50)
+          }
+          throw new Error(`no such event in ${ms} ms: ${JSON.stringify(events.map(e => e.event))}`)
+        },
+        stop: () => {
+          res?.destroy()
+          req.destroy()
+        },
+      }
+    },
+  }
+}

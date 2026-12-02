@@ -127,7 +127,7 @@ export function staleness(now = Date.now(), path = join(RUN, AGENTD_BEAT)): stri
   return behind > BEAT_STALE_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-function snapshot(state: AgentdState | null): Snapshot {
+export function snapshot(state: AgentdState | null): Snapshot {
   const { items, ...rest } = trayItems(state?.agents ?? [], readSet('seen'), readSet('dismissed'), readNotes(), readApprovals())
   const stale = staleness()
   return { at: state?.at ?? 0, ...rest, items: notified(items), ...(stale ? { stale } : {}), settings: widgetSettings() }
@@ -231,6 +231,21 @@ function gone(id: string, items: readonly TrayItem[], agents: readonly Agent[]):
   return a ? t('tray.act.movedOn', { title: a.title }) : t('tray.act.itemGone')
 }
 
+// Marks the rows listed now as seen: those named in `shown`, or every one.
+// Worked out under the lock, so another widget's seen written meanwhile
+// isn't lost.
+export function markSeen(shown: readonly string[] = [], agents: readonly Agent[] = readState()?.agents ?? []): number {
+  const listed = trayItems(agents, new Set(), readSet('dismissed'), readNotes(), readApprovals()).items.map(it => it.id)
+  let count = 0
+  updateSet('seen', before => {
+    const ids = seenIds(listed, before, shown.length ? new Set(shown) : undefined)
+    count = ids.length
+    return ids
+  })
+  log.info('items seen', { count, shown: shown.length || undefined })
+  return count
+}
+
 // ------------------------------------------------------------ the command
 
 const print = (value: unknown, indent?: number) => process.stdout.write(`${JSON.stringify(value, null, indent)}\n`)
@@ -246,19 +261,8 @@ const COMMANDS: Record<string, () => unknown> = {
       },
       { level: 'debug' },
     ),
-  seen: () => {
-    const listed = trayItems(readState()?.agents ?? [], new Set(), readSet('dismissed'), readNotes(), readApprovals()).items.map(it => it.id)
-    // The widget names the rows it drew; the CLI names none, for all of them.
-    const shown = process.argv.slice(3)
-    // Worked out under the lock, so another widget's seen written meanwhile isn't lost.
-    let count = 0
-    updateSet('seen', before => {
-      const ids = seenIds(listed, before, shown.length ? new Set(shown) : undefined)
-      count = ids.length
-      return ids
-    })
-    log.info('items seen', { count, shown: shown.length || undefined })
-  },
+  // The widget names the rows it drew; the CLI names none, for all of them.
+  seen: () => void markSeen(process.argv.slice(3)),
   act: () => act(process.argv[3] ?? '', process.argv[4] ?? '').then(r => print(r)),
   hub: () =>
     showHub().then(r => {
