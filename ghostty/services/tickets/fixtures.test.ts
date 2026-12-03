@@ -1,5 +1,5 @@
 // The board the tickets tests draw and move around; no tests of its own.
-import type { Prefs } from './state.ts'
+import type { Prefs } from './board.ts'
 import type { Board, Ticket } from './tracker.ts'
 
 const run = { model: 'opus', effort: 'medium' }

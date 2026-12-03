@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path'
 import { isRecord } from '../../../core/json.ts'
 import type { Logger } from '../../../core/log.ts'
 import { settingsFile } from '../../../settings/settings.ts'
-import { readStateFile, updateStateFile } from '../../shared/state-file.ts'
+import { readStateFile, updateStateFile } from '../../../core/state-file.ts'
 
 // ping: every comment pings you.
 export type Watch = { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }

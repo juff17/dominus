@@ -10,7 +10,7 @@ import type { HostResult } from './prs/forge.ts'
 import type { PipeHost, PipeQuery, PrSource } from './pipes/pipelines.ts'
 import { type RunRow, parsePrUrl } from './rows.ts'
 import type { MonitorsState } from './state.ts'
-import { readStateFile, writeStateFile } from '../shared/state-file.ts'
+import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 
 const log = logger('monitors')
 

@@ -3,9 +3,10 @@ import { test } from 'node:test'
 
 import type { Agent } from '../../agents/classify.ts'
 import { columnsShown, frame, shortDate, title } from './draw.ts'
-import { type Setup, type TicketsState, onKey, setBoard, start } from './state.ts'
-import { BOARD, prefsAt } from './fixtures.test.ts'
-import type { Board } from './tracker.ts'
+import { type Setup, type TicketsState, setBoard, start } from '../../services/tickets/board.ts'
+import { onKey } from './keys.ts'
+import { BOARD, prefsAt } from '../../services/tickets/fixtures.test.ts'
+import type { Board } from '../../services/tickets/tracker.ts'
 import { visible } from '../../tui/text.ts'
 
 const plain = (s: string): string => s.replace(/\x1b\[[0-9;]*[mGX]/g, '')

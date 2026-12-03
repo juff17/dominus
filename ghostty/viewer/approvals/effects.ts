@@ -16,8 +16,8 @@ import type { Result } from '../../services/result.ts'
 import { sessionOf } from '../../services/inbox/approvals.ts'
 import type { Shown } from '../../services/navigate.ts'
 import { type DiffFile, parseDiff, parseNameStatus, parseNumstat } from '../diff/diff.ts'
-import { editorCommand } from '../shared/editor.ts'
-import { openLink } from '../shared/links.ts'
+import { editorCommand } from '../../core/editor.ts'
+import { openLink } from '../../core/links.ts'
 import { type Approve, type Effect, type State, current, edited, openDiff, reload } from './state.ts'
 
 const log = logger('approvals')

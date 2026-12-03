@@ -10,7 +10,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsEffects } from './effects.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
-import { start } from './state.ts'
+import { start } from './board.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 

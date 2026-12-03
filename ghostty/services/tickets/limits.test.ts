@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, readCache, ticketsEffects } from './effects.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
-import { mergeLinks, setBoard, start, waitLeft } from './state.ts'
+import { mergeLinks, setBoard, start, waitLeft } from './board.ts'
 import { isBoard } from './tracker.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'

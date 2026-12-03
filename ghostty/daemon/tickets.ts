@@ -1,16 +1,16 @@
 // Tickets: your Jira board's sprint, split into Unassigned and Mine, and
-// starting a worker, reviewer or tester on a ticket. dominusd keeps one
-// Tickets state and runs the Alt+J popup's own effects on it, so the board
-// cache, the ticket's links to its agents and the agents' prompts are the
-// popup's.
+// starting a worker, reviewer or tester on a ticket. dominusd keeps one board
+// (services/tickets/board.ts) and runs the ticket services on it
+// (services/tickets/effects.ts), the same the Alt+J popup runs, so the board
+// cache, the ticket's links to its agents and the agents' prompts are shared.
 
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ROLES, type Role } from '../agents/launch.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
-import { prefsOf, setupOf, ticketsEffects, world } from '../viewer/tickets/effects.ts'
-import { type Act, type TicketsState, agentsOf, missing, start } from '../viewer/tickets/state.ts'
+import { prefsOf, setupOf, ticketsEffects, world } from '../services/tickets/effects.ts'
+import { type Act, type TicketsState, agentsOf, missing, start } from '../services/tickets/board.ts'
 import { type ActionResult, type Context, noteResult } from './context.ts'
 import { type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 

@@ -9,9 +9,9 @@
 // updateStateFile reads it again under the lock and hands the change what's
 // on disk now.
 
-import { readJsonFile, writeAtomic } from '../../core/json.ts'
-import { type LockOptions, withLockSync } from '../../core/lock.ts'
-import type { Logger } from '../../core/log.ts'
+import { readJsonFile, writeAtomic } from './json.ts'
+import { type LockOptions, withLockSync } from './lock.ts'
+import type { Logger } from './log.ts'
 
 export type StateFile<T> = {
   file: string

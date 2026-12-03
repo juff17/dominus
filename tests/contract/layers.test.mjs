@@ -59,8 +59,6 @@ const DAEMON_STILL_USES = new Set([
   'daemon/monitors.ts imports viewer/monitors/prs/attach.ts',
   'daemon/monitors.ts imports viewer/monitors/rows.ts',
   'daemon/monitors.ts imports viewer/monitors/state.ts',
-  'daemon/tickets.ts imports viewer/tickets/effects.ts',
-  'daemon/tickets.ts imports viewer/tickets/state.ts',
 ])
 
 test('dominusd imports no app code beyond what it still uses, and that list only shrinks', () => {

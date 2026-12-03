@@ -12,7 +12,7 @@ import { type Proposal, editable } from '../../agents/proposals.ts'
 import { proposalLink } from '../../services/inbox/links.ts'
 import type { DiffFile, DiffRow } from '../diff/diff.ts'
 import type { Note } from '../shared/note.ts'
-import { chosenEditor } from '../shared/editor.ts'
+import { chosenEditor } from '../../core/editor.ts'
 import { canAlways } from '../../services/proposals.ts'
 
 export type { Note, Tone } from '../shared/note.ts'

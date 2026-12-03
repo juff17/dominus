@@ -251,7 +251,7 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
   `theme.conf`, yazi's `init.lua` and `theme.toml`, the tray's `palette.js`,
   and Ghostty's colours in `config.ghostty`; the colours contract test holds
   each to the palette.
-- **A tracker:** an adapter beside `viewer/tickets/jira.ts` that fills
+- **A tracker:** an adapter beside `services/tickets/jira.ts` that fills
   `tracker.ts`'s types, a value of `tickets.provider`, and a reference file
   for the ticket-work skill (`hub-plugin/skills/ticket-work/references/`).
   The popup, the hand-off and the skill read only the neutral types.

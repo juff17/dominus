@@ -2,8 +2,9 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type Setup, type TicketsState, agentOf, agentsOf, missing, onKey, screenFor, selected, setBoard, start } from './state.ts'
-import { BOARD, prefsAt, tk } from './fixtures.test.ts'
+import { type Setup, type TicketsState, agentOf, agentsOf, missing, screenFor, selected, setBoard, start } from '../../services/tickets/board.ts'
+import { onKey } from './keys.ts'
+import { BOARD, prefsAt, tk } from '../../services/tickets/fixtures.test.ts'
 
 const ready: Setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', team: 'Payments', mcp: true, check: { state: 'ok', name: 'Me' } }
 const prefs = prefsAt('~/projects')

@@ -6,7 +6,7 @@
 import { workSet } from '../../core/work.ts'
 import { t } from '../../core/text.ts'
 import { type ApprovalsEffects, approvalEffects } from '../approvals/effects.ts'
-import { openLink } from '../shared/links.ts'
+import { openLink } from '../../core/links.ts'
 import { configuredHosts, readCache, writeCache } from './cache.ts'
 import { readLogsWorld, startLogs } from './logs/effects.ts'
 import { refreshPipes, runGate, setFromPrs, watchPipe } from './pipes/effects.ts'

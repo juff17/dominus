@@ -1,8 +1,8 @@
 // Opening a link in the desktop's browser from a viewer: the same log lines
 // from Monitors, the approvals panel and Tickets, and a note either way.
 
-import type { Fields, Logger } from '../../core/log.ts'
-import { type DetachedSpawn, openUrl } from '../../core/proc.ts'
+import type { Fields, Logger } from './log.ts'
+import { type DetachedSpawn, openUrl } from './proc.ts'
 
 export type LinkOpen = {
   spawn: DetachedSpawn

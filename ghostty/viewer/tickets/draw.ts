@@ -10,8 +10,9 @@ import type { Size } from '../../tui/overlay.ts'
 import { ACCENT, BOLD, ITALIC, type Line, P, STATE, type Span, ago, bg, clean, fg, render, split, width } from '../../tui/term.ts'
 import { JIRA_KEYS } from '../../settings/env.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
-import { type Confirm, LANES, ROLE_KEYS, type Setup, type TicketsState, agentOf, agentsOf, columnTickets, laneTickets, missing, pickable } from './state.ts'
-import type { Phase, Ticket, Why } from './tracker.ts'
+import { ROLE_KEYS } from './keys.ts'
+import { type Confirm, LANES, type Setup, type TicketsState, agentOf, agentsOf, columnTickets, laneTickets, missing, pickable } from '../../services/tickets/board.ts'
+import type { Phase, Ticket, Why } from '../../services/tickets/tracker.ts'
 import { TONE_COLOR } from '../shared/note.ts'
 
 export type { Size }

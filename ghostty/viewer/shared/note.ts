@@ -4,11 +4,9 @@
 
 import { noteExpiry } from '../../tui/note.ts'
 import { P } from '../../tui/palette.ts'
+import type { Note, Tone } from '../../core/note.ts'
 
-// ok: it worked. working: under way. warn: it didn't, but nothing broke.
-// bad: it failed. sub: said in passing.
-export type Tone = 'ok' | 'working' | 'warn' | 'bad' | 'sub'
-export type Note = { text: string; tone: Tone }
+export type { Note, Tone }
 
 export const TONE_COLOR: Record<Tone, string> = { ok: P.green, working: P.blue, warn: P.peach, bad: P.red, sub: P.sub }
 

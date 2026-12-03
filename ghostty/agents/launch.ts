@@ -57,7 +57,7 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 're
 
 // A ticket from Tickets: the prompt starts with the role's skill and the
 // ticket's link, so the skill runs (a reviewer or tester also gets --fix or
-// --feedback), then `lines` (the ticket's facts, viewer/tickets/tracker.ts
+// --feedback), then `lines` (the ticket's facts, services/tickets/tracker.ts
 // factLines), one each, then your instructions for that role
 // (~/.config/dominus/prompts/<ticket|review|test>.md). A tester always runs
 // with --chrome, for the browser it tests in.
