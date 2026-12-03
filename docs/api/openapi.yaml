@@ -475,7 +475,7 @@ paths:
       summary: Where logs can be read from for a folder, and the form's choices
       tags: [Monitors]
       parameters:
-        - { in: query, name: folder, schema: { type: string } }
+        - { in: query, name: folder, schema: { type: string }, description: 'A leading ~ is your home.' }
       responses:
         '200':
           description: The sources and choices
@@ -1340,7 +1340,7 @@ components:
       properties:
         env: { type: string, description: 'local, or an environment: dev, staging, prod' }
         source: { type: string, enum: [docker, kubernetes, elastic] }
-        folder: { type: string }
+        folder: { type: string, description: 'The folder the watcher starts in. A leading ~ is your home. One that does not exist is refused with 422.' }
         level: { type: string }
         for: { type: string }
         watchFor: { type: string }
