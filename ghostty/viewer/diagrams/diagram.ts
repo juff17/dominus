@@ -1,21 +1,17 @@
 // dv's logic, apart from the terminal so it can be tested.
 
-import { readdirSync, statSync } from 'node:fs'
 import { DIAGRAMS_CLOSE_KEY } from '../../core/keys.ts'
 import { t } from '../../core/text.ts'
 
 import { type Hint, hintSpans } from '../../tui/chrome.ts'
 import { type CellSize, type Tokenizer, tokenizer } from '../../tui/input.ts'
 import { width } from '../../tui/term.ts'
-import type { Image } from '../view.ts'
+import type { Diagram, PaneState } from '../../services/diagrams.ts'
+export { type Diagram, type PaneState, jobFile, newestPane, paneFile, paneState } from '../../services/diagrams.ts'
 import { type ImageId, type PlacementId, deleteImage, placeGrid, transmitFile } from '../../tui/kitty.ts'
 
 export const TAB_MAX = 24
 
-export type Diagram = Image & { title: string; file: string }
-// `more` is whatever else the mod keeps there (its session), which a close
-// writes back as it was.
-export type PaneState = { diagrams: Diagram[]; current?: number; [more: string]: unknown }
 // A pixel position from the picture region's top left.
 export type Point = { px: number; py: number }
 // A screen cell, counted from 1.
@@ -37,23 +33,6 @@ export type KeyAction =
 // The tab's name is left out when it's just the folder tmux named it after.
 export const tabTitle = (dir: string, tab: string, name: string): string => (name === dir ? t('diagrams.tabTitle', { dir, tab }) : `${dir} · ${tab}:${name}`)
 
-// The mod's file for a tmux pane, `%12` on socket `s` being `s-12.json`.
-export const paneFile = (panes: string, socket: string, pane: string): string => `${panes}/${socket}-${pane.replace('%', '')}.json`
-
-// The mod's file for a background job, which runs outside tmux.
-export const jobFile = (panes: string, job: string): string => `${panes}/job-${job}.json`
-
-// A file the mod removes between listing and stat is skipped.
-export function newestPane(panes: string): string {
-  const newest = readdirSync(panes)
-    .filter(name => name.endsWith('.json'))
-    .flatMap(name => {
-      const stat = statSync(`${panes}/${name}`, { throwIfNoEntry: false })
-      return stat ? [{ name, at: stat.mtimeMs }] : []
-    })
-    .sort((a, b) => b.at - a.at)[0]
-  return newest ? `${panes}/${newest.name}` : ''
-}
 
 export const clampIndex = (i: number, count: number): number => Math.max(0, Math.min(i, count - 1))
 
@@ -74,27 +53,7 @@ export function reread(prev: PaneState, next: PaneState, index: number, switched
   return undefined
 }
 
-const isDiagram = (d: unknown): d is Diagram =>
-  typeof d === 'object' &&
-  d !== null &&
-  'title' in d &&
-  typeof d.title === 'string' &&
-  'file' in d &&
-  typeof d.file === 'string' &&
-  'width' in d &&
-  typeof d.width === 'number' &&
-  'height' in d &&
-  typeof d.height === 'number'
 
-// Each diagram is kept whole, with fields dv doesn't read, for a close to
-// write back.
-export function paneState(json: unknown): PaneState | undefined {
-  if (typeof json !== 'object' || json === null || !('diagrams' in json)) return undefined
-  const { diagrams } = json
-  if (!Array.isArray(diagrams) || !diagrams.every(isDiagram)) return undefined
-  const current = 'current' in json && typeof json.current === 'number' ? json.current : undefined
-  return { ...json, diagrams, current }
-}
 
 // The one showing stays showing, or its neighbour does when it's the one
 // closed.

@@ -51,7 +51,6 @@ test('imports point down the layers, never between apps, and never from services
 // 3b moves each into services/. One gone from the code must leave the list
 // too, so the list never hides a new one.
 const DAEMON_STILL_USES = new Set([
-  'daemon/media.ts imports viewer/diagrams/diagram.ts',
   'daemon/monitors.ts imports viewer/monitors/effects.ts',
   'daemon/monitors.ts imports viewer/monitors/logs/sources.ts',
   'daemon/monitors.ts imports viewer/monitors/logs/state.ts',
@@ -60,7 +59,6 @@ const DAEMON_STILL_USES = new Set([
   'daemon/monitors.ts imports viewer/monitors/prs/attach.ts',
   'daemon/monitors.ts imports viewer/monitors/rows.ts',
   'daemon/monitors.ts imports viewer/monitors/state.ts',
-  'daemon/settings.ts imports viewer/help/help.ts',
   'daemon/tickets.ts imports viewer/tickets/effects.ts',
   'daemon/tickets.ts imports viewer/tickets/state.ts',
   'daemon/todos.ts imports viewer/todo/effects.ts',

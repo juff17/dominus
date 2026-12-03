@@ -10,7 +10,7 @@ import { imagesDir, saveImage } from '../core/images.ts'
 import { readTextFile } from '../core/json.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import { type Diagram, jobFile, paneFile, paneState } from '../viewer/diagrams/diagram.ts'
+import { type Diagram, jobFile, paneFile, paneState } from '../services/diagrams.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, notFound, ok, route } from './http.ts'
 

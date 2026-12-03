@@ -1,58 +1,37 @@
-// Each section's words and keys are in core/text.json under help.sections, by
-// id; here are the ids, their order and colours. Change a key there and in the
-// Keys table in docs/ghostty.md together.
+// The help view's sections: services/keymap.ts's, with the colours each
+// is drawn in.
 
-import { text } from '../../core/text.ts'
 import type { KeybindRow, KeyValues } from '../../settings/keybinds.ts'
+import { type KeySection, keySections, rebound } from '../../services/keymap.ts'
 import { P } from '../../tui/palette.ts'
 
-// rare: easy to forget, drawn in peach.
-export type HelpKey = { key: string; what: string; rare: boolean }
-export type HelpSection = { id: string; name: string; color: string; where: string; keys: HelpKey[] }
+export type { HelpKey } from '../../services/keymap.ts'
+export type HelpSection = KeySection & { color: string }
 
-type SectionWords = { name?: string; where?: string; keys?: [key: string, what: string, rare?: boolean][] }
+// rare keys are drawn in peach.
+const COLORS: Record<string, string> = {
+  any: P.blue,
+  tabs: P.green,
+  viewer: P.rose,
+  diff: P.yellow,
+  dv: P.sky,
+  todo: P.mauve,
+  hub: P.peach,
+  new: P.pink,
+  approvals: P.peach,
+  monitors: P.rose,
+  tickets: P.blue,
+  set: P.rose,
+}
 
-const COLORS: [id: string, color: string][] = [
-  ['any', P.blue],
-  ['tabs', P.green],
-  ['viewer', P.rose],
-  ['diff', P.yellow],
-  ['dv', P.sky],
-  ['todo', P.mauve],
-  ['hub', P.peach],
-  ['new', P.pink],
-  ['approvals', P.peach],
-  ['monitors', P.rose],
-  ['tickets', P.blue],
-  ['set', P.rose],
-]
+export const SECTIONS: HelpSection[] = keySections().map(s => ({ ...s, color: COLORS[s.id] }))
 
-const WORDS = text<Record<string, SectionWords | undefined>>('help.sections')
-
-export const SECTIONS: HelpSection[] = COLORS.map(([id, color]) => {
-  const w: SectionWords = WORDS[id] ?? {}
-  return {
-    id,
-    name: w.name ?? id,
-    color,
-    where: w.where ?? '',
-    keys: (w.keys ?? []).map(([key, what, rare = false]) => ({ key, what, rare })),
-  }
-})
-
-// Applied as the view starts, so text.json keeps the defaults and the tests
-// and docs see those. A key unbound in Settings is left out.
+// Applied as the view starts.
 export function rebind(values: KeyValues, rows: readonly Pick<KeybindRow, 'key' | 'default'>[]): void {
-  const moved = rows.filter(r => values[r.key] !== r.default).map((r): [from: string, to: string | undefined] => [r.default, values[r.key]])
-  if (!moved.length) return
-  for (const s of SECTIONS)
-    s.keys = s.keys.flatMap(k => {
-      const hit = moved.find(([from]) => k.key === from)
-      if (hit) return hit[1] ? [{ ...k, key: hit[1] }] : []
-      let key = k.key
-      for (const [from, to] of moved) key = key.replace(new RegExp(`(^|\\s)${from.replace(/\+/g, '\\+')}(?=\\s|$)`), `$1${to || ''}`)
-      return [{ ...k, key: key.trim() }]
-    })
+  const now = rebound(SECTIONS, values, rows)
+  SECTIONS.forEach((s, i) => {
+    s.keys = now[i].keys
+  })
 }
 
 // Keyed by the tmux window Alt+H was pressed in.

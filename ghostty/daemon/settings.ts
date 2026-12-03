@@ -12,7 +12,7 @@ import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/
 import { apply as applyKeys, clash } from '../settings/keybinds.ts'
 import { AGENTS as PROMPT_IDS, type PromptId, fileOf } from '../settings/prompts.ts'
 import { load, reset, set, valid } from '../settings/settings.ts'
-import { SECTIONS as HELP } from '../viewer/help/help.ts'
+import { keySections } from '../services/keymap.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, invalid, notFound, objectBody, ok, route, str } from './http.ts'
 
@@ -100,6 +100,6 @@ export function settingsRoutes(ctx: Context): Route[] {
       return ok({ id, path, body })
     }),
 
-    route('GET', '/v1/keymap', () => ok({ sections: HELP.map(s => ({ id: s.id, name: s.name, where: s.where, keys: s.keys })) })),
+    route('GET', '/v1/keymap', () => ok({ sections: keySections() })),
   ]
 }
