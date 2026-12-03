@@ -1,6 +1,6 @@
-import type { Agent } from '../agents/classify.ts'
-import { type Proposal, type ProposalCommit, editable } from '../agents/proposals.ts'
-import { t } from '../core/text.ts'
+import type { Agent } from '../../agents/classify.ts'
+import { type Proposal, type ProposalCommit, editable } from '../../agents/proposals.ts'
+import { t } from '../../core/text.ts'
 import { proposalLink } from './links.ts'
 import { type Action, type ApprovalRow, agentOf, row } from './rows.ts'
 

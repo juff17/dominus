@@ -16,3 +16,15 @@ export const brief = (s: unknown, most = 120): string => Array.from(clean(s).tri
 // paragraph of a prompt: each line break, with the space round it, and each
 // tab as one space. Spaces within a line stay as typed.
 export const oneLine = (s: string): string => s.replace(/\s*[\r\n]\s*|\t/g, ' ')
+
+// How long ago `ms` was, short: 41s, 5m, 2h 10m, 3d.
+export const ago = (ms: number | null | undefined, now = Date.now()): string => {
+  if (!ms) return ''
+  const s = Math.max(0, Math.round((now - ms) / 1000))
+  if (s < 60) return `${s}s`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m}m`
+  const h = Math.floor(m / 60)
+  if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
+  return `${Math.floor(h / 24)}d`
+}

@@ -4,7 +4,7 @@
 import type { Agent, MonitorState } from '../../agents/classify.ts'
 import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import type { Proposal } from '../../agents/proposals.ts'
-import { sessionOf } from '../../tray/approvals.ts'
+import { sessionOf } from '../../services/inbox/approvals.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import type { HostResult, Pr } from './prs/forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'

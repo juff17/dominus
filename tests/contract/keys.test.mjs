@@ -14,7 +14,7 @@ const { RESERVED, statements, tmuxKey } = await import(join(CONF, 'settings/keyb
 
 const ghostty = readFileSync(join(CONF, 'config.ghostty'), 'utf8')
 const layout = readFileSync(join(CONF, 'layout.conf'), 'utf8')
-const tray = readFileSync(join(CONF, 'tray/tray.ts'), 'utf8')
+const tray = readFileSync(join(CONF, 'services/inbox/inbox.ts'), 'utf8')
 const KEY_ROWS = SECTIONS.find(s => s.id === 'keys').rows.filter(r => r.key)
 
 // config.ghostty's keybind = <key>=<action>, in file order.
@@ -184,7 +184,7 @@ test('the \\e[910N~ sequences layout.conf sends the hub are core/keys.ts’s con
 })
 
 test('the tray sends the hub the OPEN_AGENT_KEY core/keys.ts defines, not a copy', () => {
-  const navigate = readFileSync(join(CONF, 'tray', 'navigate.ts'), 'utf8')
+  const navigate = readFileSync(join(CONF, 'services', 'navigate.ts'), 'utf8')
   assert.match(navigate, /import \{ OPEN_AGENT_KEY \} from '\.\.\/core\/keys\.ts'/)
   assert.doesNotMatch(tray, /const OPEN_AGENT_KEY =/)
   assert.equal(keys.OPEN_AGENT_KEY, '\x1b[9102~')

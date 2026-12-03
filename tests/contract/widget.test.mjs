@@ -1,4 +1,4 @@
-// Contract: the KDE widget (plasmoid/) and the tray it reads (tray/). The
+// Contract: the KDE widget (plasmoid/) and the inbox it reads (services/inbox/). The
 // widget's section keys and button actions are the tray's, and reply.js,
 // which reads what `ghostty-hub tray` prints, does what main.qml relies on.
 // reply.js is QML's JavaScript (.pragma library), run here in a vm context of
@@ -30,7 +30,7 @@ function union(file, name) {
   assert.ok(m, `${name} in ${file}`)
   return [...m[1].matchAll(/'([\w-]+)'/g)].map(x => x[1]).sort()
 }
-const ROWS = join(CONF, 'tray', 'rows.ts')
+const ROWS = join(CONF, 'services', 'inbox', 'rows.ts')
 const SECTIONS = union(ROWS, 'Section')
 const ACTIONS = union(ROWS, 'Action')
 
@@ -58,7 +58,7 @@ test('every action the widget names is one the tray offers, and each has its wor
     ...[...qml('main.qml').matchAll(/action === "(\w+)"/g)].map(m => m[1]),
   ]
   assert.ok(named.length >= 12, named.join(' '))
-  for (const a of named) assert.ok(ACTIONS.includes(a), `the widget names ${a}, which tray/rows.ts's Action lacks`)
+  for (const a of named) assert.ok(ACTIONS.includes(a), `the widget names ${a}, which services/inbox/rows.ts's Action lacks`)
   const words = JSON.parse(read(join(CONF, 'core', 'text.json'))).widget.actions
   assert.deepEqual(Object.keys(words).sort(), ACTIONS, 'text.json’s widget.actions labels each action')
 })

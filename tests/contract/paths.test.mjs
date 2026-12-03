@@ -77,7 +77,7 @@ test('the scan finds references in every kind of file that names one', () => {
     'bin/ghostty-viewer': /^viewer\/.+\.ts$/,
     'bin/ghostty-lib.sh': /^bin\/lib\/\w+\.sh$/,
     'bin/lib/core.sh': /^settings\/settings\.ts$/,
-    'tray/': /^bin\/ghostty-/,
+    'services/': /^bin\/ghostty-/,
   }
   for (const [where, kind] of Object.entries(kinds)) {
     const found = from(where)

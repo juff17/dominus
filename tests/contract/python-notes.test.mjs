@@ -27,7 +27,7 @@ test('notify.sh’s and watch_pr.py’s notes are what readNotes reads; old ones
     writeFileSync(join(notes, '0000-old.json'), JSON.stringify({ title: 'old', message: 'gone', at: Date.now() - 25 * 3600 * 1000 }))
     const got = nodeJson(
       box,
-      `const t = await import(${JSON.stringify(join(CONF, 'tray/items.ts'))})
+      `const t = await import(${JSON.stringify(join(CONF, 'services/inbox/items.ts'))})
 const notes = t.readNotes()
 const out = t.trayItems([${JSON.stringify(AGENT)}], new Set(), new Set(), notes, [])
 console.log(JSON.stringify({ notes, items: out.items.map(({ since, age, ...it }) => it) }))`,

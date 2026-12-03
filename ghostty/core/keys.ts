@@ -7,7 +7,7 @@ export const NEW_AGENT_KEY = '\x1b[9100~'
 // so the hub draws the board, not the list, once its pane widens.
 export const PEEK_CLOSING_KEY = '\x1b[9101~'
 // The tray writes the agent's id to the window's hubOpen() file first
-// (tray/navigate.ts): a background agent has no tab to go to.
+// (services/navigate.ts): a background agent has no tab to go to.
 export const OPEN_AGENT_KEY = '\x1b[9102~'
 // Sent by Alt+D (layout.conf): the open session's diagrams, or the selected card's.
 export const DIAGRAMS_KEY = '\x1b[9103~'

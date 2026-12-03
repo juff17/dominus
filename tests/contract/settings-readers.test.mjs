@@ -120,7 +120,7 @@ test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same d
 })
 
 test('tray.ts’s widgetSettings reads keys settings.ts has', () => {
-  const tray = read(join(CONF, 'tray/tray.ts'))
+  const tray = read(join(CONF, 'services/inbox/inbox.ts'))
   const body = tray.slice(tray.indexOf('export function widgetSettings'), tray.indexOf('const snapshot'))
   const keys = [...new Set([...body.matchAll(/s\['([\w.]+)'\]/g)].map(m => m[1]))]
   assert.ok(keys.length >= 14)
@@ -134,7 +134,7 @@ test('every setting("…", fallback) the widget reads is in widgetSettings, with
   const box = sandbox('contract-widget')
   let defaults
   try {
-    defaults = nodeJson(box, `const t = await import(${JSON.stringify(join(CONF, 'tray/tray.ts'))}); console.log(JSON.stringify(t.widgetSettings()))`)
+    defaults = nodeJson(box, `const t = await import(${JSON.stringify(join(CONF, 'services/inbox/inbox.ts'))}); console.log(JSON.stringify(t.widgetSettings()))`)
   } finally {
     box.cleanup()
   }

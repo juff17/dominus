@@ -54,7 +54,7 @@ test('watch_pr.py’s event lines survive parseNotification, and monitorLink fin
     const got = nodeJson(
       box,
       `const m = await import(${JSON.stringify(join(CONF, 'agents/transcript.ts'))})
-const t = await import(${JSON.stringify(join(CONF, 'tray/links.ts'))})
+const t = await import(${JSON.stringify(join(CONF, 'services/inbox/links.ts'))})
 const n = m.parseNotification(${JSON.stringify(notification('bx7', lines))})
 console.log(JSON.stringify({ n, links: n.lines.map(line => t.monitorLink({ event: { line } })), watched: t.monitorLink({ command: 'python3 watch_pr.py ${URL} --session s1' }) }))`,
     )
@@ -86,7 +86,7 @@ test('a [failed] event makes the babysit a ✗ row, which a retry proposal for t
     const got = nodeJson(
       box,
       `const m = await import(${JSON.stringify(join(CONF, 'agents/transcript.ts'))})
-const tray = await import(${JSON.stringify(join(CONF, 'tray/items.ts'))})
+const tray = await import(${JSON.stringify(join(CONF, 'services/inbox/items.ts'))})
 const c = await import(${JSON.stringify(join(CONF, 'agents/classify.ts'))})
 const t = m.emptyTranscript()
 for (const e of ${JSON.stringify(entries)}) m.addEntry(t, e)
@@ -139,7 +139,7 @@ function trayIds(box, line, approvals) {
   return nodeJson(
     box,
     `const m = await import(${JSON.stringify(join(CONF, 'agents/transcript.ts'))})
-const tray = await import(${JSON.stringify(join(CONF, 'tray/items.ts'))})
+const tray = await import(${JSON.stringify(join(CONF, 'services/inbox/items.ts'))})
 const c = await import(${JSON.stringify(join(CONF, 'agents/classify.ts'))})
 const t = m.emptyTranscript()
 for (const e of ${JSON.stringify(entries)}) m.addEntry(t, e)

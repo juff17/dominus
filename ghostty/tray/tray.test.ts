@@ -13,7 +13,7 @@ import type { Agent, AgentState, Monitor, MonitorState } from '../agents/classif
 import type { Pane } from '../agents/panes.ts'
 import type { Runner } from '../core/proc.ts'
 import type { Proposal } from '../agents/proposals.ts'
-import type { LinkedMonitor } from './links.ts'
+import type { LinkedMonitor } from '../services/inbox/links.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'tray-test-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
@@ -40,12 +40,12 @@ writeFileSync(
 )
 process.env.PATH = `${join(TMP, 'bin')}:${process.env.PATH}`
 const { TABS_SOCKET, hubOpen } = await import('../core/paths.ts')
-const { TRAY, notified, readNotes, seenIds, trayItems, updateSet } = await import('./items.ts')
-const { monitorLink, proposalLink } = await import('./links.ts')
+const { TRAY, notified, readNotes, seenIds, trayItems, updateSet } = await import('../services/inbox/items.ts')
+const { monitorLink, proposalLink } = await import('../services/inbox/links.ts')
 const { APPROVAL_MS, readApprovals, runApproval, runGroup } = await import('../agents/proposals.ts')
 const { act, keptAlive, staleness, widgetSettings } = await import('./tray.ts')
-const { approvalRow } = await import('./approvals.ts')
-const { go } = await import('./navigate.ts')
+const { approvalRow } = await import('../services/inbox/approvals.ts')
+const { go } = await import('../services/navigate.ts')
 
 const NOTES = join(TMP, 'agent-hub', 'notes')
 const HOUR = 3_600_000

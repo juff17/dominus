@@ -18,7 +18,7 @@ import { type LaunchPlan, type TaskSpec, launch } from '../../agents/launch.ts'
 import { defaultFolderSetting, load as loadSettings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Hint } from '../../tui/chrome.ts'
-import { go as openInHub } from '../../tray/navigate.ts'
+import { go as openInHub } from '../../services/navigate.ts'
 import { type Failing, failing } from '../logging.ts'
 import { type Panes, type State, type TabPane, selectable } from './state.ts'
 import {

@@ -1,7 +1,7 @@
 // Proposals as files: each skill's approval.py (pr-babysit's, review's,
 // test's) writes them and runs them, and every part reads them here (agentd too, to drop the ones whose
 // session ended: orphans.ts). The rows and buttons made of them are the
-// tray's (tray/approvals.ts).
+// tray's (services/inbox/approvals.ts).
 
 import { spawn } from 'node:child_process'
 import { existsSync, readdirSync } from 'node:fs'

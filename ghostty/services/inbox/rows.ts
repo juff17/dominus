@@ -1,8 +1,8 @@
 import { basename } from 'node:path'
 
-import type { Agent } from '../agents/classify.ts'
-import { TABS_SOCKET } from '../core/paths.ts'
-import { t } from '../core/text.ts'
+import type { Agent } from '../../agents/classify.ts'
+import { TABS_SOCKET } from '../../core/paths.ts'
+import { t } from '../../core/text.ts'
 import type { Link } from './links.ts'
 
 export type Section = 'you' | 'broke' | 'work' | 'watch' | 'done'

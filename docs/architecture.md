@@ -18,8 +18,8 @@ points up.
 | 2. settings | `settings/` | The Settings rows (`rows.ts`), every setting (`catalog.ts`) and the store (`settings.ts`), the model list, keybinds, prompts, the install's `.env` (`env.ts`) | core |
 | 3. tui | `tui/` | The terminal kit: palette, rendering, input, screen, line editor, path completion, lists, footers, the controls (radio, select, field, chips, button, confirm, header, frame, card, lane header), the overlay every popup runs in, the app shell | core, settings |
 | 4. agents | `agents/` | The model of Claude sessions: agentd and its scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
-| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
-| 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other, except through `tray/approvals.ts`, `tray/links.ts` and `tray/navigate.ts`, which are libraries |
+| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, and the tray's inbox (its rows, seen, a row's buttons) in `inbox/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
+| 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other |
 
 `daemon/` is dominusd, the HTTP API the desktop app uses (below). Like
 `bin/`, it sits above every layer. It should run `services/` and below
@@ -240,8 +240,8 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
 - **A model:** a row in `settings/models.ts`. New agent, Settings, the todo
   hand-off and (with `filer`) the todo filer offer it from there; a test
   fails if any other source file lists model names.
-- **A tray item kind:** its row type in `tray/rows.ts`, a row builder in
-  `tray/items.ts`; its buttons' actions in `tray/tray.ts`'s `ACTS` table;
+- **A tray item kind:** its row type in `services/inbox/rows.ts`, a row builder in
+  `services/inbox/items.ts`; its buttons' actions in `services/inbox/inbox.ts`'s `ACTS` table;
   its glyph and colour in `tui/palette.ts`, which the tray's `palette.js` must match
   (contract test).
 - **The theme colour:** `ACCENT` (and `ACCENT_INK`, the text on it) in
@@ -259,7 +259,7 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
   `scripts/approval.py` (pr-babysit's replies, pushes and jobs; review's
   `comment`; test's `jira`), each built on `hub-plugin/lib/py/agent_hub/approvals.py`,
   which holds the store, the locking, the time limit and the command line the
-  tray calls; and a row in `tray/approvals.ts`'s `APPROVE` table. `ProposalKind` is that
+  tray calls; and a row in `services/inbox/approvals.ts`'s `APPROVE` table. `ProposalKind` is that
   table's keys, so tsc then points at each other table (`GLYPH`, `DETAIL`,
   `OWN_ACTIONS`) that needs a row for it. Its body goes in
   `viewer/approvals/draw.ts`. The

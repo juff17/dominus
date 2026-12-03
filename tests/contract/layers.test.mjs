@@ -1,6 +1,6 @@
 // The layers of docs/architecture.md: a module imports only from its own
-// layer or the ones below, and apps import each other only through the
-// tray's libraries. Tests may import anything.
+// layer or the ones below, and apps never import each other: what two
+// share is in services/. Tests may import anything.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -12,8 +12,6 @@ import { CONF } from '../harness.mjs'
 // services/ is the code every client shares (the hub, the tray, the
 // viewers, dominusd); it never draws, so it takes nothing from tui/.
 const LAYER = { core: 1, settings: 2, tui: 3, agents: 4, services: 5, hub: 6, tray: 6, viewer: 6, bin: 7, daemon: 7 }
-// What an app may take from another app.
-const SHARED = new Set(['tray/approvals.ts', 'tray/links.ts', 'tray/navigate.ts'])
 
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 
@@ -33,7 +31,7 @@ test('every module is in a known layer', () => {
   assert.deepEqual(unknown, [])
 })
 
-test('imports point down the layers, and between apps only to the shared tray libraries', () => {
+test('imports point down the layers, never between apps, and never from services to the terminal kit', () => {
   const bad = []
   for (const file of modules) {
     const top = file.split('/')[0]
@@ -41,7 +39,8 @@ test('imports point down the layers, and between apps only to the shared tray li
       const to = target.split('/')[0]
       if (!(to in LAYER)) bad.push(`${file} imports ${target}, outside every layer`)
       else if (LAYER[to] > LAYER[top]) bad.push(`${file} (${top}) imports ${target} (${to}), a layer up`)
-      else if (LAYER[top] === 6 && LAYER[to] === 6 && to !== top && !SHARED.has(target)) bad.push(`${file} (${top}) imports ${target}, another app`)
+      else if (LAYER[top] === 6 && LAYER[to] === 6 && to !== top) bad.push(`${file} (${top}) imports ${target}, another app`)
+      else if (top === 'services' && to === 'tui') bad.push(`${file} imports ${target}: services draw nothing`)
     }
   }
   assert.deepEqual(bad, [])
@@ -52,10 +51,6 @@ test('imports point down the layers, and between apps only to the shared tray li
 // 3b moves each into services/. One gone from the code must leave the list
 // too, so the list never hides a new one.
 const DAEMON_STILL_USES = new Set([
-  'daemon/agents.ts imports tray/navigate.ts',
-  'daemon/context.ts imports tray/approvals.ts',
-  'daemon/context.ts imports tray/items.ts',
-  'daemon/context.ts imports tray/tray.ts',
   'daemon/media.ts imports viewer/diagrams/diagram.ts',
   'daemon/monitors.ts imports viewer/monitors/effects.ts',
   'daemon/monitors.ts imports viewer/monitors/logs/sources.ts',
@@ -71,8 +66,6 @@ const DAEMON_STILL_USES = new Set([
   'daemon/todos.ts imports viewer/todo/effects.ts',
   'daemon/todos.ts imports viewer/todo/state.ts',
   'daemon/todos.ts imports viewer/todo/todo.ts',
-  'daemon/tray.ts imports tray/items.ts',
-  'daemon/tray.ts imports tray/tray.ts',
 ])
 
 test('dominusd imports no app code beyond what it still uses, and that list only shrinks', () => {

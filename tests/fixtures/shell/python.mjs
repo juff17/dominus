@@ -68,7 +68,7 @@ export const AGENT = { id: 'claude-1', title: 'babysit', repo: 'gad', worktree: 
 export const trayProbe = (box, extra = '') =>
   nodeJson(
     box,
-    `const t = { ...(await import(${JSON.stringify(join(CONF, 'agents/proposals.ts'))})), ...(await import(${JSON.stringify(join(CONF, 'tray/items.ts'))})), ...(await import(${JSON.stringify(join(CONF, 'tray/links.ts'))})) }
+    `const t = { ...(await import(${JSON.stringify(join(CONF, 'agents/proposals.ts'))})), ...(await import(${JSON.stringify(join(CONF, 'services/inbox/items.ts'))})), ...(await import(${JSON.stringify(join(CONF, 'services/inbox/links.ts'))})) }
 const approvals = t.readApprovals()
 const out = t.trayItems([${JSON.stringify(AGENT)}], new Set(), new Set(), [], approvals)
 console.log(JSON.stringify({ approvals, items: out.items.map(({ since, age, ...it }) => it), counts: out.counts, links: approvals.map(t.proposalLink) ${extra} }))`,

@@ -9,7 +9,7 @@
 import { t } from '../../core/text.ts'
 import { editField, pasteField } from '../../tui/line.ts'
 import { type Proposal, editable } from '../../agents/proposals.ts'
-import { proposalLink } from '../../tray/links.ts'
+import { proposalLink } from '../../services/inbox/links.ts'
 import type { DiffFile, DiffRow } from '../diff/diff.ts'
 import type { Note } from '../shared/note.ts'
 import { chosenEditor } from '../shared/editor.ts'

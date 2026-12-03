@@ -1,11 +1,11 @@
 // The KDE tray's rows and buttons, from the same code its widget runs
-// (tray/tray.ts): the list of rows, marking them seen, and a button's
+// (services/inbox/inbox.ts): the list of rows, marking them seen, and a button's
 // action on one. Notes from agents are dismissed here too.
 
 import { readState } from '../agents/client.ts'
 import { t } from '../core/text.ts'
-import { dropNote, readNotes } from '../tray/items.ts'
-import { act, markSeen, snapshot } from '../tray/tray.ts'
+import { dropNote, readNotes } from '../services/inbox/items.ts'
+import { act, markSeen, snapshot } from '../services/inbox/inbox.ts'
 import type { Context } from './context.ts'
 import { type Route, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 

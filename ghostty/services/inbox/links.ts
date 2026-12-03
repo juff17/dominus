@@ -1,6 +1,6 @@
-import type { MonitorEvent } from '../agents/transcript.ts'
-import { t } from '../core/text.ts'
-import type { Proposal } from '../agents/proposals.ts'
+import type { MonitorEvent } from '../../agents/transcript.ts'
+import { t } from '../../core/text.ts'
+import type { Proposal } from '../../agents/proposals.ts'
 
 export type Link = { url: string; label: string }
 

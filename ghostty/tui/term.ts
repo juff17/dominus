@@ -8,7 +8,7 @@ import { RESET, bg, fg } from './palette.ts'
 
 export { ACCENT, ACCENT_INK, BOLD, ITALIC, MONITOR, P, RESET, STATE, STOPPED, bg, fg, mix } from './palette.ts'
 export { tokens } from './input.ts'
-export { clean } from '../core/plain.ts'
+export { ago, clean } from '../core/plain.ts'
 export { enter, leave, out, paint } from './screen.ts'
 
 export type Span = readonly [text: string, style?: string]
@@ -146,15 +146,4 @@ export function split(left: Line, right: Line, cols: number, fill = ''): string 
   const rw = spanWidth(right)
   if (rw >= cols) return render(right, cols, fill)
   return render(left, cols - rw, fill) + render(right, rw, fill)
-}
-
-export const ago = (ms: number | null | undefined, now = Date.now()): string => {
-  if (!ms) return ''
-  const s = Math.max(0, Math.round((now - ms) / 1000))
-  if (s < 60) return `${s}s`
-  const m = Math.floor(s / 60)
-  if (m < 60) return `${m}m`
-  const h = Math.floor(m / 60)
-  if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
-  return `${Math.floor(h / 24)}d`
 }
