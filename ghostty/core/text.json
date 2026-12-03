@@ -1813,13 +1813,6 @@
       "popupNotOpened": "Couldn't open Monitors: {err}",
       "busy": "Another Go to this window is still waiting for its hub; try again"
     },
-    "permission": {
-      "openToAnswer": "Open {title} to answer it",
-      "notShowing": "{title} isn't showing a permission prompt right now",
-      "notAnswered": "Couldn't answer: {err}",
-      "allowed": "Allowed {what}",
-      "denied": "Denied {what}"
-    },
     "stale": {
       "notRunning": "agentd isn't running",
       "behind": "agentd last looked {secs}s ago"
@@ -2001,7 +1994,7 @@
     },
     "notes": {
       "answerKeys": "a and d answer permission prompts",
-      "openToAnswer": "Open a background session ({key}) to answer it",
+      "openToAnswer": "Open a background session{key} to answer it",
       "noPrompt": "{title} isn't showing a permission prompt right now",
       "allowFailed": "Couldn't allow {what}: {err}",
       "denyFailed": "Couldn't deny {what}: {err}",

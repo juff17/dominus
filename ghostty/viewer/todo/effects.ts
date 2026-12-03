@@ -44,7 +44,7 @@ import {
 } from './todo.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
-import { startInBackground as startBg } from '../shared/background.ts'
+import { startInBackground as startBg } from '../../services/launch.ts'
 import { tabFolder } from '../shared/tab-folder.ts'
 import type { Tone } from '../shared/note.ts'
 

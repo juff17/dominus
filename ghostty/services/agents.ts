@@ -1,0 +1,261 @@
+// What can be done to an agent, for every client: answer its permission
+// prompt, close it, restart it, stop one of its monitors, start a new one,
+// mark it seen. The hub's keys, the tray's buttons and dominusd's routes all
+// call these, so the three do and say the same thing. Each returns a Result;
+// the hub turns it into a footer note, the tray into its answer, dominusd
+// into a response body.
+//
+// An action that asks first comes as a pure check, which returns the
+// question or why it refuses, and an act, which checks again: the question
+// can wait minutes for its answer, and the agent can move on meanwhile.
+
+import type { Agent } from '../agents/classify.ts'
+import { monitorsOf, watches } from '../agents/board.ts'
+import { markReviewed } from '../agents/client.ts'
+import { type BgSpawn, type LaunchSpec, launch } from '../agents/launch.ts'
+import { answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
+import { type StopWorld, describeStop, stopMonitor as stopMonitorProcess } from '../agents/stop.ts'
+import type { Fields, Logger } from '../core/log.ts'
+import { brief, clean } from '../core/plain.ts'
+import type { RunResult, Runner } from '../core/proc.ts'
+import { t } from '../core/text.ts'
+import type { Tmux } from '../core/tmux.ts'
+import { join } from 'node:path'
+import { startInBackground } from './launch.ts'
+import { type Check, type Result, bad, info, ok, warn } from './result.ts'
+
+export type AgentWorld = StopWorld & {
+  run: Runner
+  // The tabs server, where agents' panes are.
+  tabs: Tmux
+  spawn: BgSpawn
+  claude: string
+  CONF: string
+  claudeDir: string
+  // The latest agents from agentd, to check a question still holds.
+  agents: () => Agent[]
+  now: () => number
+  log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
+  // The key that opens a session, which the hub names when a prompt can be
+  // answered only from inside it.
+  openKey?: string
+}
+
+export type Monitored = ReturnType<typeof monitorsOf<Agent>>[number]
+
+// ------------------------------------------------------------ close
+
+// What closing a done or idle agent asks, or why it won't. A tab parked on
+// a background job is one agent with it, so both go. Closing a session ends
+// every monitor it armed, so the question says how many. `place` names the
+// tab in the hub's words ("tab 2"); '' elsewhere.
+export type CloseHow = 'tab+job' | 'tab' | 'job'
+export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
+
+export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'pane' | 'jobId'>, place: string): CloseQuestion {
+  if (a.state === 'working' || a.state === 'needs') return { refuse: t('hub.close.refuseBusy') }
+  const live = a.monitors.filter(m => m.state !== 'ended').length
+  const words = { place, title: a.title, also: live ? t('hub.close.alsoMonitors', { n: live }) : '' }
+  if (a.pane && a.jobId) return { how: 'tab+job', text: t('hub.close.tabJob', words) }
+  if (a.pane) return { how: 'tab', text: t('hub.close.tab', words) }
+  if (a.jobId) return { how: 'job', text: t('hub.close.job', words) }
+  return { refuse: t('hub.close.outside', words) }
+}
+
+// ------------------------------------------------------------ the services
+
+export type AgentServices = {
+  answer(a: Agent, allow: boolean): Promise<Result>
+  // `a` is the agent as it was when the question was put; the close goes
+  // ahead only if it would still be asked the same. `before` runs once
+  // the close is sure, ahead of it.
+  close(a: Agent, place: string, before?: () => unknown): Promise<Result>
+  restart(a: Agent): Promise<Result>
+  restartAllCheck(): Check & { ids: string[] }
+  // Restarts those of `ids` still stopped.
+  restartAll(ids: readonly string[]): Promise<Result>
+  stopMonitorCheck(m: Monitored): Check
+  stopMonitor(m: Monitored): Result
+  start(spec: LaunchSpec): Promise<Result<{ name: string }>>
+  seen(a: Pick<Agent, 'id'>): void
+}
+
+// How long a prompt that was answered still counts as answered while its
+// screen hasn't changed: Claude redraws well within it once it takes the
+// key, so a screen the same after that means the key was lost, and a press
+// then may try again.
+const ANSWER_SETTLE_MS = 2000
+
+export function agentServices(w: AgentWorld): AgentServices {
+  // A double tap, or key repeat, sends a second press while the first is
+  // still checking: both would see the prompt and both press, and the
+  // second key answers the next prompt unseen or lands in the input box.
+  const answering = new Set<string>()
+  // The screen each agent's last answer went to.
+  const answered = new Map<string, { screen: string; at: number }>()
+
+  // Presses 1 (Yes) or Esc (No) in the agent's pane, only while Claude says
+  // it's waiting right now and the dialog at the bottom of its screen is
+  // for the card's tool call, so a key never lands in Claude's input box,
+  // cancels a running turn or answers another dialog.
+  async function answer(a: Agent, allow: boolean): Promise<Result> {
+    const said = (fields: Fields) => w.log.info('permission answered', { id: a.id, allow, ...fields })
+    if (a.need !== 'permission') {
+      said({ ok: false, reason: 'not a permission prompt' })
+      return info(t('hub.notes.answerKeys'), 'not-waiting')
+    }
+    if (!a.pane) {
+      said({ ok: false, reason: 'background agent' })
+      return warn(t('hub.notes.openToAnswer', { key: w.openKey ? ` (${w.openKey})` : '' }))
+    }
+    if (answering.has(a.id)) {
+      said({ ok: false, reason: 'already answering' })
+      return info('')
+    }
+    answering.add(a.id)
+    try {
+      return await press(a, a.pane.pane, allow, said)
+    } finally {
+      answering.delete(a.id)
+    }
+  }
+
+  async function press(a: Agent, pane: string, allow: boolean, said: (fields: Fields) => void): Promise<Result> {
+    const { screen, why } = await promptShown(w.tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log))
+    if (why) {
+      said({ ok: false, reason: why })
+      return warn(t('hub.notes.noPrompt', { title: a.title }))
+    }
+    // The prompt just answered, not yet redrawn away; the session file
+    // lags the screen too, so it can't tell.
+    const last = answered.get(a.id)
+    if (last && last.screen === screen && w.now() - last.at < ANSWER_SETTLE_MS) {
+      said({ ok: false, reason: 'already answered' })
+      return info('')
+    }
+    const sent = await w.tabs('send-keys', '-t', pane, answerKey(allow))
+    if (sent.ok) answered.set(a.id, { screen, at: w.now() })
+    said({ ok: sent.ok, ...(sent.ok ? {} : { err: sent.err }) })
+    const what = permissionTool(a.cmd)
+    if (!sent.ok) return bad(t(allow ? 'hub.notes.allowFailed' : 'hub.notes.denyFailed', { what, err: brief(sent.err) }))
+    return allow ? ok(t('hub.notes.allowed', { what })) : warn(t('hub.notes.denied', { what }), true)
+  }
+
+  // The question can wait minutes for its answer: meanwhile a monitor's
+  // event can start a new turn, or the agent can go. So the close goes
+  // ahead only for an agent that would still be asked the same: there, Done
+  // or Idle, and on the same tab and job the question named. One that's
+  // gone has left the board already, which says enough.
+  async function close(a: Agent, place: string, before?: () => unknown): Promise<Result> {
+    const q = closeQuestion(a, place)
+    if (q.refuse !== undefined) return info(q.refuse, 'cannot-close')
+    const now = w.agents().find(x => x.id === a.id)
+    const again = now ? closeQuestion(now, place) : null
+    if (!now || again?.how !== q.how || now.pane?.window !== a.pane?.window || now.jobId !== a.jobId) {
+      const reason = !now ? 'gone' : again?.refuse !== undefined ? 'busy' : 'changed'
+      w.log.info('agent closed', { id: a.id, how: q.how, ok: false, reason })
+      return info(again?.refuse ?? '', 'cannot-close')
+    }
+    await before?.()
+    const done = (r: RunResult, what: string): Result => {
+      w.log.info('agent closed', { id: a.id, how: q.how, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
+      return r.ok ? ok(what) : bad(t('hub.notes.closeFailed', { title: a.title, err: brief(r.err) }))
+    }
+    const words = { place, title: a.title, resume: `claude attach ${a.jobId}` }
+    // closeQuestion only offers a way the agent has: a tab its pane, a job its id.
+    const stopJob = () => w.run([w.claude, 'stop', a.jobId as string])
+    // Through ghostty-tabs (close_tab in bin/lib/tabs.sh) rather than a
+    // bare kill-window: a workspace whose only tab this was gets a fresh one
+    // first (`keep`), so closing a Claude tab never closes the window.
+    const killTab = () => w.run([join(w.CONF, 'bin', 'ghostty-tabs'), '--close', a.pane?.session ?? '', a.pane?.window ?? '', 'keep'])
+    if (q.how === 'tab+job') {
+      const stop = await stopJob()
+      if (!stop.ok) return done(stop, '')
+      return done(await killTab(), t('hub.notes.closedTabJob', words))
+    }
+    if (q.how === 'tab') return done(await killTab(), t('hub.notes.closedTab', words))
+    return done(await stopJob(), t('hub.notes.stoppedJob', words))
+  }
+
+  // A stopped background agent (agents/stopped.ts) comes back from its
+  // saved conversation; agentd's next scan finds its process and moves its
+  // card on.
+  async function respawn(a: Agent): Promise<RunResult> {
+    const r = await w.run([w.claude, 'respawn', a.jobId as string])
+    w.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
+    return r
+  }
+
+  async function restart(a: Agent): Promise<Result> {
+    if (!a.stopped || !a.jobId) return info(t('hub.notes.notStopped', { title: a.title }), 'not-stopped')
+    const r = await respawn(a)
+    return r.ok ? ok(t('hub.notes.restarted', { title: a.title })) : bad(t('hub.notes.restartFailed', { title: a.title, err: brief(r.err) }))
+  }
+
+  // As the board shows them: a monitor's session is in no lane.
+  const stoppedNow = () => w.agents().filter(a => a.stopped && a.jobId && !watches(a))
+
+  function restartAllCheck(): Check & { ids: string[] } {
+    const stopped = stoppedNow()
+    if (!stopped.length) return { refuse: t('hub.notes.noneStopped'), ids: [] }
+    return { question: t('hub.notes.restartAllAsk', { n: stopped.length }), ids: stopped.map(a => a.id) }
+  }
+
+  // One at a time, so the note can say how many came back.
+  async function restartAll(ids: readonly string[]): Promise<Result> {
+    const still = stoppedNow().filter(a => ids.includes(a.id))
+    let n = 0
+    for (const a of still) if ((await respawn(a)).ok) n++
+    const message = t('hub.notes.restartedAll', { ok: n, n: still.length })
+    return n === still.length ? ok(message) : bad(message)
+  }
+
+  const monitorWords = (m: Monitored) => ({ name: clean(m.description), title: m.agent.title })
+
+  function stopMonitorCheck(m: Monitored): Check {
+    if (m.state === 'ended') return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
+    return { question: t('hub.notes.stopMonitorAsk', monitorWords(m)) }
+  }
+
+  // Stops only that monitor: it ends the monitor's own process group, which
+  // leaves the session and its other monitors running. The session sees
+  // only that its watcher died and re-arms it, so markStopped leaves word
+  // for the re-armed watcher to say the user stopped it. The monitor is
+  // read again as agentd has it now: it may have ended, or its session
+  // restarted under a new pid, which finding its process goes by.
+  function stopMonitor(m: Monitored): Result {
+    const words = monitorWords(m)
+    const now = monitorsOf(w.agents()).find(x => x.key === m.key) ?? m
+    if (now.state === 'ended') {
+      w.log.info('monitor stopped', { id: m.agent.id, task: m.task, ok: false, reason: 'ended' })
+      return info(t('hub.notes.monitorEnded', words), 'ended')
+    }
+    const r = stopMonitorProcess(now, w)
+    if (r.unreadable !== undefined) w.log.warn('processes unreadable', { err: r.unreadable })
+    const told = describeStop(r, now, words)
+    w.log[told.level](told.message, told.fields)
+    return told.tone === 'ok' ? ok(told.text) : told.tone === 'gone' ? warn(told.text) : bad(told.text)
+  }
+
+  // claude --bg prints the job's id and returns.
+  async function start(spec: LaunchSpec): Promise<Result<{ name: string }>> {
+    const plan = launch(spec)
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
+    const data = { name: plan.name }
+    if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }
+    if (r.err) return { ...bad(t('hub.notes.bgFailed', { err: brief(clean(r.out).trim()) })), data }
+    return { ...ok(t('hub.notes.startedBg', { name: plan.name, out: brief(clean(r.out).trim(), 60) })), data }
+  }
+
+  return {
+    answer,
+    close,
+    restart,
+    restartAllCheck,
+    restartAll,
+    stopMonitorCheck,
+    stopMonitor,
+    start,
+    seen: a => markReviewed(a.id),
+  }
+}

@@ -26,7 +26,7 @@ import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../setti
 import { type FetchLike, type JiraConfig, jiraClient, trimSite } from './jira.ts'
 import { type Act, type Link, type Links, type Prefs, type Setup, type TicketsState, mergeLinks, missing, screenFor, setBoard, waitLeft } from './state.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
-import { startInBackground } from '../shared/background.ts'
+import { startInBackground } from '../../services/launch.ts'
 import { editorCommand } from '../shared/editor.ts'
 import { openLink } from '../shared/links.ts'
 import { updateStateFile, writeStateFile } from '../shared/state-file.ts'

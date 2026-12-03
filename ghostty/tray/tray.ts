@@ -36,6 +36,22 @@ const showHub = async () => (await import('./navigate.ts')).showHub()
 
 const log = logger('tray')
 
+// The agent services over the tray's world, loaded only for an answer: the
+// rest of the tray never presses keys.
+async function agentServicesHere() {
+  const [{ agentServices }, { tmuxOf }, { run }, { processes }, { markStopped }, { spawn }, paths] = await Promise.all([
+    import('../services/agents.ts'),
+    import('../core/tmux.ts'),
+    import('../core/proc.ts'),
+    import('../core/procfs.ts'),
+    import('../agents/client.ts'),
+    import('node:child_process'),
+    import('../core/paths.ts'),
+  ])
+  const { tabs } = tmuxOf({ log })
+  return agentServices({ run, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: paths.claudeBin(), CONF: paths.CONF, claudeDir: paths.CLAUDE_DIR, agents: () => [], now: Date.now, log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
+}
+
 // agentd keeps running while a client file was touched in the last few
 // seconds (agentd.ts).
 export const TRAY_CLIENT = 'tray'
@@ -158,7 +174,8 @@ async function actOnApproval(action: string, it: Row, approval: string): Promise
 
 async function answer(it: Row, a: Agent, allow: boolean): Promise<ActResult> {
   if (!offers(it, allow ? 'allow' : 'deny')) return fail(t('tray.act.notPermission'))
-  return (await import('./permission.ts')).answer(a, allow)
+  const r = await (await agentServicesHere()).answer(a, allow)
+  return { ok: r.isOk, message: r.message }
 }
 
 // A monitor's alert row; its Watch row is mw:.

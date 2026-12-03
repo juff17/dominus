@@ -502,8 +502,8 @@ test('a background agent starts with claude --bg, and the footer says how that w
   await settled()
   assert.deepEqual(w.notes.at(-1), { text: 'claude --bg failed: not logged in', color: P.red, ms: 7000 })
   // The prompt stays out of the log.
-  const failed = info(w, 'agent started').at(-1)
-  assert.deepEqual([failed?.ok, failed?.exit, failed?.cmd], [false, 1, ['/bin/claude', '--bg', '--name', 'do-it', '<prompt>']])
+  const failed = w.logs.filter(l => l.message === 'agent not started').at(-1)
+  assert.deepEqual([failed?.level, failed?.exit, failed?.cmd], ['error', 1, ['claude', '--bg', '--name', 'do-it']])
   // A claude that can't be run emits error, then close: the error's note
   // stays, logged once.
   w.act.start(spec)
@@ -511,7 +511,8 @@ test('a background agent starts with claude --bg, and the footer says how that w
   children[2].emit('close', -2)
   await settled()
   assert.equal(w.notes.at(-1)?.text, "Couldn't start claude: spawn /bin/claude ENOENT")
-  assert.equal(info(w, 'agent started').length, 3)
+  assert.equal(info(w, 'agent started').length, 1)
+  assert.equal(w.logs.filter(l => l.message === 'agent not started').length, 2)
 })
 
 const stoppedBg = { id: 'sess-s', title: 'Nightly fix', state: 'idle', jobId: 'stop1', pane: null, stopped: true, monitors: [] } as unknown as Agent

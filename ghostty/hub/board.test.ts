@@ -1,12 +1,8 @@
 // node --test ghostty/hub/board.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import {
-  type Focus,
-  type ListItem,
-  LANES, LANE_GAP, MIN_LANE_ROWS, shownLanes, MONITOR_ROWS, boardRows, closeQuestion, keptFocus, laneColumns, listItems, listMode,
-  listScroll, listSelection, nextAfter, nextLane, pickable, selection, step, stepList, tabFocus, trayWindow, visible, where,
-} from './board.ts'
+import { type Focus, type ListItem, LANES, LANE_GAP, MIN_LANE_ROWS, shownLanes, MONITOR_ROWS, boardRows, keptFocus, laneColumns, listItems, listMode, listScroll, listSelection, nextAfter, nextLane, pickable, selection, step, stepList, tabFocus, trayWindow, visible, where } from './board.ts'
+import { closeQuestion } from '../services/agents.ts'
 import type { Agent, Monitor } from '../agents/classify.ts'
 import { lanes, monitorsOf } from '../agents/board.ts'
 import { shq } from '../core/proc.ts'

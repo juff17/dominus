@@ -209,19 +209,3 @@ export function trayWindow(n: number, space: number, sel: number): { top: number
   const top = Math.max(0, Math.min(sel - room + 1, n - room))
   return { top, room }
 }
-
-// What x asks before closing a done or idle agent, or why it won't. A tab
-// parked on a background job is one agent with it, so both go. Closing a
-// session ends every monitor it armed, so the question says how many.
-export type CloseHow = 'tab+job' | 'tab' | 'job'
-export type CloseQuestion = { refuse: string; how?: undefined; text?: undefined } | { how: CloseHow; text: string; refuse?: undefined }
-
-export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'pane' | 'jobId'>, place: string): CloseQuestion {
-  if (a.state === 'working' || a.state === 'needs') return { refuse: t('hub.close.refuseBusy') }
-  const live = a.monitors.filter(m => m.state !== 'ended').length
-  const words = { place, title: a.title, also: live ? t('hub.close.alsoMonitors', { n: live }) : '' }
-  if (a.pane && a.jobId) return { how: 'tab+job', text: t('hub.close.tabJob', words) }
-  if (a.pane) return { how: 'tab', text: t('hub.close.tab', words) }
-  if (a.jobId) return { how: 'job', text: t('hub.close.job', words) }
-  return { refuse: t('hub.close.outside', words) }
-}

@@ -9,55 +9,34 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
-import { markReviewed } from '../agents/client.ts'
+import { markStopped } from '../agents/client.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { type Image, imageList } from '../core/images.ts'
-import { CONF, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, CONF, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { run as runProc } from '../core/proc.ts'
+import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
 import { EFFORT, MODE, MODEL } from '../settings/catalog.ts'
 import { load as settings } from '../settings/settings.ts'
 import { recents, remember, storePaths } from '../settings/prefs.ts'
-import { type Actions, actionsOf } from '../hub/actions.ts'
-import { closeQuestion } from '../hub/board.ts'
-import { P } from '../tui/term.ts'
+import { type AgentServices, agentServices, closeQuestion } from '../services/agents.ts'
+import type { Result } from '../services/result.ts'
 import { go } from '../tray/navigate.ts'
-import { answer } from '../tray/permission.ts'
-import { startInBackground } from '../viewer/shared/background.ts'
 import type { ActionResult, Context } from './context.ts'
 import { type Route, bool, conflict, none, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 
 
-// The hub's actions, with what they'd say in its footer kept as the result.
-// A green note is a success; any other colour is not.
-type Said = { text: string; color: string }
-function hubActions(ctx: Context): { actions: Actions; said: () => Said | null; clear: () => void } {
-  let last: Said | null = null
-  const servers = tmuxOf({ log: ctx.log })
-  const actions = actionsOf({
-    outer: servers.layout,
-    tabs: servers.tabs,
-    say: (text, color = P.sub) => {
-      last = { text, color }
-    },
-    noteMs: () => 8000,
-    openSession: async () => {},
-    agents: ctx.agents,
-    focusedFolder: () => '',
-    recents: () => [],
-    remember: () => {},
-    win: 0,
-    CONF,
-    claude: claudeBin(),
-    log: ctx.log,
-  })
-  return { actions, said: () => last, clear: () => (last = null) }
+// The agent services (services/agents.ts) over dominusd's world. A result
+// says what the hub's footer would; the API's body carries it as is.
+function servicesOf(ctx: Context): AgentServices {
+  const { tabs } = tmuxOf({ log: ctx.log })
+  return agentServices({ run: runProc, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), CONF, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
 }
 
-const resultOf = (said: Said | null, fallback: string): ActionResult =>
-  said ? { isOk: said.color === P.green, message: said.text } : { isOk: false, message: fallback }
+const body = (r: Result): ActionResult => ({ isOk: r.isOk, message: r.message })
 
 function need(ctx: Context, id: string): Agent {
   const a = ctx.agent(id)
@@ -99,31 +78,22 @@ export function terminalArgv(a: Agent, name: string): string[] | null {
 }
 
 export function agentRoutes(ctx: Context): Route[] {
-  const hub = hubActions(ctx)
+  const svc = servicesOf(ctx)
   const store = storePaths()
-  const hubRun = async (run: () => Promise<unknown> | unknown, fallback: string): Promise<ActionResult> => {
-    hub.clear()
-    await run()
-    return resultOf(hub.said(), fallback)
-  }
 
   return [
     route('POST', '/v1/agents', async req => {
       const spec = taskSpec(await req.body())
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
-      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => {
-        const r = await startInBackground({ spawn, claude: claudeBin(), log: ctx.log }, plan, spec.cwd, { id: plan.name, kind: 'agent' })
-        return r.err ? { isOk: false, message: t('hub.notes.bgFailed', { err: r.err }) } : { isOk: true, message: t('hub.notes.startedBg', { name: plan.name, out: r.out.trim().split('\n')[0] ?? '' }) }
-      })
+      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => body(await svc.start(spec)))
     }),
 
     route('POST', '/v1/agents/{agentId}/answer', async req => {
       const a = need(ctx, req.params.agentId)
       const decision = oneOf(objectBody(await req.body()), 'decision', ['allow', 'deny'] as const, true)
       if (a.need !== 'permission') throw conflict('not-waiting', t('hub.notes.answerKeys'))
-      const r = await answer(a, decision === 'allow')
-      return ok({ isOk: r.ok, message: r.message })
+      return ok(body(await svc.answer(a, decision === 'allow')))
     }),
 
     route('POST', '/v1/agents/{agentId}/go', async req => {
@@ -132,7 +102,7 @@ export function agentRoutes(ctx: Context): Route[] {
     }),
 
     route('POST', '/v1/agents/{agentId}/seen', req => {
-      markReviewed(need(ctx, req.params.agentId).id)
+      svc.seen(need(ctx, req.params.agentId))
       return none()
     }),
 
@@ -140,22 +110,21 @@ export function agentRoutes(ctx: Context): Route[] {
       const a = need(ctx, req.params.agentId)
       const q = closeQuestion(a, '')
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
-      const question = hub.actions.closeAgent(a, '')
-      if (!question) throw conflict('cannot-close', hub.said()?.text ?? t('desktop.api.cannotClose'))
-      return ok(await hubRun(() => question.yes(), t('desktop.api.cannotClose')))
+      const r = await svc.close(a, '')
+      if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
+      return ok(body(r))
     }),
 
     route('POST', '/v1/agents/{agentId}/restart', async req => {
       const a = need(ctx, req.params.agentId)
       if (!a.stopped || !a.jobId) throw conflict('not-stopped', t('hub.notes.notStopped', { title: a.title }))
-      return ctx.act(req, 'restart agent', { id: a.id }, () => hubRun(() => hub.actions.restart(a), t('desktop.api.notRestarted')))
+      return ctx.act(req, 'restart agent', { id: a.id }, async () => body(await svc.restart(a)))
     }),
 
     route('POST', '/v1/agents/restart-stopped', async req => {
-      hub.clear()
-      const q = hub.actions.restartAll()
-      if (!q) return ok(resultOf(hub.said(), t('hub.notes.noneStopped')))
-      return ctx.act(req, 'restart stopped', {}, () => hubRun(() => q.yes(), t('desktop.api.notRestarted')))
+      const c = svc.restartAllCheck()
+      if (c.refuse !== undefined) return ok({ isOk: false, message: c.refuse })
+      return ctx.act(req, 'restart stopped', {}, async () => body(await svc.restartAll(c.ids)))
     }),
 
     route('GET', '/v1/agents/{agentId}/terminal', req => {
@@ -175,11 +144,10 @@ export function agentRoutes(ctx: Context): Route[] {
       const key = decodeURIComponent(req.params.monitorKey)
       const m = monitorsOf(ctx.agents()).find(x => x.key === key)
       if (!m) throw notFound(t('desktop.api.monitorGone'))
-      // The API's caller has asked already: the hub's question is its own.
-      hub.clear()
-      const q = hub.actions.stopMonitor(m)
-      if (q) await q.yes()
-      return ok(resultOf(hub.said(), t('desktop.api.monitorGone')))
+      // The API's caller has asked already: the question is its own.
+      const c = svc.stopMonitorCheck(m)
+      if (c.refuse !== undefined) return ok({ isOk: false, message: c.refuse })
+      return ok(body(svc.stopMonitor(m)))
     }),
 
     route('GET', '/v1/folders', req => {

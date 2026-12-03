@@ -1,10 +1,11 @@
-// Starting an agent with claude --bg from a viewer, and logging how it went.
-// Monitors, Tickets and Todo all start agents this way, so the log reads the
-// same from each: one line when it runs, one when it didn't, with the same keys.
+// Starting an agent with claude --bg, and logging how it went. The hub, the
+// viewers (Monitors, Tickets, Todo) and dominusd all start agents this way,
+// so the log reads the same from each: one line when it runs, one when it
+// didn't, with the same keys.
 
-import { type BgSpawn, type LaunchPlan, startBg } from '../../agents/launch.ts'
-import type { Fields, Logger } from '../../core/log.ts'
-import { brief } from '../../core/plain.ts'
+import { type BgSpawn, type LaunchPlan, startBg } from '../agents/launch.ts'
+import type { Fields, Logger } from '../core/log.ts'
+import { brief } from '../core/plain.ts'
 
 export type BgStart = {
   spawn: BgSpawn

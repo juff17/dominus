@@ -7,7 +7,7 @@ logging.
 
 ## Layers
 
-Everything under `ghostty/` is in one of five
+Everything under `ghostty/` is in one of six
 layers. A module imports only from its own layer or the layers below it;
 `tests/contract/layers.test.mjs` fails on any import that
 points up.
@@ -18,11 +18,13 @@ points up.
 | 2. settings | `settings/` | The Settings rows (`rows.ts`), every setting (`catalog.ts`) and the store (`settings.ts`), the model list, keybinds, prompts, the install's `.env` (`env.ts`) | core |
 | 3. tui | `tui/` | The terminal kit: palette, rendering, input, screen, line editor, path completion, lists, footers, the controls (radio, select, field, chips, button, confirm, header, frame, card, lane header), the overlay every popup runs in, the app shell | core, settings |
 | 4. agents | `agents/` | The model of Claude sessions: agentd and its scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
-| 5. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other, except through `tray/approvals.ts` and `tray/navigate.ts`, which are libraries |
+| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, starting `claude --bg` with its log in `launch.ts`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
+| 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other, except through `tray/approvals.ts`, `tray/links.ts` and `tray/navigate.ts`, which are libraries |
 
 `daemon/` is dominusd, the HTTP API the desktop app uses (below). Like
-`bin/`, it sits above every layer and may import any of them: it serves what
-the hub, the tray and the viewers already do, rather than doing it again.
+`bin/`, it sits above every layer. It should run `services/` and below
+only; the imports of app code it still has are listed in
+`layers.test.mjs`, and that list may only shrink.
 
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell
 lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whose work is TypeScript is a shim over a module there (`bin/ghostty-todo` over `todo-cli.ts`), which sits above every layer and may import any of them.

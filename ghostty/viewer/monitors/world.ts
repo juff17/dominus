@@ -23,7 +23,7 @@ import { load as loadSettings, set as setSetting } from '../../settings/settings
 import { type Reachable, type Shown, go } from '../../tray/navigate.ts'
 import type { State as ApprovalsState } from '../approvals/state.ts'
 import { type ApprovalsEffects, type ApprovalsWorld, world as approvalsWorld } from '../approvals/effects.ts'
-import { startInBackground } from '../shared/background.ts'
+import { startInBackground } from '../../services/launch.ts'
 import { tabFolder, tabSessionOf } from '../shared/tab-folder.ts'
 import { type Blocked, blockedSources, kubeconfigs } from './logs/sources.ts'
 import { attachedFile, monitorsDir } from './prs/attach.ts'
