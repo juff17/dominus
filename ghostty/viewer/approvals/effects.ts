@@ -10,14 +10,15 @@ import type { Agent } from '../../agents/classify.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { runSync } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
-import { set as setSetting } from '../../settings/settings.ts'
-import { type ApprovalResult, type Proposal, runApproval } from '../../agents/proposals.ts'
+import type { ApprovalResult, Proposal } from '../../agents/proposals.ts'
+import { type AlwaysSetting, type ProposalServices, proposalServices, proposalWorld } from '../../services/proposals.ts'
+import type { Result } from '../../services/result.ts'
 import { sessionOf } from '../../tray/approvals.ts'
 import type { Shown } from '../../tray/navigate.ts'
 import { type DiffFile, parseDiff, parseNameStatus, parseNumstat } from '../diff/diff.ts'
 import { editorCommand } from '../shared/editor.ts'
 import { openLink } from '../shared/links.ts'
-import { type AlwaysSetting, type Approve, type Effect, type State, alwaysSetting, current, edited, openDiff, reload } from './state.ts'
+import { type Approve, type Effect, type State, current, edited, openDiff, reload } from './state.ts'
 
 const log = logger('approvals')
 
@@ -56,18 +57,8 @@ const git = (cwd: string, args: string[]): GitAnswer => {
   return r.ok ? { out: r.out } : { err: r.err.split('\n')[0], exit: r.exit }
 }
 
-export const world = (): ApprovalsWorld => ({
-  git,
-  runApproval: (p, args) => runApproval(p, args),
-  setSetting: (key, value) => {
-    setSetting(key, value)
-  },
-  spawn,
-})
+export const world = (): ApprovalsWorld => ({ git, ...proposalWorld(), spawn })
 
-type Verb = 'approve' | 'reject' | 'dismiss'
-const SETTLED: Record<Verb, string> = { approve: 'proposal approved', reject: 'proposal rejected', dismiss: 'proposal dismissed' }
-const UNSETTLED: Record<Verb, string> = { approve: 'proposal approve failed', reject: 'proposal reject failed', dismiss: 'proposal dismiss failed' }
 // The kinds with a busy text of their own.
 const BUSY_KINDS = new Set(['reply', 'comment', 'jira', 'push', 'retry', 'manual'])
 
@@ -95,78 +86,32 @@ function closeWhenDone(c: Ctx): void {
   c.io.draw()
 }
 
-// `unsaved` is why A's "always" wasn't saved, which the result's note
-// carries so it isn't lost under it. approval.py failing to run at all
-// reads as a failed result, so the panel never stays busy.
-async function settle(c: Ctx, p: Proposal, verb: Verb, extra: string[], doing: string, unsaved = ''): Promise<void> {
+// services/proposals.ts settles it; the panel says it's busy meanwhile,
+// then shows how it went.
+async function settle(c: Ctx, p: Proposal, doing: string, act: (svc: ProposalServices) => Promise<Result>): Promise<void> {
   const { s, io } = c
   s.busy = doing
   io.draw()
-  const started = performance.now()
-  let r: ApprovalResult
+  let r: Result
   try {
-    r = await io.runApproval(p, [verb, p.id, ...extra])
-  } catch (err) {
-    r = { ok: false, message: errorMessage(err) }
+    r = await act(proposalServices(io))
   } finally {
     s.busy = ''
   }
-  const fields = { id: p.id, kind: p.kind, ok: r.ok, ms: Math.round(performance.now() - started), drop: extra.filter(a => a === '--drop').length || undefined }
-  if (r.ok) log.info(SETTLED[verb], fields)
-  else log.warn(UNSETTLED[verb], { ...fields, err: r.message })
-  // run() closes it, once approve() has cleaned up after it.
+  // run() closes it.
   if (c.closeAfter) return
-  const said = r.message || t(r.ok ? 'approvals.notes.done' : 'approvals.notes.failed')
-  s.note = { text: unsaved ? `${said} · ${unsaved}` : said, tone: r.ok && !unsaved ? 'ok' : 'bad' }
+  s.note = { text: r.message, tone: r.tone === 'ok' ? 'ok' : 'bad' }
   // Only one that went through went as expected: one that failed because
   // it had gone (re-proposed, or settled from the tray) was replaced.
-  refresh(c, r.ok ? p.id : '')
+  refresh(c, r.isOk ? p.id : '')
   if (!s.list.length) io.emptied()
   io.draw()
 }
 
-// Returns why it wasn't saved, or ''. A kind Settings has no setting for
-// fails as set() fails on a key it doesn't know.
-function saveAlways({ io }: Ctx, p: Proposal): string {
-  const setting = alwaysSetting(p)
-  const [key, value] = setting ?? [`approvals.${p.kind}`, 'auto']
-  try {
-    if (!setting) throw new Error(`Not a value for ${key}: ${JSON.stringify(value)}`)
-    io.setSetting(setting[0], setting[1])
-    log.info('setting changed', { key, value, id: p.id })
-    return ''
-  } catch (err) {
-    log.warn('setting change failed', { key, value, err: errorMessage(err) })
-    return t('approvals.notes.settingNotSaved', { err: errorMessage(err) })
-  }
-}
-
-// An edited reply goes to approval.py in a file of its own, removed however
-// the approval went. A reply that can't be written isn't approved at all,
-// since approval.py would post the unedited one.
 async function approve(c: Ctx, e: Approve): Promise<void> {
   const p = e.p
-  const extra: string[] = []
-  let dir = ''
-  try {
-    if (e.body !== undefined) {
-      try {
-        dir = mkdtempSync(join(tmpdir(), 'approval-'))
-        writeFileSync(join(dir, 'body.txt'), e.body)
-      } catch (err) {
-        log.error('reply not written', { id: p.id, path: dir, err: errorMessage(err) })
-        c.s.note = { text: t('approvals.notes.notWritten', { err: errorMessage(err) }), tone: 'bad' }
-        return
-      }
-      extra.push('--body-file', join(dir, 'body.txt'))
-    }
-    const unsaved = e.always ? saveAlways(c, p) : ''
-    for (const sha of e.drop ?? []) extra.push('--drop', sha)
-    const busyAs = p.kind === 'push' && e.drop ? 'handBack' : BUSY_KINDS.has(p.kind) ? p.kind : 'approve'
-    await settle(c, p, 'approve', extra, t(`approvals.busy.${busyAs}`), unsaved)
-  } finally {
-    if (dir) rmSync(dir, { recursive: true, force: true })
-  }
+  const busyAs = p.kind === 'push' && e.drop ? 'handBack' : BUSY_KINDS.has(p.kind) ? p.kind : 'approve'
+  await settle(c, p, t(`approvals.busy.${busyAs}`), svc => svc.approve(p, { ...(e.body !== undefined ? { body: e.body } : {}), always: e.always, ...(e.drop ? { drop: e.drop } : {}) }))
 }
 
 async function goTo({ s, io }: Ctx, p: Proposal): Promise<boolean> {
@@ -265,8 +210,10 @@ async function runOne(c: Ctx, e: Effect): Promise<void> {
       await approve(c, e)
       break
     case 'reject':
+      await settle(c, e.p, t('approvals.busy.reject'), svc => svc.reject(e.p))
+      break
     case 'dismiss':
-      await settle(c, e.p, e.do, [], t(`approvals.busy.${e.do}`))
+      await settle(c, e.p, t('approvals.busy.dismiss'), svc => svc.dismiss(e.p))
       break
     case 'go':
       if (await goTo(c, e.p)) return

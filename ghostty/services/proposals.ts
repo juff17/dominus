@@ -1,0 +1,119 @@
+// What can be done to a proposal, for every client: approve it (with an
+// edited reply, commits handed back, or "approve always"), reject it,
+// dismiss it. The approvals panel, the tray's buttons and dominusd's routes
+// all call these. The approval.py that wrote the proposal settles it.
+
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { type ApprovalResult, type Proposal, runApproval } from '../agents/proposals.ts'
+import { errorMessage, logger } from '../core/log.ts'
+import { t } from '../core/text.ts'
+import { set as setSetting } from '../settings/settings.ts'
+import { type Result, bad, ok } from './result.ts'
+
+const log = logger('approvals')
+
+// Deploys, comments and Jira changes always ask; the rest can be told to
+// stop asking.
+export const canAlways = (p: Proposal): boolean => p.status === 'pending' && p.kind !== 'deploy' && p.kind !== 'comment' && p.kind !== 'jira'
+
+// The Settings key and value "approve always" turns on for each kind.
+export type AlwaysSetting = readonly ['approvals.reply', 'post'] | readonly ['approvals.push' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
+const ALWAYS: Record<string, AlwaysSetting> = {
+  reply: ['approvals.reply', 'post'],
+  push: ['approvals.push', 'auto'],
+  retry: ['approvals.retry', 'auto'],
+  manual: ['approvals.manual', 'auto'],
+  move: ['approvals.move', 'auto'],
+}
+export const alwaysSetting = (p: Proposal): AlwaysSetting | null => (Object.hasOwn(ALWAYS, p.kind) ? ALWAYS[p.kind] : null)
+
+export type ProposalWorld = {
+  runApproval: (p: Proposal, args: string[]) => Promise<ApprovalResult>
+  setSetting: (key: AlwaysSetting[0], value: AlwaysSetting[1]) => void
+}
+
+export const proposalWorld = (): ProposalWorld => ({
+  runApproval: (p, args) => runApproval(p, args),
+  setSetting: (key, value) => {
+    setSetting(key, value)
+  },
+})
+
+// `body` is an edited reply; `drop` the commits a push hands back.
+export type Approval = { body?: string; always?: boolean; drop?: readonly string[] }
+
+type Verb = 'approve' | 'reject' | 'dismiss'
+const SETTLED: Record<Verb, string> = { approve: 'proposal approved', reject: 'proposal rejected', dismiss: 'proposal dismissed' }
+const UNSETTLED: Record<Verb, string> = { approve: 'proposal approve failed', reject: 'proposal reject failed', dismiss: 'proposal dismiss failed' }
+
+export type ProposalServices = {
+  approve(p: Proposal, a?: Approval): Promise<Result>
+  reject(p: Proposal): Promise<Result>
+  dismiss(p: Proposal): Promise<Result>
+}
+
+export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalServices {
+  // `unsaved` is why "always" wasn't saved, which the result carries so it
+  // isn't lost under it. approval.py failing to run at all reads as a
+  // failed result, so no client stays busy.
+  async function settle(p: Proposal, verb: Verb, extra: string[], unsaved = ''): Promise<Result> {
+    const started = performance.now()
+    let r: ApprovalResult
+    try {
+      r = await w.runApproval(p, [verb, p.id, ...extra])
+    } catch (err) {
+      r = { ok: false, message: errorMessage(err) }
+    }
+    const fields = { id: p.id, kind: p.kind, ok: r.ok, ms: Math.round(performance.now() - started), drop: extra.filter(a => a === '--drop').length || undefined }
+    if (r.ok) log.info(SETTLED[verb], fields)
+    else log.warn(UNSETTLED[verb], { ...fields, err: r.message })
+    const said = r.message || t(r.ok ? 'approvals.notes.done' : 'approvals.notes.failed')
+    const message = unsaved ? `${said} · ${unsaved}` : said
+    return r.ok && !unsaved ? ok(message) : { ...bad(message), isOk: r.ok }
+  }
+
+  // Returns why it wasn't saved, or ''. A kind Settings has no setting for
+  // fails as set() fails on a key it doesn't know.
+  function saveAlways(p: Proposal): string {
+    const setting = alwaysSetting(p)
+    const [key, value] = setting ?? [`approvals.${p.kind}`, 'auto']
+    try {
+      if (!setting) throw new Error(`Not a value for ${key}: ${JSON.stringify(value)}`)
+      w.setSetting(setting[0], setting[1])
+      log.info('setting changed', { key, value, id: p.id })
+      return ''
+    } catch (err) {
+      log.warn('setting change failed', { key, value, err: errorMessage(err) })
+      return t('approvals.notes.settingNotSaved', { err: errorMessage(err) })
+    }
+  }
+
+  // An edited reply goes to approval.py in a file of its own, removed
+  // however the approval went. A reply that can't be written isn't
+  // approved at all, since approval.py would post the unedited one.
+  async function approve(p: Proposal, a: Approval = {}): Promise<Result> {
+    const extra: string[] = []
+    let dir = ''
+    try {
+      if (a.body !== undefined) {
+        try {
+          dir = mkdtempSync(join(tmpdir(), 'approval-'))
+          writeFileSync(join(dir, 'body.txt'), a.body)
+        } catch (err) {
+          log.error('reply not written', { id: p.id, path: dir, err: errorMessage(err) })
+          return bad(t('approvals.notes.notWritten', { err: errorMessage(err) }))
+        }
+        extra.push('--body-file', join(dir, 'body.txt'))
+      }
+      const unsaved = a.always ? saveAlways(p) : ''
+      for (const sha of a.drop ?? []) extra.push('--drop', sha)
+      return await settle(p, 'approve', extra, unsaved)
+    } finally {
+      if (dir) rmSync(dir, { recursive: true, force: true })
+    }
+  }
+
+  return { approve, reject: p => settle(p, 'reject', []), dismiss: p => settle(p, 'dismiss', []) }
+}

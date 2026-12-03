@@ -6,7 +6,8 @@ import { test } from 'node:test'
 
 import type { Proposal } from '../../agents/proposals.ts'
 import type { DiffFile } from '../diff/diff.ts'
-import { type Approve, type Effect, type KeyResult, type State, alwaysSetting, bodyOf, canAlways, current, edited, inline, mayClose, onKey, openDiff, reload, seen, start } from './state.ts'
+import { type Approve, type Effect, type KeyResult, type State, bodyOf, current, edited, inline, mayClose, onKey, openDiff, reload, seen, start } from './state.ts'
+import { alwaysSetting, canAlways } from '../../services/proposals.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'approvals-')), 'settings.json')
 

@@ -12,7 +12,7 @@ import { type Logger, errorMessage } from '../core/log.ts'
 import { staleness } from '../tray/tray.ts'
 import { type Note, readNotes } from '../tray/items.ts'
 import { sessionOf } from '../tray/approvals.ts'
-import { canAlways } from '../viewer/approvals/state.ts'
+import { canAlways } from '../services/proposals.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
 export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean }

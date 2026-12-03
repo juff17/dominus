@@ -13,6 +13,7 @@ import { proposalLink } from '../../tray/links.ts'
 import type { DiffFile, DiffRow } from '../diff/diff.ts'
 import type { Note } from '../shared/note.ts'
 import { chosenEditor } from '../shared/editor.ts'
+import { canAlways } from '../../services/proposals.ts'
 
 export type { Note, Tone } from '../shared/note.ts'
 
@@ -201,23 +202,6 @@ export function approval(s: State, p: Proposal, always = false): Approve {
   return e
 }
 
-// A deployment, a review comment on someone else's PR and a tester's Jira
-// comment always ask.
-export const canAlways = (p: Proposal): boolean => p.status === 'pending' && p.kind !== 'deploy' && p.kind !== 'comment' && p.kind !== 'jira'
-
-// The Settings key and value A turns on for each kind.
-export type AlwaysSetting = readonly ['approvals.reply', 'post'] | readonly [
-  'approvals.push' | 'approvals.retry' | 'approvals.manual' | 'approvals.move',
-  'auto',
-]
-const ALWAYS: Record<string, AlwaysSetting> = {
-  reply: ['approvals.reply', 'post'],
-  push: ['approvals.push', 'auto'],
-  retry: ['approvals.retry', 'auto'],
-  manual: ['approvals.manual', 'auto'],
-  move: ['approvals.move', 'auto'],
-}
-export const alwaysSetting = (p: Proposal): AlwaysSetting | null => (Object.hasOwn(ALWAYS, p.kind) ? ALWAYS[p.kind] : null)
 
 // With Settings' "post it", a finished edit is approved at once; with "show
 // it once more", it waits for a.

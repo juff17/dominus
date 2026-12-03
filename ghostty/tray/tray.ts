@@ -24,7 +24,8 @@ import { AGENTD_BEAT, RUN, expandHome } from '../core/paths.ts'
 import { t, text } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Settings, row as settingRow } from '../settings/catalog.ts'
-import { readApprovals, runApproval } from '../agents/proposals.ts'
+import { readApprovals } from '../agents/proposals.ts'
+import type { Result } from '../services/result.ts'
 import { APPROVE_ACTIONS } from './approvals.ts'
 import { type TrayItem, type TrayItems, dropNote, notified, readNotes, readSet, seenIds, trayItems, updateSet } from './items.ts'
 import type { Row } from './rows.ts'
@@ -162,14 +163,16 @@ async function actOnApproval(action: string, it: Row, approval: string): Promise
   if (!p) return fail(t('tray.act.approvalGone'))
   if (action === 'edit' || action === 'review') return (await import('./navigate.ts')).openPopup(p.id)
   // x on a waiting proposal turns it down, so its session hears of it.
-  if (action === 'skip' || (action === 'dismiss' && p.status === 'pending')) return runApproval(p, ['reject', p.id])
-  if (action === 'dismiss') return runApproval(p, ['dismiss', p.id])
+  const svc = (await import('../services/proposals.ts')).proposalServices()
+  const said = (r: Result): ActResult => ({ ok: r.isOk, message: r.message })
+  if (action === 'skip' || (action === 'dismiss' && p.status === 'pending')) return said(await svc.reject(p))
+  if (action === 'dismiss') return said(await svc.dismiss(p))
   if (!APPROVE_ACTIONS.has(action)) return unknownAction(action)
   // Only the row's own approve button approves it: the row leaves one out
   // when the tray can't show the proposal whole, and that must hold however
   // the action was asked for.
   if (!offers(it, action)) return fail(t('tray.act.noButton', { action }))
-  return runApproval(p, ['approve', p.id])
+  return said(await svc.approve(p))
 }
 
 async function answer(it: Row, a: Agent, allow: boolean): Promise<ActResult> {

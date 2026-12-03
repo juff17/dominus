@@ -1,19 +1,18 @@
 // Proposals: what agents ask you to approve. Approving, rejecting and
-// dismissing run the Approvals panel's own effects (viewer/approvals), so an
-// edited reply goes through a body file, "approve always" saves its setting,
-// and the approval.py that wrote the proposal settles it, as from Alt+A.
+// dismissing are services/proposals.ts, as from Alt+A and the tray: an
+// edited reply goes through a body file, "approve always" saves its
+// setting, and the approval.py that wrote the proposal settles it.
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Proposal, readApprovals } from '../agents/proposals.ts'
 import { file } from '../core/contract.ts'
-import { runSync } from '../core/proc.ts'
 import { t } from '../core/text.ts'
-import { go } from '../tray/navigate.ts'
-import { type ApprovalsIo, world as approvalsWorld, approvalEffects } from '../viewer/approvals/effects.ts'
-import { type Effect, alwaysSetting, canAlways, start } from '../viewer/approvals/state.ts'
-import { parseNameStatus, parseNumstat } from '../viewer/diff/diff.ts'
-import { type ActionResult, type Context, noteResult, summary } from './context.ts'
+import { alwaysSetting, canAlways, proposalServices } from '../services/proposals.ts'
+import { changeOf, gitOrThrow } from '../services/diff.ts'
+import { errorMessage } from '../core/log.ts'
+import type { Result } from '../services/result.ts'
+import { type ActionResult, type Context, summary } from './context.ts'
 import { type Route, Problem, bool, conflict, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 // A proposal as the API shows it whole: its summary, and the parts of the
@@ -55,46 +54,21 @@ function waiting(id: string): Proposal {
   throw notFound(t('tray.act.approvalGone'))
 }
 
-// Runs one of the panel's effects with no screen, and gives its note as the
-// result: the panel says how it went there.
-async function runEffect(ctx: Context, p: Proposal, e: Effect): Promise<ActionResult> {
-  const s = start(readApprovals(), p.id)
-  const io: ApprovalsIo = {
-    ...approvalsWorld(),
-    proposals: () => readApprovals(),
-    agents: () => ctx.agents(),
-    go: a => go(a),
-    draw: () => {},
-    quit: () => {},
-    emptied: () => {},
-    outside: () => {
-      throw new Error('no terminal')
-    },
-  }
-  await approvalEffects(s, io).run(e)
-  if (!s.note) return { isOk: false, message: t('approvals.notes.failed') }
-  return noteResult(s.note)
-}
+const body = (r: Result): ActionResult => ({ isOk: r.isOk, message: r.message })
 
-const git = (cwd: string, args: string[]): string => {
-  const r = runSync(['git', '-C', cwd, ...args], { maxBuffer: 1 << 26 })
-  if (!r.ok) throw new Problem(422, 'git-failed', r.err.split('\n')[0] || 'git failed')
-  return r.out
-}
-
-// The diff of a push, all of it or one commit (from=<sha>^ to=<sha>): its
-// files with counts, and the unified text, cut at 1 MB.
+// The diff of a push, all of it or one commit. git's complaint is a 422.
 export function pushDiff(p: Proposal, from: string, to: string) {
   const cwd = String(p.worktree ?? '')
   if (!cwd || !from || !to) throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
-  const counts = parseNumstat(git(cwd, ['diff', '--numstat', '-M', '-z', from, to]))
-  const files = parseNameStatus(git(cwd, ['diff', '--name-status', '-M', '-z', from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
-  const text = git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', from, to])
-  const cut = text.length > 1 << 20
-  return { from, to, files, diff: cut ? text.slice(0, 1 << 20) : text, isCut: cut }
+  try {
+    return changeOf(gitOrThrow, cwd, from, to)
+  } catch (err) {
+    throw new Problem(422, 'git-failed', errorMessage(err))
+  }
 }
 
 export function proposalRoutes(ctx: Context): Route[] {
+  const svc = proposalServices()
   return [
     route('GET', '/v1/proposals', () => ok({ proposals: ctx.snapshot().proposals })),
 
@@ -115,24 +89,24 @@ export function proposalRoutes(ctx: Context): Route[] {
     route('POST', '/v1/proposals/{proposalId}/approve', async req => {
       const p = waiting(req.params.proposalId)
       const o = objectBody(await req.body())
-      const body = str(o, 'body', { empty: true })
+      const reply = str(o, 'body', { empty: true })
       const always = bool(o, 'always') ?? false
       if (always && !canAlways(p)) throw new Problem(422, 'invalid', t('desktop.api.noAlways'), '', [{ field: 'always', message: t('desktop.api.noAlways') }])
       const drop = strings(o, 'drop')
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
-        runEffect(ctx, p, { do: 'approve', p, always, ...(body !== undefined ? { body } : {}), ...(drop?.length ? { drop } : {}) }),
+        svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(drop?.length ? { drop } : {}) }).then(body),
       )
     }),
 
     route('POST', '/v1/proposals/{proposalId}/reject', async req => {
       const p = waiting(req.params.proposalId)
       if (p.status !== 'pending') throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
-      return ok(await runEffect(ctx, p, { do: 'reject', p }))
+      return ok(body(await svc.reject(p)))
     }),
 
     route('DELETE', '/v1/proposals/{proposalId}', async req => {
       const p = waiting(req.params.proposalId)
-      const r = await runEffect(ctx, p, { do: 'dismiss', p })
+      const r = await svc.dismiss(p)
       if (!r.isOk) throw conflict('running', r.message)
       return none()
     }),

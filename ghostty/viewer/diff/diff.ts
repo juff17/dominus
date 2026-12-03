@@ -12,23 +12,12 @@ import { width as cells } from '../../tui/term.ts'
 import { tidy } from '../../tui/text.ts'
 
 export { clampScroll }
+export { type Counts, type DiffFile, type DiffRow, parseDiff, parseNameStatus, parseNumstat, parseStatus } from '../../services/diff.ts'
+import type { Counts, DiffFile, DiffRow } from '../../services/diff.ts'
 
 const log = logger('diff')
 
-// status is git's letter, '?' when untracked; old is the path before a
-// rename or copy.
-export type DiffFile = {
-  path: string
-  old?: string
-  status: string
-  untracked: boolean
-  add: number
-  del: number
-  binary: boolean
-}
-export type Counts = { add: number; del: number; binary: boolean }
 export type LineCount = Omit<Counts, 'del'>
-export type DiffRow = { kind: 'hunk' | 'note'; text: string } | { kind: 'add' | 'del' | 'ctx'; num: number; text: string }
 // gap is the blank row after the open file's diff.
 export type BodyRow = { kind: 'file'; i: number } | { kind: 'diff'; row: DiffRow } | { kind: 'gap' }
 export type KeyAction = readonly ['quit'] | readonly ['next'] | readonly ['toggle'] | readonly ['move', number] | readonly ['scroll', number]
@@ -37,53 +26,6 @@ export const scrollLines = (): number => settings()['viewer.scrollLines']
 
 // Untracked files past this size aren't read to count their lines.
 export const MAX_COUNT_BYTES = 2 * 1024 * 1024
-
-// `git status -z` entries: `XY path`, and for a rename `XY new` then `old`.
-// A rename can be in either column: unstaged ones come from `git add -N`.
-export function parseStatus(text: string): DiffFile[] {
-  const parts = text.split('\0')
-  const list: DiffFile[] = []
-  for (let i = 0; i < parts.length; i++) {
-    const entry = parts[i]
-    if (entry.length < 4) continue
-    const x = entry[0]
-    const y = entry[1]
-    const path = entry.slice(3)
-    const old = 'RC'.includes(x) || 'RC'.includes(y) ? parts[++i] : undefined
-    const untracked = x === '?'
-    const status = untracked ? '?' : x === 'U' || y === 'U' ? 'U' : x !== ' ' ? x : y
-    list.push({ path, old, status, untracked, add: 0, del: 0, binary: false })
-  }
-  return list.sort((a, b) => a.path.localeCompare(b.path))
-}
-
-// `git diff --name-status -z <from> <to>`: a status letter (R and C with a
-// score after it) then the path, or for a rename the old path then the new.
-export function parseNameStatus(text: string): DiffFile[] {
-  const parts = text.split('\0')
-  const list: DiffFile[] = []
-  for (let i = 0; i < parts.length; i++) {
-    const status = parts[i][0]
-    if (!status) continue
-    const old = 'RC'.includes(status) ? parts[++i] : undefined
-    list.push({ path: parts[++i], old, status, untracked: false, add: 0, del: 0, binary: false })
-  }
-  return list.filter(f => f.path).sort((a, b) => a.path.localeCompare(b.path))
-}
-
-// `git diff --numstat -z`: `add\tdel\tpath`, or for a rename `add\tdel\t`
-// then `old` and `new`; a binary file counts `-`.
-export function parseNumstat(text: string): Map<string, Counts> {
-  const counts = new Map<string, Counts>()
-  const parts = text.split('\0')
-  for (let i = 0; i < parts.length; i++) {
-    const [add, del, path] = parts[i].split('\t')
-    if (del === undefined) continue
-    const key = path || (i++, parts[++i])
-    counts.set(key, { add: Number(add) || 0, del: Number(del) || 0, binary: add === '-' })
-  }
-  return counts
-}
 
 // Untracked files counted per refresh, at most. Each one is a stat every
 // second, and a read when it changed, on the event loop: a tree git lists in
@@ -128,39 +70,6 @@ export function countUntracked(root: string, files: readonly DiffFile[], cache: 
     counted.add(file.path)
   }
   for (const path of cache.keys()) if (!counted.has(path)) cache.delete(path)
-}
-
-// Lines are numbered as in the new file, or the old one for a removed line.
-// A rename git no longer matches comes back as two files, so each file's
-// headers end the hunk before them.
-export function parseDiff(text: string): DiffRow[] {
-  const rows: DiffRow[] = []
-  let oldLine = 0
-  let newLine = 0
-  let inHunk = false
-  for (const line of text.split('\n')) {
-    const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)/.exec(line)
-    if (line.startsWith('diff --git ')) {
-      inHunk = false
-    } else if (hunk) {
-      oldLine = Number(hunk[1])
-      newLine = Number(hunk[2])
-      inHunk = true
-      rows.push({ kind: 'hunk', text: line })
-    } else if (!inHunk) {
-      if (line.startsWith('Binary files')) rows.push({ kind: 'note', text: t('diff.binaryChanged') })
-    } else if (line.startsWith('+')) {
-      rows.push({ kind: 'add', num: newLine++, text: line.slice(1) })
-    } else if (line.startsWith('-')) {
-      rows.push({ kind: 'del', num: oldLine++, text: line.slice(1) })
-    } else if (line.startsWith(' ')) {
-      oldLine++
-      rows.push({ kind: 'ctx', num: newLine++, text: line.slice(1) })
-    } else if (line.startsWith('\\')) {
-      rows.push({ kind: 'note', text: line.slice(2) })
-    }
-  }
-  return rows
 }
 
 // After a new status, the cursor stays on the file it was on, or where it was
