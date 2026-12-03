@@ -28,7 +28,7 @@ import {
   handoffPlace,
   imagesOf,
   inGit,
-} from './todo.ts'
+} from '../../services/todos/store.ts'
 import { wheelOf, wheelStep } from '../../tui/wheel.ts'
 import { around } from '../shared/ring.ts'
 import { attachImageTo } from '../shared/images.ts'
@@ -531,13 +531,6 @@ export function handoffKey(prompt: HandoffPrompt, key: string): HandoffKeyResult
     prompt.worktree = !prompt.worktree
   } else if (key === 'm') prompt.model = around<string>(HANDOFF_MODELS, prompt.model, 1)
   return ''
-}
-
-export function handoffResult(started: readonly Pick<Item, 'title'>[], failed: readonly string[]): Note {
-  if (failed.length)
-    return { tone: 'bad', text: t(started.length ? 'todo.handOff.someFailed' : 'todo.handOff.allFailed', { n: started.length, failed: failed.join('; ') }) }
-  if (started.length === 1) return { tone: 'ok', text: t('todo.handOff.oneInBackground', { title: started[0].title }) }
-  return { tone: 'ok', text: t('todo.handOff.manyInBackground', { n: started.length }) }
 }
 
 export const reopenLine = (claude: string, session: string | undefined): string =>

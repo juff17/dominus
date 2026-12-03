@@ -14,7 +14,6 @@ import { type Tmux, tmuxOf } from '../../core/tmux.ts'
 import { type Work, workSet } from '../../core/work.ts'
 import { readState } from '../../agents/client.ts'
 import type { Agent } from '../../agents/classify.ts'
-import { type LaunchPlan, type TaskSpec, launch } from '../../agents/launch.ts'
 import { defaultFolderSetting, load as loadSettings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Hint } from '../../tui/chrome.ts'
@@ -30,21 +29,18 @@ import {
   add,
   change,
   filerAlive,
-  filingState,
-  filingTimeoutMs,
   handoffHere,
-  handoffPlace,
-  handoffSpec,
   imagesOf,
   load,
   removeIf,
   replaceFiling,
   repoOf,
   stamp,
-} from './todo.ts'
+} from '../../services/todos/store.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
-import { startInBackground as startBg } from '../../services/launch.ts'
+import { type HandoffHow, type TodoServices, todoServices } from '../../services/todos/work.ts'
+import type { Result } from '../../services/result.ts'
 import { tabFolder } from '../shared/tab-folder.ts'
 import type { Tone } from '../shared/note.ts'
 
@@ -103,7 +99,7 @@ const NO_SERVER = /no server running|No such file or directory|Connection refuse
 
 // `refreshing` is when the refresh under way started (0 for none) and
 // `refreshRun` counts them, so one that hung can be given up on; `work` is
-// what quitting waits for; `retrying` the failed filings r has asked again.
+// what quitting waits for; `svc` the todo services (services/todos/work.ts).
 type Ctx = {
   s: State
   io: Io
@@ -114,7 +110,7 @@ type Ctx = {
   refreshing: number
   refreshRun: number
   work: Work
-  retrying: Map<string, number>
+  svc: TodoServices
 }
 
 // ---- Reading the world ----
@@ -302,56 +298,18 @@ async function finishAdd(c: Ctx, { title, cat, note, replaces, images }: ui.ByHa
 
 // ---- The filer ----
 
-// ghostty-todo file runs Claude and waits for it, so it goes in its own
-// session: closing the Alt+T popup doesn't stop it.
-// `ended` runs once the filer has exited, or failed to start.
-function runFiler({ io }: Ctx, args: string[], ended?: () => void): boolean {
-  const cmd = [io.node, io.todoCli, 'file', ...args]
-  const failed = (error: unknown): void => {
-    log.warn('filer not started', { cmd, err: errorMessage(error) })
-    io.say(t('todo.say.filerFailed', { err: errorMessage(error) }), 'bad')
-    ended?.()
-  }
-  try {
-    const child = io.spawn(cmd[0], cmd.slice(1), { detached: true, stdio: 'ignore' })
-    child.on('error', failed)
-    if (ended) child.on('exit', ended)
-    child.unref()
-    return true
-  } catch (error) {
-    failed(error)
-    return false
-  }
+const tell = ({ io }: Ctx, r: Result): void => {
+  if (r.message) io.say(r.message, r.tone === 'info' ? 'sub' : r.tone)
 }
 
-// `images` are numbered 1, 2… in order, as --image counts them.
 function file(c: Ctx, text: string, images: readonly Image[] = []): void {
   const folder = c.s.here.folder || c.s.config.dir
-  // runFiler has said why it didn't start.
-  if (!runFiler(c, ['--dir', folder, ...images.flatMap(i => ['--image', i.path]), '--', text])) return
-  log.info('todo sent to Claude', { path: folder, chars: text.length, images: images.length })
-  c.io.say(t('todo.say.sent'), 'warn')
+  tell(c, c.svc.file(folder, text, images, r => tell(c, r)))
 }
 
-// r on a failed filing. Until the retry's filer has written its own
-// filing, the item still reads as failed, and a second r would start a
-// second filer over the first; c.retrying holds the filing r saw, by id.
+// r on a failed filing; services/todos/work.ts asks only once per filing.
 function retryFiling(c: Ctx, item: Item | undefined): void {
-  if (!item?.filing || filingState(item, Date.now(), filingTimeoutMs(c.io.settings())) !== 'failed') return
-  const { retrying } = c
-  const { id } = item
-  const seen = item.filing.started
-  if (retrying.get(id) === seen) {
-    c.io.say(t('todo.say.askedAgain'), 'warn')
-    return
-  }
-  // Over once the filer has exited: it either took the item over, which
-  // changes `started`, or failed to.
-  const ended = (): void => void (retrying.get(id) === seen && retrying.delete(id))
-  if (!runFiler(c, ['--retry', id], ended)) return
-  retrying.set(id, seen)
-  log.info('filing retried', { id })
-  c.io.say(t('todo.say.askedAgain'), 'warn')
+  if (item) tell(c, c.svc.retry(item, r => tell(c, r)))
 }
 
 // Stops the filer, and the claude it started, which share its process group.
@@ -423,7 +381,7 @@ async function handoffAt({ s, io }: Ctx): Promise<Here> {
   return at
 }
 
-export type HandoffHow = Pick<ui.HandoffPrompt, 'worktree' | 'model'>
+export type { HandoffHow } from '../../services/todos/work.ts'
 
 // One agent after another, in the order they were marked. Each id is in
 // s.handingOff until its agent has started or failed to, and one already there
@@ -445,14 +403,7 @@ async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow
       try {
         const item = s.items.find(i => i.id === id)
         if (!item) continue
-        const values = io.settings()
-        const spec = handoffSpec(
-          handoffPlace(item, at),
-          { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] },
-        )
-        const outcome = spec
-          ? await startAgent(c, item, { ...spec, sandbox: values['todo.handoff.sandbox'] })
-          : { error: t('todo.handOff.repoGone', { repo: item.repo }) }
+        const outcome = await c.svc.handOffOne(item, at, how)
         if (outcome.error === undefined) {
           started.push(item)
           // Its agent is running, so its mark goes now, not after the rest.
@@ -473,33 +424,7 @@ async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow
     for (const id of todo) s.handingOff.delete(id)
   }
   void refresh(c)
-  const result = ui.handoffResult(started, failed)
-  // An agent the store couldn't record would read as never handed off, so
-  // the store's error stays showing rather than the green summary.
-  if (result.tone === 'ok' && unrecorded) return io.say(errorMessage(unrecorded), 'bad')
-  io.say(result.text, result.tone)
-}
-
-// '' once it's running, else what went wrong.
-type Started = { error?: string }
-
-async function startInBackground({ io }: Ctx, id: string, cwd: string, plan: LaunchPlan, claude: string): Promise<Started> {
-  const r = await startBg({ spawn: io.spawn, claude, log }, plan, cwd, { id, kind: 'agent' })
-  if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
-  return r.err ? { error: t('todo.handOff.bgFailed', { out: ui.tidy(r.out).trim().slice(0, 120) }) } : {}
-}
-
-// storeError: the agent started but its hand-off couldn't be recorded.
-type AgentRun = { error: string } | { error?: undefined; storeError?: unknown }
-
-async function startAgent(c: Ctx, item: Item, spec: TaskSpec): Promise<AgentRun> {
-  const plan = launch(spec)
-  const claude = c.io.claude()
-  const started = await startInBackground(c, item.id, spec.cwd, plan, claude)
-  if (started.error !== undefined) return { error: started.error }
-  const handoff = { name: plan.name, where: 'bg' as const, pane: '', at: Date.now() }
-  const { error } = attempt(c, () => change(item.id, { handoff }))
-  return { storeError: error }
+  tell(c, c.svc.handoffResult(started, failed, unrecorded))
 }
 
 // ---- Going to an item's agent or tab ----
@@ -618,7 +543,7 @@ export function todoEffects(s: State, io: Io) {
     refreshing: 0,
     refreshRun: 0,
     work: workSet(),
-    retrying: new Map(),
+    svc: todoServices(io),
   }
   return {
     readStore: (force?: boolean) => readStore(c, force),

@@ -37,7 +37,7 @@ import {
   replaceFiling,
   repoOf,
   taskType,
-} from './todo.ts'
+} from './store.ts'
 
 // No settings file, so every setting reads as its default.
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'

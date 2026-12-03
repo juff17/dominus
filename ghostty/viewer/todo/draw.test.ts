@@ -8,7 +8,7 @@ import { test } from 'node:test'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 import type { State } from './state.ts'
-import type { Item } from './todo.ts'
+import type { Item } from '../../services/todos/store.ts'
 
 type Paths = { alpha: string; beta: string; gamma: string; home: string }
 type Todos = (o: Paths & { now?: number; filing?: boolean }) => { items: Item[] }

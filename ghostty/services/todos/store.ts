@@ -20,7 +20,6 @@ import { type TaskSpec, slug } from '../../agents/launch.ts'
 import { readCmdline } from '../../core/procfs.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { P } from '../../tui/palette.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { expandHome } from '../../core/paths.ts'
 
@@ -33,12 +32,12 @@ export const OLD_STORE = join(dirname(dir('state')), 'ghostty-layout/todos.json'
 // In the order the viewer groups them. name is what the store holds; the
 // viewer shows categoryName and categoryShort.
 export const CATEGORIES = [
-  { name: 'bug', short: 'bug', color: P.red },
-  { name: 'feature', short: 'feat', color: P.blue },
-  { name: 'follow-up', short: 'follow', color: P.mauve },
-  { name: 'docs', short: 'docs', color: P.rose },
-  { name: 'question', short: 'ask', color: P.yellow },
-  { name: 'other', short: 'other', color: P.sub },
+  { name: 'bug', short: 'bug' },
+  { name: 'feature', short: 'feat' },
+  { name: 'follow-up', short: 'follow' },
+  { name: 'docs', short: 'docs' },
+  { name: 'question', short: 'ask' },
+  { name: 'other', short: 'other' },
 ] as const
 export type CategoryName = (typeof CATEGORIES)[number]['name']
 export const DEFAULT_CATEGORY: CategoryName = 'follow-up'
@@ -54,11 +53,11 @@ const ALIASES: Record<string, CategoryName> = {
 }
 
 export const TYPES = [
-  { name: 'research', color: P.peach },
-  { name: 'decide', color: P.pink },
-  { name: 'action', color: P.green },
-  { name: 'review', color: P.sapphire },
-  { name: 'chore', color: P.overlay2 },
+  { name: 'research' },
+  { name: 'decide' },
+  { name: 'action' },
+  { name: 'review' },
+  { name: 'chore' },
 ] as const
 export type TypeName = (typeof TYPES)[number]['name']
 const TYPE_ALIASES: Record<string, TypeName> = { do: 'action', act: 'action', task: 'action' }
@@ -184,10 +183,6 @@ type TypeWords = Record<string, string | undefined>
 export const categoryName = (cat: string): string => text<CategoryWords>('todo.categories')[cat]?.name ?? cat
 export const categoryShort = (cat: string): string => text<CategoryWords>('todo.categories')[cat]?.short ?? cat
 export const typeName = (type: string | null | undefined): string => (type ? (text<TypeWords>('todo.types')[type] ?? type) : t('todo.none'))
-
-export const typeColorOf = (name: string | null | undefined): string => TYPES.find(t => t.name === name)?.color ?? P.sub
-
-export const colorOf = (name: string): string => CATEGORIES.find(c => c.name === name)?.color ?? P.text
 
 const ID_CHARS = '0123456789abcdefghijklmnopqrstuvwxyz'
 

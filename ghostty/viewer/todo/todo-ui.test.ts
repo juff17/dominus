@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url'
 import type { Agent } from '../../agents/classify.ts'
 import { launch } from '../../agents/launch.ts'
 import type { Hint } from '../../tui/chrome.ts'
-import { FILING_TIMEOUT_MS, type Here, type Item, arrange, handoffPlace, handoffSpec } from './todo.ts'
+import { FILING_TIMEOUT_MS, type Here, type Item, arrange, handoffPlace, handoffSpec } from '../../services/todos/store.ts'
 import { load } from '../../settings/settings.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
@@ -476,17 +476,6 @@ test('what the hand-off row chose becomes the agent’s command', () => {
   const plan = launch(handoffSpec(handoffPlace(repo, p.here, all), { worktree, model }, all)!)
   assert.deepEqual(plan.argv.slice(0, 5), ['claude', '--bg', '--name', plan.name, '--model'])
   assert.equal(plan.argv[5], 'sonnet')
-})
-
-test('what the status row says once the agents start, or fail to', () => {
-  const a = { title: 'One' }
-  const b = { title: 'Two' }
-  assert.deepEqual(ui.handoffResult([a], []), { tone: 'ok', text: 'Handed to an agent in the background: One' })
-  assert.deepEqual(ui.handoffResult([a, b], []), { tone: 'ok', text: 'Handed 2 todos to agents in the background' })
-  assert.deepEqual(ui.handoffResult([a], ['Two: dot is gone from disk']), { tone: 'bad', text: "Started 1; couldn't start Two: dot is gone from disk" })
-  assert.deepEqual(ui.handoffResult([], ['One: x', 'Two: y']), { tone: 'bad', text: "couldn't start One: x; Two: y" })
-  // Every item deleted before ↵: nothing started and nothing failed.
-  assert.deepEqual(ui.handoffResult([], []), { tone: 'ok', text: 'Handed 0 todos to agents in the background' })
 })
 
 const panes = new Map([

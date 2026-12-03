@@ -1,16 +1,18 @@
 // Todos: the list the viewer's Todo mode shows across every repo. Adding,
-// changing and removing go straight to the store (viewer/todo/todo.ts),
+// changing and removing go straight to the store (services/todos/store.ts),
 // which locks it; filing a message by Claude, retrying a failed filing and
-// handing items to agents run the Todo pane's own effects.
+// handing items to agents are services/todos/work.ts, as from the Todo pane.
 
+import { spawn } from 'node:child_process'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { type Image, imageList } from '../core/images.ts'
+import { bin, claudeBin } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import { load as settings } from '../settings/settings.ts'
-import { todoEffects, world as todoWorld } from '../viewer/todo/effects.ts'
-import { config, createState } from '../viewer/todo/state.ts'
-import { CATEGORIES, TYPES, type Item, add, category, change, filingState, filingTimeoutMs, find, load, remove, repoOf, taskType } from '../viewer/todo/todo.ts'
+import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
+import type { Result } from '../services/result.ts'
+import { CATEGORIES, TYPES, type Item, add, category, change, filingState, filingTimeoutMs, find, handoffHere, load, remove, repoOf, taskType } from '../services/todos/store.ts'
+import { type HandoffHow, todoServices } from '../services/todos/work.ts'
 import type { ActionResult, Context } from './context.ts'
 import { type Route, bool, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
@@ -36,26 +38,23 @@ export function todoView(i: Item, now = Date.now()) {
   }
 }
 
-// The Todo pane's effects, for one folder, with what it would say kept.
-async function withEffects(folder: string, ctx: Context, work: (fx: ReturnType<typeof todoEffects>, s: ReturnType<typeof createState>) => Promise<void> | void): Promise<ActionResult> {
-  const s = createState(config(process.env, ['node', 'todo', folder], folder))
-  let said: { text: string; tone: string } | null = null
-  const fx = todoEffects(s, {
-    ...todoWorld(),
-    agents: () => ctx.agents(),
-    say: (text, tone = 'sub') => {
-      said = { text, tone }
-    },
-    draw: () => {},
-    confirm: (_text, yes) => yes(),
-    quit: () => {},
-  })
-  s.here = { folder, ...(await repoOf(folder)) }
-  fx.readStore(true)
-  await work(fx, s)
-  await fx.settled()
-  const n = said as { text: string; tone: string } | null
-  return n ? { isOk: n.tone !== 'bad', message: n.text } : { isOk: true, message: '' }
+const todoSvc = todoServices({ spawn, settings, claude: () => claudeBin(), node: process.execPath, todoCli: bin('ghostty-todo') })
+const body = (r: Result): ActionResult => ({ isOk: r.isOk, message: r.message })
+
+// One agent after another, as the Todo pane's w does.
+async function handOff(items: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {
+  const at = await handoffHere({ folder, ...(await repoOf(folder)) }, defaultFolderSetting(settings()))
+  const started: Item[] = []
+  const failed: string[] = []
+  let unrecorded: unknown
+  for (const item of items) {
+    const outcome = await todoSvc.handOffOne(item, at, how)
+    if (outcome.error === undefined) {
+      started.push(item)
+      unrecorded ??= outcome.storeError
+    } else failed.push(`${item.title}: ${outcome.error}`)
+  }
+  return body(todoSvc.handoffResult(started, failed, unrecorded))
 }
 
 function fieldsOf(o: Record<string, unknown>): Partial<Item> {
@@ -126,12 +125,11 @@ export function todoRoutes(ctx: Context): Route[] {
       const text = str(o, 'text', { required: true }) ?? ''
       const folder = expand(str(o, 'folder', { required: true }) ?? '')
       const images = Array.isArray(o.images) ? (imageList(o.images) as Image[]) : []
-      return ok(await withEffects(folder, ctx, fx => fx.file(text, images)))
+      return ok(body(todoSvc.file(folder, text, images)))
     }),
 
     route('POST', '/v1/todos/{todoId}/retry', async req => {
-      const item = need(req.params.todoId)
-      return ok(await withEffects(item.cwd || item.root || homedir(), ctx, (fx, s) => fx.retryFiling(s.items.find(i => i.id === item.id))))
+      return ok(body(todoSvc.retry(need(req.params.todoId))))
     }),
 
     route('POST', '/v1/todos/handoff', async req => {
@@ -142,11 +140,7 @@ export function todoRoutes(ctx: Context): Route[] {
       const folder = expand(str(o, 'folder', { required: true }) ?? '')
       const v = settings()
       const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: str(o, 'model') || v['todo.handoff.model'] }
-      return ctx.act(req, 'hand off todos', { n: ids.length }, () =>
-        withEffects(folder, ctx, async (fx, s) => {
-          await fx.handOff(ids, s.here, how)
-        }),
-      )
+      return ctx.act(req, 'hand off todos', { n: ids.length }, () => handOff(ids.map(need), folder, how))
     }),
   ]
 }

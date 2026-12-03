@@ -17,7 +17,7 @@ import type { RunResult } from '../../core/proc.ts'
 import { tmuxSyncOf } from '../../core/tmux.ts'
 import { model } from '../../settings/models.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
-import * as todo from '../../viewer/todo/todo.ts'
+import * as todo from '../../services/todos/store.ts'
 
 const log = logger('todo')
 

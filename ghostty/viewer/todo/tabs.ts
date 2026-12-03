@@ -4,7 +4,7 @@
 import { t } from '../../core/text.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { Panes, TabPane } from './state.ts'
-import type { Item } from './todo.ts'
+import type { Item } from '../../services/todos/store.ts'
 
 // The running tab server's start time; '' when tmux didn't say or no tab is open.
 export const serverOf = (panes: Panes): string => panes?.values().next().value?.server ?? ''

@@ -21,13 +21,12 @@ import {
   age,
   categoryName,
   categoryShort,
-  colorOf,
   filingState,
   filingTimeoutMs,
   imagesOf,
-  typeColorOf,
   typeName,
-} from './todo.ts'
+} from '../../services/todos/store.ts'
+import { colorOf, typeColorOf } from './colors.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
 import {
@@ -170,13 +169,13 @@ const noneText = (): string => `${C.hint}${t('todo.none')}${C.reset}`
 
 const categoryPicks = (picked: string): Span[] =>
   radio(
-    CATEGORIES.map((c, i) => ({ key: i + 1, label: categoryShort(c.name), color: c.color })),
+    CATEGORIES.map((c, i) => ({ key: i + 1, label: categoryShort(c.name), color: colorOf(c.name) })),
     CATEGORIES.findIndex(c => c.name === picked),
   )
 
 const typePicks = (picked: string | null): Span[] =>
   radio(
-    [...TYPES.map((x, i) => ({ key: i + 1, label: typeName(x.name), color: x.color })), { key: 0, label: typeName(null), color: P.sub }],
+    [...TYPES.map((x, i) => ({ key: i + 1, label: typeName(x.name), color: typeColorOf(x.name) })), { key: 0, label: typeName(null), color: P.sub }],
     picked ? TYPES.findIndex(x => x.name === picked) : TYPES.length,
   )
 
@@ -282,7 +281,7 @@ function bodyRows(f: Frame, view: Arranged, current: Item | undefined): BodyRow[
   if (view.filing.length)
     rows.push(groupHeader(C.peach, t('todo.groups.filing'), view.filing.length), ...itemRows(f, view.filing, current, filingRow, filingCardOf), { text: '' })
   for (const g of view.groups)
-    rows.push(groupHeader(fg(g.color), categoryName(g.name), g.items.length), ...itemRows(f, g.items, current, itemRow, cardRows), { text: '' })
+    rows.push(groupHeader(fg(colorOf(g.name)), categoryName(g.name), g.items.length), ...itemRows(f, g.items, current, itemRow, cardRows), { text: '' })
   if (view.doneToday.length) {
     rows.push({ text: `${C.sub}${showDone ? '▾' : '▸'} ${t('todo.groups.doneToday', { n: view.doneToday.length })}${C.reset}`, done: true, header: true })
     if (showDone) rows.push(...itemRows(f, view.doneToday, current, itemRow, cardRows))

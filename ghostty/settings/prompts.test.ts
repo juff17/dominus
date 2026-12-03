@@ -8,7 +8,7 @@ import { beforeEach, test } from 'node:test'
 
 import { launch } from '../agents/launch.ts'
 import { AGENTS, type PromptId, compose, fileOf, instructions, promptsDir } from './prompts.ts'
-import { handoffSpec } from '../viewer/todo/todo.ts'
+import { handoffSpec } from '../services/todos/store.ts'
 
 beforeEach(() => {
   const dir = mkdtempSync(join(tmpdir(), 'prompts-'))

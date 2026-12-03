@@ -18,7 +18,7 @@ import type { RunResult } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import type { World } from './effects.ts'
-import type { Item } from './todo.ts'
+import type { Item } from '../../services/todos/store.ts'
 
 type Paths = { alpha: string; beta: string; gamma: string; home: string }
 type Todos = (o: Paths & { now?: number; filing?: boolean }) => { items: Item[] }
@@ -27,7 +27,7 @@ const { todos }: { todos: Todos } = await import(fixture)
 const { LAYOUT_SOCKET } = await import('../../core/paths.ts')
 const { todoEffects } = await import('./effects.ts')
 const { config, createState } = await import('./state.ts')
-const { add, change, load } = await import('./todo.ts')
+const { add, change, load } = await import('../../services/todos/store.ts')
 
 const TABS = 'tabs-sock'
 const LAYOUT = LAYOUT_SOCKET

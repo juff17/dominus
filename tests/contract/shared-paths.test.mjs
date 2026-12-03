@@ -78,7 +78,7 @@ test('Node: contract.ts and the modules that use it resolve what the JSON says',
 const paths = await import(${m('core/paths.ts')})
 const settings = await import(${m('settings/settings.ts')})
 const log = await import(${m('core/log.ts')})
-const todo = await import(${m('viewer/todo/todo.ts')})
+const todo = await import(${m('services/todos/store.ts')})
 const images = await import(${m('core/images.ts')})
 const prefs = await import(${m('settings/prefs.ts')})
 const pick = (keys, fn) => Object.fromEntries(keys.map(k => [k, fn(k)]))
