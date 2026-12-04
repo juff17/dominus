@@ -12,7 +12,7 @@ from agent_hub import contract
 
 def runtime_dir():
     """$XDG_RUNTIME_DIR/agent-hub (or /tmp/agent-hub): approvals, notes, and
-    what agentd writes. Read on each call, so a test can move it."""
+    what dominusd writes. Read on each call, so a test can move it."""
     return contract.directory("run")
 
 

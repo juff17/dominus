@@ -41,6 +41,14 @@ copy_prompt_examples "$repo/ghostty/prompts" "$PROMPTS_DEST"
 echo "  copied  any missing prompts/*.md from their .example to ${PROMPTS_DEST/#$HOME/\~}"
 copy_env_example "$repo" "$ENV_DEST"
 
+# A dominusd already running keeps serving the code it started with: it is
+# stopped, and the next client to ask (the tray, a hub, the app) starts the
+# new one. Only while that pid is still a dominusd, and never in a dry run.
+if [ "$DEST" = "$HOME" ] && pid=$(cat "$AH_DOMINUSD_PID" 2>/dev/null) &&
+  tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q 'daemon/dominusd\.ts'; then
+  kill "$pid" && echo "  stopped dominusd ($pid): the next client starts the new one"
+fi
+
 [ "$DEST" = "$HOME" ] && pgrep -x ghostty >/dev/null || exit 0
 
 if state=$(state_dir); then

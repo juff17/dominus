@@ -53,7 +53,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
 
 export const apiAgent = (a: Agent): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped) })
 
-export function buildSnapshot(state: AgentdState | null, readProposals: () => Proposal[]): Snapshot {
+export function buildSnapshot(state: AgentdState | null, readProposals: () => Proposal[], steppedAt: number): Snapshot {
   const list = state?.agents ?? []
   const props = readProposals()
     .map(p => summary(p, list))
@@ -66,6 +66,6 @@ export function buildSnapshot(state: AgentdState | null, readProposals: () => Pr
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.length, notes: notes.length },
     proposals: props,
     notes,
-    stale: staleness(),
+    stale: staleness(steppedAt),
   }
 }

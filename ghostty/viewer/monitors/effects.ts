@@ -30,7 +30,7 @@ import { matchName, matchTarget } from '../../services/monitors/rows.ts'
 import type { Result } from '../../services/result.ts'
 import type { Image } from '../../core/images.ts'
 import { type ApprovalsEffects, approvalEffects } from '../approvals/effects.ts'
-import type { Note } from '../shared/note.ts'
+import { noteOf } from '../shared/note.ts'
 import { setWorld } from './logs/state.ts'
 import { type Act, type MonitorsState, allRunning, panelEmptied, panelRow, setAgents, setHosts, setProposals, started, startedOne } from './state.ts'
 import { type Ctx, type Io, log } from './world.ts'
@@ -55,10 +55,6 @@ export type MonitorsEffects = {
 }
 
 export type EffectsOptions = { layout?: string }
-
-// "Under way" reads as the dim note a start shows while it runs.
-const NOTE_TONE = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'sub' } as const
-const noteOf = (r: Result): Note => ({ text: r.message, tone: NOTE_TONE[r.tone] })
 
 function agents({ s, io }: Ctx): void {
   const list = io.agents()

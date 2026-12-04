@@ -167,8 +167,6 @@ test('a client with no dominusd running starts the real one, which runs in its e
     assert.ok(pid > 0, 'dominusd took the pid file')
     assert.ok(environ(pid).includes(`XDG_RUNTIME_DIR=${b.env.XDG_RUNTIME_DIR}`))
     assert.ok(environ(pid).includes(`CLAUDE_CONFIG_DIR=${b.env.CLAUDE_CONFIG_DIR}`))
-    assert.ok(await until(() => existsSync(join(b.run, 'state.json')), 5000))
-    assert.deepEqual(JSON.parse(readFileSync(join(b.run, 'state.json'), 'utf8')).agents, [])
     assert.ok(await until(() => existsSync(join(b.root, 'tmux.calls')), 5000))
     for (const c of readFileSync(join(b.root, 'tmux.calls'), 'utf8').split('\n').filter(Boolean)) assert.match(c, /^-L api-test-(tabs|layout)-\d+ /)
   } finally {

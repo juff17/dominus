@@ -8,7 +8,7 @@ import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { type Transcript, addEntry, emptyTranscript } from './transcript.ts'
 import type { Session } from './sessions.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
 type SessionRef = Pick<Session, 'sessionId' | 'cwd'>
 

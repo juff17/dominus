@@ -104,12 +104,8 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
       notes.push({ text, color, ms })
     },
     noteMs: () => 7000,
-    openSession: async a => {
-      calls.push(['openSession', a])
-    },
     agents: () => [],
     focusedFolder: () => '/home/x/projects/dotfiles',
-    win: 1,
     CONF: '/conf',
     claude: '/bin/claude',
     // claude --bg, recorded and never run: a child that neither prints nor

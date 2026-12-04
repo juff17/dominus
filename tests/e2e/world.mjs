@@ -369,13 +369,14 @@ export async function world() {
     box.cleanup()
   }
 
+  const sock = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock')
   return {
     box,
     root,
     env,
     shas,
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
-    sock: join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock'),
+    sock,
     close,
     // dominusd, once it answers and its agent watch has listed the agents.
     async dominusd() {
@@ -383,7 +384,7 @@ export async function world() {
       let stderr = ''
       child.stderr.on('data', d => (stderr += d))
       children.add(child)
-      const c = client(join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock'))
+      const c = client(sock)
       for (let i = 0; i < 200; i++) {
         if (child.exitCode !== null) throw new Error(`dominusd exited ${child.exitCode}: ${stderr}`)
         try {
@@ -442,9 +443,6 @@ export function client(socketPath) {
     call,
     get: path => call('GET', path),
     post: (path, body = {}, headers) => call('POST', path, body, headers),
-    patch: (path, body) => call('PATCH', path, body),
-    put: (path, body) => call('PUT', path, body),
-    del: path => call('DELETE', path),
     // Collects events until stopped: { events, until(pred, ms), stop() }.
     events() {
       const events = []

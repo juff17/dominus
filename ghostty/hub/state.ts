@@ -1,4 +1,4 @@
-// The hub's state and what each key, click and new agentd state does to it.
+// The hub's state and what each key, click and new snapshot from dominusd does to it.
 // Nothing here touches the terminal, tmux or a file: what a key does to the
 // world goes through `fx`, which hub.ts wires to actions.ts and peek.ts and
 // a test fakes (state.test.ts). What the state reads of the world (the
@@ -36,7 +36,7 @@ import { type ClickActs, type Hit, type HubFrame, type Note, type Scroll, quiet 
 import type { Mouse } from '../tui/input.ts'
 
 export type HubState = {
-  // From agentd, unfiltered.
+  // From dominusd, unfiltered.
   agents: Agent[]
   focus: Focus
   selected: Selected
@@ -308,7 +308,7 @@ export function requestOpen(s: HubState, id: string, fx: HubEffects): void {
   if (id && !openById(s, id, fx)) s.wanted = id
 }
 
-// A new state from agentd; the agent asked for before it came is looked for
+// A new list from dominusd; the agent asked for before it came is looked for
 // in it, once.
 export function takeAgents(s: HubState, agents: Agent[], fx: HubEffects): void {
   s.agents = agents

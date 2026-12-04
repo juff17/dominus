@@ -13,7 +13,7 @@ import { markStopped } from '../agents/client.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { type Image, imageList } from '../core/images.ts'
-import { CLAUDE_DIR, CONF, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, CONF, TABS_SOCKET, claudeBin, expandHome } from '../core/paths.ts'
 import { run as runProc } from '../core/proc.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
@@ -51,7 +51,7 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   const images = Array.isArray(o.images) ? imageList(o.images) : []
   return {
     kind: 'task',
-    cwd: folder.startsWith('~/') ? join(homedir(), folder.slice(2)) : folder,
+    cwd: expandHome(folder),
     prompt: str(o, 'prompt', { required: true, empty: false }) ?? '',
     name: str(o, 'name') || undefined,
     model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],

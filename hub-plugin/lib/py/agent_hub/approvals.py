@@ -4,8 +4,8 @@ runs only once the user approves it in the Alt+A popup or the Agents tray.
 A proposal is one JSON file in $XDG_RUNTIME_DIR/agent-hub/approvals/,
 holding exactly what will run, and the `script` that settles it. Each skill
 that proposes things has its own approval.py for its own kinds (pr-babysit's
-replies, pushes and jobs; review's PR comments; test's Jira comment); the tray
-and Alt+A run the one a proposal names. This is what they share: the store,
+replies, pushes and jobs; review's PR comments; test's Jira comment); dominusd
+runs the one a proposal names when the tray, Alt+A or the desktop app asks. This is what they share: the store,
 one approval at a time, the time limit the tray holds them to, settling a
 proposal, the forge calls, and the command line the tray speaks."""
 
@@ -139,9 +139,10 @@ def submit(p, mode="ask"):
         emit("proposed", f"{p['id']} {p['title']}: waiting for approval in Alt+A and the Agents tray")
 
 
-# The tray and the Alt+A popup stop an approval at 180 s (APPROVAL_MS in
-# ghostty/tray/approvals.ts) by killing its process group. Every step here
-# fits inside this deadline instead, so none is cut off half way by that.
+# dominusd stops an approval at 180 s (APPROVAL_MS in ghostty/agents/
+# proposals.ts, which runApproval there holds it to) by killing its process
+# group. Every step here fits inside this deadline instead, so none is cut
+# off half way by that.
 DEADLINE_S = 170
 # What a step that sends something needs left to start: gh's own timeout
 # (agent_hub.forge.run), which also covers a push.

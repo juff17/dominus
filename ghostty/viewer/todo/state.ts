@@ -73,7 +73,7 @@ export function createState(conf: Config): State {
     // The active tab's; root is the main repo's, which every worktree shares.
     here: { folder: '', root: '', repo: '', worktree: '', branch: '' },
     panes: new Map(),
-    // From agentd's state.
+    // From dominusd.
     agents: [],
     only: false,
     showDone: false,

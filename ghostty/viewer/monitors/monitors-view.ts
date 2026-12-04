@@ -31,7 +31,7 @@ const log = logger('monitors')
 logCrashes(log)
 
 const [layout = '', how = '', id = ''] = process.argv.slice(2)
-// agentd writes its state every second.
+// The agents are a cached copy of dominusd's, so a look costs nothing.
 const AGENTS_MS = 2000
 
 const v = settings()

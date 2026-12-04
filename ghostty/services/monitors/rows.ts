@@ -69,7 +69,7 @@ export type MonitorKind = 'pr' | 'pipe' | 'logs' | 'other'
 
 // A row for proposals with no monitor to wait under. left: their session's
 // monitor ended and left Running, the session still there. gone: their
-// session isn't known at all; agentd drops them a minute after it ended
+// session isn't known at all; the watch drops them a minute after it ended
 // (agents/orphans.ts).
 export type StandIn = 'left' | 'gone'
 

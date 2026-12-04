@@ -4,7 +4,7 @@
 // this test runner's, which is how the fixture keeps them live.
 //   node --test ghostty/agents/tick.test.ts
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
@@ -93,6 +93,8 @@ function agentd(opts: Fake = {}) {
   // and a restart is only recorded.
   const jobs = { list: opts.jobs === undefined ? [] : opts.jobs, asked: 0 }
   const restarted: string[] = []
+  const states: AgentdState[] = []
+  const steps: number[] = []
   const d = createAgentd({
     listJobs: async () => {
       await opts.jobsHeld
@@ -115,8 +117,10 @@ function agentd(opts: Fake = {}) {
       return { ok: true, message: 'Dismissed' }
     },
     readOnly: opts.readOnly,
+    onState: s => states.push(s),
+    onStep: at => steps.push(at),
   })
-  return { d, run, tmux, procs, jobs, restarted, tick: (ms: number) => (clock += ms) }
+  return { d, run, tmux, procs, jobs, restarted, states, steps, tick: (ms: number) => (clock += ms) }
 }
 
 const IDS = ['ask', 'bgjob', 'busy', 'done', 'monfail', 'monwatch', 'orphanpark', 'seen', 'subperm', 'tabperm']
@@ -257,16 +261,15 @@ test('a monitor that started after the last process scan is unknown to it, not g
   ])
 })
 
-test("step writes state.json and marks the tab, leaving the hub's tabs alone, then only what changed", async () => {
-  const { d, run, tmux, tick, procs } = agentd()
+test("step hands on the state and marks the tab, leaving the hub's tabs alone, then only what changed", async () => {
+  const { d, tmux, tick, procs, states, steps } = agentd()
   // Scanned first, as --once does, so the monitors don't change on the second tick.
   procs.push(MONITOR)
   d.scanNow()
   await d.step()
-  const state: AgentdState = JSON.parse(readFileSync(join(run, 'state.json'), 'utf8'))
-  assert.equal(state.at, BASE)
-  assert.deepEqual(state.agents.map(a => a.id).sort(), IDS)
-  assert.deepEqual(readdirSync(run).filter(f => f.startsWith('state.json.')), [], 'written through a temp file, renamed into place')
+  assert.equal(states.length, 1)
+  assert.equal(states[0].at, BASE)
+  assert.deepEqual(states[0].agents.map(a => a.id).sort(), IDS)
   assert.deepEqual(tmux.tmuxCalls(), [
     ['tmux', '-L', 'tabs-sock', 'set', '-w', '-t', '@1', '@agent', '▲', ';', 'set', '-w', '-t', '@1', '@agent_fg', '#ffa04d'],
   ])
@@ -274,10 +277,10 @@ test("step writes state.json and marks the tab, leaving the hub's tabs alone, th
   tick(1000)
   tmux.calls.length = 0
   await d.step()
-  assert.equal(JSON.parse(readFileSync(join(run, 'state.json'), 'utf8')).at, BASE)
+  assert.equal(states.length, 1)
   assert.deepEqual(tmux.tmuxCalls(), [])
-  // The heartbeat moves on every tick all the same, for the tray to see.
-  assert.equal(readFileSync(join(run, 'agentd.beat'), 'utf8'), String(BASE + 1000))
+  // Each step is told all the same, so dominusd can see the watch is keeping up.
+  assert.deepEqual(steps, [BASE, BASE + 1000])
 })
 
 test('a workspace tab an earlier version linked into the hub is unlinked, by the pane list taken last', async () => {
@@ -310,38 +313,12 @@ test('clearTabs takes the marks off once agentd stops', async () => {
 })
 
 test('with tmux failing, a tick still classifies, and no tab is linked or unlinked', async () => {
-  const { d, run, tmux } = agentd({ fail: true })
+  const { d, tmux, states } = agentd({ fail: true })
   const agents = await d.step()
   assert.deepEqual(agents.map(a => a.id).sort(), IDS)
   assert.equal(agents.find(a => a.id === 'tabperm')!.pane, null)
-  assert.ok(existsSync(join(run, 'state.json')))
+  assert.equal(states.length, 1)
   assert.deepEqual(tmux.tmuxCalls(), [])
-})
-
-// A runtime folder that's a file stands for one that can't be written.
-const unwritable = (run: string) => {
-  rmSync(run, { recursive: true, force: true })
-  writeFileSync(run, '')
-}
-
-test('a state that cannot be written fails the step and is logged as an error', async () => {
-  const { d, run } = agentd()
-  unwritable(run)
-  await assert.rejects(d.step())
-  const logged = readFileSync(join(process.env.AGENT_HUB_LOG_DIR!, 'agentd.log'), 'utf8')
-  assert.match(logged, /ERROR agentd: state not written \{"path":"[^"]+state\.json","err":/)
-})
-
-test('a state that failed to write is written once it can be, though nothing changed', async () => {
-  const { d, run } = agentd()
-  // Scanned first, so the monitors read the same on both ticks.
-  d.scanNow()
-  unwritable(run)
-  await assert.rejects(d.step())
-  rmSync(run)
-  mkdirSync(run)
-  await d.step()
-  assert.ok(existsSync(join(run, 'state.json')))
 })
 
 // As `claude agents --json` lists them: a background job with no process,

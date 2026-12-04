@@ -24,7 +24,7 @@ import type { Result } from '../../services/result.ts'
 import { type Act, type TicketsState, screenFor } from '../../services/tickets/board.ts'
 import { applyTickets, boardsOverApi, pickOverApi, refreshOverApi, startOverApi, ticketsOverApi } from '../../services/tickets/client.ts'
 import type { BoardChoice, Ticket } from '../../services/tickets/tracker.ts'
-import type { Note } from '../shared/note.ts'
+import { type Note, noteOf as sharedNoteOf } from '../shared/note.ts'
 import { envFile } from '../../settings/env.ts'
 
 const log = logger('tickets')
@@ -44,8 +44,7 @@ export type Where = { client: string; layout: string }
 export const world = (): World => ({ api: apiCaller(), agents: agentsFeed(), go, spawn, envFile: envFile() })
 
 // What a start says while it's under way is the working tone.
-const NOTE_TONE = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'working' } as const
-const noteOf = (r: Result): Note => ({ text: r.message, tone: NOTE_TONE[r.tone] })
+const noteOf = (r: Result): Note => sharedNoteOf(r, 'working')
 
 export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where) {
   // Reads the board as dominusd has it now; a failure is the footer's.

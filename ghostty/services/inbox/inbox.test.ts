@@ -516,15 +516,9 @@ test('a new row is notified once: the first snapshot to list it claims it, later
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { notified: [] })
 })
 
-test('the rows are stale while agentd has no heartbeat, or an old one', () => {
-  const file = join(mkdtempSync(join(tmpdir(), 'tray-beat-')), 'agentd.beat')
-  assert.equal(staleness(100_000, file), "dominusd isn't running")
-  writeFileSync(file, '95000')
-  assert.equal(staleness(100_000, file), '')
-  assert.equal(staleness(130_000, file), 'dominusd last looked 35s ago')
-  // Caught while agentd rewrote it.
-  writeFileSync(file, '')
-  assert.equal(staleness(130_000, file), '')
+test("the rows are stale once the watch's last step is a few ticks old", () => {
+  assert.equal(staleness(95_000, 100_000), '')
+  assert.equal(staleness(95_000, 130_000), 'dominusd last looked 35s ago')
 })
 
 test('runApproval: a JSON last line on stdout, else on stderr, else either’s last line as text', async () => {

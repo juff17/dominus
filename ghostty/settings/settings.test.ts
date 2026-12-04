@@ -93,14 +93,6 @@ test('set holds a lock from its read to its write, and takes over one a writer t
   assert.equal(existsSync(lock), false, 'released once written')
 })
 
-test('the old "don\'t ask again" for stopping monitors carries over', () => {
-  const file = fresh()
-  writeFileSync(join(file, '..', 'prefs.json'), JSON.stringify({ skip: { 'stop-monitor': true } }))
-  assert.equal(load(file)['hub.askStopMonitor'], false)
-  set('hub.askStopMonitor', true, file)
-  assert.equal(load(file)['hub.askStopMonitor'], true)
-})
-
 test('step cycles choices, keeps numbers in range and flips switches', () => {
   const model = row('newAgent.task.model')
   assert.equal(step(model, 'haiku', 1), 'default')

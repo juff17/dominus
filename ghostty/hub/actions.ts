@@ -36,14 +36,11 @@ export type ActionsDeps = {
   outer: Tmux
   say: Say
   noteMs: () => number
-  openSession: (a: Agent) => Promise<void>
-  // The latest agents from agentd, for checking a question still holds when
-  // it's answered.
+  // The latest agents from dominusd, for checking a question still holds
+  // when it's answered.
   agents: () => Agent[]
   // The selected agent's folder, where New agent starts.
   focusedFolder: () => string
-  // HUB_WIN, the Ghostty window; 0 outside a layout.
-  win: number
   log: HubLog
 }
 // What the actions touch beyond the hub: dominusd, settings and files.
@@ -137,7 +134,7 @@ async function answer(ctx: Ctx, a: Agent | null, allow: boolean): Promise<void> 
 }
 
 // x closes a done or idle agent, stopped with its conversation kept
-// (`claude attach <id>` resumes it). The card leaves once agentd sees it
+// (`claude attach <id>` resumes it). The card leaves once the watch sees it
 // gone. `before` runs once y is sure to close, ahead of the close itself.
 function closeAgent(ctx: Ctx, a: Agent | null, place: string | null, before?: () => unknown): Question | null {
   if (!a) return null

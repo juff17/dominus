@@ -15,7 +15,7 @@ export const DIAGRAMS_KEY = '\x1b[9103~'
 // the key, a real Alt+D reaches dv too, and must not close it.
 export const DIAGRAMS_CLOSE_KEY = '\x1b[9104~'
 // Sent by Alt+E in the hub (layout.conf): opens the editor on the open
-// session's agent, or the selected card's, from the folder agentd knows it
+// session's agent, or the selected card's, from the folder dominusd knows it
 // by, so a background agent with no tab opens too.
 export const EDITOR_KEY = '\x1b[9105~'
 // Sent by Ctrl+Shift+A (layout.conf) when no session is open beside the

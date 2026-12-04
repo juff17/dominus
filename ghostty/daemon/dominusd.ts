@@ -209,7 +209,7 @@ async function main(): Promise<void> {
   }
   const server = createServer(handler(ctx, routes(ctx, tok), touch, tok))
   await listen(server, sock)
-  const agentd = createAgentd({ onState: state => ctx.setState(state) })
+  const agentd = createAgentd({ onState: state => ctx.setState(state), onStep: at => ctx.stepped(at) })
   const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => ctx.publish(), PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })

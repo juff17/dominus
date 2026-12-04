@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """PreToolUse hook (Bash): denies a command that runs any skill's
 `approval.py approve`, or that names dominusd's API socket or token. A proposal goes out under the user's name only once
-the user approves it in the Agents tray or the Alt+A popup, which run
-approve themselves, outside Claude. An agent approving its own proposal
+the user approves it in the Agents tray, the Alt+A popup or the desktop
+app, and dominusd runs approve, outside Claude. An agent approving its own proposal
 would skip the user, so the agent may propose, list, reject or dismiss,
 never approve.
 

@@ -25,7 +25,7 @@ export function trayRoutes(ctx: Context): Route[] {
     const at = state?.at ?? 0
     const now = Date.now()
     if (cached && cached.at === at && now - cached.made < CACHE_MS) return cached.value
-    cached = { at, made: now, value: snapshot(state) }
+    cached = { at, made: now, value: snapshot(state, ctx.steppedAt()) }
     return cached.value
   }
   return [

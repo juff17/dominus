@@ -119,9 +119,10 @@ test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same d
   readsBool(join(CONF, '../hub-plugin/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
 })
 
-test('tray.ts’s widgetSettings reads keys settings.ts has', () => {
-  const tray = read(join(CONF, 'services/inbox/inbox.ts'))
-  const body = tray.slice(tray.indexOf('export function widgetSettings'), tray.indexOf('const snapshot'))
+test('the inbox’s widgetSettings reads keys settings.ts has', () => {
+  const inbox = read(join(CONF, 'services/inbox/inbox.ts'))
+  const from = inbox.indexOf('export function widgetSettings')
+  const body = inbox.slice(from, inbox.indexOf('\n}\n', from))
   const keys = [...new Set([...body.matchAll(/s\['([\w.]+)'\]/g)].map(m => m[1]))]
   assert.ok(keys.length >= 14)
   for (const k of keys) assert.ok(settings.row(k), k)

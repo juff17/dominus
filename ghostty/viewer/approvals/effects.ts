@@ -14,6 +14,7 @@ import type { Proposal } from '../../agents/proposals.ts'
 import { type ProposalServices, changeOverApi, proposalsOverApi } from '../../services/proposals.ts'
 import { type Caller, apiCaller } from '../../services/remote.ts'
 import type { Result } from '../../services/result.ts'
+import { noteOf } from '../shared/note.ts'
 import { sessionOf } from '../../services/inbox/approvals.ts'
 import type { Shown } from '../../services/navigate.ts'
 import { parseDiff } from '../diff/diff.ts'
@@ -90,7 +91,7 @@ async function settle(c: Ctx, p: Proposal, doing: string, act: (svc: ProposalSer
   }
   // run() closes it.
   if (c.closeAfter) return
-  s.note = { text: r.message, tone: r.tone === 'ok' ? 'ok' : 'bad' }
+  s.note = noteOf(r)
   // Only one that went through went as expected: one that failed because
   // it had gone (re-proposed, or settled from the tray) was replaced.
   refresh(c, r.isOk ? p.id : '')

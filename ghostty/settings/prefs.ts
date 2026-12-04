@@ -1,6 +1,5 @@
-// The folders New agent offers as recent. Questions you said not to ask
-// again are settings now; settings.ts reads the old prefs.json they were
-// kept in. The file is passed in, so tests can use their own.
+// The folders New agent offers as recent. The file is passed in, so tests
+// can use their own.
 
 import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'

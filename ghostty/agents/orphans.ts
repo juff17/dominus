@@ -1,7 +1,7 @@
 // Babysit proposals left behind by a Claude session that has ended. Nothing
 // is left to hear how one went (the session's watch_pr.py ended with it), so
 // it would wait in Monitors and the tray forever as a "the session that
-// proposed these is gone" row. agentd drops it once the session has been
+// proposed these is gone" row. The watch drops it once the session has been
 // gone for ORPHAN_GRACE_MS, which a session file caught half written, or a
 // quick `claude --resume`, gets through.
 
@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { errorMessage, logger } from '../core/log.ts'
 import { type ApprovalResult, type Proposal, readApprovals, runApproval } from './proposals.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
 export const ORPHAN_GRACE_MS = 60_000
 const SWEEP_MS = 10_000
@@ -31,7 +31,7 @@ export type OrphanOptions = {
 }
 
 export type Orphans = {
-  // `live`: the ids of the Claude sessions running now. agentd doesn't
+  // `live`: the ids of the Claude sessions running now. The watch doesn't
   // wait for it, so a slow approval.py can't hold up a tick; a sweep while
   // one is still going does nothing.
   sweep(live: ReadonlySet<string>, at: number): Promise<void>

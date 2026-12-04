@@ -38,7 +38,7 @@ running in tmux writes its tabs to
 `~/.cache/...`): `<socket>` is the tmux socket's name, `<pane>` the pane id
 without its `%`, so `ghostty-12.json`. A background job (`claude --bg`, which
 runs outside tmux, with `CLAUDE_JOB_DIR` set) writes `panes/job-<id>.json`
-instead, `<id>` being its job folder's name, which agentd and the hub call its
+instead, `<id>` being its job folder's name, which dominusd and the hub call its
 `jobId`. Each change rewrites it whole. A tmux session deletes its file when it
 exits; a job keeps its file while the job folder is there, and a job session
 starting deletes the files of jobs whose folder is gone. Outside both, nothing

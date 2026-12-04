@@ -59,9 +59,6 @@ export const ACCENT = P.patina
 // Text drawn on an ACCENT fill.
 export const ACCENT_INK = P.crust
 
-export type ColorName = keyof typeof P
-export type TintName = keyof typeof TINT
-
 function sequences<K extends string>(colors: Record<K, string>, seq: (hex: string) => string): Record<K, string> {
   // fromEntries can't know the keys are the ones it was given.
   return Object.fromEntries(Object.entries<string>(colors).map(([name, hex]) => [name, seq(hex)])) as Record<K, string>
@@ -101,5 +98,3 @@ export const MONITOR = {
   stale: { glyph: '◌', color: P.sub, name: t('states.monitors.stale') },
   ended: { glyph: '✓', color: P.sub, name: t('states.monitors.ended') },
 } satisfies Record<string, Look>
-export type StateName = keyof typeof STATE
-export type MonitorName = keyof typeof MONITOR

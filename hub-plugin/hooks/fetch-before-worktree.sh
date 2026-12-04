@@ -7,7 +7,8 @@
 input=$(cat)
 
 settings=${AGENT_HUB_SETTINGS:-${XDG_STATE_HOME:-$HOME/.local/state}/agent-hub/settings.json}
-on=$(jq -r 'if has("worktree.fetch") then ."worktree.fetch" else true end' "$settings" 2>/dev/null)
+# Only a saved false turns it off: anything else (a hand-edited "false") fetches.
+on=$(jq -r 'if has("worktree.fetch") then ."worktree.fetch" != false else true end' "$settings" 2>/dev/null)
 [[ $on == false ]] && exit 0
 
 tool=$(jq -r '.tool_name // ""' <<<"$input")

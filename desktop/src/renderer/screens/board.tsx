@@ -31,7 +31,9 @@ export function Board() {
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
   const agents = snapshot.agents.filter(a => !a.isWatcher && match(a))
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
-  const by = (s: Lane) => agents.filter(a => a.state === s).sort((x, y) => (s === 'needs' ? x.stateSince - y.stateSince : y.stateSince - x.stateSince))
+  // As the TUI's lanes (agents/board.ts): what waits longest first in Needs you and Idle, newest first in Working and Done.
+  const oldestFirst = (s: Lane) => s === 'needs' || s === 'idle'
+  const by = (s: Lane) => agents.filter(a => a.state === s).sort((x, y) => (oldestFirst(s) ? x.stateSince - y.stateSince : y.stateSince - x.stateSince))
   const needs = by('needs')
   const acting = watchers.filter(w => w.monitors.some(m => m.state === 'action') && match(w))
   const working = by('working')

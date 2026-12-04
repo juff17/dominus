@@ -1,4 +1,4 @@
-// The tab and layout servers' panes as agentd reads them: where each agent's
+// The tab and layout servers' panes as the watch reads them: where each agent's
 // tab is, whether you can see it, the glyph each tab carries, and which pane
 // a session's Claude runs under.
 
@@ -8,7 +8,7 @@ import type { AgentState } from './classify.ts'
 import { parentPid, readStat } from '../core/procfs.ts'
 import type { Session } from './sessions.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
 export const PANE_FORMAT =
   '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{window_active}\t#{session_attached}\t#{@agent} #{@agent_fg}\t#{pane_pid}'

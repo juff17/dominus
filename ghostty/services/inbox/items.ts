@@ -7,6 +7,7 @@ import { brokeTags } from '../../agents/classify.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import { logger, onceLogger, warnOnce } from '../../core/log.ts'
 import { withLockSync } from '../../core/lock.ts'
+import { file } from '../../core/contract.ts'
 import { RUN } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
@@ -22,7 +23,7 @@ import { type JsonRecord, isRecord, readJsonFile, str, writeAtomic } from '../..
 // already popped it up).
 export const TRAY = join(RUN, 'tray.json')
 export type TrayList = 'seen' | 'dismissed' | 'notified'
-const NOTES = join(RUN, 'notes')
+const NOTES = file('notes')
 
 const log = logger('tray')
 

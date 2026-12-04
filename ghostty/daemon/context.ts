@@ -25,9 +25,13 @@ export type Context = {
   log: Logger
   agents: () => Agent[]
   agent: (id: string) => Agent | undefined
-  // The agent watch's latest state, as it wrote it to state.json.
+  // The agent watch's latest state.
   state: () => AgentdState | null
   setState: (s: AgentdState | null) => void
+  // When the watch last finished a step, changed or not: how the snapshot
+  // tells a watch that's behind from one with nothing new.
+  stepped: (at: number) => void
+  steppedAt: () => number
   snapshot: () => Snapshot
   // Sends a fresh snapshot to every stream if anything in it changed.
   publish: () => void
@@ -42,12 +46,14 @@ export type Context = {
 
 export function createContext(log: Logger, readProposals: () => Proposal[] = readApprovals): Context {
   let state: AgentdState | null = null
+  // From the start, so a watch that never steps shows as behind.
+  let steppedAt = Date.now()
   const streams = new Set<Stream>()
   let last = ''
   const running = new Set<Promise<unknown>>()
 
   const agents = () => state?.agents ?? []
-  const snapshot = (): Snapshot => buildSnapshot(state, readProposals)
+  const snapshot = (): Snapshot => buildSnapshot(state, readProposals, steppedAt)
   const publish = () => {
     if (!streams.size) return
     const snap = snapshot()
@@ -90,6 +96,10 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
       state = s
       publish()
     },
+    stepped: at => {
+      steppedAt = at
+    },
+    steppedAt: () => steppedAt,
     snapshot,
     publish,
     subscribe: s => {

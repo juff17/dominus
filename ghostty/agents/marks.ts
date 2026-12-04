@@ -1,13 +1,13 @@
-// The marks agentd and the hub leave in the runtime folder: which sessions
+// The marks the watch and the hub leave in the runtime folder: which sessions
 // you've looked at (reviewed/) and which monitors you stopped (stopped/).
 
 import { readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
-// A file per session in reviewed/, touched by the hub, and by agentd while a
+// A file per session in reviewed/, touched by the hub, and by the watch while a
 // session's tab is in front. Only the live sessions' are read, since the
 // folder keeps every session's since boot until pruneReviews.
 export function reviews(dir: string, ids: Iterable<string>): Map<string, number> {

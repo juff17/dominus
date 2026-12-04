@@ -3,7 +3,7 @@
 import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
 export function claim(pidFile: string, pid: number, alivePid: (pid: number) => boolean): boolean {
   for (let i = 0; i < 2; i++) {

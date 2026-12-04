@@ -27,6 +27,7 @@ Output lines:
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -91,7 +92,14 @@ out_lock = threading.Lock()
 
 def emit(line):
     with out_lock:
-        print(line[:MAX_LINE] if len(line) > MAX_LINE else line, flush=True)
+        try:
+            print(line[:MAX_LINE] if len(line) > MAX_LINE else line, flush=True)
+        except BrokenPipeError:
+            # Nobody reads any more (the Monitor is gone): exit, as
+            # agent_hub.watch's emitter does, rather than die on a trace.
+            LOG.info("monitor gone")
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+            os._exit(0)
     if LOG.enabled("debug"):
         LOG.debug("event", text=line[:MAX_LINE])
 

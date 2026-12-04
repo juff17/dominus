@@ -6,10 +6,8 @@
 // agents are services/todos/work.ts.
 
 import { spawn } from 'node:child_process'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { type Image, imageList } from '../core/images.ts'
-import { bin, claudeBin } from '../core/paths.ts'
+import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
@@ -19,8 +17,6 @@ import { type ActionResult, type Context, actionBody as body } from './context.t
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 const log = logger('todo')
-
-const expand = (p: string): string => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p)
 
 export function todoView(i: Item, now = Date.now()) {
   return {
@@ -126,7 +122,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const mine = { ...fields, title: fields.title, by: 'you' as const, ...(images || replaces ? { images: images ?? [] } : {}) }
       let item = replaces ? replaceFiling(replaces, mine) : undefined
       if (!item) {
-        const folder = expand(str(o, 'folder') ?? '')
+        const folder = expandHome(str(o, 'folder') ?? '')
         const place = folder ? await repoOf(folder) : { root: '', repo: '', worktree: '', branch: '' }
         item = add({ ...mine, root: place.root, repo: place.repo, ...(place.worktree ? { worktree: place.worktree } : {}), ...(place.branch ? { branch: place.branch } : {}), ...(folder ? { cwd: folder } : {}) })
       }
@@ -148,7 +144,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       if (Array.isArray(o.images)) fields.images = imageList(o.images) as Image[]
       const repo = str(o, 'repo')
       if (repo) {
-        const root = expand(str(o, 'root', { required: true }) ?? '')
+        const root = expandHome(str(o, 'root', { required: true }) ?? '')
         Object.assign(fields, { repo, root, cwd: root, worktree: '', branch: '', session: '' })
       }
       const item = change(req.params.todoId, fields)
@@ -173,7 +169,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     route('POST', '/v1/todos/file', 'act', async req => {
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
-      const folder = expand(str(o, 'folder', { required: true }) ?? '')
+      const folder = expandHome(str(o, 'folder', { required: true }) ?? '')
       const images = Array.isArray(o.images) ? (imageList(o.images) as Image[]) : []
       return ok(body(todoSvc.file(folder, text, images)))
     }),
@@ -187,7 +183,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const ids = strings(o, 'todoIds')
       if (!ids?.length) throw invalid('todoIds', 'todoIds must name at least one todo')
       for (const id of ids) need(id)
-      const folder = expand(str(o, 'folder', { required: true }) ?? '')
+      const folder = expandHome(str(o, 'folder', { required: true }) ?? '')
       const v = settings()
       const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: str(o, 'model') || v['todo.handoff.model'] }
       return ctx.act(req, 'hand off todos', { n: ids.length }, () => handOff(todoSvc, ids.map(need), folder, how))

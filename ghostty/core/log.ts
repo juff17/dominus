@@ -157,7 +157,7 @@ export function logger(component: string, base: Fields = {}): Logger {
   }
 }
 
-// For a failure hit again and again (agentd and the hub retry every second
+// For a failure hit again and again (the watch and the hub retry every second
 // until it's fixed): a warning once per process and debug after that. ENOENT
 // is how most such reads learn that something has gone, not a failure, so
 // it's debug from the start.

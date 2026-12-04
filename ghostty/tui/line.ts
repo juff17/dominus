@@ -163,13 +163,6 @@ export function pasteField<K extends string>(state: FieldState<K>, field: K, tex
   else delete state.at
 }
 
-
-export function splitAt(text: string, at: number | undefined): [before: string, after: string] {
-  const chars = [...text]
-  const i = at ?? chars.length
-  return [chars.slice(0, i).join(''), chars.slice(i).join('')]
-}
-
 // For a field that draws its caret as a block on a character (a space at the
 // end). Too long, it's cut from the start up to just before the caret,
 // leaving the character under it and one more, and cut at the end.

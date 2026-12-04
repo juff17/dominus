@@ -90,8 +90,8 @@ test('a span logs its end with ms, and a failure with err, then rethrows', async
 })
 
 test('a span on a hot path can end at debug, writing nothing when debug is off', () => {
-  logger('agentd').span('tick', {}, () => 1, { level: 'debug' })
-  assert.equal(existsSync(join(dir, 'agentd.log')), false)
+  logger('watch').span('tick', {}, () => 1, { level: 'debug' })
+  assert.equal(existsSync(join(dir, 'watch.log')), false)
 })
 
 test('a log past the size limit moves to .log.1 and starts again', () => {

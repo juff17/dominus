@@ -9,7 +9,6 @@ written is dropped rather than break the script."""
 
 import json
 import os
-import time
 import traceback
 from datetime import UTC, datetime
 
@@ -125,29 +124,6 @@ class Logger:
 
     def child(self, **fields):
         return Logger(self.component, {**self.base, **fields})
-
-    def span(self, name, level="info", **fields):
-        """with log.span("poll", pr=key): ... logs the start at debug, the end
-        at `level` with ms, and a failure at error with err, then re-raises."""
-        return _Span(self, name, level, fields)
-
-
-class _Span:
-    def __init__(self, log, name, level, fields):
-        self.log, self.name, self.level, self.fields = log, name, level, fields
-
-    def __enter__(self):
-        self.started = time.monotonic()
-        self.log._at("debug", f"{self.name} start", self.fields)
-        return self
-
-    def __exit__(self, kind, error, _tb):
-        ms = round((time.monotonic() - self.started) * 1000)
-        if error is None:
-            self.log._at(self.level, f"{self.name} done", {**self.fields, "ms": ms})
-        else:
-            self.log._at("error", f"{self.name} failed", {**self.fields, "ms": ms, "err": error})
-        return False
 
 
 def logger(component, **base):

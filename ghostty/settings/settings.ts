@@ -6,7 +6,7 @@
 
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename } from 'node:path'
 
 import { isRecord, readJson, writeAtomic } from '../core/json.ts'
 import { file } from '../core/contract.ts'
@@ -137,13 +137,6 @@ export function readObject(file: string): Record<string, unknown> {
   }
 }
 
-// Values carried over from prefs.json, beside the file, which is where the
-// hub kept "don't ask again" before there were settings.
-function legacy(file: string): Record<string, unknown> {
-  const skip = readObject(join(dirname(file), 'prefs.json')).skip
-  return isRecord(skip) && skip['stop-monitor'] ? { 'hub.askStopMonitor': false } : {}
-}
-
 // A setting that moved to another key reads the old one's value until the
 // new one is saved.
 const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder' }
@@ -152,7 +145,7 @@ const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
 
 const raw = (file: string): Record<string, unknown> => {
   const saved = readObject(file)
-  return { ...legacy(file), ...renamed(saved), ...saved }
+  return { ...renamed(saved), ...saved }
 }
 
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
@@ -176,7 +169,7 @@ function versionOf(file: string): string {
   }
 }
 
-// The hub and agentd read it often, so it's read again only when the file
+// The hub and dominusd read it often, so it's read again only when the file
 // changes.
 let cache: { file: string; version: string; values: Settings } | undefined
 export function load(file = settingsFile()): Settings {
@@ -221,13 +214,12 @@ function change(r: SettingRow, key: SettingKey, value: SettingValue, file: strin
   let saved: Record<string, unknown>
   try {
     const strict = readObjectStrict(file)
-    saved = { ...legacy(file), ...renamed(strict), ...strict }
+    saved = { ...renamed(strict), ...strict }
     for (const from of Object.keys(RENAMED)) delete saved[from]
   } catch (e) {
     throw new Error(`${basename(file)} is broken, fix it by hand first: ${errorMessage(e)}`, { cause: e })
   }
-  // Unless a carried-over value would come back in its place.
-  if (same(value, r.default) && !(key in legacy(file))) delete saved[key]
+  if (same(value, r.default)) delete saved[key]
   else saved[key] = value
   writeJson(file, saved)
 }

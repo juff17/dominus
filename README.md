@@ -15,9 +15,11 @@ and hooks.
 | [`plasmoid/`](plasmoid) | the Agents panel widget (QML) | `~/.local/share/plasma/plasmoids/`, as one folder |
 | [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test) and hooks; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws the Side panel's Diagrams, and the make-diagram skill | copied by `claude plugin install`, with the Side panel; `./install.sh` again updates it |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` like the TUI; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
+| [`theme/`](theme) | the Verdigris palette (`verdigris.json`) the TUI and the desktop app both draw from | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and what runs after linking | |
 | [`tests/`](tests) | contract tests, and the fixtures and golden screens unit tests share | |
-| [`docs/`](docs) | [what it does](docs/ghostty.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md) | |
+| [`docs/`](docs) | [what it does](docs/ghostty.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md), and `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)) | |
 
 ## Install
 

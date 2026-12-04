@@ -11,7 +11,7 @@ import { errCode, errorMessage, logger } from './log.ts'
 
 const env = process.env
 
-// agentd's state, approvals, notes and the tray's files.
+// Approvals, notes and the tray's files.
 export const RUN = dir('run')
 export const LAYOUT_RUN = dir('layoutRun')
 // Touched by tmux.conf when the active tab changes; the viewer modes watch it.
@@ -19,9 +19,6 @@ export const TAB_CHANGED = file('tabChanged')
 // Read by window <win>'s hub on OPEN_AGENT_KEY. One per window, so two hubs
 // asked at once each get their own.
 export const hubOpen = (win: number | string): string => join(RUN, `hub-open-${win}`)
-// Rewritten every tick even when state.json isn't, so the tray can tell an
-// idle agentd from one that froze or died.
-export const AGENTD_BEAT = 'agentd.beat'
 export const CLAUDE_DIR = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 // Where the tab session saved the claude to run (tmux.conf), which
 // Ghostty's own PATH may lack.

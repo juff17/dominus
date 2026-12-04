@@ -15,7 +15,6 @@ import { fileURLToPath } from 'node:url'
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO = join(HERE, '..')
 export const CONF = join(REPO, 'ghostty')
-export const HUB = join(CONF, 'hub')
 export const VIEWER = join(CONF, 'viewer')
 export const BIN = join(CONF, 'bin')
 

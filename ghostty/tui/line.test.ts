@@ -94,8 +94,6 @@ test('the caret is drawn over the character it is on, or after the end', () => {
 test('pasted text goes in at the caret, an emoji as one step', () => {
   assert.deepEqual(line.insertAt('fix', 1, 'oo'), { text: 'fooix', at: 3 })
   assert.deepEqual(line.insertAt('ab', undefined, '😀'), { text: 'ab😀', at: 3 })
-  assert.deepEqual(line.splitAt('a😀b', 2), ['a😀', 'b'])
-  assert.deepEqual(line.splitAt('ab', undefined), ['ab', ''])
 })
 
 test('head and tail keep a joined emoji whole, never a lone half of it', () => {

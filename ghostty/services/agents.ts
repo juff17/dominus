@@ -32,7 +32,7 @@ export type AgentWorld = StopWorld & {
   claude: string
   CONF: string
   claudeDir: string
-  // The latest agents from agentd, to check a question still holds.
+  // The latest agents from the watch, to check a question still holds.
   agents: () => Agent[]
   now: () => number
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
@@ -207,7 +207,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   // A stopped background agent (agents/stopped.ts) comes back from its
-  // saved conversation; agentd's next scan finds its process and moves its
+  // saved conversation; the watch's next scan finds its process and moves its
   // card on.
   async function respawn(a: Agent): Promise<RunResult> {
     const r = await w.run([w.claude, 'respawn', a.jobId as string])
@@ -234,7 +234,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   // leaves the session and its other monitors running. The session sees
   // only that its watcher died and re-arms it, so markStopped leaves word
   // for the re-armed watcher to say the user stopped it. The monitor is
-  // read again as agentd has it now: it may have ended, or its session
+  // read again as the watch has it now: it may have ended, or its session
   // restarted under a new pid, which finding its process goes by.
   async function stopMonitor(m: Monitored): Promise<Result> {
     const words = monitorWords(m)

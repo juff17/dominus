@@ -81,21 +81,6 @@ class Log(unittest.TestCase):
         log.logger("x", pr="gh#1").child(session="s1").info("polled", n=2)
         self.assertEqual(fields_of(self.lines("x")[0]), {"pr": "gh#1", "session": "s1", "n": 2})
 
-    def test_a_span_logs_its_end_and_a_failure_then_reraises(self):
-        os.environ["AGENT_HUB_DEBUG"] = "1"
-        lg = log.logger("x")
-        with lg.span("poll", pr="a"):
-            pass
-        with self.assertRaises(RuntimeError), lg.span("push", id="b"):
-            raise RuntimeError("refused")
-        got = [line.split(" ", 1)[1] for line in self.lines("x")]
-        self.assertEqual(got[0], 'DEBUG x: poll start {"pr":"a"}')
-        self.assertRegex(got[1], r'^INFO x: poll done \{"pr":"a","ms":\d+\}$')
-        self.assertEqual(got[2], 'DEBUG x: push start {"id":"b"}')
-        failed = fields_of(got[3])
-        self.assertTrue(got[3].startswith("ERROR x: push failed "))
-        self.assertEqual((failed["id"], failed["err"], failed["errType"]), ("b", "refused", "RuntimeError"))
-
     def test_a_big_log_moves_to_dot_1(self):
         (self.dir / "big.log").write_text("x" * (log.MAX_BYTES + 1))
         log.logger("big").info("after")

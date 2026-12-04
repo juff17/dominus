@@ -1,5 +1,5 @@
 // Folds a session's transcript (~/.claude/projects/*/<id>.jsonl) one entry
-// at a time, as agentd reads the file's new lines (tail.ts). Nothing here
+// at a time, as the watch reads the file's new lines (tail.ts). Nothing here
 // touches the world but Settings' hub.maxEvents, read as events arrive.
 
 import { time as isoTime } from '../core/coerce.ts'

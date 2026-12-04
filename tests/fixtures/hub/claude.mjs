@@ -1,5 +1,5 @@
 // In the shapes Claude Code writes (as daemon.test.ts feeds model.ts).
-// agentd keeps only sessions whose pid is a live process, so the caller
+// The watch keeps only sessions whose pid is a live process, so the caller
 // passes live pids: its own for most, a tmux pane's for the tab session.
 
 import { join } from 'node:path'

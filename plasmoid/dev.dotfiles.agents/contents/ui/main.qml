@@ -180,7 +180,7 @@ PlasmoidItem {
         // A button the words lack a label for: they're older than the tray
         // that sent it, so ask for them again, at most once a minute.
         if (R.missingWords(words, data.items) && Date.now() - wordsAt > 60000) wordsAt = 0
-        // The tray read its rows but agentd isn't keeping them current: say
+        // The tray read its rows but dominusd's watch isn't keeping them current: say
         // so as for a failed snapshot, while still showing them.
         if (typeof data.stale === "string" && data.stale !== "") {
             failed(data.stale)

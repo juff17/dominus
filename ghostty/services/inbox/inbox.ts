@@ -3,14 +3,11 @@
 // marking them seen, and a row's buttons. dominusd serves them; the tray
 // command (tray/tray.ts) prints them as JSON for the widget.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-
 import { markReviewed } from '../../agents/client.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { AgentdState } from '../../agents/tick.ts'
-import { errCode, logger } from '../../core/log.ts'
-import { AGENTD_BEAT, RUN, expandHome } from '../../core/paths.ts'
+import { logger } from '../../core/log.ts'
+import { expandHome } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { type Settings, row as settingRow } from '../../settings/catalog.ts'
@@ -23,7 +20,6 @@ import type { Row } from './rows.ts'
 // Loaded only when an action runs, so a snapshot never loads them.
 type Navigate = typeof import('../navigate.ts')
 const go = async (...args: Parameters<Navigate['go']>) => (await import('../navigate.ts')).go(...args)
-export const showHub = async () => (await import('../navigate.ts')).showHub()
 
 const log = logger('tray')
 
@@ -90,29 +86,19 @@ export function widgetSettings(): WidgetSettings {
   }
 }
 
-// How old agentd's heartbeat can be before the rows count as stale: a few
-// ticks, so one slow tick (a tmux call that hung a while) doesn't.
-const BEAT_STALE_MS = 10_000
+// How long since the watch's last step before the rows count as stale: a
+// few ticks, so one slow tick (a tmux call that hung a while) doesn't.
+const BEHIND_MS = 10_000
 
-// Why agentd isn't keeping the rows current, or ''. It reads the heartbeat
-// because state.json is written only when something changed.
-export function staleness(now = Date.now(), path = join(RUN, AGENTD_BEAT)): string {
-  let beat: string
-  try {
-    beat = readFileSync(path, 'utf8').trim()
-  } catch (err) {
-    if (errCode(err) !== 'ENOENT') log.warn('heartbeat unreadable', { path, err })
-    return t('tray.stale.notRunning')
-  }
-  // Read while agentd rewrote it: the next snapshot reads it whole.
-  if (!beat) return ''
-  const behind = now - Number(beat)
-  return behind > BEAT_STALE_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
+// Why the watch isn't keeping the rows current, or ''.
+export function staleness(steppedAt: number, now = Date.now()): string {
+  const behind = now - steppedAt
+  return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-export function snapshot(state: AgentdState | null): Snapshot {
+export function snapshot(state: AgentdState | null, steppedAt: number): Snapshot {
   const { items, ...rest } = trayItems(state?.agents ?? [], readSet('seen'), readSet('dismissed'), readNotes(), readApprovals())
-  const stale = staleness()
+  const stale = staleness(steppedAt)
   return { at: state?.at ?? 0, ...rest, items: notified(items), ...(stale ? { stale } : {}), settings: widgetSettings() }
 }
 
@@ -150,7 +136,7 @@ async function answer(it: Row, a: Agent, allow: boolean): Promise<ActResult> {
 // A monitor's alert row; its Watch row is mw:.
 const isAlert = (it: Row): boolean => it.id.startsWith('m:')
 
-// The review mark is one per session, and agentd reads it for the Done row
+// The review mark is one per session, and the watch reads it for the Done row
 // and for every one of the session's monitor alerts, so only the last thing
 // to see there writes it: a Done row, or the session's only alert still
 // listed. Any other row is only hidden.

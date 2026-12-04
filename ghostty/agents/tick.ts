@@ -1,12 +1,11 @@
-// agentd's work, one tick at a time, with what it touches passed in so a
-// test can run it against a fixture. dominusd owns the process (daemon/
+// The agent watch's work, one tick at a time, with what it touches passed in
+// so a test can run it against a fixture. dominusd owns the process (daemon/
 // dominusd.ts and watch.ts): the pid file, the loop and when to exit.
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeAtomic } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
-import { AGENTD_BEAT, CLAUDE_DIR, LAYOUT_SOCKET, RUN, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, LAYOUT_SOCKET, RUN, TABS_SOCKET, claudeBin } from '../core/paths.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -27,9 +26,9 @@ const JOBS_SCAN_MS = 5000
 const LIST_TIMEOUT_MS = 5000
 const RESPAWN_TIMEOUT_MS = 60_000
 
-const log = logger('agentd')
+const log = logger('watch')
 
-// state.json
+// What the watch saw on its latest tick, which dominusd serves.
 export type AgentdState = { at: number; agents: Agent[] }
 
 // A pane list of every tab can be long.
@@ -70,20 +69,19 @@ export type AgentdOptions = {
   // For --once: a look that changes nothing. No review marks, no pruning, no
   // proposals dropped and no agent restarted.
   readOnly?: boolean
-  // Each new state, as it is written to state.json: dominusd serves it.
+  // Each new state: dominusd serves it.
   onState?: (state: AgentdState) => void
+  // Every step's time, changed or not, so dominusd can tell a watch that's
+  // behind from one with nothing new to say.
+  onStep?: (at: number) => void
 }
 
 export type Agentd = {
   tick(): Promise<Agent[]>
-  // tick, then write state.json and update the tabs.
+  // tick, then hand on the state if it changed and update the tabs.
   step(): Promise<Agent[]>
-  write(agents: Agent[]): boolean
-  markTabs(agents: Agent[], marked?: Map<string, string>): Promise<void>
-  // False when the pane list failed, so nothing was looked at.
-  unlinkWorkspaceTabs(): Promise<boolean>
   clearTabs(): Promise<void>
-  // agentd is on its way out: a `claude agents --json` still in flight
+  // The watch is on its way out: a `claude agents --json` still in flight
   // restarts nothing when it lands.
   stop(): void
   scanNow(): void
@@ -105,11 +103,12 @@ export function createAgentd({
   restart = restartDefault,
   readOnly = false,
   onState,
+  onStep,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
   const REVIEWED = join(run, 'reviewed')
   const STOPPED = join(run, 'stopped')
-  // One file per stopped agent agentd has restarted on its own: the runtime
+  // One file per stopped agent the watch has restarted on its own: the runtime
   // folder lasts a login, so each is tried once per login, and one that
   // stops again stays stopped for you to look at.
   const RESTARTED = join(run, 'restarted')
@@ -272,33 +271,12 @@ export function createAgentd({
     return agents
   }
 
-  // `last` changes only once the write lands: one that failed (a full
-  // runtime folder) is tried again next tick, even if nothing changed.
-  function write(agents: Agent[]) {
+  // Only a state that changed goes on: dominusd publishes what it's given.
+  function hand(agents: Agent[]) {
     const body = JSON.stringify(agents)
-    if (body === last) return false
-    const path = join(run, 'state.json')
-    const state: AgentdState = { at: now(), agents }
-    try {
-      writeAtomic(path, JSON.stringify(state))
-    } catch (err) {
-      log.error('state not written', { path, err })
-      throw err
-    }
+    if (body === last) return
     last = body
-    onState?.(state)
-    return true
-  }
-
-  // A failed beat only makes the tray say agentd isn't keeping up, so the
-  // tick goes on.
-  function beat() {
-    const path = join(run, AGENTD_BEAT)
-    try {
-      writeFileSync(path, String(now()))
-    } catch (err) {
-      warnOnce(log, 'heartbeat not written', err, { path })
-    }
+    onState?.({ at: now(), agents })
   }
 
   async function markTabs(agents: Agent[], marked = marks) {
@@ -316,8 +294,8 @@ export function createAgentd({
 
   async function step() {
     const agents = await tick()
-    write(agents)
-    beat()
+    hand(agents)
+    onStep?.(now())
     await markTabs(agents)
     // Only a tab server started by an older version has such tabs, so
     // looking once, at start, is enough: once the pane list is had, that is,
@@ -333,9 +311,6 @@ export function createAgentd({
   return {
     tick,
     step,
-    write,
-    markTabs,
-    unlinkWorkspaceTabs,
     clearTabs,
     stop: () => {
       stopping = true

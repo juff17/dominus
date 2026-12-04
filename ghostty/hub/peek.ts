@@ -29,7 +29,7 @@ export type PeekDeps = {
   run: Runner
   say: Say
   draw: () => void
-  // The latest agents from agentd.
+  // The latest agents from dominusd.
   agents: () => Agent[]
   select: (id: string) => void
   focused: () => Agent | null
@@ -342,8 +342,8 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     // Another session opened while tmux answered: this one's agent is no
     // longer the list's to select.
     if (peek !== p || !p.window) return
-    // Its agent by its tab, while agentd hasn't named it yet: one taken back
-    // at startup may predate the first state from agentd.
+    // Its agent by its tab, while dominusd hasn't named it yet: one taken back
+    // at startup may predate the first snapshot from dominusd.
     if (!p.id || !agents().some(a => a.id === p.id)) {
       const a = agentIn(p.window)
       if (a) {

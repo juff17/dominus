@@ -5,8 +5,7 @@
 import { type Fields, errCode, errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, type Monitor, monitorProcess } from './classify.ts'
-import { markStopped } from './client.ts'
-import { type Proc, processes } from '../core/procfs.ts'
+import type { Proc } from '../core/procfs.ts'
 
 export type StopWorld = {
   processes: () => Proc[]
@@ -21,8 +20,6 @@ export type StopResult =
   | { ok: true; pid: number; group: boolean; unreadable?: unknown }
   | { ok: false; reason: 'no process'; unreadable?: unknown }
   | { ok: false; reason: 'kill failed'; pid: number; err: unknown; unreadable?: unknown }
-
-export const stopWorld = (): StopWorld => ({ processes: () => processes(), kill: (pid, signal) => process.kill(pid, signal), markStopped })
 
 export function stopMonitor(m: StopTarget, w: StopWorld): StopResult {
   let p: Proc | null = null

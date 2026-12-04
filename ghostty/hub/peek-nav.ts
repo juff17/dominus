@@ -89,7 +89,7 @@ export function navigationOf({ outer, tabs, run, say, agents, focused, win: WIN,
   }
 
   // The open session's agent, else the selected card's, in its own folder
-  // as agentd has it: a background agent has no tab whose folder tmux could
+  // as dominusd has it: a background agent has no tab whose folder tmux could
   // name. ghostty-editor still finds the repo or worktree from there.
   async function openEditor() {
     const peek = session.current()

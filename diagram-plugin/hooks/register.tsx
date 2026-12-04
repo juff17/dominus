@@ -8,7 +8,7 @@ const PANE = 'diagram'
 const TITLE = 'Diagram'
 const TOOL = 'mcp__diagram-pane__show'
 // 'ghostty' leaves diagrams to the Ghostty layout's viewer (dv, in dominus's ghostty/),
-// which reads state.json, and never opens the pane on its own; 'claude' opens
+// which reads the panes' diagram files, and never opens the pane on its own; 'claude' opens
 // the pane beside the chat.
 const VIEWER = 'ghostty' as 'claude' | 'ghostty'
 

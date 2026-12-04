@@ -1,5 +1,5 @@
 // Background agents with no process: Claude Code still lists them as active
-// (`claude agents --json`), but they have no session file agentd could read,
+// (`claude agents --json`), but they have no session file the watch could read,
 // as after a reboot or when the background service went away. They show in
 // Idle, marked stopped, until they're restarted or stopped for good.
 
@@ -12,7 +12,7 @@ import { findTranscript } from './tail.ts'
 import { promptLine } from './text.ts'
 import { addEntry, emptyTranscript } from './transcript.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 // Enough of a transcript's start to hold the prompt it began with.
 const HEAD_BYTES = 256 * 1024
 
@@ -39,7 +39,7 @@ export function parseJobs(json: unknown): Job[] | null {
   })
 }
 
-// A session that agentd reads live is never also stopped, even when the
+// A session that the watch reads live is never also stopped, even when the
 // listing was taken before its process came up.
 export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>): Job[] => jobs.filter(j => !j.live && !live.has(j.sessionId))
 

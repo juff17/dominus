@@ -125,7 +125,7 @@ async function save($: EngineInterface) {
 }
 
 // A background job (`claude --bg`) runs outside tmux; its job folder's name
-// is the job id agentd and the hub know it by.
+// is the job id dominusd and the hub know it by.
 async function jobId($: EngineInterface) {
   const dir = await $.env.get('CLAUDE_JOB_DIR')
   return dir ? dir.replace(/\/+$/, '').split('/').pop() || undefined : undefined

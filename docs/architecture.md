@@ -24,7 +24,7 @@ points up.
 `daemon/` is dominusd: the agent watch (once agentd, a process of its own) and the HTTP API every client uses: the hub, the rails, the popups, the Todo pane, Settings, the KDE tray and the desktop app (below). Like
 `bin/`, it sits above every layer, and runs `services/` and below only
 (`layers.test.mjs` refuses an import of app code). The files under
-`$XDG_RUNTIME_DIR/agent-hub/` (`state.json`, `tray.json`, the seen and
+`$XDG_RUNTIME_DIR/agent-hub/` (`tray.json`, the seen and
 stopped marks) are dominusd's own: a client asks the API, and while
 dominusd isn't answering it keeps what it last had and says so. Settings,
 the todo list and the approvals stay files, which dominusd writes for the
@@ -92,13 +92,13 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            Dominus gear the rail and the empty board draw)
 ├── agents/                  tick (one tick of the agent watch), lifetime (pid file,
 │                            clients), sessions (Claude's session files), marks (reviewed
-│                            and stopped), tail (following transcripts), panes (the tmux panes agentd reads),
+│                            and stopped), tail (following transcripts), panes (the tmux panes the watch reads),
 │                            transcript, classify, board (lanes), launch (and startBg), client, text,
 │                            permission (answering a permission prompt, for the hub and the tray),
 │                            locate (the read-only claude -p that picks an agent's repo),
 │                            stop (stopping one monitor, for the hub and Monitors),
 │                            proposals (babysit proposal files: read and run them),
-│                            orphans (agentd dropping proposals whose session ended)
+│                            orphans (the watch dropping proposals whose session ended)
 ├── hub/                     hub (entry: wires the rest), state (the state and what each
 │   │                        key does to it), view (pure frames), peek (the open
 │   │                        session's pane), peek-nav (going to a tab, diagrams, the
@@ -400,6 +400,15 @@ desktop/
 
 `./install.sh --desktop` installs its npm packages, builds it, and adds
 Dominus to the app menu.
+
+Every call carries the token dominusd writes beside its socket at each start
+(`api.token`, readable by you alone), so trying the API by hand is:
+
+```
+curl --unix-socket "$XDG_RUNTIME_DIR/agent-hub/api.sock" \
+  -H "authorization: Bearer $(cat "$XDG_RUNTIME_DIR/agent-hub/api.token")" \
+  http://dominusd/v1/snapshot
+```
 
 ## Tests
 

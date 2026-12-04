@@ -2,7 +2,7 @@
 // The agent hub: every Claude session on the machine, as the H4 design draws
 // it, task agents in four lanes and monitors in a strip below. It runs in the
 // hub window of the window's outer tmux (layout.conf), next to the rail;
-// state comes from agentd through client.ts.
+// the agents come from dominusd's snapshot (services/feed.ts).
 // This file wires the hub up and runs its loop: the state and what the keys
 // do to it are state.ts, drawing view.ts, the open session peek.ts, and
 // what the keys do to the world actions.ts.
@@ -108,10 +108,8 @@ const act = actionsOf({
   outer,
   say,
   noteMs,
-  openSession: a => peek.openSession(a),
   agents: () => state.agents,
   focusedFolder: () => focusedAgent(state, place())?.cwd ?? '',
-  win: WIN,
   log,
 }, { api })
 

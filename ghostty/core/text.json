@@ -1814,7 +1814,6 @@
       "busy": "Another Go to this window is still waiting for its hub; try again"
     },
     "stale": {
-      "notRunning": "dominusd isn't running",
       "behind": "dominusd last looked {secs}s ago"
     },
     "where": {
@@ -2031,7 +2030,7 @@
       "diagramsFailed": "Couldn't show the diagrams: {err}",
       "selectForEditor": "Select an agent to open its repo in your editor",
       "nothingToView": "No session to show: select a hub tab or background agent and press Enter",
-      "noFolderForEditor": "agentd doesn't know {title}'s folder yet, so there is nothing to open",
+      "noFolderForEditor": "dominusd doesn't know {title}'s folder yet, so there is nothing to open",
       "editorFailed": "Couldn't open the editor",
       "outsideTabs": "{title} runs outside the layout's tabs",
       "switchedTab": "Switched {title}'s tab in Ghostty window {win}",

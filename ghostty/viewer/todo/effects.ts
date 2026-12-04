@@ -30,7 +30,7 @@ import { addOverApi, changeOverApi, deleteOverApi, fileOverApi, handOffOverApi, 
 import { type Caller, apiCaller } from '../../services/remote.ts'
 import type { Result } from '../../services/result.ts'
 import { tabFolder } from '../shared/tab-folder.ts'
-import type { Tone } from '../shared/note.ts'
+import { type Tone, noteOf } from '../shared/note.ts'
 
 const log = logger('todo')
 
@@ -276,7 +276,7 @@ async function finishAdd(c: Ctx, { title, cat, note, replaces, images }: ui.ByHa
 // ---- The filer ----
 
 const tell = ({ io }: Ctx, r: Result): void => {
-  if (r.message) io.say(r.message, r.tone === 'info' ? 'sub' : r.tone)
+  if (r.message) io.say(r.message, noteOf(r).tone)
 }
 
 // dominusd starts the filer, which runs on its own: closing the pane doesn't
@@ -510,5 +510,3 @@ export function todoEffects(s: State, io: Io) {
     settled: c.work.settled,
   }
 }
-
-export type TodoEffects = ReturnType<typeof todoEffects>

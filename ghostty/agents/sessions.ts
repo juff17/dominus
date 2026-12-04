@@ -6,7 +6,7 @@ import { isRecord, maybeNum, maybeStr, readJsonFile, str } from '../core/json.ts
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
 import { procStart, readStat } from '../core/procfs.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
 // ~/.claude/sessions/<pid>.json, the fields the hub reads.
 export type Session = {

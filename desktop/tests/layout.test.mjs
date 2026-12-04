@@ -94,16 +94,32 @@ function measure() {
   }
 
   // 5. No two controls overlap (a control inside another, a card holding
-  // its own chips, is not an overlap).
+  // its own chips, is not an overlap). Each is taken as far as it shows: a
+  // row scrolled past the bottom of its list is under the list's edge, not
+  // on the form below it.
   const controls = things.filter(el => el.matches('button, input, textarea, select, [role=tab], [role=option]') && !el.classList.contains('scrim'))
   const topLayer = el => el.closest('[role=dialog], .drawer, [role=tooltip]')
+  const seen = el => {
+    const r = el.getBoundingClientRect()
+    const box = { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+    for (let a = el.parentElement; a; a = a.parentElement) {
+      const cs = getComputedStyle(a)
+      if (!/(hidden|clip|auto|scroll)/.test(cs.overflowX + cs.overflowY)) continue
+      const c = a.getBoundingClientRect()
+      box.left = Math.max(box.left, c.left)
+      box.top = Math.max(box.top, c.top)
+      box.right = Math.min(box.right, c.right)
+      box.bottom = Math.min(box.bottom, c.bottom)
+    }
+    return box
+  }
   for (let i = 0; i < controls.length; i++) {
     for (let j = i + 1; j < controls.length; j++) {
       const a = controls[i]
       const b = controls[j]
       if (a.contains(b) || b.contains(a) || topLayer(a) !== topLayer(b)) continue
-      const p = a.getBoundingClientRect()
-      const q = b.getBoundingClientRect()
+      const p = seen(a)
+      const q = seen(b)
       const x = Math.min(p.right, q.right) - Math.max(p.left, q.left)
       const y = Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top)
       if (x > 2 && y > 2) out.push(`${labelOf(a)} overlaps ${labelOf(b)} by ${Math.round(x)}×${Math.round(y)}px`)

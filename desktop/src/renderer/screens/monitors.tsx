@@ -436,12 +436,12 @@ function PipelinesView({ data }: { data: PipeList | null }) {
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {groups.map(([name, rows]) =>
           rows.length ? (
-            <section key={name} aria-label={name} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <section key={name} aria-label={name} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, gap: 8 }}>
               <h2 class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
                 {name}
               </h2>
               {rows.map(p => (
-                <div key={p.key} data-pipeline={p.key} style={{ display: 'flex', flexDirection: 'column', borderRadius: 10, border: `1px solid ${p.gates.length ? 'rgba(255, 160, 77, 0.35)' : '#1d2120'}`, background: 'var(--mantle)', overflow: 'hidden' }}>
+                <div key={p.key} data-pipeline={p.key} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, borderRadius: 10, border: `1px solid ${p.gates.length ? 'rgba(255, 160, 77, 0.35)' : '#1d2120'}`, background: 'var(--mantle)', overflow: 'hidden' }}>
                   <div class="prow" style={{ display: 'grid', gridTemplateColumns: '28px minmax(0,1.2fr) 70px auto minmax(0,1.4fr) 50px 90px 24px', alignItems: 'center', gap: 12, padding: '9px 12px' }}>
                     <span class="kind">{p.forge}</span>
                     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>

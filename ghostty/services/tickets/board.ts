@@ -25,7 +25,7 @@ export type Setup = {
 
 export type Picker = { query: string; searched: string; state: 'loading' | 'ok' | 'failed'; boards: BoardChoice[]; sel: number; err?: string; why?: Why }
 
-// A ticket's agent: its session's name, which agentd lists as a bg agent's
+// A ticket's agent: its session's name, which dominusd lists as a bg agent's
 // title. A ticket has at most one agent of each role.
 export type Link = { name: string; at: number }
 export type Links = Partial<Record<Role, Link>>
@@ -153,7 +153,7 @@ export function selected(s: TicketsState): Ticket | null {
   return columnTickets(s.board, s.lane, s.col)[s.row] ?? null
 }
 
-// The ticket's agent of a role, as agentd lists it now; null when it has
+// The ticket's agent of a role, as dominusd lists it now; null when it has
 // ended or there's none.
 export function agentOf(s: Pick<TicketsState, 'links' | 'agents'>, key: string, role: Role = Role.Work): Agent | null {
   const link = s.links[key]?.[role]

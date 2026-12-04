@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Puts a babysit event that needs the user in the Agents tray as a ▲ item whose
-# Go button opens this session; no desktop pop-up. The tray (ghostty/tray/)
-# drops the note once the user goes to it or dismisses it.
+# Go button opens this session; no desktop pop-up. dominusd's inbox
+# (ghostty/services/inbox/items.ts) drops the note once the user goes to it or
+# dismisses it.
 # Usage: notify.sh TITLE MESSAGE
 #   TITLE    what it's about, e.g. "jstack !123"
 #   MESSAGE  one line: what needs them

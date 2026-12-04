@@ -1,6 +1,6 @@
 # Logging
 
-Every part of the agent hub (the hub, the tray, agentd, the viewer modes, the
+Every part of the agent hub (the hub, the tray, dominusd, the viewer modes, the
 popups, the bin scripts and the Claude skill scripts that feed them) logs the
 same way, to files you can search with `grep` and `jq`. The owner's global
 `CLAUDE.md` (its Logging section, kept in the jstack repo as
@@ -17,7 +17,7 @@ same way, to files you can search with `grep` and `jq`. The owner's global
 - **time**: UTC, ISO 8601 with milliseconds.
 - **LEVEL**: `DEBUG`, `INFO`, `WARN` or `ERROR`.
 - **component**: which program wrote it, the same as the log file's name
-  (`hub`, `tray`, `agentd`, `todo`, `diff`, `approvals`, `watch_pr`, …).
+  (`hub`, `tray`, `dominusd`, `watch`, `client`, `todo`, `diff`, `approvals`, `watch_pr`, …).
 - **message**: fixed text saying what happened. No values and no `{`.
 - **json**: one object with every value, always last on the line. `{}` when
   there's nothing to add.
@@ -65,7 +65,7 @@ with `err` and `stack`, then rethrows:
 await log.span('approval run', { id: p.id, kind: p.kind }, () => runApproval(p, args))
 ```
 
-On paths that run every second or more often (agentd's tick, the tray's
+On paths that run every second or more often (the watch's tick, the tray's
 snapshot, the hub's redraw, a watcher's poll), use `level: 'debug'` so the
 span costs one comparison when debug is off.
 

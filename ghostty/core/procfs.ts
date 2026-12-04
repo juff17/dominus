@@ -1,12 +1,12 @@
 // Reading /proc: a process's stat fields, start time, parent, signals and
-// argv, and one scan of every process for agentd's monitors and for stopping one.
+// argv, and one scan of every process for the watch's monitors and for stopping one.
 
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errCode, logger, warnOnce } from './log.ts'
 
-const log = logger('agentd')
+const log = logger('watch')
 
 // The fields after a /proc/<pid>/stat's command name, which can hold spaces
 // and parens, so it's cut at the last ')'. Index 1 is the parent pid, 2 the
