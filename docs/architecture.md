@@ -387,8 +387,9 @@ equal).
 ```
 desktop/
 ├── build.mjs           esbuild: main, preload and renderer into dist/
-├── src/main/           main (the window, IPC), api (the socket, starting dominusd,
-│                       the event stream), pty and ptybridge.py (terminals)
+├── src/main/           main (the window, IPC), api (ghostty/core/api.ts, the client
+│                       every app shares, told where dominusd is), pty and
+│                       ptybridge.py (terminals)
 ├── src/preload.ts      window.dominus: the only door from the page to the machine
 ├── src/renderer/       main (the shell), api (the live store, routes, actions), ui
 │   └── screens/        one file per screen: board, session, monitors, approvals,

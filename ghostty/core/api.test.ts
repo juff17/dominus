@@ -67,7 +67,7 @@ test('a socket that answered moments ago is up without asking its health', async
     assert.equal(await ensureApi(sock), true)
     assert.equal(health, 0)
     // A body that says JSON and isn't: the text, not a call that never settles.
-    assert.deepEqual(await call('GET', '/bad', undefined, sock), { status: 200, body: '{not json' })
+    assert.deepEqual(await call('GET', '/bad', undefined, sock), { status: 200, type: 'application/json', body: '{not json' })
   } finally {
     await new Promise<void>(r => server.close(() => r()))
   }
@@ -86,10 +86,41 @@ test('call sends JSON and reads JSON back', async () => {
   const f = fake(sock)
   await f.ready
   try {
-    assert.deepEqual(await call('POST', '/v1/x', { a: 1 }, sock), { status: 200, body: { path: '/v1/x', method: 'POST' } })
+    assert.deepEqual(await call('POST', '/v1/x', { a: 1 }, sock), { status: 200, type: 'application/json', body: { path: '/v1/x', method: 'POST' } })
   } finally {
     await f.stop()
   }
+})
+
+// The desktop app's uploads and pictures go through the same call.
+test('call sends bytes of their own type, and reads a picture back as bytes', async () => {
+  const sock = join(TMP, 'bytes.sock')
+  let got = { type: '', bytes: 0 }
+  const server = createServer((req, res) => {
+    const parts: Buffer[] = []
+    req.on('data', (d: Buffer) => parts.push(d))
+    req.on('end', () => {
+      got = { type: String(req.headers['content-type']), bytes: Buffer.concat(parts).length }
+      res.writeHead(200, { 'content-type': 'image/png' })
+      res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    })
+  })
+  await new Promise<void>(r => server.listen(sock, r))
+  try {
+    const r = await call('POST', '/v1/todos/images', undefined, sock, { raw: { bytes: new Uint8Array([1, 2, 3]), type: 'image/jpeg' } })
+    assert.deepEqual(got, { type: 'image/jpeg', bytes: 3 })
+    assert.equal(r.type, 'image/png')
+    assert.deepEqual(r.body, new Uint8Array([0x89, 0x50, 0x4e, 0x47]))
+  } finally {
+    await new Promise<void>(r => server.close(() => r()))
+  }
+})
+
+// Nothing answers and the dominusd named isn't there: no start, and no wait.
+test('a dominusd that is missing is not started, and says so at once', async () => {
+  const started = Date.now()
+  assert.equal(await ensureApi(join(TMP, 'nobody.sock'), 5000, join(TMP, 'no-such-dominusd')), false)
+  assert.ok(Date.now() - started < 1000)
 })
 
 test('events: up, each event whole even split across writes, then down when it drops, and up again', async () => {

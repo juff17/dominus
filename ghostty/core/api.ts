@@ -1,9 +1,10 @@
-// For a client of dominusd's API (the tray, the hub and the popups): start
-// it when nothing answers on its socket, call it, and follow its events. The
-// desktop app has its own copy in desktop/src/main/api.ts: bundled, it can't
-// find bin/dominusd through paths.ts, and it uploads and reads bytes.
+// For every client of dominusd's API (the tray, the hub, the popups and the
+// desktop app's main process): start it when nothing answers on its socket,
+// call it, and follow its events. The desktop app, bundled, names the
+// dominusd to start itself (desktop/src/main/api.ts).
 
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { request } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
@@ -13,7 +14,11 @@ import { authHeader } from './token.ts'
 
 const log = logger('client')
 
-export type ApiReply = { status: number; body: unknown }
+// `type` is the reply's content type. The body is parsed JSON, the bytes of an
+// image, or else the text.
+export type ApiReply = { status: number; body: unknown; type?: string }
+// `raw` sends bytes of a type of their own (a picture) in place of a JSON body.
+export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs?: number }
 
 // When each socket last answered. A client asks before every call whether
 // dominusd is up (ensureApi); one that answered moments ago is taken as up,
@@ -23,19 +28,22 @@ const FRESH_MS = 3000
 const heard = new Map<string, number>()
 const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 
-export function call(method: string, path: string, body?: unknown, socketPath = file('api')): Promise<ApiReply> {
+export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = 30_000 }: CallOptions = {}): Promise<ApiReply> {
   return new Promise((resolve, reject) => {
-    const data = body === undefined ? null : Buffer.from(JSON.stringify(body))
+    const data = raw ? Buffer.from(raw.bytes) : body === undefined ? null : Buffer.from(JSON.stringify(body))
+    const sent = raw ? raw.type : 'application/json'
     const req = request(
-      { socketPath, path, method, timeout: 30_000, headers: { ...authHeader(), ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}) } },
+      { socketPath, path, method, timeout: timeoutMs, headers: { ...authHeader(), ...(data ? { 'content-type': sent, 'content-length': data.length } : {}) } },
       res => {
         const parts: Buffer[] = []
         res.on('data', (d: Buffer) => parts.push(d))
         res.on('end', () => {
           heard.set(socketPath, Date.now())
-          const text = Buffer.concat(parts).toString('utf8')
-          let parsed: unknown = text
-          if ((res.headers['content-type'] ?? '').includes('json') && text) {
+          const bytes = Buffer.concat(parts)
+          const type = String(res.headers['content-type'] ?? '')
+          const text = type.startsWith('image/') ? '' : bytes.toString('utf8')
+          let parsed: unknown = type.startsWith('image/') ? new Uint8Array(bytes) : text
+          if (type.includes('json') && text) {
             try {
               parsed = JSON.parse(text)
             } catch (err) {
@@ -43,11 +51,11 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
               log.warn('reply not json', { cmd: [method, path], status: res.statusCode, err })
             }
           }
-          resolve({ status: res.statusCode ?? 0, body: parsed })
+          resolve({ status: res.statusCode ?? 0, type, body: parsed })
         })
       },
     )
-    req.on('timeout', () => req.destroy(new Error('dominusd gave no answer in 30 s')))
+    req.on('timeout', () => req.destroy(new Error(`dominusd gave no answer in ${Math.round(timeoutMs / 1000)} s`)))
     req.on('error', err => {
       if (cantConnect(err)) heard.delete(socketPath)
       reject(err)
@@ -65,18 +73,24 @@ const answers = async (socketPath: string): Promise<boolean> => {
   }
 }
 
-// Starts bin/dominusd when nothing answers, and waits up to `waitMs` for it.
-// After a start that didn't answer, clients only ask for a while: every
-// poll of every open screen would start another and wait for it.
+// Starts `dominusd` (bin/dominusd unless the caller names another) when
+// nothing answers, and waits up to `waitMs` for it. After a start that didn't
+// answer, clients only ask for a while: every poll of every open screen would
+// start another and wait for it.
 const RETRY_START_MS = 10_000
 const failedAt = new Map<string, number>()
 
-export async function ensureApi(socketPath = file('api'), waitMs = 5000): Promise<boolean> {
+export async function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bin('dominusd')): Promise<boolean> {
   if (Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS) return true
   if (await answers(socketPath)) return true
   if (Date.now() - (failedAt.get(socketPath) ?? -RETRY_START_MS) < RETRY_START_MS) return false
-  log.info('dominusd starting', {})
-  const child = spawn(bin('dominusd'), [], { detached: true, stdio: 'ignore' })
+  if (!existsSync(dominusd)) {
+    failedAt.set(socketPath, Date.now())
+    log.error('dominusd missing', { path: dominusd })
+    return false
+  }
+  log.info('dominusd starting', { path: dominusd })
+  const child = spawn(dominusd, [], { detached: true, stdio: 'ignore' })
   child.on('error', err => log.error('dominusd not started', { err }))
   child.unref()
   const end = Date.now() + waitMs
