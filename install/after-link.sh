@@ -30,6 +30,11 @@ if [ "${DOMINUS_WIDGET:-on}" != off ]; then
   fi
   ln -sfn "$repo/plasmoid/dev.dotfiles.agents" "$widget"
   echo "  link    ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (the folder)"
+  # Its icon in Add Widgets, the Dominus gear, comes from the icon theme.
+  icons="$DEST/.local/share/icons/hicolor/scalable/apps"
+  mkdir -p "$icons"
+  ln -sfn "$repo/theme/dominus.svg" "$icons/dominus.svg"
+  echo "  link    ~/.local/share/icons/hicolor/scalable/apps/dominus.svg"
 elif [ -L "$widget" ] && [ "$(readlink "$widget")" = "$repo/plasmoid/dev.dotfiles.agents" ]; then
   rm "$widget"
   echo "  unlink  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (turned off)"

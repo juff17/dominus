@@ -7,7 +7,7 @@
         ],
         "Category": "System Information",
         "Description": "Claude agents that need you, from the agent hub: counts in the panel, an inbox to act from",
-        "Icon": "dialog-messages",
+        "Icon": "dominus",
         "Id": "dev.dotfiles.agents",
         "License": "MIT",
         "Name": "Agents",

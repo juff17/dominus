@@ -1,6 +1,7 @@
 // The Dominus gear as SVG, made from the TUI's pixel art
 // (ghostty/tui/gear-art.ts), so the sidebar, the app's icon and the TUI's
-// rail draw one mark. build.mjs writes the icon; the sidebar draws the path.
+// rail draw one mark. theme/build.mjs writes the icon; the sidebar draws the
+// path.
 
 import { type Art, RAIL_REST } from '../../ghostty/tui/gear-art.ts'
 

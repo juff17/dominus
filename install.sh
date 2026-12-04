@@ -333,9 +333,10 @@ install_desktop() {
   fi
   allow_electron_sandbox "$dir/node_modules/electron/dist/electron" || return 1
   # The icon goes in the icon theme, named, because the taskbar looks a
-  # window's icon up by name and doesn't always take a file path.
+  # window's icon up by name and doesn't always take a file path. A link, so
+  # a new icon from theme/build.mjs needs no install.
   mkdir -p "$apps" "$icons"
-  cp "$dir/dist/icon.svg" "$icons/dominus.svg"
+  ln -sfn "$HERE/theme/dominus.svg" "$icons/dominus.svg"
   cat >"$apps/dominus.desktop" <<EOF
 [Desktop Entry]
 Type=Application
@@ -347,10 +348,14 @@ Terminal=false
 StartupWMClass=dominus-desktop
 Categories=Development;
 EOF
-  # KDE reads launchers from a cache that can lag behind the file, and until
-  # it catches up the taskbar shows the launcher's old icon.
+  # KDE reads launchers from a cache that can lag behind the file, and its
+  # apps keep icons they've drawn: until both refresh, the taskbar and the
+  # app menu show the old icon.
   if command -v kbuildsycoca6 >/dev/null && ! kbuildsycoca6 >/dev/null 2>&1; then
     echo "KDE's app cache didn't refresh: run kbuildsycoca6 to see the new icon" >&2
+  fi
+  if command -v dbus-send >/dev/null && ! dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null; then
+    echo "KDE wasn't told the icon changed: log out and in to see it" >&2
   fi
   echo "==> Done: Dominus is in the app menu ($apps/dominus.desktop)"
 }

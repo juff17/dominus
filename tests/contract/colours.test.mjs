@@ -198,6 +198,7 @@ test('theme/verdigris.json gives every colour the hub and the tray use, and the 
   }
   assert.equal(theme.palette[theme.states.watching.color], MONITOR.watching.color)
   assert.equal(theme.palette[theme.states.broke.color], M.section.broke)
-  const { css, CSS_FILE } = await import(join(REPO, 'theme', 'build.mjs'))
+  const { css, CSS_FILE, icon, ICON_FILE } = await import(join(REPO, 'theme', 'build.mjs'))
   assert.equal(readFileSync(CSS_FILE, 'utf8'), css(theme), 'run node theme/build.mjs')
+  assert.equal(readFileSync(ICON_FILE, 'utf8'), icon(theme), 'run node theme/build.mjs')
 })
