@@ -123,7 +123,8 @@ test('the scripts read Settings through ghostty-lib.sh, the environment winning'
   const run = (script: string) =>
     execFileSync('bash', ['-c', `source "$1"; ${script}`, 'bash', lib], {
       encoding: 'utf8',
-      env: { ...process.env, AGENT_HUB_SETTINGS: file, GHOSTTY_TOP_ROWS: '', GHOSTTY_RAIL_COLS: '' },
+      // FORCE_COLOR as some terminals and hooks set it: console.log would colour a number.
+      env: { ...process.env, FORCE_COLOR: '1', AGENT_HUB_SETTINGS: file, GHOSTTY_TOP_ROWS: '', GHOSTTY_RAIL_COLS: '' },
     }).trim()
   assert.equal(run('top_rows'), '14')
   assert.equal(run('GHOSTTY_TOP_ROWS=7 top_rows'), '7')

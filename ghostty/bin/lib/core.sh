@@ -117,7 +117,7 @@ setting() {
   fi
   if find_node; then
     "$NODE" --input-type=module -e \
-      "const v = (await import(process.argv[1])).get(process.argv[2]); if (v === undefined) process.exit(1); console.log(v)" \
+      "const v = (await import(process.argv[1])).get(process.argv[2]); if (v === undefined) process.exit(1); process.stdout.write(String(v) + '\n')" \
       "$GHOSTTY_CONF/settings/settings.ts" "$key" 2>/dev/null && return
     status=$?
     ah_log warn "$AH_COMPONENT" "setting fell back" key "$key" exit "$status" fallback "$fallback"
