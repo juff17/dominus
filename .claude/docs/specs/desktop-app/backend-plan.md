@@ -1,6 +1,6 @@
 # Plan: dominusd as the one backend
 
-**Owner:** juff17 · **Status:** Draft · **Updated:** 2026-12-02
+**Owner:** juff17 · **Status:** Built through stage 9; 10 and 11 are design only · **Updated:** 2026-12-03
 
 Follows `spec.md`, whose stages 1 to 6 are built. This plan finishes stage 3,
 reshapes stages 7 and 8, and adds stages 9 to 11 for tokens, an MCP server and
@@ -193,9 +193,9 @@ remote clients.
 
 ## Open questions
 
-1. Should the new layer be `services/` (recommended), or go inside `agents/`?
-2. Should agentd and dominusd stay two processes, or merge into one?
-3. Should every caller need a token, the desktop app included?
+1. ~~Should the new layer be `services/`, or go inside `agents/`?~~ `services/`.
+2. ~~Should agentd and dominusd stay two processes, or merge into one?~~ Merged: the agent watch runs inside dominusd.
+3. ~~Should every caller need a token, the desktop app included?~~ Every caller.
 4. Should a paired phone approve by default? Should it ever get a live
    terminal?
 5. MCP: may an agent read other agents' transcripts and proposals, or only its
@@ -203,5 +203,8 @@ remote clients.
 6. Remote access: Tailscale only, our own TLS listener, or a relay?
 7. Write the WebSocket and MCP framing by hand, or allow `ghostty/` its first
    runtime dependency?
-8. When dominusd is down, should the TUI fall back to reading `state.json`, or
-   only show that it's down?
+8. ~~When dominusd is down, should the TUI fall back to `state.json`?~~ No: it
+   keeps the last snapshot and says dominusd is down. `state.json` is gone.
+9. Containers: none. dominusd supervises host processes (`/proc`, tmux
+   sockets, `claude`), so Docker would isolate nothing; see the note in
+   `docs/architecture.md`.

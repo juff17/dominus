@@ -1,23 +1,38 @@
 openapi: 3.1.0
 info:
-  title: dominusd local API
+  title: dominusd
   version: 1.0.0
-  summary: The one backend that the TUI, the KDE tray and the desktop app share.
+  summary: The API every Dominus client shares, the desktop app first.
   description: |
-    Served by dominusd on a Unix socket, `$XDG_RUNTIME_DIR/agent-hub/api.sock`
-    (mode 0600), never on a TCP port. Every client is the same user on the same
-    machine.
+    dominusd (`ghostty/daemon/dominusd.ts`) serves this over HTTP on a Unix
+    socket, `$XDG_RUNTIME_DIR/agent-hub/api.sock` (mode 0600), never on a TCP
+    port. It watches the agents itself, once a second, as the hub and the
+    rails see them, and what it does to them runs the same code as the hub's
+    keys, the popups and the tray's buttons.
 
-    Times are epoch milliseconds (numbers), as they are in today's
-    `state.json`, so the snapshot can be passed through without a translation.
-    Fields are camelCase everywhere. The approval scripts write snake_case
-    proposal files; dominusd translates them at the boundary.
-
-    Every error is a problem details object (RFC 9457).
+    - Times are epoch milliseconds.
+    - Every error is a problem details object (RFC 9457) with
+      `application/problem+json`.
+    - An action that can take seconds (starting an agent, approving a
+      proposal, refreshing a forge) answers `202` with an `actionId` at once,
+      and its result arrives later as an `actionResult` event on
+      `GET /v1/events`. Add `?wait=true` to get the result in the response
+      instead.
+    - Every call but `GET /v1/health` sends `Authorization: Bearer` and a
+      token. Yours is in `$XDG_RUNTIME_DIR/agent-hub/api.token` (mode 0600),
+      which dominusd writes anew each time it starts, and holds every scope.
+      Each operation names the one scope it needs in `x-scope`: `read`,
+      `act`, `approve` (what goes out under your name), `admin` (settings and
+      prompt files), `local` (what acts on this desktop) or `terminal`. No
+      token, or one dominusd doesn't know, is `401`; one without the scope is
+      `403`. `POST /v1/tokens` gives another client a token with less.
+    - `tests/e2e/api.test.mjs` checks every response dominusd gives against
+      this file, and fails when a route is missing from it.
 servers:
   - url: http://localhost
-    description: Over the Unix socket. The host name is ignored.
-security: []
+    description: Over the Unix socket; the host name is ignored.
+security:
+  - token: []
 tags:
   - name: State
   - name: Agents
@@ -27,14 +42,17 @@ tags:
   - name: Tickets
   - name: Todos
   - name: Settings
-  - name: Diagrams
-  - name: Inputs
+  - name: Media
+  - name: Tray
 
 paths:
+  # ------------------------------------------------------------ state
   /v1/health:
     get:
       operationId: getHealth
-      summary: Whether dominusd is up, and which version of the API it serves
+      x-scope: public
+      security: []
+      summary: Whether dominusd is up, and which API version it serves
       tags: [State]
       responses:
         '200':
@@ -46,239 +64,126 @@ paths:
   /v1/snapshot:
     get:
       operationId: getSnapshot
-      summary: Everything the Board, the sidebar counts and the tray need, in one read
+      x-scope: read
+      summary: The agents, proposals, notes and counts every screen starts from
       description: |
-        One combined read on purpose: every client draws its first screen from
-        the same agents, monitors and pending proposals, and they change on the
-        same tick. Proposal detail (commits, diffs, bodies) is left out; read
-        it from `GET /v1/proposals/{proposalId}`.
+        One read on purpose: the Board, the sidebar counts and the tray all
+        draw from the same tick. Proposal detail is read from
+        `GET /v1/proposals/{proposalId}`.
       tags: [State]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: The current snapshot
+          description: The snapshot
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Snapshot' }
 
-  /v1/events:
-    get:
-      operationId: streamEvents
-      summary: WebSocket of snapshot changes and action results
+  /v1/tokens:
+    post:
+      operationId: createToken
+      x-scope: admin
+      summary: A token for another client, with read and act at most
       description: |
-        Upgrade to a WebSocket. The first message is a `snapshot` event.
-        After that dominusd sends a `snapshot` event whenever the snapshot
-        changes (at most once per tick, 1 s), and an `actionResult` event when
-        an action that answered 202 finishes. Each message is one `Event` as
-        JSON text. An open socket counts as a client, so dominusd stays up
-        while it is open. A client that reconnects gets a fresh `snapshot`
-        first, so nothing missed while it was away needs replaying.
+        It holds no scope its caller lacks, and never approve, admin, local
+        or terminal. It lasts until dominusd stops.
       tags: [State]
-      parameters:
-        - in: header
-          name: Upgrade
-          required: true
-          schema: { type: string, enum: [websocket] }
-      responses:
-        '101':
-          description: Switching to the WebSocket; messages are `Event`
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Event' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-
-  /v1/agents:
-    post:
-      operationId: startAgent
-      summary: Start a background agent (New agent, or a ticket's worker, reviewer or tester)
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/StartAgent' }
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: { type: string, description: What the token is for, for the log }
+                scopes:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [read, act] }
       responses:
-        '202':
-          description: Started. The agent appears in the next snapshot; its `actionResult` says if the start failed after this.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionAccepted' }
-        '400':
-          $ref: '#/components/responses/BadRequest'
-        '422':
-          $ref: '#/components/responses/Invalid'
-
-  /v1/agents/{agentId}/answer:
-    post:
-      operationId: answerAgent
-      summary: Allow or deny the permission prompt an agent waits on
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/AgentId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/Answer' }
-      responses:
-        '200':
-          description: Answered
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionResult' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: The agent no longer waits on a permission prompt
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-
-  /v1/agents/{agentId}/focus:
-    post:
-      operationId: focusAgent
-      summary: Bring the agent's tmux pane to the front in Ghostty (the tray's Go)
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/AgentId'
-      responses:
-        '200':
-          description: Focused, or `ok` false with why not
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionResult' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /v1/agents/{agentId}/seen:
-    post:
-      operationId: markAgentSeen
-      summary: Mark a done agent as seen, so it leaves the tray's list
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/AgentId'
-      responses:
-        '204':
-          description: Marked
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /v1/agents/{agentId}/stop:
-    post:
-      operationId: stopAgent
-      summary: Stop a background agent
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/AgentId'
-      responses:
-        '200':
-          description: Stopped, or `ok` false with why not
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionResult' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /v1/agents/{agentId}/restart:
-    post:
-      operationId: restartAgent
-      summary: Restart a stopped background agent
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/AgentId'
-      responses:
-        '202':
-          description: Restarting; its `actionResult` says how it went
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionAccepted' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          description: The agent is not stopped
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-
-  /v1/agents/{agentId}/transcript:
-    get:
-      operationId: getTranscript
-      summary: The agent's conversation, newest page first, for the Session's Transcript tab
-      tags: [Agents]
-      parameters:
-        - $ref: '#/components/parameters/AgentId'
-        - $ref: '#/components/parameters/Cursor'
-        - $ref: '#/components/parameters/Limit'
-      responses:
-        '200':
-          description: One page of turns
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/TranscriptPage' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /v1/proposals:
-    get:
-      operationId: listProposals
-      summary: Every pending or failed proposal, newest first, with its summary
-      tags: [Proposals]
-      responses:
-        '200':
-          description: The proposals waiting on the user
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The token, shown this once
           content:
             application/json:
               schema:
                 type: object
-                required: [proposals]
+                required: [token, scopes]
                 properties:
-                  proposals:
-                    type: array
-                    items: { $ref: '#/components/schemas/ProposalSummary' }
+                  token: { type: string }
+                  scopes: { type: array, items: { type: string, enum: [read, act] } }
+        '422': { $ref: '#/components/responses/Problem' }
 
-  /v1/proposals/{proposalId}:
+  /v1/events:
     get:
-      operationId: getProposal
-      summary: One proposal in full, with its commits, body and diff, for the Approvals review
-      tags: [Proposals]
-      parameters:
-        - $ref: '#/components/parameters/ProposalId'
+      operationId: streamEvents
+      x-scope: read
+      summary: Server-sent events of snapshot changes and action results
+      description: |
+        A `text/event-stream`. The first event is a `snapshot`; another follows
+        whenever the snapshot changes (at most once a second), and an
+        `actionResult` when an action that answered 202 ends. Each event's
+        data is one JSON object: a `Snapshot` or an `ActionResultEvent`. An
+        open stream keeps dominusd up. A client that reconnects gets a fresh
+        `snapshot` first, so nothing needs replaying.
+      tags: [State]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: The proposal
+          description: The stream
+          content:
+            text/event-stream:
+              schema: { type: string }
+
+  /v1/agents:
+    get:
+      operationId: listAgents
+      x-scope: read
+      summary: Every agent dominusd knows, live or stopped
+      tags: [Agents]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The agents
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Proposal' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-    delete:
-      operationId: dismissProposal
-      summary: Forget a pending or failed proposal without running it
-      tags: [Proposals]
-      parameters:
-        - $ref: '#/components/parameters/ProposalId'
-      responses:
-        '204':
-          description: Dismissed
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/ProposalBusy'
-
-  /v1/proposals/{proposalId}/approve:
+              schema:
+                type: object
+                required: [agents]
+                properties:
+                  agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
     post:
-      operationId: approveProposal
-      summary: Run a proposal as proposed (push, post, run a job, retry, move)
-      description: |
-        dominusd runs the proposal's own approval script, as the tray does
-        today, so the script stays the one place that runs and settles it.
-        A failed proposal can be approved again. A `body` replaces the text
-        of a reply, comment or Jira comment before it posts.
-      tags: [Proposals]
-      parameters:
-        - $ref: '#/components/parameters/ProposalId'
+      operationId: startAgent
+      x-scope: act
+      summary: Start a background agent on a task, as New agent does
+      description: Left-out options take New agent's defaults from Settings.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewAgent' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '400': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/restart-stopped:
+    post:
+      operationId: restartStoppedAgents
+      x-scope: act
+      summary: Restart every stopped background agent
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
       requestBody:
         required: false
         content:
@@ -286,371 +191,217 @@ paths:
             schema:
               type: object
               properties:
-                body:
-                  type: string
-                  description: The edited text to post. Only for kinds reply, comment and jira.
+                agentIds: { type: array, items: { type: string }, description: Only these, of those still stopped; the ones a question named }
       responses:
-        '202':
-          description: Running; its `actionResult` and the next snapshot say how it went
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionAccepted' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/ProposalBusy'
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
 
-  /v1/proposals/{proposalId}/reject:
+  /v1/agents/{agentId}/answer:
     post:
-      operationId: rejectProposal
-      summary: Turn a pending proposal down
-      tags: [Proposals]
-      parameters:
-        - $ref: '#/components/parameters/ProposalId'
-      responses:
-        '200':
-          description: Rejected
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionResult' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/ProposalBusy'
-
-  /v1/monitors:
-    post:
-      operationId: startMonitor
-      summary: Start watching a PR, a pipeline or logs (starts a watcher agent with the matching skill)
-      tags: [Monitors]
-      parameters:
-        - $ref: '#/components/parameters/IdempotencyKey'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/StartMonitor' }
-      responses:
-        '202':
-          description: Starting; the watcher appears in the next snapshot
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionAccepted' }
-        '422':
-          $ref: '#/components/responses/Invalid'
-
-  /v1/monitors/{monitorKey}/stop:
-    post:
-      operationId: stopMonitor
-      summary: Stop one monitor without stopping its agent
-      tags: [Monitors]
-      parameters:
-        - in: path
-          name: monitorKey
-          required: true
-          description: '`<session id>:<task id>`, URL-encoded'
-          schema: { type: string }
-      responses:
-        '200':
-          description: Stopped, or `ok` false with why not
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionResult' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /v1/prs:
-    get:
-      operationId: listPrs
-      summary: The user's open PRs and MRs on GitHub and GitLab, for the PRs screen
-      description: Read through gh and glab. Cached for 60 s, since each read costs forge API calls.
-      tags: [Forge]
-      parameters:
-        - in: query
-          name: refresh
-          schema: { type: boolean, default: false }
-          description: Skip the cache.
-      responses:
-        '200':
-          description: Open PRs, at most 100
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [prs, fetchedAt, errors]
-                properties:
-                  prs:
-                    type: array
-                    maxItems: 100
-                    items: { $ref: '#/components/schemas/Pr' }
-                  fetchedAt: { type: number }
-                  errors:
-                    type: array
-                    description: A forge that could not be read, so the list may be missing its PRs
-                    items: { $ref: '#/components/schemas/ForgeError' }
-
-  /v1/pipelines:
-    get:
-      operationId: listPipelines
-      summary: Recent pipelines on the repos the user works in, with their stages, for the Pipelines screen
-      description: Cached for 60 s, like `GET /v1/prs`.
-      tags: [Forge]
-      parameters:
-        - in: query
-          name: refresh
-          schema: { type: boolean, default: false }
-      responses:
-        '200':
-          description: Pipelines, at most 50
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [pipelines, fetchedAt, errors]
-                properties:
-                  pipelines:
-                    type: array
-                    maxItems: 50
-                    items: { $ref: '#/components/schemas/Pipeline' }
-                  fetchedAt: { type: number }
-                  errors:
-                    type: array
-                    items: { $ref: '#/components/schemas/ForgeError' }
-
-  /v1/tickets:
-    get:
-      operationId: listTickets
-      summary: The sprint's unassigned tickets and the user's own, read only from Jira
-      tags: [Tickets]
-      parameters:
-        - in: query
-          name: refresh
-          schema: { type: boolean, default: false }
-      responses:
-        '200':
-          description: The board, its tickets in two lanes, and what setup still needs
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [missing, setup, fetch, fetchedAt, board, tickets]
-                properties:
-                  missing:
-                    type: array
-                    description: The .env keys not set (JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN), and `board` when none is chosen
-                    items: { type: string }
-                  setup:
-                    type: object
-                    required: [env, envFile, board, team, mcp, check]
-                    properties:
-                      env:
-                        type: object
-                        description: Whether each Jira key is set in .env. Never its value.
-                        additionalProperties: { type: boolean }
-                      envFile: { type: string, description: The .env file the keys go in }
-                      board: { type: string, description: The chosen board's id, or empty }
-                      team: { type: string }
-                      mcp: { type: [boolean, 'null'], description: Whether the Atlassian MCP is set up; null while still checking }
-                      check:
-                        type: object
-                        description: The test call that asks Jira who the user is
-                        required: [state]
-                        properties:
-                          state: { type: string, enum: [idle, running, ok, failed] }
-                          name: { type: string }
-                          why: { type: string }
-                          err: { type: string }
-                  fetch:
-                    type: object
-                    required: [state]
-                    properties:
-                      state: { type: string, enum: [idle, loading, failed] }
-                      why: { type: string }
-                      err: { type: string }
-                  fetchedAt: { type: number }
-                  board:
-                    type: [object, 'null']
-                    properties:
-                      id: { type: string }
-                      name: { type: string }
-                      sprint: { type: [object, 'null'] }
-                      columns: { type: array, items: { type: object } }
-                  tickets:
-                    type: array
-                    items: { $ref: '#/components/schemas/Ticket' }
-        '502':
-          description: Jira could not be read
-          content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
-
-  /v1/todos:
-    get:
-      operationId: listTodos
-      summary: Every todo, across every repo
-      tags: [Todos]
-      responses:
-        '200':
-          description: The list
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [todos]
-                properties:
-                  todos:
-                    type: array
-                    items: { $ref: '#/components/schemas/Todo' }
-    post:
-      operationId: addTodo
-      summary: Add a todo
-      tags: [Todos]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/TodoInput' }
-      responses:
-        '201':
-          description: Added
-          headers:
-            Location:
-              schema: { type: string }
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Todo' }
-        '422':
-          $ref: '#/components/responses/Invalid'
-
-  /v1/todos/{todoId}:
-    patch:
-      operationId: updateTodo
-      summary: Change a todo's text, repo or done state
-      tags: [Todos]
-      parameters:
-        - $ref: '#/components/parameters/TodoId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: '#/components/schemas/TodoPatch' }
-      responses:
-        '200':
-          description: Changed
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Todo' }
-        '404':
-          $ref: '#/components/responses/NotFound'
-    delete:
-      operationId: deleteTodo
-      summary: Delete a todo
-      tags: [Todos]
-      parameters:
-        - $ref: '#/components/parameters/TodoId'
-      responses:
-        '204':
-          description: Deleted
-        '404':
-          $ref: '#/components/responses/NotFound'
-
-  /v1/settings:
-    get:
-      operationId: getSettings
-      summary: Every setting's current value, default and allowed values, by section
-      description: The same catalog the TUI's Settings reads (ghostty/settings/catalog.ts), so every client draws the same 16 sections.
-      tags: [Settings]
-      responses:
-        '200':
-          description: The settings
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [sections]
-                properties:
-                  sections:
-                    type: array
-                    items: { $ref: '#/components/schemas/SettingsSection' }
-    patch:
-      operationId: updateSettings
-      summary: Set one or more settings; `null` resets one to its default
-      tags: [Settings]
+      operationId: answerPermission
+      x-scope: approve
+      summary: Allow or deny the permission prompt an agent is waiting on
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
       requestBody:
         required: true
         content:
           application/json:
             schema:
               type: object
-              description: Setting key to its new value, or null to reset it.
-              additionalProperties: true
-              example: { newAgent.effort: high, newAgent.chrome: null }
+              required: [decision]
+              properties:
+                decision: { type: string, enum: [allow, deny] }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/go:
+    post:
+      operationId: goToAgent
+      x-scope: local
+      summary: Show the agent in the Ghostty workspace, as the tray's Go does
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/layout/hub:
+    post:
+      operationId: showHub
+      x-scope: local
+      summary: Show the hub's window in the newest Ghostty window, as the tray's hub button does
+      tags: [Agents]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: The settings after the change
+          description: How it went
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shown' }
+
+  /v1/agents/{agentId}/seen:
+    post:
+      operationId: markAgentSeen
+      x-scope: act
+      summary: Mark a finished agent's reply as read, which moves it from Done to Idle
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Marked }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/close:
+    post:
+      operationId: closeAgent
+      x-scope: act
+      summary: Close an agent's tab or end its background job, as the hub's x does
+      description: Refused (409) while it works or needs you.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                place: { type: string, maxLength: 80, description: "The tab in the caller's words (\"tab 2\"), for the answer's message" }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/restart:
+    post:
+      operationId: restartAgent
+      x-scope: act
+      summary: Restart a stopped background agent
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }, { $ref: '#/components/parameters/Wait' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/terminal:
+    get:
+      operationId: getAgentTerminal
+      x-scope: local
+      summary: The command a terminal runs to show the agent's live session
+      description: |
+        `claude attach <job>` for a background agent; for one in a tab, a
+        tmux session grouped with the tab's, so the workspace's own view
+        doesn't move. The desktop runs it in a pty.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The command
           content:
             application/json:
               schema:
                 type: object
-                required: [sections]
+                required: [argv, cwd]
                 properties:
-                  sections:
-                    type: array
-                    items: { $ref: '#/components/schemas/SettingsSection' }
-        '422':
-          $ref: '#/components/responses/Invalid'
+                  argv: { type: array, items: { type: string }, minItems: 1 }
+                  cwd: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 
-  /v1/diagrams:
+  /v1/agents/{agentId}/transcript:
     get:
-      operationId: listDiagrams
-      summary: Diagrams agents have drawn, grouped by agent, newest first
-      tags: [Diagrams]
+      operationId: getAgentTranscript
+      x-scope: read
+      summary: The conversation, newest turn first, a page at a time
+      tags: [Agents]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+        - { in: query, name: cursor, schema: { type: string }, description: The nextCursor of the page before }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: The diagrams, without their source
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscriptPage' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/diagrams:
+    get:
+      operationId: listAgentDiagrams
+      x-scope: read
+      summary: The diagrams the agent drew in the diagram pane
+      tags: [Media]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The diagrams
           content:
             application/json:
               schema:
                 type: object
                 required: [diagrams]
                 properties:
-                  diagrams:
-                    type: array
-                    items: { $ref: '#/components/schemas/DiagramSummary' }
+                  diagrams: { type: array, items: { $ref: '#/components/schemas/Diagram' } }
+        '404': { $ref: '#/components/responses/Problem' }
 
-  /v1/diagrams/{diagramId}:
+  /v1/agents/{agentId}/diagrams/{diagramId}/image:
     get:
-      operationId: getDiagram
-      summary: One diagram with its Mermaid source
-      tags: [Diagrams]
+      operationId: getDiagramImage
+      x-scope: read
+      summary: One diagram as the image the pane drew
+      tags: [Media]
       parameters:
-        - in: path
-          name: diagramId
-          required: true
-          schema: { type: string }
+        - { $ref: '#/components/parameters/AgentId' }
+        - { in: path, name: diagramId, required: true, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: The diagram
+          description: The image
           content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Diagram' }
-        '404':
-          $ref: '#/components/responses/NotFound'
+            image/png: { schema: { type: string, format: binary } }
+            image/svg+xml: { schema: { type: string } }
+        '404': { $ref: '#/components/responses/Problem' }
 
   /v1/folders:
     get:
       operationId: listFolders
-      summary: Folders for the New agent's Folder field, ranked by the user's settings
-      tags: [Inputs]
+      x-scope: read
+      summary: Folders New agent offers, most recent first
+      tags: [Agents]
       parameters:
-        - in: query
-          name: q
-          schema: { type: string }
-          description: Filter by this text; empty lists the recent ones.
-        - $ref: '#/components/parameters/Limit'
+        - { in: query, name: q, schema: { type: string }, description: Only those whose path holds this, case ignored }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 12 } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: Matching folders
+          description: The folders
           content:
             application/json:
               schema:
@@ -667,34 +418,872 @@ paths:
                         isGitRepo: { type: boolean }
                         branch: { type: [string, 'null'] }
 
-  /v1/images:
-    post:
-      operationId: uploadImage
-      summary: Store a pasted or dropped image for an agent's first prompt
-      tags: [Inputs]
-      requestBody:
-        required: true
-        content:
-          image/png:
-            schema: { type: string, contentMediaType: image/png }
-          image/jpeg:
-            schema: { type: string, contentMediaType: image/jpeg }
+  # ------------------------------------------------------------ proposals
+  /v1/proposals:
+    get:
+      operationId: listProposals
+      x-scope: read
+      summary: Proposals waiting for you, and those that failed
+      tags: [Proposals]
       responses:
-        '201':
-          description: Stored in the images folder
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The proposals, newest first
           content:
             application/json:
               schema:
                 type: object
-                required: [imageId, path]
+                required: [proposals]
                 properties:
-                  imageId: { type: string }
-                  path: { type: string, description: Absolute path, to name in the prompt }
-        '413':
-          description: Larger than 20 MB
+                  proposals: { type: array, items: { $ref: '#/components/schemas/ProposalSummary' } }
+
+  /v1/proposals/{proposalId}:
+    get:
+      operationId: getProposal
+      x-scope: read
+      summary: A proposal whole, settled ones too
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The proposal
           content:
-            application/problem+json:
-              schema: { $ref: '#/components/schemas/Problem' }
+            application/json:
+              schema: { $ref: '#/components/schemas/Proposal' }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: dismissProposal
+      x-scope: approve
+      summary: Dismiss a proposal; a pending one is turned down first, so its agent hears
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Dismissed }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/diff:
+    get:
+      operationId: getProposalDiff
+      x-scope: read
+      summary: What a push would push, whole or one commit
+      tags: [Proposals]
+      parameters:
+        - { $ref: '#/components/parameters/ProposalId' }
+        - { in: query, name: commit, schema: { type: string }, description: One commit's sha; left out, the whole push }
+        - { in: query, name: path, schema: { type: string }, description: "One file's diff (its old path too, for a rename); left out, every file's. The file list is always whole" }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The diff
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Diff' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/approve:
+    post:
+      operationId: approveProposal
+      x-scope: approve
+      summary: Approve a proposal, edited or trimmed, and maybe always
+      description: |
+        `body` replaces an editable proposal's text (a reply, a comment).
+        `drop` leaves those commits out of a push. `always` approves this
+        kind from now on, as the Approve always button and the TUI's A do.
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                body: { type: string }
+                drop: { type: array, items: { type: string } }
+                always: { type: boolean, default: false }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/reject:
+    post:
+      operationId: rejectProposal
+      x-scope: approve
+      summary: Turn a proposal down; its agent hears of it
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  # ------------------------------------------------------------ monitors
+  /v1/monitors:
+    get:
+      operationId: listMonitors
+      x-scope: read
+      summary: Every monitor agents run, as the Monitors popup's Running view
+      tags: [Monitors]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The monitors
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [monitors]
+                properties:
+                  monitors: { type: array, items: { $ref: '#/components/schemas/RunningMonitor' } }
+
+  /v1/monitors/{monitorKey}/stop:
+    post:
+      operationId: stopMonitor
+      x-scope: act
+      summary: Stop one monitor; its agent stays
+      tags: [Monitors]
+      parameters:
+        - { in: path, name: monitorKey, required: true, schema: { type: string }, description: '<session id>:<task id>, URL-encoded' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/monitors/pr:
+    post:
+      operationId: startPrMonitors
+      x-scope: act
+      summary: Babysit one or more PRs and MRs from the list
+      tags: [Monitors]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PrMonitorRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/monitors/pipeline:
+    post:
+      operationId: watchPipeline
+      x-scope: act
+      summary: Watch a pipeline by its link, or host/project@ref
+      tags: [Monitors]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                target: { type: string, minLength: 1 }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/monitors/logs:
+    post:
+      operationId: startLogWatcher
+      x-scope: act
+      summary: Watch a service's logs
+      tags: [Monitors]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/LogsRequest' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/logs/sources:
+    get:
+      operationId: getLogSources
+      x-scope: read
+      summary: Where logs can be read from for a folder, and the form's choices
+      tags: [Monitors]
+      parameters:
+        - { in: query, name: folder, schema: { type: string }, description: 'A leading ~ is your home.' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The sources and choices
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/LogSources' }
+
+  # ------------------------------------------------------------ forge
+  /v1/prs:
+    get:
+      operationId: listPrs
+      x-scope: read
+      summary: Your PRs and MRs, and those waiting for your review, on every host
+      tags: [Forge]
+      parameters:
+        - { in: query, name: refresh, schema: { type: boolean }, description: Fetch from the hosts first }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The PRs and MRs
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PrList' }
+
+  /v1/prs/refresh:
+    post:
+      operationId: refreshPrs
+      x-scope: act
+      summary: Fetch PRs, MRs and pipelines from every host again
+      tags: [Forge]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+
+  /v1/pipelines:
+    get:
+      operationId: listPipelines
+      x-scope: read
+      summary: Pipelines of your projects and PRs, with their manual gates
+      tags: [Forge]
+      parameters:
+        - { in: query, name: refresh, schema: { type: boolean } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The pipelines
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PipelineList' }
+
+  /v1/pipelines/{pipelineKey}/gates/{gateKey}/run:
+    post:
+      operationId: runGate
+      x-scope: approve
+      summary: Run a manual job, or approve a waiting deployment
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { in: path, name: gateKey, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/gates/{gateKey}/skip:
+    post:
+      operationId: skipGate
+      x-scope: act
+      summary: Hide a manual gate until it changes (a new job or sha)
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { in: path, name: gateKey, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Skipped }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/dismiss:
+    post:
+      operationId: dismissPipeline
+      x-scope: act
+      summary: Leave a pipeline out of the list while its host still lists it
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Dismissed }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: undismissPipeline
+      x-scope: act
+      summary: Put a dismissed pipeline back in the list
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Back in the list }
+
+  # ------------------------------------------------------------ tickets
+  /v1/tickets:
+    get:
+      operationId: getTickets
+      x-scope: read
+      summary: Your team's sprint board, as last fetched, and each ticket's agents
+      tags: [Tickets]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The board
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tickets' }
+
+  /v1/tickets/refresh:
+    post:
+      operationId: refreshTickets
+      x-scope: act
+      summary: Fetch the board from Jira again, or check the setup when it's incomplete
+      tags: [Tickets]
+      parameters:
+        - { $ref: '#/components/parameters/Wait' }
+        - { in: query, name: fresh, description: false keeps the board's columns and sprint (kept 15 minutes) and fetches only the tickets, schema: { type: boolean, default: true } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+
+  /v1/tickets/boards:
+    get:
+      operationId: searchBoards
+      x-scope: read
+      summary: Jira boards whose name holds the query, to pick one from
+      tags: [Tickets]
+      parameters:
+        - { in: query, name: q, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The boards
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [boards]
+                properties:
+                  boards:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, project]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        project: { type: string }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/board:
+    put:
+      operationId: pickBoard
+      x-scope: act
+      summary: Use this board from now on
+      tags: [Tickets]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [boardId]
+              properties:
+                boardId: { type: string }
+                name: { type: string }
+                project: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/{ticketKey}/agents:
+    post:
+      operationId: startTicketAgent
+      x-scope: act
+      summary: Start a worker, reviewer or tester on a ticket
+      description: A ticket has at most one agent of each role (409).
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: ticketKey, required: true, schema: { type: string }, example: ENG-412 }
+        - { $ref: '#/components/parameters/Wait' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [role]
+              properties:
+                role: { $ref: '#/components/schemas/Role' }
+                isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds rather than only reporting }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  # ------------------------------------------------------------ todos
+  /v1/todos:
+    get:
+      operationId: listTodos
+      x-scope: read
+      summary: The todo list across every repo
+      tags: [Todos]
+      parameters:
+        - { in: query, name: done, schema: { type: boolean, default: true }, description: false leaves done ones out }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The todos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [todos, categories, types]
+                properties:
+                  todos: { type: array, items: { $ref: '#/components/schemas/Todo' } }
+                  categories: { type: array, items: { type: string } }
+                  types: { type: array, items: { type: string } }
+    post:
+      operationId: addTodo
+      x-scope: act
+      summary: Add a todo by hand
+      tags: [Todos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/TodoFields' }
+                - type: object
+                  required: [title]
+                  properties:
+                    folder: { type: string, description: The repo it is about }
+                    replaces: { type: string, description: A failed filing this takes the place of, keeping its repo; its filer is stopped }
+                    images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: Added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Todo' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/todos/{todoId}:
+    patch:
+      operationId: changeTodo
+      x-scope: act
+      summary: Change a todo, or mark it done or not
+      tags: [Todos]
+      parameters: [{ $ref: '#/components/parameters/TodoId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/TodoFields' }
+                - type: object
+                  properties:
+                    pane: { type: string, description: The tab pane reopened for it }
+                    paneServer: { type: string, description: The tab server pane belongs to }
+                    repo: { type: string, description: "Moves it to this repo ('none' for none), at its main checkout; needs root" }
+                    root: { type: string, description: The repo's root, or home for none }
+                    images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Changed
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Todo' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: deleteTodo
+      x-scope: act
+      summary: Delete a todo, or drop a filing and stop its filer
+      tags: [Todos]
+      parameters:
+        - { $ref: '#/components/parameters/TodoId' }
+        - { in: query, name: ifFiling, schema: { type: boolean, default: false }, description: Only while it's still a filing; one Claude filed meanwhile stays (409) }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Deleted }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/todos/file:
+    post:
+      operationId: fileTodos
+      x-scope: act
+      summary: Have Claude file a message as todos, as the Todo pane's f does
+      tags: [Todos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text, folder]
+              properties:
+                text: { type: string, minLength: 1 }
+                folder: { type: string }
+                images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/todos/{todoId}/retry:
+    post:
+      operationId: retryTodoFiling
+      x-scope: act
+      summary: File a todo whose filing failed again
+      tags: [Todos]
+      parameters: [{ $ref: '#/components/parameters/TodoId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/todos/handoff:
+    post:
+      operationId: handOffTodos
+      x-scope: act
+      summary: Start an agent on each of these todos
+      tags: [Todos]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [todoIds, folder]
+              properties:
+                todoIds: { type: array, items: { type: string }, minItems: 1 }
+                folder: { type: string }
+                inWorktree: { type: boolean }
+                model: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  # ------------------------------------------------------------ settings
+  /v1/settings:
+    get:
+      operationId: getSettings
+      x-scope: read
+      summary: Every setting by section, with its value, as Settings shows them
+      tags: [Settings]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The settings
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+    patch:
+      operationId: changeSettings
+      x-scope: admin
+      summary: Change settings by key; every value is checked before any is saved
+      description: A keybind that another key holds is refused (409). Changed keybinds are handed to tmux and Ghostty.
+      tags: [Settings]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: true
+              example: { newAgent.task.model: sonnet }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The settings after the change
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Settings' }
+                  - type: object
+                    required: [warning]
+                    properties:
+                      warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/settings/{key}:
+    delete:
+      operationId: resetSetting
+      x-scope: admin
+      summary: Put a setting back to its default
+      tags: [Settings]
+      parameters:
+        - { in: path, name: key, required: true, schema: { type: string }, example: newAgent.task.model }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The settings after the reset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Settings' }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/prompts:
+    get:
+      operationId: listPrompts
+      x-scope: read
+      summary: Your instructions each kind of agent gets, from ~/.config/dominus/prompts
+      tags: [Settings]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The prompt files
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [prompts]
+                properties:
+                  prompts: { type: array, items: { $ref: '#/components/schemas/Prompt' } }
+
+  /v1/prompts/{promptId}:
+    put:
+      operationId: savePrompt
+      x-scope: admin
+      summary: Save one prompt file
+      tags: [Settings]
+      parameters:
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [task, todo-handoff, ticket, review, test] } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [body]
+              properties:
+                body: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Saved
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prompt' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/keymap:
+    get:
+      operationId: getKeymap
+      x-scope: read
+      summary: Every key of the terminal hub, by where it works, as Help shows them
+      tags: [Settings]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The keymap
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sections]
+                properties:
+                  sections:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, name, where, keys]
+                      properties:
+                        id: { type: string }
+                        name: { type: string }
+                        where: { type: string }
+                        keys:
+                          type: array
+                          items:
+                            type: object
+                            required: [key, what, rare]
+                            properties:
+                              key: { type: string }
+                              what: { type: string }
+                              rare: { type: boolean }
+
+  # ------------------------------------------------------------ media
+  /v1/images:
+    post:
+      operationId: saveImage
+      x-scope: act
+      summary: Save a pasted image, to name in a prompt, brief or todo
+      tags: [Media]
+      parameters:
+        - { in: query, name: for, schema: { type: string, enum: [agent, todo], default: agent } }
+      requestBody:
+        required: true
+        content:
+          image/png: { schema: { type: string, format: binary } }
+          image/jpeg: { schema: { type: string, format: binary } }
+          image/gif: { schema: { type: string, format: binary } }
+          image/webp: { schema: { type: string, format: binary } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path]
+                properties:
+                  path: { type: string }
+        '415': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  # ------------------------------------------------------------ tray
+  /v1/tray:
+    get:
+      operationId: getTray
+      x-scope: read
+      summary: The KDE tray's rows, counts and widget settings
+      tags: [Tray]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The tray
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Tray' }
+
+  /v1/tray/seen:
+    post:
+      operationId: markTraySeen
+      x-scope: act
+      summary: Mark the tray rows named as seen, or every one
+      tags: [Tray]
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                itemIds: { type: array, items: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [count]
+                properties:
+                  count: { type: integer, minimum: 0 }
+
+  /v1/tray/act:
+    post:
+      operationId: actOnTrayItem
+      x-scope: act
+      summary: Press one of a tray row's buttons
+      tags: [Tray]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [action, itemId]
+              properties:
+                action: { type: string, enum: [allow, deny, go, dismiss, skip, post, push, run, approve, retry, move, again, review, edit] }
+                itemId: { type: string }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shown' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/notes/{noteId}:
+    delete:
+      operationId: dismissNote
+      x-scope: act
+      summary: Dismiss a note an agent left for you
+      tags: [Tray]
+      parameters:
+        - { in: path, name: noteId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Dismissed }
+        '404': { $ref: '#/components/responses/Problem' }
 
 components:
   parameters:
@@ -702,7 +1291,7 @@ components:
       in: path
       name: agentId
       required: true
-      description: The Claude Code session id
+      description: The agent's Claude Code session id
       schema: { type: string }
     ProposalId:
       in: path
@@ -713,56 +1302,61 @@ components:
       in: path
       name: todoId
       required: true
+      description: A todo's id, or a prefix only it has
       schema: { type: string }
-    Cursor:
+    Wait:
       in: query
-      name: cursor
-      schema: { type: string }
-    Limit:
-      in: query
-      name: limit
-      description: Default 50, at most 200.
-      schema: { type: integer, minimum: 1, maximum: 200, default: 50 }
-    IdempotencyKey:
-      in: header
-      name: Idempotency-Key
-      description: Same key and body within 10 minutes returns the first answer instead of starting a second agent.
-      schema: { type: string }
+      name: wait
+      description: Answer with the action's result rather than 202
+      schema: { type: boolean, default: false }
 
   responses:
-    BadRequest:
-      description: Malformed request
+    Accepted:
+      description: Started; the result comes as an actionResult event
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [actionId]
+            properties:
+              actionId: { type: string }
+    Result:
+      description: How it went, in words the user can read
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ActionResult' }
+    Problem:
+      description: Why it was refused
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
-    Invalid:
-      description: A field failed validation
+    Unauthorized:
+      description: No token, or one dominusd doesn't know
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, enum: [Bearer] }
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
-    NotFound:
-      description: No such thing (it may have ended since the last snapshot)
+    Forbidden:
+      description: The token lacks the scope this needs
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
-    ProposalBusy:
-      description: |
-        The proposal can't change now. `type` says why:
-        `already-settled` (done, rejected or handed back), or `running`
-        (another client is approving it this moment).
-      content:
-        application/problem+json:
-          schema: { $ref: '#/components/schemas/Problem' }
+
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, or one from `POST /v1/tokens`.
 
   schemas:
     Problem:
       type: object
       required: [type, title, status]
       properties:
-        type:
-          type: string
-          example: already-settled
-        title: { type: string, description: 'Shown to the user as is, from core/text.json' }
+        type: { type: string, description: 'A short slug: not-found, invalid, already-settled, cannot-close, key-taken, has-agent…' }
+        title: { type: string, description: Readable, ready to show }
         status: { type: integer }
         detail: { type: string }
         errors:
@@ -774,235 +1368,166 @@ components:
               field: { type: string }
               message: { type: string }
 
+    ActionResult:
+      type: object
+      required: [isOk, message]
+      properties:
+        isOk: { type: boolean }
+        message: { type: string }
+        tone:
+          type: string
+          enum: [ok, warn, bad, info]
+          description: How it reads. ok went as asked, warn went but not as hoped, bad failed, info did nothing and says why
+
+    Shown:
+      description: An action's result, for one that may have shown something in Ghostty
+      allOf:
+        - { $ref: '#/components/schemas/ActionResult' }
+        - type: object
+          required: [shouldRaise]
+          properties:
+            shouldRaise: { type: boolean, description: Bring Ghostty's window to the front, which only a client on the desktop can do }
+            layout: { type: string, description: The tmux layout session it was shown in }
+
+    ActionResultEvent:
+      type: object
+      required: [actionId, result]
+      properties:
+        actionId: { type: string }
+        result: { $ref: '#/components/schemas/ActionResult' }
+
     Health:
       type: object
-      required: [ok, apiVersion, pid, startedAt]
+      required: [version, pid, agentdAt, streams]
       properties:
-        ok: { type: boolean }
-        apiVersion: { type: string, example: 1.0.0 }
+        version: { type: string }
         pid: { type: integer }
-        startedAt: { type: number }
+        agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
+        streams: { type: integer, description: Event streams open now }
 
     Snapshot:
       type: object
-      required: [at, agents, counts, proposals]
+      required: [at, agents, counts, proposals, notes, stale]
       properties:
-        at: { type: number, description: When this tick ran }
-        agents:
-          type: array
-          items: { $ref: '#/components/schemas/Agent' }
-        counts: { $ref: '#/components/schemas/Counts' }
-        proposals:
-          type: array
-          items: { $ref: '#/components/schemas/ProposalSummary' }
-
-    Counts:
-      type: object
-      required: [needs, working, done, idle, monitors, proposals]
-      properties:
-        needs: { type: integer }
-        working: { type: integer }
-        done: { type: integer }
-        idle: { type: integer }
-        monitors: { type: integer }
-        proposals: { type: integer }
+        at: { type: number }
+        agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
+        counts:
+          type: object
+          required: [needs, working, done, idle, watching, monitors, proposals, notes]
+          properties:
+            needs: { type: integer }
+            working: { type: integer }
+            done: { type: integer }
+            idle: { type: integer }
+            watching: { type: integer }
+            monitors: { type: integer }
+            proposals: { type: integer }
+            notes: { type: integer }
+        proposals: { type: array, items: { $ref: '#/components/schemas/ProposalSummary' } }
+        notes: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        stale: { type: string, description: Why the agents may be out of date; empty when they aren't }
 
     AgentState:
       type: string
       enum: [needs, working, done, idle]
-      description: The Board lane. Clients must draw an unknown value as idle.
+      description: |
+        needs: waiting on you (a permission prompt, a question, input, or a
+        monitor's alert). working: busy. done: finished a turn you haven't
+        read. idle: read, or stopped.
 
     Agent:
       type: object
-      description: One Claude Code session, as agentd's tick sees it (ghostty/agents/classify.ts).
-      required: [id, kind, title, repo, worktree, cwd, branch, state, need, via, cmd, since, stateSince, prompt, ctx, model, jobId, monitors, isStopped, isWatcher]
+      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped]
       properties:
-        id: { type: string, description: Claude Code session id }
-        kind:
-          type: string
-          enum: [tab, bg, term]
-          description: tab is a Ghostty tab's tmux pane, bg a background job, term a session in another terminal
+        id: { type: string }
+        pid: { type: integer }
+        kind: { type: string, description: interactive, or bg for a background job }
         title: { type: string }
         repo: { type: string }
         worktree: { type: string }
         cwd: { type: string }
         branch: { type: string }
         state: { $ref: '#/components/schemas/AgentState' }
-        need:
-          type: [string, 'null']
-          enum: [question, permission, input, monitor, null]
-          description: What it waits on; null unless state is needs
-        via: { type: string, description: The subagent asking, when it isn't the session }
-        cmd: { type: string, description: 'The current tool call as one line, e.g. Bash(npm test)' }
-        since: { type: number, description: When the current tool or state started }
+        need: { type: [string, 'null'], enum: [question, permission, input, monitor, null] }
+        via: { type: string }
+        cmd: { type: string, description: 'What it is doing or asks, as one line: Bash(npm test)' }
+        since: { type: number }
         stateSince: { type: number }
         prompt: { type: string }
-        lastReply: { type: string, description: The last thing it said, for the Board's hover }
-        ctx: { type: number, description: Context used, 0 to 1 }
+        ctx: { type: number }
         model: { type: string }
-        jobId: { type: [string, 'null'], description: The background job, for claude attach; null for tab and term }
-        pane: { type: [string, 'null'], description: 'tmux pane, %N; null when none' }
-        monitors:
-          type: array
-          items: { $ref: '#/components/schemas/Monitor' }
-        isStopped: { type: boolean, description: A background agent with no process, shown in Idle until restarted }
-        isWatcher: { type: boolean, description: Started to watch something, so it lives with the monitors, not in Working, Done or Idle }
-        ticket:
-          type: [object, 'null']
-          required: [key, role]
-          properties:
-            key: { type: string, example: ENG-412 }
-            role: { $ref: '#/components/schemas/TicketRole' }
-
-    MonitorState:
-      type: string
-      enum: [action, watching, stale, ended]
+        jobId: { type: [string, 'null'] }
+        pane: { type: ['object', 'null'], description: Its tab in the Ghostty workspace }
+        monitor: { type: boolean }
+        monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
+        isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
+        isStopped: { type: boolean }
 
     Monitor:
       type: object
-      required: [key, task, description, kind, state, isBusy, event, startedAt, ended]
+      required: [key, description, kind, state, startedAt]
       properties:
-        key: { type: string, description: '<session id>:<task id>' }
+        key: { type: string }
         task: { type: string }
         description: { type: string }
-        kind:
-          type: string
-          description: pr-babysit, pipeline-watch, log-watcher, or the command's program name
-        state: { $ref: '#/components/schemas/MonitorState' }
-        isBusy: { type: boolean, description: Whether its session is busy }
-        event:
-          type: [object, 'null']
-          required: [line, tag, at]
-          properties:
-            line: { type: string }
-            tag: { type: string, example: '[rebase]' }
-            at: { type: number }
+        kind: { type: string }
+        command: { type: string }
+        state: { type: string, enum: [watching, action, stale, ended] }
+        busy: { type: boolean }
+        event: { type: ['object', 'null'] }
         startedAt: { type: number }
-        ended:
-          type: [object, 'null']
-          required: [reason, at]
-          properties:
-            reason: { type: string }
-            at: { type: number }
+        ended: { type: ['object', 'null'] }
 
-    StartAgent:
+    RunningMonitor:
       type: object
-      required: [folder, prompt]
+      required: [key, agentId, kind, group, state, title, target, startedAt, waits]
       properties:
-        folder: { type: string, description: Absolute path }
-        prompt: { type: string }
-        name: { type: string }
-        model: { type: string, enum: [fable, opus, sonnet, haiku] }
-        permissionMode: { type: string, enum: [default, auto, acceptEdits, plan] }
-        effort: { type: string, enum: [default, low, medium, high, xhigh] }
-        hasChrome: { type: boolean }
-        isSandboxed: { type: boolean }
-        worktree:
-          type: [object, 'null']
-          description: Start in a new worktree on this branch; null runs in the folder
-          required: [branch]
-          properties:
-            branch: { type: string }
-            shouldFetch: { type: boolean }
-        imageIds:
-          type: array
-          items: { type: string }
-        ticket:
-          type: [object, 'null']
-          description: Start the ticket's worker, reviewer or tester; the prompt is built from the ticket
-          required: [key, role]
-          properties:
-            key: { type: string }
-            role: { $ref: '#/components/schemas/TicketRole' }
-      description: Omitted options take the New agent defaults from settings.
+        key: { type: string }
+        agentId: { type: string }
+        kind: { type: string, enum: [pr, pipe, logs, other] }
+        group: { type: string, enum: [needs, watching, ended] }
+        state: { type: string, enum: [watching, action, stale, ended] }
+        title: { type: string }
+        target: { type: string }
+        url: { type: string }
+        forge: { type: [string, 'null'] }
+        startedAt: { type: number }
+        lastEvent: { type: ['object', 'null'] }
+        ended: { type: ['object', 'null'] }
+        waits: { type: array, items: { type: string }, description: Ids of the proposals it waits on }
 
-    Answer:
+    Note:
       type: object
-      required: [decision]
+      required: [file, title, message, session, at]
       properties:
-        decision: { type: string, enum: [allow, deny] }
-
-    StartMonitor:
-      oneOf:
-        - type: object
-          required: [type, url]
-          properties:
-            type: { const: pr }
-            url: { type: string, description: The PR or MR link }
-            watch:
-              type: object
-              properties:
-                pipeline: { type: boolean, default: true }
-                comments: { type: boolean, default: true }
-                rebase: { type: boolean, default: true }
-        - type: object
-          required: [type, target]
-          properties:
-            type: { const: pipeline }
-            target: { type: string, description: A pipeline link or host/project@ref }
-        - type: object
-          required: [type, service]
-          properties:
-            type: { const: logs }
-            service: { type: string }
-            environment: { type: [string, 'null'], description: null watches local Docker }
-            folder: { type: string }
-      discriminator:
-        propertyName: type
-
-    ActionAccepted:
-      type: object
-      required: [actionId]
-      properties:
-        actionId: { type: string, description: Matches the actionResult event that ends it }
-        agentId: { type: [string, 'null'], description: Set when the action started an agent and its id is known already }
-
-    ActionResult:
-      type: object
-      required: [isOk, message]
-      properties:
-        isOk: { type: boolean }
-        message: { type: string, description: Shown to the user as is }
-
-    Event:
-      oneOf:
-        - type: object
-          required: [type, snapshot]
-          properties:
-            type: { const: snapshot }
-            snapshot: { $ref: '#/components/schemas/Snapshot' }
-        - type: object
-          required: [type, actionId, result]
-          properties:
-            type: { const: actionResult }
-            actionId: { type: string }
-            result: { $ref: '#/components/schemas/ActionResult' }
-      discriminator:
-        propertyName: type
-
-    ProposalStatus:
-      type: string
-      enum: [pending, failed, done, rejected, handed]
-      description: pending and failed wait on the user; the rest are settled. See the spec's state diagram.
+        file: { type: string, description: The note's id }
+        title: { type: string }
+        message: { type: string }
+        session: { type: string }
+        pane: { type: string }
+        tmux: { type: string }
+        at: { type: number }
 
     ProposalKind:
       type: string
-      enum: [reply, comment, jira, push, manual, deploy, retry, move]
-      description: Clients must show an unknown kind with the generic glyph and its title.
+      description: approval.py may write a kind not listed here.
+      examples: [push, reply, comment, jira, manual, deploy, retry, move]
 
     ProposalSummary:
       type: object
-      required: [id, kind, status, at, title, agentId, isRunning]
+      required: [id, kind, status, at, title, agentId, isRunning, isEditable, canAlways, result]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ProposalKind' }
-        status: { $ref: '#/components/schemas/ProposalStatus' }
+        status: { type: string, enum: [pending, failed, done, rejected, handed] }
         at: { type: number }
         title: { type: string }
-        agentId: { type: [string, 'null'], description: The session that proposed it, when it still runs }
+        agentId: { type: [string, 'null'] }
         isRunning: { type: boolean }
+        isEditable: { type: boolean, description: Its text may be changed before approving }
+        canAlways: { type: boolean, description: Approve always is offered }
         result:
-          type: [object, 'null']
+          type: ['object', 'null']
           required: [isOk, message, at]
           properties:
             isOk: { type: boolean }
@@ -1011,24 +1536,25 @@ components:
 
     Proposal:
       allOf:
-        - $ref: '#/components/schemas/ProposalSummary'
+        - { $ref: '#/components/schemas/ProposalSummary' }
         - type: object
+          required: [pr, body, alwaysSetting, push, images]
           properties:
-            pr:
-              type: [object, 'null']
-              properties:
-                url: { type: string }
-                forge: { type: string, enum: [github, gitlab] }
-                project: { type: string }
-                number: { type: string }
-            body: { type: [string, 'null'], description: The text a reply or comment posts }
-            isEditable: { type: boolean }
+            pr: { type: ['object', 'null'] }
+            body: { type: [string, 'null'] }
+            briefing: { type: ['object', 'string', 'null'] }
+            thread: { type: ['object', 'null'] }
+            comment: { type: ['object', 'null'] }
+            alwaysSetting: { type: [string, 'null'], description: The setting Approve always changes }
             push:
-              type: [object, 'null']
-              required: [local, branch, commits, diff]
+              type: ['object', 'null']
+              required: [branch, lease, head, commits]
               properties:
                 local: { type: string }
                 branch: { type: string }
+                worktree: { type: string }
+                lease: { type: string }
+                head: { type: string }
                 commits:
                   type: array
                   items:
@@ -1039,146 +1565,58 @@ components:
                       subject: { type: string }
                       added: { type: integer }
                       removed: { type: integer }
-                diff: { type: string, description: Unified diff of the push, at most 1 MB; cut with a note past that }
-            job:
-              type: [object, 'null']
-              properties:
-                name: { type: string }
-                stage: { type: string }
-                reason: { type: string }
-            images:
-              type: array
-              items: { type: string }
+                removes: { type: array }
+                checks: { type: array }
+            job: { type: ['object', 'null'] }
+            onto: { type: ['object', 'string', 'null'] }
+            images: { type: array }
 
-    Pr:
+    Diff:
       type: object
-      required: [url, forge, repo, number, title, author, pipeline, branch, isWatched]
+      required: [from, to, files, diff, isCut]
       properties:
-        url: { type: string }
-        forge: { type: string, enum: [github, gitlab] }
-        repo: { type: string }
-        number: { type: string }
-        title: { type: string }
-        author: { type: string }
-        pipeline:
-          type: string
-          enum: [passed, failed, running, manual, none]
-        branch:
-          type: string
-          enum: [current, behind, conflict]
-        isWatched: { type: boolean }
-
-    Pipeline:
-      type: object
-      required: [url, forge, repo, ref, status, stages]
-      properties:
-        url: { type: string }
-        forge: { type: string, enum: [github, gitlab] }
-        repo: { type: string }
-        ref: { type: string }
-        status: { type: string, enum: [passed, failed, running, manual, canceled] }
-        stages:
+        from: { type: string }
+        to: { type: string }
+        files:
           type: array
           items:
             type: object
-            required: [name, status]
+            required: [path, status]
             properties:
-              name: { type: string }
-              status: { type: string, enum: [passed, failed, running, manual, pending, skipped] }
+              path: { type: string }
+              old: { type: string }
+              status: { type: string, description: 'git''s letter: A, M, D, R…' }
+              add: { type: integer }
+              del: { type: integer }
+              binary: { type: boolean }
+        diff: { type: string, description: Unified diff text }
+        isCut: { type: boolean, description: The text stopped at 1 MB }
 
-    ForgeError:
-      type: object
-      required: [forge, message]
-      properties:
-        forge: { type: string, enum: [github, gitlab] }
-        message: { type: string }
-
-    TicketRole:
+    Role:
       type: string
-      enum: [worker, reviewer, tester]
+      enum: [work, review, test]
 
-    Ticket:
+    Image:
       type: object
-      required: [key, url, title, status, agents]
+      required: [n, path]
       properties:
-        key: { type: string }
-        url: { type: string }
-        title: { type: string }
-        status: { type: string, description: The Jira column's name }
-        repo: { type: [string, 'null'], description: Where the repo finder places it; null when unsure }
-        agents:
-          type: array
-          description: The ticket's agents that exist, by role. A role with an agent shows Open; one without shows its start button.
-          items:
-            type: object
-            required: [role, agentId]
-            properties:
-              role: { $ref: '#/components/schemas/TicketRole' }
-              agentId: { type: string }
+        n: { type: integer, minimum: 1, description: 'The [Image #n] the text names' }
+        path: { type: string }
 
-    Todo:
+    NewAgent:
       type: object
-      required: [id, text, repo, isDone, createdAt]
+      required: [folder, prompt]
       properties:
-        id: { type: string }
-        text: { type: string }
-        repo: { type: [string, 'null'] }
-        isDone: { type: boolean }
-        createdAt: { type: number }
-
-    TodoInput:
-      type: object
-      required: [text]
-      properties:
-        text: { type: string, minLength: 1 }
-        repo: { type: [string, 'null'] }
-
-    TodoPatch:
-      type: object
-      minProperties: 1
-      properties:
-        text: { type: string, minLength: 1 }
-        repo: { type: [string, 'null'] }
-        isDone: { type: boolean }
-
-    SettingsSection:
-      type: object
-      required: [name, settings]
-      properties:
+        folder: { type: string, description: Where it starts; ~/ is your home }
+        prompt: { type: string, minLength: 1 }
         name: { type: string }
-        settings:
-          type: array
-          items:
-            type: object
-            required: [key, label, description, value, default, control]
-            properties:
-              key: { type: string }
-              label: { type: string }
-              description: { type: string }
-              value: {}
-              default: {}
-              control: { type: string, enum: [choice, toggle, text, path, number] }
-              options:
-                type: array
-                items: { type: string }
-
-    DiagramSummary:
-      type: object
-      required: [id, title, agentId, agentTitle, at]
-      properties:
-        id: { type: string }
-        title: { type: string }
-        agentId: { type: string }
-        agentTitle: { type: string }
-        at: { type: number }
-
-    Diagram:
-      allOf:
-        - $ref: '#/components/schemas/DiagramSummary'
-        - type: object
-          required: [mermaid]
-          properties:
-            mermaid: { type: string }
+        model: { type: string, enum: [default, fable, opus, sonnet, haiku] }
+        permissionMode: { type: string, enum: [default, auto, acceptEdits, plan] }
+        effort: { type: string, enum: [default, low, medium, high, xhigh] }
+        hasChrome: { type: boolean }
+        isSandboxed: { type: boolean }
+        inWorktree: { type: boolean }
+        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
 
     TranscriptPage:
       type: object
@@ -1192,5 +1630,369 @@ components:
             properties:
               role: { type: string, enum: [user, assistant, tool] }
               at: { type: number }
-              text: { type: string, description: Markdown for user and assistant, the one-line call for tool }
-        nextCursor: { type: [string, 'null'], description: null on the oldest page }
+              text: { type: string }
+        nextCursor: { type: [string, 'null'] }
+
+    Diagram:
+      type: object
+      required: [id, title]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        width: { type: number }
+        height: { type: number }
+
+    PrMonitorRequest:
+      type: object
+      required: [prUrls]
+      properties:
+        prUrls: { type: array, items: { type: string }, minItems: 1 }
+        watch:
+          type: object
+          properties:
+            pipeline: { type: boolean }
+            comments: { type: boolean }
+            rebase: { type: boolean }
+            ping: { type: boolean }
+        until: { type: string, enum: [merged, pipeline, 8h, 24h] }
+        model: { type: string }
+        effort: { type: string }
+        brief: { type: string }
+        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+
+    LogsRequest:
+      type: object
+      required: [env, source, folder]
+      properties:
+        env: { type: string, description: 'local, or an environment: dev, staging, prod' }
+        source: { type: string, enum: [docker, kubernetes, elastic] }
+        folder: { type: string, description: 'The folder the watcher starts in. A leading ~ is your home. One that does not exist is refused with 422.' }
+        level: { type: string }
+        for: { type: string }
+        watchFor: { type: string }
+        model: { type: string }
+        effort: { type: string }
+        isProtected: { type: boolean }
+        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+
+    LogSources:
+      type: object
+      required: [folder, sources, envs, protectedEnvs, levels, fors, defaults]
+      properties:
+        folder: { type: string }
+        sources:
+          type: array
+          items:
+            type: object
+            required: [id, isAvailable, blockedBy]
+            properties:
+              id: { type: string, enum: [docker, kubernetes, elastic] }
+              isAvailable: { type: boolean }
+              blockedBy: { type: [string, 'null'], description: 'What is missing: kubectl, kubeconfig, elastic' }
+        envs: { type: array, items: { type: string } }
+        protectedEnvs: { type: array, items: { type: string }, description: 'The envs Settings › Log watcher › Protected names: starting on one needs isProtected, after asking once more' }
+        levels: { type: array, items: { type: string } }
+        fors: { type: array, items: { type: string } }
+        defaults:
+          type: object
+          required: [level, for, model, effort]
+          properties:
+            level: { type: string }
+            for: { type: string }
+            model: { type: string }
+            effort: { type: string }
+
+    ForgeHost:
+      type: object
+      required: [forge, host, at, isOk]
+      properties:
+        forge: { type: string, enum: [gh, gl] }
+        host: { type: string }
+        at: { type: number }
+        isOk: { type: boolean }
+        me: { type: string, description: Your login on this host }
+        ms: { type: number, description: How long its last fetch took }
+        missed: { type: array, items: { type: string }, description: Projects whose part of the last fetch failed, so what's kept for them isn't taken for gone }
+        why: { type: string }
+        err: { type: string }
+
+    Pr:
+      type: object
+      required: [forge, host, repo, number, url, title, draft, author, head, base, pipeline, reviews, branch, mine, review, monitorKey]
+      properties:
+        forge: { type: string, enum: [gh, gl] }
+        host: { type: string }
+        repo: { type: string }
+        number: { type: integer }
+        url: { type: string }
+        title: { type: string }
+        draft: { type: boolean }
+        author: { type: string }
+        head: { type: string }
+        base: { type: string }
+        createdAt: { type: number }
+        pipeline:
+          type: object
+          required: [state]
+          properties:
+            state: { type: string }
+            job: { type: string }
+            done: { type: integer }
+            total: { type: integer }
+        reviews: { type: object }
+        branch:
+          type: object
+          required: [state]
+          properties:
+            state: { type: string }
+            behind: { type: [integer, 'null'] }
+        mine: { type: boolean }
+        review: { type: boolean }
+        monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
+        clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
+
+    PrList:
+      type: object
+      required: [hosts, counts, isRefreshing, prs]
+      properties:
+        hosts: { type: array, items: { $ref: '#/components/schemas/ForgeHost' } }
+        counts:
+          type: object
+          required: [mine, reviewer]
+          properties:
+            mine: { type: integer }
+            reviewer: { type: integer }
+        isRefreshing: { type: boolean }
+        prs: { type: array, items: { $ref: '#/components/schemas/Pr' } }
+
+    Gate:
+      type: object
+      required: [key, id, kind, name]
+      properties:
+        key: { type: string }
+        id: { type: string }
+        kind: { type: string, enum: [job, deployment] }
+        name: { type: string }
+        stage: { type: string }
+        env: { type: string }
+        sha: { type: string }
+        url: { type: string }
+        isSkipped: { type: boolean, description: Skipped until it changes }
+
+    Pipeline:
+      type: object
+      required: [key, forge, host, project, id, url, ref, state, stages, gates]
+      properties:
+        key: { type: string }
+        forge: { type: string, enum: [gh, gl] }
+        host: { type: string }
+        project: { type: string }
+        id: { type: integer }
+        url: { type: string }
+        ref: { type: string }
+        sha: { type: string }
+        trigger: { type: string }
+        state: { type: string }
+        stages:
+          type: array
+          items:
+            type: object
+            required: [name, state]
+            properties:
+              name: { type: string }
+              state: { type: string }
+              done: { type: integer }
+              total: { type: integer }
+        gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
+        failed: { type: string }
+        at: { type: number }
+        pr: { type: string }
+        prRef: { type: string }
+
+    PipelineList:
+      type: object
+      required: [hosts, isRefreshing, dismissed, pipelines]
+      properties:
+        hosts: { type: array, items: { $ref: '#/components/schemas/ForgeHost' } }
+        isRefreshing: { type: boolean }
+        dismissed: { type: array, items: { type: string }, description: The keys of the pipelines dismissed, which the list leaves out }
+        pipelines: { type: array, items: { $ref: '#/components/schemas/Pipeline' } }
+
+    Ticket:
+      type: object
+      required: [key, title, url, column, type, lane, agents]
+      properties:
+        key: { type: string }
+        title: { type: string }
+        url: { type: string }
+        column: { type: string, description: The board column's id }
+        type: { type: string }
+        priority: { type: string }
+        points: { type: number }
+        parent: { type: string }
+        assignee:
+          type: object
+          properties:
+            id: { type: string }
+            name: { type: string }
+        updated: { type: string }
+        lane: { type: string, enum: [unassigned, mine] }
+        agents:
+          type: object
+          description: Each role's agent id, or null
+          required: [work, review, test]
+          properties:
+            work: { type: [string, 'null'] }
+            review: { type: [string, 'null'] }
+            test: { type: [string, 'null'] }
+
+    Tickets:
+      type: object
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, tickets]
+      properties:
+        missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
+        setup: { type: object }
+        fetch:
+          type: object
+          required: [state]
+          properties:
+            state: { type: string, enum: [idle, loading, failed] }
+            why: { type: string }
+            err: { type: string }
+            at: { type: number }
+        fetchedAt: { type: number }
+        me: { type: ['object', 'null'] }
+        showDone: { type: boolean }
+        board:
+          type: ['object', 'null']
+          required: [id, name, columns]
+          properties:
+            id: { type: string }
+            name: { type: string }
+            sprint: { type: ['object', 'null'] }
+            next: { type: ['object', 'null'], description: The next planned sprint, between sprints }
+            others: { type: array, items: { type: string }, description: Other active sprints the board has }
+            columns:
+              type: array
+              items:
+                type: object
+                required: [id, name, phase]
+                properties:
+                  id: { type: string }
+                  name: { type: string }
+                  phase: { type: string, enum: [todo, doing, done] }
+                  started: { type: boolean }
+        links:
+          type: object
+          description: Each ticket's agents by role, as the session names they were started as, kept 30 days
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: object
+              required: [name, at]
+              properties:
+                name: { type: string }
+                at: { type: number }
+        tickets: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
+
+    TodoFields:
+      type: object
+      properties:
+        title: { type: string, minLength: 1 }
+        category: { type: string, enum: [bug, feature, follow-up, docs, question, other] }
+        type: { type: [string, 'null'], enum: [research, decide, action, review, chore, null] }
+        note: { type: string }
+        isDone: { type: boolean }
+
+    Todo:
+      type: object
+      required: [id, title, category, type, note, by, createdAt, doneAt, root, repo, filing, handoff]
+      properties:
+        id: { type: string }
+        title: { type: string }
+        category: { type: string }
+        type: { type: [string, 'null'] }
+        note: { type: string }
+        by: { type: string, enum: [you, claude] }
+        createdAt: { type: number }
+        doneAt: { type: [number, 'null'] }
+        root: { type: string }
+        repo: { type: string }
+        branch: { type: [string, 'null'] }
+        filing: { type: [string, 'null'], enum: [filing, failed, null] }
+        filingError: { type: [string, 'null'] }
+        filingStartedAt: { type: [number, 'null'] }
+        handoff:
+          type: ['object', 'null']
+          properties:
+            name: { type: string }
+            where: { type: string, enum: [tab, bg] }
+            at: { type: number }
+            pane: { type: [string, 'null'] }
+            server: { type: [string, 'null'] }
+        images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+        origin:
+          type: object
+          description: Where it was added from, which the Todo pane's g goes back to
+          properties:
+            cwd: { type: [string, 'null'] }
+            worktree: { type: [string, 'null'] }
+            pane: { type: [string, 'null'] }
+            paneServer: { type: [string, 'null'] }
+            session: { type: [string, 'null'], description: The Claude session that added it }
+            agentId: { type: [string, 'null'] }
+
+    Settings:
+      type: object
+      required: [sections]
+      properties:
+        sections:
+          type: array
+          items:
+            type: object
+            required: [id, name, where, rows]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              where: { type: string }
+              rows:
+                type: array
+                description: |
+                  A setting (key, type, label, sub, default, value, and its
+                  type's own fields: choices, min/max/step/unit…), or a line
+                  shown with them: a heading, a prompt file, a fixed value or
+                  an environment variable.
+                items: { type: object }
+
+    Prompt:
+      type: object
+      required: [id, path, body]
+      properties:
+        id: { type: string, enum: [task, todo-handoff, ticket, review, test] }
+        path: { type: string }
+        body: { type: string }
+
+    Tray:
+      type: object
+      required: [at, counts, unseen, alert, items, settings]
+      properties:
+        at: { type: number }
+        counts: { type: object }
+        unseen: { type: boolean }
+        alert: { type: boolean }
+        items:
+          type: array
+          items:
+            type: object
+            required: [section, id, title, actions]
+            properties:
+              section: { type: string }
+              glyph: { type: string }
+              id: { type: string }
+              agent: { type: string }
+              title: { type: string }
+              meta: { type: string }
+              since: { type: number }
+              actions: { type: array, items: { type: string } }
+        stale: { type: string }
+        settings: { type: object }

@@ -410,6 +410,16 @@ curl --unix-socket "$XDG_RUNTIME_DIR/agent-hub/api.sock" \
   http://dominusd/v1/snapshot
 ```
 
+None of the three apps runs in a container. dominusd supervises the
+machine it runs on: it reads `/proc` for Claude's sessions and the
+monitors' processes and stops them, drives your tmux servers through their
+sockets, and starts `claude`, `git`, `gh` and `glab` in your folders. Inside
+Docker it would need the host's process namespace, your home and runtime
+folders and every socket mounted in, so it would isolate nothing while its
+pids and uids stopped matching the host's. The desktop app is a window on
+your desktop and the tray a Plasma widget, so neither has a server side to
+put in one.
+
 ## Tests
 
 | Where | What | Run |

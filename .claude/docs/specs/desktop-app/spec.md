@@ -1,6 +1,6 @@
 # Spec: Dominus desktop app and shared backend
 
-**Owner:** juff17 · **Status:** In progress (stages 1 to 6 built as dominusd, the theme and the whole desktop app, with end-to-end tests; 7 and 8, the tray and TUI onto the API, are next) · **Updated:** 2026-12-02
+**Owner:** juff17 · **Status:** Built (stages 1 to 8, with the services layer, the merged agent watch and tokens from backend-plan.md; MCP and remote clients are design only) · **Updated:** 2026-12-03
 **Design:** the "Desktop: one backend, three apps" and "Desktop app (draft)" pages of the Dominus canvas
 **Contract:** [openapi.yaml](openapi.yaml)
 
@@ -313,7 +313,7 @@ flowchart LR
 2. **dominusd serves state.**
    - agentd gains the socket server: health, snapshot and events.
    - An open socket keeps it alive, and the sandbox denies the socket.
-   - `state.json` is still written, so the TUI and tray don't notice.
+   - `state.json` was still written, so the TUI and tray didn't notice. Once every client moved, it went: the watch's state lives in dominusd's memory.
 3. **Core actions.**
    - Move the action code down into `ghostty/agents/` and serve the stage-3 endpoints.
    - The tray and TUI still call those functions directly.
@@ -326,13 +326,13 @@ flowchart LR
 7. **Tray onto the API.** `ghostty/tray` becomes a client: its actions call dominusd instead of running scripts itself. Can start after stage 3.
 8. **TUI onto the API, one screen at a time.**
    - Order: Hub board, Alt+A, Alt+M, Alt+J, then Settings.
-   - When the last screen moves, `state.json` and the other files become dominusd's private storage. Note that in `docs/architecture.md`.
+   - When the last screen moved, `state.json` and the heartbeat file went, and the remaining runtime files became dominusd's private storage (`docs/architecture.md`).
 
 ## Open questions
 
 | Question | Who decides |
 |---|---|
 | Which renderer framework for `desktop/`: React with Vite, or plain TS with lit-html? Electron and the API don't depend on the choice. | juff17, before stage 4 |
-| Is denying `api.sock` in the sandbox enough, or should the API also need a token from a file that agents can't read? Without one, an agent running outside the sandbox could approve its own proposal. It can already do that today by running `approval.py approve`. | juff17, before stage 3 |
+| ~~Is denying `api.sock` in the sandbox enough?~~ Decided: every call needs a token, minted at each start beside the socket (mode 0600); settling a proposal needs a scope minted tokens never get. | juff17 |
 | Does the Pipelines screen's Run or Skip on a manual gate go through a `manual` proposal, as agents propose them today, or call the forge directly? The spec assumes a proposal, so one path runs jobs. | juff17, before stage 5 |
 | Where does the Session's transcript come from: the JSONL transcript parsed by dominusd (`ghostty/agents/transcript.ts`), or `claude` itself? The spec assumes the JSONL. | Whoever builds stage 3 |
