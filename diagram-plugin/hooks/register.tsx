@@ -1,12 +1,15 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import type { Diagram } from '../types'
 import { describe, log } from './log'
 import { renderMermaid } from './mermaid'
 import { addDiagram, drawPane, endSession, restore, scrollPane } from './pane'
+import { renderSvg } from './svg'
 
 const PANE = 'diagram'
 const TITLE = 'Diagram'
 const TOOL = 'mcp__diagram-pane__show'
+const SVG_TOOL = 'mcp__diagram-pane__show_svg'
 // 'ghostty' leaves diagrams to the Ghostty layout's viewer (dv, in dominus's ghostty/),
 // which reads the panes' diagram files, and never opens the pane on its own; 'claude' opens
 // the pane beside the chat.
@@ -32,6 +35,24 @@ export const register: Register = on => {
           mermaid: { type: 'string', description: 'Mermaid source, no code fence' },
         },
         required: ['title', 'mermaid'],
+      },
+      isDeferred: false,
+    })
+    await $.tool.register({
+      name: 'show_svg',
+      description:
+        "Render a hand-drawn SVG diagram (make-diagram's high-quality mode) as an image in the diagram pane. " +
+        'It measures the layout first: labels that overlap, sit on a line or cross the edge of a box, and lines ' +
+        'through a box, come back as problems and nothing is shown, unless force is true. ' +
+        'Returns the error when the SVG is invalid.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short title shown above the diagram' },
+          svg: { type: 'string', description: 'One <svg> element with a viewBox: shapes and text only' },
+          force: { type: 'boolean', description: 'Show it even with the layout problems the last call listed' },
+        },
+        required: ['title', 'svg'],
       },
       isDeferred: false,
     })
@@ -75,15 +96,37 @@ export const register: Register = on => {
       log($, 'warn', 'diagram failed', { title, err: diagram.error.split('\n')[0] })
       return { deny: `Mermaid failed to render:\n${diagram.error}` }
     }
-    log($, 'info', 'diagram rendered', { title, width: diagram.width, height: diagram.height, ms: Date.now() - started })
+    log($, 'info', 'diagram rendered', { title, kind: 'mermaid', width: diagram.width, height: diagram.height, ms: Date.now() - started })
 
-    const count = await addDiagram($, diagram)
-    if (VIEWER === 'claude') await openPane($)
-    const where = VIEWER === 'claude' ? 'the diagram pane' : 'the Ghostty viewer'
-
-    return { result: `Shown in ${where} as "${title}" (${count} of ${count}).` }
+    return { result: await showDiagram($, diagram) }
   }).catch(($, _, next) => {
     log($, 'error', 'show threw', { kind: next.error.kind, err: next.error.message ?? '' })
+    return { deny: 'diagram-pane: rendering failed; press `d` in the diagram pane to see its log.' }
+  })
+
+  on('tool.call', { tool: SVG_TOOL }, async ($, e) => {
+    const { title, svg, force = false } = e as unknown as { title: string; svg: string; force?: boolean }
+    const started = Date.now()
+    const drawn = await renderSvg($, title, svg)
+    if ('error' in drawn) {
+      log($, 'warn', 'diagram failed', { title, kind: 'svg', err: drawn.error.split('\n')[0] })
+      return { deny: `The SVG failed to render:\n${drawn.error}` }
+    }
+    const { diagram, problems } = drawn
+    if (problems.length && !force) {
+      log($, 'info', 'layout problems', { title, n: problems.length, ms: Date.now() - started })
+      await $.process.run(['rm', '-f', diagram.file, diagram.file.replace(/\.png$/, '.svg')])
+      return {
+        deny:
+          `Not shown: the layout check found ${problems.length} problem${problems.length === 1 ? '' : 's'} (positions in viewBox units). ` +
+          `Fix these and call again; pass force: true only if one is intended.\n- ${problems.join('\n- ')}`,
+      }
+    }
+    log($, 'info', 'diagram rendered', { title, kind: 'svg', width: diagram.width, height: diagram.height, problems: problems.length, ms: Date.now() - started })
+
+    return { result: await showDiagram($, diagram) }
+  }).catch(($, _, next) => {
+    log($, 'error', 'show_svg threw', { kind: next.error.kind, err: next.error.message ?? '' })
     return { deny: 'diagram-pane: rendering failed; press `d` in the diagram pane to see its log.' }
   })
 
@@ -106,4 +149,12 @@ export const register: Register = on => {
       )
     }
   })
+}
+
+// Adds the drawn diagram as the newest tab, and says where it shows.
+async function showDiagram($: EngineInterface, diagram: Diagram) {
+  const count = await addDiagram($, diagram)
+  if (VIEWER === 'claude') await openPane($)
+  const where = VIEWER === 'claude' ? 'the diagram pane' : 'the Ghostty viewer'
+  return `Shown in ${where} as "${diagram.title}" (${count} of ${count}).`
 }

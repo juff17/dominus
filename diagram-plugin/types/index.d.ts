@@ -1,8 +1,10 @@
 export type Diagram = {
   id: string
   title: string
-  /** Kept so a PNG the cache lost can be drawn again. */
+  /** Kept so a PNG the cache lost can be drawn again. Empty for an SVG one. */
   mermaid: string
+  /** The source of a hand-drawn diagram (show_svg), kept for the same reason. */
+  svg?: string
   file: string
   width: number
   height: number

@@ -56,6 +56,7 @@ const fakeRenders = (
     listed = [],
     jobs = [],
     png = [720, 860],
+    svgOut = '{"width":1600,"height":900,"problems":[]}',
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -66,6 +67,7 @@ const fakeRenders = (
     listed?: string[]
     jobs?: string[]
     png?: [number, number]
+    svgOut?: string
   } = {},
 ) => {
   const ran: string[][] = []
@@ -85,7 +87,7 @@ const fakeRenders = (
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const result = ok(e.argv[1] === '+show-config' ? 'background = #282c34\nforeground = #ffffff\n' : '')
+    const result = ok(e.argv[1] === '+show-config' ? 'background = #282c34\nforeground = #ffffff\n' : e.argv[1]?.endsWith('/svg-render.mjs') ? svgOut : '')
     const code = exitCode([...e.argv])
     if (code === 0) return result
     const stderr = 'Error: Parse error on line 2:\nExpecting NODE\n    at foo (bar.js:1:1)'
@@ -127,6 +129,11 @@ const fakeRenders = (
 
 const show = ($: Engine, title: string) =>
   $.tool.call({ tool: 'mcp__diagram-pane__show', title, mermaid: 'flowchart TD\n A-->B' })
+
+const SVG = '<svg viewBox="0 0 400 200"><rect width="400" height="200"/></svg>'
+const showSvg = ($: Engine, title: string, force?: boolean) =>
+  $.tool.call({ tool: 'mcp__diagram-pane__show_svg', title, svg: SVG, ...(force === undefined ? {} : { force }) })
+const svgRender = (ran: string[][]) => ran.find(argv => argv[0] === 'node' && argv[1]?.endsWith('/render/svg-render.mjs'))
 
 test('the pane starts empty', async $ => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -303,7 +310,7 @@ test('the log view lists what happened', async ($, on) => {
   await show($, 'Loop')
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'log' })
-  expect(await ui.find({ type: 'Text', text: /INFO diagram-pane: diagram rendered \{"title":"Loop","width":720,"height":860,/ })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: /INFO diagram-pane: diagram rendered \{"title":"Loop","kind":"mermaid","width":720,"height":860,/ })).toBeDefined()
   await ui.press({ key: 'log' })
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
@@ -444,5 +451,61 @@ test('with no ImageMagick the diagram still shows, and the log says why', async 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await ui.press({ key: 'log' })
   expect(await ui.find({ type: 'Text', text: /WARN diagram-pane: resize failed/ })).toBeDefined()
+  await ui.unmount()
+})
+
+test('a hand-drawn SVG is rendered by Chrome and shows as a tab', async ($, on) => {
+  const { ran, written } = fakeRenders(on)
+
+  const call = await showSvg($, 'Hand drawn')
+  expect(call.deny).toBeUndefined()
+  const argv = svgRender(ran)
+  expect(argv?.[2]).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.svg$/)
+  expect(written[argv![2]!]).toBe(SVG)
+  expect(argv?.[3]).toBe(argv![2]!.replace(/\.svg$/, '.png'))
+  expect(argv?.[4]).toBe('/usr/bin/google-chrome')
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Image' })).toBeDefined()
+  expect(await ui.find({ type: 'Text', text: / Hand drawn / })).toBeDefined()
+  await ui.unmount()
+})
+
+test('layout problems go back to the model and nothing shows, unless it forces', async ($, on) => {
+  const problems = ['"reads state" at 10,20 sits on a line: move it clear of the line', 'a line runs through the box "API" near 50,60: route it around']
+  const { ran } = fakeRenders(on, { svgOut: JSON.stringify({ width: 1600, height: 900, problems }) })
+
+  const call = await showSvg($, 'Crowded')
+  expect(call.deny).toContain('found 2 problems')
+  expect(call.deny).toContain('- "reads state" at 10,20 sits on a line')
+  expect(ran.some(argv => argv[0] === 'rm' && argv.some(a => a.endsWith('.png')) && argv.some(a => a.endsWith('.svg')))).toBe(true)
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await ui.find({ type: 'Image' })).toBeUndefined()
+  await ui.unmount()
+
+  expect((await showSvg($, 'Crowded', true)).deny).toBeUndefined()
+  const again = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  expect(await again.find({ type: 'Image' })).toBeDefined()
+  await again.unmount()
+})
+
+test('an SVG that won’t render says why', async ($, on) => {
+  fakeRenders(on, { exitCode: argv => (argv[1]?.endsWith('/svg-render.mjs') ? 1 : 0) })
+
+  const call = await showSvg($, 'Broken')
+  expect(call.deny).toContain('The SVG failed to render')
+  expect(call.deny).not.toContain('at foo')
+})
+
+test('an SVG diagram gone from the cache is drawn again from its SVG', async ($, on) => {
+  const svgSaved = { ...saved('s', 1), mermaid: '', svg: SVG }
+  const { ran, clock } = fakeRenders(on, { store: sessions({ 'sess-1': [svgSaved] }), cached: false })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await clock.advance(1)
+  expect(svgRender(ran)?.[3]).toBe('/home/test/.cache/claude-diagram-pane/s.png')
+  expect(ran.some(argv => argv[0]?.endsWith('mmdc'))).toBe(false)
+  expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
 })

@@ -24,6 +24,10 @@
   "should_trigger": true
  },
  {
+  "query": "make a high-quality, polished diagram of how an approval reaches the tray, I want it for a slide",
+  "should_trigger": true
+ },
+ {
   "query": "add a mermaid diagram to docs/ghostty.md showing the layout",
   "should_trigger": false
  },

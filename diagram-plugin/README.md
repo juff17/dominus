@@ -1,7 +1,14 @@
 # diagram-pane
 
 Renders the Mermaid diagrams the agent draws (`mcp__diagram-pane__show`) to
-PNGs and shows them beside the chat.
+PNGs and shows them beside the chat. Asked for a high-quality image, the
+agent hand-places an SVG instead (`mcp__diagram-pane__show_svg`, following
+`skills/make-diagram/svg-kit.md`). `render/svg-render.mjs` draws it with
+Chrome through the puppeteer mermaid-cli brings, and measures its layout in
+the same page: labels that overlap, sit on a line or cross a box's edge, and
+lines through a box, go back to the agent like a Mermaid parse error, and
+nothing shows until they're fixed. The SVG stays beside its PNG in the
+cache.
 
 ## Viewer
 

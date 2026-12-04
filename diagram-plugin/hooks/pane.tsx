@@ -3,7 +3,8 @@ import type { EngineInterface, RenderInput, UiScrollInput } from 'claude-code'
 
 import type { Diagram, View } from '../types'
 import { describe, log, logLines } from './log'
-import { cacheDir, ensureRendered, removeRender, SCALE } from './mermaid'
+import { cacheDir, SCALE } from './mermaid'
+import { ensureRendered, removeRender } from './render'
 import { type Cells, type Layout, clamp, fit, HOME, layout, pan, zoomAt } from './viewport'
 
 // Where the viewport sits in the pane body: after paddingX, below the tab row

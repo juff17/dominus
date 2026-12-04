@@ -5,7 +5,8 @@ description: >
   chat: the picture goes in the pane, the words stay in chat. Use whenever the
   user asks for a diagram, a picture, a visual, a flowchart, a sequence or state
   diagram, "draw this", "show me how this flows", "visualize this", or asks to
-  have something explained visually.
+  have something explained visually. Asked for a high-quality, polished or
+  presentation-ready image, it draws hand-placed SVG instead.
 license: MIT
 ---
 
@@ -38,6 +39,20 @@ source into chat, and never repeat in chat what the picture already shows.
 Several ideas get several diagrams, one call each. The pane keeps them all and
 the user pages through with `p` and `n`, scrolls over the picture to zoom, pans with `h` `j` `k` `l`, or clicks "open full size" for the
 PNG.
+
+## High-quality mode
+
+When the user asks for a high-quality, polished or presentation-ready image,
+draw it as hand-placed SVG:
+
+1. Read enough to be right, as for any diagram.
+2. Read `svg-kit.md` beside this file and draw it as the kit says.
+3. Send it with `mcp__diagram-pane__show_svg`. Fix what the layout check
+   lists and send it again.
+
+It takes longer than Mermaid, so use it only when asked. The kit's colours
+and layouts replace the Mermaid table and rules below. Reading enough and
+short labels still apply.
 
 ## Choosing the diagram
 

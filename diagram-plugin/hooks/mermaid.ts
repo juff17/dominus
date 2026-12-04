@@ -56,7 +56,7 @@ export async function renderMermaid(
   $: EngineInterface,
   title: string,
   mermaid: string,
-  id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+  id = newId(),
 ): Promise<Diagram | { error: string }> {
   const dir = await cacheDir($)
   const input = `${dir}/${id}.mmd`
@@ -83,8 +83,13 @@ export async function renderMermaid(
     return { error: error.trim().slice(0, 1500) }
   }
 
-  // Without ImageMagick a big PNG stays as drawn: the pane may refuse it,
-  // and the Ghostty viewer shows it as it is.
+  return { id, title, mermaid, file: output, ...(await fitPng($, output)), opened: Date.now() }
+}
+
+// Shrinks a PNG to what the pane takes, and gives its size. Without
+// ImageMagick a big PNG stays as drawn: the pane may refuse it, and the
+// Ghostty viewer shows it as it is.
+export async function fitPng($: EngineInterface, output: string) {
   let { base64 } = await $.fs.read(output, { as: 'bytes' })
   const { width, height } = pngSize(base64)
   if (Math.max(width, height) > MAX_SIDE && (await resize($, output, `${MAX_SIDE}x${MAX_SIDE}>`))) {
@@ -94,18 +99,7 @@ export async function renderMermaid(
     if (!(await resize($, output, '70%'))) break
     ;({ base64 } = await $.fs.read(output, { as: 'bytes' }))
   }
-
-  return { id, title, mermaid, file: output, ...pngSize(base64), opened: Date.now() }
+  return pngSize(base64)
 }
 
-export async function ensureRendered($: EngineInterface, diagram: Diagram) {
-  const found = await $.fs.stat(diagram.file).catch(() => undefined)
-  if (found?.kind === 'file') return diagram
-  const redrawn = await renderMermaid($, diagram.title, diagram.mermaid, diagram.id)
-  if ('error' in redrawn) throw new Error(redrawn.error)
-  return { ...redrawn, opened: diagram.opened }
-}
-
-export async function removeRender($: EngineInterface, diagram: Diagram) {
-  await $.process.run(['rm', '-f', diagram.file])
-}
+export const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`
