@@ -158,6 +158,18 @@ paths:
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/layout/hub:
+    post:
+      operationId: showHub
+      summary: Show the hub's window in the newest Ghostty window, as the tray's hub button does
+      tags: [Agents]
+      responses:
+        '200':
+          description: How it went
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Shown' }
+
   /v1/agents/{agentId}/seen:
     post:
       operationId: markAgentSeen
@@ -973,12 +985,7 @@ paths:
           description: How it went
           content:
             application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/ActionResult' }
-                  - type: object
-                    properties:
-                      layout: { type: string }
+              schema: { $ref: '#/components/schemas/Shown' }
         '422': { $ref: '#/components/responses/Problem' }
 
   /v1/notes/{noteId}:
@@ -1062,6 +1069,16 @@ components:
       properties:
         isOk: { type: boolean }
         message: { type: string }
+
+    Shown:
+      description: An action's result, for one that may have shown something in Ghostty
+      allOf:
+        - { $ref: '#/components/schemas/ActionResult' }
+        - type: object
+          required: [shouldRaise]
+          properties:
+            shouldRaise: { type: boolean, description: Bring Ghostty's window to the front, which only a client on the desktop can do }
+            layout: { type: string, description: The tmux layout session it was shown in }
 
     ActionResultEvent:
       type: object

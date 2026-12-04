@@ -23,7 +23,7 @@ import { load as settings } from '../settings/settings.ts'
 import { recents, remember, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion } from '../services/agents.ts'
 import type { Result } from '../services/result.ts'
-import { go } from '../services/navigate.ts'
+import { go, showHub } from '../services/navigate.ts'
 import type { ActionResult, Context } from './context.ts'
 import { type Route, bool, conflict, none, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 import { transcriptPage } from './transcript.ts'
@@ -99,6 +99,12 @@ export function agentRoutes(ctx: Context): Route[] {
     route('POST', '/v1/agents/{agentId}/go', async req => {
       const r = await go(need(ctx, req.params.agentId))
       return ok({ isOk: r.ok, message: r.message })
+    }),
+
+    // The tray's hub button: the hub's window in the newest Ghostty window.
+    route('POST', '/v1/layout/hub', async () => {
+      const r = await showHub()
+      return ok({ isOk: r.ok, message: r.message, shouldRaise: Boolean(r.raise), ...(r.layout ? { layout: r.layout } : {}) })
     }),
 
     route('POST', '/v1/agents/{agentId}/seen', req => {

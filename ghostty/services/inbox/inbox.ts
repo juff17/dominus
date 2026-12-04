@@ -1,12 +1,12 @@
 // The inbox the tray widget and the desktop app's tray route show: the
 // rows (an agent that needs you, a monitor's alert, a proposal, a note),
-// marking them seen, and a row's buttons. The tray command prints these as
-// JSON; dominusd serves them.
+// marking them seen, and a row's buttons. dominusd serves them; the tray
+// command (tray/tray.ts) prints them as JSON for the widget.
 
-import { mkdirSync, readFileSync, utimesSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { ensureDaemon, markReviewed, readState } from '../../agents/client.ts'
+import { markReviewed, readState } from '../../agents/client.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { AgentdState } from '../../agents/tick.ts'
 import { errCode, logger } from '../../core/log.ts'
@@ -41,30 +41,6 @@ async function agentServicesHere() {
   ])
   const { tabs } = tmuxOf({ log })
   return agentServices({ run, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: paths.claudeBin(), CONF: paths.CONF, claudeDir: paths.CLAUDE_DIR, agents: () => [], now: Date.now, log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
-}
-
-// dominusd keeps running while a client file was touched in the last few
-// seconds (agents/lifetime.ts).
-export const TRAY_CLIENT = 'tray'
-
-function keepAlive() {
-  mkdirSync(join(RUN, 'clients'), { recursive: true })
-  const me = join(RUN, 'clients', TRAY_CLIENT)
-  writeFileSync(me, '')
-  const now = new Date()
-  utimesSync(me, now, now)
-  ensureDaemon()
-}
-
-// A snapshot answers the widget with JSON even when agentd can't be kept
-// running (a runtime folder that can't be written): its rows then say agentd
-// isn't keeping up, by the heartbeat.
-export function keptAlive(keep: () => void = keepAlive): void {
-  try {
-    keep()
-  } catch (err) {
-    log.warn('agentd not kept alive', { err })
-  }
 }
 
 // Read by main.qml's setting().

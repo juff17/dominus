@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// The tray's view of agentd, as JSON for the panel widget.
-//   tray.ts snapshot           print the items once; keeps agentd running
-//   tray.ts seen [<id>…]       mark those items as seen, or every current item
+// The KDE tray widget's command: what the widget shows and does, through
+// dominusd's API (core/api.ts), as JSON on stdout.
+//   tray.ts snapshot           print the rows once
+//   tray.ts seen [<id>…]       mark those rows as seen, or every current one
 //   tray.ts act <action> <id>  run a row's button; prints the result
 //   tray.ts hub                show the hub; prints the result
 //   tray.ts text               text.json's widget section, as JSON
@@ -9,66 +10,110 @@
 // The widget runs `snapshot` every Settings › Tray poll seconds while it's
 // open, something needs you or broke, or a row's action runs, and every 10 s
 // while it's shut and nothing does (reply.js pollInterval). Each is a cold
-// start, so what only an action needs (tmux, the popup, answering a prompt)
-// loads only when one runs.
+// start, so it only asks dominusd, which starts it when nothing answers.
+// When dominusd won't start, `snapshot` prints the rows from state.json, as
+// they last were, marked stale.
 
-import { follow, readState } from '../agents/client.ts'
+import { type ApiReply, call, ensureApi, events } from '../core/api.ts'
 import { logCrashes } from '../core/crash.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t, text } from '../core/text.ts'
-import { act, fail, keptAlive, markSeen, showHub, snapshot } from '../services/inbox/inbox.ts'
-
-export { type ActResult, type Snapshot, type WidgetSettings, TRAY_CLIENT, act, keptAlive, markSeen, snapshot, staleness, widgetSettings } from '../services/inbox/inbox.ts'
 
 const log = logger('tray')
 
-// ------------------------------------------------------------ the command
+// What the widget reads back from act and hub (reply.js).
+export type ActResult = { ok: boolean; message: string; raise?: boolean; layout?: string }
 
-const print = (value: unknown, indent?: number) => process.stdout.write(`${JSON.stringify(value, null, indent)}\n`)
+export type Deps = {
+  call: (method: string, path: string, body?: unknown) => Promise<ApiReply>
+  ensure: () => Promise<boolean>
+  print: (value: unknown) => void
+  // The rows from state.json, for when dominusd won't start.
+  stale: () => Promise<unknown>
+  follow: (onEvent: (e: { type: string }) => void) => void
+}
 
-const COMMANDS: Record<string, () => unknown> = {
-  snapshot: () =>
-    log.span(
-      'snapshot',
-      {},
-      () => {
-        keptAlive()
-        print(snapshot(readState()))
-      },
-      { level: 'debug' },
-    ),
-  // The widget names the rows it drew; the CLI names none, for all of them.
-  seen: () => void markSeen(process.argv.slice(3)),
-  act: () => act(process.argv[3] ?? '', process.argv[4] ?? '').then(r => print(r)),
-  hub: () =>
-    showHub().then(r => {
+const fail = (message: string): ActResult => ({ ok: false, message })
+
+// A reply that isn't a 200 is a problem: its detail says why.
+function body(r: ApiReply): Record<string, unknown> {
+  const b = (typeof r.body === 'object' && r.body !== null ? r.body : {}) as Record<string, unknown>
+  if (r.status === 200) return b
+  throw new Error(String(b.detail ?? b.title ?? `dominusd answered ${r.status}`))
+}
+
+const shown = (b: Record<string, unknown>): ActResult => ({
+  ok: Boolean(b.isOk),
+  message: String(b.message ?? ''),
+  ...(b.shouldRaise ? { raise: true } : {}),
+  ...(typeof b.layout === 'string' && b.layout ? { layout: b.layout } : {}),
+})
+
+async function snapshot(d: Deps): Promise<void> {
+  if (await d.ensure()) {
+    try {
+      return d.print(body(await d.call('GET', '/v1/tray')))
+    } catch (err) {
+      log.warn('tray not read', { err: errorMessage(err) })
+    }
+  }
+  d.print(await d.stale())
+}
+
+export function commands(d: Deps): Record<string, (args: string[]) => Promise<unknown>> {
+  return {
+    snapshot: () => log.span('snapshot', {}, () => snapshot(d), { level: 'debug' }),
+    // The widget names the rows it drew; the CLI names none, for all of them.
+    seen: async ids => body(await d.call('POST', '/v1/tray/seen', { itemIds: ids })),
+    act: async ([action = '', id = '']) => {
+      const r = shown(body(await d.call('POST', '/v1/tray/act', { action, itemId: id })))
+      log.info('action ran', { action, id, ok: r.ok, message: r.message })
+      d.print(r)
+    },
+    hub: async () => {
+      const r = shown(body(await d.call('POST', '/v1/layout/hub')))
       log.info('hub shown', { ok: r.ok, message: r.message })
-      print(r)
-    }),
-  text: () => print(text('widget')),
-  watch: () => follow(state => print(snapshot(state), 2)),
+      d.print(r)
+    },
+    text: async () => d.print(text('widget')),
+    watch: async () =>
+      d.follow(async e => {
+        if (e.type === 'snapshot') d.print(body(await d.call('GET', '/v1/tray')))
+      }),
+  }
 }
 
 // act and hub answer the widget with JSON whatever happens: a failure is
 // logged and printed as a result that didn't work, rather than a stack the
 // widget can't read.
-async function main(cmd: string): Promise<void> {
+export async function main(d: Deps, cmd: string, args: string[]): Promise<number> {
   try {
-    await COMMANDS[cmd]()
+    await commands(d)[cmd](args)
+    return 0
   } catch (err) {
-    // act logged its own failure, with the action and id.
-    if (cmd !== 'act') log.error('command failed', { cmd, err })
-    process.exitCode = 1
-    if (cmd === 'act' || cmd === 'hub') print(fail(t('tray.act.failed', { err: errorMessage(err) })))
+    log.error('command failed', { cmd, args, err })
+    if (cmd === 'act' || cmd === 'hub') d.print(fail(t('tray.act.failed', { err: errorMessage(err) })))
+    return 1
   }
 }
 
+const deps = (): Deps => ({
+  call: (method, path, b) => call(method, path, b),
+  ensure: () => ensureApi(),
+  print: value => process.stdout.write(`${JSON.stringify(value)}\n`),
+  stale: async () => {
+    const [{ readState }, inbox] = await Promise.all([import('../agents/client.ts'), import('../services/inbox/inbox.ts')])
+    return inbox.snapshot(readState())
+  },
+  follow: onEvent => void events(onEvent),
+})
+
 if (import.meta.main) {
   logCrashes(log)
-  const cmd = process.argv[2] ?? ''
-  if (Object.hasOwn(COMMANDS, cmd)) await main(cmd)
+  const [cmd = '', ...args] = process.argv.slice(2)
+  if (Object.hasOwn(commands(deps()), cmd)) process.exitCode = await main(deps(), cmd, args)
   else {
-    process.stderr.write('tray.ts snapshot | seen | act <allow|deny|go|dismiss> <id> | hub | text | watch\n')
+    process.stderr.write('tray.ts snapshot | seen [<id>…] | act <allow|deny|go|dismiss|…> <id> | hub | text | watch\n')
     process.exit(1)
   }
 }

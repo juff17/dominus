@@ -129,10 +129,14 @@ test('answer: a background agent has no prompt on screen to answer; one not aski
   assert.equal((await post('/v1/agents/nobody/answer', { decision: 'allow' })).status, 404)
 })
 
-test('go: with no workspace running, it says so', async () => {
+test('go and the hub: with no workspace running, each says so and raises nothing', async () => {
   const r = await post('/v1/agents/s-done/go')
   assert.equal(r.body.isOk, false)
   assert.ok(r.body.message)
+  const hub = (await post('/v1/layout/hub')).body
+  assert.equal(hub.isOk, false)
+  assert.equal(hub.shouldRaise, false)
+  assert.ok(hub.message)
 })
 
 test('terminal and transcript', async () => {
@@ -416,6 +420,8 @@ test('tray: its rows, seen, a button, and dismissing a note', async () => {
   assert.ok(note, 'no note row')
   const r = (await post('/v1/tray/act', { action: 'dismiss', itemId: note.id })).body
   assert.equal(r.isOk, true, r.message)
+  assert.equal(r.shouldRaise, false)
+  assert.ok(!(await get('/v1/tray')).body.items.some(i => i.id === note.id), 'the cached rows were dropped once it was acted on')
   assert.equal((await del('/v1/notes/note-1')).status, 404)
   assert.equal((await post('/v1/tray/act', { action: 'explode', itemId: note.id })).status, 422)
   const gone = (await post('/v1/tray/act', { action: 'go', itemId: 'x:nothing:1' })).body

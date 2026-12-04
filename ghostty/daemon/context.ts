@@ -49,6 +49,8 @@ export type Context = {
   log: Logger
   agents: () => Agent[]
   agent: (id: string) => Agent | undefined
+  // The agent watch's latest state, as it wrote it to state.json.
+  state: () => AgentdState | null
   setState: (s: AgentdState | null) => void
   snapshot: () => Snapshot
   // Sends a fresh snapshot to every stream if anything in it changed.
@@ -139,6 +141,7 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
     log,
     agents,
     agent: id => agents().find(a => a.id === id),
+    state: () => state,
     setState: s => {
       state = s
       publish()

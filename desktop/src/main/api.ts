@@ -1,5 +1,5 @@
 // dominusd's API, from the main process: calls over its Unix socket, its
-// event stream, and starting it when nothing answers. ghostty/daemon/client.ts
+// event stream, and starting it when nothing answers. ghostty/core/api.ts
 // is the same for Node clients; this one is bundled into Electron.
 
 import { spawn } from 'node:child_process'
