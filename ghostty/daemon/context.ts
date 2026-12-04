@@ -18,7 +18,8 @@ export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.
 
 // A popup's footer note as a result: a warning or a failure is not a
 // success; done, under way, or plain news is.
-export const noteResult = (n: { text: string; tone: string }): ActionResult => ({ isOk: n.tone !== 'bad' && n.tone !== 'warn', message: n.text })
+const NOTE_TONES: Record<string, Tone> = { ok: 'ok', warn: 'warn', bad: 'bad' }
+export const noteResult = (n: { text: string; tone: string }): ActionResult => ({ isOk: n.tone !== 'bad' && n.tone !== 'warn', tone: NOTE_TONES[n.tone] ?? 'info', message: n.text })
 
 export type Context = {
   log: Logger

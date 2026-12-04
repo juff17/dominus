@@ -598,7 +598,9 @@ paths:
       operationId: refreshTickets
       summary: Fetch the board from Jira again, or check the setup when it's incomplete
       tags: [Tickets]
-      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      parameters:
+        - { $ref: '#/components/parameters/Wait' }
+        - { in: query, name: fresh, description: false keeps the board's columns and sprint (kept 15 minutes) and fetches only the tickets, schema: { type: boolean, default: true } }
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
@@ -1575,7 +1577,7 @@ components:
 
     Tickets:
       type: object
-      required: [missing, setup, fetch, fetchedAt, me, showDone, board, tickets]
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, tickets]
       properties:
         missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
         setup: { type: object }
@@ -1597,6 +1599,8 @@ components:
             id: { type: string }
             name: { type: string }
             sprint: { type: ['object', 'null'] }
+            next: { type: ['object', 'null'], description: The next planned sprint, between sprints }
+            others: { type: array, items: { type: string }, description: Other active sprints the board has }
             columns:
               type: array
               items:
@@ -1607,6 +1611,17 @@ components:
                   name: { type: string }
                   phase: { type: string, enum: [todo, doing, done] }
                   started: { type: boolean }
+        links:
+          type: object
+          description: Each ticket's agents by role, as the session names they were started as, kept 30 days
+          additionalProperties:
+            type: object
+            additionalProperties:
+              type: object
+              required: [name, at]
+              properties:
+                name: { type: string }
+                at: { type: number }
         tickets: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
 
     TodoFields:

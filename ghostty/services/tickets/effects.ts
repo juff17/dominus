@@ -1,13 +1,13 @@
-// Everything the Tickets popup does to the world: reading .env and Settings,
-// fetching the board, the cache, opening a ticket, starting its agent and
-// going to it. ticketsEffects() takes the world, so tests hand it fakes.
+// dominusd's Tickets board and what it does to the world: reading .env and
+// Settings, fetching the board, the cache, the links and starting a ticket's
+// agent. The Alt+J popup asks for all of it through the API
+// (services/tickets/client.ts). ticketsEffects() takes the world, so tests
+// hand it fakes.
 
-import { type ChildProcess, type SpawnOptions, type SpawnSyncReturns, spawn } from 'node:child_process'
+import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { chmodSync, copyFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { agentsFeed } from '../feed.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { type TicketSpec, launch } from '../../agents/launch.ts'
 import { ROLES, Role, slug } from '../../agents/launch.ts'
@@ -16,19 +16,16 @@ import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { isRecord, readJsonFile } from '../../core/json.ts'
 import { workSet } from '../../core/work.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { bin, claudeBin, expandHome, tilde } from '../../core/paths.ts'
+import { claudeBin, expandHome, tilde } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { type Reachable, type Shown, go } from '../navigate.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, jiraClient, trimSite } from './jira.ts'
 import { type Act, type Link, type Links, type Prefs, type Setup, type TicketsState, mergeLinks, missing, screenFor, setBoard, waitLeft } from './board.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { startInBackground } from '../launch.ts'
-import { editorCommand } from '../../core/editor.ts'
-import { openLink } from '../../core/links.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 
 const log = logger('tickets')
@@ -47,7 +44,6 @@ export type World = {
   run: Runner
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
   agents: () => Agent[] | null
-  go: (a: Reachable, layout: string) => Promise<Shown>
   claude: () => string
   plugin: () => boolean
   cacheFile: string
@@ -56,12 +52,10 @@ export type World = {
   later: (fn: () => void, ms: number) => void
 }
 
-// outside runs a program on the whole terminal ($EDITOR on .env).
-export type ViewIo = { draw: () => void; quit: () => void; outside: (cmd: string, args: string[]) => SpawnSyncReturns<Buffer> }
-export type Where = { client: string; layout: string }
+// draw is told whenever the state changed.
+export type ViewIo = { draw: () => void }
 
-
-export const world = (runner: Runner = run): World => ({
+export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
   env: () => readEnv(),
   envSet: () => envSet(),
   envFile: envFile(),
@@ -70,8 +64,7 @@ export const world = (runner: Runner = run): World => ({
   tracker: config => jiraClient({ config, fetch: fetch as unknown as FetchLike, log, onCloudId: id => setSetting('jira.cloudId', id) }),
   run: runner,
   spawn,
-  agents: agentsFeed(),
-  go,
+  agents,
   claude: () => claudeBin(),
   plugin: pluginInstalled,
   cacheFile: join(ticketsDir(), 'cache.json'),
@@ -160,7 +153,7 @@ const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const
 
 // ------------------------------------------------------------ the effects
 
-export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where) {
+export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
   // One client while the config stays the same, so it keeps its cached
   // columns, sprint and cloud id between refreshes.
   let client: { key: string; tracker: JiraTracker } | null = null
@@ -367,17 +360,6 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
     void refresh({ fresh: true })
   }
 
-  function open(url: string, key: string): void {
-    const opened = () => {
-      s.note = { text: t('tickets.notes.opened', { key }), tone: 'ok' }
-    }
-    const failed = () => {
-      s.note = { text: t('tickets.notes.noOpener'), tone: 'bad' }
-      io.draw()
-    }
-    openLink({ spawn: io.spawn, log, opened, failed }, url, { id: key })
-  }
-
   // '' once the agent runs, or what went wrong.
   function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
@@ -476,46 +458,6 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
     for (const ms of [30_000, 120_000]) io.later(() => void refresh({ reconcile: [key] }), ms)
   }
 
-  async function goTo(agent: Agent, key: string): Promise<void> {
-    const shown = await io.go(agent, where.layout)
-    log.info('agent opened', { id: key, ok: shown.ok })
-    if (shown.ok) return io.quit()
-    s.note = { text: shown.message || t('tickets.notes.notOpened'), tone: 'bad' }
-    io.draw()
-  }
-
-  // Settings can't open over this popup (tmux has one popup a client), so it
-  // opens once this one has closed.
-  function settings(): void {
-    const script = bin('ghostty-settings')
-    const child = io.spawn('sh', ['-c', 'sleep 0.3; exec "$0" "$1" tickets', script, where.client], { detached: true, stdio: 'ignore' })
-    child.on('error', err => log.warn('settings not opened', { err: err.message }))
-    child.unref()
-    log.info('settings asked', { client: where.client })
-    io.quit()
-  }
-
-  // .env from its example when there's none yet, kept to you alone.
-  function editEnv(): void {
-    const file = io.envFile
-    try {
-      const example = join(dirname(file), '.env.example')
-      if (!existsSync(file) && existsSync(example)) {
-        copyFileSync(example, file)
-        chmodSync(file, 0o600)
-      }
-    } catch (err) {
-      log.warn('env not copied', { path: file, err: errorMessage(err) })
-    }
-    const { editor, cmd, args } = editorCommand(file)
-    const r = io.outside(cmd, args)
-    if (r.error || r.status !== 0) {
-      log.warn('editor not run', { cmd: [editor], exit: r.status, err: r.error?.message })
-      s.note = { text: t('tickets.notes.noEditor', { editor }), tone: 'bad' }
-    }
-    void check()
-  }
-
   return {
     load,
     check,
@@ -529,27 +471,19 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
     },
     async run(act: Act | null): Promise<void> {
       if (!act) return
+      // Opening a ticket, going to its agent, Settings and .env are the
+      // popup's own (viewer/tickets/effects.ts).
       switch (act.do) {
-        case 'open':
-          return open(act.url, act.key)
         case 'start':
           return startAgent(act.ticket, act.role, act.fix)
-        case 'go':
-          return goTo(act.agent, act.key)
         case 'refresh':
-          return refresh({ fresh: true })
-        case 'settings':
-          return settings()
-        case 'env':
-          return editEnv()
+          return refresh({ fresh: act.fresh ?? true })
         case 'check':
           return check()
         case 'search':
           return search(act.query)
         case 'pick':
           return pick(act.board, act.query)
-        case 'quit':
-          return io.quit()
       }
     },
   }

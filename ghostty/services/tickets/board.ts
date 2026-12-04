@@ -91,7 +91,7 @@ export type Act =
   | { do: 'open'; url: string; key: string }
   | { do: 'start'; ticket: Ticket; role: Role; fix: boolean }
   | { do: 'go'; agent: Agent; key: string }
-  | { do: 'refresh' }
+  | { do: 'refresh'; fresh?: boolean }
   | { do: 'settings' }
   | { do: 'env' }
   | { do: 'check' }

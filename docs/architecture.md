@@ -92,8 +92,9 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   ├── inbox/               inbox (the tray's snapshot and buttons), items, rows (row
 │   │                        types), approvals, links
 │   ├── todos/               store (the todo list), work (filing and hand-off)
-│   ├── tickets/             board (a Tickets board's state), effects (reading Jira,
-│   │                        starting an agent on a ticket), tracker (the words any
+│   ├── tickets/             board (a Tickets board's state), effects (dominusd's board:
+│   │                        reading Jira, starting an agent on a ticket), client (the
+│   │                        same through the API, for Alt+J), tracker (the words any
 │   │                        tracker fills), jira (the one adapter: reads Jira, never
 │   │                        writes); its token is in settings/env's .env
 │   └── monitors/            model (dominusd's Monitors: the one PR and pipeline list,
@@ -127,8 +128,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
     │                        Monitors opens beside Running
     ├── help/                help-view (entry), state, draw, help (the sections)
     ├── settings-panel/      settings-view (entry), state, draw: the Alt+S popup
-    ├── tickets/             tickets-view (entry), keys, draw: the Alt+J popup, over
-    │                        services/tickets
+    ├── tickets/             tickets-view (entry), keys, draw, effects: the Alt+J popup,
+    │                        a client of dominusd's board (services/tickets)
     └── monitors/            monitors-view (entry), state, draw, effects: the Alt+M popup,
         │                    a client of dominusd's Monitors (services/monitors); world
         │                    (what effects reach the world through), look (the views'

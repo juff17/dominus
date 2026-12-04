@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # The settings panel (viewer/settings-panel/settings-view.ts) as an overlay, from
 # Alt+S (layout.conf), the rail's ⚙ button (hub/rail/rail.ts) or Tickets' s
-# (services/tickets/effects.ts), sized by Settings' layout.settingsPercent.
+# (viewer/tickets/effects.ts), sized by Settings' layout.settingsPercent.
 #   ghostty-settings <client> [section]   open it on that tmux client, on that section
 #   ghostty-settings --panel [section]    what runs inside the overlay
 

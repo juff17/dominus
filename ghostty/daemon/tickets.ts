@@ -1,8 +1,8 @@
 // Tickets: your Jira board's sprint, split into Unassigned and Mine, and
-// starting a worker, reviewer or tester on a ticket. dominusd keeps one board
-// (services/tickets/board.ts) and runs the ticket services on it
-// (services/tickets/effects.ts), the same the Alt+J popup runs, so the board
-// cache, the ticket's links to its agents and the agents' prompts are shared.
+// starting a worker, reviewer or tester on a ticket. dominusd keeps the one
+// board (services/tickets/board.ts) and runs the ticket services on it
+// (services/tickets/effects.ts); the Alt+J popup and the desktop app read it
+// and act on it through these routes.
 
 import { setTimeout as sleep } from 'node:timers/promises'
 import { ROLES, type Role } from '../agents/launch.ts'
@@ -19,21 +19,9 @@ const log = logger('dominusd')
 export type Tickets = { s: TicketsState; fx: ReturnType<typeof ticketsEffects>; envFile: string; isOpened: boolean }
 
 export function openTickets(ctx: Context): Tickets {
-  const w = world()
+  const w = world(() => ctx.agents())
   const s = start(setupOf(w), prefsOf(settings()))
-  const fx = ticketsEffects(
-    s,
-    {
-      ...w,
-      agents: () => ctx.agents(),
-      draw: () => {},
-      quit: () => {},
-      outside: () => {
-        throw new Error('no terminal')
-      },
-    },
-    { client: '', layout: '' },
-  )
+  const fx = ticketsEffects(s, { ...w, draw: () => {} })
   fx.load()
   return { s, fx, envFile: w.envFile, isOpened: false }
 }
@@ -61,7 +49,9 @@ export function ticketsView(k: Tickets) {
     fetchedAt: s.fetchedAt,
     me: s.me,
     showDone: s.prefs.showDone,
-    board: s.board ? { id: s.board.id, name: s.board.name, sprint: s.board.sprint, columns: s.board.columns } : null,
+    board: s.board ? { id: s.board.id, name: s.board.name, sprint: s.board.sprint, next: s.board.next ?? null, others: s.board.others, columns: s.board.columns } : null,
+    // Each ticket's agents by role, as the sessions they were started as.
+    links: s.links,
     tickets: tickets.map(x => ({
       ...x,
       agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(s, x.key).map(({ role, agent }) => [role, agent.id]))),
@@ -83,9 +73,12 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       return ok(ticketsView(k))
     }),
 
-    route('POST', '/v1/tickets/refresh', req =>
-      ctx.act(req, 'refresh tickets', {}, () => runAct(k, missing(k.s.setup).length ? { do: 'check' } : { do: 'refresh' })),
-    ),
+    // fresh=false keeps the board's columns and sprint, which are kept 15
+    // minutes, and asks only for the tickets: what a timed refresh wants.
+    route('POST', '/v1/tickets/refresh', req => {
+      const fresh = req.query.get('fresh') !== 'false'
+      return ctx.act(req, 'refresh tickets', { fresh }, () => runAct(k, missing(k.s.setup).length ? { do: 'check' } : { do: 'refresh', fresh }))
+    }),
 
     route('GET', '/v1/tickets/boards', async req => {
       const query = req.query.get('q') ?? ''

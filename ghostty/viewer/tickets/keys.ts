@@ -1,5 +1,5 @@
 // What each key does in the Tickets popup. Pure: what a key asks of the
-// world comes back as an Act, which services/tickets/effects.ts carries out.
+// world comes back as an Act, which effects.ts carries out.
 
 import { ROLES, Role } from '../../agents/launch.ts'
 import { type Act, type Confirm, type TicketsState, agentOf, agentsOf, columnTickets, missing, pickable, screenFor, selected } from '../../services/tickets/board.ts'

@@ -45,7 +45,6 @@ function world(dir: string, clock: { now: number }) {
       throw new Error('not here')
     },
     agents: () => [],
-    go: async () => ({ ok: true, message: '' }),
     claude: () => 'claude',
     plugin: () => true,
     cacheFile: join(dir, 'cache.json'),
@@ -62,7 +61,7 @@ test('a 429 holds every fetch, polled or asked for with R, until its Retry-After
   const clock = { now: 1_000_000 }
   const { w, calls } = world(dir, clock)
   const s = start(setup, prefsAt('/work'))
-  const fx = ticketsEffects(s, { ...w, draw: () => {}, quit: () => {}, outside: () => ({}) as never }, { client: 'c', layout: 'layout-1' })
+  const fx = ticketsEffects(s, { ...w, draw: () => {} })
   await fx.refresh()
   assert.deepEqual([s.fetch.why, s.fetch.retryAfter], ['limited', 60])
   clock.now += 20_000
@@ -102,7 +101,7 @@ test('links another popup wrote since this one read them are kept, and the newer
     return child as unknown as ChildProcess
   }
   const s = start(setup, prefsAt('/work'))
-  const fx = ticketsEffects(s, { ...w, spawn: started, draw: () => {}, quit: () => {}, outside: () => ({}) as never }, { client: 'c', layout: 'layout-1' })
+  const fx = ticketsEffects(s, { ...w, spawn: started, draw: () => {} })
   fx.load()
   setBoard(s, structuredClone(BOARD), now)
   s.me = { id: 'me-1', name: 'Me' }
