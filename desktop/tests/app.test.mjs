@@ -75,21 +75,20 @@ test('the sidebar folds to icons and opens again', async () => {
   await until('the sidebar to open', async () => (await width()) === 232)
 })
 
-test('a card opens its session: folded sidebar, live terminal, transcript, inspector', async () => {
+test('a card opens its session: the sidebar as it was, live terminal, inspector', async () => {
   await nav('board')
   await page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
-  await until('the sidebar to fold', async () => (await page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width)) === 64)
+  // Only its toggle folds the sidebar.
+  assert.equal(await page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width), 232)
   // The terminal runs ghostty-hub attach, which runs the fake claude attach.
   await until('the attached terminal', async () => /attached to job-perm/.test(await page.getByTestId('terminal').innerText()))
   await page.getByTestId('terminal').click()
   await page.keyboard.type('yes please')
   await until('the echo', async () => /yes please/.test(await page.getByTestId('terminal').innerText()))
   await shot('session-terminal')
-  await page.getByRole('tab', { name: 'Transcript' }).click()
-  await until('the transcript', async () => /Fix the flaky checkout test/.test(await page.getByTestId('transcript').innerText()))
-  assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context/)
-  await shot('session-transcript')
+  // Context is the share of the model's window, not the token count.
+  assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s+16% used/)
 })
 
 test('Shell here opens your shell in the agent’s folder', async () => {

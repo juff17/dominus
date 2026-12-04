@@ -209,7 +209,6 @@ const STATES = [
       await page.getByTestId('terminal').waitFor()
     },
   ],
-  ['session, transcript', async () => page.getByRole('tab', { name: 'Transcript' }).click()],
   [
     'session of the long-named agent',
     async () => {
@@ -349,7 +348,7 @@ for (const [width, height] of sizes) {
         continue
       }
       for (const open of [true, false]) {
-        // Session folds the sidebar; a dialog covers the toggle.
+        // A dialog covers the toggle.
         if (!(await page.locator('.scrim').count())) await setSidebar(open)
         await check(`${width}×${height}, sidebar ${(await sidebar()) > 64 ? 'open' : 'folded'}, ${name}`)
       }

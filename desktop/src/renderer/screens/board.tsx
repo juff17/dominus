@@ -2,10 +2,14 @@
 // A card only opens its agent; answering happens in the session.
 
 import { useState } from 'preact/hooks'
+import { contextPct } from '../../../../ghostty/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
 export const nameOf = (a: Agent): string => (a.worktree && a.branch ? `${a.title} ⑂ ${a.branch}` : a.title)
+// ctx is the tokens the agent's last turn read; this is its share of the
+// model's window.
+export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
 export const whereOf = (a: Agent): string => (a.isStopped ? 'background · stopped' : a.pane ? `tab ${a.pane.win}` : 'background')
 const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'pipeline-watch': 'PIPE', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
@@ -156,7 +160,7 @@ export function Board() {
                       <span class="mono sub" style={{ fontSize: 11 }}>
                         {ago(a.stateSince)}
                       </span>
-                      <Ring pct={a.ctx ?? 0} />
+                      <Ring pct={ctxPct(a)} />
                     </span>
                     <span class="mono ellipsis" style={{ fontSize: 11.5, color: 'var(--blue)' }}>
                       {a.cmd || 'Thinking…'}
@@ -175,7 +179,7 @@ export function Board() {
                     {hover.a.branch && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>⑂ {hover.a.branch}</span>}
                     {hover.a.model && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>{hover.a.model}</span>}
                     <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
-                      ctx {Math.round(hover.a.ctx ?? 0)}%
+                      ctx {Math.round(ctxPct(hover.a))}%
                     </span>
                   </span>
                 </div>
@@ -342,7 +346,7 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 </td>
                 <td class="sub">{ago(a.stateSince)}</td>
                 <td>
-                  <Ring pct={a.ctx ?? 0} />
+                  <Ring pct={ctxPct(a)} />
                 </td>
               </tr>
             )

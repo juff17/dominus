@@ -30,3 +30,14 @@ export const modelLabel = (id: string): string => model(id)?.label ?? id
 export const modelName = (id: string): string => id.charAt(0).toUpperCase() + id.slice(1)
 
 export const LONGEST_MODEL_ID: ModelId = MODEL_IDS.reduce((a, b) => (b.length > a.length ? b : a))
+
+// How many tokens of context a model reads, by its API id. Every model since
+// Opus 4.6 and Sonnet 4.6 reads 1M, and so does an id this list doesn't know,
+// since new models keep the 1M window. An id Claude Code ran with its 1M
+// option ends in [1m].
+const SMALL_CONTEXT = [/^claude-[0-3]-/, /^claude-instant/, /^claude-haiku-4-5/, /^claude-(sonnet|opus)-4-[015]\b/, /^claude-(sonnet|opus)-4(-\d{8})?$/]
+
+export function contextWindow(api: string): number {
+  if (/\[1m\]$/i.test(api)) return 1_000_000
+  return SMALL_CONTEXT.some(re => re.test(api)) ? 200_000 : 1_000_000
+}

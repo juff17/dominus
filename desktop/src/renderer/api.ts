@@ -267,8 +267,8 @@ const setNav = (next: Partial<Nav>) => {
   for (const l of navListeners) l()
 }
 export function go(route: Route): void {
-  // Session opens with the sidebar shut, to give the terminal room.
-  setNav({ route, dialog: null, sidebar: route.screen === 'session' ? 'shut' : nav.route.screen === 'session' ? 'open' : nav.sidebar })
+  // The sidebar stays as the user left it: only its toggle opens or folds it.
+  setNav({ route, dialog: null })
 }
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent })
 export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === 'open' ? 'shut' : 'open' })

@@ -1,10 +1,10 @@
-// Session: the agents down the side, the chosen one's live terminal or
-// transcript, and what it runs with.
+// Session: the agents down the side, the chosen one's live terminal, and
+// what it runs with.
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav } from '../api.ts'
 import { Empty, Ring, STATE, Search } from '../ui.tsx'
-import { nameOf, whereOf } from './board.tsx'
+import { ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
 
 const GROUPS: [State, string][] = [
@@ -59,7 +59,7 @@ export function Session() {
 }
 
 function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
-  const [tab, setTab] = useState(first === 'transcript' ? 'transcript' : first === 'shell' ? 'shell' : 'terminal')
+  const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
   const diagrams = useApi<{ diagrams: unknown[] }>(`/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
@@ -117,16 +117,9 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
           )}
         </header>
         <div role="tablist" aria-label="Session views" class="tabs" style={{ padding: '0 18px' }}>
-          {(
-            [
-              ['terminal', 'Terminal'],
-              ['transcript', 'Transcript'],
-            ] as const
-          ).map(([id, name]) => (
-            <button key={id} type="button" role="tab" class="tab" aria-selected={tab === id} onClick={() => setTab(id)}>
-              {name}
-            </button>
-          ))}
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
+            Terminal
+          </button>
           {tab === 'shell' && (
             <button type="button" role="tab" class="tab" aria-selected="true">
               Shell
@@ -139,7 +132,6 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
         </div>
         {tab === 'terminal' && <AgentTerminal a={a} />}
         {tab === 'shell' && <Term argv={[]} cwd={a.cwd} />}
-        {tab === 'transcript' && <Transcript a={a} />}
       </section>
       <Inspector a={a} />
     </>
@@ -173,68 +165,11 @@ function AgentTerminal({ a }: { a: Agent }) {
   return <Term argv={argv.argv} cwd={argv.cwd} />
 }
 
-type Turn = { role: 'user' | 'assistant' | 'tool'; at: number; text: string }
-
-function Transcript({ a }: { a: Agent }) {
-  const [turns, setTurns] = useState<Turn[]>([])
-  const [cursor, setCursor] = useState<string | null>(null)
-  const [why, setWhy] = useState('')
-  const box = useRef<HTMLDivElement>(null)
-  // Follows the newest turn, as a terminal does, unless the reader has
-  // scrolled up to read.
-  const follows = useRef(true)
-  const load = async (from: string | null, replace: boolean) => {
-    const r = await call<{ turns: Turn[]; nextCursor: string | null }>('GET', `/v1/agents/${enc(a.id)}/transcript?limit=60${from ? `&cursor=${enc(from)}` : ''}`)
-    if (r.status !== 200) return setWhy(messageOf(r).message)
-    setWhy('')
-    setTurns(t => (replace ? r.body.turns : [...t, ...r.body.turns]))
-    setCursor(r.body.nextCursor)
-  }
-  // Newest first from the API; drawn oldest at the top, like the terminal.
-  // Read again when the agent moves on: a new state, or a new tool at work.
-  useEffect(() => {
-    follows.current = true
-  }, [a.id])
-  useEffect(() => {
-    void load(null, true)
-  }, [a.id, a.stateSince, a.since, a.cmd])
-  useLayoutEffect(() => {
-    const el = box.current
-    if (el && follows.current) el.scrollTop = el.scrollHeight
-  }, [turns])
-  const shown = [...turns].reverse()
-  return (
-    <div
-      ref={box}
-      onScroll={e => {
-        const el = e.currentTarget as HTMLDivElement
-        follows.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40
-      }}
-      class="term stack"
-      data-testid="transcript"
-      style={{ overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 6, font: '12.5px/19px var(--font-mono)', whiteSpace: 'pre-wrap', padding: '14px 16px' }}>
-      {cursor && (
-        <button type="button" class="b b-line" style={{ alignSelf: 'center' }} onClick={() => void load(cursor, false)}>
-          Load older
-        </button>
-      )}
-      {why && <span class="sub">{why}</span>}
-      {!why && !turns.length && <span class="sub">Nothing said yet.</span>}
-      {shown.map((t, i) => (
-        <span key={i} style={{ color: t.role === 'user' ? 'var(--subtext0)' : 'var(--text)' }}>
-          {t.role === 'user' ? '> ' : <span style={{ color: t.role === 'tool' ? 'var(--blue)' : 'var(--patina)' }}>● </span>}
-          {t.text}
-        </span>
-      ))}
-    </div>
-  )
-}
-
 type TicketView = { tickets: { key: string; title: string; agents: { work: string | null; review: string | null; test: string | null } }[] }
 
 function Inspector({ a }: { a: Agent }) {
   const tickets = useApi<TicketView>('/v1/tickets')
-  const ctx = Math.round(a.ctx ?? 0)
+  const ctx = Math.round(ctxPct(a))
   const ticket = tickets.data?.tickets.find(t => Object.values(t.agents).includes(a.id))
   const role = ticket ? (Object.entries(ticket.agents).find(([, id]) => id === a.id)?.[0] ?? '') : ''
   const ROLE: Record<string, string> = { work: 'worker', review: 'reviewer', test: 'tester' }

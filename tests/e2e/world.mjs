@@ -266,7 +266,8 @@ export async function world() {
   const web = cwd('web')
   agent('s-perm', { cwd: api, jobId: 'job-perm', name: 'flaky-test', status: 'waiting', statusUpdatedAt: min(2) }, [
     user(min(6), 'Fix the flaky checkout test'),
-    assistant(min(2), [tool('b1', 'Bash', { command: 'npm test -- checkout' })]),
+    // 164,475 tokens read: 16% of claude-opus-5-5's 1M window.
+    assistant(min(2), [tool('b1', 'Bash', { command: 'npm test -- checkout' })], { usage: { input_tokens: 2, cache_creation_input_tokens: 473, cache_read_input_tokens: 164_000 } }),
   ])
   agent('s-work', { cwd: web, jobId: 'job-work', name: 'parser', status: 'busy', statusUpdatedAt: min(4) }, [
     user(min(12), 'Refactor the parser'),

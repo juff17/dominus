@@ -1,5 +1,5 @@
 // The sidebar: search, New agent, the screens in three groups, Settings.
-// It folds to 64px of icons; Session opens with it folded.
+// It folds to 64px of icons when the user folds it.
 
 import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
