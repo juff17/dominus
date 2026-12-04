@@ -40,7 +40,7 @@ export const PAGES = 5
 export const DEFAULT_FOLDER = '~/projects'
 
 const ALWAYS = [
-  'Always installed: Agent Hub (the hub, its rail, the tray and agentd, in Ghostty with tmux)',
+  'Always installed: Agent Hub (the hub, its rail, the tray and dominusd, in Ghostty with tmux)',
   'and the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
 ]
 

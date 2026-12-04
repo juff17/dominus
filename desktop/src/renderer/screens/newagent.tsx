@@ -1,5 +1,5 @@
 // New agent: a task, a folder, and what it runs with. It starts in the
-// background, and opens in Session once agentd sees it.
+// background, and opens in Session once dominusd sees it.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, call, home, openAgent, openDialog, useApi, useLive, useNav } from '../api.ts'
@@ -76,7 +76,7 @@ export function NewAgent() {
     setBusy(false)
     if (!res.isOk) return
     close()
-    // Opens it once agentd lists it; until then the board shows it arriving.
+    // Opens it once dominusd lists it; until then the board shows it arriving.
     const t0 = Date.now()
     const look = setInterval(async () => {
       const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')

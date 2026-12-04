@@ -6,9 +6,9 @@ info:
   description: |
     dominusd (`ghostty/daemon/dominusd.ts`) serves this over HTTP on a Unix
     socket, `$XDG_RUNTIME_DIR/agent-hub/api.sock` (mode 0600), never on a TCP
-    port. It is one of agentd's clients: the agents it lists are agentd's, and
-    what it does to them runs the same code as the hub's keys, the popups and
-    the tray's buttons.
+    port. It watches the agents itself, once a second, as the hub and the
+    rails see them, and what it does to them runs the same code as the hub's
+    keys, the popups and the tray's buttons.
 
     - Times are epoch milliseconds.
     - Every error is a problem details object (RFC 9457) with
@@ -88,7 +88,7 @@ paths:
   /v1/agents:
     get:
       operationId: listAgents
-      summary: Every agent agentd knows, live or stopped
+      summary: Every agent dominusd knows, live or stopped
       tags: [Agents]
       responses:
         '200':
@@ -1076,7 +1076,7 @@ components:
       properties:
         version: { type: string }
         pid: { type: integer }
-        agentdAt: { type: number, description: When agentd last wrote its state; 0 for never }
+        agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
         streams: { type: integer, description: Event streams open now }
 
     Snapshot:

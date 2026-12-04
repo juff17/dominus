@@ -1,11 +1,12 @@
-// The clients' side of agentd: start it, stay registered so it keeps
-// running, and follow state.json.
+// The clients' side of the agent watch, which runs in dominusd: start
+// dominusd, stay registered so it keeps running, and follow state.json.
 
 import { spawn as spawnProc } from 'node:child_process'
 import { type FSWatcher, mkdirSync, readFileSync, unlinkSync, watch, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJsonFile, writeAtomic } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
+import { file } from '../core/contract.ts'
 import { RUN, conf } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
 import type { AgentdState } from './tick.ts'
@@ -17,21 +18,22 @@ export type SpawnDetached = (cmd: string, args: string[], opts: { detached: true
 
 // A copy started while another is starting finds the pid file taken and exits.
 export function ensureDaemon(spawn: SpawnDetached = spawnProc): void {
-  const pidFile = join(RUN, 'agentd.pid')
+  const pidFile = file('dominusdPid')
   let pid = 0
   try {
     pid = Number(readFileSync(pidFile, 'utf8'))
   } catch (err) {
-    warnOnce(log, 'agentd pid unreadable', err, { path: pidFile })
+    warnOnce(log, 'dominusd pid unreadable', err, { path: pidFile })
   }
   if (alivePid(pid)) return
-  const cmd = [process.execPath, conf('agents/agentd.ts')]
+  // This Node, which runs TypeScript, rather than bin/dominusd's search for one.
+  const cmd = [process.execPath, conf('daemon/dominusd.ts')]
   const child = spawn(cmd[0], cmd.slice(1), { detached: true, stdio: 'ignore' })
   // Node can't start it (no such file, out of processes): the next check
   // tries again, so this only says why the board stays empty.
-  child.on('error', err => warnOnce(log, 'agentd not started', err, { cmd }))
+  child.on('error', err => warnOnce(log, 'dominusd not started', err, { cmd }))
   child.unref()
-  log.info('agentd starting', { pid: child.pid, stalePid: pid || undefined })
+  log.info('dominusd starting', { pid: child.pid, stalePid: pid || undefined })
 }
 
 // agentd writes state.json, so only its outline is checked: a file that

@@ -1,20 +1,25 @@
 #!/usr/bin/env node
-// dominusd: the API every Dominus client can use, served over HTTP on a
-// Unix socket ($XDG_RUNTIME_DIR/agent-hub/api.sock, yours alone). It is one
-// of agentd's clients, so the agents it shows are agentd's; what it does to
-// them runs the code the hub, the popups and the tray run. docs/api/openapi.yaml
-// describes every route.
+// dominusd: the one process that watches every Claude session (watch.ts,
+// once agentd) and the API every Dominus client can use, served over HTTP on
+// a Unix socket ($XDG_RUNTIME_DIR/agent-hub/api.sock, yours alone). What it
+// does to agents runs the code the hub, the popups and the tray run
+// (services/). docs/api/openapi.yaml describes every route. A second copy
+// exits at once, so starting it is safe.
 //
-//   dominusd            serve until no client has used it for a minute
-//   dominusd --stay     serve until stopped
+//   dominusd            run until, for a minute, no hub or rail is registered
+//                       in clients/ and no API client has used it
+//   dominusd --stay     run until stopped
+//   dominusd --once     print one agent state and exit, changing nothing
 
 import { chmodSync, mkdirSync, unlinkSync } from 'node:fs'
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from 'node:http'
 import { dirname } from 'node:path'
-import { follow } from '../agents/client.ts'
-import { claim, holds, release } from '../agents/lifetime.ts'
+import { join } from 'node:path'
+import { claim, clientsAlive, holds, release } from '../agents/lifetime.ts'
+import { createAgentd } from '../agents/tick.ts'
 import { file } from '../core/contract.ts'
 import { errCode, logger } from '../core/log.ts'
+import { RUN } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
 import { agentRoutes } from './agents.ts'
 import { type Context, createContext } from './context.ts'
@@ -26,10 +31,11 @@ import { settingsRoutes } from './settings.ts'
 import { openTickets, ticketRoutes } from './tickets.ts'
 import { todoRoutes } from './todos.ts'
 import { trayRoutes } from './tray.ts'
+import { retireAgentd, stepper, ticker } from './watch.ts'
 
 export const VERSION = '1'
 export const IDLE_EXIT_MS = 60_000
-// Proposals and notes are files agentd doesn't tick for.
+// Proposals and notes are files the agent tick doesn't look at.
 const PUBLISH_MS = 1000
 
 const log = logger('dominusd')
@@ -127,11 +133,23 @@ export async function listen(server: Server, path: string): Promise<void> {
   chmodSync(path, 0o600)
 }
 
+// A look for debugging, beside a running dominusd: it writes nothing that
+// one would, so the two can't disagree.
+async function once(): Promise<void> {
+  const look = createAgentd({ readOnly: true })
+  look.scanNow()
+  await look.tick()
+  await look.jobsListed()
+  process.stdout.write(`${JSON.stringify(await look.tick(), null, 2)}\n`)
+}
+
 async function main(): Promise<void> {
+  if (process.argv.includes('--once')) return once()
   const stay = process.argv.includes('--stay')
   const sock = file('api')
   const pidFile = file('dominusdPid')
-  mkdirSync(dirname(pidFile), { recursive: true })
+  const clients = join(RUN, 'clients')
+  for (const dir of [clients, join(RUN, 'reviewed'), join(RUN, 'stopped')]) mkdirSync(dir, { recursive: true })
   if (!claim(pidFile, process.pid, alivePid)) {
     log.debug('already running', { pid: process.pid })
     return
@@ -141,6 +159,7 @@ async function main(): Promise<void> {
     log.warn('socket already served', { path: sock })
     return
   }
+  retireAgentd()
   const ctx = createContext(log)
   let lastUsed = Date.now()
   const touch = () => {
@@ -148,19 +167,29 @@ async function main(): Promise<void> {
   }
   const server = createServer(handler(ctx, routes(ctx), touch))
   await listen(server, sock)
-  const unfollow = follow(state => ctx.setState(state))
+  const agentd = createAgentd({ onState: state => ctx.setState(state) })
+  const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => ctx.publish(), PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   let stopping = false
   const stop = async (reason: string) => {
-    if (stopping) return
+    if (stopping) {
+      // A second signal, for a tmux that hangs: out at once.
+      log.warn('stopped before tabs cleared', { pid: process.pid, reason })
+      process.exit(0)
+    }
     stopping = true
     clearInterval(publish)
     clearInterval(idle)
-    unfollow()
+    ticks.stop()
     server.close()
     server.closeAllConnections()
+    await ticks.ended
+    agentd.stop()
+    // The copy that holds the pid file keeps the glyphs; clearing them
+    // would only make them blink.
+    if (reason !== 'replaced') await agentd.clearTabs()
     await ctx.settled()
     try {
       unlinkSync(sock)
@@ -172,7 +201,8 @@ async function main(): Promise<void> {
   }
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
-    if (!stay && !ctx.streams() && Date.now() - lastUsed > IDLE_EXIT_MS) void stop('idle')
+    if (stay || ctx.streams() || clientsAlive(clients, alivePid)) return touch()
+    if (Date.now() - lastUsed > IDLE_EXIT_MS) void stop('idle')
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
 }

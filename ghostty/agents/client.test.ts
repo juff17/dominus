@@ -1,8 +1,8 @@
-// Safety: the runtime folder is a temp one, and agentd is never started:
+// Safety: the runtime folder is a temp one, and dominusd is never started:
 // follow and ensureDaemon get a spawn that only records, except in the one
-// test that starts a real agentd, in a child process whose environment is a
+// test that starts a real dominusd, in a child process whose environment is a
 // sandbox (its own runtime and Claude folders, private tmux socket names and
-// a tmux stub first on PATH). That test checks the agentd it stops is the
+// a tmux stub first on PATH). That test checks the dominusd it stops is the
 // sandbox's, from /proc/<pid>/environ.
 //   node --test ghostty/agents/client.test.ts
 import assert from 'node:assert/strict'
@@ -86,14 +86,14 @@ test('alivePid: this process yes, none or a gone pid no, another user\'s yes', (
 test('follow registers, hands over each new state once, and skips one it has seen', async () => {
   rmSync(RUN, { recursive: true, force: true })
   mkdirSync(RUN, { recursive: true })
-  // An agentd that's alive, so follow doesn't start a real one.
-  writeFileSync(join(RUN, 'agentd.pid'), String(process.pid))
+  // A dominusd that's alive, so follow doesn't start a real one.
+  writeFileSync(join(RUN, 'dominusd.pid'), String(process.pid))
   writeState({ at: 1, agents: [] })
   const seen: number[] = []
   const { spawn, calls } = fakeSpawn()
   const stop = follow(s => seen.push(s.at), spawn)
   try {
-    assert.deepEqual(calls, [], 'a live agentd is left to run')
+    assert.deepEqual(calls, [], 'a live dominusd is left to run')
     assert.ok(existsSync(join(RUN, 'clients', String(process.pid))))
     assert.deepEqual(seen, [1])
     writeState({ at: 1, agents: ['same at'] })
@@ -105,32 +105,32 @@ test('follow registers, hands over each new state once, and skips one it has see
   }
 })
 
-test('ensureDaemon starts agentd, detached, when agentd.pid is missing or names a dead process', () => {
+test('ensureDaemon starts dominusd, detached, when dominusd.pid is missing or names a dead process', () => {
   rmSync(RUN, { recursive: true, force: true })
   const missing = fakeSpawn()
   ensureDaemon(missing.spawn)
   mkdirSync(RUN, { recursive: true })
-  writeFileSync(join(RUN, 'agentd.pid'), String(2 ** 30))
+  writeFileSync(join(RUN, 'dominusd.pid'), String(2 ** 30))
   const dead = fakeSpawn()
   ensureDaemon(dead.spawn)
   for (const { calls } of [missing, dead]) {
     assert.equal(calls.length, 1)
     assert.equal(calls[0].cmd, process.execPath)
-    assert.match(calls[0].args[0], /agents\/agentd\.ts$/)
+    assert.match(calls[0].args[0], /daemon\/dominusd\.ts$/)
     assert.equal(calls[0].detached, true)
   }
 })
 
-test('an agentd that cannot be started is logged, not thrown', async () => {
+test('a dominusd that cannot be started is logged, not thrown', async () => {
   rmSync(RUN, { recursive: true, force: true })
   ensureDaemon(fakeSpawn(Object.assign(new Error('spawn EAGAIN'), { code: 'EAGAIN' })).spawn)
   await new Promise(resolve => setImmediate(resolve))
   const logged = readFileSync(join(process.env.AGENT_HUB_LOG_DIR!, 'client.log'), 'utf8')
-  assert.match(logged, /WARN client: agentd not started \{.*"err":"spawn EAGAIN"/)
+  assert.match(logged, /WARN client: dominusd not started \{.*"err":"spawn EAGAIN"/)
 })
 
 // The real thing, once: a client in a sandboxed child process starts the
-// real agentd, which inherits the sandbox and writes its first state there.
+// real dominusd, which inherits the sandbox and writes its first state there.
 const CLIENT = join(fileURLToPath(new URL('.', import.meta.url)), 'client.ts')
 
 function sandbox() {
@@ -160,7 +160,7 @@ const environ = (pid: number): string[] => {
   }
 }
 
-test('a client with no agentd running starts the real one, which runs in its environment and removes nothing of the client', async () => {
+test('a client with no dominusd running starts the real one, which runs in its environment and removes nothing of the client', async () => {
   const b = sandbox()
   let pid = 0
   try {
@@ -171,8 +171,8 @@ test('a client with no agentd running starts the real one, which runs in its env
       { env: b.env, encoding: 'utf8', timeout: 5000 },
     )
     assert.equal(r.status, 0, r.stderr)
-    assert.ok(await until(() => existsSync(join(b.run, 'agentd.pid')) && Number(readFileSync(join(b.run, 'agentd.pid'), 'utf8')) > 0, 5000), 'agentd took the pid file')
-    pid = Number(readFileSync(join(b.run, 'agentd.pid'), 'utf8'))
+    assert.ok(await until(() => existsSync(join(b.run, 'dominusd.pid')) && Number(readFileSync(join(b.run, 'dominusd.pid'), 'utf8')) > 0, 5000), 'dominusd took the pid file')
+    pid = Number(readFileSync(join(b.run, 'dominusd.pid'), 'utf8'))
     assert.ok(environ(pid).includes(`XDG_RUNTIME_DIR=${b.env.XDG_RUNTIME_DIR}`))
     assert.ok(environ(pid).includes(`CLAUDE_CONFIG_DIR=${b.env.CLAUDE_CONFIG_DIR}`))
     assert.deepEqual(readdirSync(join(b.run, 'clients')), [], 'the client removed its own file as it exited')

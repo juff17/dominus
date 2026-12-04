@@ -17,11 +17,11 @@ points up.
 | 1. core | `core/` | No UI and no app logic: logging, crash logging, paths (and which `claude` to run), running programs (`run`, and `runSync` for a screen that must wait), JSON files (checking, coercing, atomic writes), the tmux servers (`tmux.ts`), gh and glab (`forge.ts`), escape-key codes, pasted images (`images.ts`), the git repos under a folder (`repos.ts`), and every word the screens show (`text.json`) | node only |
 | 2. settings | `settings/` | The Settings rows (`rows.ts`), every setting (`catalog.ts`) and the store (`settings.ts`), the model list, keybinds, prompts, the install's `.env` (`env.ts`) | core |
 | 3. tui | `tui/` | The terminal kit: palette, rendering, input, screen, line editor, path completion, lists, footers, the controls (radio, select, field, chips, button, confirm, header, frame, card, lane header), the overlay every popup runs in, the app shell | core, settings |
-| 4. agents | `agents/` | The model of Claude sessions: agentd and its scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
+| 4. agents | `agents/` | The model of Claude sessions: the agent watch's tick and scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
 | 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, the tray's inbox (its rows, seen, a row's buttons) in `inbox/`, the todo store, filing and hand-off in `todos/`, the Jira client and ticket board in `tickets/`, and the forge and pipeline clients, PR attach records and monitor rows in `monitors/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
 | 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other |
 
-`daemon/` is dominusd, the HTTP API the desktop app uses (below). Like
+`daemon/` is dominusd: the agent watch (once agentd, a process of its own) and the HTTP API the desktop app uses (below). Like
 `bin/`, it sits above every layer. It should run `services/` and below
 only; the imports of app code it still has (the Monitors popup's state
 machine, until Alt+M becomes a client of the API) are listed in
@@ -48,7 +48,10 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            text (text.json: every word on screen),
 │                            images (pasted images: the clipboard, their files, placeholders),
 │                            repos (the git repos under a folder),
-│                            plain (control characters out of text, brief, oneLine),
+│                            plain (control characters out of text, brief, oneLine, ago),
+│                            note (a note's text and tone), links (opening a link),
+│                            editor ($VISUAL or $EDITOR), state-file (JSON files kept
+│                            between openings, changed under a lock),
 │                            prompts/ (the hub's sentences to agents: shared.ts holds the
 │                            blocks several agents get, then one file per kind of agent)
 ├── settings/                settings (the store), rows (the kinds of row and their builders),
@@ -67,7 +70,7 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            keys and clicks), backdrop (the window behind it, dimmed),
 │                            kitty (the graphics protocol), png, gear and gear-art (the
 │                            Dominus gear the rail and the empty board draw)
-├── agents/                  agentd (the process), tick (one tick), lifetime (pid file,
+├── agents/                  tick (one tick of the agent watch), lifetime (pid file,
 │                            clients), sessions (Claude's session files), marks (reviewed
 │                            and stopped), tail (following transcripts), panes (the tmux panes agentd reads),
 │                            transcript, classify, board (lanes), launch (and startBg), client, text,
@@ -82,47 +85,54 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   │                        editor), actions, board (selection), keys
 │   ├── newagent/            the New agent form
 │   └── rail/                the rail and its drawing
-├── tray/                    tray (the command), items, rows (row types), approvals, links,
-│                            navigate, permission
-├── daemon/                  dominusd (entry: the server, its idle exit), http (routes, problems,
-│                            the event stream), context (what routes share: agentd, the
+├── services/                result (what every action returns), agents (answer, close,
+│   │                        restart, stop a monitor, start, seen), launch (claude --bg),
+│   │                        proposals, diff (git's diffs), navigate (going to an agent,
+│   │                        opening popups), diagrams (pane files), keymap (every key)
+│   ├── inbox/               inbox (the tray's snapshot and buttons), items, rows (row
+│   │                        types), approvals, links
+│   ├── todos/               store (the todo list), work (filing and hand-off)
+│   ├── tickets/             board (a Tickets board's state), effects (reading Jira,
+│   │                        starting an agent on a ticket), tracker (the words any
+│   │                        tracker fills), jira (the one adapter: reads Jira, never
+│   │                        writes); its token is in settings/env's .env
+│   └── monitors/            forge (gh and glab: PRs), pipelines (gh and glab: pipelines,
+│                            and running a gate), pages (a forge's pages, up to a cap),
+│                            attach (the drawer's options and their records), checkout
+│                            (clones), sources (which of Docker, Kubernetes, Elastic a
+│                            log watcher can watch from), rows (Running's and PRs' rows)
+├── tray/                    tray (the command)
+├── daemon/                  dominusd (entry: the server, the agent watch, its idle exit),
+│                            watch (the agent tick, once agentd), http (routes, problems,
+│                            the event stream), context (what routes share: the agents, the
 │                            settings, act and noteResult), client (finds or starts dominusd),
 │                            then one file of routes per feature: agents, monitors, proposals,
 │                            tickets, todos, settings, transcript, media, tray
 └── viewer/                  modes, view, logging, tab (the tab-changed and folder watches), and
     │                        one folder per mode or popup:
-    ├── shared/              what several viewers do alike: note (the footer note, its tones
-    │                        and expiry), background (starting claude --bg and logging it),
-    │                        links (opening a link), tab-folder (the tab's folder), editor
-    │                        ($VISUAL or $EDITOR), state-file (JSON files kept between
-    │                        openings, changed under a lock), ring (stepping a choice),
-    │                        images (a pasted image into a field)
-    ├── todo/                todo-view (entry), state, draw, effects, todo-ui (keys), todo (store),
+    ├── shared/              what several viewers do alike: note (the footer note's colours
+    │                        and expiry), tab-folder (the tab's folder), ring (stepping a
+    │                        choice), images (a pasted image into a field), debounce
+    ├── todo/                todo-view (entry), state, draw, effects, todo-ui (keys), colors,
     │                        tabs (where an item's agent or tab is)
     ├── diff/                diff-view (entry), draw, effects, diff (parsing and keys),
     │                        diff-rows (its rows, which the approvals panel draws too)
-    ├── diagrams/            diagram-view (entry), state, draw, effects, diagram (pane file,
-    │                        keys)
+    ├── diagrams/            diagram-view (entry), state, draw, effects, diagram (keys)
     ├── approvals/           state, draw, effects: the approvals panel
     │                        Monitors opens beside Running
     ├── help/                help-view (entry), state, draw, help (the sections)
     ├── settings-panel/      settings-view (entry), state, draw: the Alt+S popup
-    ├── tickets/             tickets-view (entry), state, draw, effects: the Alt+J popup;
-    │                        tracker (the words any tracker fills), jira (the one adapter:
-    │                        reads Jira, never writes); its token is in settings/env's .env
+    ├── tickets/             tickets-view (entry), keys, draw: the Alt+J popup, over
+    │                        services/tickets
     └── monitors/            monitors-view (entry), state, draw, effects: the Alt+M popup;
         │                    world (what effects reach the world through, and the context
         │                    each view's effects get), look (the views' colours, headings
-        │                    and lit hits), cache (what it keeps between openings),
-        │                    rows (Running's and PRs' rows, and the proposals on each),
-        │                    pages (following a forge's pages, up to a cap)
+        │                    and lit hits), cache (what it keeps between openings), options;
+        │                    the forge, pipelines and rows are services/monitors
         ├── running/         draw, effects (the Running view: going to and stopping a monitor)
-        ├── prs/             draw, effects (the PRs view), forge (gh and glab: PRs), checkout
-        │                    (clones), attach (the drawer's options and their records)
-        ├── pipes/           state, draw, effects, rows (the Pipelines view), pipelines (gh
-        │                    and glab: pipelines, and running a gate)
-        └── logs/            state, draw, effects (the Logs form), sources (which of Docker,
-                             Kubernetes, Elastic it can watch from)
+        ├── prs/             draw, effects (the PRs view)
+        ├── pipes/           state, draw, effects, rows (the Pipelines view)
+        └── logs/            state, draw, effects (the Logs form)
 ```
 
 Inside an app folder a screen splits this way. Todo, Diagrams and Alt+M

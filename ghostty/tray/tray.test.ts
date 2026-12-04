@@ -518,10 +518,10 @@ test('a new row is notified once: the first snapshot to list it claims it, later
 
 test('the rows are stale while agentd has no heartbeat, or an old one', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'tray-beat-')), 'agentd.beat')
-  assert.equal(staleness(100_000, file), "agentd isn't running")
+  assert.equal(staleness(100_000, file), "dominusd isn't running")
   writeFileSync(file, '95000')
   assert.equal(staleness(100_000, file), '')
-  assert.equal(staleness(130_000, file), 'agentd last looked 35s ago')
+  assert.equal(staleness(130_000, file), 'dominusd last looked 35s ago')
   // Caught while agentd rewrote it.
   writeFileSync(file, '')
   assert.equal(staleness(130_000, file), '')

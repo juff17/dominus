@@ -361,9 +361,6 @@ export async function world() {
   const close = async () => {
     for (const c of children) c.kill('SIGTERM')
     for (const c of children) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null ? r() : c.once('exit', () => r()))))
-    // agentd follows dominusd out within 15 s; not waited for.
-    const pid = readText(join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'agentd.pid'))
-    if (pid) spawnSync('kill', [pid])
     agentProc.kill()
     monitorProc.kill()
     jira.close()
@@ -378,7 +375,7 @@ export async function world() {
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
     sock: join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.sock'),
     close,
-    // dominusd, once it answers and agentd has listed the agents.
+    // dominusd, once it answers and its agent watch has listed the agents.
     async dominusd() {
       const child = spawn(node, [join(CONF, 'daemon/dominusd.ts'), '--stay'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
       let stderr = ''

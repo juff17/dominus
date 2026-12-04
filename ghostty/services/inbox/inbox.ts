@@ -43,8 +43,8 @@ async function agentServicesHere() {
   return agentServices({ run, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: paths.claudeBin(), CONF: paths.CONF, claudeDir: paths.CLAUDE_DIR, agents: () => [], now: Date.now, log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
 }
 
-// agentd keeps running while a client file was touched in the last few
-// seconds (agentd.ts).
+// dominusd keeps running while a client file was touched in the last few
+// seconds (agents/lifetime.ts).
 export const TRAY_CLIENT = 'tray'
 
 function keepAlive() {

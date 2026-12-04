@@ -188,5 +188,5 @@ test('ghostty-keys --tmux writes the layout’s keys through keybinds.ts', () =>
 
 test('the modules the scripts start are there', () => {
   assert.ok(exists(join(VIEWER, 'modes.ts')))
-  assert.ok(exists(join(CONF, 'agents/agentd.ts')), 'tray.ts starts agentd.ts beside it')
+  assert.ok(exists(join(CONF, 'daemon/dominusd.ts')), 'the hub and the tray start daemon/dominusd.ts')
 })

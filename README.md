@@ -11,7 +11,7 @@ and hooks.
 
 | Folder | What's in it | Installed to |
 |---|---|---|
-| [`ghostty/`](ghostty) | the layout's config, and the hub, rail, tray, viewer and `agentd` (Node.js); see [`docs/architecture.md`](docs/architecture.md) | `~/.config/ghostty/`, file by file |
+| [`ghostty/`](ghostty) | the layout's config, and the hub, rail, tray, viewer and `dominusd` (Node.js); see [`docs/architecture.md`](docs/architecture.md) | `~/.config/ghostty/`, file by file |
 | [`plasmoid/`](plasmoid) | the Agents panel widget (QML) | `~/.local/share/plasma/plasmoids/`, as one folder |
 | [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test) and hooks; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws the Side panel's Diagrams, and the make-diagram skill | copied by `claude plugin install`, with the Side panel; `./install.sh` again updates it |

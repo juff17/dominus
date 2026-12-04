@@ -1,6 +1,6 @@
 // agentd's work, one tick at a time, with what it touches passed in so a
-// test can run it against a fixture. agentd.ts owns the process: the pid
-// file, the loop and when to exit.
+// test can run it against a fixture. dominusd owns the process (daemon/
+// dominusd.ts and watch.ts): the pid file, the loop and when to exit.
 
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -70,6 +70,8 @@ export type AgentdOptions = {
   // For --once: a look that changes nothing. No review marks, no pruning, no
   // proposals dropped and no agent restarted.
   readOnly?: boolean
+  // Each new state, as it is written to state.json: dominusd serves it.
+  onState?: (state: AgentdState) => void
 }
 
 export type Agentd = {
@@ -102,6 +104,7 @@ export function createAgentd({
   listJobs = listJobsDefault,
   restart = restartDefault,
   readOnly = false,
+  onState,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
   const REVIEWED = join(run, 'reviewed')
@@ -283,6 +286,7 @@ export function createAgentd({
       throw err
     }
     last = body
+    onState?.(state)
     return true
   }
 

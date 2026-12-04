@@ -1814,8 +1814,8 @@
       "busy": "Another Go to this window is still waiting for its hub; try again"
     },
     "stale": {
-      "notRunning": "agentd isn't running",
-      "behind": "agentd last looked {secs}s ago"
+      "notRunning": "dominusd isn't running",
+      "behind": "dominusd last looked {secs}s ago"
     },
     "where": {
       "hubTab": "hub tab {tab}",
