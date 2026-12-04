@@ -100,7 +100,8 @@ export function parseDiff(text: string): DiffRow[] {
 }
 
 // A push's diff, all of it or one commit (from=<sha>^ to=<sha>): its files
-// with counts, and the unified text, cut at 1 MB. `git` throws on a
+// with counts, and the unified text, cut at 1 MB: every file's, or `path`'s
+// alone (with the path it had, for a rename). `git` throws on a
 // failure, so a worktree that's gone never reads as no changes.
 export type Git = (cwd: string, args: string[]) => string
 
@@ -110,10 +111,12 @@ export const gitOrThrow: Git = (cwd, args) => {
   return r.out
 }
 
-export function changeOf(git: Git, cwd: string, from: string, to: string) {
+export function changeOf(git: Git, cwd: string, from: string, to: string, path = '') {
   const counts = parseNumstat(git(cwd, ['diff', '--numstat', '-M', '-z', from, to]))
   const files = parseNameStatus(git(cwd, ['diff', '--name-status', '-M', '-z', from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
-  const text = git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', from, to])
+  const one = files.find(f => f.path === path)
+  const only = one ? ['--', one.path, ...(one.old ? [one.old] : [])] : []
+  const text = path && !one ? '' : git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', from, to, ...only])
   const cut = text.length > 1 << 20
   return { from, to, files, diff: cut ? text.slice(0, 1 << 20) : text, isCut: cut }
 }

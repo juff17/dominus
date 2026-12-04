@@ -202,6 +202,11 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.match(whole.diff, /\+export const log/)
   const one = (await get(`/v1/proposals/1001-push-gad/diff?commit=${w.shas.first}`)).body
   assert.deepEqual(one.files.map(f => f.path), ['sync.js'])
+  const file = (await get('/v1/proposals/1001-push-gad/diff?path=log.js')).body
+  assert.deepEqual(file.files.map(f => f.path).sort(), ['log.js', 'sync.js'], 'the file list stays whole')
+  assert.match(file.diff, /\+export const log/)
+  assert.doesNotMatch(file.diff, /sync\.js/)
+  assert.equal((await get('/v1/proposals/1001-push-gad/diff?path=nope.js')).body.diff, '')
   assert.equal((await get('/v1/proposals/1002-reply-ci/diff')).status, 422)
   assert.equal((await get('/v1/proposals/nope')).status, 404)
   assert.equal((await get('/v1/proposals/nope/diff')).status, 404)

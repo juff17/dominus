@@ -11,9 +11,8 @@ import { t } from '../core/text.ts'
 import { alwaysSetting, canAlways, proposalServices } from '../services/proposals.ts'
 import { changeOf, gitOrThrow } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
-import type { Result } from '../services/result.ts'
 import { summary } from '../services/snapshot.ts'
-import type { ActionResult, Context } from './context.ts'
+import { type Context, actionBody as body } from './context.ts'
 import { type Route, Problem, bool, conflict, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 // A proposal as the API shows it whole: its summary, and the parts of the
@@ -55,14 +54,13 @@ function waiting(id: string): Proposal {
   throw notFound(t('tray.act.approvalGone'))
 }
 
-const body = (r: Result): ActionResult => ({ isOk: r.isOk, message: r.message })
 
 // The diff of a push, all of it or one commit. git's complaint is a 422.
-export function pushDiff(p: Proposal, from: string, to: string) {
+export function pushDiff(p: Proposal, from: string, to: string, path = '') {
   const cwd = String(p.worktree ?? '')
   if (!cwd || !from || !to) throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
   try {
-    return changeOf(gitOrThrow, cwd, from, to)
+    return changeOf(gitOrThrow, cwd, from, to, path)
   } catch (err) {
     throw new Problem(422, 'git-failed', errorMessage(err))
   }
@@ -84,7 +82,8 @@ export function proposalRoutes(ctx: Context): Route[] {
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
       const sha = req.query.get('commit')
-      return ok(sha ? pushDiff(p, `${sha}^`, sha) : pushDiff(p, p.lease ?? '', p.head ?? ''))
+      const path = req.query.get('path') ?? ''
+      return ok(sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, p.lease ?? '', p.head ?? '', path))
     }),
 
     route('POST', '/v1/proposals/{proposalId}/approve', async req => {

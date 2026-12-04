@@ -22,9 +22,8 @@ import { EFFORT, MODE, MODEL } from '../settings/catalog.ts'
 import { load as settings } from '../settings/settings.ts'
 import { recents, remember, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion } from '../services/agents.ts'
-import type { Result } from '../services/result.ts'
 import { go, showHub } from '../services/navigate.ts'
-import type { ActionResult, Context } from './context.ts'
+import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, none, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 
@@ -36,7 +35,6 @@ function servicesOf(ctx: Context): AgentServices {
   return agentServices({ run: runProc, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), CONF, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
 }
 
-const body = (r: Result): ActionResult => ({ isOk: r.isOk, message: r.message })
 
 function need(ctx: Context, id: string): Agent {
   const a = ctx.agent(id)

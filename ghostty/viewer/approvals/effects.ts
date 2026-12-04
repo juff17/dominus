@@ -1,5 +1,6 @@
 // What the approvals panel does to the world. approvalEffects() takes the
-// world and what Monitors gives it as `io`, so tests can hand it fakes.
+// world and what Monitors gives it as `io`, so tests can hand it fakes. It
+// settles proposals and reads their diffs through dominusd's API.
 
 import { type SpawnSyncReturns, spawn } from 'node:child_process'
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -8,27 +9,22 @@ import { join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { runSync } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
-import type { ApprovalResult, Proposal } from '../../agents/proposals.ts'
-import { type AlwaysSetting, type ProposalServices, proposalServices, proposalWorld } from '../../services/proposals.ts'
+import type { Proposal } from '../../agents/proposals.ts'
+import { type ProposalServices, changeOverApi, proposalsOverApi } from '../../services/proposals.ts'
+import { type Caller, apiCaller } from '../../services/remote.ts'
 import type { Result } from '../../services/result.ts'
 import { sessionOf } from '../../services/inbox/approvals.ts'
 import type { Shown } from '../../services/navigate.ts'
-import { type DiffFile, parseDiff, parseNameStatus, parseNumstat } from '../diff/diff.ts'
+import { parseDiff } from '../diff/diff.ts'
 import { editorCommand } from '../../core/editor.ts'
 import { openLink } from '../../core/links.ts'
 import { type Approve, type Effect, type State, current, edited, openDiff, reload } from './state.ts'
 
 const log = logger('approvals')
 
-// err is git's first line of complaint.
-export type GitAnswer = { out: string } | { err: string; exit: number | null }
-
 export type ApprovalsWorld = {
-  git: (cwd: string, args: string[]) => GitAnswer
-  runApproval: (p: Proposal, args: string[]) => Promise<ApprovalResult>
-  setSetting: (key: AlwaysSetting[0], value: AlwaysSetting[1]) => void
+  api: Caller
   spawn: typeof spawn
 }
 
@@ -51,13 +47,7 @@ export type ApprovalsEffects = {
   closeWhenDone: () => void
 }
 
-// A failure is handed back for the caller to log and show.
-const git = (cwd: string, args: string[]): GitAnswer => {
-  const r = runSync(['git', '-C', cwd, ...args], { maxBuffer: 1 << 26 })
-  return r.ok ? { out: r.out } : { err: r.err.split('\n')[0], exit: r.exit }
-}
-
-export const world = (): ApprovalsWorld => ({ git, ...proposalWorld(), spawn })
+export const world = (): ApprovalsWorld => ({ api: apiCaller(), spawn })
 
 // The kinds with a busy text of their own.
 const BUSY_KINDS = new Set(['reply', 'comment', 'jira', 'push', 'retry', 'manual'])
@@ -94,7 +84,7 @@ async function settle(c: Ctx, p: Proposal, doing: string, act: (svc: ProposalSer
   io.draw()
   let r: Result
   try {
-    r = await act(proposalServices(io))
+    r = await act(proposalsOverApi(io.api))
   } finally {
     s.busy = ''
   }
@@ -173,34 +163,29 @@ function open({ s, io }: Ctx, p: Proposal, url: string): void {
   )
 }
 
-// Throws, so a worktree that's gone never reads as no changes.
-function gitOut({ io }: Ctx, p: Proposal, args: string[]): string {
-  const cwd = String(p.worktree)
-  const r = io.git(cwd, args)
-  if ('out' in r) return r.out
-  log.error('git failed', { id: p.id, cmd: ['git', '-C', cwd, ...args], exit: r.exit, err: r.err })
-  throw new Error(r.err)
+// The files come with the first one's text, which shows open; another's is
+// asked for as it's opened. git's complaint (a worktree that's gone) is the
+// error, so it never reads as no changes.
+async function openChange(c: Ctx, p: Proposal, commit: string, title: string): Promise<void> {
+  const r = await changeOverApi(c.io.api, p, commit, '')
+  const files = r.data?.files ?? []
+  openDiff(c.s, { title, commit, files, ...(r.isOk ? {} : { error: r.message }) })
+  if (files.length) await readOpen(c, p)
 }
 
-function diffFiles(c: Ctx, p: Proposal, from: string, to: string): { files: DiffFile[]; error?: string } {
-  try {
-    const counts = parseNumstat(gitOut(c, p, ['diff', '--numstat', '-M', '-z', from, to]))
-    const files = parseNameStatus(gitOut(c, p, ['diff', '--name-status', '-M', '-z', from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
-    return { files }
-  } catch (err) {
-    return { files: [], error: errorMessage(err) }
-  }
-}
-
-function readOpen(c: Ctx, p: Proposal | null): void {
+async function readOpen(c: Ctx, p: Proposal | null): Promise<void> {
   const d = c.s.diff
-  const f = d?.files.find(x => x.path === d.open)
-  if (!d || !f || !p) return
-  try {
-    d.rows = parseDiff(gitOut(c, p, ['diff', '-M', '--no-color', '--no-ext-diff', d.from, d.to, '--', f.path, ...(f.old ? [f.old] : [])]))
+  if (!d?.open || !p) return
+  const path = d.open
+  const r = await changeOverApi(c.io.api, p, d.commit, path)
+  // Another file was opened meanwhile.
+  if (c.s.diff !== d || d.open !== path) return
+  if (r.isOk) {
+    d.rows = parseDiff(r.data?.diff ?? '')
     d.error = ''
-  } catch (err) {
-    d.error = errorMessage(err)
+  } else {
+    log.warn('diff not read', { id: p.id, path, err: r.message })
+    d.error = r.message
   }
 }
 
@@ -227,11 +212,10 @@ async function runOne(c: Ctx, e: Effect): Promise<void> {
       open(c, e.p, e.url)
       break
     case 'diff':
-      openDiff(c.s, { title: e.title, from: e.from, to: e.to, ...diffFiles(c, e.p, e.from, e.to) })
-      readOpen(c, e.p)
+      await openChange(c, e.p, e.commit, e.title)
       break
     case 'diffFile':
-      readOpen(c, current(c.s))
+      await readOpen(c, current(c.s))
       break
   }
   if (c.closeAfter) {

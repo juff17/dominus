@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Agent } from '../../agents/classify.ts'
-import type { ApprovalResult, Proposal } from '../../agents/proposals.ts'
+import type { Proposal } from '../../agents/proposals.ts'
+import type { ApiReply } from '../../core/api.ts'
+import { proposalApi } from '../../services/remote.test.ts'
 import { start } from './state.ts'
 import { type ApprovalsIo, approvalEffects } from './effects.ts'
 
@@ -14,26 +16,28 @@ process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'approvals-effe
 
 const push: Proposal = { id: 'p1', kind: 'push', status: 'pending', worktree: '/gone', claude_session: 's1', commits: [{ sha: 'aaa1111' }] }
 
-function fake(over: Partial<ApprovalsIo> = {}) {
+type Settle = Parameters<typeof proposalApi>[0]
+const GONE: ApiReply = { status: 422, body: { type: 'git-failed', title: "fatal: cannot change to '/gone'" } }
+
+function fake(over: Partial<ApprovalsIo> & { settle?: Settle; diff?: (q: URLSearchParams) => ApiReply } = {}) {
   const calls = { approval: [] as string[][], draws: 0, quits: 0, emptied: 0 }
+  const { settle = (verb, id) => (calls.approval.push([verb, id]), { isOk: true, message: 'Rejected' }), diff = () => GONE, ...rest } = over
   const io: ApprovalsIo = {
-    git: () => ({ err: "fatal: cannot change to '/gone'", exit: 128 }),
+    api: proposalApi(settle, diff),
     proposals: () => [],
-    runApproval: async (_, args) => (calls.approval.push(args), { ok: true, message: 'Rejected' }),
     agents: () => [],
     go: async () => ({ ok: true, message: '' }),
-    setSetting: () => {},
     spawn: (() => ({}) as ChildProcess) as unknown as ApprovalsIo['spawn'],
     draw: () => calls.draws++,
     quit: () => calls.quits++,
     emptied: () => calls.emptied++,
     outside: () => ({ status: 0 }) as SpawnSyncReturns<Buffer>,
-    ...over,
+    ...rest,
   }
   return { io, calls }
 }
 
-test('r asks approval.py to reject it, says what it said, and empties the panel once nothing is left', async () => {
+test('r asks dominusd to reject it, says what it said, and empties the panel once nothing is left', async () => {
   const s = start([push])
   const { io, calls } = fake()
   await approvalEffects(s, io).run({ do: 'reject', p: push })
@@ -45,8 +49,30 @@ test('r asks approval.py to reject it, says what it said, and empties the panel 
 
 test('a diff git can’t read keeps git’s own line', async () => {
   const s = start([push])
-  await approvalEffects(s, fake().io).run({ do: 'diff', p: push, from: 'a', to: 'b', title: 'all' })
+  await approvalEffects(s, fake().io).run({ do: 'diff', p: push, commit: '', title: 'all' })
   assert.deepEqual([s.diff?.files, s.diff?.error], [[], "fatal: cannot change to '/gone'"])
+})
+
+test('a diff opens on its first file’s text, and another file’s is asked for as it opens', async () => {
+  const asked: string[] = []
+  const files = [
+    { path: 'a.ts', status: 'M', untracked: false, add: 1, del: 1, binary: false },
+    { path: 'b.ts', status: 'M', untracked: false, add: 1, del: 1, binary: false },
+  ]
+  const text = (path: string) => `diff --git a/${path} b/${path}\n--- a/${path}\n+++ b/${path}\n@@ -1 +1 @@\n-old ${path}\n+new ${path}\n`
+  const { io } = fake({
+    diff: q => (asked.push(q.toString()), { status: 200, body: { files, diff: q.get('path') ? text(q.get('path') ?? '') : '', isCut: false } }),
+  })
+  const s = start([push])
+  const fx = approvalEffects(s, io)
+  await fx.run({ do: 'diff', p: push, commit: 'aaa1111', title: 'aaa1111' })
+  assert.deepEqual(asked, ['commit=aaa1111', 'commit=aaa1111&path=a.ts'])
+  assert.deepEqual([s.diff?.open, s.diff?.error], ['a.ts', ''])
+  assert.ok(s.diff?.rows.some(r => r.text?.includes('new a.ts')))
+  if (s.diff) s.diff.open = 'b.ts'
+  await fx.run({ do: 'diffFile', file: files[1] })
+  assert.equal(asked.at(-1), 'commit=aaa1111&path=b.ts')
+  assert.ok(s.diff?.rows.some(r => r.text?.includes('new b.ts')))
 })
 
 test('g with the session gone says so and stays open; with it there, goes and closes Monitors', async () => {
@@ -71,7 +97,7 @@ test('a proposal that came in while the last one settled keeps the panel open on
 test('a settle that failed because its proposal went still guards the one that replaced it', async () => {
   const s = start([push])
   const next: Proposal = { ...push, id: 'p2' }
-  const { io } = fake({ proposals: () => [next], runApproval: async () => ({ ok: false, message: 'That approval is gone' }) })
+  const { io } = fake({ proposals: () => [next], settle: () => ({ isOk: false, message: 'That approval is gone' }) })
   await approvalEffects(s, io).run({ do: 'approve', p: push, always: false })
   assert.equal(s.changed, true)
   const settled = start([push])
@@ -79,26 +105,33 @@ test('a settle that failed because its proposal went still guards the one that r
   assert.equal(settled.changed, false, 'one approved here goes quietly')
 })
 
-test('A whose always couldn’t be saved says so with the result', async () => {
+test('an approve carries the edited reply, always and the commits handed back', async () => {
+  const seen: unknown[] = []
+  const { io } = fake({ settle: (verb, id, body) => (seen.push([verb, id, body]), { isOk: true, message: 'Posted' }) })
+  await approvalEffects(start([push]), io).run({ do: 'approve', p: push, always: true, body: 'Fixed', drop: ['bbb'] })
+  assert.deepEqual(seen, [['approve', 'p1', { always: true, body: 'Fixed', drop: ['bbb'] }]])
+})
+
+test('a dominusd that won’t answer is shown, and the panel isn’t left busy', async () => {
   const s = start([push])
-  const { io } = fake({
-    setSetting: () => {
-      throw new Error('disk full')
-    },
-    proposals: () => [push],
-  })
-  await approvalEffects(s, io).run({ do: 'approve', p: push, always: true })
-  assert.equal(s.note?.tone, 'bad')
-  assert.match(s.note?.text ?? '', /Rejected · Couldn't save the setting: disk full/)
+  const { io } = fake()
+  io.api = { ...io.api, ensure: async () => false }
+  await approvalEffects(s, io).run({ do: 'reject', p: push })
+  assert.deepEqual([s.busy, s.note], ['', { text: "dominusd isn't answering", tone: 'bad' }])
 })
 
 test('a close key while it settles closes once it is done; a second closes at once', async () => {
   const s = start([push])
-  let finish = (_: ApprovalResult) => {}
+  let finish = (_: { isOk: boolean; message: string }) => {}
+  let asked = () => {}
+  const reached = new Promise<void>(r => {
+    asked = r
+  })
   const { io, calls } = fake({
-    runApproval: () =>
-      new Promise<ApprovalResult>(resolve => {
+    settle: () =>
+      new Promise(resolve => {
         finish = resolve
+        asked()
       }),
   })
   const fx = approvalEffects(s, io)
@@ -106,46 +139,16 @@ test('a close key while it settles closes once it is done; a second closes at on
   fx.closeWhenDone()
   assert.equal(calls.quits, 0)
   assert.match(s.busy, /press again to close now/)
-  finish({ ok: true, message: 'Rejected' })
+  await reached
+  finish({ isOk: true, message: 'Rejected' })
   await done
   assert.equal(calls.quits, 1)
-  const again = fake({ runApproval: () => new Promise<ApprovalResult>(() => {}) })
+  const again = fake({ settle: () => new Promise(() => {}) })
   const fx2 = approvalEffects(start([push]), again.io)
   void fx2.run({ do: 'reject', p: push })
   fx2.closeWhenDone()
   fx2.closeWhenDone()
   assert.equal(again.calls.quits, 1)
-})
-
-test('an edited reply’s file goes once approval.py is done, even when it throws', async () => {
-  const s = start([push])
-  let file = ''
-  const { io } = fake({
-    runApproval: async (_, args) => {
-      file = args[args.indexOf('--body-file') + 1]
-      assert.equal(existsSync(file), true)
-      throw new Error('spawn python3 ENOENT')
-    },
-  })
-  await approvalEffects(s, io).run({ do: 'approve', p: push, always: false, body: 'Fixed' })
-  assert.equal(existsSync(file), false)
-  assert.deepEqual([s.busy, s.note?.tone], ['', 'bad'])
-  assert.match(s.note?.text ?? '', /ENOENT/)
-})
-
-test('a reply that can’t be written is shown, not approved unedited, and never rejects', async () => {
-  const s = start([push])
-  const { io, calls } = fake()
-  const was = process.env.TMPDIR
-  process.env.TMPDIR = '/nonexistent/approvals-test'
-  try {
-    await approvalEffects(s, io).run({ do: 'approve', p: push, always: false, body: 'Fixed' })
-  } finally {
-    process.env.TMPDIR = was
-  }
-  assert.deepEqual(calls.approval, [])
-  assert.equal(s.note?.tone, 'bad')
-  assert.match(s.note?.text ?? '', /Couldn't write the reply/)
 })
 
 test('the editor is $VISUAL before $EDITOR, run with its arguments, and its file is removed', async () => {

@@ -21,8 +21,8 @@ export type { Note, Tone } from '../shared/note.ts'
 // why git couldn't give the files.
 export type DiffView = {
   title: string
-  from: string
-  to: string
+  // One commit's sha, or '' for the whole push.
+  commit: string
   files: DiffFile[]
   error: string
   cursor: number
@@ -70,7 +70,7 @@ export type Effect =
   | { do: 'dismiss'; p: Proposal }
   | { do: 'go'; p: Proposal }
   | { do: 'editor'; p: Proposal; text: string }
-  | { do: 'diff'; p: Proposal; from: string; to: string; title: string }
+  | { do: 'diff'; p: Proposal; commit: string; title: string }
   | { do: 'diffFile'; file: DiffFile }
   | { do: 'open'; p: Proposal; url: string }
 export type KeyResult = Effect | 'close' | undefined
@@ -238,8 +238,8 @@ export function paste(s: State, text: string): void {
   pasteField(s, 'draft', text)
 }
 
-export function openDiff(s: State, { title, from, to, files, error = '' }: Pick<DiffView, 'title' | 'from' | 'to' | 'files'> & { error?: string }): void {
-  s.diff = { title, from, to, files, error, cursor: 0, open: files[0]?.path ?? '', rows: [], scroll: 0, follow: true }
+export function openDiff(s: State, { title, commit, files, error = '' }: Pick<DiffView, 'title' | 'commit' | 'files'> & { error?: string }): void {
+  s.diff = { title, commit, files, error, cursor: 0, open: files[0]?.path ?? '', rows: [], scroll: 0, follow: true }
 }
 
 // The overlay's own closing keys (tui/overlay.ts) would throw away a reply
@@ -327,7 +327,7 @@ const KEYS: Record<string, ProposalKey> = {
   '\r': (s, p) => {
     const c = commitsOf(p)[s.commit]
     if (p.kind !== 'push' || !c?.sha) return undefined
-    return { do: 'diff', p, from: `${c.sha}^`, to: c.sha, title: `${c.sha.slice(0, 7)} ${c.subject ?? ''}`.trim() }
+    return { do: 'diff', p, commit: c.sha, title: `${c.sha.slice(0, 7)} ${c.subject ?? ''}`.trim() }
   },
   ' ': (s, p) => {
     const commits = commitsOf(p)
@@ -368,7 +368,7 @@ const KEYS: Record<string, ProposalKey> = {
   x: (s, p) => (p.status === 'pending' || !looked(s, 'approvals.notes.replaced') ? undefined : { do: 'dismiss', p }),
   g: (_, p) => ({ do: 'go', p }),
   d: (_, p) =>
-    p.kind === 'push' ? { do: 'diff', p, from: p.lease ?? '', to: p.head ?? '', title: t('approvals.diff.allCommits', { n: commitsOf(p).length }) } : undefined,
+    p.kind === 'push' ? { do: 'diff', p, commit: '', title: t('approvals.diff.allCommits', { n: commitsOf(p).length }) } : undefined,
   o: (_, p) => {
     const link = proposalLink(p)
     return link ? { do: 'open', p, url: link.url } : undefined

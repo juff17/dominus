@@ -10,10 +10,9 @@ import { type Image, imageList } from '../core/images.ts'
 import { bin, claudeBin } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
-import type { Result } from '../services/result.ts'
 import { CATEGORIES, TYPES, type Item, add, category, change, filingState, filingTimeoutMs, find, handoffHere, load, remove, repoOf, taskType } from '../services/todos/store.ts'
 import { type HandoffHow, todoServices } from '../services/todos/work.ts'
-import type { ActionResult, Context } from './context.ts'
+import { type ActionResult, type Context, actionBody as body } from './context.ts'
 import { type Route, bool, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 const expand = (p: string): string => (p.startsWith('~/') ? join(homedir(), p.slice(2)) : p)
@@ -39,7 +38,6 @@ export function todoView(i: Item, now = Date.now()) {
 }
 
 const todoSvc = todoServices({ spawn, settings, claude: () => claudeBin(), node: process.execPath, todoCli: bin('ghostty-todo') })
-const body = (r: Result): ActionResult => ({ isOk: r.isOk, message: r.message })
 
 // One agent after another, as the Todo pane's w does.
 async function handOff(items: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {

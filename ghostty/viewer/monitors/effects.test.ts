@@ -13,6 +13,7 @@ const { monitorsEffects } = await import('./effects.ts')
 const { readCache, configuredHosts } = await import('./cache.ts')
 const { onKey, start, setAgents } = await import('./state.ts')
 const { keyReader } = await import('./keys.ts')
+const { proposalApi } = await import('../../services/remote.test.ts')
 type KeysIo = import('./keys.ts').KeysIo
 const { load } = await import('../../settings/settings.ts')
 type World = import('./effects.ts').World
@@ -79,9 +80,7 @@ function world(dir: string, more: Partial<World> = {}) {
     agents: () => [AGENT],
     proposals: () => [],
     approvals: {
-      git: () => ({ out: '' }),
-      runApproval: async (_, args) => (calls.push(['approval', ...args]), { ok: true, message: 'Retried' }),
-      setSetting: () => {},
+      api: proposalApi((verb, id) => (calls.push(['approval', verb, id]), { isOk: true, message: 'Retried' })),
       spawn: (() => ({})) as unknown as ApprovalsWorld['spawn'],
     },
     go: async a => (calls.push(['go', a.id]), { ok: true, message: 'in the hub' }),
@@ -477,11 +476,11 @@ test('the panel settles through approval.py, re-reads the proposals, and closes 
     const retry: Proposal = { id: 'p1', kind: 'retry', status: 'pending', title: 'Retry test:unit', claude_session: 's1', at: NOW, job: { name: 'test:unit' } }
     let waiting = [retry]
     const { io, calls, views } = world(dir, { proposals: () => waiting })
-    io.approvals.runApproval = async (_, args) => {
-      calls.push(['approval', ...args])
+    io.approvals.api = proposalApi((verb, id) => {
+      calls.push(['approval', verb, id])
       waiting = []
-      return { ok: true, message: 'Retried' }
-    }
+      return { isOk: true, message: 'Retried' }
+    })
     const fx = monitorsEffects(s, io, { layout: 'layout-1' })
     fx.load()
     assert.equal(s.proposals.length, 1)
@@ -664,11 +663,11 @@ test('aa in one read approves only the first proposal, never the one its settle 
     const two: Proposal = { ...one, id: 'p2', title: 'Retry test:e2e' }
     let waiting = [one, two]
     const { io, calls } = world(dir, { proposals: () => waiting })
-    io.approvals.runApproval = async (p, args) => {
-      calls.push(['approval', ...args])
-      waiting = waiting.filter(w => w.id !== p.id)
-      return { ok: true, message: 'Retried' }
-    }
+    io.approvals.api = proposalApi((verb, id) => {
+      calls.push(['approval', verb, id])
+      waiting = waiting.filter(w => w.id !== id)
+      return { isOk: true, message: 'Retried' }
+    })
     const fx = monitorsEffects(s, { ...io, draw: drawn(s) })
     fx.load()
     const take = keys(s, fx)

@@ -487,7 +487,7 @@ test('a push’s diff takes the whole body; nothing waiting says so in the panel
   const s = waiting()
   onKey(s, 'j')
   onKey(s, 'a')
-  s.panel!.ap.diff = { title: 'all 2 commits', from: 'a', to: 'b', files: [{ path: 'src/sync.ts', status: 'M', untracked: false, add: 12, del: 3, binary: false }], error: '', cursor: 0, open: '', rows: [], scroll: 0, follow: true }
+  s.panel!.ap.diff = { title: 'all 2 commits', commit: '', files: [{ path: 'src/sync.ts', status: 'M', untracked: false, add: 12, del: 3, binary: false }], error: '', cursor: 0, open: '', rows: [], scroll: 0, follow: true }
   const diff = text(draw(s))
   assert.match(diff, /^ DIFF +all 2 commits +1 file$/m)
   assert.doesNotMatch(diff, /┃|state +kind/)

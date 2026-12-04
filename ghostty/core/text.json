@@ -2965,5 +2965,9 @@
       "todoGone": "That todo is gone.",
       "todoNotSaved": "Couldn't save the todo."
     }
+  },
+  "api": {
+    "down": "dominusd isn't answering",
+    "status": "dominusd answered {status}"
   }
 }

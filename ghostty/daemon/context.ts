@@ -8,10 +8,13 @@ import type { Agent } from '../agents/classify.ts'
 import { type Proposal, readApprovals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
+import type { Result, Tone } from '../services/result.ts'
 import { type Snapshot, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
-export type ActionResult = { isOk: boolean; message: string }
+export type ActionResult = { isOk: boolean; message: string; tone?: Tone }
+
+export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
 
 // A popup's footer note as a result: a warning or a failure is not a
 // success; done, under way, or plain news is.

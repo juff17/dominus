@@ -354,6 +354,7 @@ paths:
       parameters:
         - { $ref: '#/components/parameters/ProposalId' }
         - { in: query, name: commit, schema: { type: string }, description: One commit's sha; left out, the whole push }
+        - { in: query, name: path, schema: { type: string }, description: "One file's diff (its old path too, for a rename); left out, every file's. The file list is always whole" }
       responses:
         '200':
           description: The diff
@@ -1069,6 +1070,10 @@ components:
       properties:
         isOk: { type: boolean }
         message: { type: string }
+        tone:
+          type: string
+          enum: [ok, warn, bad, info]
+          description: How it reads. ok went as asked, warn went but not as hoped, bad failed, info did nothing and says why
 
     Shown:
       description: An action's result, for one that may have shown something in Ghostty

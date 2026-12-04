@@ -10,6 +10,8 @@ import { type ApprovalResult, type Proposal, runApproval } from '../agents/propo
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { set as setSetting } from '../settings/settings.ts'
+import type { DiffFile } from './diff.ts'
+import { type Caller, apiCaller, request } from './remote.ts'
 import { type Result, bad, ok } from './result.ts'
 
 const log = logger('approvals')
@@ -116,4 +118,26 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
   }
 
   return { approve, reject: p => settle(p, 'reject', []), dismiss: p => settle(p, 'dismiss', []) }
+}
+
+// The same actions through dominusd, for a client of its API. Approving
+// waits for approval.py, as the panel stays busy until it ends. A dismiss
+// answers with nothing to say, so it says it's done.
+export function proposalsOverApi(c: Caller = apiCaller()): ProposalServices {
+  const at = (p: Proposal, verb = '') => `/v1/proposals/${encodeURIComponent(p.id)}${verb}`
+  const said = (r: Result): Result => (r.isOk && !r.message ? { ...r, message: t('approvals.notes.done') } : r)
+  return {
+    approve: async (p, a = {}) =>
+      said(await request(c, 'POST', `${at(p, '/approve')}?wait=true`, { always: a.always ?? false, ...(a.body !== undefined ? { body: a.body } : {}), ...(a.drop?.length ? { drop: a.drop } : {}) })),
+    reject: async p => said(await request(c, 'POST', at(p, '/reject'))),
+    dismiss: async p => said(await request(c, 'DELETE', at(p))),
+  }
+}
+
+// A push's diff through dominusd: every file, and `path`'s text alone, of
+// one commit or ('') the whole push.
+export type Change = { files: DiffFile[]; diff: string; isCut: boolean }
+export const changeOverApi = (c: Caller, p: Proposal, commit: string, path: string): Promise<Result<Change>> => {
+  const q = new URLSearchParams({ ...(commit ? { commit } : {}), ...(path ? { path } : {}) }).toString()
+  return request<Change>(c, 'GET', `/v1/proposals/${encodeURIComponent(p.id)}/diff${q ? `?${q}` : ''}`)
 }

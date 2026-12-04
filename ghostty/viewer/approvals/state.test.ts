@@ -88,20 +88,20 @@ test('a push: arrows pick a commit, enter shows its diff, space drops it, and a 
   assert.equal(s.commit, 1)
   onKey(s, '\x1b[B')
   assert.equal(s.commit, 1, 'held at the last')
-  assert.deepEqual(onKey(s, '\r'), { do: 'diff', p: push(), from: 'bbb2222^', to: 'bbb2222', title: 'bbb2222' })
+  assert.deepEqual(onKey(s, '\r'), { do: 'diff', p: push(), commit: 'bbb2222', title: 'bbb2222' })
   onKey(s, ' ')
   assert.deepEqual(onKey(s, 'a'), { do: 'approve', p: push(), always: false, drop: ['bbb2222'] })
   onKey(s, '\x1b[A')
   onKey(s, ' ')
   assert.equal(s.drop.size, 1, 'the last commit kept can’t be dropped')
   assert.match(noteOf(s), /Keep at least one/)
-  assert.deepEqual(onKey(start([push({ lease: 'l', head: 'h' })]), 'd'), { do: 'diff', p: push({ lease: 'l', head: 'h' }), from: 'l', to: 'h', title: 'all 2 commits' })
+  assert.deepEqual(onKey(start([push({ lease: 'l', head: 'h' })]), 'd'), { do: 'diff', p: push({ lease: 'l', head: 'h' }), commit: '', title: 'all 2 commits' })
 })
 
 test('the diff: j k pick a file, enter opens one at a time, esc goes back to the proposal', () => {
   const s = start([push()])
   const files = [file('a.py'), file('b.py')]
-  openDiff(s, { title: 'all 2 commits', from: 'l', to: 'h', files })
+  openDiff(s, { title: 'all 2 commits', commit: '', files })
   assert.equal(diffOf(s).open, 'a.py', 'the first file opens with it')
   onKey(s, 'j')
   assert.deepEqual(onKey(s, '\r'), { do: 'diffFile', file: files[1] })
@@ -115,9 +115,9 @@ test('the diff: j k pick a file, enter opens one at a time, esc goes back to the
 
 test('a diff git couldn’t read keeps why; opening a file again clears it', () => {
   const s = start([push()])
-  openDiff(s, { title: 'all', from: 'l', to: 'h', files: [], error: 'fatal: cannot change to /gone' })
+  openDiff(s, { title: 'all', commit: '', files: [], error: 'fatal: cannot change to /gone' })
   assert.equal(diffOf(s).error, 'fatal: cannot change to /gone')
-  openDiff(s, { title: 'all', from: 'l', to: 'h', files: [file('a.py')] })
+  openDiff(s, { title: 'all', commit: '', files: [file('a.py')] })
   assert.equal(diffOf(s).error, '')
   diffOf(s).error = 'fatal: bad object h'
   onKey(s, '\r')
