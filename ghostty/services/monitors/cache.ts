@@ -1,15 +1,14 @@
-// What Alt+M keeps between openings (the PR list, the pipelines, the gates
-// you skipped and the pipelines you dismissed), and which hosts and projects
-// it asks.
+// What dominusd keeps of Monitors between runs (the PR list, the pipelines,
+// the gates you skipped and the pipelines you dismissed), and which hosts and
+// projects it asks.
 
 import { isRecord } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { ForgeId } from '../../core/forge.ts'
-import type { HostResult } from '../../services/monitors/forge.ts'
-import type { PipeHost, PipeQuery, PrSource } from '../../services/monitors/pipelines.ts'
-import { type RunRow, parsePrUrl } from '../../services/monitors/rows.ts'
-import type { MonitorsState } from './state.ts'
+import type { HostResult } from './forge.ts'
+import type { PipeHost, PipeQuery, PrSource } from './pipelines.ts'
+import { type RunRow, parsePrUrl } from './rows.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 
 const log = logger('monitors')
@@ -19,7 +18,7 @@ export const configuredHosts = (v: Pick<Settings, 'monitors.githubHosts' | 'moni
   ...v['monitors.gitlabHosts'].map(host => ({ forge: 'gl' as const, host })),
 ]
 
-// What the popup keeps between openings, in one file: the PR list, and the
+// What it keeps, in one file: the PR list, and the
 // pipelines with the gates you skipped and the pipelines you dismissed.
 export type PipesCache = { hosts: PipeHost[]; skipped: Record<string, string>; dismissed: string[] }
 export type Cache = { prs: HostResult[]; pipes: PipesCache }
@@ -45,7 +44,9 @@ function cacheOf(v: unknown): Cache {
 
 export const readCache = (file: string): Cache => readStateFile({ file, parse: cacheOf, log, unreadable: 'cache unreadable' })
 
-export function writeCache(file: string, s: Pick<MonitorsState, 'hosts' | 'pipes'>): void {
+export type Cached = { hosts: readonly HostResult[]; pipes: { hosts: readonly PipeHost[]; skipped: Readonly<Record<string, string>>; dismissed: ReadonlySet<string> } }
+
+export function writeCache(file: string, s: Cached): void {
   const value = { v: 1, prs: s.hosts, pipelines: { hosts: s.pipes.hosts, skipped: s.pipes.skipped, dismissed: [...s.pipes.dismissed] } }
   try {
     writeStateFile(file, value)

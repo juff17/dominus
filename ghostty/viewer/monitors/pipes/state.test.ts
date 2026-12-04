@@ -6,7 +6,8 @@ import { test } from 'node:test'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { t } = await import('../../../core/text.ts')
-const { itemsOf, keptDismissed, keptSkips, pastePipes, pipesKey, selectedItem, startPipes, movePipes, watchTarget } = await import('./state.ts')
+const { keptDismissed, keptSkips } = await import('../../../services/monitors/pipelines.ts')
+const { itemsOf, pastePipes, pipesKey, selectedItem, startPipes, movePipes, watchTarget } = await import('./state.ts')
 const { hiddenCount, nowOf, pipeItems, waitingCount, watchedPipes } = await import('./rows.ts')
 const { gitlabPipe, githubPipe } = await import('../../../services/monitors/pipelines.ts')
 type PipeHost = import('../../../services/monitors/pipelines.ts').PipeHost

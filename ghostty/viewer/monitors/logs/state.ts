@@ -5,6 +5,9 @@ import { t } from '../../../core/text.ts'
 import { type Image, keptImages } from '../../../core/images.ts'
 import { editField, pasteField } from '../../../tui/line.ts'
 import { type Blocked, LOCAL, REMOTES, type Source, matchesAny } from '../../../services/monitors/sources.ts'
+import type { LogsOptions, LogsSpec } from '../../../services/monitors/logs.ts'
+
+export type { LogsOptions, LogsSpec } from '../../../services/monitors/logs.ts'
 import { CTRL_S } from '../../../tui/input.ts'
 import { around } from '../../shared/ring.ts'
 import type { Tone } from '../../shared/note.ts'
@@ -13,19 +16,6 @@ export type LogsField = 'env' | 'source' | 'task' | 'level' | 'for' | 'model' | 
 export const LOGS_FIELDS: readonly LogsField[] = ['env', 'source', 'task', 'level', 'for', 'model', 'effort']
 type Stepped = Extract<LogsField, 'level' | 'for' | 'model' | 'effort'>
 
-// From Settings › Monitors › Logs.
-export type LogsOptions = {
-  envs: readonly string[]
-  levels: readonly string[]
-  fors: readonly string[]
-  models: readonly string[]
-  efforts: readonly string[]
-  level: string
-  for: string
-  model: string
-  effort: string
-  protect: readonly string[]
-}
 
 // `blocked` is null until the sources have been checked; `confirm` is set
 // while a protected env asks; `images` were pasted into Watch for (`task`).
@@ -42,19 +32,6 @@ export type LogsState = Record<Stepped, string> & {
   images?: Image[]
 }
 
-// `images` were pasted into Watch for, which names each [Image #n].
-export type LogsSpec = {
-  env: string;
-  source: Source;
-  folder: string;
-  level: string;
-  for: string;
-  watchFor: string;
-  model: string;
-  effort: string;
-  protected: boolean;
-  images?: Image[]
-}
 export type LogsAct = { do: 'logs'; spec: LogsSpec } | null
 
 export const DEFAULT_LOGS: LogsOptions = {
@@ -109,19 +86,6 @@ export function setWorld(l: LogsState, blocked: Blocked, folder: string): void {
   pickEnv(l, envsOf(l).includes(l.env) && envOpen(l, l.env) ? l.env : LOCAL)
 }
 
-// What the log-watcher is told after its first line (/dominus:log-watcher watch).
-export const logsLines = (s: LogsSpec): string[] => [
-  `Environment: ${s.env}`,
-  `Source: ${s.source}`,
-  `Folder: ${s.folder}`,
-  `Level: ${s.level}`,
-  `For: ${s.for}`,
-]
-// What to watch for goes last in the prompt, as typed, under this label.
-export const WATCH_FOR_LABEL = 'Watch for:'
-
-// Running finds the new session by this name.
-export const logsName = (env: string): string => `logs ${env}`
 
 
 // env and source skip what's grayed out.

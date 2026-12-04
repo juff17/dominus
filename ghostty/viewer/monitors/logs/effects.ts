@@ -6,7 +6,8 @@ import { defaultFolder } from '../../../settings/settings.ts'
 import { matchName } from '../../../services/monitors/rows.ts'
 import { startedOne } from '../state.ts'
 import { type Ctx, log, spawnMonitor, startOnce } from '../world.ts'
-import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName, setWorld } from './state.ts'
+import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from '../../../services/monitors/logs.ts'
+import { setWorld } from './state.ts'
 
 export async function readLogsWorld({ s, io, layout }: Ctx): Promise<void> {
   const ms = io.now()

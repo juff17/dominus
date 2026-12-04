@@ -9,7 +9,8 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { blockedSources, kubeconfigs, matchesAny, mcpServers } = await import('../../../services/monitors/sources.ts')
 const { onPath } = await import('../../../core/forge.ts')
-const { WATCH_FOR_LABEL, envOpen, envsOf, logsKey, logsLines, pasteLogs, setWorld, sourcesFor, startLogs } = await import('./state.ts')
+const { WATCH_FOR_LABEL, logsLines } = await import('../../../services/monitors/logs.ts')
+const { envOpen, envsOf, logsKey, pasteLogs, setWorld, sourcesFor, startLogs } = await import('./state.ts')
 const { launch } = await import('../../../agents/launch.ts')
 type LogsState = import('./state.ts').LogsState
 type Blocked = import('../../../services/monitors/sources.ts').Blocked

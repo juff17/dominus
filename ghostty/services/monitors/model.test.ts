@@ -1,0 +1,426 @@
+// Each test hands the model a fake world, so nothing real is fetched or
+// started.
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-model-'))
+
+const { monitors } = await import('./model.ts')
+const { configuredHosts, pipeQueries, readCache } = await import('./cache.ts')
+const { runRows } = await import('./rows.ts')
+const { load } = await import('../../settings/settings.ts')
+type MonitorsWorld = import('./model.ts').MonitorsWorld
+type HostResult = import('./forge.ts').HostResult
+type Pr = import('./forge.ts').Pr
+type Pipe = import('./pipelines.ts').Pipe
+type Agent = import('../../agents/classify.ts').Agent
+type Settings = import('../../settings/catalog.ts').Settings
+
+const NOW = Date.UTC(2026, 10, 11, 12)
+const PR: Pr = {
+  forge: 'gh',
+  host: 'github.com',
+  repo: 'jl/gad',
+  number: 77,
+  url: 'https://github.com/jl/gad/pull/77',
+  title: 'Retry the sync job',
+  draft: false,
+  author: 'jl',
+  head: 'jl/sync-retry',
+  base: 'main',
+  createdAt: NOW,
+  pipeline: { state: 'passed', job: '', done: 1, total: 1 },
+  reviews: { approvedBy: [], required: 0, changes: false, waiting: false, threads: 0, reviewers: [] },
+  branch: { state: 'ok', behind: 0 },
+  mine: true,
+  review: false,
+}
+const OTHER: Pr = { ...PR, repo: 'jl/elsewhere', number: 5, url: 'https://github.com/jl/elsewhere/pull/5' }
+const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 5, prs, ok: true, ...more }) as HostResult
+
+const AGENT = {
+  id: 's1',
+  pid: 900,
+  kind: 'bg',
+  title: 'monitor #77',
+  repo: 'gad',
+  cwd: '/p/gad',
+  model: 'claude-sonnet-5-5',
+  prompt: '',
+  pane: null,
+  jobId: 'j1',
+  monitors: [{ key: 's1:t1', task: 't1', description: 'PR #77', kind: 'pr-babysit', command: 'python3 watch_pr.py https://github.com/jl/gad/pull/77', state: 'watching', busy: false, event: null, startedAt: NOW, ended: null }],
+} as unknown as Agent
+
+const PIPE: Pipe = {
+  forge: 'gl',
+  host: 'gitlab.example.com',
+  project: 'platform/api',
+  id: 4512,
+  url: 'https://gitlab.example.com/platform/api/-/pipelines/4512',
+  ref: 'v2.14.0',
+  sha: '8c41d2e',
+  trigger: 'tag',
+  state: 'manual',
+  stages: [{ name: 'deploy', state: 'manual', done: 0, total: 1 }],
+  gates: [{ id: '9001', kind: 'job', name: 'deploy:prod-eu', stage: 'deploy', env: '', sha: '8c41d2e', url: '' }],
+  failed: '',
+  at: NOW,
+  pr: '',
+  prRef: '',
+}
+
+// A child that says `out` and exits with `code` once listened to.
+function child(code: number, out = '') {
+  const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
+  setImmediate(() => {
+    if (out) c.stdout.emit('data', Buffer.from(out))
+    c.emit('close', code)
+  })
+  return c
+}
+
+function world(dir: string, more: Partial<MonitorsWorld> = {}) {
+  const calls: unknown[][] = []
+  const settings = { ...load(), 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': [] } as Settings
+  const w: MonitorsWorld = {
+    forge: { fetch: async (forge, h) => (calls.push(['fetch', forge, h]), host([PR, OTHER])) },
+    spawn: ((cmd: string, args: readonly string[], opts: { cwd?: string }) => (calls.push(['spawn', cmd, args, opts.cwd]), child(0, 'started job 1'))) as unknown as MonitorsWorld['spawn'],
+    settings: () => settings,
+    claude: () => '/bin/claude',
+    plugin: () => true,
+    pipelines: {
+      fetch: async q => (calls.push(['pipes', q.forge, q.host, q.projects, q.prs.map(p => p.url)]), { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }),
+      run: async (pipe, gate) => (calls.push(['gate', pipe.id, gate.id]), { ok: true }),
+    },
+    sources: folder => (calls.push(['sources', folder]), { elastic: 'elastic' }),
+    cacheFile: join(dir, 'cache.json'),
+    attachedFile: join(dir, 'attached.json'),
+    known: () => [],
+    home: dir,
+    now: () => NOW,
+    ...more,
+  }
+  return { w, calls, settings }
+}
+
+function fresh() {
+  const dir = mkdtempSync(join(tmpdir(), 'monitors-model-'))
+  return { dir, done: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+const OPTIONS = { watch: { pipeline: true, comments: true, rebase: true, ping: true }, until: 'merged' as const, model: 'sonnet', effort: 'medium', brief: '' }
+const turn = () => new Promise(r => setImmediate(r))
+
+test('it opens with the cache, kept to the hosts Settings lists, then refreshes and writes it back', async () => {
+  const { dir, done } = fresh()
+  try {
+    writeFileSync(join(dir, 'cache.json'), JSON.stringify({ v: 1, prs: [host([PR]), host([], { host: 'gone.example' })] }))
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [AGENT], () => [])
+    assert.deepEqual(
+      m.data.hosts.map(h => h.host),
+      ['github.com'],
+    )
+    await m.refresh()
+    assert.deepEqual(calls.filter(c => c[0] === 'fetch'), [['fetch', 'gh', 'github.com']])
+    // Then the pipelines: the projects of its open PRs, and the PR its monitor watches.
+    assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [['pipes', 'gh', 'github.com', ['jl/gad', 'jl/elsewhere'], ['https://github.com/jl/gad/pull/77']]])
+    assert.equal(m.data.hosts[0].prs.length, 2)
+    assert.equal(m.data.refreshing, false)
+    assert.equal(readCache(join(dir, 'cache.json')).prs[0].prs.length, 2)
+    assert.equal(readCache(join(dir, 'cache.json')).pipes.hosts.length, 1, 'the pipelines are written beside the PRs')
+    assert.deepEqual(readCache(join(dir, 'nothing.json')), { prs: [], pipes: { hosts: [], skipped: {}, dismissed: [] } })
+  } finally {
+    done()
+  }
+})
+
+test('the hosts: GitHub’s then GitLab’s', () => {
+  assert.deepEqual(configuredHosts({ 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }), [
+    { forge: 'gh', host: 'github.com' },
+    { forge: 'gl', host: 'gl.example' },
+  ])
+})
+
+test('starting PRs runs claude --bg in each one’s clone with the options in its prompt, records them, and says which it couldn’t', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    const r = await m.startPrs([PR, OTHER], OPTIONS)
+    const spawned = calls.filter(c => c[0] === 'spawn')
+    assert.equal(spawned.length, 1, 'the PR with no clone isn’t started')
+    assert.deepEqual(spawned[0], [
+      'spawn',
+      '/bin/claude',
+      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.'],
+      '/p/gad',
+    ])
+    const record = JSON.parse(readFileSync(join(dir, 'attached.json'), 'utf8'))
+    assert.deepEqual(Object.keys(record), ['https://github.com/jl/gad/pull/77'])
+    assert.equal(record['https://github.com/jl/gad/pull/77'].watch.ping, true)
+    assert.deepEqual([r.isOk, r.tone], [true, 'bad'], 'one started, one not')
+    assert.match(r.message, /Started a monitor on #77.*Couldn't start jl\/elsewhere #5: no clone of jl\/elsewhere/)
+  } finally {
+    done()
+  }
+})
+
+test('a PR asked for again while it starts starts no second one', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    const [, again] = await Promise.all([m.startPrs([PR], OPTIONS), m.startPrs([PR], OPTIONS)])
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
+    assert.deepEqual([again.isOk, again.tone], [true, 'info'])
+  } finally {
+    done()
+  }
+})
+
+test('a claude that fails to start says why, and nothing is recorded', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w } = world(dir, { spawn: (() => child(1, 'Error: not logged in\n')) as unknown as MonitorsWorld['spawn'] })
+    const m = monitors(w, () => [], () => [])
+    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    const r = await m.startPrs([PR], OPTIONS)
+    assert.equal(r.isOk, false)
+    assert.match(r.message, /Couldn't start jl\/gad #77: Error: not logged in/)
+    assert.deepEqual(m.data.attached, {})
+  } finally {
+    done()
+  }
+})
+
+test('without the dominus plugin no monitor is started, and it says to install it', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir, { plugin: () => false })
+    const m = monitors(w, () => [], () => [])
+    m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
+    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn't start jl\/gad #77: the dominus Claude Code plugin isn't installed; run \.\/install\.sh/)
+    assert.match((await m.watchPipe(PIPE.url)).message, /plugin isn't installed/)
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 0)
+  } finally {
+    done()
+  }
+})
+
+test('the pipelines to fetch: Settings’ projects per host, else its open PRs’ projects, and the PRs monitors watch', () => {
+  const running = runRows([AGENT], [], '', [])
+  const v = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gitlab.example.com'], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'] }
+  assert.deepEqual(pipeQueries(v, [host([PR, OTHER])], running, true), [
+    {
+      forge: 'gh',
+      host: 'github.com',
+      projects: ['jl/gad', 'jl/elsewhere'],
+      refs: ['default branch', 'v*'],
+      prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77' }],
+    },
+  ])
+  // Projects named in Settings go to their host; with PR monitors' pipelines off, no PRs.
+  const named = pipeQueries({ ...v, 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }, [], running, false)
+  assert.deepEqual(
+    named.map(q => [q.host, q.projects, q.prs.length]),
+    [
+      ['github.com', ['jl/dotfiles'], 0],
+      ['gitlab.example.com', ['platform/api'], 0],
+    ],
+  )
+})
+
+test('a gate runs through the client, says so, and the pipelines are fetched again', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    m.data.hosts = [host([PR])]
+    assert.deepEqual(await m.runGate(PIPE, PIPE.gates[0]), { isOk: true, tone: 'ok', message: 'Ran deploy:prod-eu on v2.14.0' })
+    assert.deepEqual(
+      calls.filter(c => c[0] === 'gate' || c[0] === 'pipes').map(c => c[0]),
+      ['gate', 'pipes'],
+    )
+    const refused = world(dir, { pipelines: { fetch: w.pipelines.fetch, run: async () => ({ ok: false, why: 'changed', err: 'running' }) } })
+    const r = await monitors(refused.w, () => [], () => []).runGate(PIPE, PIPE.gates[0])
+    assert.equal(r.tone, 'warn')
+    assert.match(r.message, /deploy:prod-eu changed since it was shown \(running\), so it didn't run/)
+  } finally {
+    done()
+  }
+})
+
+test('a pipeline-watch starts in the background in its clone, with Settings’ pipeline model and effort', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    m.data.checkouts = new Map([['gitlab.example.com/platform/api', '/p/platform-api']])
+    assert.deepEqual(await m.watchPipe(PIPE.url), { isOk: true, tone: 'ok', message: "Started a pipeline monitor on platform/api #4512; it shows here once it's watching" })
+    assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
+      'spawn',
+      '/bin/claude',
+      ['--bg', '--name', 'pipeline platform/api #4512', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', '/dominus:pipeline-watch https://gitlab.example.com/platform/api/-/pipelines/4512\nUntil: finished'],
+      '/p/platform-api',
+    ])
+  } finally {
+    done()
+  }
+})
+
+test('a log-watcher starts in its folder with what to watch for last', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '500s on /v2/export', model: 'haiku', effort: 'low', protected: false }
+    assert.equal((await m.startLogs(spec)).isOk, true)
+    assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
+      'spawn',
+      '/bin/claude',
+      ['--bg', '--name', 'logs qa', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', `/dominus:log-watcher watch\nEnvironment: qa\nSource: kubernetes\nFolder: ${dir}\nLevel: warn\nFor: 2h\n\nWatch for:\n500s on /v2/export`],
+      dir,
+    ])
+    assert.deepEqual(m.sources(dir), { elastic: 'elastic' })
+  } finally {
+    done()
+  }
+})
+
+test('a pipeline-watch or log-watcher asked for again while it starts starts no second one', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    await Promise.all([m.watchPipe(PIPE.url), m.watchPipe(PIPE.url)])
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
+    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '', model: 'haiku', effort: 'low', protected: false }
+    const [, again] = await Promise.all([m.startLogs(spec), m.startLogs(spec)])
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 2)
+    assert.deepEqual([again.tone, again.message], ['info', 'Starting a monitor…'])
+  } finally {
+    done()
+  }
+})
+
+test('skips and dismissals are kept in the cache beside the PRs', () => {
+  const { dir, done } = fresh()
+  try {
+    const { w } = world(dir)
+    const m = monitors(w, () => [], () => [])
+    m.data.hosts = [host([PR])]
+    m.data.pipes.hosts = [{ forge: 'gl', host: 'gitlab.example.com', at: NOW, ms: 1, pipes: [PIPE], ok: true }]
+    m.skipGate(PIPE, PIPE.gates[0])
+    m.dismiss('gl:h:p:1', true)
+    const cached = readCache(join(dir, 'cache.json'))
+    assert.equal(cached.prs.length, 1, 'saving the pipelines keeps the PRs')
+    assert.deepEqual(cached.pipes.skipped, { 'gl:gitlab.example.com:platform/api:4512:job:9001': '9001@8c41d2e' })
+    assert.deepEqual(cached.pipes.dismissed, ['gl:h:p:1'])
+    m.dismiss('gl:h:p:1', false)
+    assert.deepEqual(readCache(join(dir, 'cache.json')).pipes.dismissed, [])
+  } finally {
+    done()
+  }
+})
+
+test('a fetch that throws leaves neither list refreshing, so the next refresh still runs', async () => {
+  const { dir, done } = fresh()
+  try {
+    let fail = true
+    const { w, calls } = world(dir, {
+      forge: {
+        fetch: async (forge, h) => {
+          calls.push(['fetch', forge, h])
+          if (fail) throw new Error('gh crashed')
+          return host([PR])
+        },
+      },
+      pipelines: {
+        fetch: async () => {
+          throw new Error('pipelines crashed')
+        },
+        run: async () => ({ ok: true }),
+      },
+    })
+    const m = monitors(w, () => [], () => [])
+    await assert.rejects(m.refresh(), /gh crashed/)
+    assert.equal(m.data.refreshing, false)
+    m.data.hosts = [host([PR])]
+    await assert.rejects(m.refreshPipes(), /pipelines crashed/)
+    assert.equal(m.data.pipes.refreshing, false)
+    m.data.hosts = []
+    w.pipelines.fetch = async q => ({ forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true })
+    fail = false
+    await m.refresh()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 2)
+    assert.equal(m.data.hosts[0].prs.length, 1)
+  } finally {
+    done()
+  }
+})
+
+test('PRs asked for while a fetch runs get one more fetch once it ends, which every ask waits for', async () => {
+  const { dir, done } = fresh()
+  try {
+    const finish: (() => void)[] = []
+    const { w, calls } = world(dir, {
+      forge: {
+        fetch: (forge, h) =>
+          new Promise(resolve => {
+            calls.push(['fetch', forge, h])
+            finish.push(() => resolve(host([PR])))
+          }),
+      },
+    })
+    const m = monitors(w, () => [], () => [])
+    const first = m.refresh()
+    const second = m.refresh()
+    void m.refresh()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 1)
+    finish[0]()
+    await first
+    await turn()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 2, 'one more fetch for everything asked meanwhile')
+    finish[1]()
+    await second
+    assert.equal(m.data.refreshing, false)
+  } finally {
+    done()
+  }
+})
+
+test('a failed fetch still lets the one asked for meanwhile run', async () => {
+  const { dir, done } = fresh()
+  try {
+    let n = 0
+    const { w } = world(dir, {
+      pipelines: {
+        fetch: async q => {
+          n++
+          await turn()
+          if (n === 1) throw new Error('pipelines crashed')
+          return { forge: q.forge, host: q.host, at: NOW, ms: 1, pipes: [], ok: true }
+        },
+        run: async () => ({ ok: true }),
+      },
+    })
+    const m = monitors(w, () => [], () => [])
+    m.data.hosts = [host([PR])]
+    const first = m.refreshPipes()
+    const second = m.refreshPipes()
+    await assert.rejects(first, /pipelines crashed/)
+    await second
+    assert.equal(n, 2)
+  } finally {
+    done()
+  }
+})

@@ -10,7 +10,7 @@ import { test } from 'node:test'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { monitorsEffects } = await import('./effects.ts')
-const { readCache, configuredHosts } = await import('./cache.ts')
+const { readCache, configuredHosts } = await import('../../services/monitors/cache.ts')
 const { onKey, start, setAgents } = await import('./state.ts')
 const { keyReader } = await import('./keys.ts')
 const { proposalApi } = await import('../../services/remote.test.ts')
@@ -308,7 +308,7 @@ test('a session the hub can’t open says why and stays open', async () => {
 
 // ------------------------------------------------------------ Pipelines and Logs
 
-const { pipeQueries } = await import('./cache.ts')
+const { pipeQueries } = await import('../../services/monitors/cache.ts')
 const { allRunning } = await import('./state.ts')
 type Pipe = import('../../services/monitors/pipelines.ts').Pipe
 

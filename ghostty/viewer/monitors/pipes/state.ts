@@ -187,29 +187,5 @@ export function pipesKey(p: PipesState, key: string, watched: ReadonlySet<string
   return null
 }
 
-// Whether a key (pipeKey or gateKey) belongs to a host or project this fetch
-// couldn't read: its pipelines weren't seen, so they aren't known to be gone.
-function unseen(hosts: readonly PipeHost[]): (key: string) => boolean {
-  const prefixes = hosts.flatMap(h => {
-    const host = `${h.forge}:${h.host}:`.toLowerCase()
-    return h.ok ? (h.missed ?? []).map(project => `${host}${project.toLowerCase()}:`) : [host]
-  })
-  return key => prefixes.some(p => key.startsWith(p))
-}
-
-// Drops skips whose gate is gone or changed, so the cache doesn't grow.
-export function keptSkips(hosts: readonly PipeHost[], skipped: Readonly<Record<string, string>>): Record<string, string> {
-  const live = new Map(hosts.flatMap(h => h.pipes.flatMap(pipe => pipe.gates.map(g => [gateKey(pipe, g), gateSig(g)] as const))))
-  const unsure = unseen(hosts)
-  return Object.fromEntries(Object.entries(skipped).filter(([k, sig]) => live.get(k) === sig || (!live.has(k) && unsure(k))))
-}
-
-// Kept only while a host still lists them, so the set doesn't grow with
-// every run.
-export function keptDismissed(hosts: readonly PipeHost[], dismissed: ReadonlySet<string>): Set<string> {
-  const live = new Set(hosts.flatMap(h => h.pipes.map(pipeKey)))
-  const unsure = unseen(hosts)
-  return new Set([...dismissed].filter(k => live.has(k) || unsure(k)))
-}
 
 export { pipeKey }

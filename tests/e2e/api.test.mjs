@@ -280,6 +280,18 @@ test('pipelines, their gates, and watching one', async () => {
   assert.ok(r.body.message)
   assert.equal((await post(`/v1/pipelines/${encodeURIComponent(gated.key)}/gates/nope/run`)).status, 404)
   assert.equal((await post('/v1/pipelines/nope/gates/nope/run')).status, 404)
+  const pk = encodeURIComponent(gated.key)
+  assert.equal((await post(`/v1/pipelines/${pk}/gates/${encodeURIComponent(g.key)}/skip`)).status, 204)
+  const skipped = (await get('/v1/pipelines')).body.pipelines.find(x => x.key === gated.key)
+  assert.equal(skipped.gates.find(x => x.key === g.key).isSkipped, true)
+  assert.equal((await post(`/v1/pipelines/${pk}/gates/nope/skip`)).status, 404)
+  assert.equal((await post(`/v1/pipelines/${pk}/dismiss`)).status, 204)
+  let list = (await get('/v1/pipelines')).body
+  assert.deepEqual([list.pipelines.some(x => x.key === gated.key), list.dismissed.includes(gated.key)], [false, true])
+  assert.equal((await del(`/v1/pipelines/${pk}/dismiss`)).status, 204)
+  list = (await get('/v1/pipelines')).body
+  assert.deepEqual([list.pipelines.some(x => x.key === gated.key), list.dismissed], [true, []])
+  assert.equal((await post('/v1/pipelines/nope/dismiss')).status, 404)
   const watch = await call('POST', '/v1/monitors/pipeline?wait=true', { target: 'github.com/jl/dotfiles@main' })
   assert.equal(watch.body.isOk, true, watch.body.message)
   assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /pipeline-watch/)

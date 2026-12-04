@@ -549,6 +549,37 @@ paths:
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/pipelines/{pipelineKey}/gates/{gateKey}/skip:
+    post:
+      operationId: skipGate
+      summary: Hide a manual gate until it changes (a new job or sha)
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+        - { in: path, name: gateKey, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Skipped }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/pipelines/{pipelineKey}/dismiss:
+    post:
+      operationId: dismissPipeline
+      summary: Leave a pipeline out of the list while its host still lists it
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Dismissed }
+        '404': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: undismissPipeline
+      summary: Put a dismissed pipeline back in the list
+      tags: [Forge]
+      parameters:
+        - { in: path, name: pipelineKey, required: true, schema: { type: string } }
+      responses:
+        '204': { description: Back in the list }
+
   # ------------------------------------------------------------ tickets
   /v1/tickets:
     get:
@@ -1406,6 +1437,9 @@ components:
         host: { type: string }
         at: { type: number }
         isOk: { type: boolean }
+        me: { type: string, description: Your login on this host }
+        ms: { type: number, description: How long its last fetch took }
+        missed: { type: array, items: { type: string }, description: Projects whose part of the last fetch failed, so what's kept for them isn't taken for gone }
         why: { type: string }
         err: { type: string }
 
@@ -1442,6 +1476,7 @@ components:
         mine: { type: boolean }
         review: { type: boolean }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
+        clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
 
     PrList:
       type: object
@@ -1469,6 +1504,7 @@ components:
         env: { type: string }
         sha: { type: string }
         url: { type: string }
+        isSkipped: { type: boolean, description: Skipped until it changes }
 
     Pipeline:
       type: object
@@ -1502,10 +1538,11 @@ components:
 
     PipelineList:
       type: object
-      required: [hosts, isRefreshing, pipelines]
+      required: [hosts, isRefreshing, dismissed, pipelines]
       properties:
         hosts: { type: array, items: { $ref: '#/components/schemas/ForgeHost' } }
         isRefreshing: { type: boolean }
+        dismissed: { type: array, items: { type: string }, description: The keys of the pipelines dismissed, which the list leaves out }
         pipelines: { type: array, items: { $ref: '#/components/schemas/Pipeline' } }
 
     Ticket:

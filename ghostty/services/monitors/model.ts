@@ -1,0 +1,359 @@
+// dominusd's Monitors: the one PR list and pipeline list it fetches for every
+// client, kept in one cache between runs; the attach records and clones it
+// starts PR monitors with; and the monitors it starts (PR, pipeline, logs).
+// Every action returns a Result, which the API hands back as it is.
+
+import { spawn } from 'node:child_process'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+import type { Agent } from '../../agents/classify.ts'
+import { type BgSpawn, type MonitorSpec, launch } from '../../agents/launch.ts'
+import type { Proposal } from '../../agents/proposals.ts'
+import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
+import type { Image } from '../../core/images.ts'
+import { type Fields, errorMessage, logger } from '../../core/log.ts'
+import { claudeBin } from '../../core/paths.ts'
+import { type Runner, run } from '../../core/proc.ts'
+import { t } from '../../core/text.ts'
+import type { Settings } from '../../settings/catalog.ts'
+import { savedRecents } from '../../settings/prefs.ts'
+import { defaultFolder, load as loadSettings } from '../../settings/settings.ts'
+import { startInBackground } from '../launch.ts'
+import { type Result, bad, ok, warn } from '../result.ts'
+import { type AttachOptions, type Attached, BRIEF_LABEL, attachLine, attachedFile, monitorsDir, readAttached, recordAttached } from './attach.ts'
+import { configuredHosts, pipeQueries, readCache, writeCache } from './cache.ts'
+import { findCheckouts, repoKey } from './checkout.ts'
+import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
+import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from './logs.ts'
+import { type Gate, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
+import { type RunRow, refLabel, runRows } from './rows.ts'
+import { type Blocked, blockedSources, kubeconfigs } from './sources.ts'
+
+const log = logger('monitors')
+
+export type MonitorsWorld = {
+  forge: ForgeClient
+  pipelines: PipelinesClient
+  sources: (folder: string) => Blocked
+  spawn: BgSpawn
+  settings: () => Settings
+  claude: () => string
+  plugin: () => boolean
+  cacheFile: string
+  attachedFile: string
+  // Folders to look for clones in, besides the agents': New agent's recents.
+  known: () => string[]
+  home: string
+  now: () => number
+}
+
+export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
+  forge: forgeClient({ run: runner, log }),
+  pipelines: pipelinesClient({ run: runner, log }),
+  sources: folder =>
+    blockedSources({
+      path: process.env.PATH,
+      kubeconfigs: kubeconfigs(loadSettings()['monitors.logs.kubeconfig'], process.env.KUBECONFIG, homedir()),
+      claudeJson: join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json'),
+      folder,
+    }),
+  spawn,
+  settings: loadSettings,
+  claude: () => claudeBin(),
+  plugin: pluginInstalled,
+  cacheFile: join(monitorsDir(), 'cache.json'),
+  attachedFile: attachedFile(),
+  known: () => savedRecents(),
+  home: homedir(),
+  now: Date.now,
+})
+
+export type MonitorsData = {
+  hosts: HostResult[]
+  refreshing: boolean
+  pipes: { hosts: PipeHost[]; skipped: Record<string, string>; dismissed: Set<string>; refreshing: boolean }
+  attached: Attached
+  // repoKey → the clone a PR monitor starts in.
+  checkouts: Map<string, string>
+}
+
+export type Monitors = {
+  data: MonitorsData
+  running: () => RunRow[]
+  findClones: () => void
+  // Both run one fetch at a time. A call while one runs waits for the next,
+  // which starts once this one is done, so what it hands back is never
+  // older than the call. refresh() fetches the PRs, then the pipelines,
+  // which need them.
+  refresh: () => Promise<void>
+  refreshPipes: () => Promise<void>
+  startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
+  watchPipe: (target: string) => Promise<Result>
+  runGate: (pipe: Pipe, gate: Gate) => Promise<Result>
+  startLogs: (spec: LogsSpec) => Promise<Result>
+  // Hides a gate until it changes, and a pipeline (or shows it again).
+  skipGate: (pipe: Pipe, gate: Gate) => void
+  dismiss: (pipeKey: string, on: boolean) => void
+  // What a log watcher can't read from in this folder, and why.
+  sources: (folder: string) => Blocked
+}
+
+const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
+
+// One run at a time, and a call while it runs gets the run after it.
+function serial(work: () => Promise<void>): () => Promise<void> {
+  let now: Promise<void> | null = null
+  let next: Promise<void> | null = null
+  const go = (): Promise<void> => {
+    if (!now) {
+      now = work().finally(() => {
+        now = null
+      })
+      return now
+    }
+    // The run asked for still runs when this one fails; its caller hears
+    // how this one went.
+    next ??= now.then(
+      () => {},
+      () => {},
+    ).then(() => {
+      next = null
+      return go()
+    })
+    return next
+  }
+  return go
+}
+
+export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], proposals: () => readonly Proposal[]): Monitors {
+  const cached = readCache(w.cacheFile)
+  const want = configuredHosts(w.settings())
+  const d: MonitorsData = {
+    hosts: cached.prs.filter(h => want.some(x => sameHost(x, h))),
+    refreshing: false,
+    pipes: {
+      hosts: cached.pipes.hosts.filter(h => want.some(x => sameHost(x, h))),
+      skipped: cached.pipes.skipped,
+      dismissed: new Set(cached.pipes.dismissed),
+      refreshing: false,
+    },
+    attached: readAttached(w.attachedFile, log),
+    checkouts: new Map(),
+  }
+  // Keys of the monitors being started, so a second ask leaves it to the first.
+  const starting = new Set<string>()
+  const save = () => writeCache(w.cacheFile, d)
+  const running = (): RunRow[] => runRows([...agents()], d.hosts, '', [...proposals()])
+
+  function findClones(): void {
+    const ms = w.now()
+    d.checkouts = findCheckouts([...w.known(), ...agents().map(a => a.cwd)], w.home)
+    log.debug('clones found', { ms: w.now() - ms, n: d.checkouts.size })
+  }
+
+  const fetchPipes = async (): Promise<void> => {
+    const p = d.pipes
+    const queries = pipeQueries(w.settings(), d.hosts, running(), w.settings()['monitors.pipelines.fromPrs'])
+    p.refreshing = true
+    const started = w.now()
+    try {
+      const results = await Promise.all(queries.map(q => w.pipelines.fetch(q, p.hosts.find(h => sameHost(h, q)))))
+      p.hosts = results
+      p.skipped = keptSkips(results, p.skipped)
+      p.dismissed = keptDismissed(results, p.dismissed)
+      save()
+      log.debug('pipelines refreshed', { ms: w.now() - started, hosts: results.length, ok: results.filter(r => r.ok).length })
+    } finally {
+      p.refreshing = false
+    }
+  }
+  const refreshPipes = serial(fetchPipes)
+
+  const fetchPrs = async (): Promise<void> => {
+    const hosts = configuredHosts(w.settings())
+    d.refreshing = true
+    const started = w.now()
+    try {
+      const results = await Promise.all(hosts.map(h => w.forge.fetch(h.forge, h.host, d.hosts.find(x => sameHost(x, h)))))
+      d.hosts = results
+      save()
+      log.debug('prs refreshed', { ms: w.now() - started, hosts: results.length, ok: results.filter(r => r.ok).length })
+    } finally {
+      d.refreshing = false
+    }
+  }
+  const refreshPrs = serial(fetchPrs)
+
+  // Starts a monitor with claude --bg. Resolves '' once it runs, else what
+  // went wrong. `id` names it in the log.
+  async function spawnMonitor(spec: MonitorSpec, id: string, fields: Fields = {}): Promise<string> {
+    if (!w.plugin()) {
+      log.error('monitor not started', { id, skill: spec.skill, err: 'plugin missing' })
+      return pluginMissing()
+    }
+    const what = { id, kind: 'monitor' as const, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...fields } }
+    return (await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, what)).err
+  }
+
+  // One start per key at a time: a second ask while it runs says it's under
+  // way and leaves it to the first.
+  async function once(key: string, start: () => Promise<Result>): Promise<Result> {
+    if (starting.has(key)) {
+      log.debug('monitor already starting', { id: key })
+      return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: 1 }) }
+    }
+    starting.add(key)
+    try {
+      return await start()
+    } finally {
+      starting.delete(key)
+    }
+  }
+
+  function startPr(pr: Pr, o: AttachOptions, images: readonly Image[]): Promise<string> {
+    const cwd = d.checkouts.get(repoKey(pr.host, pr.repo))
+    if (!cwd) return Promise.resolve(t('monitors.notes.noCheckout', { repo: pr.repo }))
+    const v = w.settings()
+    return spawnMonitor(
+      {
+        kind: 'monitor',
+        skill: 'pr',
+        target: pr.url,
+        cwd,
+        model: o.model,
+        effort: o.effort,
+        mode: v['newAgent.pr.mode'],
+        chrome: v['newAgent.pr.chrome'] === 'on',
+        extra: attachLine(o),
+        ...(images.length ? { images: [...images] } : {}),
+        typed: { label: BRIEF_LABEL, text: o.brief },
+      },
+      pr.url,
+      { until: o.until },
+    )
+  }
+
+  async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = []): Promise<Result> {
+    const prs = all.filter(pr => !starting.has(pr.url))
+    if (!prs.length) return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: all.length }) }
+    for (const pr of prs) starting.add(pr.url)
+    try {
+      const started: Pr[] = []
+      const failed: string[] = []
+      for (const pr of prs) {
+        const err = await startPr(pr, o, images)
+        if (err) failed.push(`${refLabel(pr.forge, pr.repo, pr.number)}: ${err}`)
+        else started.push(pr)
+      }
+      if (started.length) {
+        try {
+          d.attached = recordAttached(
+            started.map(p => p.url),
+            o,
+            w.now(),
+            w.attachedFile,
+          )
+        } catch (err) {
+          log.warn('attach records not written', { path: w.attachedFile, err: errorMessage(err) })
+        }
+      }
+      const refs = started.map(p => `${p.forge === 'gh' ? '#' : '!'}${p.number}`).join(', ')
+      const said = started.length ? t('monitors.notes.started', { n: started.length, refs }) : ''
+      if (!failed.length) return ok(said)
+      return { ...bad([said, t('monitors.notes.startFailed', { what: failed.join('; ') })].filter(Boolean).join(' · ')), isOk: started.length > 0 }
+    } finally {
+      for (const pr of prs) starting.delete(pr.url)
+    }
+  }
+
+  // The project's clone, when one was found, else Settings' Default folder.
+  function cloneOf(target: string): string {
+    const pt = parsePipeTarget(target)
+    if (!pt) return ''
+    const project = `/${pt.project.toLowerCase()}`
+    const hit = [...d.checkouts.entries()].find(([k]) => k.endsWith(project) && (!pt.host || k.startsWith(`${pt.host}/`)))
+    return hit?.[1] ?? ''
+  }
+
+  const watchPipe = (target: string): Promise<Result> =>
+    once(`pipe:${target}`, async () => {
+      const v = w.settings()
+      const pt = parsePipeTarget(target)
+      const label = pt ? targetLabel(pt) : target
+      const err = await spawnMonitor(
+        {
+          kind: 'monitor',
+          skill: 'pipe',
+          target,
+          lines: ['Until: finished'],
+          cwd: cloneOf(target) || defaultFolder(v),
+          model: v['monitors.pipelines.model'],
+          effort: v['monitors.pipelines.effort'],
+          mode: 'auto',
+        },
+        target,
+      )
+      return err ? bad(t('monitors.pipes.notes.watchFailed', { target: label, err })) : ok(t('monitors.pipes.notes.watching', { target: label }))
+    })
+
+  // The pipelines are fetched again before it answers, so a client reads
+  // them as the gate left them without asking for another fetch.
+  async function runGate(pipe: Pipe, gate: Gate): Promise<Result> {
+    const words = { job: gate.name, ref: pipe.pr ? pipe.prRef : pipe.ref }
+    const r = await w.pipelines.run(pipe, gate)
+    await refreshPipes().catch(err => log.warn('pipelines not refreshed', { err: errorMessage(err) }))
+    if (r.ok) return ok(t(gate.kind === 'deployment' ? 'monitors.pipes.notes.approved' : 'monitors.pipes.notes.ran', { ...words, env: gate.env }))
+    if (r.why === 'changed') return warn(t('monitors.pipes.notes.changed', { ...words, why: r.err }))
+    return bad(t('monitors.pipes.notes.failed', { ...words, err: r.err }))
+  }
+
+  const startLogs = (spec: LogsSpec): Promise<Result> =>
+    once(`logs:${logsName(spec.env)}`, async () => {
+      const v = w.settings()
+      const err = await spawnMonitor(
+        {
+          kind: 'monitor',
+          skill: 'logs',
+          target: '',
+          lines: logsLines(spec),
+          ...(spec.images?.length ? { images: spec.images } : {}),
+          typed: { label: WATCH_FOR_LABEL, text: spec.watchFor },
+          name: logsName(spec.env),
+          cwd: spec.folder,
+          model: spec.model,
+          effort: spec.effort,
+          mode: v['newAgent.logs.mode'],
+          chrome: v['newAgent.logs.chrome'] === 'on',
+        },
+        spec.env,
+        { path: spec.folder, source: spec.source, level: spec.level, for: spec.for, protected: spec.protected },
+      )
+      return err ? bad(t('monitors.logs.notes.startFailed', { env: spec.env, err })) : ok(t('monitors.logs.notes.started', { env: spec.env }))
+    })
+
+  return {
+    data: d,
+    running,
+    findClones,
+    refresh: async () => {
+      await refreshPrs()
+      await refreshPipes()
+    },
+    refreshPipes,
+    startPrs,
+    watchPipe,
+    runGate,
+    startLogs,
+    skipGate: (pipe, gate) => {
+      d.pipes.skipped[gateKey(pipe, gate)] = gateSig(gate)
+      save()
+    },
+    dismiss: (key, on) => {
+      if (on) d.pipes.dismissed.add(key)
+      else d.pipes.dismissed.delete(key)
+      save()
+    },
+    sources: folder => w.sources(folder),
+  }
+}

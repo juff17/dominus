@@ -46,26 +46,14 @@ test('imports point down the layers, never between apps, and never from services
   assert.deepEqual(bad, [])
 })
 
-// dominusd should run only services/ and below, never an app's screen code.
-// These are the imports that still do: the Monitors popup's state machine,
-// which dominusd runs headless until stage 8 makes Alt+M a client of the API
-// and the state becomes dominusd's own. The list may only shrink. One gone
-// from the code must leave the list too, so the list never hides a new one.
-const DAEMON_STILL_USES = new Set([
-  'daemon/monitors.ts imports viewer/monitors/effects.ts',
-  'daemon/monitors.ts imports viewer/monitors/logs/state.ts',
-  'daemon/monitors.ts imports viewer/monitors/options.ts',
-  'daemon/monitors.ts imports viewer/monitors/state.ts',
-])
-
-test('dominusd imports no app code beyond what it still uses, and that list only shrinks', () => {
-  const now = new Set()
+// dominusd runs only services/ and below, never an app's screen code: the
+// apps are its clients.
+test('dominusd imports no app code', () => {
+  const bad = []
   for (const file of modules.filter(f => f.startsWith('daemon/'))) {
     for (const target of imports(file)) {
-      const to = target.split('/')[0]
-      if (['hub', 'tray', 'viewer', 'tui'].includes(to)) now.add(`${file} imports ${target}`)
+      if (['hub', 'tray', 'viewer', 'tui'].includes(target.split('/')[0])) bad.push(`${file} imports ${target}`)
     }
   }
-  assert.deepEqual([...now].filter(x => !DAEMON_STILL_USES.has(x)), [], 'new imports of app code into dominusd')
-  assert.deepEqual([...DAEMON_STILL_USES].filter(x => !now.has(x)), [], 'gone from the code: take them off DAEMON_STILL_USES')
+  assert.deepEqual(bad, [])
 })
