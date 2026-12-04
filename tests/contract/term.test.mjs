@@ -6,7 +6,7 @@
 // layout server is a stub that records what it was asked and answers as a
 // hub pane running `ghostty-hub attach <job>` would.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
@@ -74,7 +74,18 @@ function popup(name, whileOpen = () => {}) {
   until('the popup to close', () => tabs('has-session', '-t', '=popup') === null)
 }
 
-before(() => {
+// A stand-in dominusd in its own process, since the script runs with
+// spawnSync: it lists the one agent, a background job in `dir`.
+const FAKE_DOMINUSD = `
+const [sock, body] = process.argv.slice(1)
+require('node:http').createServer((req, res) => {
+  res.writeHead(req.url === '/v1/agents' ? 200 : 404, { 'content-type': 'application/json' })
+  res.end(req.url === '/v1/agents' ? body : '{}')
+}).listen(sock, () => console.log('listening'))
+`
+let dominusd
+
+before(async () => {
   if (skip) return
   box = sandbox('term')
   box.env.AGENT_HUB_LOG_DIR = join(box.root, 'logs')
@@ -83,7 +94,12 @@ before(() => {
   chmodSync(box.write(join(stubDir(box), 'tmux'), TMUX), 0o755)
   dir = join(box.home, 'repo')
   mkdirSync(dir)
-  box.write(join(box.runtime, 'agent-hub', 'state.json'), { agents: [{ jobId: 'job-1', cwd: dir }] })
+  mkdirSync(join(box.runtime, 'agent-hub'), { recursive: true })
+  dominusd = spawn(process.execPath, ['-e', FAKE_DOMINUSD, join(box.runtime, 'agent-hub', 'api.sock'), JSON.stringify({ agents: [{ jobId: 'job-1', cwd: dir }] })])
+  await new Promise((resolve, reject) => {
+    dominusd.stdout.once('data', resolve)
+    dominusd.once('exit', code => reject(new Error(`fake dominusd exited ${code}`)))
+  })
   // Two windows' workspaces, without the Ghostty window each would have
   // attached, so each must outlive having no client.
   for (const n of [1, 2]) {
@@ -91,7 +107,10 @@ before(() => {
     assert.equal(tabs('show', '-v', '-t', `=ghostty-${n}:`, 'destroy-unattached'), 'off', `ghostty-${n} is there to stay`)
   }
 })
-after(() => box?.cleanup())
+after(() => {
+  dominusd?.kill()
+  box?.cleanup()
+})
 
 let wid
 test('the first Ctrl+Shift+T makes the agent’s terminal in its folder, and Esc only hides it', { skip }, () => {

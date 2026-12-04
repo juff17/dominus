@@ -13,7 +13,9 @@ import { TABS_SOCKET } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import type { Work } from '../../core/work.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { load as loadSettings, set as setSetting } from '../../settings/settings.ts'
+import { load as loadSettings } from '../../settings/settings.ts'
+import { changeSettings } from '../../services/settings-client.ts'
+import type { Result } from '../../services/result.ts'
 import { agentsFeed } from '../../services/feed.ts'
 import { attachedFile } from '../../services/monitors/attach.ts'
 import { type Reachable, type Shown, go } from '../../services/navigate.ts'
@@ -28,8 +30,8 @@ export const log = logger('monitors')
 export type World = {
   api: Caller
   tabFolder: (layout: string) => Promise<string>
-  setFromPrs: (on: boolean) => void
-  dontAskStop: () => void
+  setFromPrs: (on: boolean) => Promise<Result>
+  dontAskStop: () => Promise<Result>
   // Opens a link.
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
   agents: () => Agent[] | null
@@ -46,8 +48,8 @@ export type ViewIo = { draw: () => void; quit: () => void; outside: (cmd: string
 
 export type Io = World & ViewIo
 
-export const world = (runner: Runner = run): World => ({
-  api: apiCaller(),
+export const world = (runner: Runner = run, api: Caller = apiCaller()): World => ({
+  api,
   tabFolder: layout =>
     tabFolder({
       run: runner,
@@ -56,8 +58,8 @@ export const world = (runner: Runner = run): World => ({
       fallback: '',
       failed: why => log.warn('tab folder unreadable', why),
     }),
-  setFromPrs: on => setSetting('monitors.pipelines.fromPrs', on),
-  dontAskStop: () => setSetting('hub.askStopMonitor', false),
+  setFromPrs: on => changeSettings(api, { 'monitors.pipelines.fromPrs': on }),
+  dontAskStop: () => changeSettings(api, { 'hub.askStopMonitor': false }),
   spawn,
   agents: agentsFeed(),
   proposals: () => readApprovals(),

@@ -43,7 +43,8 @@ function change(key: string, value: unknown): string {
 
 const isPrompt = (id: string): id is PromptId => (PROMPT_IDS as readonly string[]).includes(id)
 
-export function settingsRoutes(ctx: Context): Route[] {
+// `keys` hands the keybinds to tmux and Ghostty; tests hand it a stand-in.
+export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Route[] {
   return [
     route('GET', '/v1/settings', () => ok(settingsView())),
 
@@ -60,7 +61,7 @@ export function settingsRoutes(ctx: Context): Route[] {
       let warning = ''
       if (types.includes('key')) {
         try {
-          warning = applyKeys()
+          warning = keys()
         } catch (err) {
           ctx.log.error('keys not applied', { err })
           warning = String(err)
@@ -75,7 +76,7 @@ export function settingsRoutes(ctx: Context): Route[] {
       const r = BY_KEY.get(key)
       if (!r) throw notFound(t('desktop.api.noSetting', { key }))
       reset(key as SettingKey)
-      if (r.type === 'key') applyKeys()
+      if (r.type === 'key') keys()
       ctx.log.info('setting reset', { key })
       return ok(settingsView())
     }),

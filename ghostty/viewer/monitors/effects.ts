@@ -6,7 +6,6 @@
 // tests hand it fakes.
 
 import { openLink } from '../../core/links.ts'
-import { errorMessage } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
 import { workSet } from '../../core/work.ts'
 import { defaultFolder } from '../../settings/settings.ts'
@@ -190,12 +189,9 @@ async function stopOne(c: Ctx, key: string, remember: boolean): Promise<void> {
   const r = rowOf(c, key)
   if (!r) return
   if (remember) {
-    try {
-      io.dontAskStop()
-      s.options.askStop = false
-    } catch (err) {
-      log.warn('setting not saved', { key: 'hub.askStopMonitor', err: errorMessage(err) })
-    }
+    const kept = await io.dontAskStop()
+    if (kept.isOk) s.options.askStop = false
+    else log.warn('setting not saved', { key: 'hub.askStopMonitor', err: kept.message })
   }
   s.note = noteOf(await stopOverApi(io.api, r.m.key))
 }
@@ -278,14 +274,12 @@ async function readLogsWorld({ s, io, layout }: Ctx): Promise<void> {
   io.draw()
 }
 
-function setFromPrs({ s, io }: Ctx, on: boolean): void {
-  try {
-    io.setFromPrs(on)
-    log.info('setting changed', { key: 'monitors.pipelines.fromPrs', value: on })
-  } catch (err) {
-    log.warn('setting not saved', { key: 'monitors.pipelines.fromPrs', err: errorMessage(err) })
-    s.note = { text: t('settings.ui.cantSave', { err: errorMessage(err) }), tone: 'bad' }
-  }
+async function setFromPrs({ s, io }: Ctx, on: boolean): Promise<void> {
+  const r = await io.setFromPrs(on)
+  if (r.isOk) return log.info('setting changed', { key: 'monitors.pipelines.fromPrs', value: on })
+  log.warn('setting not saved', { key: 'monitors.pipelines.fromPrs', err: r.message })
+  s.note = { text: t('settings.ui.cantSave', { err: r.message }), tone: 'bad' }
+  io.draw()
 }
 
 async function run(c: Ctx, f: Fetching, act: Act): Promise<void> {
@@ -310,7 +304,7 @@ async function run(c: Ctx, f: Fetching, act: Act): Promise<void> {
     if (!act.on) await pullPipes(c, f, false)
   }
   if (act.do === 'fromPrs') {
-    setFromPrs(c, act.on)
+    await setFromPrs(c, act.on)
     await pullPipes(c, f, true)
   }
   io.draw()

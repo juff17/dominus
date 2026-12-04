@@ -3,18 +3,15 @@
 // list; its image is served as the PNG the pane drew.
 
 import { readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { extname, join } from 'node:path'
+import { extname } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { imagesDir, saveImage } from '../core/images.ts'
 import { readTextFile } from '../core/json.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import { type Diagram, jobFile, paneFile, paneState } from '../services/diagrams.ts'
+import { type Diagram, jobFile, paneFile, paneState, panesDir } from '../services/diagrams.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, notFound, ok, route } from './http.ts'
-
-export const panesDir = (env = process.env): string => `${env.XDG_CACHE_HOME || join(homedir(), '.cache')}/claude-diagram-pane/panes`
 
 function diagramsOf(a: Agent, ctx: Context): Diagram[] {
   const files = [a.jobId ? jobFile(panesDir(), a.jobId) : '', a.pane ? paneFile(panesDir(), TABS_SOCKET, a.pane.pane) : ''].filter(Boolean)

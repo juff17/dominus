@@ -13,6 +13,7 @@ const { onKey, start, setAgents } = await import('./state.ts')
 const { keyReader } = await import('./keys.ts')
 const { proposalApi } = await import('../../services/remote.test.ts')
 const { load } = await import('../../settings/settings.ts')
+const { ok } = await import('../../services/result.ts')
 type KeysIo = import('./keys.ts').KeysIo
 type World = import('./effects.ts').World
 type Pr = import('../../services/monitors/forge.ts').Pr
@@ -144,8 +145,8 @@ function world(dir: string, more: Partial<World> = {}, answer: Record<string, An
   const w: World = {
     api: d.api,
     tabFolder: async layout => (calls.push(['tabFolder', layout]), dir),
-    setFromPrs: on => calls.push(['setFromPrs', on]),
-    dontAskStop: () => calls.push(['dontAskStop']),
+    setFromPrs: async on => (calls.push(['setFromPrs', on]), ok('')),
+    dontAskStop: async () => (calls.push(['dontAskStop']), ok('')),
     spawn: ((cmd: string, args: readonly string[], opts: { cwd?: string }) => {
       calls.push(['spawn', cmd, args, opts.cwd])
       return { on: () => {}, unref: () => {} }

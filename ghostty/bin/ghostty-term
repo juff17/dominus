@@ -111,20 +111,23 @@ session_window "$(layout display -p -c "$client" '#{client_session}' 2>/dev/null
   ah_log warn term "terminal not opened" client "$client" pane "$pane" reason "not in a layout window"
   exit 1
 }
-# The agent's folder as it is now: agentd's for the job the pane attaches to
-# (state.json, agents/client.ts), since the agent may have moved since its
-# session opened (into a worktree, or out of one that's gone). The folder
-# the hub named on the pane when it opened (@peek_bg) stands in while
-# agentd doesn't have the job, and the home folder when neither is there.
+# The agent's folder as it is now: dominusd's for the job the pane attaches
+# to (GET /v1/agents, through core/api.ts), since the agent may have moved
+# since its session opened (into a worktree, or out of one that's gone). The
+# folder the hub named on the pane when it opened (@peek_bg) stands in while
+# dominusd doesn't have the job or doesn't answer, and the home folder when
+# neither is there. This never starts dominusd.
 dir='' from=home job=''
 if [[ $(layout display -p -t "$pane" '#{pane_start_command}' 2>/dev/null) =~ ghostty-hub\ attach\ ([[:alnum:]_-]+) ]]; then
   job=${BASH_REMATCH[1]}
   if find_node; then
-    dir=$("$NODE" -e '
-      const [state, job] = process.argv.slice(1)
-      const a = JSON.parse(require("node:fs").readFileSync(state, "utf8")).agents?.find(x => x.jobId === job)
-      if (a?.cwd) console.log(a.cwd)' "$AH_RUN/state.json" "$job" 2>/dev/null)
-    [[ -d $dir ]] && from=agentd
+    dir=$("$NODE" --input-type=module -e '
+      const [api, job] = process.argv.slice(1)
+      const { call } = await import(api)
+      const r = await call("GET", "/v1/agents")
+      const a = r.status === 200 ? r.body?.agents?.find(x => x.jobId === job) : undefined
+      if (a?.cwd) console.log(a.cwd)' "$GHOSTTY_CONF/core/api.ts" "$job" 2>/dev/null)
+    [[ -d $dir ]] && from=dominusd
   fi
 fi
 if [[ $from == home ]]; then

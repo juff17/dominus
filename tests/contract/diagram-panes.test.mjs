@@ -30,9 +30,8 @@ const MOD = {
 }
 
 const VIEWER = (() => {
-  const state = read('ghostty', 'viewer', 'diagrams', 'state.ts')
-  const [env, fallback, dir, panes] = match(state, /panes: `\$\{env\.(\w+) \|\| `\$\{homedir\(\)\}\/([\w.]+)`\}\/([\w-]+)\/(\w+)`/, 'the viewer’s panes folder')
   const names = read('ghostty', 'services', 'diagrams.ts')
+  const [env, fallback, dir, panes] = match(names, /export const panesDir = .*?=> `\$\{env\.(\w+) \|\| `\$\{homedir\(\)\}\/([\w.]+)`\}\/([\w-]+)\/(\w+)`/, 'the viewer’s panes folder')
   const [tmux] = match(names, /export const paneFile = [^=]+=> `\$\{panes\}\/(\$\{socket\}-\$\{pane\.replace\('%', ''\)\}\.json)`/, 'the viewer’s tmux file')
   const [job] = match(names, /export const jobFile = [^=]+=> `\$\{panes\}\/(job-\$\{job\}\.json)`/, 'the viewer’s job file')
   return { root: [env, fallback], dir, panes, tmux, job }

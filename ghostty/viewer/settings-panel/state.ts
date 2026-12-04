@@ -2,27 +2,56 @@
 
 import { statSync } from 'node:fs'
 
-import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { errorMessage, logger } from '../../core/log.ts'
 import { run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { type Menu, complete, suggestion } from '../../tui/complete.ts'
 import { editField, insertAt, length } from '../../tui/line.ts'
-import { addedId, load, parseHosts, parseList, reset, set, step, toggleFlag } from '../../settings/settings.ts'
+import { addedId, load, parseHosts, parseList, step, toggleFlag, valid } from '../../settings/settings.ts'
 import { BUILTIN_MODES, type RowOf, SECTIONS, type SettingKey, type SettingRow, type Settings, isAdded, modeName, row } from '../../settings/catalog.ts'
 import { type Mode, isSetting } from '../../settings/rows.ts'
-import { type KeybindRow, apply, captured, clash } from '../../settings/keybinds.ts'
+import { type KeybindRow, captured, clash } from '../../settings/keybinds.ts'
 import { type ForgeId, loggedIn, onPath } from '../../core/forge.ts'
 import type { Note } from '../shared/note.ts'
 import { expandHome } from '../../core/paths.ts'
+import { type Caller, apiCaller } from '../../services/remote.ts'
+import type { Result } from '../../services/result.ts'
+import { type SettingsAnswer, changeSettings, resetSetting } from '../../services/settings-client.ts'
 
 const log = logger('settings-panel')
 
-// Tests put stand-ins here.
-export const effects: { applyKeys: () => string; hasYazi: () => boolean; loggedIn: (forge: ForgeId, host: string) => Promise<boolean> } = {
-  applyKeys: () => apply(),
+// Tests put stand-ins here. `api` is dominusd, which saves each change and
+// hands a changed keybind to tmux and Ghostty; `changed` redraws once it has
+// answered.
+export const effects: {
+  api: Caller
+  hasYazi: () => boolean
+  loggedIn: (forge: ForgeId, host: string) => Promise<boolean>
+  changed: () => void
+} = {
+  api: apiCaller(),
   hasYazi: () => onPath('yazi'),
   loggedIn: (forge, host) => loggedIn(forge, host, run),
+  changed: () => {},
 }
+
+// Changes sent to dominusd and not answered yet, over what the file says, so
+// the row shows a change at once and a key pressed again steps on from it.
+// `n` is the send, so only the latest one for a key takes its value away.
+const pending = new Map<SettingKey, { value: unknown; n: number }>()
+let sends = 0
+let queue: Promise<void> = Promise.resolve()
+
+export function values(): Settings {
+  const v = load()
+  if (!pending.size) return v
+  const out: Record<string, unknown> = { ...v }
+  for (const [key, p] of pending) out[key] = p.value
+  return out as Settings
+}
+
+// Once every change sent so far has its answer.
+export const settled = (): Promise<void> => queue
 
 // Whether gh or glab is logged in to each host the hosts rows list, by
 // loginKey(). A host still being asked has no entry yet. Asked once per panel,
@@ -102,8 +131,8 @@ export const start = (id?: string): SettingsState => ({
   input: null,
 })
 
-export const modeRows = (r: { key: ModesKey }, values: Settings = load()): (ModeItem | AddModeItem)[] => [
-  ...values[r.key].map((m, index): ModeItem => ({ key: r.key, type: 'mode', index, mode: m, label: modeName(m) })),
+export const modeRows = (r: { key: ModesKey }, now: Settings = values()): (ModeItem | AddModeItem)[] => [
+  ...now[r.key].map((m, index): ModeItem => ({ key: r.key, type: 'mode', index, mode: m, label: modeName(m) })),
   { key: r.key, type: 'addMode', label: t('settings.ui.addMode') },
 ]
 
@@ -137,46 +166,51 @@ export function follow(s: SettingsState): void {
 }
 
 // Node's errors carry a code (ENOTDIR, EACCES) that says it in a word.
-const errorCode = (e: unknown): string => {
-  const code = errCode(e)
-  return typeof code === 'string' ? code : errorMessage(e)
-}
-
-function saving(s: SettingsState, message: string, fields: { key: SettingKey; value?: unknown }, write: () => void): boolean {
-  try {
-    write()
-  } catch (err) {
-    log.warn('setting change failed', { ...fields, err: errorMessage(err) })
-    s.note = { text: t('settings.ui.cantSave', { err: errorCode(err) }), tone: 'bad' }
+// A change is checked here, shown at once and sent to dominusd, one after
+// another in the order made. false when it's refused here. One dominusd
+// refuses takes its value away and says why in the footer, and a footer it
+// was typed into opens again with what was typed. A keybind saved but not
+// taken up by tmux or Ghostty says so, not that it wasn't saved.
+function saving(s: SettingsState, message: string, fields: { key: SettingKey; value?: unknown }, shown: unknown, send: () => Promise<Result<SettingsAnswer>>): boolean {
+  const { key } = fields
+  if (!valid(row(key), shown)) {
+    log.warn('setting change failed', { ...fields, err: 'invalid' })
+    s.note = { text: t('settings.ui.cantSave', { err: t('desktop.api.badValue', { key }) }), tone: 'bad' }
     return false
   }
-  log.info(message, fields)
+  const n = ++sends
+  pending.set(key, { value: shown, n })
+  const typed = s.input
   s.note = null
-  if (row(fields.key).type === 'key') applyKeys(s, fields.key)
+  queue = queue
+    .then(async () => {
+      const r = await send()
+      if (pending.get(key)?.n === n) pending.delete(key)
+      if (!r.isOk) {
+        log.warn('setting change failed', { ...fields, err: r.message })
+        s.note = { text: t('settings.ui.cantSave', { err: r.message }), tone: 'bad' }
+        if (typed && !s.input) s.input = typed
+      } else {
+        log.info(message, fields)
+        if (r.data?.warning) s.note = { text: r.data.warning, tone: 'bad' }
+      }
+    })
+    .catch((err: unknown) => {
+      pending.delete(key)
+      log.error('setting change failed', { ...fields, err: errorMessage(err) })
+      s.note = { text: t('settings.ui.cantSave', { err: errorMessage(err) }), tone: 'bad' }
+    })
+    .finally(() => effects.changed())
   return true
 }
 
-// A keybind is saved by now; tmux and Ghostty taking it up is a step of its
-// own, so its failure doesn't read as the save failing.
-function applyKeys(s: SettingsState, key: SettingKey): void {
-  let why: string
-  try {
-    why = effects.applyKeys()
-  } catch (err) {
-    log.error('keys not applied', { key, err: errorMessage(err) })
-    why = errorCode(err)
-  }
-  // apply() has logged why tmux or a Ghostty refused them.
-  if (why) s.note = { text: t('settings.ui.notApplied', { err: why.slice(0, 120) }), tone: 'bad' }
-}
-
 const save = <K extends SettingKey>(s: SettingsState, key: K, value: RowOf<K>['default']): boolean =>
-  saving(s, 'setting changed', { key, value }, () => set(key, value))
-const restore = (s: SettingsState, key: SettingKey) => saving(s, 'setting reset', { key }, () => reset(key))
+  saving(s, 'setting changed', { key, value }, value, () => changeSettings(effects.api, { [key]: value }))
+const restore = (s: SettingsState, key: SettingKey) => saving(s, 'setting reset', { key }, row(key).default, () => resetSetting(effects.api, key))
 
 // The cast is safe: step() gives back a value of the row's own type, and
 // set() checks it again.
-const stepped = <R extends SteppedRow>(r: R, dir: -1 | 1): RowOf<R['key']>['default'] => step(r, load()[r.key], dir) as RowOf<R['key']>['default']
+const stepped = <R extends SteppedRow>(r: R, dir: -1 | 1): RowOf<R['key']>['default'] => step(r, values()[r.key], dir) as RowOf<R['key']>['default']
 
 function bindKey(s: SettingsState, r: KeybindRow, spec: string): void {
   const why = clash(r, spec)
@@ -200,7 +234,7 @@ const say = (s: SettingsState, text: string): void => {
 
 // A string from fn is a note to show instead of saving.
 function editModes(s: SettingsState, key: ModesKey, fn: (list: Mode[]) => Mode[] | string): boolean {
-  const out = fn(load()[key].map(m => ({ ...m })))
+  const out = fn(values()[key].map(m => ({ ...m })))
   if (typeof out === 'string') {
     say(s, out)
     return false
@@ -225,7 +259,7 @@ function flipMode(s: SettingsState, { key, index }: ModeItem): void {
 
 function moveMode(s: SettingsState, { key, index }: ModeItem, dir: -1 | 1): void {
   const to = index + dir
-  if (to < 0 || to >= load()[key].length) return
+  if (to < 0 || to >= values()[key].length) return
   const moved = editModes(s, key, list => {
     ;[list[index], list[to]] = [list[to], list[index]]
     return list
@@ -337,22 +371,22 @@ function saveText(s: SettingsState, key: TextRow['key'], text: string) {
 }
 
 function startText(s: SettingsState, r: TextRow): void {
-  s.input = { field: 'text', key: r.key, label: r.label, text: load()[r.key] }
+  s.input = { field: 'text', key: r.key, label: r.label, text: values()[r.key] }
   s.note = null
 }
 
 function startList(s: SettingsState, r: ListRow): void {
-  s.input = { field: 'list', key: r.key, label: r.label, text: load()[r.key].join(', ') }
+  s.input = { field: 'list', key: r.key, label: r.label, text: values()[r.key].join(', ') }
   s.note = null
 }
 
 function startHosts(s: SettingsState, r: HostsRow): void {
-  s.input = { field: 'hosts', key: r.key, label: r.label, text: load()[r.key].join(', ') }
+  s.input = { field: 'hosts', key: r.key, label: r.label, text: values()[r.key].join(', ') }
   s.note = null
 }
 
 function startFile(s: SettingsState, r: FileRow): void {
-  s.input = { field: 'file', key: r.key, label: r.label, text: load()[r.key], files: !r.dir, menu: null }
+  s.input = { field: 'file', key: r.key, label: r.label, text: values()[r.key], files: !r.dir, menu: null }
   s.note = null
 }
 
@@ -452,7 +486,7 @@ export function toggle(s: SettingsState) {
   if (r.type === 'hosts') return startHosts(s, r)
   if (r.type === 'list') return startList(s, r)
   if (r.type === 'text') return startText(s, r)
-  if (r.type === 'flags') save(s, r.key, toggleFlag(r, load()[r.key], r.choices[s.flag].value))
+  if (r.type === 'flags') save(s, r.key, toggleFlag(r, values()[r.key], r.choices[s.flag].value))
   else save(s, r.key, stepped(r, 1))
 }
 

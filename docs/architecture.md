@@ -21,11 +21,17 @@ points up.
 | 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, which dominusd runs and the hub asks for through `agents-client.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, the tray's inbox (its rows, seen, a row's buttons) in `inbox/`, the todo store, filing and hand-off in `todos/`, which dominusd runs and the Todo pane asks for through `todos/client.ts`, the Jira client and ticket board in `tickets/`, and the forge and pipeline clients, PR attach records and monitor rows in `monitors/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
 | 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other |
 
-`daemon/` is dominusd: the agent watch (once agentd, a process of its own) and the HTTP API the desktop app uses (below). Like
-`bin/`, it sits above every layer. It should run `services/` and below
-only; the imports of app code it still has (the Monitors popup's state
-machine, until Alt+M becomes a client of the API) are listed in
-`layers.test.mjs`, and that list may only shrink.
+`daemon/` is dominusd: the agent watch (once agentd, a process of its own) and the HTTP API every client uses: the hub, the rails, the popups, the Todo pane, Settings, the KDE tray and the desktop app (below). Like
+`bin/`, it sits above every layer, and runs `services/` and below only
+(`layers.test.mjs` refuses an import of app code). The files under
+`$XDG_RUNTIME_DIR/agent-hub/` (`state.json`, `tray.json`, the seen and
+stopped marks) are dominusd's own: a client asks the API, and while
+dominusd isn't answering it keeps what it last had and says so. Settings,
+the todo list and the approvals stay files, which dominusd writes for the
+clients and the agents' skills and hooks read. Two readers stay local on
+purpose: Diagrams (dv) reads the diagram-pane mod's files for the tmux pane
+it follows and draws their PNGs itself, and a client reads settings.json
+for its own layout and colours.
 
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell
 lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whose work is TypeScript is a shim over a module there (`bin/ghostty-todo` over `todo-cli.ts`), which sits above every layer and may import any of them.

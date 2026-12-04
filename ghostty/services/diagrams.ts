@@ -3,6 +3,10 @@
 // viewer and dominusd both read them here.
 
 import { readdirSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+
+// Where the mod keeps those files.
+export const panesDir = (env: NodeJS.ProcessEnv = process.env): string => `${env.XDG_CACHE_HOME || `${homedir()}/.cache`}/claude-diagram-pane/panes`
 
 // A picture's size in pixels.
 export type Image = { width: number; height: number }

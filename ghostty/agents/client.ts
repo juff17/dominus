@@ -1,27 +1,13 @@
-// What the agent watch (in dominusd) leaves on disk and reads back: its
-// state.json, and the marks a client leaves for it (reviewed, stopped).
+// The marks dominusd's services leave for the agent watch (reviewed,
+// stopped), which it reads back on its next tick.
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { readJsonFile, writeAtomic } from '../core/json.ts'
-import { logger, onceLogger, warnOnce } from '../core/log.ts'
+import { writeAtomic } from '../core/json.ts'
+import { logger, warnOnce } from '../core/log.ts'
 import { RUN } from '../core/paths.ts'
-import type { AgentdState } from './tick.ts'
 
 const log = logger('client')
-
-// agentd writes state.json, so only its outline is checked: a file that
-// parses to something else is one being replaced by another version.
-const isState = (v: unknown): v is AgentdState =>
-  typeof v === 'object' && v !== null && 'at' in v && typeof v.at === 'number' && 'agents' in v && Array.isArray(v.agents)
-
-export function readState(): AgentdState | null {
-  const path = join(RUN, 'state.json')
-  const state = readJsonFile(path, onceLogger(log), 'state unreadable')
-  if (isState(state)) return state
-  if (state !== undefined) warnOnce(log, 'state unreadable', new Error('not an agentd state'), { path })
-  return null
-}
 
 // So the monitor leaves the board at once rather than lingering as ended.
 // The session sees only that its watcher died and re-arms it; the request

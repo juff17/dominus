@@ -2,7 +2,7 @@
 // effects.ts fills from the world. The pane file's own logic, the picture's
 // kitty ids and the keys are in diagram.ts.
 
-import { homedir } from 'node:os'
+import { panesDir } from '../../services/diagrams.ts'
 
 import type { Settings } from '../../settings/catalog.ts'
 import { type CellSize, type Mouse, leftPress } from '../../tui/input.ts'
@@ -73,7 +73,7 @@ export function config(env: NodeJS.ProcessEnv = process.env, percent = 100): Con
   const header = !frame && modes.length > 1
   const edge = frame ? 1 : 0
   return {
-    panes: `${env.XDG_CACHE_HOME || `${homedir()}/.cache`}/claude-diagram-pane/panes`,
+    panes: panesDir(env),
     tabsSocket,
     tabsSession,
     pinSocket,

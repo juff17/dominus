@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { markReviewed, readState } from '../../agents/client.ts'
+import { markReviewed } from '../../agents/client.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { AgentdState } from '../../agents/tick.ts'
 import { errCode, logger } from '../../core/log.ts'
@@ -179,7 +179,7 @@ const ACTS: Record<string, (x: Acting) => Promise<ActResult> | ActResult> = {
   },
 }
 
-export async function act(action: string, id: string, agents: readonly Agent[] = readState()?.agents ?? []): Promise<ActResult> {
+export async function act(action: string, id: string, agents: readonly Agent[]): Promise<ActResult> {
   const started = performance.now()
   try {
     const r = await actOn(action, id, agents)
@@ -220,7 +220,7 @@ function gone(id: string, items: readonly TrayItem[], agents: readonly Agent[]):
 // Marks the rows listed now as seen: those named in `shown`, or every one.
 // Worked out under the lock, so another widget's seen written meanwhile
 // isn't lost.
-export function markSeen(shown: readonly string[] = [], agents: readonly Agent[] = readState()?.agents ?? []): number {
+export function markSeen(shown: readonly string[], agents: readonly Agent[]): number {
   const listed = trayItems(agents, new Set(), readSet('dismissed'), readNotes(), readApprovals()).items.map(it => it.id)
   let count = 0
   updateSet('seen', before => {

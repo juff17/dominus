@@ -34,7 +34,7 @@ function world(question: Question | null = null, place: () => Place = () => BOAR
       restart: async a => void calls.push(['restart', a?.id]),
       restartAll: rec('restartAll', question) as () => Question | null,
       stopMonitor: m => (calls.push(['stopMonitor', m.key]), question),
-      dontAsk: key => void calls.push(['dontAsk', key]),
+      dontAsk: async key => void calls.push(['dontAsk', key]),
       newAgent: async () => void calls.push(['newAgent']),
     },
     peek: {

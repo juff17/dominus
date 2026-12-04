@@ -243,7 +243,8 @@ export function onKey(s: HubState, key: string, p: Place, fx: HubEffects): void 
     const asked = s.confirm
     s.confirm = null
     const r = answerConfirm(asked, key)
-    if (r.remember) fx.act.dontAsk(r.remember)
+    const { remember } = r
+    if (remember) fx.background('choice remembered', () => fx.act.dontAsk(remember))
     if (r.yes) fx.background('question answered', () => asked.yes())
     return
   }

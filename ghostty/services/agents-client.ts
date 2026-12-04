@@ -14,6 +14,9 @@ import { type Result, bad, info } from './result.ts'
 
 const path = (id: string, verb: string) => `/v1/agents/${encodeURIComponent(id)}/${verb}`
 
+// Marks it seen, so a done agent leaves the board.
+export const seenOverApi = (c: Caller, id: string): Promise<Result> => request(c, 'POST', path(id, 'seen'))
+
 // A refusal dominusd answered with (409) reads as the check's own would.
 const refusal = (r: Result, code: string): Result => (r.code === code ? info(r.message, code) : r)
 
@@ -65,8 +68,6 @@ export function agentsOverApi(c: Caller, agents: () => Agent[], { openKey = '', 
       if (spec.kind !== 'task') return { ...bad(`${spec.kind} isn't started here`), data }
       return { ...(await request(c, 'POST', '/v1/agents?wait=true', startBody(spec))), data }
     },
-    seen: a => {
-      void request(c, 'POST', path(a.id, 'seen'))
-    },
+    seen: a => void seenOverApi(c, a.id),
   }
 }

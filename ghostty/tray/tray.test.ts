@@ -43,7 +43,7 @@ function deps(sock: string, over: Partial<Deps> = {}) {
     call: (method, path, body) => call(method, path, body, sock),
     ensure: async () => true,
     print: v => printed.push(v),
-    stale: async () => ({ stale: 'from state.json' }),
+    say: line => printed.push(`say: ${line}`),
     follow: () => {},
     ...over,
   }
@@ -59,15 +59,15 @@ test('snapshot prints what GET /v1/tray answers', async () => {
   assert.deepEqual(printed, [tray])
 })
 
-test('snapshot prints the stale rows when dominusd won’t start, or answers with a problem', async () => {
+test('snapshot says why in one line when dominusd won’t start, or answers with a problem', async () => {
   const { sock, hits } = await fake(() => ({ status: 500, body: { title: 'Something went wrong' } }))
   const down = deps(sock, { ensure: async () => false })
-  assert.equal(await main(down.d, 'snapshot', []), 0)
-  assert.deepEqual(down.printed, [{ stale: 'from state.json' }])
+  assert.equal(await main(down.d, 'snapshot', []), 1)
+  assert.deepEqual(down.printed, ["say: dominusd isn't answering"])
   assert.equal(hits.length, 0, 'not asked once it would not start')
   const broken = deps(sock)
-  assert.equal(await main(broken.d, 'snapshot', []), 0)
-  assert.deepEqual(broken.printed, [{ stale: 'from state.json' }])
+  assert.equal(await main(broken.d, 'snapshot', []), 1)
+  assert.deepEqual(broken.printed, ['say: Something went wrong'])
 })
 
 test('act posts the button and prints the result in the widget’s words, raise and layout included', async () => {

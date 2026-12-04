@@ -12,12 +12,11 @@ import { onPath } from '../../core/forge.ts'
 import { logger } from '../../core/log.ts'
 import { envFile, envSet } from '../../settings/env.ts'
 import { type PromptId, fileOf, instructions } from '../../settings/prompts.ts'
-import { load } from '../../settings/settings.ts'
 import { openOverlay } from '../../tui/overlay.ts'
 import { tokens } from '../../tui/term.ts'
 import { logCrashes } from '../logging.ts'
 import { type Shown, frame } from './draw.ts'
-import { askLogins, follow, mayClose, onKey, start, typeText } from './state.ts'
+import { askLogins, effects, follow, mayClose, onKey, start, typeText, values } from './state.ts'
 
 logCrashes(logger('settings-panel'))
 
@@ -27,7 +26,7 @@ const ov = openOverlay({
   name: 'settings-panel',
   key: 'keys.settings',
   box: () => {
-    const share = `${load()['layout.settingsPercent']}%` as const
+    const share = `${values()['layout.settingsPercent']}%` as const
     return { w: share, h: share }
   },
 })
@@ -35,16 +34,19 @@ const ov = openOverlay({
 // Read for each draw: the file may have changed since, here or elsewhere.
 const promptLines = (id: PromptId): number | null =>
   existsSync(fileOf(id)) ? instructions(id).split('\n').filter(l => l.trim()).length : null
-const shown = (): Shown => ({ values: load(), promptLines, envSet: envSet(), envFile: envFile(), onPath: cli => onPath(cli) })
+const shown = (): Shown => ({ values: values(), promptLines, envSet: envSet(), envFile: envFile(), onPath: cli => onPath(cli) })
 
 function draw() {
   // A resize draws with no key first, and the file may have changed since.
   follow(s)
-  askLogins(load(), draw)
+  askLogins(values(), draw)
   const f = frame(s, ov.size(), shown())
   s.scroll = f.scroll
   ov.paint(f.lines, f.title)
 }
+
+// A change dominusd has answered, or refused, shows as it comes.
+effects.changed = draw
 
 ov.start(data => {
   for (const tok of tokens(data)) {

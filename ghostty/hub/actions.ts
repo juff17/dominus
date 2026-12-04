@@ -12,11 +12,12 @@ import type { Tmux } from '../core/tmux.ts'
 import type { Agent } from '../agents/classify.ts'
 import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { readJsonFile } from '../core/json.ts'
-import { errCode, errorMessage } from '../core/log.ts'
+import { errCode } from '../core/log.ts'
 import { RUN, conf } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { shq } from '../core/proc.ts'
-import { load as settings, set as setSettingIn } from '../settings/settings.ts'
+import { load as settings } from '../settings/settings.ts'
+import { changeSettings } from '../services/settings-client.ts'
 import { P } from '../tui/term.ts'
 import { brief } from '../core/plain.ts'
 import { type AgentServices, type Monitored, closeQuestion } from '../services/agents.ts'
@@ -49,7 +50,7 @@ export type ActionsDeps = {
 // actionsOf fills in the real ones; a test passes fakes.
 export type ActionsWorld = {
   api: Caller
-  setSetting: (key: AskSetting, value: boolean) => unknown
+  setSetting: (key: AskSetting, value: boolean) => Promise<Result>
   askStopMonitor: () => boolean
   // Settings › New agent › Run in the sandbox.
   sandbox: () => boolean
@@ -65,7 +66,7 @@ export type Actions = {
   restart(a: Agent | null): Promise<void>
   restartAll(): Question | null
   stopMonitor(m: Monitored): Question | null
-  dontAsk(key: AskSetting): void
+  dontAsk(key: AskSetting): Promise<void>
   newAgent(): Promise<void>
   start(spec: LaunchSpec): Promise<void>
   adoptResult(): Promise<void>
@@ -73,8 +74,6 @@ export type Actions = {
 
 
 const missing = (err: unknown) => errCode(err) === 'ENOENT'
-// An error's code (EPERM) when it has one, for a footer note.
-const codeOf = (err: unknown) => String(errCode(err) ?? errorMessage(err))
 
 // Whether the file went; one that was never there counts.
 function drop(path: string, log: Pick<HubLog, 'warn'>): boolean {
@@ -182,13 +181,11 @@ function stopMonitor(ctx: Ctx, m: Monitored): Question | null {
 
 // "Don't ask again" turns the question's setting off, which Settings can
 // turn back on.
-function dontAsk(ctx: Ctx, key: AskSetting): void {
-  try {
-    ctx.setSetting(key, false)
-  } catch (err) {
-    ctx.log.warn('setting not saved', { key, err })
-    ctx.say(t('hub.notes.choiceNotSaved', { err: codeOf(err) }), P.red, ctx.noteMs())
-  }
+async function dontAsk(ctx: Ctx, key: AskSetting): Promise<void> {
+  const r = await ctx.setSetting(key, false)
+  if (r.isOk) return
+  ctx.log.warn('setting not saved', { key, err: r.message })
+  ctx.say(t('hub.notes.choiceNotSaved', { err: r.message }), P.red, ctx.noteMs())
 }
 
 // ------------------------------------------------------------ new agent
@@ -327,7 +324,7 @@ async function start(ctx: Ctx, spec: LaunchSpec): Promise<void> {
 export function actionsOf(deps: ActionsDeps, world: Partial<ActionsWorld> = {}): Actions {
   const ctx: Ctx = {
     api: world.api ?? apiCaller(),
-    setSetting: setSettingIn,
+    setSetting: (key: AskSetting, value: boolean) => changeSettings(ctx.api, { [key]: value }),
     askStopMonitor: () => settings()['hub.askStopMonitor'],
     sandbox: () => settings()['newAgent.task.sandbox'],
     resultFile: resultPath(world.env ?? process.env),

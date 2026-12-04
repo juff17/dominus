@@ -126,7 +126,7 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
     markStopped: (id, task, command) => {
       calls.push(['markStopped', id, task, command])
     },
-    setSetting: (key, value) => calls.push(['setSetting', key, value]),
+    setSetting: async (key, value) => (calls.push(['setSetting', key, value]), { isOk: true, tone: 'ok', message: '' }),
     askStopMonitor: () => true,
     sandbox: () => false,
     claudeDir: dir,
@@ -390,17 +390,13 @@ test('a monitor whose process is gone, or that won’t die, says so', async () =
   assert.equal(unreadable.logs.find(l => l.level === 'warn')?.message, 'processes unreadable')
 })
 
-test('don’t ask again turns the setting off, and says when it couldn’t', () => {
+test('don’t ask again turns the setting off, and says when it couldn’t', async () => {
   const w = world()
-  w.act.dontAsk('hub.askStopMonitor')
+  await w.act.dontAsk('hub.askStopMonitor')
   assert.deepEqual(w.calls, [['setSetting', 'hub.askStopMonitor', false]])
-  const bad = world({
-    setSetting: () => {
-      throw Object.assign(new Error('read-only'), { code: 'EROFS' })
-    },
-  })
-  bad.act.dontAsk('hub.askStopMonitor')
-  assert.deepEqual(bad.notes, [{ text: "Couldn't save that choice: EROFS", color: P.red, ms: 7000 }])
+  const bad = world({ setSetting: async () => ({ isOk: false, tone: 'bad', message: "dominusd isn't answering", code: 'down' }) })
+  await bad.act.dontAsk('hub.askStopMonitor')
+  assert.deepEqual(bad.notes, [{ text: "Couldn't save that choice: dominusd isn't answering", color: P.red, ms: 7000 }])
 })
 
 // ------------------------------------------------------------ new agent

@@ -1,6 +1,6 @@
 // The agent watch inside dominusd: one tick a second (agents/tick.ts), which
-// writes state.json for the hub and the rails, marks the tab glyphs, and
-// hands each new state to the API. It was agentd, a process of its own,
+// writes state.json (dominusd's own; no client reads it), marks the tab
+// glyphs, and hands each new state to the API, which every client follows. It was agentd, a process of its own,
 // until the two merged.
 
 import { readFileSync } from 'node:fs'

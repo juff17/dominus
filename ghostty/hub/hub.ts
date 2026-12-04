@@ -15,7 +15,8 @@ import { peekOf } from './peek.ts'
 import { CELL_ARGS, parseCell, tmuxOf } from '../core/tmux.ts'
 import { type HubPrefs, type HubUi, boardFrame, listFrame, quiet } from './view.ts'
 import { type HubEffects, type HubState, type Place, applyFrame, clicks, focusedAgent, inList, initialState, interrupt, lanesShown, onKey, onMouse, requestOpen, shownAgents, takeAgents } from './state.ts'
-import { markReviewed } from '../agents/client.ts'
+import { seenOverApi } from '../services/agents-client.ts'
+import { apiCaller } from '../services/remote.ts'
 import { follow } from '../services/feed.ts'
 import { attentionTags, brokeTags } from '../agents/classify.ts'
 import { errCode, logger } from '../core/log.ts'
@@ -78,6 +79,10 @@ function background(action: string, act: () => unknown): void {
   }
 }
 
+// dominusd, which every act and mark goes through.
+const api = apiCaller()
+const markReviewed = (id: string): void => void seenOverApi(api, id)
+
 const peek = peekOf({
   outer,
   tabs,
@@ -108,7 +113,7 @@ const act = actionsOf({
   focusedFolder: () => focusedAgent(state, place())?.cwd ?? '',
   win: WIN,
   log,
-})
+}, { api })
 
 const fx: HubEffects = {
   place,

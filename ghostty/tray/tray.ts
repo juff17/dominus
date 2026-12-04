@@ -11,8 +11,8 @@
 // open, something needs you or broke, or a row's action runs, and every 10 s
 // while it's shut and nothing does (reply.js pollInterval). Each is a cold
 // start, so it only asks dominusd, which starts it when nothing answers.
-// When dominusd won't start, `snapshot` prints the rows from state.json, as
-// they last were, marked stale.
+// When dominusd won't start or answer, `snapshot` prints why as one line
+// instead, and the widget keeps the rows it has and says it's not updating.
 
 import { type ApiReply, call, ensureApi, events } from '../core/api.ts'
 import { logCrashes } from '../core/crash.ts'
@@ -28,8 +28,8 @@ export type Deps = {
   call: (method: string, path: string, body?: unknown) => Promise<ApiReply>
   ensure: () => Promise<boolean>
   print: (value: unknown) => void
-  // The rows from state.json, for when dominusd won't start.
-  stale: () => Promise<unknown>
+  // One plain line for the widget to show, not JSON.
+  say: (line: string) => void
   follow: (onEvent: (e: { type: string }) => void) => void
 }
 
@@ -50,14 +50,8 @@ const shown = (b: Record<string, unknown>): ActResult => ({
 })
 
 async function snapshot(d: Deps): Promise<void> {
-  if (await d.ensure()) {
-    try {
-      return d.print(body(await d.call('GET', '/v1/tray')))
-    } catch (err) {
-      log.warn('tray not read', { err: errorMessage(err) })
-    }
-  }
-  d.print(await d.stale())
+  if (!(await d.ensure())) throw new Error(t('api.down'))
+  d.print(body(await d.call('GET', '/v1/tray')))
 }
 
 export function commands(d: Deps): Record<string, (args: string[]) => Promise<unknown>> {
@@ -91,6 +85,13 @@ export async function main(d: Deps, cmd: string, args: string[]): Promise<number
     await commands(d)[cmd](args)
     return 0
   } catch (err) {
+    // A snapshot fails on every poll while dominusd is down, and the widget
+    // says so.
+    if (cmd === 'snapshot') {
+      log.warn('tray not read', { err: errorMessage(err) })
+      d.say(errorMessage(err))
+      return 1
+    }
     log.error('command failed', { cmd, args, err })
     if (cmd === 'act' || cmd === 'hub') d.print(fail(t('tray.act.failed', { err: errorMessage(err) })))
     return 1
@@ -101,10 +102,7 @@ const deps = (): Deps => ({
   call: (method, path, b) => call(method, path, b),
   ensure: () => ensureApi(),
   print: value => process.stdout.write(`${JSON.stringify(value)}\n`),
-  stale: async () => {
-    const [{ readState }, inbox] = await Promise.all([import('../agents/client.ts'), import('../services/inbox/inbox.ts')])
-    return inbox.snapshot(readState())
-  },
+  say: line => process.stdout.write(`${line}\n`),
   follow: onEvent => void events(onEvent),
 })
 
