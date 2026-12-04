@@ -3,7 +3,7 @@
 
 import { t } from '../../../core/text.ts'
 import { defaultFolder } from '../../../settings/settings.ts'
-import { matchName } from '../rows.ts'
+import { matchName } from '../../../services/monitors/rows.ts'
 import { startedOne } from '../state.ts'
 import { type Ctx, log, spawnMonitor, startOnce } from '../world.ts'
 import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName, setWorld } from './state.ts'

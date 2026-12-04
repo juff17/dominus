@@ -8,10 +8,10 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 const { t } = await import('../../../core/text.ts')
 const { itemsOf, keptDismissed, keptSkips, pastePipes, pipesKey, selectedItem, startPipes, movePipes, watchTarget } = await import('./state.ts')
 const { hiddenCount, nowOf, pipeItems, waitingCount, watchedPipes } = await import('./rows.ts')
-const { gitlabPipe, githubPipe } = await import('./pipelines.ts')
-type PipeHost = import('./pipelines.ts').PipeHost
+const { gitlabPipe, githubPipe } = await import('../../../services/monitors/pipelines.ts')
+type PipeHost = import('../../../services/monitors/pipelines.ts').PipeHost
 type PipesState = import('./state.ts').PipesState
-type RunRow = import('../rows.ts').RunRow
+type RunRow = import('../../../services/monitors/rows.ts').RunRow
 
 const FIXTURES = join(import.meta.dirname, '../../../../tests/fixtures/viewer/monitors')
 const NOW = Date.UTC(2026, 10, 11, 12)

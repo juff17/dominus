@@ -8,12 +8,12 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 const { frame } = await import('./draw.ts')
 const { prColumns, pipelineText, reviewsText, branchText } = await import('./prs/draw.ts')
 const { onKey, setAgents, setProposals, start } = await import('./state.ts')
-const { parseGithub } = await import('./prs/forge.ts')
+const { parseGithub } = await import('../../services/monitors/forge.ts')
 const { P, bg, fg } = await import('../../tui/palette.ts')
 const { width } = await import('../../tui/term.ts')
 type Agent = import('../../agents/classify.ts').Agent
-type HostResult = import('./prs/forge.ts').HostResult
-type Pr = import('./prs/forge.ts').Pr
+type HostResult = import('../../services/monitors/forge.ts').HostResult
+type Pr = import('../../services/monitors/forge.ts').Pr
 type MonitorsState = import('./state.ts').MonitorsState
 type Proposal = import('../../agents/proposals.ts').Proposal
 
@@ -245,9 +245,9 @@ test('the cells say what they are', () => {
 
 // ------------------------------------------------------------ Pipelines and Logs
 
-const { gitlabPipe, githubPipe } = await import('./pipes/pipelines.ts')
+const { gitlabPipe, githubPipe } = await import('../../services/monitors/pipelines.ts')
 const { setWorld } = await import('./logs/state.ts')
-type PipeHost = import('./pipes/pipelines.ts').PipeHost
+type PipeHost = import('../../services/monitors/pipelines.ts').PipeHost
 const raw = (name: string): unknown => fixture(name, true)
 
 // The fixtures' pipelines: platform/api's tag (two manual deploys) and

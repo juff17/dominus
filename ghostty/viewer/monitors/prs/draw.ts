@@ -8,10 +8,10 @@ import { button, field, frameBottom, frameTop, select } from '../../../tui/contr
 import { clampScroll, keepInView } from '../../../tui/list.ts'
 import { TINT } from '../../../tui/palette.ts'
 import { BOLD, ITALIC, P, type Span, ago, bg, clean, fg, render, spanWidth, split } from '../../../tui/term.ts'
-import { WATCH_KEYS } from './attach.ts'
-import { babysitBranch, repoKey } from './checkout.ts'
-import type { Branch, HostResult, Pipeline, Pr, Reviews } from './forge.ts'
-import { type PrRow, refLabel, sameUrl } from '../rows.ts'
+import { WATCH_KEYS } from '../../../services/monitors/attach.ts'
+import { babysitBranch, repoKey } from '../../../services/monitors/checkout.ts'
+import type { Branch, HostResult, Pipeline, Pr, Reviews } from '../../../services/monitors/forge.ts'
+import { type PrRow, refLabel, sameUrl } from '../../../services/monitors/rows.ts'
 import {
   type Drawer,
   type MonitorsState,

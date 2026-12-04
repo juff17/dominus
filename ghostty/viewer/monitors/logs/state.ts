@@ -4,7 +4,7 @@
 import { t } from '../../../core/text.ts'
 import { type Image, keptImages } from '../../../core/images.ts'
 import { editField, pasteField } from '../../../tui/line.ts'
-import { type Blocked, LOCAL, REMOTES, type Source, matchesAny } from './sources.ts'
+import { type Blocked, LOCAL, REMOTES, type Source, matchesAny } from '../../../services/monitors/sources.ts'
 import { CTRL_S } from '../../../tui/input.ts'
 import { around } from '../../shared/ring.ts'
 import type { Tone } from '../../shared/note.ts'

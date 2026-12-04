@@ -29,7 +29,7 @@ const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.effort`, EFFORT, 'medium'),
   choice(`${prefix}.chrome`, OFF_ON, 'off'),
 ]
-// The drawer's watch toggles and when a monitor stops (viewer/monitors/prs/attach.ts
+// The drawer's watch toggles and when a monitor stops (services/monitors/attach.ts
 // has the same lists, which a test holds to these).
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping']
 const UNTIL = ['merged', 'pipeline', '8h', '24h'] as const

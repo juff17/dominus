@@ -17,12 +17,12 @@ import {
   DEFAULT_EDIT,
   type EditPrefs,
 } from '../approvals/state.ts'
-import { type AttachOptions, type Attached, DEFAULT_WATCH, UNTILS, type Until, WATCH_KEYS, type Watch } from './prs/attach.ts'
-import type { HostResult, Pr } from './prs/forge.ts'
+import { type AttachOptions, type Attached, DEFAULT_WATCH, UNTILS, type Until, WATCH_KEYS, type Watch } from '../../services/monitors/attach.ts'
+import type { HostResult, Pr } from '../../services/monitors/forge.ts'
 import { type LogsAct, type LogsOptions, type LogsState, logsKey, pasteLogs, startLogs, typeTask } from './logs/state.ts'
 import { watchedPipes } from './pipes/rows.ts'
 import { type PipeAct, type PipesState, itemsOf, movePipes, pastePipes, pipesKey, startPipes } from './pipes/state.ts'
-import { type PrRow, type Role, type RunRow, matchUrl, prRows, runRows, sameUrl, watchedPrs } from './rows.ts'
+import { type PrRow, type Role, type RunRow, matchUrl, prRows, runRows, sameUrl, watchedPrs } from '../../services/monitors/rows.ts'
 import { CTRL_S } from '../../tui/input.ts'
 import { attachImageTo } from '../shared/images.ts'
 import type { Note } from '../shared/note.ts'
@@ -79,7 +79,7 @@ export type MonitorsState = {
   ask: Ask | null
   note: Note | null
   attached: Attached
-  // prs/checkout.ts repoKey → folder.
+  // services/monitors/checkout.ts repoKey → folder.
   checkouts: Map<string, string>
   options: Options
   pipes: PipesState

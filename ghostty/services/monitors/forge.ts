@@ -4,12 +4,12 @@
 // versions, so it's REST: the user, two lists, then a call per MR, and more
 // for its approvals, threads and jobs when they may have changed.
 
-import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../../core/forge.ts'
-import { list, time } from '../../../core/coerce.ts'
-import { type JsonRecord, isRecord, num, rec, str } from '../../../core/json.ts'
-import { type Logger, errorMessage } from '../../../core/log.ts'
-import { type Runner, pool } from '../../../core/proc.ts'
-import { graphqlPages, restPages, withPage } from '../pages.ts'
+import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
+import { list, time } from '../../core/coerce.ts'
+import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
+import { type Runner, pool } from '../../core/proc.ts'
+import { graphqlPages, restPages, withPage } from './pages.ts'
 
 export type PipelineState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
 // `job` names the failed or manual job.

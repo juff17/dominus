@@ -47,17 +47,14 @@ test('imports point down the layers, never between apps, and never from services
 })
 
 // dominusd should run only services/ and below, never an app's screen code.
-// These are the imports that still do; the list may only shrink, as stage
-// 3b moves each into services/. One gone from the code must leave the list
-// too, so the list never hides a new one.
+// These are the imports that still do: the Monitors popup's state machine,
+// which dominusd runs headless until stage 8 makes Alt+M a client of the API
+// and the state becomes dominusd's own. The list may only shrink. One gone
+// from the code must leave the list too, so the list never hides a new one.
 const DAEMON_STILL_USES = new Set([
   'daemon/monitors.ts imports viewer/monitors/effects.ts',
-  'daemon/monitors.ts imports viewer/monitors/logs/sources.ts',
   'daemon/monitors.ts imports viewer/monitors/logs/state.ts',
   'daemon/monitors.ts imports viewer/monitors/options.ts',
-  'daemon/monitors.ts imports viewer/monitors/pipes/pipelines.ts',
-  'daemon/monitors.ts imports viewer/monitors/prs/attach.ts',
-  'daemon/monitors.ts imports viewer/monitors/rows.ts',
   'daemon/monitors.ts imports viewer/monitors/state.ts',
 ])
 

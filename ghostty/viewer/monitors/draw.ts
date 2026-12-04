@@ -14,7 +14,7 @@ import { logsBody } from './logs/draw.ts'
 import { pipesBody } from './pipes/draw.ts'
 import { hiddenCount, pipeGroups, waitingCount } from './pipes/rows.ts'
 import { pipeView } from './pipes/state.ts'
-import { groupCounts } from './rows.ts'
+import { groupCounts } from '../../services/monitors/rows.ts'
 import { CTRL_S } from '../../tui/input.ts'
 import {
   type Filter,

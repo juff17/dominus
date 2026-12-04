@@ -4,7 +4,7 @@
 import { t } from '../../../core/text.ts'
 import { editField, pasteField } from '../../../tui/line.ts'
 import { type PipeItem, type PipeView, pipeItems } from './rows.ts'
-import { type Gate, type Pipe, type PipeHost, gateKey, gateSig, parsePipeTarget, pipeKey } from './pipelines.ts'
+import { type Gate, type Pipe, type PipeHost, gateKey, gateSig, parsePipeTarget, pipeKey } from '../../../services/monitors/pipelines.ts'
 import type { Tone } from '../../shared/note.ts'
 import { oneLine } from '../../../core/plain.ts'
 

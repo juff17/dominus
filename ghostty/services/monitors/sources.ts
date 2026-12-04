@@ -6,10 +6,10 @@
 import { existsSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 
-import { logger } from '../../../core/log.ts'
-import { readJsonFile, rec } from '../../../core/json.ts'
-import { expandHome } from '../../../core/paths.ts'
-import { onPath } from '../../../core/forge.ts'
+import { logger } from '../../core/log.ts'
+import { readJsonFile, rec } from '../../core/json.ts'
+import { expandHome } from '../../core/paths.ts'
+import { onPath } from '../../core/forge.ts'
 
 const log = logger('monitors')
 

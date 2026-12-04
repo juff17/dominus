@@ -1,8 +1,8 @@
 // The Pipelines view's rows. Gates are items in the same list as their
 // pipeline, so j/k move through both.
 
-import { type Gate, type Pipe, type PipeHost, gateKey, gateSig, parsePipeTarget, pipeKey } from './pipelines.ts'
-import { type RunRow, hitsIn, matches, sameUrl, words } from '../rows.ts'
+import { type Gate, type Pipe, type PipeHost, gateKey, gateSig, parsePipeTarget, pipeKey } from '../../../services/monitors/pipelines.ts'
+import { type RunRow, hitsIn, matches, sameUrl, words } from '../../../services/monitors/rows.ts'
 import type { Tone } from '../../shared/note.ts'
 
 export type PipeGroup = 'own' | 'prs'

@@ -6,10 +6,10 @@ import { errorMessage } from '../../../core/log.ts'
 import { t } from '../../../core/text.ts'
 import { defaultFolder } from '../../../settings/settings.ts'
 import { pipeQueries, writeCache } from '../cache.ts'
-import { matchTarget } from '../rows.ts'
+import { matchTarget } from '../../../services/monitors/rows.ts'
 import { allRunning, startedOne } from '../state.ts'
 import { type Ctx, log, spawnMonitor, startOnce } from '../world.ts'
-import { type Gate, type Pipe, parsePipeTarget, targetLabel } from './pipelines.ts'
+import { type Gate, type Pipe, parsePipeTarget, targetLabel } from '../../../services/monitors/pipelines.ts'
 import { keptDismissed, keptSkips } from './state.ts'
 
 // One fetch at a time. One asked for meanwhile (a gate just run, the setting

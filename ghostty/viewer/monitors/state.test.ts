@@ -6,10 +6,10 @@ import { test } from 'node:test'
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { attachImage, onKey, openOldest, openOn, panelEmptied, paste, prList, runningRows, selectedPr, selectedRun, setAgents, setProposals, start, started, targets } = await import('./state.ts')
-const { parseGithub } = await import('./prs/forge.ts')
+const { parseGithub } = await import('../../services/monitors/forge.ts')
 const { takesImages } = await import('./state.ts')
 type Agent = import('../../agents/classify.ts').Agent
-type HostResult = import('./prs/forge.ts').HostResult
+type HostResult = import('../../services/monitors/forge.ts').HostResult
 type MonitorsState = import('./state.ts').MonitorsState
 type Proposal = import('../../agents/proposals.ts').Proposal
 

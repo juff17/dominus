@@ -18,12 +18,13 @@ points up.
 | 2. settings | `settings/` | The Settings rows (`rows.ts`), every setting (`catalog.ts`) and the store (`settings.ts`), the model list, keybinds, prompts, the install's `.env` (`env.ts`) | core |
 | 3. tui | `tui/` | The terminal kit: palette, rendering, input, screen, line editor, path completion, lists, footers, the controls (radio, select, field, chips, button, confirm, header, frame, card, lane header), the overlay every popup runs in, the app shell | core, settings |
 | 4. agents | `agents/` | The model of Claude sessions: agentd and its scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
-| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, and the tray's inbox (its rows, seen, a row's buttons) in `inbox/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
+| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, the tray's inbox (its rows, seen, a row's buttons) in `inbox/`, the todo store, filing and hand-off in `todos/`, the Jira client and ticket board in `tickets/`, and the forge and pipeline clients, PR attach records and monitor rows in `monitors/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
 | 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other |
 
 `daemon/` is dominusd, the HTTP API the desktop app uses (below). Like
 `bin/`, it sits above every layer. It should run `services/` and below
-only; the imports of app code it still has are listed in
+only; the imports of app code it still has (the Monitors popup's state
+machine, until Alt+M becomes a client of the API) are listed in
 `layers.test.mjs`, and that list may only shrink.
 
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell

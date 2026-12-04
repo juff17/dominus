@@ -8,8 +8,8 @@ import { MONITOR } from '../../../tui/palette.ts'
 import { BOLD, ITALIC, type Line, P, type Span, ago, clean, fg, render, spanWidth, split } from '../../../tui/term.ts'
 import { glyphOf } from '../../../services/inbox/approvals.ts'
 import { type Drawn, dots, panel as drawPanel } from '../../approvals/draw.ts'
-import { WATCH_KEYS } from '../prs/attach.ts'
-import { RUN_GROUPS, type RunGroup, type RunRow, sameUrl } from '../rows.ts'
+import { WATCH_KEYS } from '../../../services/monitors/attach.ts'
+import { RUN_GROUPS, type RunGroup, type RunRow, sameUrl } from '../../../services/monitors/rows.ts'
 import {
   type MonitorsState,
   type Panel,

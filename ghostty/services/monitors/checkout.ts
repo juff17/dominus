@@ -4,7 +4,7 @@
 
 import { readFileSync } from 'node:fs'
 import { dirname, isAbsolute, join, resolve } from 'node:path'
-import { isDir, reposUnder } from '../../../core/repos.ts'
+import { isDir, reposUnder } from '../../core/repos.ts'
 
 // github.com/jl/dotfiles: no user, port, scheme or .git, from a URL or
 // scp-style remote.

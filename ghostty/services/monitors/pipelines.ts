@@ -6,14 +6,14 @@
 // on a protected environment (y approves it). Before either, the job or run
 // is read again, and a gate that changed since it was shown is refused.
 
-import type { Logger } from '../../../core/log.ts'
-import type { Runner } from '../../../core/proc.ts'
-import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../../core/forge.ts'
-import { time } from '../../../core/coerce.ts'
-import { type JsonRecord as Json, isRecord, num, rec, records as list, str } from '../../../core/json.ts'
-import { errorMessage } from '../../../core/log.ts'
-import { pool } from '../../../core/proc.ts'
-import { restPages, withPage } from '../pages.ts'
+import type { Logger } from '../../core/log.ts'
+import type { Runner } from '../../core/proc.ts'
+import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
+import { time } from '../../core/coerce.ts'
+import { type JsonRecord as Json, isRecord, num, rec, records as list, str } from '../../core/json.ts'
+import { errorMessage } from '../../core/log.ts'
+import { pool } from '../../core/proc.ts'
+import { restPages, withPage } from './pages.ts'
 
 export type Trigger = 'push' | 'tag' | 'schedule' | 'mr' | 'pr' | 'manual' | 'other'
 export type StageState = 'passed' | 'failed' | 'running' | 'manual' | 'waiting' | 'canceled' | 'skipped'

@@ -6,10 +6,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { run } from '../../../core/proc.ts'
+import { run } from '../../core/proc.ts'
 import { type Pipe, gitlabPipe, githubPipe, parsePipeTarget, pipelinesClient, refMatches, targetLabel } from './pipelines.ts'
 
-const FIXTURES = join(import.meta.dirname, '../../../../tests/fixtures/viewer/monitors')
+const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/viewer/monitors')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
 const DIR = mkdtempSync(join(tmpdir(), 'pipelines-'))
 after(() => rmSync(DIR, { recursive: true, force: true }))

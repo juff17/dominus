@@ -3,8 +3,8 @@ import { test } from 'node:test'
 
 import type { RunResult, Runner } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
-import { GITHUB_PAGES, forgeClient } from './prs/forge.ts'
-import { JOB_PAGES, pipelinesClient } from './pipes/pipelines.ts'
+import { GITHUB_PAGES, forgeClient } from './forge.ts'
+import { JOB_PAGES, pipelinesClient } from './pipelines.ts'
 
 const ok = (v: unknown): RunResult => ({ ok: true, out: JSON.stringify(v), err: '', exit: 0 })
 const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => from + i)

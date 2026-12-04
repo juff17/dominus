@@ -1,5 +1,5 @@
 // Contract between agent_hub.forge (pipeline-watch and pr-babysit, Python)
-// and the Alt+M Pipelines view (viewer/monitors/pipes/pipelines.ts): the same jobs
+// and the Alt+M Pipelines view (services/monitors/pipelines.ts): the same jobs
 // get the same job and stage states on both sides. Where they group GitHub
 // jobs differently (forge by the name before " / ", Alt+M one stage per job)
 // each GitHub job is compared on its own.
@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { CONF, REPO } from '../harness.mjs'
 import { needs } from '../fixtures/shell/lib.mjs'
 
-const { gitlabJobState, githubJobState, stageOf } = await import(join(CONF, 'viewer/monitors/pipes/pipelines.ts'))
+const { gitlabJobState, githubJobState, stageOf } = await import(join(CONF, 'services/monitors/pipelines.ts'))
 const skipPython = needs('python3')
 
 // What agent_hub.forge makes of `input`: each GitLab status, each GitHub

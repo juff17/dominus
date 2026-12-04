@@ -6,7 +6,7 @@ import { row } from '../../settings/catalog.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { load as settings } from '../../settings/settings.ts'
-import { untilOf, watchOf } from './prs/attach.ts'
+import { untilOf, watchOf } from '../../services/monitors/attach.ts'
 import type { StartOptions } from './state.ts'
 
 const chosen = (value: string, fallback: string): string => (value === 'default' ? fallback : value)

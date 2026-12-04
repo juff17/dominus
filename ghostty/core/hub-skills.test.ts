@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { watches } from '../agents/board.ts'
 import type { Agent } from '../agents/classify.ts'
-import { kindOf, monitorUrl, pipeTargetOf } from '../viewer/monitors/rows.ts'
+import { kindOf, monitorUrl, pipeTargetOf } from '../services/monitors/rows.ts'
 import { pluginInstalled, skillAt, skillCommand } from './hub-skills.ts'
 
 test('a hub skill runs as the plugin’s command', () => {

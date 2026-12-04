@@ -6,7 +6,7 @@ import { button, radio, select } from '../../../tui/controls.ts'
 import { CARET_MARK, caretShown, withCaret } from '../../../tui/line.ts'
 import { BOLD, P, type Span, bg, fg, render, wrap } from '../../../tui/term.ts'
 import { type LogsField, type LogsState, envOpen, envsOf, isProtected, sourcesFor } from './state.ts'
-import { REMOTES, type Source } from './sources.ts'
+import { REMOTES, type Source } from '../../../services/monitors/sources.ts'
 import { BASE, BOX, DIM, blank } from '../look.ts'
 
 const L = (k: string, vars?: Record<string, string | number>): string => t(`monitors.logs.${k}`, vars)

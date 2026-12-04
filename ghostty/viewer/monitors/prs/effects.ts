@@ -5,12 +5,12 @@ import type { MonitorSpec } from '../../../agents/launch.ts'
 import type { Image } from '../../../core/images.ts'
 import { errorMessage } from '../../../core/log.ts'
 import { t } from '../../../core/text.ts'
-import { refLabel } from '../rows.ts'
+import { refLabel } from '../../../services/monitors/rows.ts'
 import { started } from '../state.ts'
 import { type Ctx, log, spawnMonitor } from '../world.ts'
-import { type AttachOptions, BRIEF_LABEL, attachLine, recordAttached } from './attach.ts'
-import { findCheckouts, repoKey } from './checkout.ts'
-import type { Pr } from './forge.ts'
+import { type AttachOptions, BRIEF_LABEL, attachLine, recordAttached } from '../../../services/monitors/attach.ts'
+import { findCheckouts, repoKey } from '../../../services/monitors/checkout.ts'
+import type { Pr } from '../../../services/monitors/forge.ts'
 
 export function findClones({ s, io }: Ctx): void {
   const ms = io.now()

@@ -118,7 +118,7 @@ export function monitorKind(command: string): string {
   if (/watch_pr\.py/.test(command)) return 'pr-babysit'
   if (/watch_logs\.py/.test(command)) return 'log-watcher'
   // pipeline-watch's watcher; the Monitors popup also knows it by the
-  // /pipeline-watch its session started with (viewer/monitors/rows.ts).
+  // /pipeline-watch its session started with (services/monitors/rows.ts).
   if (/watch_pipelines?\.py/.test(command)) return 'pipeline-watch'
   return basename(command.trim().split(/\s+/).find(w => !/^(python3?|node|bash|sh|-u)$/.test(w)) ?? 'monitor')
 }

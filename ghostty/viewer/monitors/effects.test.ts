@@ -16,8 +16,8 @@ const { keyReader } = await import('./keys.ts')
 type KeysIo = import('./keys.ts').KeysIo
 const { load } = await import('../../settings/settings.ts')
 type World = import('./effects.ts').World
-type HostResult = import('./prs/forge.ts').HostResult
-type Pr = import('./prs/forge.ts').Pr
+type HostResult = import('../../services/monitors/forge.ts').HostResult
+type Pr = import('../../services/monitors/forge.ts').Pr
 type Agent = import('../../agents/classify.ts').Agent
 type Settings = import('../../settings/catalog.ts').Settings
 type ApprovalsWorld = import('../approvals/effects.ts').ApprovalsWorld
@@ -311,7 +311,7 @@ test('a session the hub can’t open says why and stays open', async () => {
 
 const { pipeQueries } = await import('./cache.ts')
 const { allRunning } = await import('./state.ts')
-type Pipe = import('./pipes/pipelines.ts').Pipe
+type Pipe = import('../../services/monitors/pipelines.ts').Pipe
 
 const PIPE: Pipe = {
   forge: 'gl',

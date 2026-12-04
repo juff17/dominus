@@ -7,9 +7,9 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
 const { groupCounts, monitorFor, monitorUrl, parsePrUrl, prRows, refLabel, roleCounts, runRows, sameUrl, watchedPrs, hitsIn } = await import('./rows.ts')
 const { monitorsOf } = await import('../../agents/board.ts')
-const { parseGithub } = await import('./prs/forge.ts')
+const { parseGithub } = await import('./forge.ts')
 type Agent = import('../../agents/classify.ts').Agent
-type HostResult = import('./prs/forge.ts').HostResult
+type HostResult = import('./forge.ts').HostResult
 type Proposal = import('../../agents/proposals.ts').Proposal
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/viewer/monitors')
