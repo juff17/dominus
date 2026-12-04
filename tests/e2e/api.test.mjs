@@ -5,11 +5,12 @@
 // names one nobody called.
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF } from '../harness.mjs'
+import { request } from 'node:http'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -526,6 +527,73 @@ test('the spec names every route dominusd serves, and no other', () => {
   const specd = new Set(operations.map(o => `${o.method} ${o.path}`))
   assert.deepEqual([...served].filter(r => !specd.has(r)), [], 'served but not in docs/api/openapi.yaml')
   assert.deepEqual([...specd].filter(r => !served.has(r)), [], 'in the spec but not served')
+})
+
+// ------------------------------------------------------------ tokens
+
+// A call the coverage check doesn't count: refusals reach no handler.
+async function refused(o, headers) {
+  const path = o.path.replace(/\{\w+\}/g, 'x')
+  const res = await d.call(o.method, path, o.method === 'GET' || o.method === 'DELETE' ? undefined : {}, headers)
+  assert.deepEqual(check(o.method, path, res), [], `${o.method} ${path} answered ${res.status}`)
+  return res
+}
+const http = operations.filter(o => o.path !== '/v1/events')
+
+test('tokens: your token is yours alone, and every operation but health wants one', async () => {
+  const file = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'api.token')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  assert.match(readFileSync(file, 'utf8'), /^[\w-]{40,}\n$/)
+  for (const o of http) {
+    const none = await refused(o, { authorization: '' })
+    const wrong = await refused(o, { authorization: 'Bearer not-a-token' })
+    if (o.path === '/v1/health') {
+      assert.equal(none.status, 200)
+      continue
+    }
+    assert.deepEqual([none.status, wrong.status], [401, 401], `${o.method} ${o.path}`)
+    assert.equal(none.body.type, 'unauthorized')
+  }
+  const events = await new Promise((resolve, reject) => {
+    const req = request({ socketPath: w.sock, path: '/v1/events' }, res => {
+      resolve(res.statusCode)
+      res.destroy()
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  assert.equal(events, 401)
+})
+
+test('tokens: a minted one reads and acts, and is refused what goes out under your name', async () => {
+  const minted = await post('/v1/tokens', { name: 'mcp', scopes: ['read', 'act'] })
+  assert.equal(minted.status, 201)
+  const agent = { authorization: `Bearer ${minted.body.token}` }
+  for (const o of http) {
+    const scope = o.op['x-scope']
+    if (scope === 'read' || scope === 'act' || scope === 'public') continue
+    const r = await refused(o, agent)
+    assert.equal(r.status, 403, `${o.method} ${o.path} (${scope})`)
+    assert.equal(r.body.type, 'forbidden')
+  }
+  assert.equal((await d.call('GET', '/v1/snapshot', undefined, agent)).status, 200)
+  // The tray's own buttons: answering a prompt needs approve.
+  const allow = await d.call('POST', '/v1/tray/act', { action: 'allow', itemId: 'p:s-perm:x' }, agent)
+  assert.deepEqual([allow.status, allow.body.type], [403, 'forbidden'])
+  // No token with more than read and act, nor more than its caller's.
+  assert.equal((await post('/v1/tokens', { name: 'x', scopes: ['approve'] })).status, 422)
+  assert.equal((await post('/v1/tokens', { name: 'x', scopes: [] })).status, 422)
+  assert.equal((await refused(operationOf('POST', '/v1/tokens'), agent)).status, 403)
+})
+
+test('tokens: every operation names the scope its route declares', () => {
+  const declared = new Map()
+  for (const f of readdirSync(join(CONF, 'daemon')).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+    for (const m of readFileSync(join(CONF, 'daemon', f), 'utf8').matchAll(/route\('(\w+)', '([^']+)', '(\w+)'/g)) declared.set(`${m[1]} ${m[2]}`, m[3])
+  }
+  declared.set('GET /v1/events', 'read')
+  for (const o of operations) assert.equal(o.op['x-scope'], declared.get(`${o.method} ${o.path}`), `${o.method} ${o.path}`)
+  assert.equal(declared.size, operations.length)
 })
 
 test('every operation in the spec was called', () => {

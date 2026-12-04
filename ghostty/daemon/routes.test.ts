@@ -1,9 +1,11 @@
 // dominusd's routes as a Caller, in this process: a client's tests can run
 // against the real handlers, with the world those handlers were given, and
-// no socket. It answers as dominusd's request handler does.
+// no socket. It answers as dominusd's request handler does, for a caller
+// with every scope.
 
 import type { ApiReply } from '../core/api.ts'
 import type { Caller } from '../services/remote.ts'
+import { SCOPES } from './auth.ts'
 import { Problem, type Reply, type Route, problemReply } from './http.ts'
 
 const bodyOf = (r: Reply): unknown => ('json' in r ? r.json : 'bytes' in r ? r.bytes.toString('utf8') : '')
@@ -28,6 +30,7 @@ export function routesCaller(routes: readonly Route[], asked: string[] = []): Ca
           headers: {},
           body: async () => body ?? {},
           raw: async () => Buffer.from(JSON.stringify(body ?? {})),
+          scopes: new Set(SCOPES),
         })
         return { status: reply.status, body: bodyOf(reply) }
       } catch (err) {

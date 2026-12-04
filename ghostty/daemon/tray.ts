@@ -4,9 +4,9 @@
 
 import { t } from '../core/text.ts'
 import { dropNote, readNotes } from '../services/inbox/items.ts'
-import { type Snapshot, act, markSeen, snapshot } from '../services/inbox/inbox.ts'
+import { type Snapshot, act, approves, markSeen, snapshot } from '../services/inbox/inbox.ts'
 import type { Context } from './context.ts'
-import { type Route, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, Problem, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 const ACTIONS = ['allow', 'deny', 'go', 'dismiss', 'skip', 'post', 'push', 'run', 'approve', 'retry', 'move', 'again', 'review', 'edit'] as const
 
@@ -29,25 +29,28 @@ export function trayRoutes(ctx: Context): Route[] {
     return cached.value
   }
   return [
-    route('GET', '/v1/tray', () => ok(tray())),
+    route('GET', '/v1/tray', 'read', () => ok(tray())),
 
-    route('POST', '/v1/tray/seen', async req => {
+    route('POST', '/v1/tray/seen', 'act', async req => {
       const ids = strings(objectBody(await req.body()), 'itemIds') ?? []
       forget()
       return ok({ count: markSeen(ids, ctx.agents()) })
     }),
 
-    route('POST', '/v1/tray/act', async req => {
+    route('POST', '/v1/tray/act', 'act', async req => {
       const o = objectBody(await req.body())
       const action = oneOf(o, 'action', ACTIONS, true) ?? ''
       const id = str(o, 'itemId', { required: true }) ?? ''
+      // Answering a prompt, or approving, turning down or dismissing a
+      // proposal, goes out under your name.
+      if (!req.scopes.has('approve') && approves(action, id, ctx.agents())) throw new Problem(403, 'forbidden', "This token can't approve")
       const r = await act(action, id, ctx.agents())
       forget()
       ctx.publish()
       return ok({ isOk: r.ok, message: r.message, shouldRaise: Boolean(r.raise), ...(r.layout ? { layout: r.layout } : {}) })
     }),
 
-    route('DELETE', '/v1/notes/{noteId}', req => {
+    route('DELETE', '/v1/notes/{noteId}', 'act', req => {
       const id = decodeURIComponent(req.params.noteId)
       const note = readNotes().find(n => n.file === id)
       if (!note) throw notFound(t('desktop.api.noteGone'))

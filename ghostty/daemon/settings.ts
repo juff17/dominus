@@ -46,10 +46,10 @@ const isPrompt = (id: string): id is PromptId => (PROMPT_IDS as readonly string[
 // `keys` hands the keybinds to tmux and Ghostty; tests hand it a stand-in.
 export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Route[] {
   return [
-    route('GET', '/v1/settings', () => ok(settingsView())),
+    route('GET', '/v1/settings', 'read', () => ok(settingsView())),
 
     // Every key is checked before any is saved.
-    route('PATCH', '/v1/settings', async req => {
+    route('PATCH', '/v1/settings', 'admin', async req => {
       const o = objectBody(await req.body())
       if (!Object.keys(o).length) throw invalid('body', 'name at least one setting')
       for (const [key, value] of Object.entries(o)) {
@@ -71,7 +71,7 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       return ok({ ...settingsView(), warning: warning ? t('settings.ui.notApplied', { err: warning.slice(0, 120) }) : null })
     }),
 
-    route('DELETE', '/v1/settings/{key}', req => {
+    route('DELETE', '/v1/settings/{key}', 'admin', req => {
       const key = decodeURIComponent(req.params.key)
       const r = BY_KEY.get(key)
       if (!r) throw notFound(t('desktop.api.noSetting', { key }))
@@ -81,7 +81,7 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       return ok(settingsView())
     }),
 
-    route('GET', '/v1/prompts', () =>
+    route('GET', '/v1/prompts', 'read', () =>
       ok({
         prompts: PROMPT_IDS.map(id => {
           const body = readTextFile(fileOf(id), ctx.log, 'prompt file unreadable') ?? ''
@@ -90,7 +90,7 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       }),
     ),
 
-    route('PUT', '/v1/prompts/{promptId}', async req => {
+    route('PUT', '/v1/prompts/{promptId}', 'admin', async req => {
       const id = req.params.promptId
       if (!isPrompt(id)) throw notFound(t('desktop.api.noPrompt', { id }))
       const body = str(objectBody(await req.body()), 'body', { required: true, empty: true }) ?? ''
@@ -101,6 +101,6 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       return ok({ id, path, body })
     }),
 
-    route('GET', '/v1/keymap', () => ok({ sections: keySections() })),
+    route('GET', '/v1/keymap', 'read', () => ok({ sections: keySections() })),
   ]
 }

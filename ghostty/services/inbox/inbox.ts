@@ -179,6 +179,16 @@ const ACTS: Record<string, (x: Acting) => Promise<ActResult> | ActResult> = {
   },
 }
 
+// Whether `action` on row `id` answers a prompt or settles a proposal: what
+// a token needs the approve scope for. Going to it, or opening a proposal to
+// read, doesn't.
+export function approves(action: string, id: string, agents: readonly Agent[]): boolean {
+  if (action === 'allow' || action === 'deny') return true
+  if (action === 'go' || action === 'edit' || action === 'review') return false
+  const it = trayItems(agents, new Set(), new Set(), readNotes(), readApprovals()).items.find(i => i.id === id)
+  return Boolean(it?.approval)
+}
+
 export async function act(action: string, id: string, agents: readonly Agent[]): Promise<ActResult> {
   const started = performance.now()
   try {

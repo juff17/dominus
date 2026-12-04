@@ -106,7 +106,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
   // The store's old home, before it moved under state, carries over.
   moveOldStoreOnce()
   return [
-    route('GET', '/v1/todos', req => {
+    route('GET', '/v1/todos', 'read', req => {
       const showDone = req.query.get('done') !== 'false'
       const items = load().filter(i => showDone || !i.done)
       return ok({ todos: items.map(i => todoView(i)), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
@@ -115,7 +115,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     // One that `replaces` a failed filing takes its place, and its repo: the
     // filing's filer is stopped first, and a todo it filed meanwhile is
     // replaced too.
-    route('POST', '/v1/todos', async req => {
+    route('POST', '/v1/todos', 'act', async req => {
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)
       if (!fields.title) throw invalid('title', 'title is required')
@@ -139,7 +139,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     // and home for no repo) moves it to that repo's main checkout, with no
     // branch or worktree, and drops the Claude session, which can only resume
     // where it ran.
-    route('PATCH', '/v1/todos/{todoId}', async req => {
+    route('PATCH', '/v1/todos/{todoId}', 'act', async req => {
       need(req.params.todoId)
       const o = objectBody(await req.body())
       const fields = fieldsOf(o)
@@ -159,7 +159,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     // ifFiling drops it only while it's still a filing: a filer that filed it
     // meanwhile has made it a todo, which stays (409). A filing's filer is
     // stopped once the drop is written, by the pid the store has now.
-    route('DELETE', '/v1/todos/{todoId}', req => {
+    route('DELETE', '/v1/todos/{todoId}', 'act', req => {
       const id = req.params.todoId
       need(id)
       const ifFiling = req.query.get('ifFiling') === 'true'
@@ -170,7 +170,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     }),
 
     // Claude files a message as items, as the Todo pane's "f" does.
-    route('POST', '/v1/todos/file', async req => {
+    route('POST', '/v1/todos/file', 'act', async req => {
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
       const folder = expand(str(o, 'folder', { required: true }) ?? '')
@@ -178,11 +178,11 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return ok(body(todoSvc.file(folder, text, images)))
     }),
 
-    route('POST', '/v1/todos/{todoId}/retry', async req => {
+    route('POST', '/v1/todos/{todoId}/retry', 'act', async req => {
       return ok(body(todoSvc.retry(need(req.params.todoId))))
     }),
 
-    route('POST', '/v1/todos/handoff', async req => {
+    route('POST', '/v1/todos/handoff', 'act', async req => {
       const o = objectBody(await req.body())
       const ids = strings(o, 'todoIds')
       if (!ids?.length) throw invalid('todoIds', 'todoIds must name at least one todo')

@@ -69,15 +69,15 @@ export function pushDiff(p: Proposal, from: string, to: string, path = '') {
 export function proposalRoutes(ctx: Context): Route[] {
   const svc = proposalServices()
   return [
-    route('GET', '/v1/proposals', () => ok({ proposals: ctx.snapshot().proposals })),
+    route('GET', '/v1/proposals', 'read', () => ok({ proposals: ctx.snapshot().proposals })),
 
-    route('GET', '/v1/proposals/{proposalId}', req => {
+    route('GET', '/v1/proposals/{proposalId}', 'read', req => {
       const p = readApprovals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       return ok(fullProposal(p, ctx))
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/diff', req => {
+    route('GET', '/v1/proposals/{proposalId}/diff', 'read', req => {
       const p = readApprovals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
@@ -86,7 +86,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       return ok(sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, p.lease ?? '', p.head ?? '', path))
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/approve', async req => {
+    route('POST', '/v1/proposals/{proposalId}/approve', 'approve', async req => {
       const p = waiting(req.params.proposalId)
       const o = objectBody(await req.body())
       const reply = str(o, 'body', { empty: true })
@@ -98,13 +98,13 @@ export function proposalRoutes(ctx: Context): Route[] {
       )
     }),
 
-    route('POST', '/v1/proposals/{proposalId}/reject', async req => {
+    route('POST', '/v1/proposals/{proposalId}/reject', 'approve', async req => {
       const p = waiting(req.params.proposalId)
       if (p.status !== 'pending') throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
       return ok(body(await svc.reject(p)))
     }),
 
-    route('DELETE', '/v1/proposals/{proposalId}', async req => {
+    route('DELETE', '/v1/proposals/{proposalId}', 'approve', async req => {
       const p = waiting(req.params.proposalId)
       const r = await svc.dismiss(p)
       if (!r.isOk) throw conflict('running', r.message)

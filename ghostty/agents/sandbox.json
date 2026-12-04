@@ -25,7 +25,9 @@
         "~/.docker/config.json",
         "~/projects/**/.env",
         "~/projects/**/.env.local",
-        "~/projects/**/.env.*.local"
+        "~/projects/**/.env.*.local",
+        "/run/user/*/agent-hub/api.token",
+        "/tmp/agent-hub/api.token"
       ],
       "allowWrite": [
         "~/.npm",

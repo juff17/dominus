@@ -126,14 +126,14 @@ function gateOf(pipe: Pipe, key: string): Gate {
 
 export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   return [
-    route('GET', '/v1/monitors', () => ok(runningView(m))),
+    route('GET', '/v1/monitors', 'read', () => ok(runningView(m))),
 
-    route('GET', '/v1/prs', async req => {
+    route('GET', '/v1/prs', 'read', async req => {
       if (req.query.get('refresh') === 'true') await m.refresh()
       return ok(prsView(m))
     }),
 
-    route('POST', '/v1/prs/refresh', async req =>
+    route('POST', '/v1/prs/refresh', 'act', async req =>
       ctx.act(req, 'refresh prs', {}, async () => {
         await m.refresh()
         const bad = m.data.hosts.filter(h => !h.ok).length
@@ -141,7 +141,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       }),
     ),
 
-    route('POST', '/v1/monitors/pr', async req => {
+    route('POST', '/v1/monitors/pr', 'act', async req => {
       const o = objectBody(await req.body())
       const urls = strings(o, 'prUrls')
       if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR or MR')
@@ -156,39 +156,39 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images(o))))
     }),
 
-    route('GET', '/v1/pipelines', async req => {
+    route('GET', '/v1/pipelines', 'read', async req => {
       if (req.query.get('refresh') === 'true') await m.refreshPipes()
       return ok(pipesView(m))
     }),
 
-    route('POST', '/v1/monitors/pipeline', async req => {
+    route('POST', '/v1/monitors/pipeline', 'act', async req => {
       const target = str(objectBody(await req.body()), 'target', { required: true }) ?? ''
       return ctx.act(req, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
     }),
 
-    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/run', async req => {
+    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/run', 'approve', async req => {
       const pipe = pipeOf(m, decodeURIComponent(req.params.pipelineKey))
       const gate = gateOf(pipe, decodeURIComponent(req.params.gateKey))
       return ctx.act(req, 'run gate', { id: gateKey(pipe, gate) }, async () => actionBody(await m.runGate(pipe, gate)))
     }),
 
-    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/skip', req => {
+    route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/skip', 'act', req => {
       const pipe = pipeOf(m, decodeURIComponent(req.params.pipelineKey))
       m.skipGate(pipe, gateOf(pipe, decodeURIComponent(req.params.gateKey)))
       return none()
     }),
 
-    route('POST', '/v1/pipelines/{pipelineKey}/dismiss', req => {
+    route('POST', '/v1/pipelines/{pipelineKey}/dismiss', 'act', req => {
       m.dismiss(pipeKey(pipeOf(m, decodeURIComponent(req.params.pipelineKey))), true)
       return none()
     }),
 
-    route('DELETE', '/v1/pipelines/{pipelineKey}/dismiss', req => {
+    route('DELETE', '/v1/pipelines/{pipelineKey}/dismiss', 'act', req => {
       m.dismiss(decodeURIComponent(req.params.pipelineKey), false)
       return none()
     }),
 
-    route('GET', '/v1/logs/sources', req => {
+    route('GET', '/v1/logs/sources', 'read', req => {
       const folder = expandHome(req.query.get('folder') ?? '')
       const blocked: Record<string, string> = { ...m.sources(folder) }
       const o = logsDefaults(settings())
@@ -203,7 +203,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       })
     }),
 
-    route('POST', '/v1/monitors/logs', async req => {
+    route('POST', '/v1/monitors/logs', 'act', async req => {
       const o = objectBody(await req.body())
       const d = logsDefaults(settings())
       const spec = {

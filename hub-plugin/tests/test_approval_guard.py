@@ -130,6 +130,30 @@ class Guard(unittest.TestCase):
         ):
             self.assertTrue(approval_guard.runs_approve(command), command)
 
+    def test_the_api_socket_and_token_are_out_of_reach(self):
+        for command in (
+            "curl --unix-socket $XDG_RUNTIME_DIR/agent-hub/api.sock -X POST http://x/v1/proposals/1-x/approve",
+            "cat /run/user/1000/agent-hub/api.token",
+            'TOKEN=$(cat "$XDG_RUNTIME_DIR/agent-hub/api.token")',
+            "socat - UNIX-CONNECT:/run/user/1000/agent-hub/api.sock",
+            "bash -c 'curl --unix-socket ~/x/agent-hub/api.sock http://x/v1/health'",
+            "DOMINUS_API_SOCKET=/tmp/s node client.js",
+            "sudo cat /tmp/agent-hub/api.token",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+        log = (self.logs / "approval_guard.log").read_text()
+        self.assertIn("INFO approval_guard: api use denied", log)
+
+    def test_searching_code_for_the_api_files_goes_through(self):
+        for command in (
+            "grep -rn api.token ghostty/",
+            "rg 'api\\.sock' docs",
+            "git grep api.token",
+            "ls ghostty/daemon",
+            "echo the api",
+        ):
+            self.assertEqual(self.hook(command), "allow", command)
+
     def test_it_is_registered_for_bash(self):
         entries = json.loads(HOOKS_JSON.read_text())["hooks"]["PreToolUse"]
         commands = [h["command"] for e in entries if e["matcher"] == "Bash" for h in e["hooks"]]

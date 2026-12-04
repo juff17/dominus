@@ -9,6 +9,7 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
 import { errorMessage, logger } from './log.ts'
 import { bin } from './paths.ts'
+import { authHeader } from './token.ts'
 
 const log = logger('client')
 
@@ -18,7 +19,7 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
   return new Promise((resolve, reject) => {
     const data = body === undefined ? null : Buffer.from(JSON.stringify(body))
     const req = request(
-      { socketPath, path, method, timeout: 30_000, headers: data ? { 'content-type': 'application/json', 'content-length': data.length } : {} },
+      { socketPath, path, method, timeout: 30_000, headers: { ...authHeader(), ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}) } },
       res => {
         const parts: Buffer[] = []
         res.on('data', (d: Buffer) => parts.push(d))
@@ -76,7 +77,7 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
       let err = ''
       if (await ensure(socketPath)) {
         err = await new Promise<string>(done => {
-          const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { accept: 'text/event-stream' } }, res => {
+          const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { ...authHeader(), accept: 'text/event-stream' } }, res => {
             onEvent({ type: 'connection', data: { isUp: true } })
             log.debug('events connected', { path: socketPath })
             wait = 500

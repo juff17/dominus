@@ -10,7 +10,7 @@
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF, REPO, sandbox } from '../harness.mjs'
 
@@ -359,10 +359,11 @@ export async function world() {
 
   const children = new Set()
   const close = async () => {
-    for (const c of children) c.kill('SIGTERM')
-    for (const c of children) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null ? r() : c.once('exit', () => r()))))
-    agentProc.kill()
-    monitorProc.kill()
+    // Every process the world started is gone before its files are: one
+    // still writing would leave the box's folders not empty.
+    const procs = [...children, agentProc, monitorProc]
+    for (const c of procs) c.kill('SIGTERM')
+    for (const c of procs) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', () => r()))))
     jira.close()
     box.cleanup()
   }
@@ -405,12 +406,23 @@ function readText(path) {
 
 // ------------------------------------------------------------ the client
 
+// Each call sends the token dominusd wrote beside its socket, unless
+// `headers` names its own authorization ('' sends none).
 export function client(socketPath) {
+  const tokenFile = join(dirname(socketPath), 'api.token')
+  /** @returns {Record<string, string>} */
+  const auth = () => {
+    const token = readText(tokenFile)
+    return token ? { authorization: `Bearer ${token}` } : {}
+  }
   const call = (method, path, body, headers = {}) =>
     new Promise((resolve, reject) => {
       const data = body === undefined ? null : Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body))
+      /** @type {Record<string, string | number>} */
+      const given = { ...auth(), ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers }
+      if (given.authorization === '') delete given.authorization
       const req = request(
-        { socketPath, path, method, headers: { ...(data ? { 'content-type': 'application/json', 'content-length': data.length } : {}), ...headers } },
+        { socketPath, path, method, headers: given },
         res => {
           const parts = []
           res.on('data', d => parts.push(d))
@@ -437,7 +449,7 @@ export function client(socketPath) {
       const events = []
       let buf = ''
       let res
-      const req = request({ socketPath, path: '/v1/events' }, r => {
+      const req = request({ socketPath, path: '/v1/events', headers: auth() }, r => {
         res = r
         r.on('data', d => {
           buf += d

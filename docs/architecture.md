@@ -33,6 +33,19 @@ purpose: Diagrams (dv) reads the diagram-pane mod's files for the tmux pane
 it follows and draws their PNGs itself, and a client reads settings.json
 for its own layout and colours.
 
+Every call but `GET /v1/health` carries a token (`daemon/auth.ts`). dominusd
+makes a new one each time it starts and writes it beside the socket, to
+`$XDG_RUNTIME_DIR/agent-hub/api.token` (0600, gone on reboot); every client
+reads it there for each call (`core/token.ts`) and holds every scope. Each
+route names the one scope it needs: `read`, `act`, `approve` (answering a
+prompt, settling a proposal, running a gate), `admin` (settings and prompt
+files), `local` (going to an agent, the layout, a terminal's command line) or
+`terminal`. No token is 401; one without the scope is 403. `POST /v1/tokens`
+mints a token with read and act at most, never more than its caller's, for as
+long as dominusd runs. Agents never get yours: the sandbox denies reading
+`api.token` and keeps Unix sockets closed, and the hub plugin's
+`approval-guard.py` denies a command that names the socket or the token.
+
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell
 lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whose work is TypeScript is a shim over a module there (`bin/ghostty-todo` over `todo-cli.ts`), which sits above every layer and may import any of them.
 
@@ -46,7 +59,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            between processes), proc (run, pool,
 │                            openUrl), procfs (/proc: a process's stat, status and argv,
 │                            one process scan, alivePid),
-│                            json (checks, coercers, writeAtomic, readJsonFile),
+│                            json (checks, coercers, writeAtomic, readJsonFile), token (the
+│                            API token header),
 │                            coerce (more coercers: list, time, text), keys,
 │                            contract (the shared folders, files and sockets),
 │                            tmux (the servers, async and sync, cell size, a tab's folder), forge (gh and glab:
@@ -115,7 +129,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            PRs' rows)
 ├── tray/                    tray (the command)
 ├── daemon/                  dominusd (entry: the server, the agent watch, its idle exit),
-│                            watch (the agent tick, once agentd), http (routes, problems,
+│                            watch (the agent tick, once agentd), auth (tokens and their
+│                            scopes), http (routes, problems,
 │                            the event stream), context (what routes share: the agents, the
 │                            settings, act and noteResult), client (finds or starts dominusd),
 │                            then one file of routes per feature: agents, monitors, proposals,

@@ -86,7 +86,7 @@ export function sandbox(name = 'test') {
       // without it the servers a test started would outlive it.
       for (const socket of [env.AGENT_HUB_TABS_SOCKET, env.GHOSTTY_LAYOUT_SOCKET])
         spawnSync('tmux', ['-L', socket, 'kill-server'], { stdio: 'ignore', env })
-      rmSync(root, { recursive: true, force: true })
+      rmSync(root, { recursive: true, force: true, maxRetries: 3 })
     },
   }
 }

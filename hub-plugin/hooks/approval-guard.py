@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """PreToolUse hook (Bash): denies a command that runs any skill's
-`approval.py approve`. A proposal goes out under the user's name only once
+`approval.py approve`, or that names dominusd's API socket or token. A proposal goes out under the user's name only once
 the user approves it in the Agents tray or the Alt+A popup, which run
 approve themselves, outside Claude. An agent approving its own proposal
 would skip the user, so the agent may propose, list, reject or dismiss,
@@ -23,7 +23,14 @@ time (`$cmd approve`, `$(echo approval.py) approve`), aliases or functions
 defined earlier, a script written to a file and then run, or programs that
 run other programs in ways it doesn't know (ssh, tmux send-keys, make,
 python -m runpy). A shell or Python reading its program from a pipe is
-denied when the whole command mentions approval.py approve at all."""
+denied when the whole command mentions approval.py approve at all.
+
+The API socket ($XDG_RUNTIME_DIR/agent-hub/api.sock) and the token beside it
+(api.token) answer approve as well, so a command any of whose words names
+either, or the variables that override them, is denied too, unless the
+command is a text search (grep, rg, ag, git grep), which only reads code.
+The sandbox closes the socket and hides the token besides; this is for an
+agent that runs outside it."""
 
 import json
 import re
@@ -38,6 +45,12 @@ LOG = logger("approval_guard")
 
 REASON = ("Only the user approves a proposal, in the Agents tray or the Alt+A popup. Leave it pending and "
           "wait for its [approval] event; you may propose, list, reject or dismiss, never approve.")
+API_REASON = ("dominusd's API socket and token are the user's: an agent doesn't call the API. Use the skill's own "
+              "scripts, and leave approvals to the user in the Agents tray or the Alt+A popup.")
+# A word that names the socket or the token: as a file, inside a script
+# given to a shell, or by the variables that point elsewhere.
+API_WORD = re.compile(r"(?:^|[/\s'\"=:])api\.(?:sock|token)\b|\bDOMINUS_API_(?:SOCKET|TOKEN_FILE)\b")
+SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
 # Used when the command can't be lexed (an unclosed quote) and for text a
 # shell or Python reads from a pipe: any approval.py followed by approve, so
 # what the guard can't follow never lets one through.
@@ -422,6 +435,27 @@ def runs_approve(command, depth=0):
     return any(approves(c.words, c.stdin, command, depth) for c in commands)
 
 
+def touches_api(command):
+    """Whether a simple command, past its wrappers, names the API socket or
+    token. A search of text is let through."""
+    try:
+        commands = Lexer(command).run()
+    except ValueError as e:
+        LOG.debug("command unparsable", err=e)
+        return bool(API_WORD.search(command))
+    for c in commands:
+        words = unwrap(c.words)
+        if not words:
+            continue
+        name = Path(words[0]).name
+        if name in SEARCHERS or (name == "git" and "grep" in words[1:2]):
+            continue
+        # The whole command: an assignment before it names a socket too.
+        if any(API_WORD.search(w) for w in c.words + c.stdin):
+            return True
+    return False
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -431,11 +465,18 @@ def main():
     if not isinstance(payload, dict) or payload.get("tool_name") != "Bash":
         return 0
     command = (payload.get("tool_input") or {}).get("command") or ""
-    if not isinstance(command, str) or not runs_approve(command):
+    if not isinstance(command, str):
         return 0
-    LOG.info("approve denied", command=command[:500])
+    if runs_approve(command):
+        LOG.info("approve denied", command=command[:500])
+        reason = REASON
+    elif touches_api(command):
+        LOG.info("api use denied", command=command[:500])
+        reason = API_REASON
+    else:
+        return 0
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                             "permissionDecisionReason": REASON}}))
+                                             "permissionDecisionReason": reason}}))
     return 0
 
 

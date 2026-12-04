@@ -37,12 +37,12 @@ export function mediaRoutes(ctx: Context): Route[] {
     return a
   }
   return [
-    route('GET', '/v1/agents/{agentId}/diagrams', req => {
+    route('GET', '/v1/agents/{agentId}/diagrams', 'read', req => {
       const list = diagramsOf(agent(req.params.agentId), ctx)
       return ok({ diagrams: list.map((d, i) => ({ id: String(i), title: d.title, width: d.width, height: d.height })) })
     }),
 
-    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/image', req => {
+    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/image', 'read', req => {
       const d = diagramsOf(agent(req.params.agentId), ctx)[Number(req.params.diagramId)]
       if (!d) throw notFound(t('desktop.api.diagramGone'))
       let bytes: Buffer
@@ -57,7 +57,7 @@ export function mediaRoutes(ctx: Context): Route[] {
 
     // The bytes of one image; where it was saved comes back, for a prompt's
     // images list.
-    route('POST', '/v1/images', async req => {
+    route('POST', '/v1/images', 'act', async req => {
       const type = String(req.headers['content-type'] ?? '').split(';')[0].trim()
       const ext = TYPES[type]
       if (!ext) throw new Problem(415, 'not-an-image', t('desktop.api.notAnImage'))

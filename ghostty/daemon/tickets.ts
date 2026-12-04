@@ -61,7 +61,7 @@ export function ticketsView(k: Tickets) {
 
 export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
   return [
-    route('GET', '/v1/tickets', () => {
+    route('GET', '/v1/tickets', 'read', () => {
       // The first look does what opening Alt+J does: the setup check while
       // something is missing, else a read of the board. Not at startup, so
       // Jira isn't asked until someone looks.
@@ -75,12 +75,12 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
 
     // fresh=false keeps the board's columns and sprint, which are kept 15
     // minutes, and asks only for the tickets: what a timed refresh wants.
-    route('POST', '/v1/tickets/refresh', req => {
+    route('POST', '/v1/tickets/refresh', 'act', req => {
       const fresh = req.query.get('fresh') !== 'false'
       return ctx.act(req, 'refresh tickets', { fresh }, () => runAct(k, missing(k.s.setup).length ? { do: 'check' } : { do: 'refresh', fresh }))
     }),
 
-    route('GET', '/v1/tickets/boards', async req => {
+    route('GET', '/v1/tickets/boards', 'read', async req => {
       const query = req.query.get('q') ?? ''
       // As the popup's picker opens: the search fills it in.
       k.s.picker = { query, searched: query, state: 'loading', boards: [], sel: 0 }
@@ -90,14 +90,14 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       return ok({ boards: p.boards })
     }),
 
-    route('PUT', '/v1/tickets/board', async req => {
+    route('PUT', '/v1/tickets/board', 'act', async req => {
       const o = objectBody(await req.body())
       const id = str(o, 'boardId', { required: true }) ?? ''
       const board = k.s.picker?.boards.find(b => b.id === id) ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
       return ctx.act(req, 'pick board', { id }, () => runAct(k, { do: 'pick', board, query: k.s.picker?.searched ?? '' }))
     }),
 
-    route('POST', '/v1/tickets/{ticketKey}/agents', async req => {
+    route('POST', '/v1/tickets/{ticketKey}/agents', 'act', async req => {
       const key = decodeURIComponent(req.params.ticketKey)
       const ticket = k.s.board ? [...k.s.board.unassigned, ...k.s.board.mine].find(x => x.key === key) : undefined
       if (!ticket) throw notFound(t('desktop.api.ticketGone'))

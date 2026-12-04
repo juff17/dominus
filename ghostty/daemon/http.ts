@@ -4,6 +4,7 @@
 // API is local, one user, a few clients.
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { RouteScope, Scope } from './auth.ts'
 
 export type Params = Record<string, string>
 export type Request = {
@@ -14,6 +15,8 @@ export type Request = {
   headers: IncomingMessage['headers']
   body: () => Promise<unknown>
   raw: () => Promise<Buffer>
+  // What the caller's token holds (auth.ts).
+  scopes: ReadonlySet<Scope>
 }
 // What a handler gives back: JSON with a status, no body, or bytes of a type.
 export type Reply =
@@ -21,7 +24,7 @@ export type Reply =
   | { status: number; empty: true }
   | { status: number; bytes: Buffer; type: string }
 export type Handler = (req: Request) => Promise<Reply> | Reply
-export type Route = { method: string; pattern: RegExp; keys: string[]; handler: Handler }
+export type Route = { method: string; pattern: RegExp; keys: string[]; scope: RouteScope; handler: Handler }
 
 // The one error a handler throws to answer with a problem.
 export class Problem extends Error {
@@ -45,14 +48,15 @@ export const conflict = (type: string, title: string): Problem => new Problem(40
 export const ok = (json: unknown, status = 200): Reply => ({ status, json })
 export const none = (): Reply => ({ status: 204, empty: true })
 
-// `/v1/agents/{agentId}/answer` → a pattern with agentId captured.
-export function route(method: string, path: string, handler: Handler): Route {
+// `/v1/agents/{agentId}/answer` → a pattern with agentId captured. `scope`
+// is what a caller's token must hold to call it (auth.ts).
+export function route(method: string, path: string, scope: RouteScope, handler: Handler): Route {
   const keys: string[] = []
   const source = path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_m, key: string) => {
     keys.push(key)
     return '([^/]+)'
   })
-  return { method, pattern: new RegExp(`^${source}$`), keys, handler }
+  return { method, pattern: new RegExp(`^${source}$`), keys, scope, handler }
 }
 
 export const MAX_JSON = 1 << 20
@@ -76,7 +80,7 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
   })
 }
 
-export function requestOf(req: IncomingMessage, params: Params, url: URL): Request {
+export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes: ReadonlySet<Scope>): Request {
   let raw: Promise<Buffer> | null = null
   const bytes = (limit: number) => (raw ??= readAll(req, limit))
   return {
@@ -85,6 +89,7 @@ export function requestOf(req: IncomingMessage, params: Params, url: URL): Reque
     query: url.searchParams,
     params,
     headers: req.headers,
+    scopes,
     raw: () => bytes(MAX_BYTES),
     body: async () => {
       const b = await bytes(MAX_JSON)

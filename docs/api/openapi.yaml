@@ -18,12 +18,21 @@ info:
       and its result arrives later as an `actionResult` event on
       `GET /v1/events`. Add `?wait=true` to get the result in the response
       instead.
+    - Every call but `GET /v1/health` sends `Authorization: Bearer` and a
+      token. Yours is in `$XDG_RUNTIME_DIR/agent-hub/api.token` (mode 0600),
+      which dominusd writes anew each time it starts, and holds every scope.
+      Each operation names the one scope it needs in `x-scope`: `read`,
+      `act`, `approve` (what goes out under your name), `admin` (settings and
+      prompt files), `local` (what acts on this desktop) or `terminal`. No
+      token, or one dominusd doesn't know, is `401`; one without the scope is
+      `403`. `POST /v1/tokens` gives another client a token with less.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
       this file, and fails when a route is missing from it.
 servers:
   - url: http://localhost
     description: Over the Unix socket; the host name is ignored.
-security: []
+security:
+  - token: []
 tags:
   - name: State
   - name: Agents
@@ -41,6 +50,8 @@ paths:
   /v1/health:
     get:
       operationId: getHealth
+      x-scope: public
+      security: []
       summary: Whether dominusd is up, and which API version it serves
       tags: [State]
       responses:
@@ -53,6 +64,7 @@ paths:
   /v1/snapshot:
     get:
       operationId: getSnapshot
+      x-scope: read
       summary: The agents, proposals, notes and counts every screen starts from
       description: |
         One read on purpose: the Board, the sidebar counts and the tray all
@@ -60,15 +72,55 @@ paths:
         `GET /v1/proposals/{proposalId}`.
       tags: [State]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The snapshot
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Snapshot' }
 
+  /v1/tokens:
+    post:
+      operationId: createToken
+      x-scope: admin
+      summary: A token for another client, with read and act at most
+      description: |
+        It holds no scope its caller lacks, and never approve, admin, local
+        or terminal. It lasts until dominusd stops.
+      tags: [State]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, scopes]
+              properties:
+                name: { type: string, description: What the token is for, for the log }
+                scopes:
+                  type: array
+                  minItems: 1
+                  items: { type: string, enum: [read, act] }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The token, shown this once
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [token, scopes]
+                properties:
+                  token: { type: string }
+                  scopes: { type: array, items: { type: string, enum: [read, act] } }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/events:
     get:
       operationId: streamEvents
+      x-scope: read
       summary: Server-sent events of snapshot changes and action results
       description: |
         A `text/event-stream`. The first event is a `snapshot`; another follows
@@ -79,6 +131,8 @@ paths:
         `snapshot` first, so nothing needs replaying.
       tags: [State]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The stream
           content:
@@ -88,9 +142,12 @@ paths:
   /v1/agents:
     get:
       operationId: listAgents
+      x-scope: read
       summary: Every agent dominusd knows, live or stopped
       tags: [Agents]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The agents
           content:
@@ -102,6 +159,7 @@ paths:
                   agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
     post:
       operationId: startAgent
+      x-scope: act
       summary: Start a background agent on a task, as New agent does
       description: Left-out options take New agent's defaults from Settings.
       tags: [Agents]
@@ -112,6 +170,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/NewAgent' }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '400': { $ref: '#/components/responses/Problem' }
@@ -120,6 +180,7 @@ paths:
   /v1/agents/restart-stopped:
     post:
       operationId: restartStoppedAgents
+      x-scope: act
       summary: Restart every stopped background agent
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -132,12 +193,15 @@ paths:
               properties:
                 agentIds: { type: array, items: { type: string }, description: Only these, of those still stopped; the ones a question named }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
 
   /v1/agents/{agentId}/answer:
     post:
       operationId: answerPermission
+      x-scope: approve
       summary: Allow or deny the permission prompt an agent is waiting on
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
@@ -151,6 +215,8 @@ paths:
               properties:
                 decision: { type: string, enum: [allow, deny] }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -159,19 +225,25 @@ paths:
   /v1/agents/{agentId}/go:
     post:
       operationId: goToAgent
+      x-scope: local
       summary: Show the agent in the Ghostty workspace, as the tray's Go does
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/layout/hub:
     post:
       operationId: showHub
+      x-scope: local
       summary: Show the hub's window in the newest Ghostty window, as the tray's hub button does
       tags: [Agents]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: How it went
           content:
@@ -181,16 +253,20 @@ paths:
   /v1/agents/{agentId}/seen:
     post:
       operationId: markAgentSeen
+      x-scope: act
       summary: Mark a finished agent's reply as read, which moves it from Done to Idle
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Marked }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/agents/{agentId}/close:
     post:
       operationId: closeAgent
+      x-scope: act
       summary: Close an agent's tab or end its background job, as the hub's x does
       description: Refused (409) while it works or needs you.
       tags: [Agents]
@@ -204,6 +280,8 @@ paths:
               properties:
                 place: { type: string, maxLength: 80, description: "The tab in the caller's words (\"tab 2\"), for the answer's message" }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -211,10 +289,13 @@ paths:
   /v1/agents/{agentId}/restart:
     post:
       operationId: restartAgent
+      x-scope: act
       summary: Restart a stopped background agent
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }, { $ref: '#/components/parameters/Wait' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -223,6 +304,7 @@ paths:
   /v1/agents/{agentId}/terminal:
     get:
       operationId: getAgentTerminal
+      x-scope: local
       summary: The command a terminal runs to show the agent's live session
       description: |
         `claude attach <job>` for a background agent; for one in a tab, a
@@ -231,6 +313,8 @@ paths:
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The command
           content:
@@ -247,6 +331,7 @@ paths:
   /v1/agents/{agentId}/transcript:
     get:
       operationId: getAgentTranscript
+      x-scope: read
       summary: The conversation, newest turn first, a page at a time
       tags: [Agents]
       parameters:
@@ -254,6 +339,8 @@ paths:
         - { in: query, name: cursor, schema: { type: string }, description: The nextCursor of the page before }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: One page
           content:
@@ -264,10 +351,13 @@ paths:
   /v1/agents/{agentId}/diagrams:
     get:
       operationId: listAgentDiagrams
+      x-scope: read
       summary: The diagrams the agent drew in the diagram pane
       tags: [Media]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The diagrams
           content:
@@ -282,12 +372,15 @@ paths:
   /v1/agents/{agentId}/diagrams/{diagramId}/image:
     get:
       operationId: getDiagramImage
+      x-scope: read
       summary: One diagram as the image the pane drew
       tags: [Media]
       parameters:
         - { $ref: '#/components/parameters/AgentId' }
         - { in: path, name: diagramId, required: true, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The image
           content:
@@ -298,12 +391,15 @@ paths:
   /v1/folders:
     get:
       operationId: listFolders
+      x-scope: read
       summary: Folders New agent offers, most recent first
       tags: [Agents]
       parameters:
         - { in: query, name: q, schema: { type: string }, description: Only those whose path holds this, case ignored }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 12 } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The folders
           content:
@@ -326,9 +422,12 @@ paths:
   /v1/proposals:
     get:
       operationId: listProposals
+      x-scope: read
       summary: Proposals waiting for you, and those that failed
       tags: [Proposals]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The proposals, newest first
           content:
@@ -342,10 +441,13 @@ paths:
   /v1/proposals/{proposalId}:
     get:
       operationId: getProposal
+      x-scope: read
       summary: A proposal whole, settled ones too
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The proposal
           content:
@@ -354,10 +456,13 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
     delete:
       operationId: dismissProposal
+      x-scope: approve
       summary: Dismiss a proposal; a pending one is turned down first, so its agent hears
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Dismissed }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -365,6 +470,7 @@ paths:
   /v1/proposals/{proposalId}/diff:
     get:
       operationId: getProposalDiff
+      x-scope: read
       summary: What a push would push, whole or one commit
       tags: [Proposals]
       parameters:
@@ -372,6 +478,8 @@ paths:
         - { in: query, name: commit, schema: { type: string }, description: One commit's sha; left out, the whole push }
         - { in: query, name: path, schema: { type: string }, description: "One file's diff (its old path too, for a rename); left out, every file's. The file list is always whole" }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The diff
           content:
@@ -383,6 +491,7 @@ paths:
   /v1/proposals/{proposalId}/approve:
     post:
       operationId: approveProposal
+      x-scope: approve
       summary: Approve a proposal, edited or trimmed, and maybe always
       description: |
         `body` replaces an editable proposal's text (a reply, a comment).
@@ -400,6 +509,8 @@ paths:
                 drop: { type: array, items: { type: string } }
                 always: { type: boolean, default: false }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -409,10 +520,13 @@ paths:
   /v1/proposals/{proposalId}/reject:
     post:
       operationId: rejectProposal
+      x-scope: approve
       summary: Turn a proposal down; its agent hears of it
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -421,9 +535,12 @@ paths:
   /v1/monitors:
     get:
       operationId: listMonitors
+      x-scope: read
       summary: Every monitor agents run, as the Monitors popup's Running view
       tags: [Monitors]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The monitors
           content:
@@ -437,17 +554,21 @@ paths:
   /v1/monitors/{monitorKey}/stop:
     post:
       operationId: stopMonitor
+      x-scope: act
       summary: Stop one monitor; its agent stays
       tags: [Monitors]
       parameters:
         - { in: path, name: monitorKey, required: true, schema: { type: string }, description: '<session id>:<task id>, URL-encoded' }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/monitors/pr:
     post:
       operationId: startPrMonitors
+      x-scope: act
       summary: Babysit one or more PRs and MRs from the list
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -457,6 +578,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/PrMonitorRequest' }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -465,6 +588,7 @@ paths:
   /v1/monitors/pipeline:
     post:
       operationId: watchPipeline
+      x-scope: act
       summary: Watch a pipeline by its link, or host/project@ref
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -478,6 +602,8 @@ paths:
               properties:
                 target: { type: string, minLength: 1 }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '422': { $ref: '#/components/responses/Problem' }
@@ -485,6 +611,7 @@ paths:
   /v1/monitors/logs:
     post:
       operationId: startLogWatcher
+      x-scope: act
       summary: Watch a service's logs
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -494,6 +621,8 @@ paths:
           application/json:
             schema: { $ref: '#/components/schemas/LogsRequest' }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '422': { $ref: '#/components/responses/Problem' }
@@ -501,11 +630,14 @@ paths:
   /v1/logs/sources:
     get:
       operationId: getLogSources
+      x-scope: read
       summary: Where logs can be read from for a folder, and the form's choices
       tags: [Monitors]
       parameters:
         - { in: query, name: folder, schema: { type: string }, description: 'A leading ~ is your home.' }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The sources and choices
           content:
@@ -516,11 +648,14 @@ paths:
   /v1/prs:
     get:
       operationId: listPrs
+      x-scope: read
       summary: Your PRs and MRs, and those waiting for your review, on every host
       tags: [Forge]
       parameters:
         - { in: query, name: refresh, schema: { type: boolean }, description: Fetch from the hosts first }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The PRs and MRs
           content:
@@ -530,21 +665,27 @@ paths:
   /v1/prs/refresh:
     post:
       operationId: refreshPrs
+      x-scope: act
       summary: Fetch PRs, MRs and pipelines from every host again
       tags: [Forge]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
 
   /v1/pipelines:
     get:
       operationId: listPipelines
+      x-scope: read
       summary: Pipelines of your projects and PRs, with their manual gates
       tags: [Forge]
       parameters:
         - { in: query, name: refresh, schema: { type: boolean } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The pipelines
           content:
@@ -554,6 +695,7 @@ paths:
   /v1/pipelines/{pipelineKey}/gates/{gateKey}/run:
     post:
       operationId: runGate
+      x-scope: approve
       summary: Run a manual job, or approve a waiting deployment
       tags: [Forge]
       parameters:
@@ -561,6 +703,8 @@ paths:
         - { in: path, name: gateKey, required: true, schema: { type: string } }
         - { $ref: '#/components/parameters/Wait' }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -568,41 +712,53 @@ paths:
   /v1/pipelines/{pipelineKey}/gates/{gateKey}/skip:
     post:
       operationId: skipGate
+      x-scope: act
       summary: Hide a manual gate until it changes (a new job or sha)
       tags: [Forge]
       parameters:
         - { in: path, name: pipelineKey, required: true, schema: { type: string } }
         - { in: path, name: gateKey, required: true, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Skipped }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/pipelines/{pipelineKey}/dismiss:
     post:
       operationId: dismissPipeline
+      x-scope: act
       summary: Leave a pipeline out of the list while its host still lists it
       tags: [Forge]
       parameters:
         - { in: path, name: pipelineKey, required: true, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Dismissed }
         '404': { $ref: '#/components/responses/Problem' }
     delete:
       operationId: undismissPipeline
+      x-scope: act
       summary: Put a dismissed pipeline back in the list
       tags: [Forge]
       parameters:
         - { in: path, name: pipelineKey, required: true, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Back in the list }
 
   # ------------------------------------------------------------ tickets
   /v1/tickets:
     get:
       operationId: getTickets
+      x-scope: read
       summary: Your team's sprint board, as last fetched, and each ticket's agents
       tags: [Tickets]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The board
           content:
@@ -612,23 +768,29 @@ paths:
   /v1/tickets/refresh:
     post:
       operationId: refreshTickets
+      x-scope: act
       summary: Fetch the board from Jira again, or check the setup when it's incomplete
       tags: [Tickets]
       parameters:
         - { $ref: '#/components/parameters/Wait' }
         - { in: query, name: fresh, description: false keeps the board's columns and sprint (kept 15 minutes) and fetches only the tickets, schema: { type: boolean, default: true } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
 
   /v1/tickets/boards:
     get:
       operationId: searchBoards
+      x-scope: read
       summary: Jira boards whose name holds the query, to pick one from
       tags: [Tickets]
       parameters:
         - { in: query, name: q, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The boards
           content:
@@ -651,6 +813,7 @@ paths:
   /v1/tickets/board:
     put:
       operationId: pickBoard
+      x-scope: act
       summary: Use this board from now on
       tags: [Tickets]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -666,6 +829,8 @@ paths:
                 name: { type: string }
                 project: { type: string }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '422': { $ref: '#/components/responses/Problem' }
@@ -673,6 +838,7 @@ paths:
   /v1/tickets/{ticketKey}/agents:
     post:
       operationId: startTicketAgent
+      x-scope: act
       summary: Start a worker, reviewer or tester on a ticket
       description: A ticket has at most one agent of each role (409).
       tags: [Tickets]
@@ -690,6 +856,8 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
                 isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds rather than only reporting }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -700,11 +868,14 @@ paths:
   /v1/todos:
     get:
       operationId: listTodos
+      x-scope: read
       summary: The todo list across every repo
       tags: [Todos]
       parameters:
         - { in: query, name: done, schema: { type: boolean, default: true }, description: false leaves done ones out }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The todos
           content:
@@ -718,6 +889,7 @@ paths:
                   types: { type: array, items: { type: string } }
     post:
       operationId: addTodo
+      x-scope: act
       summary: Add a todo by hand
       tags: [Todos]
       requestBody:
@@ -734,6 +906,8 @@ paths:
                     replaces: { type: string, description: A failed filing this takes the place of, keeping its repo; its filer is stopped }
                     images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '201':
           description: Added
           content:
@@ -744,6 +918,7 @@ paths:
   /v1/todos/{todoId}:
     patch:
       operationId: changeTodo
+      x-scope: act
       summary: Change a todo, or mark it done or not
       tags: [Todos]
       parameters: [{ $ref: '#/components/parameters/TodoId' }]
@@ -762,6 +937,8 @@ paths:
                     root: { type: string, description: The repo's root, or home for none }
                     images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: Changed
           content:
@@ -771,12 +948,15 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
     delete:
       operationId: deleteTodo
+      x-scope: act
       summary: Delete a todo, or drop a filing and stop its filer
       tags: [Todos]
       parameters:
         - { $ref: '#/components/parameters/TodoId' }
         - { in: query, name: ifFiling, schema: { type: boolean, default: false }, description: Only while it's still a filing; one Claude filed meanwhile stays (409) }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
@@ -784,6 +964,7 @@ paths:
   /v1/todos/file:
     post:
       operationId: fileTodos
+      x-scope: act
       summary: Have Claude file a message as todos, as the Todo pane's f does
       tags: [Todos]
       requestBody:
@@ -798,22 +979,28 @@ paths:
                 folder: { type: string }
                 images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '422': { $ref: '#/components/responses/Problem' }
 
   /v1/todos/{todoId}/retry:
     post:
       operationId: retryTodoFiling
+      x-scope: act
       summary: File a todo whose filing failed again
       tags: [Todos]
       parameters: [{ $ref: '#/components/parameters/TodoId' }]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/todos/handoff:
     post:
       operationId: handOffTodos
+      x-scope: act
       summary: Start an agent on each of these todos
       tags: [Todos]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -830,6 +1017,8 @@ paths:
                 inWorktree: { type: boolean }
                 model: { type: string }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
@@ -839,9 +1028,12 @@ paths:
   /v1/settings:
     get:
       operationId: getSettings
+      x-scope: read
       summary: Every setting by section, with its value, as Settings shows them
       tags: [Settings]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The settings
           content:
@@ -849,6 +1041,7 @@ paths:
               schema: { $ref: '#/components/schemas/Settings' }
     patch:
       operationId: changeSettings
+      x-scope: admin
       summary: Change settings by key; every value is checked before any is saved
       description: A keybind that another key holds is refused (409). Changed keybinds are handed to tmux and Ghostty.
       tags: [Settings]
@@ -862,6 +1055,8 @@ paths:
               additionalProperties: true
               example: { newAgent.task.model: sonnet }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The settings after the change
           content:
@@ -879,11 +1074,14 @@ paths:
   /v1/settings/{key}:
     delete:
       operationId: resetSetting
+      x-scope: admin
       summary: Put a setting back to its default
       tags: [Settings]
       parameters:
         - { in: path, name: key, required: true, schema: { type: string }, example: newAgent.task.model }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The settings after the reset
           content:
@@ -894,9 +1092,12 @@ paths:
   /v1/prompts:
     get:
       operationId: listPrompts
+      x-scope: read
       summary: Your instructions each kind of agent gets, from ~/.config/dominus/prompts
       tags: [Settings]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The prompt files
           content:
@@ -910,6 +1111,7 @@ paths:
   /v1/prompts/{promptId}:
     put:
       operationId: savePrompt
+      x-scope: admin
       summary: Save one prompt file
       tags: [Settings]
       parameters:
@@ -924,6 +1126,8 @@ paths:
               properties:
                 body: { type: string }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: Saved
           content:
@@ -935,9 +1139,12 @@ paths:
   /v1/keymap:
     get:
       operationId: getKeymap
+      x-scope: read
       summary: Every key of the terminal hub, by where it works, as Help shows them
       tags: [Settings]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The keymap
           content:
@@ -969,6 +1176,7 @@ paths:
   /v1/images:
     post:
       operationId: saveImage
+      x-scope: act
       summary: Save a pasted image, to name in a prompt, brief or todo
       tags: [Media]
       parameters:
@@ -981,6 +1189,8 @@ paths:
           image/gif: { schema: { type: string, format: binary } }
           image/webp: { schema: { type: string, format: binary } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '201':
           description: Saved
           content:
@@ -997,9 +1207,12 @@ paths:
   /v1/tray:
     get:
       operationId: getTray
+      x-scope: read
       summary: The KDE tray's rows, counts and widget settings
       tags: [Tray]
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: The tray
           content:
@@ -1009,6 +1222,7 @@ paths:
   /v1/tray/seen:
     post:
       operationId: markTraySeen
+      x-scope: act
       summary: Mark the tray rows named as seen, or every one
       tags: [Tray]
       requestBody:
@@ -1019,6 +1233,8 @@ paths:
               properties:
                 itemIds: { type: array, items: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: Marked
           content:
@@ -1032,6 +1248,7 @@ paths:
   /v1/tray/act:
     post:
       operationId: actOnTrayItem
+      x-scope: act
       summary: Press one of a tray row's buttons
       tags: [Tray]
       requestBody:
@@ -1045,6 +1262,8 @@ paths:
                 action: { type: string, enum: [allow, deny, go, dismiss, skip, post, push, run, approve, retry, move, again, review, edit] }
                 itemId: { type: string }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '200':
           description: How it went
           content:
@@ -1055,11 +1274,14 @@ paths:
   /v1/notes/{noteId}:
     delete:
       operationId: dismissNote
+      x-scope: act
       summary: Dismiss a note an agent left for you
       tags: [Tray]
       parameters:
         - { in: path, name: noteId, required: true, schema: { type: string } }
       responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Dismissed }
         '404': { $ref: '#/components/responses/Problem' }
 
@@ -1108,6 +1330,25 @@ components:
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
+    Unauthorized:
+      description: No token, or one dominusd doesn't know
+      headers:
+        WWW-Authenticate:
+          schema: { type: string, enum: [Bearer] }
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+    Forbidden:
+      description: The token lacks the scope this needs
+      content:
+        application/problem+json:
+          schema: { $ref: '#/components/schemas/Problem' }
+
+  securitySchemes:
+    token:
+      type: http
+      scheme: bearer
+      description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, or one from `POST /v1/tokens`.
 
   schemas:
     Problem:

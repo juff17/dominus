@@ -80,37 +80,37 @@ export function agentRoutes(ctx: Context): Route[] {
   const store = storePaths()
 
   return [
-    route('POST', '/v1/agents', async req => {
+    route('POST', '/v1/agents', 'act', async req => {
       const spec = taskSpec(await req.body())
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
       return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => body(await svc.start(spec)))
     }),
 
-    route('POST', '/v1/agents/{agentId}/answer', async req => {
+    route('POST', '/v1/agents/{agentId}/answer', 'approve', async req => {
       const a = need(ctx, req.params.agentId)
       const decision = oneOf(objectBody(await req.body()), 'decision', ['allow', 'deny'] as const, true)
       if (a.need !== 'permission') throw conflict('not-waiting', t('hub.notes.answerKeys'))
       return ok(body(await svc.answer(a, decision === 'allow')))
     }),
 
-    route('POST', '/v1/agents/{agentId}/go', async req => {
+    route('POST', '/v1/agents/{agentId}/go', 'local', async req => {
       const r = await go(need(ctx, req.params.agentId))
       return ok({ isOk: r.ok, message: r.message })
     }),
 
     // The tray's hub button: the hub's window in the newest Ghostty window.
-    route('POST', '/v1/layout/hub', async () => {
+    route('POST', '/v1/layout/hub', 'local', async () => {
       const r = await showHub()
       return ok({ isOk: r.ok, message: r.message, shouldRaise: Boolean(r.raise), ...(r.layout ? { layout: r.layout } : {}) })
     }),
 
-    route('POST', '/v1/agents/{agentId}/seen', req => {
+    route('POST', '/v1/agents/{agentId}/seen', 'act', req => {
       svc.seen(need(ctx, req.params.agentId))
       return none()
     }),
 
-    route('POST', '/v1/agents/{agentId}/close', async req => {
+    route('POST', '/v1/agents/{agentId}/close', 'act', async req => {
       const a = need(ctx, req.params.agentId)
       const place = (str(objectBody(await req.body()), 'place') ?? '').slice(0, 80)
       const q = closeQuestion(a, place)
@@ -120,13 +120,13 @@ export function agentRoutes(ctx: Context): Route[] {
       return ok(body(r))
     }),
 
-    route('POST', '/v1/agents/{agentId}/restart', async req => {
+    route('POST', '/v1/agents/{agentId}/restart', 'act', async req => {
       const a = need(ctx, req.params.agentId)
       if (!a.stopped || !a.jobId) throw conflict('not-stopped', t('hub.notes.notStopped', { title: a.title }))
       return ctx.act(req, 'restart agent', { id: a.id }, async () => body(await svc.restart(a)))
     }),
 
-    route('POST', '/v1/agents/restart-stopped', async req => {
+    route('POST', '/v1/agents/restart-stopped', 'act', async req => {
       const c = svc.restartAllCheck()
       if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
       const asked = strings(objectBody(await req.body()), 'agentIds')
@@ -134,20 +134,20 @@ export function agentRoutes(ctx: Context): Route[] {
       return ctx.act(req, 'restart stopped', { n: ids.length }, async () => body(await svc.restartAll(ids)))
     }),
 
-    route('GET', '/v1/agents/{agentId}/terminal', req => {
+    route('GET', '/v1/agents/{agentId}/terminal', 'local', req => {
       const a = need(ctx, req.params.agentId)
       const argv = terminalArgv(a, `desk-${process.pid}-${Date.now().toString(36)}`)
       if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
       return ok({ argv, cwd: a.cwd || homedir() })
     }),
 
-    route('GET', '/v1/agents/{agentId}/transcript', req => {
+    route('GET', '/v1/agents/{agentId}/transcript', 'read', req => {
       const a = need(ctx, req.params.agentId)
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
     }),
 
-    route('POST', '/v1/monitors/{monitorKey}/stop', async req => {
+    route('POST', '/v1/monitors/{monitorKey}/stop', 'act', async req => {
       const key = decodeURIComponent(req.params.monitorKey)
       const m = monitorsOf(ctx.agents()).find(x => x.key === key)
       if (!m) throw notFound(t('desktop.api.monitorGone'))
@@ -157,7 +157,7 @@ export function agentRoutes(ctx: Context): Route[] {
       return ok(body(await svc.stopMonitor(m)))
     }),
 
-    route('GET', '/v1/folders', req => {
+    route('GET', '/v1/folders', 'read', req => {
       const q = (req.query.get('q') ?? '').toLowerCase()
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 12) || 12))
       const list = recents(store.recents, ctx.agents(), homedir())

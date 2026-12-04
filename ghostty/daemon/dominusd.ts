@@ -23,7 +23,8 @@ import { RUN } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
 import { agentRoutes } from './agents.ts'
 import { type Context, createContext } from './context.ts'
-import { type Route, Problem, eventStream, ok, problemReply, requestOf, route, send } from './http.ts'
+import { MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
+import { type Reply, type Route, Problem, eventStream, invalid, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
 import { mediaRoutes } from './media.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
@@ -40,13 +41,28 @@ const PUBLISH_MS = 1000
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context): Route[] {
+export function routes(ctx: Context, tok: Tokens): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   return [
-    route('GET', '/v1/health', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.snapshot().at, streams: ctx.streams() })),
-    route('GET', '/v1/snapshot', () => ok(ctx.snapshot())),
-    route('GET', '/v1/agents', () => ok({ agents: ctx.snapshot().agents })),
+    // A token for another client, with read and act at most and never
+    // more than the caller's own.
+    route('POST', '/v1/tokens', 'admin', async req => {
+      const o = objectBody(await req.body())
+      const name = str(o, 'name', { required: true }) ?? ''
+      const asked = strings(o, 'scopes') ?? []
+      if (!asked.length) throw invalid('scopes', 'name at least one scope')
+      for (const s of asked) {
+        if (!isScope(s) || !MINTABLE.includes(s)) throw invalid('scopes', `a token can't be given ${s}`)
+        if (!req.scopes.has(s)) throw forbidden(s)
+      }
+      const token = tok.mint(asked as Scope[], name.slice(0, 80))
+      ctx.log.info('token minted', { id: name.slice(0, 80), scopes: asked })
+      return ok({ token, scopes: asked }, 201)
+    }),
+    route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.snapshot().at, streams: ctx.streams() })),
+    route('GET', '/v1/snapshot', 'read', () => ok(ctx.snapshot())),
+    route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot().agents })),
     ...agentRoutes(ctx),
     ...proposalRoutes(ctx),
     ...monitorRoutes(ctx, monitors),
@@ -58,14 +74,29 @@ export function routes(ctx: Context): Route[] {
   ]
 }
 
-// The handler for one request: a route's reply, a problem for anything it
-// threw, 404 for no such path, 405 for a path without that method.
-export function handler(ctx: Context, table: Route[], touch: () => void) {
+const forbidden = (scope: string): Problem => new Problem(403, 'forbidden', `This token can't ${scope}`)
+
+// No token, or one dominusd doesn't know: it says how to send one.
+function unauthorized(): Reply {
+  const r = problemReply(new Problem(401, 'unauthorized', 'A token is needed', 'Send Authorization: Bearer and the token in api.token'))
+  return { ...r, headers: { 'www-authenticate': 'Bearer' } } as Reply
+}
+
+// The handler for one request: 401 without a token it knows, 403 when the
+// token lacks the route's scope, else the route's reply, a problem for
+// anything it threw, 404 for no such path, 405 for a path without that
+// method.
+export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
     const started = performance.now()
     const url = new URL(req.url ?? '/', 'http://dominusd')
     const method = req.method ?? 'GET'
+    const scopes = tok.scopesOf(req.headers.authorization)
+    if (url.pathname === '/v1/events' && method === 'GET' && !scopes?.has('read')) {
+      send(res, scopes ? problemReply(forbidden('read')) : unauthorized())
+      return
+    }
     if (url.pathname === '/v1/events' && method === 'GET') {
       const stream = eventStream(res, () => {
         drop()
@@ -81,9 +112,15 @@ export function handler(ctx: Context, table: Route[], touch: () => void) {
       const hits = table.filter(r => r.pattern.test(url.pathname))
       const r = hits.find(h => h.method === method)
       if (!r) throw hits.length ? new Problem(405, 'method-not-allowed', `${method} is not allowed here`) : new Problem(404, 'not-found', 'No such route')
+      if (r.scope !== 'public' && !scopes) {
+        const reply = unauthorized()
+        status = reply.status
+        return send(res, reply)
+      }
+      if (r.scope !== 'public' && !scopes?.has(r.scope)) throw forbidden(r.scope)
       const m = r.pattern.exec(url.pathname) ?? []
       const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1] ?? '')]))
-      const reply = await r.handler(requestOf(req, params, url))
+      const reply = await r.handler(requestOf(req, params, url, scopes ?? new Set()))
       status = reply.status
       send(res, reply)
     } catch (err) {
@@ -160,11 +197,13 @@ async function main(): Promise<void> {
   }
   retireAgentd()
   const ctx = createContext(log)
+  // A new token for this run, written beside the socket before it listens.
+  const tok = tokens()
   let lastUsed = Date.now()
   const touch = () => {
     lastUsed = Date.now()
   }
-  const server = createServer(handler(ctx, routes(ctx), touch))
+  const server = createServer(handler(ctx, routes(ctx, tok), touch, tok))
   await listen(server, sock)
   const agentd = createAgentd({ onState: state => ctx.setState(state) })
   const ticks = ticker(stepper(agentd))

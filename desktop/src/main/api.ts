@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from '../../../ghostty/core/contract.ts'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
+import { authHeader } from '../../../ghostty/core/token.ts'
 
 const log = logger('desktop')
 
@@ -20,7 +21,7 @@ export function call(method: string, path: string, body?: unknown, raw?: { bytes
   return new Promise((resolve, reject) => {
     const data = raw ? Buffer.from(raw.bytes) : body === undefined ? null : Buffer.from(JSON.stringify(body))
     const type = raw ? raw.type : 'application/json'
-    const req = request({ socketPath: socketPath(), path, method, timeout: 60_000, headers: data ? { 'content-type': type, 'content-length': data.length } : {} }, res => {
+    const req = request({ socketPath: socketPath(), path, method, timeout: 60_000, headers: { ...authHeader(), ...(data ? { 'content-type': type, 'content-length': data.length } : {}) } }, res => {
       const parts: Buffer[] = []
       res.on('data', (d: Buffer) => parts.push(d))
       res.on('end', () => {
@@ -90,7 +91,7 @@ export function follow(onEvent: (e: Event) => void): () => void {
       const ok = await ensureDaemon()
       if (ok) {
         await new Promise<void>(done => {
-          const req = request({ socketPath: socketPath(), path: '/v1/events', method: 'GET', headers: { accept: 'text/event-stream' } }, res => {
+          const req = request({ socketPath: socketPath(), path: '/v1/events', method: 'GET', headers: { ...authHeader(), accept: 'text/event-stream' } }, res => {
             onEvent({ type: 'connection', data: { isUp: true } })
             log.info('events connected', {})
             wait = 500
