@@ -16,9 +16,11 @@ import { peekOf } from './peek.ts'
 import { CELL_ARGS, parseCell, tmuxOf } from '../core/tmux.ts'
 import { type HubPrefs, type HubUi, boardFrame, listFrame, quiet } from './view.ts'
 import { type HubEffects, type HubState, type Place, applyFrame, clicks, focusedAgent, inList, initialState, interrupt, lanesShown, onKey, onMouse, requestOpen, shownAgents, takeAgents } from './state.ts'
-import { follow, markReviewed } from '../agents/client.ts'
+import { markReviewed } from '../agents/client.ts'
+import { follow } from '../services/feed.ts'
 import { attentionTags, brokeTags } from '../agents/classify.ts'
 import { errCode, logger } from '../core/log.ts'
+import { t } from '../core/text.ts'
 import { CONF, RUN, claudeBin, hubOpen } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -252,9 +254,16 @@ log.info('started', { win: WIN })
 pruneResults(RUN, Date.now(), log)
 startPane({ onData, onResize: () => background('resize', onResize), quit: bye, onEnter: FOCUS_ON })
 background('cell size', readCell)
-follow(s => {
-  takeAgents(state, s.agents, fx)
-  draw()
+// The board follows dominusd's snapshot. While dominusd is down the board
+// stays as it last was, and the footer says so until it answers again.
+const DOWN_MS = 24 * 3600 * 1000
+follow({
+  snapshot: s => {
+    takeAgents(state, s.agents, fx)
+    draw()
+  },
+  down: err => say(t('hub.notes.apiDown', { err }), P.peach, DOWN_MS),
+  up: () => say(t('hub.notes.apiUp'), P.green),
 })
 draw()
 background('session taken back', () => peek.findPeek().then(draw))

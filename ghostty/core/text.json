@@ -1994,6 +1994,8 @@
     },
     "notes": {
       "answerKeys": "a and d answer permission prompts",
+      "apiDown": "dominusd isn't answering ({err}): the board is as it last was",
+      "apiUp": "dominusd is answering again",
       "openToAnswer": "Open a background session{key} to answer it",
       "noPrompt": "{title} isn't showing a permission prompt right now",
       "allowFailed": "Couldn't allow {what}: {err}",

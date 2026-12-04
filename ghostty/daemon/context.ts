@@ -1,43 +1,15 @@
-// What every part of dominusd's API shares: the latest agentd state, the
-// snapshot every client draws from, the event streams it goes out on, and
+// What every part of dominusd's API shares: the agent watch's latest state,
+// the snapshot every client draws from (services/snapshot.ts), the event streams it goes out on, and
 // actions that run past their request (approve, start an agent) and report
 // on the stream when they end.
 
 import { randomBytes } from 'node:crypto'
 import type { Agent } from '../agents/classify.ts'
-import { counts, monitorsOf, watches } from '../agents/board.ts'
-import { type Proposal, editable, readApprovals } from '../agents/proposals.ts'
+import { type Proposal, readApprovals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
-import { staleness } from '../services/inbox/inbox.ts'
-import { type Note, readNotes } from '../services/inbox/items.ts'
-import { sessionOf } from '../services/inbox/approvals.ts'
-import { canAlways } from '../services/proposals.ts'
+import { type Snapshot, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
-
-export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean }
-
-export type ProposalSummary = {
-  id: string
-  kind: string
-  status: Proposal['status']
-  at: number
-  title: string
-  agentId: string | null
-  isRunning: boolean
-  isEditable: boolean
-  canAlways: boolean
-  result: { isOk: boolean; message: string; at: number } | null
-}
-
-export type Snapshot = {
-  at: number
-  agents: ApiAgent[]
-  counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
-  proposals: ProposalSummary[]
-  notes: Note[]
-  stale: string
-}
 
 export type ActionResult = { isOk: boolean; message: string }
 
@@ -64,23 +36,6 @@ export type Context = {
   settled: () => Promise<void>
 }
 
-export function summary(p: Proposal & { running?: unknown; result?: { ok?: boolean; message?: string; at?: number } }, agents: readonly Agent[]): ProposalSummary {
-  return {
-    id: p.id,
-    kind: p.kind,
-    status: p.status,
-    at: p.at ?? 0,
-    title: p.title ?? p.kind,
-    agentId: sessionOf(p, agents)?.id ?? null,
-    isRunning: Boolean(p.running),
-    isEditable: editable(p),
-    canAlways: canAlways(p),
-    result: p.result ? { isOk: Boolean(p.result.ok), message: String(p.result.message ?? ''), at: Number(p.result.at ?? 0) } : null,
-  }
-}
-
-export const apiAgent = (a: Agent): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped) })
-
 export function createContext(log: Logger, readProposals: () => Proposal[] = readApprovals): Context {
   let state: AgentdState | null = null
   const streams = new Set<Stream>()
@@ -88,22 +43,7 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
   const running = new Set<Promise<unknown>>()
 
   const agents = () => state?.agents ?? []
-  const snapshot = (): Snapshot => {
-    const list = agents()
-    const props = readProposals()
-      .map(p => summary(p, list))
-      .sort((a, b) => b.at - a.at)
-    const notes = readNotes()
-    const c = counts(list)
-    return {
-      at: state?.at ?? 0,
-      agents: list.map(apiAgent),
-      counts: { ...c, monitors: monitorsOf(list).length, proposals: props.length, notes: notes.length },
-      proposals: props,
-      notes,
-      stale: staleness(),
-    }
-  }
+  const snapshot = (): Snapshot => buildSnapshot(state, readProposals)
   const publish = () => {
     if (!streams.size) return
     const snap = snapshot()

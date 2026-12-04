@@ -6,8 +6,8 @@
 // (services/). docs/api/openapi.yaml describes every route. A second copy
 // exits at once, so starting it is safe.
 //
-//   dominusd            run until, for a minute, no hub or rail is registered
-//                       in clients/ and no API client has used it
+//   dominusd            run until, for a minute, no client follows its events
+//                       (the hub, the rails, the popups) or calls it
 //   dominusd --stay     run until stopped
 //   dominusd --once     print one agent state and exit, changing nothing
 
@@ -15,7 +15,7 @@ import { chmodSync, mkdirSync, unlinkSync } from 'node:fs'
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from 'node:http'
 import { dirname } from 'node:path'
 import { join } from 'node:path'
-import { claim, clientsAlive, holds, release } from '../agents/lifetime.ts'
+import { claim, holds, release } from '../agents/lifetime.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { file } from '../core/contract.ts'
 import { errCode, logger } from '../core/log.ts'
@@ -148,8 +148,7 @@ async function main(): Promise<void> {
   const stay = process.argv.includes('--stay')
   const sock = file('api')
   const pidFile = file('dominusdPid')
-  const clients = join(RUN, 'clients')
-  for (const dir of [clients, join(RUN, 'reviewed'), join(RUN, 'stopped')]) mkdirSync(dir, { recursive: true })
+  for (const dir of [join(RUN, 'reviewed'), join(RUN, 'stopped')]) mkdirSync(dir, { recursive: true })
   if (!claim(pidFile, process.pid, alivePid)) {
     log.debug('already running', { pid: process.pid })
     return
@@ -201,7 +200,8 @@ async function main(): Promise<void> {
   }
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
-    if (stay || ctx.streams() || clientsAlive(clients, alivePid)) return touch()
+    // The hub, the rails and the popups each hold a stream open.
+    if (stay || ctx.streams()) return touch()
     if (Date.now() - lastUsed > IDLE_EXIT_MS) void stop('idle')
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))

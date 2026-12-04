@@ -12,7 +12,7 @@ import { LAYOUT_SOCKET, bin, claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { type Tmux, tmuxOf } from '../../core/tmux.ts'
 import { type Work, workSet } from '../../core/work.ts'
-import { readState } from '../../agents/client.ts'
+import { agentsFeed } from '../../services/feed.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { defaultFolderSetting, load as loadSettings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -83,7 +83,10 @@ export const world = (): World => ({
   isFiler: pid => filerAlive(pid),
   exists: existsSync,
   readFile: readFileSync,
-  agents: () => readState()?.agents ?? [],
+  agents: (() => {
+    const latest = agentsFeed()
+    return () => latest() ?? []
+  })(),
   openInHub,
   repoOf,
   settings: loadSettings,

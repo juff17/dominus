@@ -9,7 +9,7 @@
 // Esc or Alt+→ hand focus back; it never keeps focus once you're done with it.
 
 import { join } from 'node:path'
-import { follow } from '../../agents/client.ts'
+import { follow } from '../../services/feed.ts'
 import { type Counts, counts } from '../../agents/board.ts'
 import { logCrashes } from '../../core/crash.ts'
 import { type Mark, type Pressable, type RailActs, type RailButton, type RailView, frame, pressed, stepped } from './railview.ts'
@@ -32,6 +32,7 @@ const VIEW: RailView = process.argv[2] === 'hub' ? 'hub' : 'work'
 const WIN = Number(process.env.HUB_WIN) || 0
 const session = `layout-${WIN}`
 let tally: Pick<Counts, 'needs' | 'working' | 'done' | 'idle'> = { needs: 0, working: 0, done: 0, idle: 0 }
+let isDown = false
 
 // Failures are logged (core/tmux.ts); the rail carries on as if they worked.
 const { layout: tmux } = tmuxOf({ log })
@@ -176,7 +177,7 @@ function gear(): Mark | null {
 // ------------------------------------------------------------ main
 
 function draw() {
-  const f = frame(cols(), rows(), VIEW, tally, acts, gear(), focused ? cursor : null)
+  const f = frame(cols(), rows(), VIEW, tally, acts, gear(), focused ? cursor : null, isDown)
   buttons = f.buttons
   paint(f.lines, { before: gears.takeSetup() })
 }
@@ -211,10 +212,22 @@ startPane({
   },
   onEnter: FOCUS_ON,
 })
-follow(s => {
-  tally = counts(s.agents)
-  fitWidth()
-  draw()
+// While dominusd is down the counts stay as they last were, dimmed.
+follow({
+  snapshot: s => {
+    tally = counts(s.agents)
+    fitWidth()
+    draw()
+  },
+  down: err => {
+    log.warn('counts not followed', { err })
+    isDown = true
+    draw()
+  },
+  up: () => {
+    isDown = false
+    draw()
+  },
 })
 draw()
 void readCell()

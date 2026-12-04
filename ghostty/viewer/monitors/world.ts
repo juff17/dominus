@@ -6,7 +6,7 @@ import { type ChildProcess, type SpawnOptions, type SpawnSyncReturns, spawn } fr
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { readState } from '../../agents/client.ts'
+import { agentsFeed } from '../../services/feed.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { type MonitorSpec, launch } from '../../agents/launch.ts'
 import { type StopResult, type StopTarget, stopMonitor, stopWorld } from '../../agents/stop.ts'
@@ -86,7 +86,7 @@ export const world = (runner: Runner = run): World => ({
     }),
   setFromPrs: on => setSetting('monitors.pipelines.fromPrs', on),
   spawn,
-  agents: () => readState()?.agents ?? null,
+  agents: agentsFeed(),
   proposals: () => readApprovals(),
   approvals: approvalsWorld(),
   go,

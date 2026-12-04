@@ -67,14 +67,14 @@ export type ApiEvent = { type: string; data: unknown }
 // is up ({ isUp: true }) and when it dropped ({ isUp: false, err }): then it
 // starts dominusd if it went away, and connects again, waiting longer each
 // time up to 10 s.
-export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api')): () => void {
+export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'), ensure: (socketPath: string) => Promise<boolean> = ensureApi): () => void {
   let stopped = false
   let current: ReturnType<typeof request> | null = null
   void (async () => {
     let wait = 500
     while (!stopped) {
       let err = ''
-      if (await ensureApi(socketPath)) {
+      if (await ensure(socketPath)) {
         err = await new Promise<string>(done => {
           const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { accept: 'text/event-stream' } }, res => {
             onEvent({ type: 'connection', data: { isUp: true } })

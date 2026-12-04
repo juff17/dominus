@@ -1,8 +1,6 @@
-// agentd's lifetime: the pid file that keeps it to one copy, and the
-// clients whose registration keeps it running.
+// dominusd's pid file, which keeps it to one copy.
 
-import { closeSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, openSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 
 const log = logger('agentd')
@@ -57,38 +55,5 @@ export function release(pidFile: string, pid: number): void {
     if (Number(readFileSync(pidFile, 'utf8')) === pid) unlinkSync(pidFile)
   } catch (err) {
     warnOnce(log, 'pid file not released', err, { path: pidFile })
-  }
-}
-
-// A client is a process, named by its pid in clients/, or the tray widget,
-// which can't stay registered as a process: it touches clients/tray each
-// time it asks for a snapshot (tray.ts), so a fresh file counts.
-export const TRAY_FRESH_MS = 15000
-
-function clientAlive(dir: string, name: string, alivePid: (pid: number) => boolean, now: number): boolean {
-  const path = join(dir, name)
-  if (!/^\d+$/.test(name)) {
-    try {
-      return now - statSync(path).mtimeMs < TRAY_FRESH_MS
-    } catch (err) {
-      warnOnce(log, 'client file unreadable', err, { path })
-      return false
-    }
-  }
-  if (alivePid(Number(name))) return true
-  try {
-    unlinkSync(path)
-  } catch (err) {
-    warnOnce(log, 'dead client file not removed', err, { path })
-  }
-  return false
-}
-
-export function clientsAlive(dir: string, alivePid: (pid: number) => boolean, now = Date.now()): boolean {
-  try {
-    return readdirSync(dir).some(name => clientAlive(dir, name, alivePid, now))
-  } catch (err) {
-    warnOnce(log, 'clients folder unreadable', err, { path: dir })
-    return false
   }
 }

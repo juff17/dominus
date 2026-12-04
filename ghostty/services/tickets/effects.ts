@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-import { readState } from '../../agents/client.ts'
+import { agentsFeed } from '../feed.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { type TicketSpec, launch } from '../../agents/launch.ts'
 import { ROLES, Role, slug } from '../../agents/launch.ts'
@@ -70,7 +70,7 @@ export const world = (runner: Runner = run): World => ({
   tracker: config => jiraClient({ config, fetch: fetch as unknown as FetchLike, log, onCloudId: id => setSetting('jira.cloudId', id) }),
   run: runner,
   spawn,
-  agents: () => readState()?.agents ?? null,
+  agents: agentsFeed(),
   go,
   claude: () => claudeBin(),
   plugin: pluginInstalled,

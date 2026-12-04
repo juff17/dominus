@@ -12,7 +12,8 @@ import { alwaysSetting, canAlways, proposalServices } from '../services/proposal
 import { changeOf, gitOrThrow } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import type { Result } from '../services/result.ts'
-import { type ActionResult, type Context, summary } from './context.ts'
+import { summary } from '../services/snapshot.ts'
+import type { ActionResult, Context } from './context.ts'
 import { type Route, Problem, bool, conflict, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 // A proposal as the API shows it whole: its summary, and the parts of the

@@ -36,8 +36,9 @@ function button(icon: string, label: string, on: boolean, cursor: boolean, w: nu
 // The gear at the top when there's room for it beside everything else, work
 // and hub under it, the counts `tally` under them, and + new, ? help and
 // ⚙ set kept to the bottom. `cursor` is the button the keys rest on, while
-// the rail has focus.
-export function frame<A>(w: number, h: number, view: RailView, tally: Record<Lane, number>, acts: RailActs<A>, mark: Mark | null = null, cursor: RailButton | null = null): { lines: string[]; buttons: Pressable<A>[] } {
+// the rail has focus. `isDown`: dominusd isn't answering, so the counts are
+// as they last were, and dimmed.
+export function frame<A>(w: number, h: number, view: RailView, tally: Record<Lane, number>, acts: RailActs<A>, mark: Mark | null = null, cursor: RailButton | null = null, isDown = false): { lines: string[]; buttons: Pressable<A>[] } {
   const gear = mark && h >= WITHOUT_MARK - 1 + mark.rows.length
   const lines = gear ? mark.rows.map(cells => centredRow(cells, mark.cols, w, BG)) : [render([], w, BG)]
   const buttons: Pressable<A>[] = []
@@ -48,7 +49,7 @@ export function frame<A>(w: number, h: number, view: RailView, tally: Record<Lan
   add('work', button('▣', t('rail.work'), view === 'work', cursor === 'work', w))
   add('hub', button('◫', t('rail.hub'), view === 'hub', cursor === 'hub', w, tally.needs > 0))
   lines.push(render([[` ${'─'.repeat(Math.max(1, w - 2))}`, fg(P.surface1)]], w, BG))
-  const count = (glyph: string, n: number, color: string, bold = false) => render([[` ${glyph} ${n}`, (bold ? BOLD : '') + fg(color)]], w, BG)
+  const count = (glyph: string, n: number, color: string, bold = false) => render([[` ${glyph} ${n}`, isDown ? fg(P.overlay0) : (bold ? BOLD : '') + fg(color)]], w, BG)
   lines.push(count('▲', tally.needs, tally.needs ? P.peach : P.overlay1, tally.needs > 0))
   lines.push(count('✻', tally.working, P.blue))
   lines.push(count('✓', tally.done, P.green))

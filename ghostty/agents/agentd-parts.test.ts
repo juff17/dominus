@@ -3,7 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readd
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { claim, clientsAlive, holds, release, TRAY_FRESH_MS } from './lifetime.ts'
+import { claim, holds, release } from './lifetime.ts'
 import { pruneReviews, review, reviews, stoppedTasks } from './marks.ts'
 import { sessions } from './sessions.ts'
 import { hubUnlinkArgs, paneOf, parseHubShown, parsePanes, sessionRank, tabMarkArgs, type HubShown, type MarkedAgent, type Pane } from './panes.ts'
@@ -482,33 +482,8 @@ test('stoppedTasks groups <session>.<task> files by session and ignores others',
   assert.equal(stoppedTasks(join(dir, 'missing')).size, 0)
 })
 
-// ------------------------------------------------------------ clients
 
-test('a live client process keeps agentd running', () => {
-  const dir = tmp()
-  writeFileSync(join(dir, '100'), '')
-  assert.equal(clientsAlive(dir, pid => pid === 100), true)
-})
 
-test("a dead client's file is removed and doesn't count", () => {
-  const dir = tmp()
-  writeFileSync(join(dir, '100'), '')
-  assert.equal(clientsAlive(dir, () => false), false)
-  assert.ok(!existsSync(join(dir, '100')))
-})
-
-test('the tray counts while its file is fresh', () => {
-  const dir = tmp()
-  writeFileSync(join(dir, 'tray'), '')
-  assert.equal(clientsAlive(dir, () => false), true)
-  age(join(dir, 'tray'), TRAY_FRESH_MS + 1000)
-  assert.equal(clientsAlive(dir, () => false), false)
-  assert.ok(existsSync(join(dir, 'tray')), 'the tray file is kept, only ignored')
-})
-
-test('no clients directory means no clients', () => {
-  assert.equal(clientsAlive(join(tmp(), 'missing'), () => true), false)
-})
 
 test('catchesSignal reads the SigCgt mask, bit n-1 for signal n', () => {
   // 0x800 is bit 11: SIGUSR2 (12) only.
