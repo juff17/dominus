@@ -1,6 +1,7 @@
 {
   "name": "dominus-desktop",
   "private": true,
+  "desktopName": "dominus.desktop",
   "version": "0.1.0",
   "description": "Dominus as a desktop app: the board, sessions, monitors, approvals, tickets, todos, diagrams and settings, over dominusd's API",
   "main": "dist/main.js",

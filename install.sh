@@ -312,6 +312,9 @@ install_plugins() {
 # The desktop app: Electron and the rest from npm into desktop/node_modules,
 # a build into desktop/dist, and a launcher in the app menu that runs it from
 # this checkout. It talks to dominusd, which it starts when it isn't running.
+# The window says it is dominus.desktop (package.json's desktopName, Wayland)
+# and dominus-desktop (its X11 class), so a launcher pinned to the taskbar
+# and the running window are one entry.
 install_desktop() {
   local dir=$HERE/desktop apps=$DEST/.local/share/applications
   echo "==> [desktop] npm ci, build"
@@ -325,6 +328,7 @@ Comment=Your Claude agents, monitors and approvals
 Exec="$dir/node_modules/electron/dist/electron" "$dir"
 Icon=utilities-terminal
 Terminal=false
+StartupWMClass=dominus-desktop
 Categories=Development;
 EOF
   echo "==> Done: Dominus is in the app menu ($apps/dominus.desktop)"
