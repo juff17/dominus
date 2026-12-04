@@ -33,7 +33,9 @@ export function refLabel(forge: ForgeId, repo: string, number: number, me = ''):
 // the address its session was started with (/dominus:pr-babysit <url>).
 const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`)
 export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { agent: Pick<Agent, 'prompt'> }): string {
-  if (m.kind !== 'pr-babysit') return ''
+  // Whatever its command, as Running names it (kindOf): a session started
+  // with /dominus:pr-babysit watches that PR.
+  if (kindOf(m) !== 'pr') return ''
   const arg = /watch_pr\.py\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? PR_PROMPT.exec(m.agent.prompt)?.[1] ?? ''
   return arg.replace(/[.,;]+$/, '')
 }

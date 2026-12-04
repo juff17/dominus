@@ -59,7 +59,9 @@ function confirmKey(s: TicketsState, c: Confirm, key: string): Act | null {
     if (key === 'o') return { do: 'start', ticket, role: c.role, fix: false }
     return null
   }
-  if (key === 'y' || key === 'Y') return { do: 'start', ticket, role: c.role, fix: true }
+  // Only a reviewer or tester fixes or gives feedback; dominusd refuses
+  // isFix for a worker.
+  if (key === 'y' || key === 'Y') return { do: 'start', ticket, role: c.role, fix: false }
   return null
 }
 

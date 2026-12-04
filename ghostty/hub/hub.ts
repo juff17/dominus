@@ -169,6 +169,9 @@ function gear(): GearCells | null {
 
 // ------------------------------------------------------------ main
 
+// Whether dominusd has sent a snapshot since the hub started.
+let heard = false
+
 function draw() {
   const started = log.enabled('debug') ? performance.now() : 0
   const p = place()
@@ -189,6 +192,7 @@ function draw() {
     note: state.note,
     win: WIN,
     now: Date.now(),
+    waiting: !heard,
   }
   if (!list && quiet(ui, prefs.shown)) ui.splash = gear()
   const f = (list ? listFrame : boardFrame)(ui, prefs, { w: cols(), h: rows() }, clicks(state, fx))
@@ -255,6 +259,7 @@ background('cell size', readCell)
 const DOWN_MS = 24 * 3600 * 1000
 follow({
   snapshot: s => {
+    heard = true
     takeAgents(state, s.agents, fx)
     draw()
   },

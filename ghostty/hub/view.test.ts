@@ -168,6 +168,9 @@ test('cards: where the agent runs and how long, the keys that answer it, its con
   const s = screen(boardFrame(ui({ agents: WORLD }), PREFS, { w: 200, h: 40 }, recorder().acts))
   assert.match(s, /╭─ dotfiles ⎇ main ─+ tab 1 · 5m ─╮/)
   assert.match(s, /a allow {2}d deny {2}↵ open/)
+  // A background session's prompt has no pane to answer it through.
+  const bg = WORLD.map(a => (a.need === 'permission' ? { ...a, pane: null } : a))
+  assert.doesNotMatch(screen(boardFrame(ui({ agents: bg }), PREFS, { w: 200, h: 40 }, recorder().acts)), /a allow/)
   assert.match(s, /ctx 84k/)
   // Another Ghostty window's tab says which window.
   assert.match(s, /w3 · tab 4 · 5m/)

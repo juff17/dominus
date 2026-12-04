@@ -52,7 +52,7 @@ test('a asks for a role, then a worker asks y/n, and n or any other key cancels'
   assert.deepEqual(s.confirm, { key: 'ENG-1', step: 'role' })
   assert.equal(onKey(s, 'w'), null)
   assert.deepEqual(s.confirm, { key: 'ENG-1', step: 'start', role: 'work' })
-  assert.deepEqual(started(onKey(s, 'y')), { key: 'ENG-1', role: 'work', fix: true })
+  assert.deepEqual(started(onKey(s, 'y')), { key: 'ENG-1', role: 'work', fix: false })
   onKey(s, 'a')
   onKey(s, 'w')
   assert.equal(onKey(s, 'n'), null)

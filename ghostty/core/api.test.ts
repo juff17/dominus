@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { type ApiEvent, call, events } from './api.ts'
+import { type ApiEvent, call, ensureApi, events } from './api.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'api-client-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
@@ -50,6 +50,28 @@ function fake(sock: string) {
     })
   return { streams, ready, stop }
 }
+
+// Never with a socket that's down: ensureApi would start the real dominusd.
+test('a socket that answered moments ago is up without asking its health', async () => {
+  const sock = join(TMP, 'fresh.sock')
+  let health = 0
+  const server = createServer((req, res) => {
+    if (req.url === '/v1/health') health++
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end(req.url === '/bad' ? '{not json' : '{}')
+  })
+  await new Promise<void>(r => server.listen(sock, r))
+  try {
+    assert.equal((await call('GET', '/v1/todos', undefined, sock)).status, 200)
+    assert.equal(await ensureApi(sock), true)
+    assert.equal(await ensureApi(sock), true)
+    assert.equal(health, 0)
+    // A body that says JSON and isn't: the text, not a call that never settles.
+    assert.deepEqual(await call('GET', '/bad', undefined, sock), { status: 200, body: '{not json' })
+  } finally {
+    await new Promise<void>(r => server.close(() => r()))
+  }
+})
 
 const answers = (sock: string) => async () => {
   try {

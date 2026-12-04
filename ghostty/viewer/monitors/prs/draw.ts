@@ -180,7 +180,8 @@ function drawerLines(s: MonitorsState, d: Drawer, prs: readonly Pr[], offScreen:
   const head: Span[] = marked
     ? [[t('monitors.drawer.attachTo', { n: prs.length }), BOLD + fg(P.rose) + BOX], ...off]
     : [[t('monitors.drawer.attachOne', { ref: one }), BOLD + fg(P.rose) + BOX]]
-  const refs: Span = [`  ${shortRefs(prs)}`, SUB + BOX]
+  // The marked ones' refs; one PR's is in the head already.
+  const refs: Span[] = marked ? [[`  ${shortRefs(prs)}`, SUB + BOX]] : []
   const summary: Span[] = d.more
     ? [
         [`${t('monitors.drawer.until')} `, DIM + BOX],
@@ -206,7 +207,7 @@ function drawerLines(s: MonitorsState, d: Drawer, prs: readonly Pr[], offScreen:
   ]
   return [
     frameTop(w, { fill: BASE }),
-    boxed(split([...head, refs], summary, inner, BOX)),
+    boxed(split([...head, ...refs], summary, inner, BOX)),
     boxed(render(toggles, inner, BOX)),
     boxed(split(briefRow, start, inner, BOX)),
     frameBottom(w, { fill: BASE }),

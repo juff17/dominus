@@ -43,6 +43,8 @@ test('the PR a monitor watches: watch_pr.py’s argument, else its session’s f
   assert.equal(monitorUrl(m), 'https://github.com/a/b/pull/1')
   assert.equal(monitorUrl({ ...m, command: 'python3 other.py', agent: { prompt: '/pr-babysit https://github.com/a/b/pull/2.' } }), 'https://github.com/a/b/pull/2')
   assert.equal(monitorUrl({ ...m, kind: 'log-watcher' }), '')
+  // A command classify.ts doesn't know, in a session pr-babysit started.
+  assert.equal(monitorUrl({ ...m, kind: 'sleep', command: 'sleep 60', agent: { prompt: '/dominus:pr-babysit https://github.com/a/b/pull/3' } }), 'https://github.com/a/b/pull/3')
 })
 
 test('Running: Needs you, then Watching with stale last, then Ended, the latest first; named from the PR list when it has the PR', () => {

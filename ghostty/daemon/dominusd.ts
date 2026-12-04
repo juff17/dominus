@@ -13,8 +13,8 @@
 
 import { chmodSync, mkdirSync, unlinkSync } from 'node:fs'
 import { type IncomingMessage, type Server, type ServerResponse, createServer, request } from 'node:http'
-import { dirname } from 'node:path'
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { claim, holds, release } from '../agents/lifetime.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { file } from '../core/contract.ts'
@@ -60,7 +60,8 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
       ctx.log.info('token minted', { id: name.slice(0, 80), scopes: asked })
       return ok({ token, scopes: asked }, 201)
     }),
-    route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.snapshot().at, streams: ctx.streams() })),
+    // Cheap: clients ask it whenever they haven't heard from dominusd lately.
+    route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
     route('GET', '/v1/snapshot', 'read', () => ok(ctx.snapshot())),
     route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot().agents })),
     ...agentRoutes(ctx),
@@ -182,6 +183,9 @@ async function once(): Promise<void> {
 
 async function main(): Promise<void> {
   if (process.argv.includes('--once')) return once()
+  // Out of the folder the client that started it was in: a worktree that's
+  // removed later would leave every program dominusd runs without one.
+  process.chdir(process.env.HOME || homedir())
   const stay = process.argv.includes('--stay')
   const sock = file('api')
   const pidFile = file('dominusdPid')

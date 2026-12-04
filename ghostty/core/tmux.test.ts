@@ -49,6 +49,14 @@ test('a failure is returned as it was, and logged at warn once a minute', async 
   ])
 })
 
+test('a server that isn\'t running is only debug: the desktop app alone has none', async () => {
+  const gone = (err: string) => ({ ok: false, out: '', err })
+  const w = world([gone('no server running on /tmp/tmux-1000/tabs'), gone('error connecting to /tmp/tmux-1000/tabs (No such file or directory)')])
+  await w.tmux.tabs('list-panes', '-a')
+  await w.tmux.layout('list-panes', '-a')
+  assert.deepEqual(w.logs.map(l => l.level), ['debug', 'debug'])
+})
+
 test('a probe that fails logs at debug only, and only when debug is on', async () => {
   const fail = () => ({ ok: false, out: '', err: 'no session' })
   const on = world([fail()])

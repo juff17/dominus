@@ -33,10 +33,16 @@ export function parseCell(r: RunResult): { cw: number; ch: number } | null {
 // The folder of the active pane in session's active window.
 export const paneFolderArgs = (session: string): string[] => ['display', '-p', '-t', `${session}:`, '#{pane_current_path}']
 
+// A server that isn't running: no layout yet, or dominusd serving the
+// desktop app alone. Nothing failed, so it's only debug.
+const NO_SERVER = /no server running|error connecting to .*No such file or directory/
+export const noServer = (err: string | undefined): boolean => NO_SERVER.test(err ?? '')
+
 export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, layoutSocket = LAYOUT_SOCKET, now = Date.now }: TmuxOptions): HubTmux {
   const logged = new Map<string, number>()
-  const call = async (cmd: string[], level: 'warn' | 'debug' = 'warn'): Promise<RunResult> => {
+  const call = async (cmd: string[], wanted: 'warn' | 'debug' = 'warn'): Promise<RunResult> => {
     const r = await run(cmd)
+    const level = noServer(r.err) ? 'debug' : wanted
     if (!r.ok && log.enabled(level)) {
       const key = cmd.join(' ')
       const t = now()

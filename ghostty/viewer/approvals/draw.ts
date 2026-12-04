@@ -91,7 +91,8 @@ function metaOf(p: Proposal): (string | number | undefined)[] {
     p.comment?.sha && t('approvals.meta.at', { sha: short(p.comment.sha) }),
   ]
   if (p.kind === 'jira') return [p.pr?.number, t('approvals.meta.screenshots', { n: p.images?.length ?? 0 })]
-  if (p.kind === 'push') return [where, `${p.local} → ${p.remote}/${p.branch}`]
+  // A proposal written by an older or foreign approval.py may lack them.
+  if (p.kind === 'push') return [where, p.branch && `${p.local ? `${p.local} → ` : ''}${p.remote ? `${p.remote}/` : ''}${p.branch}`]
   if (p.kind === 'move') return [where, t('approvals.meta.onto', { local: p.local ?? '', sha: short(p.onto) })]
   return [where, p.job?.stage && t('approvals.meta.stage', { stage: p.job.stage }), p.job?.id && t('approvals.meta.job', { id: p.job.id })]
 }
@@ -241,7 +242,8 @@ export function keysFor(s: State, p: Proposal | null): [key: string, what: strin
   const H = (k: string) => t(`hints.${k}`)
   const K = (k: string) => t(`approvals.keys.${k}`)
   if (s.diff) return [['j k', K('file')], ['enter', K('openClose')], ['J K', H('scroll')], ['esc', H('back')]]
-  if (s.editing) return [['enter', K('done')], ['esc', K('dropEdit')], ['←→', H('move')], ['ctrl+u ctrl+w', H('delete')]]
+  // With Settings › Approvals' "post it", enter posts the edit as well.
+  if (s.editing) return [['enter', K(s.prefs.edited === 'post' ? 'donePost' : 'done')], ['esc', K('dropEdit')], ['←→', H('move')], ['ctrl+u ctrl+w', H('delete')]]
   if (!p) return []
   const step: [string, string] = ['← →', K('proposal')]
   // A failed one can only be tried again, with a, or dismissed; A refuses it.

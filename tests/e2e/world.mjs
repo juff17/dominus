@@ -66,7 +66,8 @@ if (args[0] === 'agents') {
   const list = jobs()
   list.push({ kind: 'background', id: job, sessionId: id, name, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
   writeFileSync(jobsFile, JSON.stringify(list))
-  process.stdout.write('Started ' + name + ' in the background (' + job + ')\\n')
+  // As claude --bg does: the job's id alone.
+  process.stdout.write(job + '\\n')
 } else process.stdout.write('ok\\n')
 `
 

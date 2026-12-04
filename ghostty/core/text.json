@@ -1918,6 +1918,7 @@
     "splash": {
       "name": "DOMINUS",
       "quiet": "All quiet. No agent is running.",
+      "waiting": "Waiting for dominusd to list the agents…",
       "or": "or",
       "back": "back to the workspace"
     },
@@ -2405,6 +2406,7 @@
       "file": "file",
       "openClose": "open/close",
       "done": "done",
+      "donePost": "done and post",
       "dropEdit": "drop the edit",
       "dismiss": "dismiss",
       "goToSession": "go to the session",

@@ -60,6 +60,8 @@ export type HubUi = {
   // The gear the board shows when nothing's running (hub.ts); null until it
   // can be drawn.
   splash?: GearCells | null
+  // No snapshot from dominusd yet: an empty board says nothing about what runs.
+  waiting?: boolean
 }
 // From Settings. `broke` and `attention` are the monitor event tags that mean
 // broke and need you.
@@ -122,7 +124,9 @@ function cmdColor(name: Lane, a: Agent, broke: Set<string>) {
 function cardNote(name: Lane, a: Agent, raised: Monitor | null): Span[] {
   if (name !== 'needs') return a.ctx ? [[t('hub.card.ctx', { n: kilo(a.ctx) }), fg(P.overlay1)]] : []
   if (a.need === 'monitor') return [[`◉ ${raised?.kind ?? t('hub.card.monitor')}`, fg(P.rose)]]
-  if (a.need === 'permission')
+  // A background session's prompt is answered in the session: a and d need
+  // a pane to send the keys to (services/agents.ts answer).
+  if (a.need === 'permission' && a.pane)
     return hint([
       ['a', t('hub.keys.allow')],
       ['d', t('hub.keys.deny')],
@@ -392,7 +396,7 @@ function splashFrame(ui: HubUi, { w: W, h: H }: Size, acts: ClickActs): HubFrame
   const words = [
     centred([[[...t('hub.splash.name')].join(' '), BOLD + fg(P.text)]]),
     blank,
-    centred([[t('hub.splash.quiet'), ITALIC + fg(P.sub)]]),
+    centred([[t(ui.waiting ? 'hub.splash.waiting' : 'hub.splash.quiet'), ITALIC + fg(P.sub)]]),
     blank,
     centred(choice),
   ]
