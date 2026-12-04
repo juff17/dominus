@@ -123,6 +123,14 @@ paths:
       summary: Restart every stopped background agent
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                agentIds: { type: array, items: { type: string }, description: Only these, of those still stopped; the ones a question named }
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '202': { $ref: '#/components/responses/Accepted' }
@@ -187,6 +195,14 @@ paths:
       description: Refused (409) while it works or needs you.
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                place: { type: string, maxLength: 80, description: "The tab in the caller's words (\"tab 2\"), for the answer's message" }
       responses:
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }

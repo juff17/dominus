@@ -1,28 +1,27 @@
 // What the hub's keys do to the world: answer a permission prompt, close an
 // agent, stop a monitor, and New agent (the form in a popup, then starting
-// what it returns). Everything they touch comes in as deps, so tests can run
-// them with a fake tmux and claude (actions.test.ts).
+// what it returns). dominusd does each through its API
+// (services/agents-client.ts); the hub asks the questions and says the
+// answers. Everything they touch comes in as deps, so tests can run them
+// with a fake tmux and dominusd (actions.test.ts).
 
-import { spawn as spawnProc } from 'node:child_process'
 import { readdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Readable } from 'node:stream'
 import type { HubLog, Say } from './peek.ts'
 import type { Tmux } from '../core/tmux.ts'
 import type { Agent } from '../agents/classify.ts'
 import { type LaunchSpec, launch } from '../agents/launch.ts'
-import type { Proc } from '../core/procfs.ts'
-import { processes } from '../core/procfs.ts'
-import { markStopped as markStoppedIn } from '../agents/client.ts'
 import { readJsonFile } from '../core/json.ts'
 import { errCode, errorMessage } from '../core/log.ts'
-import { CLAUDE_DIR, RUN, conf } from '../core/paths.ts'
+import { RUN, conf } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import { type Runner, run as runProc, shq } from '../core/proc.ts'
+import { shq } from '../core/proc.ts'
 import { load as settings, set as setSettingIn } from '../settings/settings.ts'
 import { P } from '../tui/term.ts'
 import { brief } from '../core/plain.ts'
-import { type AgentServices, type Monitored, agentServices, closeQuestion } from '../services/agents.ts'
+import { type AgentServices, type Monitored, closeQuestion } from '../services/agents.ts'
+import { agentsOverApi } from '../services/agents-client.ts'
+import { type Caller, apiCaller, request } from '../services/remote.ts'
 import type { Result } from '../services/result.ts'
 
 // The setting that turns a question off, when it can be ("don't ask again").
@@ -32,20 +31,8 @@ export type Question = { text: string; yes: () => unknown; skip?: AskSetting }
 // A question as the hub holds it: `key` is the key that asked it.
 export type Asked = Question & { key: string }
 
-// What start reads of a spawned claude --bg.
-export type Child = {
-  stdout: Readable
-  stderr: Readable
-  on(event: 'error', listener: (err: Error) => void): unknown
-  on(event: 'close', listener: (code: number | null) => void): unknown
-  unref(): void
-}
-export type SpawnOptions = { cwd: string; detached: boolean; stdio: ['ignore', 'pipe', 'pipe'] }
-export type Spawn = (cmd: string, args: string[], opts: SpawnOptions) => Child
-
 export type ActionsDeps = {
   outer: Tmux
-  tabs: Tmux
   say: Say
   noteMs: () => number
   openSession: (a: Agent) => Promise<void>
@@ -54,27 +41,18 @@ export type ActionsDeps = {
   agents: () => Agent[]
   // The selected agent's folder, where New agent starts.
   focusedFolder: () => string
-  recents: () => string[]
-  remember: (dir: string) => void
   // HUB_WIN, the Ghostty window; 0 outside a layout.
   win: number
-  CONF: string
-  claude: string
   log: HubLog
 }
-// What the actions touch beyond the hub: programs, processes, settings and
-// files. actionsOf fills in the real ones; a test passes fakes.
+// What the actions touch beyond the hub: dominusd, settings and files.
+// actionsOf fills in the real ones; a test passes fakes.
 export type ActionsWorld = {
-  run: Runner
-  spawn: Spawn
-  processes: () => Proc[]
-  kill: (pid: number, signal: NodeJS.Signals) => unknown
-  markStopped: (id: string, task: string, command: string) => void
+  api: Caller
   setSetting: (key: AskSetting, value: boolean) => unknown
   askStopMonitor: () => boolean
   // Settings › New agent › Run in the sandbox.
   sandbox: () => boolean
-  claudeDir: string
   resultFile: string
   env: Record<string, string | undefined>
   now: () => number
@@ -194,9 +172,9 @@ function stopMonitor(ctx: Ctx, m: Monitored): Question | null {
     ctx.say(c.refuse, P.sub)
     return null
   }
-  const stop = () => tell(ctx, ctx.services.stopMonitor(m))
+  const stop = async () => tell(ctx, await ctx.services.stopMonitor(m))
   if (!ctx.askStopMonitor()) {
-    stop()
+    void stop()
     return null
   }
   return { text: c.question, yes: stop, skip: 'hub.askStopMonitor' }
@@ -222,8 +200,8 @@ function dontAsk(ctx: Ctx, key: AskSetting): void {
 async function askForm(ctx: Ctx): Promise<LaunchSpec | null> {
   const result = ctx.resultFile
   drop(result, ctx.log)
-  const under = await windowOf(ctx)
-  const opts = JSON.stringify({ folder: ctx.focusedFolder(), recents: ctx.recents() })
+  const [under, recents] = await Promise.all([windowOf(ctx), recentFolders(ctx)])
+  const opts = JSON.stringify({ folder: ctx.focusedFolder(), recents })
   // ghostty-backdrop draws the window dimmed while Node loads the form, and
   // the popup's own background is the dimmed window's until it does.
   const cmd = [conf('bin/ghostty-backdrop'), process.execPath, conf('hub/newagent/newagent.ts'), result, opts].map(shq).join(' ')
@@ -241,6 +219,17 @@ async function askForm(ctx: Ctx): Promise<LaunchSpec | null> {
   drop(result, ctx.log)
   ctx.log.info('new agent form closed', { ok: true, chose: Boolean(spec) })
   return spec
+}
+
+// The folders agents started in lately, which dominusd keeps; none when it
+// won't say, and the form then offers only the focused one.
+async function recentFolders(ctx: Ctx): Promise<string[]> {
+  const r = await request<{ folders: { path: string }[] }>(ctx.api, 'GET', '/v1/folders?limit=12')
+  if (!r.isOk || !r.data) {
+    ctx.log.warn('recent folders not read', { err: r.message })
+    return []
+  }
+  return r.data.folders.map(f => f.path)
 }
 
 // The hub's window, which the form's overlay dims behind its frame; none
@@ -319,11 +308,11 @@ async function adoptResult(ctx: Ctx): Promise<void> {
   }
 }
 
-// claude --bg prints the job's id and returns; the footer says it's starting
-// until then. Not awaited, so the hub's keys go on meanwhile.
+// dominusd starts it with claude --bg, which prints the job's id and
+// returns, and keeps its folder among the recent ones; the footer says it's
+// starting until then. Not awaited, so the hub's keys go on meanwhile.
 async function start(ctx: Ctx, spec: LaunchSpec): Promise<void> {
   const name = launch(spec).name
-  ctx.remember(spec.cwd)
   ctx.say(t('hub.notes.startingBg', { name }), P.sub, 30000)
   ctx.services
     .start(spec.kind === 'task' ? { ...spec, sandbox: ctx.sandbox() } : spec)
@@ -337,15 +326,10 @@ async function start(ctx: Ctx, spec: LaunchSpec): Promise<void> {
 
 export function actionsOf(deps: ActionsDeps, world: Partial<ActionsWorld> = {}): Actions {
   const ctx: Ctx = {
-    run: runProc,
-    spawn: (cmd, args, opts) => spawnProc(cmd, args, opts),
-    processes,
-    kill: (pid, signal) => process.kill(pid, signal),
-    markStopped: markStoppedIn,
+    api: world.api ?? apiCaller(),
     setSetting: setSettingIn,
     askStopMonitor: () => settings()['hub.askStopMonitor'],
     sandbox: () => settings()['newAgent.task.sandbox'],
-    claudeDir: CLAUDE_DIR,
     resultFile: resultPath(world.env ?? process.env),
     env: process.env,
     now: Date.now,
@@ -354,7 +338,7 @@ export function actionsOf(deps: ActionsDeps, world: Partial<ActionsWorld> = {}):
     // `asking`: whether the form is up, so a second n while it is does nothing.
     state: { asking: false },
   } as Omit<Ctx, 'services'> as Ctx
-  ctx.services = agentServices({ ...ctx, openKey: '↵' })
+  ctx.services = agentsOverApi(ctx.api, ctx.agents, { openKey: '↵', log: ctx.log })
   return {
     answer: (a, allow) => answer(ctx, a, allow),
     closeAgent: (a, place, before) => closeAgent(ctx, a, place, before),

@@ -8,7 +8,6 @@
 // what the keys do to the world actions.ts.
 
 import { readFileSync, unlinkSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { actionsOf, pruneResults } from './actions.ts'
 import { logCrashes } from '../core/crash.ts'
@@ -24,7 +23,6 @@ import { t } from '../core/text.ts'
 import { CONF, RUN, claudeBin, hubOpen } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import { load as settings } from '../settings/settings.ts'
-import { recents as recentsOf, remember as rememberIn, storePaths } from '../settings/prefs.ts'
 import { BOARD } from '../tui/gear-art.ts'
 import { BOARD_ID, type GearCells, gearCells, gearSender } from '../tui/gear.ts'
 import { FOCUS_IN, FOCUS_OFF, FOCUS_ON, FOCUS_OUT } from '../tui/input.ts'
@@ -38,8 +36,6 @@ logCrashes(log)
 
 const WIN = Number(process.env.HUB_WIN) || 0
 const CLAUDE = claudeBin()
-const HOME = homedir()
-const { recents: RECENTS } = storePaths(process.env, HOME)
 const listCols = () => settings()['hub.listCols']
 
 // AGENT_HUB_TABS_SOCKET points the hub at another tab server, for tests.
@@ -105,17 +101,12 @@ const peek = peekOf({
 
 const act = actionsOf({
   outer,
-  tabs,
   say,
   noteMs,
   openSession: a => peek.openSession(a),
   agents: () => state.agents,
   focusedFolder: () => focusedAgent(state, place())?.cwd ?? '',
-  recents: () => recentsOf(RECENTS, state.agents, HOME),
-  remember: dir => rememberIn(RECENTS, dir, state.agents, HOME),
   win: WIN,
-  CONF,
-  claude: CLAUDE,
   log,
 })
 

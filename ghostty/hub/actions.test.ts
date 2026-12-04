@@ -5,10 +5,14 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileS
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { type ActionsDeps, type ActionsWorld, type Child, type Spawn, type SpawnOptions, actionsOf, pruneResults, resultPath } from './actions.ts'
+import { type ActionsDeps, type ActionsWorld, actionsOf, pruneResults, resultPath } from './actions.ts'
 import type { Monitored } from './board.ts'
+import { monitorsOf } from '../agents/board.ts'
 import type { Agent, Monitor } from '../agents/classify.ts'
-import type { LaunchSpec } from '../agents/launch.ts'
+import type { BgSpawn, LaunchSpec } from '../agents/launch.ts'
+import { type AgentServices, type AgentWorld, agentServices } from '../services/agents.ts'
+import type { Caller } from '../services/remote.ts'
+import type { Result } from '../services/result.ts'
 import type { Pane } from '../agents/panes.ts'
 import type { Proc } from '../core/procfs.ts'
 import { SANDBOX_SETTINGS } from '../agents/launch.ts'
@@ -21,6 +25,54 @@ process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 
 const PROMPT = ['  Bash command', '    npm test', '  Do you want to proceed?', '❯ 1. Yes', '  2. No', ''].join('\n')
 
+// What claude --bg's child is to the services: emitters, which is all
+// start listens to.
+type Child = ReturnType<BgSpawn>
+type SpawnOptions = Parameters<BgSpawn>[2]
+type Spawn = (cmd: string, args: string[], opts: SpawnOptions) => Child
+
+// dominusd, faked: its agent routes call the real agent services over the
+// fake world, as dominusd's own do. An agent or monitor it doesn't list now
+// is found among the tests' own, as the hub had it when it asked.
+function dominusd(svc: AgentServices, agents: () => Agent[], asked: string[]): Caller {
+  const reply = (r: Result) => ({ status: 200, body: { isOk: r.isOk, tone: r.tone, message: r.message } })
+  const known = () => [...agents(), ...KNOWN()]
+  return {
+    ensure: async () => true,
+    call: async (method, path, body) => {
+      const url = new URL(path, 'http://dominusd')
+      const b = (body ?? {}) as Record<string, unknown>
+      asked.push(`${method} ${url.pathname}`)
+      if (url.pathname === '/v1/folders') return { status: 200, body: { folders: [{ path: '/home/x/projects/dotfiles', isGitRepo: true, branch: null }] } }
+      if (url.pathname === '/v1/agents/restart-stopped') return reply(await svc.restartAll(b.agentIds as string[]))
+      if (url.pathname === '/v1/agents') {
+        const spec = { kind: 'task', cwd: b.folder, prompt: b.prompt, name: b.name, model: b.model, mode: b.permissionMode, effort: b.effort, chrome: b.hasChrome, sandbox: b.isSandboxed, worktree: b.inWorktree } as LaunchSpec
+        return reply(await svc.start(spec))
+      }
+      const stop = url.pathname.match(/^\/v1\/monitors\/(.+)\/stop$/)
+      if (stop) {
+        const m = monitorsOf(known()).find(x => x.key === decodeURIComponent(stop[1]))
+        return m ? reply(await svc.stopMonitor(m as Monitored)) : { status: 404, body: { title: 'That monitor is gone' } }
+      }
+      const [, id = '', verb = ''] = url.pathname.match(/^\/v1\/agents\/([^/]+)\/(\w+)$/) ?? []
+      const a = known().find(x => x.id === decodeURIComponent(id))
+      if (!a) return { status: 404, body: { title: 'That agent is gone' } }
+      if (verb === 'answer') return reply(await svc.answer(a, b.decision === 'allow'))
+      if (verb === 'restart') return reply(await svc.restart(a))
+      if (verb === 'close') {
+        const r = await svc.close(a, String(b.place ?? ''))
+        return r.code === 'cannot-close' ? { status: 409, body: { type: 'cannot-close', title: r.message } } : reply(r)
+      }
+      return { status: 404, body: { title: `no route ${method} ${url.pathname}` } }
+    },
+  }
+}
+
+// dominusd answers after a few turns; the footer hears once they've passed.
+const settled = async () => {
+  for (let i = 0; i < 5; i++) await new Promise(setImmediate)
+}
+
 // The hub's world, faked: every tmux and program call is recorded and
 // answered by the first rule whose `has` words are all in it (of `kind`,
 // when given), after its `effect` runs, else ok and empty.
@@ -28,7 +80,7 @@ type Rule = { kind?: string; has: string[]; r?: Partial<RunResult>; effect?: () 
 type Logged = { level: Level; message: string; [field: string]: unknown }
 type Note = { text: string; color?: string; ms?: number }
 
-function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDeps & ActionsWorld> = {}) {
+function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDeps & ActionsWorld & AgentWorld> = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hub-actions-'))
   mkdirSync(join(dir, 'sessions'))
   const calls: unknown[][] = []
@@ -57,10 +109,6 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
     },
     agents: () => [],
     focusedFolder: () => '/home/x/projects/dotfiles',
-    recents: () => ['/home/x/projects/dotfiles'],
-    remember: d => {
-      calls.push(['remember', d])
-    },
     win: 1,
     CONF: '/conf',
     claude: '/bin/claude',
@@ -71,6 +119,7 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
       const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
       return child as unknown as Child
     },
+    now: Date.now,
     log: { enabled: () => true, debug: at('debug'), info: at('info'), warn: at('warn'), error: at('error') },
     processes: () => [],
     kill: (pid, sig) => calls.push(['kill', pid, sig]),
@@ -84,10 +133,12 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
     resultFile: join(dir, 'new-agent.json'),
     env: { TMUX: '/tmp/tmux,1,0', TMUX_PANE: '%1' },
     ...extra,
-  } satisfies ActionsDeps & Partial<ActionsWorld>
+  } satisfies ActionsDeps & Partial<ActionsWorld> & AgentWorld
   const session = (pid: number, status: string) => writeFileSync(join(dir, 'sessions', `${pid}.json`), JSON.stringify({ status }))
+  const asked: string[] = []
+  const api = dominusd(agentServices(deps), deps.agents, asked)
   // One fake holds both the hub's deps and the world's.
-  return { act: actionsOf(deps, deps), deps, calls, notes, logs, dir, session }
+  return { act: actionsOf(deps, { ...deps, api }), deps, calls, notes, logs, dir, session, asked }
 }
 
 // Partial agents and monitors, with what the actions read of them.
@@ -267,6 +318,7 @@ test('y closes nothing once the agent went back to work, or went, while the ques
 
 const owner = { id: 'sess', pid: 900, title: 'Babysit' }
 const mon = { key: 'm1', task: 't1', description: 'PR #7 pipeline', state: 'watching', command: 'python3 watch_pr.py 7', agent: owner } as unknown as Monitored
+const ownerLive = { ...owner, monitors: [{ key: 'm1', task: 't1', description: 'PR #7 pipeline', state: 'watching', command: 'python3 watch_pr.py 7' }] } as unknown as Agent
 const procs: Proc[] = [
   { pid: 950, ppid: 900, pgid: 950, start: 5, cmdline: "bash -c eval 'python3 watch_pr.py 7'" },
   { pid: 951, ppid: 950, pgid: 950, start: 6, cmdline: 'python3 watch_pr.py 7' },
@@ -278,13 +330,14 @@ test('x on an ended monitor says so and asks nothing', () => {
   assert.deepEqual(w.notes.map(n => n.text), ['PR #7 pipeline has already ended'])
 })
 
-test('x on a monitor asks, can be skipped, and y ends its process group', () => {
+test('x on a monitor asks, can be skipped, and y ends its process group through dominusd', async () => {
   const w = world({ processes: () => procs })
   const q = w.act.stopMonitor(mon)
   assert.equal(q?.text, 'Stop monitor PR #7 pipeline? Babysit and its other monitors keep running.')
   assert.equal(q?.skip, 'hub.askStopMonitor')
   assert.deepEqual(w.calls, [])
-  q?.yes()
+  await q?.yes()
+  assert.deepEqual(w.asked, ['POST /v1/monitors/m1/stop'])
   assert.deepEqual(w.calls, [
     ['kill', -950, 'SIGTERM'],
     ['markStopped', 'sess', 't1', 'python3 watch_pr.py 7'],
@@ -293,25 +346,27 @@ test('x on a monitor asks, can be skipped, and y ends its process group', () => 
   assert.deepEqual(info(w, 'monitor stopped').map(l => [l.id, l.task, l.ok, l.pid]), [['sess', 't1', true, 950]])
 })
 
-test('y on a monitor that ended while the question waited says so and kills nothing', () => {
+test('y on a monitor that ended while the question waited says so and kills nothing', async () => {
   let live: Agent[] = []
   const w = world({ processes: () => procs, agents: () => live })
   const q = w.act.stopMonitor(mon)
-  live = [{ ...owner, monitors: [{ key: 'm1', task: 't1', state: 'ended' }] } as unknown as Agent]
-  q?.yes()
+  live = [{ ...owner, monitors: [{ key: 'm1', task: 't1', description: 'PR #7 pipeline', state: 'ended' }] } as unknown as Agent]
+  await q?.yes()
   assert.ok(!w.calls.some(c => c[0] === 'kill'))
   assert.deepEqual(w.notes.map(n => n.text), ['PR #7 pipeline has already ended'])
 })
 
-test('with the question turned off, x stops the monitor at once', () => {
+test('with the question turned off, x stops the monitor at once', async () => {
   const w = world({ processes: () => procs, askStopMonitor: () => false })
   assert.equal(w.act.stopMonitor(mon), null)
+  await settled()
   assert.deepEqual(w.calls[0], ['kill', -950, 'SIGTERM'])
 })
 
-test('a monitor whose process is gone, or that won’t die, says so', () => {
+test('a monitor whose process is gone, or that won’t die, says so', async () => {
   const gone = world({ askStopMonitor: () => false })
   gone.act.stopMonitor(mon)
+  await settled()
   assert.deepEqual(gone.notes, [{ text: "Couldn't find the process for PR #7 pipeline; it may have just ended", color: P.peach, ms: 7000 }])
   const denied = world({
     askStopMonitor: () => false,
@@ -321,6 +376,7 @@ test('a monitor whose process is gone, or that won’t die, says so', () => {
     },
   })
   denied.act.stopMonitor(mon)
+  await settled()
   assert.deepEqual(denied.notes, [{ text: "Couldn't stop PR #7 pipeline: EPERM", color: P.red, ms: 7000 }])
   assert.deepEqual(denied.calls, [])
   const unreadable = world({
@@ -330,6 +386,7 @@ test('a monitor whose process is gone, or that won’t die, says so', () => {
     },
   })
   unreadable.act.stopMonitor(mon)
+  await settled()
   assert.equal(unreadable.logs.find(l => l.level === 'warn')?.message, 'processes unreadable')
 })
 
@@ -372,14 +429,13 @@ test('New agent opens the form as an overlay over the hub’s window, then start
     ],
   })
   await w.act.newAgent()
+  await settled()
   const popup = w.calls.find(c => c[1] === 'display-popup') as string[]
   assert.deepEqual(popup.slice(1, -1), overlayArgs('@7'))
   assert.match(popup.at(-1) ?? '', /hub\/newagent\/newagent\.ts' '.*new-agent\.json' '\{"folder":"\/home\/x\/projects\/dotfiles","recents":\["\/home\/x\/projects\/dotfiles"\]\}'$/)
   assert.ok(!existsSync(w.deps.resultFile))
-  assert.deepEqual(w.calls.slice(2), [
-    ['remember', '/home/x/projects/dotfiles'],
-    ['spawn', '/bin/claude', '--bg', '--name', 'do-it', 'do it'],
-  ])
+  assert.deepEqual(w.asked, ['GET /v1/folders', 'POST /v1/agents'])
+  assert.deepEqual(w.calls.slice(2), [['spawn', '/bin/claude', '--bg', '--name', 'do-it', 'do it']])
   assert.deepEqual(info(w, 'new agent form closed').map(l => [l.ok, l.chose]), [[true, true]])
   assert.ok(!w.calls.some(c => c[0] === 'tabs'), 'no tab is opened')
 })
@@ -468,17 +524,16 @@ test('a popup tmux won’t show says why', async () => {
   assert.deepEqual(noPopup.notes.map(n => n.text), ["Couldn't show New agent: no client"])
 })
 
-test('with Run in the sandbox on, New agent starts its task with the sandbox settings', () => {
+test('with Run in the sandbox on, New agent starts its task with the sandbox settings', async () => {
   const w = world({ sandbox: () => true })
-  w.act.start({ kind: 'task', cwd: '/p', prompt: 'do it' })
+  await w.act.start({ kind: 'task', cwd: '/p', prompt: 'do it' })
+  await settled()
   const argv = w.calls.find(c => c[0] === 'spawn') as string[]
   assert.equal(argv[argv.indexOf('--settings') + 1], SANDBOX_SETTINGS)
   assert.match(argv.at(-1) ?? '', /^From the hub: Your shell commands run in a sandbox\..*\n\nMy prompt:\ndo it$/s)
 })
 
 test('a background agent starts with claude --bg, and the footer says how that went', async () => {
-  // The footer hears once the run's promise settles.
-  const settled = () => new Promise(setImmediate)
   type Fake = EventEmitter & { stdout: EventEmitter; stderr: EventEmitter; cmd: string; args: string[]; opts: SpawnOptions }
   const children: Fake[] = []
   const spawn: Spawn = (cmd, args, opts) => {
@@ -489,6 +544,7 @@ test('a background agent starts with claude --bg, and the footer says how that w
   }
   const w = world({ spawn })
   w.act.start(spec)
+  await settled()
   assert.deepEqual([children[0].cmd, children[0].args], ['/bin/claude', ['--bg', '--name', 'do-it', 'do it']])
   assert.equal(children[0].opts.detached, true)
   assert.deepEqual(w.notes.at(-1), { text: 'Starting do-it in the background…', color: P.sub, ms: 30000 })
@@ -497,6 +553,7 @@ test('a background agent starts with claude --bg, and the footer says how that w
   await settled()
   assert.deepEqual(w.notes.at(-1), { text: 'Started do-it in the background bg-1', color: P.green, ms: 7000 })
   w.act.start(spec)
+  await settled()
   children[1].stderr.emit('data', 'not logged in')
   children[1].emit('close', 1)
   await settled()
@@ -507,6 +564,7 @@ test('a background agent starts with claude --bg, and the footer says how that w
   // A claude that can't be run emits error, then close: the error's note
   // stays, logged once.
   w.act.start(spec)
+  await settled()
   children[2].emit('error', new Error('spawn /bin/claude ENOENT'))
   children[2].emit('close', -2)
   await settled()
@@ -570,3 +628,9 @@ test('R leaves out a stopped monitor session, which the board doesn’t show', (
   assert.equal(w.act.restartAll(), null)
   assert.equal(w.notes[0].text, 'No background agent is stopped')
 })
+
+// The agents the tests act on, which the fake dominusd lists as well as the
+// world's own.
+function KNOWN(): Agent[] {
+  return [permission, { ...permission, id: 'perm2' }, doneTab, ownerLive, stoppedBg]
+}

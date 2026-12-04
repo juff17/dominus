@@ -24,7 +24,7 @@ import { recents, remember, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion } from '../services/agents.ts'
 import { go, showHub } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, none, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
+import { type Route, bool, conflict, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 
 
@@ -112,9 +112,10 @@ export function agentRoutes(ctx: Context): Route[] {
 
     route('POST', '/v1/agents/{agentId}/close', async req => {
       const a = need(ctx, req.params.agentId)
-      const q = closeQuestion(a, '')
+      const place = (str(objectBody(await req.body()), 'place') ?? '').slice(0, 80)
+      const q = closeQuestion(a, place)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
-      const r = await svc.close(a, '')
+      const r = await svc.close(a, place)
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
       return ok(body(r))
     }),
@@ -127,8 +128,10 @@ export function agentRoutes(ctx: Context): Route[] {
 
     route('POST', '/v1/agents/restart-stopped', async req => {
       const c = svc.restartAllCheck()
-      if (c.refuse !== undefined) return ok({ isOk: false, message: c.refuse })
-      return ctx.act(req, 'restart stopped', {}, async () => body(await svc.restartAll(c.ids)))
+      if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
+      const asked = strings(objectBody(await req.body()), 'agentIds')
+      const ids = asked ? c.ids.filter(id => asked.includes(id)) : c.ids
+      return ctx.act(req, 'restart stopped', { n: ids.length }, async () => body(await svc.restartAll(ids)))
     }),
 
     route('GET', '/v1/agents/{agentId}/terminal', req => {
@@ -150,8 +153,8 @@ export function agentRoutes(ctx: Context): Route[] {
       if (!m) throw notFound(t('desktop.api.monitorGone'))
       // The API's caller has asked already: the question is its own.
       const c = svc.stopMonitorCheck(m)
-      if (c.refuse !== undefined) return ok({ isOk: false, message: c.refuse })
-      return ok(body(svc.stopMonitor(m)))
+      if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
+      return ok(body(await svc.stopMonitor(m)))
     }),
 
     route('GET', '/v1/folders', req => {

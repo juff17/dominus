@@ -171,6 +171,10 @@ test('seen moves a finished agent from Done to Idle', async () => {
 
 test('restart: a stopped agent is respawned, a live one refused; restart-stopped finds none left', async () => {
   assert.equal((await post('/v1/agents/s-work/restart')).status, 409)
+  // Only those the question named, of those still stopped.
+  const named = await call('POST', '/v1/agents/restart-stopped?wait=true', { agentIds: ['s-gone'] })
+  assert.equal(named.body.isOk, true, named.body.message)
+  assert.ok(!w.calls('claude-calls').some(c => c.args[0] === 'respawn'), 'an agent nobody named was respawned')
   const r = await call('POST', '/v1/agents/s-stopped/restart?wait=true')
   assert.equal(r.status, 200)
   assert.ok(w.calls('claude-calls').some(c => c.args[0] === 'respawn' && c.args[1] === 'job-stopped'), 'claude respawn was not run')
@@ -184,7 +188,7 @@ test('close: refused while it works; an idle background agent is ended', async (
   const busy = await post('/v1/agents/s-work/close')
   assert.equal(busy.status, 409)
   assert.ok(busy.body.title)
-  const r = await post('/v1/agents/s-done/close')
+  const r = await post('/v1/agents/s-done/close', { place: 'tab 2' })
   assert.equal(r.status, 200)
   assert.ok(r.body.message)
 })

@@ -36,9 +36,6 @@ export type AgentWorld = StopWorld & {
   agents: () => Agent[]
   now: () => number
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
-  // The key that opens a session, which the hub names when a prompt can be
-  // answered only from inside it.
-  openKey?: string
 }
 
 export type Monitored = ReturnType<typeof monitorsOf<Agent>>[number]
@@ -62,6 +59,48 @@ export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'p
   return { refuse: t('hub.close.outside', words) }
 }
 
+// The question can wait minutes for its answer: meanwhile a monitor's
+// event can start a new turn, or the agent can go. So the close goes ahead
+// only for an agent that would still be asked the same: there, Done or
+// Idle, and on the same tab and job the question named. `now` is the agent
+// as it is at the answer, undefined once it's gone.
+export function closeHolds(a: Agent, now: Agent | undefined, place: string): { how: CloseHow } | { refuse: string; reason: 'gone' | 'busy' | 'changed' } {
+  const q = closeQuestion(a, place)
+  if (q.refuse !== undefined) return { refuse: q.refuse, reason: 'busy' }
+  const again = now ? closeQuestion(now, place) : null
+  if (!now || again?.how !== q.how || now.pane?.window !== a.pane?.window || now.jobId !== a.jobId) {
+    return { refuse: again?.refuse ?? '', reason: !now ? 'gone' : again?.refuse !== undefined ? 'busy' : 'changed' }
+  }
+  return { how: q.how }
+}
+
+// ------------------------------------------------------------ the checks
+
+// Why a and d won't answer this agent, or null when they may: what's
+// pressed reaches only a tab's pane. `openKey` is the key that opens a
+// session, which the hub names.
+export function answerRefused(a: Pick<Agent, 'need' | 'pane'>, openKey = ''): Result | null {
+  if (a.need !== 'permission') return info(t('hub.notes.answerKeys'), 'not-waiting')
+  if (!a.pane) return warn(t('hub.notes.openToAnswer', { key: openKey ? ` (${openKey})` : '' }))
+  return null
+}
+
+// As the board shows them: a monitor's session is in no lane.
+export const stoppedOf = (agents: readonly Agent[]): Agent[] => agents.filter(a => a.stopped && a.jobId && !watches(a))
+
+export function restartAllCheck(agents: readonly Agent[]): Check & { ids: string[] } {
+  const stopped = stoppedOf(agents)
+  if (!stopped.length) return { refuse: t('hub.notes.noneStopped'), ids: [] }
+  return { question: t('hub.notes.restartAllAsk', { n: stopped.length }), ids: stopped.map(a => a.id) }
+}
+
+const monitorWords = (m: Monitored) => ({ name: clean(m.description), title: m.agent.title })
+
+export function stopMonitorCheck(m: Monitored): Check {
+  if (m.state === 'ended') return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
+  return { question: t('hub.notes.stopMonitorAsk', monitorWords(m)) }
+}
+
 // ------------------------------------------------------------ the services
 
 export type AgentServices = {
@@ -75,7 +114,7 @@ export type AgentServices = {
   // Restarts those of `ids` still stopped.
   restartAll(ids: readonly string[]): Promise<Result>
   stopMonitorCheck(m: Monitored): Check
-  stopMonitor(m: Monitored): Result
+  stopMonitor(m: Monitored): Promise<Result>
   start(spec: LaunchSpec): Promise<Result<{ name: string }>>
   seen(a: Pick<Agent, 'id'>): void
 }
@@ -100,13 +139,10 @@ export function agentServices(w: AgentWorld): AgentServices {
   // cancels a running turn or answers another dialog.
   async function answer(a: Agent, allow: boolean): Promise<Result> {
     const said = (fields: Fields) => w.log.info('permission answered', { id: a.id, allow, ...fields })
-    if (a.need !== 'permission') {
-      said({ ok: false, reason: 'not a permission prompt' })
-      return info(t('hub.notes.answerKeys'), 'not-waiting')
-    }
-    if (!a.pane) {
-      said({ ok: false, reason: 'background agent' })
-      return warn(t('hub.notes.openToAnswer', { key: w.openKey ? ` (${w.openKey})` : '' }))
+    const refused = answerRefused(a)
+    if (refused || !a.pane) {
+      said({ ok: false, reason: a.need !== 'permission' ? 'not a permission prompt' : 'background agent' })
+      return refused ?? info('')
     }
     if (answering.has(a.id)) {
       said({ ok: false, reason: 'already answering' })
@@ -141,20 +177,13 @@ export function agentServices(w: AgentWorld): AgentServices {
     return allow ? ok(t('hub.notes.allowed', { what })) : warn(t('hub.notes.denied', { what }), true)
   }
 
-  // The question can wait minutes for its answer: meanwhile a monitor's
-  // event can start a new turn, or the agent can go. So the close goes
-  // ahead only for an agent that would still be asked the same: there, Done
-  // or Idle, and on the same tab and job the question named. One that's
-  // gone has left the board already, which says enough.
+  // Only while closeHolds: one that's gone has left the board already,
+  // which says enough.
   async function close(a: Agent, place: string, before?: () => unknown): Promise<Result> {
-    const q = closeQuestion(a, place)
-    if (q.refuse !== undefined) return info(q.refuse, 'cannot-close')
-    const now = w.agents().find(x => x.id === a.id)
-    const again = now ? closeQuestion(now, place) : null
-    if (!now || again?.how !== q.how || now.pane?.window !== a.pane?.window || now.jobId !== a.jobId) {
-      const reason = !now ? 'gone' : again?.refuse !== undefined ? 'busy' : 'changed'
-      w.log.info('agent closed', { id: a.id, how: q.how, ok: false, reason })
-      return info(again?.refuse ?? '', 'cannot-close')
+    const q = closeHolds(a, w.agents().find(x => x.id === a.id), place)
+    if ('refuse' in q) {
+      w.log.info('agent closed', { id: a.id, ok: false, reason: q.reason })
+      return info(q.refuse, 'cannot-close')
     }
     await before?.()
     const done = (r: RunResult, what: string): Result => {
@@ -192,29 +221,13 @@ export function agentServices(w: AgentWorld): AgentServices {
     return r.ok ? ok(t('hub.notes.restarted', { title: a.title })) : bad(t('hub.notes.restartFailed', { title: a.title, err: brief(r.err) }))
   }
 
-  // As the board shows them: a monitor's session is in no lane.
-  const stoppedNow = () => w.agents().filter(a => a.stopped && a.jobId && !watches(a))
-
-  function restartAllCheck(): Check & { ids: string[] } {
-    const stopped = stoppedNow()
-    if (!stopped.length) return { refuse: t('hub.notes.noneStopped'), ids: [] }
-    return { question: t('hub.notes.restartAllAsk', { n: stopped.length }), ids: stopped.map(a => a.id) }
-  }
-
   // One at a time, so the note can say how many came back.
   async function restartAll(ids: readonly string[]): Promise<Result> {
-    const still = stoppedNow().filter(a => ids.includes(a.id))
+    const still = stoppedOf(w.agents()).filter(a => ids.includes(a.id))
     let n = 0
     for (const a of still) if ((await respawn(a)).ok) n++
     const message = t('hub.notes.restartedAll', { ok: n, n: still.length })
     return n === still.length ? ok(message) : bad(message)
-  }
-
-  const monitorWords = (m: Monitored) => ({ name: clean(m.description), title: m.agent.title })
-
-  function stopMonitorCheck(m: Monitored): Check {
-    if (m.state === 'ended') return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
-    return { question: t('hub.notes.stopMonitorAsk', monitorWords(m)) }
   }
 
   // Stops only that monitor: it ends the monitor's own process group, which
@@ -223,7 +236,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   // for the re-armed watcher to say the user stopped it. The monitor is
   // read again as agentd has it now: it may have ended, or its session
   // restarted under a new pid, which finding its process goes by.
-  function stopMonitor(m: Monitored): Result {
+  async function stopMonitor(m: Monitored): Promise<Result> {
     const words = monitorWords(m)
     const now = monitorsOf(w.agents()).find(x => x.key === m.key) ?? m
     if (now.state === 'ended') {
@@ -251,7 +264,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     answer,
     close,
     restart,
-    restartAllCheck,
+    restartAllCheck: () => restartAllCheck(w.agents()),
     restartAll,
     stopMonitorCheck,
     stopMonitor,
