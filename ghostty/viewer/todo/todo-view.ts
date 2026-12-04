@@ -24,7 +24,7 @@ import { logCrashes } from '../logging.ts'
 import { SPIN_MS, TITLE, bodyHeight, frame, listTop, paint, sayMs } from './draw.ts'
 import { todoEffects, world } from './effects.ts'
 import { config, confirmPrompt, createState, cursorItem, moveCursor as move, pinEdit, selectable } from './state.ts'
-import { type Item, STORE, filingState, filingTimeoutMs, knownRepos, moveOldStoreOnce } from '../../services/todos/store.ts'
+import { type Item, STORE, filingState, filingTimeoutMs, knownRepos } from '../../services/todos/store.ts'
 import * as ui from './todo-ui.ts'
 import { modeAt } from '../modes.ts'
 import { type EditPrompt, type HandoffPrompt, KEYS, type KeyAction, type Prompt } from './todo-ui.ts'
@@ -153,9 +153,10 @@ function onEditKey(prompt: EditPrompt, key: string) {
     return say(t('todo.say.needsTitle'), 'warn')
   }
   s.prompt = null
-  const { value, error } = fx.save(save)
-  const note = ui.savedNote(value, error)
-  if (note) say(note.text, note.tone)
+  void fx.save(save).then(({ value, error }) => {
+    const note = ui.savedNote(value, error)
+    if (note) say(note.text, note.tone)
+  })
 }
 
 function toggleMark() {
@@ -211,10 +212,10 @@ function startDelete() {
     ['x', what],
     [t('todo.confirm.otherKeys'), t('todo.confirm.keep')],
   ]
-  // A failed write leaves the store's error showing.
+  // A failed write leaves dominusd's error showing.
   if (item.filing) {
-    const drop = (): void => {
-      const { value, error } = fx.erase(item)
+    const drop = async (): Promise<void> => {
+      const { value, error } = await fx.erase(item)
       if (error) return
       if (value) {
         say(t('todo.say.dropped'))
@@ -228,14 +229,14 @@ function startDelete() {
       }
       say(t('todo.say.added', { repo: filed.repo, title: filed.title }), 'ok')
     }
-    return confirm(t('todo.confirm.drop', { title: item.title }), drop, 'x', answers(t('hints.drop')))
+    return confirm(t('todo.confirm.drop', { title: item.title }), () => void drop(), 'x', answers(t('hints.drop')))
   }
-  const del = (): void => {
-    const { value, error } = fx.erase(item)
+  const del = async (): Promise<void> => {
+    const { value, error } = await fx.erase(item)
     if (error) return
     say(value ? t('todo.say.deleted', { title: item.title }) : t('todo.say.gone'), value ? 'sub' : 'warn')
   }
-  confirm(t('todo.confirm.delete', { title: item.title }), del, 'x', answers(t('hints.delete')))
+  confirm(t('todo.confirm.delete', { title: item.title }), () => void del(), 'x', answers(t('hints.delete')))
 }
 
 function onPromptKey(prompt: Prompt, key: string) {
@@ -343,10 +344,13 @@ function startScreen(): void {
 }
 
 needTerminal('todo-view')
-moveOldStoreOnce()
+// The store's folder is watched only to hear of a change sooner than the
+// next refresh: the list itself is read through dominusd.
 mkdirSync(dirname(STORE), { recursive: true })
-fx.readStore(true)
-fx.sweepImages()
+void fx.pull().then(() => {
+  fx.sweepImages()
+  draw()
+})
 startScreen()
 void fx.refresh()
 setInterval(() => void fx.refresh(), REFRESH_MS)

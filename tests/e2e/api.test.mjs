@@ -5,7 +5,7 @@
 // names one nobody called.
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -411,6 +411,38 @@ test('todos: hand one to an agent, file a message, retry', async () => {
   assert.equal((await post('/v1/todos/file', { folder })).status, 422)
   assert.equal((await post('/v1/todos/b2/retry')).status, 200)
   assert.equal((await post('/v1/todos/zzz/retry')).status, 404)
+})
+
+test('todos: replace a failed filing, drop one only while it files, move one, record its tab', async () => {
+  const file = w.box.env.TODO_FILE
+  const store = JSON.parse(readFileSync(file, 'utf8'))
+  const now = Date.now()
+  store.items.push(
+    { id: 'f5', title: 'Rotate the keys', cat: 'bug', note: '', by: 'claude', created: now - 60_000, done: null, root: '', repo: '', filing: { started: now - 60_000, error: 'claude exited' } },
+    { id: 'f6', title: 'Check the dashboard', cat: 'bug', note: '', by: 'claude', created: now - 1000, done: null, root: '', repo: '', filing: { started: now - 1000 } },
+  )
+  writeFileSync(file, JSON.stringify(store))
+  const shown = (await get('/v1/todos')).body.todos
+  const f5 = shown.find(t => t.id === 'f5')
+  assert.deepEqual([f5.filing, f5.filingError, f5.filingStartedAt], ['failed', 'claude exited', now - 60_000])
+  assert.equal(shown.find(t => t.id === 'f6').filing, 'filing')
+
+  const replaced = await post('/v1/todos', { title: 'Rotate the API keys', category: 'bug', replaces: 'f5', images: [] })
+  assert.equal(replaced.status, 201)
+  assert.deepEqual([replaced.body.id, replaced.body.title, replaced.body.filing], ['f5', 'Rotate the API keys', null])
+
+  // A drop asked while it was filing: one filed meanwhile stays.
+  const filed = await del('/v1/todos/f5?ifFiling=true')
+  assert.deepEqual([filed.status, filed.body.type], [409, 'filed'])
+  assert.equal((await del('/v1/todos/f6?ifFiling=true')).status, 204)
+
+  const web = join(w.root, 'projects', 'web')
+  const moved = await patch('/v1/todos/f5', { repo: 'web', root: web })
+  assert.deepEqual([moved.body.repo, moved.body.root, moved.body.origin.cwd], ['web', web, web])
+  assert.equal((await patch('/v1/todos/f5', { repo: 'web' })).status, 422, 'a repo needs its root')
+  const tab = await patch('/v1/todos/f5', { pane: '%7', paneServer: '1700000500' })
+  assert.deepEqual([tab.body.origin.pane, tab.body.origin.paneServer], ['%7', '1700000500'])
+  assert.equal((await del('/v1/todos/f5')).status, 204)
 })
 
 // ------------------------------------------------------------ settings

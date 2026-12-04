@@ -31,7 +31,6 @@ export type Panes = Map<string, TabPane> | null
 export type State = {
   config: Config
   items: Item[]
-  lastStamp: string | null
   loadError: string
   here: Here
   panes: Panes
@@ -70,7 +69,6 @@ export function createState(conf: Config): State {
     config: conf,
     items: [],
     // The store's stamp when it was last read, to skip reading it unchanged.
-    lastStamp: null,
     loadError: '',
     // The active tab's; root is the main repo's, which every worktree shares.
     here: { folder: '', root: '', repo: '', worktree: '', branch: '' },

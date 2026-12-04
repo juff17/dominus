@@ -63,7 +63,9 @@ export type TypeName = (typeof TYPES)[number]['name']
 const TYPE_ALIASES: Record<string, TypeName> = { do: 'action', act: 'action', task: 'action' }
 
 // A message Claude is turning into a todo; pid is the filer's.
-export type Filing = { started: number; pid?: number; error?: string }
+// `state` is dominusd's word on it, for a client that can't see the filer:
+// the store never holds one.
+export type Filing = { started: number; pid?: number; error?: string; state?: 'filing' | 'failed' }
 // `server` is the tab server `pane` belongs to (see Item's paneServer).
 // Every hand-off now starts a background agent; 'tab' is a record from
 // before, when a hand-off could open a tab.
@@ -148,7 +150,8 @@ export function filerAlive(pid: number | undefined, read = (pid: number): string
 // `timeout` is filingTimeoutMs of Settings, which the caller reads.
 export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeout = FILING_TIMEOUT_MS, alive = filerAlive): FilingState {
   if (!item.filing) return ''
-  const { error, started, pid } = item.filing
+  const { error, started, pid, state } = item.filing
+  if (state) return state
   if (error) return 'failed'
   return now - started > timeout && !alive(pid) ? 'failed' : 'filing'
 }

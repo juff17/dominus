@@ -18,6 +18,9 @@ const log = logger('todo')
 
 export type TodoWorld = {
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
+  // A process group's or a process's end, and whether a pid is still a filer.
+  kill: (pid: number) => void
+  isFiler: (pid: number) => boolean
   settings: () => Settings
   claude: () => string
   node: string
@@ -38,6 +41,9 @@ export type TodoServices = {
   retry(item: Item, later?: (r: Result) => void): Result
   handOffOne(item: Item, at: Here, how: HandoffHow): Promise<HandedOff>
   handoffResult(started: readonly Pick<Item, 'title'>[], failed: readonly string[], unrecorded?: unknown): Result
+  // Stops an item's filer, and the claude it started, which share its
+  // process group.
+  stopFiler(item: Pick<Item, 'filing'>): void
 }
 
 export function todoServices(w: TodoWorld): TodoServices {
@@ -119,5 +125,21 @@ export function todoServices(w: TodoWorld): TodoServices {
     return ok(t('todo.handOff.manyInBackground', { n: started.length }))
   }
 
-  return { file, retry, handOffOne, handoffResult }
+  // Only while the pid is still a filer: one that failed has exited, and its
+  // pid may belong to something else by now.
+  function stopFiler(item: Pick<Item, 'filing'>): void {
+    const pid = item.filing?.pid
+    if (!pid || !w.isFiler(pid)) return
+    try {
+      w.kill(-pid)
+    } catch (group) {
+      try {
+        w.kill(pid)
+      } catch (error) {
+        log.warn('filer not stopped', { pid, err: errorMessage(error), groupErr: errorMessage(group) })
+      }
+    }
+  }
+
+  return { file, retry, handOffOne, handoffResult, stopFiler }
 }

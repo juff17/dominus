@@ -731,6 +731,8 @@ paths:
                   required: [title]
                   properties:
                     folder: { type: string, description: The repo it is about }
+                    replaces: { type: string, description: A failed filing this takes the place of, keeping its repo; its filer is stopped }
+                    images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
         '201':
           description: Added
@@ -749,7 +751,16 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: '#/components/schemas/TodoFields' }
+            schema:
+              allOf:
+                - { $ref: '#/components/schemas/TodoFields' }
+                - type: object
+                  properties:
+                    pane: { type: string, description: The tab pane reopened for it }
+                    paneServer: { type: string, description: The tab server pane belongs to }
+                    repo: { type: string, description: "Moves it to this repo ('none' for none), at its main checkout; needs root" }
+                    root: { type: string, description: The repo's root, or home for none }
+                    images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
         '200':
           description: Changed
@@ -760,12 +771,15 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
     delete:
       operationId: deleteTodo
-      summary: Delete a todo
+      summary: Delete a todo, or drop a filing and stop its filer
       tags: [Todos]
-      parameters: [{ $ref: '#/components/parameters/TodoId' }]
+      parameters:
+        - { $ref: '#/components/parameters/TodoId' }
+        - { in: query, name: ifFiling, schema: { type: boolean, default: false }, description: Only while it's still a filing; one Claude filed meanwhile stays (409) }
       responses:
         '204': { description: Deleted }
         '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 
   /v1/todos/file:
     post:
@@ -1666,13 +1680,26 @@ components:
         branch: { type: [string, 'null'] }
         filing: { type: [string, 'null'], enum: [filing, failed, null] }
         filingError: { type: [string, 'null'] }
+        filingStartedAt: { type: [number, 'null'] }
         handoff:
           type: ['object', 'null']
           properties:
             name: { type: string }
             where: { type: string, enum: [tab, bg] }
             at: { type: number }
+            pane: { type: [string, 'null'] }
+            server: { type: [string, 'null'] }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+        origin:
+          type: object
+          description: Where it was added from, which the Todo pane's g goes back to
+          properties:
+            cwd: { type: [string, 'null'] }
+            worktree: { type: [string, 'null'] }
+            pane: { type: [string, 'null'] }
+            paneServer: { type: [string, 'null'] }
+            session: { type: [string, 'null'], description: The Claude session that added it }
+            agentId: { type: [string, 'null'] }
 
     Settings:
       type: object

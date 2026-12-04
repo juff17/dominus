@@ -1,14 +1,16 @@
-// todoEffects() takes the world (world()) and the view's say, draw, confirm
-// and quit as `io`, so tests can hand it fakes.
+// Everything the Todo pane does to the world. The list is dominusd's, read
+// and changed through its API (services/todos/client.ts), which runs the
+// filer and the hand-offs too; tmux, git and the clipboard are this
+// terminal's. todoEffects() takes the world (world()) and the view's say,
+// draw, confirm and quit as `io`, so tests can hand it fakes.
 
-import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 
 import { type Image, type Pasted, attachFiles, pasteImage, sweepImages } from '../../core/images.ts'
-import { errorMessage, logger } from '../../core/log.ts'
+import { logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
-import { LAYOUT_SOCKET, bin, claudeBin } from '../../core/paths.ts'
+import { LAYOUT_SOCKET, claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { type Tmux, tmuxOf } from '../../core/tmux.ts'
 import { type Work, workSet } from '../../core/work.ts'
@@ -20,41 +22,22 @@ import type { Hint } from '../../tui/chrome.ts'
 import { go as openInHub } from '../../services/navigate.ts'
 import { type Failing, failing } from '../logging.ts'
 import { type Panes, type State, type TabPane, selectable } from './state.ts'
-import {
-  type Here,
-  IMAGES_DIR,
-  IMAGES_KEPT_MS,
-  type Item,
-  type RepoPlace,
-  add,
-  change,
-  filerAlive,
-  handoffHere,
-  imagesOf,
-  load,
-  removeIf,
-  replaceFiling,
-  repoOf,
-  stamp,
-} from '../../services/todos/store.ts'
+import { type Here, IMAGES_DIR, IMAGES_KEPT_MS, type Item, type RepoPlace, handoffHere, imagesOf, repoOf } from '../../services/todos/store.ts'
 import * as tabs from './tabs.ts'
 import * as ui from './todo-ui.ts'
-import { type HandoffHow, type TodoServices, todoServices } from '../../services/todos/work.ts'
+import type { HandoffHow } from '../../services/todos/work.ts'
+import { addOverApi, changeOverApi, deleteOverApi, fileOverApi, handOffOverApi, retryOverApi, todosOverApi } from '../../services/todos/client.ts'
+import { type Caller, apiCaller } from '../../services/remote.ts'
 import type { Result } from '../../services/result.ts'
 import { tabFolder } from '../shared/tab-folder.ts'
 import type { Tone } from '../shared/note.ts'
 
 const log = logger('todo')
 
-// The claude to run, as the tab session found it (tmux.conf).
-
 export type World = {
+  api: Caller
   run: Runner
-  spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
-  kill: (pid: number) => void
-  isFiler: (pid: number) => boolean
   exists: (path: string) => boolean
-  readFile: (path: string, encoding: 'utf8') => string
   agents: () => Agent[]
   openInHub: typeof openInHub
   repoOf: (dir: string) => Promise<RepoPlace>
@@ -62,9 +45,8 @@ export type World = {
   // Ctrl+V's image, and pasted image files, saved where todos keep them.
   pasteImage: () => Pasted
   attachFiles: (files: readonly string[]) => Pasted[]
+  // The claude a reopened tab runs.
   claude: () => string
-  node: string
-  todoCli: string
 }
 
 export type View = {
@@ -77,12 +59,9 @@ export type View = {
 export type Io = World & View
 
 export const world = (): World => ({
+  api: apiCaller(),
   run,
-  spawn,
-  kill: pid => process.kill(pid),
-  isFiler: pid => filerAlive(pid),
   exists: existsSync,
-  readFile: readFileSync,
   agents: (() => {
     const latest = agentsFeed()
     return () => latest() ?? []
@@ -93,16 +72,15 @@ export const world = (): World => ({
   pasteImage: () => pasteImage(IMAGES_DIR),
   attachFiles: files => attachFiles(files, IMAGES_DIR),
   claude: () => claudeBin(),
-  node: process.execPath,
-  todoCli: bin('ghostty-todo'),
 })
 
 // What tmux says when there's no server on the socket at all.
 const NO_SERVER = /no server running|No such file or directory|Connection refused/
 
 // `refreshing` is when the refresh under way started (0 for none) and
-// `refreshRun` counts them, so one that hung can be given up on; `work` is
-// what quitting waits for; `svc` the todo services (services/todos/work.ts).
+// `refreshRun` counts them, so one that hung can be given up on; `pulls`
+// counts the list's reads and `shown` is the latest one applied, so an older
+// answer never replaces a newer; `work` is what quitting waits for.
 type Ctx = {
   s: State
   io: Io
@@ -112,8 +90,9 @@ type Ctx = {
   polls: Failing
   refreshing: number
   refreshRun: number
+  pulls: number
+  shown: number
   work: Work
-  svc: TodoServices
 }
 
 // ---- Reading the world ----
@@ -166,30 +145,31 @@ async function readPanes({ probeTabs, polls }: Ctx): Promise<Panes> {
   return listed.ok ? parsePanes(listed.out) : new Map()
 }
 
-function readStore({ s }: Ctx, force = false): boolean {
-  const now = stamp()
-  if (!force && now === s.lastStamp) return false
-  s.lastStamp = now
-  try {
-    s.items = load()
+// The list as dominusd has it. Why it couldn't be read shows on the status
+// row, logged once until it changes.
+async function pull(c: Ctx): Promise<void> {
+  const { s, io } = c
+  const mine = ++c.pulls
+  const r = await todosOverApi(io.api)
+  if (mine < c.shown) return
+  c.shown = mine
+  if (r.isOk && r.data) {
+    s.items = r.data
     s.loadError = ''
-  } catch (error) {
-    log.warn('store unreadable', { err: errorMessage(error) })
-    s.loadError = errorMessage(error)
+    return
   }
-  return true
+  if (s.loadError !== r.message) log.warn('todos unread', { err: r.message })
+  s.loadError = r.message
 }
 
 async function refresh(c: Ctx): Promise<void> {
   const { s, io } = c
-  // The store first, and whatever else is under way: it's a local read, and
-  // a slow tmux or git mustn't hold back what the CLI and agents write.
-  const changed = readStore(c)
+  // The list alongside tmux and git, and shown on its own while a refresh
+  // is under way: a slow tmux or git mustn't hold back what the CLI and
+  // agents write.
+  const read = pull(c)
   const started = performance.now()
-  if (c.refreshing && started - c.refreshing < REFRESH_STUCK_MS) {
-    if (changed) io.draw()
-    return
-  }
+  if (c.refreshing && started - c.refreshing < REFRESH_STUCK_MS) return read.then(() => io.draw())
   if (c.refreshing) log.warn('refresh given up', { ms: Math.round(started - c.refreshing) })
   const mine = ++c.refreshRun
   c.refreshing = started
@@ -207,6 +187,7 @@ async function refresh(c: Ctx): Promise<void> {
     if (stale()) return
     s.panes = panes
     s.agents = io.agents()
+    await read
   } finally {
     if (!stale()) {
       c.refreshing = 0
@@ -216,29 +197,28 @@ async function refresh(c: Ctx): Promise<void> {
   }
 }
 
-// ---- Writing the store ----
+// ---- Changing the list ----
 
 export type Attempt<T> = { value: T; error?: undefined } | { value?: undefined; error: unknown }
 
-function attempt<T>(c: Ctx, action: () => T): Attempt<T> {
-  try {
-    return { value: action() }
-  } catch (error) {
-    log.warn('store write failed', { err: errorMessage(error) })
-    c.io.say(errorMessage(error), 'bad')
-    return { error }
-  } finally {
-    readStore(c, true)
-    c.io.draw()
-  }
+// What dominusd answered, then the list read again. A failure says why on
+// the status row.
+async function attempt<T>(c: Ctx, action: () => Promise<Result<T>>): Promise<Attempt<T>> {
+  const r = await action()
+  await pull(c)
+  c.io.draw()
+  if (r.isOk) return { value: r.data as T }
+  log.warn('todo not saved', { err: r.message })
+  c.io.say(r.message, 'bad')
+  return { error: r.message }
 }
 
-const write = <T>(c: Ctx, action: () => T): T | undefined => attempt(c, action).value
+const write = async <T>(c: Ctx, action: () => Promise<Result<T>>): Promise<T | undefined> => (await attempt(c, action)).value
 
-function setDone(c: Ctx, item: Item): void {
+async function setDone(c: Ctx, item: Item): Promise<void> {
   const { s, io } = c
   const next = ui.neighbour(selectable(s), item)
-  const { value, error } = attempt(c, () => change(item.id, { done: item.done ? null : Date.now() }))
+  const { value, error } = await attempt(c, () => changeOverApi(io.api, item.id, { done: item.done ? null : Date.now() }))
   // The store's error stays on the status row, and the cursor where it is.
   if (error) return
   if (!value) {
@@ -251,48 +231,42 @@ function setDone(c: Ctx, item: Item): void {
   io.say(t(item.done ? 'todo.say.reopened' : 'todo.say.done', { title: item.title }), item.done ? 'working' : 'ok')
 }
 
-function setCategory(c: Ctx, item: Item): void {
+async function setCategory(c: Ctx, item: Item): Promise<void> {
   const cat = ui.nextCategory(item.cat)
-  if (write(c, () => change(item.id, { cat }))) log.info('todo category changed', { id: item.id, cat })
+  if (await write(c, () => changeOverApi(c.io.api, item.id, { cat }))) log.info('todo category changed', { id: item.id, cat })
 }
 
-function setType(c: Ctx, item: Item): void {
+async function setType(c: Ctx, item: Item): Promise<void> {
   const type = ui.nextType(item.type)
-  if (write(c, () => change(item.id, { type }))) log.info('todo type changed', { id: item.id, type })
+  if (await write(c, () => changeOverApi(c.io.api, item.id, { type }))) log.info('todo type changed', { id: item.id, type })
 }
 
-function save(c: Ctx, { id, fields }: ui.EditSave): Attempt<Item | undefined> {
-  const result = attempt(c, () => change(id, fields))
+async function save(c: Ctx, { id, fields }: ui.EditSave): Promise<Attempt<Item | undefined>> {
+  const result = await attempt(c, () => changeOverApi(c.io.api, id, fields))
   if (result.value) log.info('todo edited', { id, fields: Object.keys(fields) })
   return result
 }
 
 // A filing is dropped only while it's still one: a filer that filed it while
-// the question was up has made it a todo, which stays. Its filer is stopped only once the drop is written, by the pid the store
-// has now, which a retry may have changed.
-function erase(c: Ctx, item: Item): Attempt<Item | undefined> {
-  const result = attempt(c, () => removeIf(item.id, i => !item.filing || !!i.filing))
-  const gone = result.value
-  if (!gone) return result
-  log.info(item.filing ? 'filing dropped' : 'todo deleted', { id: item.id })
-  if (gone.filing) stopFiler(c, gone)
+// the question was up has made it a todo, which stays. dominusd stops a
+// dropped filing's filer. The value says whether it went.
+async function erase(c: Ctx, item: Item): Promise<Attempt<boolean>> {
+  const result = await attempt(c, () => deleteOverApi(c.io.api, item.id, !!item.filing))
+  if (result.value) log.info(item.filing ? 'filing dropped' : 'todo deleted', { id: item.id })
   return result
 }
 
 // A new item goes in under the active tab's repo, but without its pane:
 // you added it here, not from that tab. One that replaces a failed filing
 // keeps that filing's repo, and replaces the todo the filer made of it if
-// it filed it meanwhile.
+// it filed it meanwhile; dominusd stops that filing's filer.
 async function finishAdd(c: Ctx, { title, cat, note, replaces, images }: ui.ByHand): Promise<void> {
   const { s, io } = c
   const folder = s.here.folder || s.config.dir
-  const where = await io.repoOf(folder)
-  const old = replaces && s.items.find(i => i.id === replaces)
-  if (old) stopFiler(c, old)
   // A replaced filing's images were carried into the prompt, so those left
   // out here go.
-  const fields = { title, cat, note, by: 'you', ...(images?.length || replaces ? { images: images ?? [] } : {}) } as const
-  const item = write(c, () => (replaces && replaceFiling(replaces, fields)) || add({ ...fields, cwd: folder, ...where }))
+  const kept = images?.length || replaces ? { images: images ?? [] } : {}
+  const item = await write(c, () => addOverApi(io.api, { title, cat, note, folder, ...kept, ...(replaces ? { replaces } : {}) }))
   if (!item) return
   log.info('todo added', { id: item.id, repo: item.repo, cat: item.cat, replaces })
   s.cursorId = item.id
@@ -305,31 +279,17 @@ const tell = ({ io }: Ctx, r: Result): void => {
   if (r.message) io.say(r.message, r.tone === 'info' ? 'sub' : r.tone)
 }
 
-function file(c: Ctx, text: string, images: readonly Image[] = []): void {
+// dominusd starts the filer, which runs on its own: closing the pane doesn't
+// stop it.
+async function file(c: Ctx, text: string, images: readonly Image[] = []): Promise<void> {
   const folder = c.s.here.folder || c.s.config.dir
-  tell(c, c.svc.file(folder, text, images, r => tell(c, r)))
+  tell(c, await fileOverApi(c.io.api, folder, text, images))
+  void pull(c).then(() => c.io.draw())
 }
 
-// r on a failed filing; services/todos/work.ts asks only once per filing.
-function retryFiling(c: Ctx, item: Item | undefined): void {
-  if (item) tell(c, c.svc.retry(item, r => tell(c, r)))
-}
-
-// Stops the filer, and the claude it started, which share its process group.
-// Only while the pid is still a filer: one that failed has exited, and its
-// pid may belong to something else by now.
-function stopFiler({ io }: Ctx, item: Item): void {
-  const pid = item.filing?.pid
-  if (!pid || !io.isFiler(pid)) return
-  try {
-    io.kill(-pid)
-  } catch (group) {
-    try {
-      io.kill(pid)
-    } catch (error) {
-      log.warn('filer not stopped', { pid, err: errorMessage(error), groupErr: errorMessage(group) })
-    }
-  }
+// r on a failed filing; dominusd asks only once per filing.
+async function retryFiling(c: Ctx, item: Item | undefined): Promise<void> {
+  if (item) tell(c, await retryOverApi(c.io.api, item.id))
 }
 
 // ---- Images ----
@@ -386,10 +346,10 @@ async function handoffAt({ s, io }: Ctx): Promise<Here> {
 
 export type { HandoffHow } from '../../services/todos/work.ts'
 
-// One agent after another, in the order they were marked. Each id is in
-// s.handingOff until its agent has started or failed to, and one already there
-// is left to the hand-off that has it, so a second w can't start a second
-// agent on it.
+// dominusd starts one agent after another, in the order they were marked.
+// Each id is in s.handingOff until dominusd has answered, and one already
+// there is left to the hand-off that has it, so a second w can't start a
+// second agent on it. A todo whose agent started loses its mark.
 async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow): Promise<void> {
   const { s, io } = c
   const todo = ids.filter(id => !s.handingOff.has(id))
@@ -397,37 +357,15 @@ async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow
   for (const id of todo) s.handingOff.add(id)
   io.say(t('todo.handOff.starting', { n: todo.length }), 'warn')
   log.info('hand-off started', { ids: todo, worktree: how.worktree, model: how.model })
-  const started: Item[] = []
-  const failed: string[] = []
-  // The store error of a hand-off that started but couldn't be recorded.
-  let unrecorded: unknown
+  const since = Date.now()
   try {
-    for (const id of todo) {
-      try {
-        const item = s.items.find(i => i.id === id)
-        if (!item) continue
-        const outcome = await c.svc.handOffOne(item, at, how)
-        if (outcome.error === undefined) {
-          started.push(item)
-          // Its agent is running, so its mark goes now, not after the rest.
-          s.marked.delete(id)
-          unrecorded ??= outcome.storeError
-          continue
-        }
-        // A claude that didn't start is logged where it was run; this is the
-        // hand-off as the user sees it, which a gone repo fails too.
-        log.warn('hand-off failed', { id, err: outcome.error })
-        failed.push(`${item.title}: ${outcome.error}`)
-      } finally {
-        s.handingOff.delete(id)
-      }
-    }
+    tell(c, await handOffOverApi(io.api, todo, at.folder, how))
   } finally {
-    // And those it never reached, should one have thrown.
     for (const id of todo) s.handingOff.delete(id)
   }
+  await pull(c)
+  for (const id of todo) if ((s.items.find(i => i.id === id)?.handoff?.at ?? 0) >= since) s.marked.delete(id)
   void refresh(c)
-  tell(c, c.svc.handoffResult(started, failed, unrecorded))
 }
 
 // ---- Going to an item's agent or tab ----
@@ -521,7 +459,7 @@ async function reopen(c: Ctx, item: Item, folder: string): Promise<void> {
     return io.say(t('todo.go.noClaude', { err: typed }), 'bad')
   }
   // Its server replaces the old pane's, which may have been another's.
-  write(c, () => change(item.id, { pane, paneServer: tabs.serverOf(s.panes) }))
+  await write(c, () => changeOverApi(c.io.api, item.id, { pane, paneServer: tabs.serverOf(s.panes) }))
   log.info('tab reopened', { id: item.id, pane, path: folder })
   const tabsPane = await tabsPaneOf(c)
   if (tabsPane) await c.outer('select-pane', '-t', tabsPane)
@@ -545,22 +483,21 @@ export function todoEffects(s: State, io: Io) {
     polls,
     refreshing: 0,
     refreshRun: 0,
+    pulls: 0,
+    shown: 0,
     work: workSet(),
-    svc: todoServices(io),
   }
   return {
-    readStore: (force?: boolean) => readStore(c, force),
+    pull: () => pull(c),
     refresh: () => refresh(c),
     readPanes: () => readPanes(c),
-    attempt: <T>(action: () => T) => attempt(c, action),
-    write: <T>(action: () => T) => write(c, action),
     setDone: (item: Item) => setDone(c, item),
     setCategory: (item: Item) => setCategory(c, item),
     setType: (item: Item) => setType(c, item),
     save: (edit: ui.EditSave) => save(c, edit),
     erase: (item: Item) => erase(c, item),
     finishAdd: (add: ui.ByHand) => c.work.track(finishAdd(c, add)),
-    file: (text: string, images?: readonly Image[]) => file(c, text, images),
+    file: (text: string, images?: readonly Image[]) => c.work.track(file(c, text, images)),
     pasteImage: () => pasteImageInto(c),
     pasteFiles: (files: readonly string[]) => pasteFiles(c, files),
     sweepImages: () => sweep(c),

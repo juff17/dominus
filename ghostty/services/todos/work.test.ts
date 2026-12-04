@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import type { Settings } from '../../settings/catalog.ts'
 import { todoServices } from './work.ts'
 
-const svc = todoServices({ spawn: () => assert.fail('nothing runs'), settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'ghostty-todo' })
+const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'ghostty-todo' })
 
 test('what a hand-off says once the agents start, or fail to', () => {
   const a = { title: 'One' }

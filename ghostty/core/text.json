@@ -2963,6 +2963,7 @@
       "ticketGone": "That ticket isn't on your board.",
       "ticketHasAgent": "This ticket has a {role} agent already.",
       "todoGone": "That todo is gone.",
+      "todoFiled": "Claude filed it meanwhile, so it stays as a todo.",
       "todoNotSaved": "Couldn't save the todo."
     }
   },
