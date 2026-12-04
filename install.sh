@@ -319,6 +319,16 @@ install_desktop() {
   local dir=$HERE/desktop apps=$DEST/.local/share/applications
   echo "==> [desktop] npm ci, build"
   (cd "$dir" && "$(dirname "$NODE")/npm" ci && "$NODE" build.mjs)
+  # Electron's own install script downloads its binary; npm set to skip
+  # scripts leaves the package without it, and the launcher would do nothing.
+  if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
+    echo "==> [desktop] fetching Electron's binary"
+    (cd "$dir" && "$NODE" node_modules/electron/install.js)
+  fi
+  if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
+    echo "Electron's binary isn't in $dir/node_modules/electron/dist: run node node_modules/electron/install.js there and look at what it says" >&2
+    return 1
+  fi
   mkdir -p "$apps"
   cat >"$apps/dominus.desktop" <<EOF
 [Desktop Entry]
