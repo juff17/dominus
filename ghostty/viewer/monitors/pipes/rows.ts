@@ -1,7 +1,7 @@
 // The Pipelines view's rows. Gates are items in the same list as their
 // pipeline, so j/k move through both.
 
-import { type Gate, type Pipe, type PipeHost, gateKey, gateSig, parsePipeTarget, pipeKey } from '../../../services/monitors/pipelines.ts'
+import { type Gate, type Pipe, type PipeHost, gateKey, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../../../services/monitors/pipelines.ts'
 import { type RunRow, hitsIn, matches, sameUrl, words } from '../../../services/monitors/rows.ts'
 import type { Tone } from '../../shared/note.ts'
 
@@ -28,18 +28,8 @@ export type PipeView = {
   query?: string
 }
 
-// Only what ended without failing ages out. A failed pipeline stays until
-// a newer run replaces it or x dismisses it, and one with a gate waiting
-// stays while the gate does.
-const AGES: ReadonlySet<Pipe['state']> = new Set(['passed', 'canceled', 'skipped'])
-
-export function shownPipe(pipe: Pipe, v: PipeView): boolean {
-  if (v.dismissed?.has(pipeKey(pipe))) return false
-  if (!v.keepMs || !AGES.has(pipe.state) || shownGates(pipe, v.skipped).length) return true
-  return (v.now ?? Date.now()) - pipe.at <= v.keepMs
-}
-
-export const shownGates = (pipe: Pipe, skipped: Readonly<Record<string, string>>): Gate[] => pipe.gates.filter(g => skipped[gateKey(pipe, g)] !== gateSig(g))
+// What shows is decided once for every client (services/monitors/pipelines.ts).
+export { shownGates, shownPipe }
 
 // In every form a pipeline can be named: its address, and project@ref with
 // and without the host.

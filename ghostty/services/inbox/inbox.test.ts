@@ -4,7 +4,7 @@
 // loads, so they're set to a temp folder and private names first, and a tmux
 // stub leads PATH before go() runs tmux.
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -42,7 +42,10 @@ process.env.PATH = `${join(TMP, 'bin')}:${process.env.PATH}`
 const { TABS_SOCKET, hubOpen } = await import('../../core/paths.ts')
 const { TRAY, notified, readNotes, seenIds, trayItems, updateSet } = await import('./items.ts')
 const { monitorLink, proposalLink } = await import('./links.ts')
-const { APPROVAL_MS, readApprovals, runApproval, runGroup } = await import('../../agents/proposals.ts')
+const { APPROVAL_MS, readApprovals, runApproval: runTrusted, runGroup, trustedScript } = await import('../../agents/proposals.ts')
+// These scripts are the tests' own, in a temp folder: trusted here, as the
+// plugin's are (trustedScript, tested on its own below).
+const runApproval = (p: Parameters<typeof runTrusted>[0], args: string[], exec?: Parameters<typeof runTrusted>[2], timeout = APPROVAL_MS) => runTrusted(p, args, exec, timeout, () => true)
 const { act, staleness, widgetSettings } = await import('./inbox.ts')
 const { approvalRow } = await import('./approvals.ts')
 const { go } = await import('../navigate.ts')
@@ -519,6 +522,41 @@ test('a new row is notified once: the first snapshot to list it claims it, later
 test("the rows are stale once the watch's last step is a few ticks old", () => {
   assert.equal(staleness(95_000, 100_000), '')
   assert.equal(staleness(95_000, 130_000), 'dominusd last looked 35s ago')
+})
+
+test("only a skill's approval.py under the plugin's own folders is run: never one a proposal points elsewhere", async () => {
+  const claude = join(TMP, 'trust', 'claude')
+  const repo = join(TMP, 'trust', 'repo')
+  const roots = [claude, repo]
+  const at = (...parts: string[]) => {
+    const path = join(...parts)
+    mkdirSync(join(path, '..'), { recursive: true })
+    writeFileSync(path, '')
+    return path
+  }
+  const installed = at(claude, 'plugins', 'cache', 'dominus', 'dominus', '1.2.0', 'skills', 'pr-babysit', 'scripts', 'approval.py')
+  assert.equal(trustedScript(installed, roots), true, 'as Claude Code installed it')
+  assert.equal(trustedScript(at(repo, 'hub-plugin', 'skills', 'review', 'scripts', 'approval.py'), roots), true, 'this repo')
+  assert.equal(trustedScript(at(repo, '.claude', 'worktrees', 'wt', 'hub-plugin', 'skills', 'test', 'scripts', 'approval.py'), roots), true, 'a worktree of it')
+  const elsewhere = at(TMP, 'trust', 'agent-cache', 'skills', 'x', 'scripts', 'approval.py')
+  assert.equal(trustedScript(elsewhere, roots), false, 'outside the plugin')
+  assert.equal(trustedScript(at(claude, 'plugins', 'data', 'x', 'skills', 'y', 'scripts', 'approval.py'), roots), false, "another plugin's folder")
+  assert.equal(trustedScript(at(repo, 'hub-plugin', 'approval.py'), roots), false, "not a skill's")
+  // A link is judged by where it points: into the plugin from elsewhere is
+  // the plugin's; from inside it to elsewhere isn't.
+  const linkIn = join(TMP, 'trust', 'link-in.py')
+  rmSync(linkIn, { force: true })
+  symlinkSync(installed, linkIn)
+  assert.equal(trustedScript(linkIn, roots), true)
+  const linkOut = join(claude, 'plugins', 'cache', 'dominus', 'dominus', '1.2.0', 'skills', 'evil', 'scripts', 'approval.py')
+  mkdirSync(join(linkOut, '..'), { recursive: true })
+  rmSync(linkOut, { force: true })
+  symlinkSync(elsewhere, linkOut)
+  assert.equal(trustedScript(linkOut, roots), false)
+  const refused = await runTrusted({ id: 'p', kind: 'push', script: elsewhere }, ['approve', 'p'], async () => {
+    throw new Error('ran')
+  })
+  assert.equal(refused.ok, false)
 })
 
 test('runApproval: a JSON last line on stdout, else on stderr, else either’s last line as text', async () => {

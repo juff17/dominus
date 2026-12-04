@@ -209,7 +209,11 @@ export async function world() {
   writeFileSync(join(root, 'claude.mjs'), CLAUDE)
   program(bin, 'gh', `#!/bin/sh\nexec "${node}" "${FORGE}" gh "$@"\n`)
   program(bin, 'glab', `#!/bin/sh\nexec "${node}" "${FORGE}" glab "$@"\n`)
-  const approvalPy = program(bin, 'approval.py', APPROVAL)
+  // Where Claude Code installs the hub plugin's skills: dominusd runs no
+  // approval.py from anywhere else (agents/proposals.ts trustedScript).
+  const skill = join(box.claude, 'plugins', 'cache', 'dominus', 'dominus', 'test', 'skills', 'pr-babysit', 'scripts')
+  mkdirSync(skill, { recursive: true })
+  const approvalPy = program(skill, 'approval.py', APPROVAL)
   writeFileSync(join(root, 'jobs.json'), '[]')
   writeFileSync(join(root, 'claude-calls'), '')
   writeFileSync(join(root, 'approval-calls'), '')

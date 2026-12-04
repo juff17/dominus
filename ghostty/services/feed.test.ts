@@ -47,3 +47,34 @@ test('agentsFeed follows only once asked, and is null until the first snapshot',
   assert.deepEqual(agents()?.map(a => a.id), ['a'])
   assert.equal(starts, 1)
 })
+
+test("agentsFeed's first waits for the first snapshot, and gives up after its time", async () => {
+  let feed: { snapshot?: (s: Snapshot) => void; down?: (err: string) => void; up?: () => void } = {}
+  const agents = agentsFeed(f => {
+    feed = f
+    return () => {}
+  })
+  const waited = agents.first(1000)
+  feed.snapshot?.(snap(['a', 'b']))
+  assert.deepEqual((await waited)?.map(a => a.id), ['a', 'b'])
+  assert.deepEqual((await agents.first())?.map(a => a.id), ['a', 'b'], 'once had, at once')
+
+  const none = agentsFeed(() => () => {})
+  assert.equal(await none.first(10), null, 'dominusd down: the popup goes on without it')
+})
+
+test('agentsFeed says when dominusd stopped answering, until it sends again', () => {
+  let feed: { snapshot?: (s: Snapshot) => void; down?: (err: string) => void; up?: () => void } = {}
+  const agents = agentsFeed(f => {
+    feed = f
+    return () => {}
+  })
+  agents()
+  feed.snapshot?.(snap(['a']))
+  assert.equal(agents.isDown(), false)
+  feed.down?.('ECONNREFUSED')
+  assert.equal(agents.isDown(), true)
+  assert.deepEqual(agents()?.map(a => a.id), ['a'], 'the last list stays')
+  feed.snapshot?.(snap(['a']))
+  assert.equal(agents.isDown(), false)
+})

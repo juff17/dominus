@@ -105,18 +105,25 @@ export function parseDiff(text: string): DiffRow[] {
 // failure, so a worktree that's gone never reads as no changes.
 export type Git = (cwd: string, args: string[]) => string
 
+// The folder is a proposal's worktree, which an agent names: its git config
+// must not run anything here, so no fsmonitor hook and (below) no textconv.
 export const gitOrThrow: Git = (cwd, args) => {
-  const r = runSync(['git', '-C', cwd, ...args], { maxBuffer: 1 << 26 })
+  const r = runSync(['git', '-c', 'core.fsmonitor=', '-C', cwd, ...args], { maxBuffer: 1 << 26 })
   if (!r.ok) throw new Error(r.err.split('\n')[0] || 'git failed')
   return r.out
 }
 
+// A ref comes from a request or a proposal file, which an agent writes: one
+// that starts with - would be read as an option (--output=<file> writes
+// anywhere), so git is told the options ended.
+const END = '--end-of-options'
+
 export function changeOf(git: Git, cwd: string, from: string, to: string, path = '') {
-  const counts = parseNumstat(git(cwd, ['diff', '--numstat', '-M', '-z', from, to]))
-  const files = parseNameStatus(git(cwd, ['diff', '--name-status', '-M', '-z', from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
+  const counts = parseNumstat(git(cwd, ['diff', '--no-textconv', '--numstat', '-M', '-z', END, from, to]))
+  const files = parseNameStatus(git(cwd, ['diff', '--no-textconv', '--name-status', '-M', '-z', END, from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
   const one = files.find(f => f.path === path)
   const only = one ? ['--', one.path, ...(one.old ? [one.old] : [])] : []
-  const text = path && !one ? '' : git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', from, to, ...only])
+  const text = path && !one ? '' : git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', '--no-textconv', END, from, to, ...only])
   const cut = text.length > 1 << 20
   return { from, to, files, diff: cut ? text.slice(0, 1 << 20) : text, isCut: cut }
 }

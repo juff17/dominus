@@ -20,6 +20,7 @@ import type { Token } from '../../tui/input.ts'
 import { logCrashes } from '../logging.ts'
 import { startOptions } from './options.ts'
 import { frame } from './draw.ts'
+import { agentsFeed } from '../../services/feed.ts'
 import { monitorsEffects, world } from './effects.ts'
 import { keyReader } from './keys.ts'
 import { type Act, attachImage, openOldest, openOn, paste, start, takesImages } from './state.ts'
@@ -61,11 +62,20 @@ function draw() {
 // note has replaced it by then.
 const expireNote = expireNotes(s, draw)
 
-const fx = monitorsEffects(s, { ...world(), draw, quit: () => ov.quit(), outside }, { layout })
+// The agents as dominusd sends them, which also says when it stopped
+// answering: Running is then its last list, and the footer says so.
+const feed = agentsFeed()
+const fx = monitorsEffects(s, { ...world(undefined, undefined, feed), draw, quit: () => ov.quit(), outside }, { layout })
 const loaded = fx.load()
-if (how === '--approval') openOn(s, id)
-else if (how === '--approvals') openOldest(s)
-log.info('monitors opened', { hosts: s.hosts.length, agents: s.agents.length, proposals: s.proposals.length, approval: how ? id || 'oldest' : undefined })
+// The panel opens once dominusd has said which agents there are: before
+// that every proposal would sit on a stand-in row, and the panel empty
+// itself when the agents came.
+void fx.ready().then(() => {
+  if (how === '--approval') openOn(s, id)
+  else if (how === '--approvals') openOldest(s)
+  log.info('monitors opened', { hosts: s.hosts.length, agents: s.agents.length, proposals: s.proposals.length, approval: how ? id || 'oldest' : undefined })
+  draw()
+})
 
 // An image pasted into the brief or Watch for, or why it couldn't be.
 function attach(r: Pasted): void {
@@ -131,6 +141,7 @@ void loaded.then(() => {
 setInterval(() => {
   fx.agents()
   fx.proposals()
+  if (feed.isDown() && !s.note) s.note = { text: t('monitors.notes.apiDown'), tone: 'warn' }
   draw()
 }, AGENTS_MS)
 // Only while it's open: it never refreshes in the background.

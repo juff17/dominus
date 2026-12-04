@@ -14,7 +14,7 @@
 // When dominusd won't start or answer, `snapshot` prints why as one line
 // instead, and the widget keeps the rows it has and says it's not updating.
 
-import { type ApiReply, call, ensureApi, events } from '../core/api.ts'
+import { type ApiReply, WAIT_MS, call, ensureApi, events } from '../core/api.ts'
 import { logCrashes } from '../core/crash.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t, text } from '../core/text.ts'
@@ -25,7 +25,9 @@ const log = logger('tray')
 export type ActResult = { ok: boolean; message: string; raise?: boolean; layout?: string }
 
 export type Deps = {
-  call: (method: string, path: string, body?: unknown) => Promise<ApiReply>
+  // `long` is for a row's button, which dominusd answers once it's done: an
+  // approval runs up to 3 minutes.
+  call: (method: string, path: string, body?: unknown, long?: boolean) => Promise<ApiReply>
   ensure: () => Promise<boolean>
   print: (value: unknown) => void
   // One plain line for the widget to show, not JSON.
@@ -60,7 +62,7 @@ export function commands(d: Deps): Record<string, (args: string[]) => Promise<un
     // The widget names the rows it drew; the CLI names none, for all of them.
     seen: async ids => body(await d.call('POST', '/v1/tray/seen', { itemIds: ids })),
     act: async ([action = '', id = '']) => {
-      const r = shown(body(await d.call('POST', '/v1/tray/act', { action, itemId: id })))
+      const r = shown(body(await d.call('POST', '/v1/tray/act', { action, itemId: id }, true)))
       log.info('action ran', { action, id, ok: r.ok, message: r.message })
       d.print(r)
     },
@@ -99,7 +101,7 @@ export async function main(d: Deps, cmd: string, args: string[]): Promise<number
 }
 
 const deps = (): Deps => ({
-  call: (method, path, b) => call(method, path, b),
+  call: (method, path, b, long) => call(method, path, b, undefined, long ? { timeoutMs: WAIT_MS } : {}),
   ensure: () => ensureApi(),
   print: value => process.stdout.write(`${JSON.stringify(value)}\n`),
   say: line => process.stdout.write(`${line}\n`),

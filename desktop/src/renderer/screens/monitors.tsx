@@ -1,8 +1,8 @@
 // Monitors: the ones running, your PRs and MRs to attach one to, pipelines
 // and their manual gates, and a new log watcher.
 
-import { useEffect, useMemo, useState } from 'preact/hooks'
-import { D, act, ago, ask, enc, go, home, openAgent, stopMonitor, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { D, act, ago, ask, currentNav, enc, go, home, openAgent, stopMonitor, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, pastedImages, useEscape } from '../ui.tsx'
 
@@ -12,10 +12,13 @@ const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
 type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: 'needs' | 'watching' | 'ended'; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[] }
 type Pr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null }
-type PrList = { hosts: { forge: string; host: string; at: number; isOk: boolean; why?: string }[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; prs: Pr[] }
-type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string }
-type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; pr?: string; prRef?: string }
-type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; pipelines: Pipeline[] }
+type PrList = { hosts: { forge: string; host: string; at: number; isOk: boolean; why?: string }[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
+type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
+type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
+type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
+type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
+// A gate skipped in Alt+M or here waits for no one.
+const waitingGates = (p: Pipeline): Gate[] => p.gates.filter(g => !g.isSkipped)
 
 const TABS = [
   ['running', 'Running'],
@@ -32,8 +35,9 @@ export function Monitors() {
   const pipes = useApi<PipeList>('/v1/pipelines')
   const { snapshot } = useLive()
   const live = running.data?.monitors.filter(m => m.group !== 'ended') ?? []
-  const gates = pipes.data?.pipelines.reduce((n, p) => n + p.gates.length, 0) ?? 0
-  const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.length ?? '')) : '')
+  // dominusd counts them as Alt+M does: no skipped gate, no aged pipeline.
+  const gates = pipes.data?.waiting ?? 0
+  const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.counts.proposals ?? 0
   return (
     <main class="main" aria-label="Monitors">
@@ -213,14 +217,28 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
   useEscape(() => setMarked(m => (m.size ? new Set() : m)))
   const [watch, setWatch] = useState({ pipeline: true, comments: true, rebase: true, ping: false })
   const [until, setUntil] = useState<'merged' | 'pipeline' | '8h' | '24h'>('merged')
-  const [model, setModel] = useState<'opus' | 'sonnet' | 'haiku'>('sonnet')
-  const [effort, setEffort] = useState<'low' | 'medium' | 'high'>('medium')
+  const [model, setModel] = useState('sonnet')
+  const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
+  // The drawer starts as Settings › Monitors says, as Alt+M's does:
+  // dominusd sends the defaults and the choices with the list.
+  const attach = data?.attach
+  const seeded = useRef(false)
+  useEffect(() => {
+    if (!attach || seeded.current) return
+    seeded.current = true
+    setWatch(attach.watch)
+    setUntil(attach.until as typeof until)
+    setModel(attach.model)
+    setEffort(attach.effort)
+  }, [attach])
   if (!data) return <Empty>Reading your PRs and MRs…</Empty>
   const ql = q.toLowerCase()
   const prs = data.prs.filter(p => (whose === 'mine' ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
   const fetched = Math.max(0, ...data.hosts.map(h => h.at))
-  const chosen = data.prs.filter(p => marked.has(p.url))
+  // A PR another client attached a monitor to since you marked it isn't
+  // sent again: a second babysitter would start on it.
+  const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
   const refresh = async () => {
     await act('POST', '/v1/prs/refresh')
@@ -297,7 +315,7 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                     <td style={{ color: p.branch.state === 'conflict' ? 'var(--red)' : p.branch.state === 'behind' ? 'var(--yellow)' : 'var(--subtext0)' }}>{branchText(p.branch)}</td>
                     <td style={{ color: mon ? (mon.state === 'action' ? 'var(--peach)' : 'var(--rose)') : 'var(--patina)' }}>
                       {mon ? (
-                        <button type="button" class="link" onClick={() => go({ screen: 'monitors', tab: 'running', id: mon.key })}>{mon.state === 'action' ? '▲ needs you' : '◉ watching'}</button>
+                        <button type="button" class="link" onClick={() => go({ screen: 'monitors', tab: 'running', id: mon.key })}>{mon.state === 'action' ? '▲ needs you' : mon.state === 'stale' ? '◌ stale' : '◉ watching'}</button>
                       ) : (
                         <button type="button" class="link" onClick={() => mark(p.url, true)}>+ attach</button>
                       )}
@@ -356,9 +374,9 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
               <span class="lbl">Until</span>
               <Seg label="Until" value={until} options={['merged', 'pipeline', '8h', '24h'] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
               <span class="lbl">Model</span>
-              <Seg label="Model" value={model} options={['opus', 'sonnet', 'haiku'] as const} onChange={setModel} />
+              <Seg label="Model" value={model} options={attach?.models ?? [model]} onChange={setModel} />
               <span class="lbl">Effort</span>
-              <Seg label="Effort" value={effort} options={['low', 'medium', 'high'] as const} onChange={setEffort} />
+              <Seg label="Effort" value={effort} options={attach?.efforts ?? [effort]} onChange={setEffort} />
             </div>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span class="lbl">Brief (optional)</span>
@@ -395,11 +413,23 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   const [busy, once] = useOnce()
   const [q, setQ] = useState('')
   const [fromPrs, setFromPrs] = useState(true)
+  // What this window hid, newest last, for Undo: hiding is dominusd's
+  // dismiss, so Alt+M hides it too.
   const [hidden, setHidden] = useState<string[]>([])
   const [link, setLink] = useState('')
   if (!data) return <Empty>Reading pipelines…</Empty>
   const ql = q.toLowerCase()
-  const shown = data.pipelines.filter(p => !hidden.includes(p.key) && (fromPrs || !p.pr) && (!ql || `${p.project} ${p.ref} ${p.stages.map(s => s.name).join(' ')} ${p.gates.map(g => `${g.name} ${g.env ?? ''}`).join(' ')}`.toLowerCase().includes(ql)))
+  const hide = (key: string) => {
+    setHidden(h => [...h, key])
+    void act('POST', `/v1/pipelines/${enc(key)}/dismiss`)
+  }
+  const undo = () => {
+    const key = hidden.at(-1)
+    if (!key) return
+    setHidden(h => h.slice(0, -1))
+    void act('DELETE', `/v1/pipelines/${enc(key)}/dismiss`)
+  }
+  const shown = data.pipelines.filter(p => !p.isAged && (fromPrs || !p.pr) && (!ql || `${p.project} ${p.ref} ${p.stages.map(s => s.name).join(' ')} ${p.gates.map(g => `${g.name} ${g.env ?? ''}`).join(' ')}`.toLowerCase().includes(ql)))
   const groups: [string, Pipeline[]][] = [
     ['NOT FROM A PR', shown.filter(p => !p.pr)],
     ['FROM WATCHED PRS', shown.filter(p => p.pr)],
@@ -421,7 +451,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
         {hidden.length > 0 && (
           <span class="sub" style={{ fontSize: 12 }}>
             {hidden.length} hidden ·{' '}
-            <button type="button" class="link" style={{ color: 'var(--patina)' }} onClick={() => setHidden(h => h.slice(0, -1))}>
+            <button type="button" class="link" style={{ color: 'var(--patina)' }} onClick={undo}>
               Undo last
             </button>
           </span>
@@ -441,7 +471,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                 {name}
               </h2>
               {rows.map(p => (
-                <div key={p.key} data-pipeline={p.key} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, borderRadius: 10, border: `1px solid ${p.gates.length ? 'rgba(255, 160, 77, 0.35)' : '#1d2120'}`, background: 'var(--mantle)', overflow: 'hidden' }}>
+                <div key={p.key} data-pipeline={p.key} style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, borderRadius: 10, border: `1px solid ${waitingGates(p).length ? 'rgba(255, 160, 77, 0.35)' : '#1d2120'}`, background: 'var(--mantle)', overflow: 'hidden' }}>
                   <div class="prow" style={{ display: 'grid', gridTemplateColumns: '28px minmax(0,1.2fr) 70px auto minmax(0,1.4fr) 50px 90px 24px', alignItems: 'center', gap: 12, padding: '9px 12px' }}>
                     <span class="kind">{p.forge}</span>
                     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -466,7 +496,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                       })}
                     </span>
                     <span class="ellipsis" style={{ color: stageOf(p.state)[1] }}>
-                      {stageOf(p.state)[0]} {p.failed ? `${p.failed} failed` : p.gates.length ? `${p.gates[0].name} waits for you` : p.state}
+                      {stageOf(p.state)[0]} {p.failed ? `${p.failed} failed` : waitingGates(p).length ? `${waitingGates(p)[0].name} waits for you` : p.state}
                     </span>
                     <span class="sub" style={{ fontSize: 12 }}>
                       {ago(p.at)}
@@ -474,11 +504,11 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                     <span class="sub" style={{ fontSize: 12 }}>
                       {p.pr ? `via ${p.prRef ?? 'PR'}` : ''}
                     </span>
-                    <button type="button" class="icon-btn" aria-label={`Hide ${p.project} ${p.ref}`} title="Hide" onClick={() => setHidden(h => [...h, p.key])}>
+                    <button type="button" class="icon-btn" aria-label={`Hide ${p.project} ${p.ref}`} title="Hide" onClick={() => hide(p.key)}>
                       ×
                     </button>
                   </div>
-                  {p.gates.map((g, i) => (
+                  {waitingGates(p).map((g, i) => (
                     <div key={g.key} data-gate={g.key} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '9px 12px', borderTop: '1px solid var(--surface0)', background: i === 0 ? 'rgba(255, 160, 77, 0.07)' : 'var(--base)' }}>
                       <span style={{ color: 'var(--peach)' }}>⏸</span>
                       <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
@@ -515,7 +545,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   )
 }
 
-type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; protectedEnvs: string[]; levels: string[]; fors: string[]; defaults: { level: string; for: string; model: string; effort: string } }
+type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; protectedEnvs: string[]; levels: string[]; fors: string[]; models: string[]; efforts: string[]; defaults: { level: string; for: string; model: string; effort: string } }
 const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elastic' }
 // Local logs are Docker's; every other environment's are a cluster's or
 // Elastic's (viewer/monitors/logs/state.ts sourcesFor). No environment yet
@@ -530,6 +560,7 @@ function LogsView() {
   useEffect(() => {
     if (!folder) setFolder(snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? folders.data?.folders[0]?.path ?? '')
   }, [folders.data, snapshot])
+  const [draft, setDraft] = useState<string | null>(null)
   const src = useApi<Sources>(folder ? `/v1/logs/sources?folder=${enc(folder)}` : null)
   const [env, setEnv] = useState('')
   const [source, setSource] = useState<Sources['sources'][number]['id'] | ''>('')
@@ -560,14 +591,17 @@ function LogsView() {
     const isProtected = d.protectedEnvs.includes(env)
     if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
     const res = await once(() => act('POST', '/v1/monitors/logs', { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map((path, i) => ({ n: i + 1, path })) }))
-    if (res?.isOk) go({ screen: 'monitors', tab: 'running' })
+    // To Running only if you're still on Logs: the start can take a while.
+    if (res?.isOk && currentNav().route.screen === 'monitors' && currentNav().route.tab === 'logs') go({ screen: 'monitors', tab: 'running' })
   }
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16, overflow: 'auto' }}>
       <form aria-label="New log watcher" onSubmit={e => e.preventDefault()} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span class="lbl">Folder</span>
-          <input aria-label="Folder" class="field mono" value={home(folder)} onChange={e => setFolder((e.target as HTMLInputElement).value)} style={{ outline: 'none', fontSize: 12.5 }} />
+          {/* Kept as typed while you type (onInput); every snapshot redraws this
+              screen, and a value set only on blur was put back under the caret. */}
+          <input aria-label="Folder" class="field mono" value={draft ?? home(folder)} onInput={e => setDraft((e.target as HTMLInputElement).value)} onBlur={() => draft !== null && (setFolder(draft), setDraft(null))} style={{ outline: 'none', fontSize: 12.5 }} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span class="lbl">Environment</span>
@@ -630,9 +664,9 @@ function LogsView() {
           <span class="lbl">For</span>
           <Seg label="For" value={forTime} options={d.fors} onChange={setFor} />
           <span class="lbl">Model</span>
-          <Seg label="Model" value={model} options={['opus', 'sonnet', 'haiku']} onChange={setModel} />
+          <Seg label="Model" value={model} options={d?.models ?? [model]} onChange={setModel} />
           <span class="lbl">Effort</span>
-          <Seg label="Effort" value={effort} options={['low', 'medium', 'high']} onChange={setEffort} />
+          <Seg label="Effort" value={effort} options={d?.efforts ?? [effort]} onChange={setEffort} />
         </div>
       </form>
       <aside aria-label="What starts" style={{ width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: 12, background: 'var(--mantle)', alignSelf: 'flex-start' }}>

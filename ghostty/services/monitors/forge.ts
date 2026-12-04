@@ -461,13 +461,16 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const reviews = { ...pr.reviews, approvedBy, required, waiting, threads, reviewers: [...new Set([...pr.reviews.reviewers, ...approvedBy])] }
       // A part that failed this time isn't kept (no stamp, no pipeline), so
       // the next refresh asks for it again.
-      const partsRead = reuse !== null || (approvals !== null && discussions !== null)
-      const jobsRead = green || sameJobs || jobs !== null
+      const partsRead = mr !== null && (reuse !== null || (approvals !== null && discussions !== null))
+      const jobsRead = mr !== null && (green || sameJobs || jobs !== null)
       const gitlab = {
         stamp: partsRead ? stamp : '',
         at: reuse?.gitlab?.at ?? now(),
         pipeline: jobsRead ? pipelineKey : '',
       }
+      // The MR itself unread, its pipeline and branch aren't known: what the
+      // last read had stands, rather than "no pipeline" and "up to date".
+      if (mr === null && had) return { ...pr, pipeline: had.pipeline, branch: had.branch, reviews, mine, review, gitlab }
       return { ...pr, pipeline: sameJobs && !green && had ? had.pipeline : pr.pipeline, reviews, mine, review, gitlab }
     })
     return { me, prs: prs.filter((p): p is Pr => p !== null) }

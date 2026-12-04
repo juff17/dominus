@@ -59,6 +59,27 @@ export function route(method: string, path: string, scope: RouteScope, handler: 
   return { method, pattern: new RegExp(`^${source}$`), keys, scope, handler }
 }
 
+// A path segment as it was meant; a broken escape (%zz) is the caller's
+// mistake, not dominusd's.
+function decoded(segment: string): string {
+  try {
+    return decodeURIComponent(segment)
+  } catch {
+    throw new Problem(400, 'bad-path', 'The path has a broken % escape')
+  }
+}
+
+// The route a method and path ask for, its params decoded once: 404 for no
+// such path, 405 for a path without that method. dominusd's handler and the
+// in-process caller tests use (routes.test.ts) both dispatch through it.
+export function matchRoute(table: readonly Route[], method: string, path: string): { route: Route; params: Params } {
+  const hits = table.filter(r => r.pattern.test(path))
+  const route = hits.find(h => h.method === method)
+  if (!route) throw hits.length ? new Problem(405, 'method-not-allowed', `${method} is not allowed here`) : new Problem(404, 'not-found', 'No such route')
+  const m = route.pattern.exec(path) ?? []
+  return { route, params: Object.fromEntries(route.keys.map((k, i) => [k, decoded(m[i + 1] ?? '')])) }
+}
+
 export const MAX_JSON = 1 << 20
 export const MAX_BYTES = 20 << 20
 

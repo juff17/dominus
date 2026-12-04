@@ -10,6 +10,7 @@ type Ticket = { key: string; title: string; url: string; column: string; type: s
 type Column = { id: string; name: string; phase: 'todo' | 'doing' | 'done' }
 type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
 type View = {
+  showDone: boolean
   missing: string[]
   // Whether each .env key is set, never its value.
   setup: { env: Record<string, boolean>; envFile: string; board: string; team: string; mcp: boolean | null; check: Check }
@@ -79,7 +80,8 @@ export function Tickets() {
                             <span>{c.name}</span>
                             <span class="pill">{cards.length}</span>
                           </span>
-                          {c.phase !== 'done' &&
+                          {/* Done folds to a count unless Settings › Tickets says show it, as Alt+J. */}
+                          {(c.phase !== 'done' || data.showDone) &&
                             cards.map(t => {
                               const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
                               const lead = agents.find(([, a]) => a?.state === 'needs') ?? agents.find(([, a]) => a?.state === 'working') ?? agents[0]
@@ -100,7 +102,7 @@ export function Tickets() {
                                 </button>
                               )
                             })}
-                          {c.phase === 'done' && cards.length > 0 && (
+                          {c.phase === 'done' && !data.showDone && cards.length > 0 && (
                             <span class="sub" style={{ fontSize: 12 }}>
                               {cards.length} done
                             </span>

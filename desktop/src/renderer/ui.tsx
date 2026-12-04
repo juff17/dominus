@@ -3,7 +3,7 @@
 
 import type { ComponentChildren } from 'preact'
 import { useLayoutEffect } from 'preact/hooks'
-import type { Question, State } from './api.ts'
+import { type Question, type Reply, type State, messageOf, say } from './api.ts'
 
 export const ICON = {
   board: 'M3 4h5v16H3zM10 4h5v10h-5zM17 4h4v7h-4z',
@@ -117,6 +117,8 @@ export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo')
     const bytes = new Uint8Array(await f.arrayBuffer())
     const r = await window.dominus.upload(`/v1/images?for=${forWhat}`, bytes, item.type)
     if (r.status === 201) out.push((r.body as { path: string }).path)
+    // The paste was taken from the box: one that didn't land says why.
+    else say({ isOk: false, message: `The image wasn't added: ${messageOf(r as Reply).message}` })
   }
   return out
 }

@@ -1,6 +1,6 @@
 // The sessions Claude Code says are running, from ~/.claude/sessions/.
 
-import { readdirSync } from 'node:fs'
+import { existsSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { isRecord, maybeNum, maybeStr, readJsonFile, str } from '../core/json.ts'
 import { logger, onceLogger, warnOnce } from '../core/log.ts'
@@ -57,9 +57,16 @@ function toSession(v: unknown): Session | null {
   }
 }
 
+// Each file's last good read. Claude Code rewrites a session file in place,
+// so a tick can catch it half written: the session it read last stands in
+// for a few seconds, rather than the agent leaving every client's board for
+// a tick (and its transcript being read again from the start).
+const lastGood = new Map<string, { s: Session; at: number }>()
+const HALF_WRITTEN_MS = 3000
+
 // A session file outlives a crashed process, and a pid can be reused, so the
 // process must still be the one that wrote it.
-export function sessions(dir: string, stat: (pid: number) => string = readStat): Session[] {
+export function sessions(dir: string, stat: (pid: number) => string = readStat, now = Date.now()): Session[] {
   let names: string[] = []
   try {
     names = readdirSync(dir).filter(n => n.endsWith('.json'))
@@ -68,17 +75,22 @@ export function sessions(dir: string, stat: (pid: number) => string = readStat):
     return []
   }
   const list: Session[] = []
+  const listed = new Set(names.map(n => join(dir, n)))
+  for (const path of lastGood.keys()) if (path.startsWith(`${dir}/`) && !listed.has(path)) lastGood.delete(path)
   for (const name of names) {
     const path = join(dir, name)
     // A file gone since the listing is a session that ended: no news.
     const v = readJsonFile(path, onceLogger(log), 'session file skipped')
-    if (v === undefined) continue
+    const had = lastGood.get(path)
+    const held = v === undefined && had && now - had.at < HALF_WRITTEN_MS && existsSync(path) ? had.s : undefined
+    if (v === undefined && !held) continue
     try {
-      const s = toSession(v)
+      const s = held ?? toSession(v)
       if (!s) {
         warnOnce(log, 'session file skipped', new Error('not a session object'), { path })
         continue
       }
+      if (!held) lastGood.set(path, { s, at: now })
       const start = procStart(stat(s.pid))
       if (s.procStart && String(s.procStart) !== start) continue
       list.push(s)

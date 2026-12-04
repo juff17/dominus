@@ -74,10 +74,15 @@ export function scanProcs(dir = '/proc'): string[] | null {
 export const coreOf = (cmd: string | null | undefined): string => (cmd ?? '').replace(/\s*(2>&1|\|.*)\s*$/, '').trim()
 
 // null when it can't tell: no process scan, or nothing left to look for.
+// The command as written is in no process when it quotes anything: its
+// shell holds it as `eval '…'`, each ' written '"'"', and what it runs
+// holds its words with the quotes gone. Either form counts.
 export function aliveIn(procs: string[] | null, cmd: string): boolean | null {
   if (!procs) return null
   const core = coreOf(cmd)
-  return core ? procs.some(p => p.includes(core)) : null
+  if (!core) return null
+  const forms = [core, `eval '${core.replaceAll("'", `'"'"'`)}`, core.replace(/'([^']*)'|"([^"]*)"/g, (_m, a: string | undefined, b: string | undefined) => a ?? b ?? '')]
+  return procs.some(p => forms.some(f => p.includes(f)))
 }
 
 // EPERM is a process that runs as someone else: alive, just not ours.

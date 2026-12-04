@@ -6,7 +6,7 @@
 import type { ApiReply } from '../core/api.ts'
 import type { Caller } from '../services/remote.ts'
 import { SCOPES } from './auth.ts'
-import { Problem, type Reply, type Route, problemReply } from './http.ts'
+import { Problem, type Reply, type Route, matchRoute, problemReply } from './http.ts'
 
 const bodyOf = (r: Reply): unknown => ('json' in r ? r.json : 'bytes' in r ? r.bytes.toString('utf8') : '')
 
@@ -17,11 +17,7 @@ export function routesCaller(routes: readonly Route[], asked: string[] = []): Ca
       const url = new URL(path, 'http://dominusd')
       asked.push(`${method} ${url.pathname}${url.search}`)
       try {
-        const hits = routes.filter(r => r.pattern.test(url.pathname))
-        const r = hits.find(h => h.method === method)
-        if (!r) throw hits.length ? new Problem(405, 'method-not-allowed', `${method} is not allowed here`) : new Problem(404, 'not-found', 'No such route')
-        const m = r.pattern.exec(url.pathname) ?? []
-        const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1] ?? '')]))
+        const { route: r, params } = matchRoute(routes, method, url.pathname)
         const reply = await r.handler({
           method,
           path: url.pathname,

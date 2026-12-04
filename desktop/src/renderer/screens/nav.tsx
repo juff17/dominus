@@ -42,7 +42,7 @@ export function Nav() {
       'AGENTS',
       [
         item('board', 'Board', ICON.board, c?.needs ? `▲ ${c.needs}` : '', 'peach'),
-        item('session', 'Sessions', ICON.session, snapshot ? String(snapshot.agents.filter(a => !a.isWatcher).length || '') : ''),
+        item('session', 'Sessions', ICON.session, snapshot ? String(snapshot.agents.filter(a => a.lane !== null).length || '') : ''),
       ],
     ],
     [

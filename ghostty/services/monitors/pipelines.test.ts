@@ -147,6 +147,18 @@ test('a GitLab refresh keeps a finished or waiting pipeline it had, without read
   assert.deepEqual(shown(second.pipes), shown(first.pipes))
 })
 
+test("a project that fails to read keeps the pipelines it had, so a gate waiting there doesn't vanish", async () => {
+  const q = { forge: 'gl' as const, host: 'gitlab.example.com', projects: ['platform/api', 'gone/project'], refs: ['default branch', 'v*'], prs: [] }
+  const first = await client.fetch(q)
+  const waiting = { ...first.pipes[0], project: 'gone/project', id: 9, pr: '' }
+  const second = await client.fetch(q, { ...first, pipes: [...first.pipes, waiting] })
+  assert.ok(second.ok && second.missed?.includes('gone/project'))
+  assert.deepEqual(
+    second.pipes.filter(p => p.project === 'gone/project').map(p => p.id),
+    [9],
+  )
+})
+
 test('fetching a GitHub host: runs per ref and workflow, and a watched PR’s runs by its head commit', async () => {
   const h = await client.fetch({
     forge: 'gh',

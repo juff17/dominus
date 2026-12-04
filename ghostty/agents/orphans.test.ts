@@ -88,13 +88,22 @@ test('one being approved right now is left, and tried again on the next sweep', 
   assert.deepEqual(w.dismissed, ['p1', 'p1'])
 })
 
-test('with its approval.py gone, the file is removed without it', async () => {
-  const w = world()
-  w.propose('p1', 'gone', { script: join(w.dir, 'removed-worktree', 'approval.py') })
-  await w.sweeper.sweep(new Set(), T0)
-  await w.sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS)
-  assert.deepEqual(w.left(), [])
-  assert.deepEqual(w.dismissed, [])
+test("on its own the sweep removes the file and runs no approval.py; one being approved stays", async () => {
+  const base = mkdtempSync(join(root, 'own-'))
+  const dir = join(base, 'approvals')
+  const sessionsDir = join(base, 'sessions')
+  mkdirSync(dir)
+  mkdirSync(sessionsDir)
+  // A script that would leave a mark if anything ran it.
+  const script = join(base, 'approval.py')
+  writeFileSync(script, `#!/bin/sh\ntouch ${join(base, 'ran')}\n`)
+  const sweeper = orphanSweeper({ dir, sessionsDir })
+  writeFileSync(join(dir, 'p1.json'), JSON.stringify({ id: 'p1', kind: 'retry', status: 'pending', claude_session: 'gone', script }))
+  writeFileSync(join(dir, 'p2.json'), JSON.stringify({ id: 'p2', kind: 'push', status: 'pending', claude_session: 'gone', script, running: { pid: 1, at: T0 } }))
+  await sweeper.sweep(new Set(), T0)
+  await sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS)
+  assert.deepEqual(readdirSync(dir).sort(), ['p2.json'])
+  assert.equal(existsSync(join(base, 'ran')), false)
 })
 
 test("a proposal with no session id, or while the sessions folder can't be read, is never dropped", async () => {

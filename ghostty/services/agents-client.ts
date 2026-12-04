@@ -43,7 +43,8 @@ export function agentsOverApi(c: Caller, agents: () => Agent[], { openKey = '', 
     async answer(a, allow) {
       const refused = answerRefused(a, openKey)
       if (refused) return refused
-      return refusal(await request(c, 'POST', path(a.id, 'answer'), { decision: allow ? 'allow' : 'deny' }), 'not-waiting')
+      // The prompt as the hub shows it: one that replaced it is left alone.
+      return refusal(await request(c, 'POST', path(a.id, 'answer'), { decision: allow ? 'allow' : 'deny', cmd: a.cmd, since: a.since }), 'not-waiting')
     },
     async close(a, place, before) {
       const q = closeHolds(a, agents().find(x => x.id === a.id), place)
@@ -52,7 +53,7 @@ export function agentsOverApi(c: Caller, agents: () => Agent[], { openKey = '', 
         return info(q.refuse, 'cannot-close')
       }
       await before?.()
-      return refusal(await request(c, 'POST', path(a.id, 'close'), { place }), 'cannot-close')
+      return refusal(await request(c, 'POST', path(a.id, 'close'), { place, how: q.how }), 'cannot-close')
     },
     async restart(a) {
       if (!a.stopped || !a.jobId) return info(t('hub.notes.notStopped', { title: a.title }), 'not-stopped')
@@ -68,6 +69,7 @@ export function agentsOverApi(c: Caller, agents: () => Agent[], { openKey = '', 
       if (spec.kind !== 'task') return { ...bad(`${spec.kind} isn't started here`), data }
       return { ...(await request(c, 'POST', '/v1/agents?wait=true', startBody(spec))), data }
     },
+    // request() logs a refusal; the hub's own marks say it in the footer.
     seen: a => void seenOverApi(c, a.id),
   }
 }

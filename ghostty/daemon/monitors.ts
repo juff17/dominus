@@ -4,6 +4,9 @@
 // (services/monitors/model.ts), so the forges are asked once for all.
 
 import { statSync } from 'node:fs'
+import { file } from '../core/contract.ts'
+import { fileVersion, filesVersion } from '../core/versions.ts'
+import { attachedFile } from '../services/monitors/attach.ts'
 import { readApprovals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
@@ -11,16 +14,16 @@ import { expandHome } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
 import { type Monitors, monitors, monitorsWorld } from '../services/monitors/model.ts'
-import { attachDefaults, logsDefaults } from '../services/monitors/options.ts'
-import { type Gate, type Pipe, gateKey, gateSig, pipeKey } from '../services/monitors/pipelines.ts'
+import { attachDefaults, effortChoices, logsDefaults } from '../services/monitors/options.ts'
+import { MODEL_IDS } from '../settings/models.ts'
+import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
-import { type Source, matchesAny } from '../services/monitors/sources.ts'
-import { load as settings } from '../settings/settings.ts'
+import { SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
+import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { type Route, bool, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
-const SOURCES: readonly Source[] = ['docker', 'kubernetes', 'elastic']
 
 export function openMonitors(ctx: Context): Monitors {
   const m = monitors(monitorsWorld(), () => ctx.agents(), readApprovals)
@@ -40,10 +43,12 @@ const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok:
 })
 
 export function prsView(m: Monitors) {
+  // Only a monitor still watching holds a PR, as Alt+M's PRs list has it
+  // (watchedPrs): one whose babysitter ended can be watched again.
   const watched = new Map(
     m
       .running()
-      .filter(r => r.pr)
+      .filter(r => r.pr && r.m.state !== 'ended' && !r.standIn)
       .map(r => [sameUrl(r.pr!.url), r.key]),
   )
   const d = m.data
@@ -51,25 +56,36 @@ export function prsView(m: Monitors) {
     hosts: d.hosts.map(hostView),
     counts: roleCounts(d.hosts, true),
     isRefreshing: d.refreshing,
-    prs: d.hosts.flatMap(h => h.prs.map(pr => ({ ...pr, monitorKey: watched.get(sameUrl(pr.url)) ?? null, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null }))),
+    // The attach drawer's choices and Settings' defaults for them, as Alt+M's
+    // drawer starts with: no client keeps its own.
+    attach: { ...attachDefaults(settings()), models: [...MODEL_IDS], efforts: effortChoices() },
+    // `gitlab` is the cache's own bookkeeping, not the PR.
+    prs: d.hosts.flatMap(h => h.prs.map(({ gitlab: _, ...pr }) => ({ ...pr, monitorKey: watched.get(sameUrl(pr.url)) ?? null, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null }))),
   }
 }
 
-export function pipesView(m: Monitors) {
+export function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
+  const keepMs = keepMsOf(settings()['monitors.pipelines.keepFinished'])
+  const pipelines = p.hosts.flatMap(h =>
+    h.pipes
+      .filter(pipe => !p.dismissed.has(pipeKey(pipe)))
+      .map(pipe => ({
+        ...pipe,
+        key: pipeKey(pipe),
+        // Aged out as Alt+M ages it (shownPipe): a client that draws the
+        // list leaves it out; one that counts or searches can still see it.
+        ...(shownPipe(pipe, { skipped: p.skipped, keepMs, now }) ? {} : { isAged: true }),
+        gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
+      })),
+  )
   return {
     hosts: p.hosts.map(hostView),
     isRefreshing: p.refreshing,
     dismissed: [...p.dismissed],
-    pipelines: p.hosts.flatMap(h =>
-      h.pipes
-        .filter(pipe => !p.dismissed.has(pipeKey(pipe)))
-        .map(pipe => ({
-          ...pipe,
-          key: pipeKey(pipe),
-          gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
-        })),
-    ),
+    // Gates waiting for you, skipped ones and aged pipelines' left out.
+    waiting: p.hosts.flatMap(h => h.pipes.filter(pipe => !p.dismissed.has(pipeKey(pipe)) && shownPipe(pipe, { skipped: p.skipped, keepMs, now }))).reduce((n, pipe) => n + shownGates(pipe, p.skipped).length, 0),
+    pipelines,
   }
 }
 
@@ -125,6 +141,19 @@ function gateOf(pipe: Pipe, key: string): Gate {
 }
 
 export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
+  // Each view's version from what it's made of, cheaply: when each host was
+  // fetched (a refresh from any client), what was skipped or dismissed, the
+  // agents and their monitors, the proposals waiting under them, the attach
+  // records, and the Settings the attach drawer starts from.
+  const agentsAt = () => ctx.state()?.at ?? 0
+  const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
+  ctx.resource('/v1/monitors', () => [agentsAt(), proposals(), fileVersion(attachedFile())])
+  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, agentsAt(), proposals(), fileVersion(settingsFile())])
+  // The minute too: a finished pipeline ages out as time passes.
+  ctx.resource('/v1/pipelines', () => {
+    const p = m.data.pipes
+    return [p.refreshing, p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], settings()['monitors.pipelines.keepFinished'], Math.floor(Date.now() / 60_000)]
+  })
   return [
     route('GET', '/v1/monitors', 'read', () => ok(runningView(m))),
 
@@ -167,24 +196,24 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     }),
 
     route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/run', 'approve', async req => {
-      const pipe = pipeOf(m, decodeURIComponent(req.params.pipelineKey))
-      const gate = gateOf(pipe, decodeURIComponent(req.params.gateKey))
+      const pipe = pipeOf(m, req.params.pipelineKey)
+      const gate = gateOf(pipe, req.params.gateKey)
       return ctx.act(req, 'run gate', { id: gateKey(pipe, gate) }, async () => actionBody(await m.runGate(pipe, gate)))
     }),
 
     route('POST', '/v1/pipelines/{pipelineKey}/gates/{gateKey}/skip', 'act', req => {
-      const pipe = pipeOf(m, decodeURIComponent(req.params.pipelineKey))
-      m.skipGate(pipe, gateOf(pipe, decodeURIComponent(req.params.gateKey)))
+      const pipe = pipeOf(m, req.params.pipelineKey)
+      m.skipGate(pipe, gateOf(pipe, req.params.gateKey))
       return none()
     }),
 
     route('POST', '/v1/pipelines/{pipelineKey}/dismiss', 'act', req => {
-      m.dismiss(pipeKey(pipeOf(m, decodeURIComponent(req.params.pipelineKey))), true)
+      m.dismiss(pipeKey(pipeOf(m, req.params.pipelineKey)), true)
       return none()
     }),
 
     route('DELETE', '/v1/pipelines/{pipelineKey}/dismiss', 'act', req => {
-      m.dismiss(decodeURIComponent(req.params.pipelineKey), false)
+      m.dismiss(req.params.pipelineKey, false)
       return none()
     }),
 
@@ -199,6 +228,8 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         protectedEnvs: o.envs.filter(e => matchesAny(e, o.protect)),
         levels: o.levels,
         fors: o.fors,
+        models: [...o.models],
+        efforts: o.efforts,
         defaults: { level: o.level, for: o.for, model: o.model, effort: o.effort },
       })
     }),

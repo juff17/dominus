@@ -118,6 +118,10 @@ test('start an agent: what it refuses', async () => {
   assert.equal(bad.status, 422)
   assert.equal(bad.body.errors[0].field, 'model')
   assert.equal((await post('/v1/agents', { folder: '/tmp', prompt: '   ' })).status, 422)
+  // A folder that isn't there is refused, not started in.
+  const nowhere = await post('/v1/agents', { folder: '/no/such/folder', prompt: 'x' })
+  assert.equal(nowhere.status, 422)
+  assert.equal(nowhere.body.errors[0].field, 'folder')
 })
 
 test('answer: a background agent has no prompt on screen to answer; one not asking is refused', async () => {
@@ -128,6 +132,10 @@ test('answer: a background agent has no prompt on screen to answer; one not aski
   assert.equal((await post('/v1/agents/s-work/answer', { decision: 'deny' })).status, 409)
   assert.equal((await post('/v1/agents/s-perm/answer', { decision: 'maybe' })).status, 422)
   assert.equal((await post('/v1/agents/nobody/answer', { decision: 'allow' })).status, 404)
+  // A prompt other than the one the caller showed is left alone.
+  const changed = await post('/v1/agents/s-perm/answer', { decision: 'allow', cmd: 'Bash(something else)' })
+  assert.equal(changed.status, 409)
+  assert.equal(changed.body.type, 'changed')
 })
 
 test('go and the hub: with no workspace running, each says so and raises nothing', async () => {
@@ -158,11 +166,27 @@ test('terminal and transcript', async () => {
 test('diagrams: listed and served as the image the pane drew', async () => {
   const list = (await get('/v1/agents/s-done/diagrams')).body.diagrams
   assert.deepEqual(list.map(x => x.title), ['Login flow'])
-  const img = await get('/v1/agents/s-done/diagrams/0/image')
+  // Its id is its picture's name, kept while other diagrams close.
+  assert.ok(list[0].id && list[0].id !== '0')
+  const img = await get(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}/image`)
   assert.equal(img.type, 'image/png')
   assert.equal(img.raw.subarray(1, 4).toString(), 'PNG')
   assert.equal((await get('/v1/agents/s-done/diagrams/9/image')).status, 404)
   assert.deepEqual((await get('/v1/agents/s-work/diagrams')).body.diagrams, [])
+})
+
+test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
+  const revs = async () => (await get('/v1/snapshot')).body.revs
+  const was = await revs()
+  for (const path of ['/v1/todos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/agents/*/diagrams']) assert.ok(was[path], `no version for ${path}`)
+  // Pipelines' version moves each minute (a finished one ages out), so it's left out here.
+  const still = ({ '/v1/pipelines': _, ...rest }) => rest
+  assert.deepEqual(still(await revs()), still(was), 'nothing changed, nothing moves')
+  const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
+  const now = await revs()
+  assert.notEqual(now['/v1/todos'], was['/v1/todos'])
+  assert.equal(now['/v1/settings'], was['/v1/settings'])
+  await del(`/v1/todos/${added.body.id}`)
 })
 
 test('seen moves a finished agent from Done to Idle', async () => {
@@ -189,7 +213,11 @@ test('close: refused while it works; an idle background agent is ended', async (
   const busy = await post('/v1/agents/s-work/close')
   assert.equal(busy.status, 409)
   assert.ok(busy.body.title)
-  const r = await post('/v1/agents/s-done/close', { place: 'tab 2' })
+  // The question said its tab would close; it would now end a job instead.
+  const other = await post('/v1/agents/s-done/close', { place: 'tab 2', how: 'tab' })
+  assert.equal(other.status, 409)
+  assert.equal(other.body.type, 'changed')
+  const r = await post('/v1/agents/s-done/close', { place: 'tab 2', how: 'job' })
   assert.equal(r.status, 200)
   assert.ok(r.body.message)
 })
@@ -206,6 +234,8 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.deepEqual(whole.files.map(f => f.path).sort(), ['log.js', 'sync.js'])
   assert.match(whole.diff, /\+export const log/)
   const one = (await get(`/v1/proposals/1001-push-gad/diff?commit=${w.shas.first}`)).body
+  // Only a commit's id: nothing git would read as an option.
+  assert.equal((await get('/v1/proposals/1001-push-gad/diff?commit=--output=/tmp/x')).status, 422)
   assert.deepEqual(one.files.map(f => f.path), ['sync.js'])
   const file = (await get('/v1/proposals/1001-push-gad/diff?path=log.js')).body
   assert.deepEqual(file.files.map(f => f.path).sort(), ['log.js', 'sync.js'], 'the file list stays whole')
@@ -392,6 +422,10 @@ test('todos: list, add, change, finish, delete', async () => {
   assert.equal(changed.body.note, 'the yaml')
   assert.ok(changed.body.doneAt)
   assert.equal((await patch(`/v1/todos/${id}`, { isDone: false })).body.doneAt, null)
+  // The Todo pane's edit sends every field back, a type of none as null.
+  const cleared = await patch(`/v1/todos/${id}`, { title: 'Check the API docs', category: 'docs', type: null, note: 'the yaml' })
+  assert.equal(cleared.status, 200)
+  assert.equal(cleared.body.type, null)
   assert.equal((await patch(`/v1/todos/${id}`, { category: 'nope' })).status, 422)
   assert.equal((await patch(`/v1/todos/${id}`, { title: '' })).status, 422)
   assert.equal((await post('/v1/todos', { note: 'no title' })).status, 422)
@@ -464,6 +498,12 @@ test('settings: read, change, refuse, reset', async () => {
   const keys = s.sections.flatMap(x => x.rows).filter(r => r.type === 'key' && r.kind === 'alt')
   const taken = await patch('/v1/settings', { [keys[0].key]: keys[1].value })
   assert.equal(taken.status, 409)
+  // A change that's refused saves nothing: the model below stays as it was.
+  const both = await patch('/v1/settings', { 'newAgent.task.model': 'haiku', [keys[0].key]: 'alt+z', [keys[1].key]: 'alt+z' })
+  assert.equal(both.status, 409)
+  const now = (await get('/v1/settings')).body.sections.flatMap(x => x.rows)
+  assert.equal(now.find(r => r.key === 'newAgent.task.model').value, 'sonnet')
+  assert.equal(now.find(r => r.key === keys[0].key).value, keys[0].value)
   const reset = (await del('/v1/settings/newAgent.task.model')).body
   assert.equal(reset.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, row.default)
   assert.equal((await del('/v1/settings/no.such')).status, 404)

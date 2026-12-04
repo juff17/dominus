@@ -417,3 +417,16 @@ test('with Restart stopped agents on, each stopped task agent is restarted once 
   assert.ok(existsSync(join(run, 'restarted', 'stop1')))
   setRestart(false)
 })
+
+test('two processes on one session make one agent, the one in a tab', async () => {
+  const { oneEach } = await import('./tick.ts')
+  const a = (id: string, pane: unknown) => ({ id, pane }) as unknown as import('./classify.ts').Agent
+  const kept = oneEach([a('s1', null), a('s2', null), a('s1', { pane: '%3' })])
+  assert.deepEqual(
+    kept.map(x => [x.id, Boolean(x.pane)]),
+    [
+      ['s2', false],
+      ['s1', true],
+    ],
+  )
+})

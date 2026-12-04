@@ -35,6 +35,9 @@ export type World = {
   // Opens a link.
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
   agents: () => Agent[] | null
+  // Waits for dominusd's first list of agents (or gives up), so a panel
+  // opened on a proposal finds its monitor rather than a stand-in row.
+  agentsFirst: () => Promise<unknown>
   proposals: () => Proposal[]
   approvals: ApprovalsWorld
   go: (a: Reachable, layout: string) => Promise<Shown>
@@ -48,7 +51,7 @@ export type ViewIo = { draw: () => void; quit: () => void; outside: (cmd: string
 
 export type Io = World & ViewIo
 
-export const world = (runner: Runner = run, api: Caller = apiCaller()): World => ({
+export const world = (runner: Runner = run, api: Caller = apiCaller(), feed = agentsFeed()): World => ({
   api,
   tabFolder: layout =>
     tabFolder({
@@ -61,7 +64,8 @@ export const world = (runner: Runner = run, api: Caller = apiCaller()): World =>
   setFromPrs: on => changeSettings(api, { 'monitors.pipelines.fromPrs': on }),
   dontAskStop: () => changeSettings(api, { 'hub.askStopMonitor': false }),
   spawn,
-  agents: agentsFeed(),
+  agents: feed,
+  agentsFirst: () => feed.first(),
   proposals: () => readApprovals(),
   approvals: approvalsWorld(),
   go,

@@ -10,8 +10,9 @@ import { type Image, imageList } from '../core/images.ts'
 import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
-import { CATEGORIES, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, find, handoffHere, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
+import { defaultFolder, defaultFolderSetting, load as settings } from '../settings/settings.ts'
+import { CATEGORIES, STORE, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
+import { fileVersion } from '../core/versions.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
 import { type ActionResult, type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
@@ -79,7 +80,10 @@ function fieldsOf(o: Record<string, unknown>): Partial<Item> {
     if (!c) throw invalid('category', `category must be one of ${CATEGORIES.map(x => x.name).join(', ')}`)
     out.cat = c
   }
-  if (o.type !== undefined) {
+  // null clears the type, as the contract says: the Todo pane's edit sends
+  // a todo's fields back as they are, and most have none.
+  if (o.type === null) out.type = null
+  else if (o.type !== undefined) {
     const ty = taskType(o.type)
     if (ty === undefined) throw invalid('type', `type must be null or one of ${TYPES.map(x => x.name).join(', ')}`)
     out.type = ty
@@ -91,16 +95,41 @@ function fieldsOf(o: Record<string, unknown>): Partial<Item> {
   return out
 }
 
+// By its whole id: the store's own find() takes a unique start of one,
+// for the command line, and an id a client kept from an older list could
+// then name another todo.
 function need(id: string): Item {
-  const i = find(load(), id)
+  const i = load().find(x => x.id === id)
   if (!i) throw notFound(t('desktop.api.todoGone'))
   return i
+}
+
+// Where a todo goes when the caller names no folder (a client with no agent
+// open to take it from): Settings' Default folder, else home, as a start
+// from New agent does.
+const folderOf = (given: string | undefined): string => expandHome(given?.trim() || defaultFolder(settings()))
+
+// The store's version, and while a filing is open the 5 s it's in: a
+// filer that dies quietly turns its filing failed by the clock, which the
+// file doesn't show. The store is read again only when it changed.
+function todosVersion(): () => unknown {
+  let seen = { file: '\0', bucket: -1, filing: false }
+  return () => {
+    const file = fileVersion(STORE)
+    const bucket = Math.floor(Date.now() / 5000)
+    // Read again when the file changed, and while a filing is open each 5 s,
+    // so one that failed by the clock stops ticking once it has.
+    if (file !== seen.file || (seen.filing && bucket !== seen.bucket)) seen = { file, bucket, filing: load().some(i => filingState(i) === 'filing') }
+    return [file, seen.filing ? bucket : 0]
+  }
 }
 
 // `todoSvc` runs the filer and agents; tests hand it fakes.
 export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): Route[] {
   // The store's old home, before it moved under state, carries over.
   moveOldStoreOnce()
+  // Changed here, by /todo and the filer (todo-cli.ts), or by an agent's hand-off.
+  ctx.resource('/v1/todos', todosVersion())
   return [
     route('GET', '/v1/todos', 'read', req => {
       const showDone = req.query.get('done') !== 'false'
@@ -117,13 +146,13 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       if (!fields.title) throw invalid('title', 'title is required')
       const images = Array.isArray(o.images) ? (imageList(o.images) as Image[]) : undefined
       const replaces = str(o, 'replaces')
-      const old = replaces ? find(load(), replaces) : undefined
+      const old = replaces ? load().find(x => x.id === replaces) : undefined
       if (old) todoSvc.stopFiler(old)
       const mine = { ...fields, title: fields.title, by: 'you' as const, ...(images || replaces ? { images: images ?? [] } : {}) }
       let item = replaces ? replaceFiling(replaces, mine) : undefined
       if (!item) {
-        const folder = expandHome(str(o, 'folder') ?? '')
-        const place = folder ? await repoOf(folder) : { root: '', repo: '', worktree: '', branch: '' }
+        const folder = folderOf(str(o, 'folder', { empty: true }))
+        const place = await repoOf(folder)
         item = add({ ...mine, root: place.root, repo: place.repo, ...(place.worktree ? { worktree: place.worktree } : {}), ...(place.branch ? { branch: place.branch } : {}), ...(folder ? { cwd: folder } : {}) })
       }
       if (!item) throw invalid('title', t('desktop.api.todoNotSaved'))
@@ -169,7 +198,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     route('POST', '/v1/todos/file', 'act', async req => {
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
-      const folder = expandHome(str(o, 'folder', { required: true }) ?? '')
+      const folder = folderOf(str(o, 'folder', { empty: true }))
       const images = Array.isArray(o.images) ? (imageList(o.images) as Image[]) : []
       return ok(body(todoSvc.file(folder, text, images)))
     }),
@@ -183,7 +212,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const ids = strings(o, 'todoIds')
       if (!ids?.length) throw invalid('todoIds', 'todoIds must name at least one todo')
       for (const id of ids) need(id)
-      const folder = expandHome(str(o, 'folder', { required: true }) ?? '')
+      const folder = folderOf(str(o, 'folder', { empty: true }))
       const v = settings()
       const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: str(o, 'model') || v['todo.handoff.model'] }
       return ctx.act(req, 'hand off todos', { n: ids.length }, () => handOff(todoSvc, ids.map(need), folder, how))

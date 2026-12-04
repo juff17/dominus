@@ -7,21 +7,10 @@ import type { Link } from './links.ts'
 
 export type Section = 'you' | 'broke' | 'work' | 'watch' | 'done'
 
-export type Action =
-  | 'allow'
-  | 'deny'
-  | 'go'
-  | 'dismiss'
-  | 'post'
-  | 'push'
-  | 'run'
-  | 'approve'
-  | 'retry'
-  | 'move'
-  | 'again'
-  | 'skip'
-  | 'edit'
-  | 'review'
+// Every button a row can have: the tray route takes these and no other
+// (daemon/tray.ts), and the contract lists the same (openapi.yaml).
+export const ACTIONS = ['allow', 'deny', 'go', 'dismiss', 'post', 'push', 'run', 'approve', 'retry', 'move', 'again', 'skip', 'edit', 'review'] as const
+export type Action = (typeof ACTIONS)[number]
 
 // The first action is the usual answer. `id` stays the same while the row is
 // about the same thing, so the widget can tell new rows from ones it has

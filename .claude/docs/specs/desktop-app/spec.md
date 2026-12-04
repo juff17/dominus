@@ -1,6 +1,6 @@
 # Spec: Dominus desktop app and shared backend
 
-**Owner:** juff17 · **Status:** Built (stages 1 to 8, with the services layer, the merged agent watch and tokens from backend-plan.md; MCP and remote clients are design only) · **Updated:** 2026-12-03
+**Owner:** juff17 · **Status:** Built (stages 1 to 8, with the services layer, the merged agent watch and tokens from backend-plan.md; MCP and remote clients are design only) · **Updated:** 2026-12-04
 **Design:** the "Desktop: one backend, three apps" and "Desktop app (draft)" pages of the Dominus canvas
 **Contract:** [openapi.yaml](openapi.yaml)
 
@@ -12,7 +12,7 @@ The TUI can't show what a desktop window can: a real terminal next to a rendered
 
 We are building two things:
 
-1. **dominusd**: agentd grows into the one backend. It owns state, runs every action, and serves a local HTTP and WebSocket API on a Unix socket.
+1. **dominusd**: agentd grew into the one backend (agentd's tick is now dominusd's watch). It owns state, runs every action, and serves a local HTTP API with server-sent events on a Unix socket.
 2. **The desktop app**: an Electron app with every TUI feature, drawn in the shared Verdigris theme. It talks only to dominusd.
 
 The tray and then the TUI move onto the same API, so that all three clients show the same state and act through the same code.
@@ -36,7 +36,7 @@ The tray and then the TUI move onto the same API, so that all three clients show
 
 ## Context and scale
 
-- **Brownfield.** agentd (`ghostty/agents/agentd.ts`) ticks once a second (`TICK_MS`). It writes `$XDG_RUNTIME_DIR/agent-hub/state.json`. It exits 15 s after its last client leaves.
+- **Brownfield (before this work).** agentd (`ghostty/agents/agentd.ts`) ticks once a second (`TICK_MS`). It writes `$XDG_RUNTIME_DIR/agent-hub/state.json`. It exits 15 s after its last client leaves.
 - **The other stores**, all named in `ghostty/core/contract.json`:
   - `settings.json`, `todos.json` and `images/` in the state directory;
   - `approvals/`, `notes/` and `stop-requests/` in the run directory.
@@ -54,7 +54,7 @@ The tray and then the TUI move onto the same API, so that all three clients show
   - `desktop/` needs a bundler for its renderer, so it has its own `package.json` and build. The no-build rule doesn't apply there.
 - **Layers:** `tests/contract/layers.test.mjs` enforces them.
   - dominusd's API server is a new app-level layer in `ghostty/` (`ghostty/daemon/`), level with hub, tray and viewer.
-  - `desktop/` imports nothing from `ghostty/`. It depends only on the contract and `theme/`.
+  - `desktop/`'s renderer imports only pure, browser-safe modules from `ghostty/` (the context window's share, the rail gear's art); its main process uses `ghostty/core/` (api.ts, the client every app shares, with contract.ts and log.ts).
 
 ## Glossary
 
@@ -88,7 +88,7 @@ flowchart LR
   World[Claude Code, tmux,<br/>gh, glab, Jira, approval.py]
   Theme[theme/verdigris.json]
 
-  Desk -- HTTP + WS on api.sock --> API
+  Desk -- HTTP + SSE on api.sock --> API
   Tray -- stage 7 --> API
   TUI -- stage 8 --> API
   TUI -. until stage 8 .-> Files
@@ -101,13 +101,12 @@ flowchart LR
   Theme -. generates .-> TUI & Tray & Desk
 ```
 
-- **What dominusd does.** It runs the existing tick and adds two things: an HTTP and WebSocket server on `api.sock`, and an actions module.
-  - Today's action code moves down from the tray (`ghostty/tray/tray.ts` ACTS, `approvals.ts`) and the TUI popups into `ghostty/agents/`. dominusd and the not-yet-migrated clients then call the same functions. Deleting the old copies is the test that the move is complete.
+- **What dominusd does.** It runs the agent watch (`daemon/watch.ts`) and adds two things: an HTTP server with server-sent events on `api.sock`, and the shared actions in `ghostty/services/` (backend-plan.md stage 3b), which every route calls. The old copies in the tray and the popups are deleted.
 - **The socket.**
   - It is `$XDG_RUNTIME_DIR/agent-hub/api.sock` with mode 0600, and the run directory is already 0700.
   - `contract.json` gains a `sockets.api` entry, so every language finds it the same way.
   - The agent sandbox (`ghostty/agents/sandbox.json`) denies the socket, so a sandboxed agent can't approve its own proposal.
-- **Lifetime.** An open WebSocket counts as a client, so dominusd stays up while the desktop app is open. `client.ts`'s `ensureDaemon` starts it, for the desktop app too.
+- **Lifetime.** An open event stream counts as a client, so dominusd stays up while the desktop app is open. `core/api.ts`'s `ensureApi` starts it, for every client, one start at a time.
 - **The Electron app.**
   - The main process connects to the socket, because a renderer can't open Unix sockets. It hands the renderer typed calls and events over IPC.
   - The main process also spawns the Session terminal locally with node-pty:
@@ -130,12 +129,12 @@ Full contract: [openapi.yaml](openapi.yaml). Every endpoint is new.
 |---|---|---|
 | `GET /v1/health` | Is dominusd up, and which API version it serves | 2 |
 | `GET /v1/snapshot` | Agents, counts and proposal summaries in one read | 2 |
-| `GET /v1/events` (WebSocket) | A `snapshot` event on every change (at most 1 per second), and `actionResult` events | 2 |
+| `GET /v1/events` (server-sent events) | A `snapshot` event on every change (at most 1 per second), carrying each fetched resource's version in `revs`, and `actionResult` events | 2 |
 | `POST /v1/agents` | Start an agent: New agent, or a ticket's worker, reviewer or tester | 3 |
 | `POST /v1/agents/{agentId}/answer` | Allow or deny the permission prompt the agent waits on | 3 |
-| `POST /v1/agents/{agentId}/focus` | Bring the agent's pane to the front in Ghostty | 3 |
+| `POST /v1/agents/{agentId}/go` | Bring the agent's pane to the front in Ghostty | 3 |
 | `POST /v1/agents/{agentId}/seen` | Mark a done agent as seen | 3 |
-| `POST /v1/agents/{agentId}/stop` | Stop a background agent | 3 |
+| `POST /v1/agents/{agentId}/close` | Close a tab or stop a background agent | 3 |
 | `POST /v1/agents/{agentId}/restart` | Restart a stopped background agent | 3 |
 | `GET /v1/agents/{agentId}/transcript` | The Transcript tab, paged by cursor | 3 |
 | `GET /v1/proposals` | Pending and failed proposals | 3 |
@@ -145,10 +144,10 @@ Full contract: [openapi.yaml](openapi.yaml). Every endpoint is new.
 | `DELETE /v1/proposals/{proposalId}` | Dismiss the proposal | 3 |
 | `GET /v1/folders` | The Folder field's suggestions | 3 |
 | `POST /v1/images` | Store a pasted or dropped image | 3 |
-| `POST /v1/monitors` | Watch a PR, a pipeline or logs | 5 |
+| `POST /v1/monitors/{pr,pipeline,logs}` | Watch PRs, a pipeline or logs | 5 |
 | `POST /v1/monitors/{monitorKey}/stop` | Stop one monitor | 5 |
-| `GET /v1/prs` | Open PRs and MRs, cached for 60 s | 5 |
-| `GET /v1/pipelines` | Recent pipelines and their stages, cached for 60 s | 5 |
+| `GET /v1/prs` | Open PRs and MRs, as dominusd last fetched them (`?refresh=true` fetches) | 5 |
+| `GET /v1/pipelines` | Recent pipelines and their stages, as last fetched | 5 |
 | `GET /v1/tickets` | Unassigned and own tickets from Jira, read only | 6 |
 | `GET /v1/todos` | List todos | 6 |
 | `POST /v1/todos` | Add a todo | 6 |
@@ -156,8 +155,8 @@ Full contract: [openapi.yaml](openapi.yaml). Every endpoint is new.
 | `DELETE /v1/todos/{todoId}` | Delete a todo | 6 |
 | `GET /v1/settings` | Every setting, with its default and choices | 6 |
 | `PATCH /v1/settings` | Set or reset settings | 6 |
-| `GET /v1/diagrams` | List diagrams | 6 |
-| `GET /v1/diagrams/{diagramId}` | One diagram with its Mermaid source | 6 |
+| `GET /v1/agents/{agentId}/diagrams` | List an agent's diagrams, each id its picture's file name | 6 |
+| `GET /v1/agents/{agentId}/diagrams/{diagramId}/image` | One diagram's picture | 6 |
 
 Choices a reader might question:
 
@@ -166,7 +165,7 @@ Choices a reader might question:
   - Events resend the whole snapshot instead of patches, because a resend is small at this scale and a reconnect needs no replay.
 - **What returns 202.** Actions that run a script or start a process (start, restart, approve, start a monitor) return `202` with an `actionId`. The `actionResult` event and the next snapshot then report the outcome. Quick actions answer `200` with `{ isOk, message }`.
 - **Ticket roles** start through `POST /v1/agents` with a `ticket` field, not through an endpoint of their own.
-- **Retries.** `POST /v1/agents` and `POST /v1/monitors` accept `Idempotency-Key`, kept for 10 minutes, so a retried click doesn't start two agents. Approving can't run twice anyway: the approval script's lock and its `running` marker prevent it, and a second call gets `409 running`.
+- **Retries.** Not built: `Idempotency-Key` was planned for `POST /v1/agents` and the monitor starts. Clients wait for an action's result (`?wait=true`, up to 10 minutes) rather than retrying, a restart of one job runs once however many ask, and approving can't run twice: the approval script's lock and its `running` marker prevent it.
 - **Times** are epoch milliseconds, as in `state.json`. Fields are camelCase. Proposal files stay snake_case on disk and are translated at the API.
 - **Versioning.** Additive changes keep `/v1`. A client must ignore fields it doesn't know and draw unknown enum values with the fallback the schema names.
 
@@ -224,8 +223,8 @@ sequenceDiagram
       P->>P: status = done, result saved
     end
     P-->>S: exit, with the result JSON
-    S-->>D: WS actionResult {actionId, isOk, message}
-    S-->>D: WS snapshot (the proposal leaves or shows failed)
+    S-->>D: SSE actionResult {actionId, result}
+    S-->>D: SSE snapshot (the proposal leaves or shows failed)
   end
 ```
 
@@ -237,20 +236,20 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant C as Client
-  participant L as client.ts
+  participant L as core/api.ts
   participant S as dominusd
-  C->>L: ensureDaemon()
+  C->>L: ensureApi()
   alt api.sock is missing or refuses
     L->>S: spawn dominusd (detached)
   end
-  C->>S: WS /v1/events
+  C->>S: GET /v1/events (SSE)
   S-->>C: snapshot
   loop every tick that changes something
     S-->>C: snapshot
   end
   opt socket drops
     C->>C: show "reconnecting", retry after 0.5, 1, 2, then every 5 s
-    C->>S: WS /v1/events
+    C->>S: GET /v1/events (SSE)
     S-->>C: snapshot (replaces everything held)
   end
 ```
@@ -285,7 +284,7 @@ What ships in which stage. The canvas is the reference for layout.
 |---|---|
 | Unit (`ghostty/`, node:test) | Action functions after the move: launch plans, the proposal argv, stop and restart, translating snake_case to camelCase. They run against a temporary run and state directory, as today's agentd tests do |
 | Contract | dominusd's real responses validate against `openapi.yaml`, for every endpoint, on fixture state. The desktop's typed client is generated from the same file, so a contract change that breaks it fails `npm run typecheck` |
-| Integration | dominusd on a temporary socket with a fake `approval.py`: concurrent approvals give one `202` and one `409 running`, and a killed approval leaves `running` and then fails safely. A WebSocket reconnect gets a full snapshot. dominusd stays up while a socket is open |
+| Integration | dominusd on a temporary socket with a fake `approval.py`: concurrent approvals give one `202` and one `409 running`, and a killed approval leaves `running` and then fails safely. An event stream reconnect gets a full snapshot. dominusd stays up while a socket is open |
 | End to end (desktop) | Playwright drives Electron against dominusd serving fixture state. It covers Board to Session, starting an agent, and approving a push with the seen-all gate |
 | Regression | The existing TUI golden tests and tray tests pass unchanged through stage 6, and again after each client moves onto the API |
 | Theme | The colours contract test checks every generated copy against `theme/verdigris.json` |

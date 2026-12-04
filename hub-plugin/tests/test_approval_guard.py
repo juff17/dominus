@@ -25,8 +25,8 @@ class Guard(unittest.TestCase):
         self.logs = Path(tmp.name) / "logs"
         self.env = dict(os.environ, AGENT_HUB_LOG_DIR=str(self.logs))
 
-    def hook(self, command, tool="Bash"):
-        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": {"command": command}}
+    def hook(self, command, tool="Bash", tool_input=None):
+        payload = {"hook_event_name": "PreToolUse", "tool_name": tool, "tool_input": tool_input or {"command": command}}
         r = subprocess.run([str(HOOK)], input=json.dumps(payload), env=self.env, capture_output=True, text=True,
                            timeout=30)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
@@ -154,10 +154,53 @@ class Guard(unittest.TestCase):
         ):
             self.assertEqual(self.hook(command), "allow", command)
 
-    def test_it_is_registered_for_bash(self):
+    def test_settings_that_approve_by_themselves_are_out_of_an_agents_reach(self):
+        self.env["AGENT_HUB_SETTINGS"] = "/tmp/elsewhere/settings.json"
+        for command in (
+            """jq '."approvals.push" = "auto"' ~/.local/state/agent-hub/settings.json > /tmp/s && mv /tmp/s ~/.local/state/agent-hub/settings.json""",
+            "echo '{}' > $XDG_STATE_HOME/agent-hub/settings.json",
+            """python3 -c 'open("/home/u/.local/state/agent-hub/settings.json", "w")'""",
+            "AGENT_HUB_SETTINGS=/tmp/x node set.js",
+            # Settings of its own, by moving where approval.py looks.
+            f"XDG_STATE_HOME=/tmp/x python3 {SCRIPT} propose push https://github.com/u/r/pull/1 --session s",
+            f"export XDG_STATE_HOME=/tmp/x; python3 {SCRIPT} propose push https://github.com/u/r/pull/1 --session s",
+            f"env HOME=/tmp/h python3 {SCRIPT} propose push https://github.com/u/r/pull/1 --session s",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+        for command in (
+            "grep -n approvals ~/.local/state/agent-hub/settings.json",
+            "cat ~/.local/state/agent-hub/settings.json",
+            "jq . ~/.local/state/agent-hub/settings.json",
+            'git commit -m "The guard keeps agents off agent-hub/settings.json"',
+            'git commit -m "Guard denies HOME= before approval.py"',
+        ):
+            self.assertEqual(self.hook(command), "allow", command)
+        self.assertEqual(self.hook("sed -i s/ask/auto/ ~/.local/state/agent-hub/settings.json"), "deny")
+        # A test file only named like it isn't approval.py.
+        self.assertEqual(self.hook("HOME=/tmp/h python3 -m pytest hub-plugin/tests/test_pr_babysit_approval.py"), "allow")
+        for tool, field in (("Write", "file_path"), ("Edit", "file_path"), ("MultiEdit", "file_path")):
+            self.assertEqual(self.hook("", tool, {field: str(Path.home() / ".local/state/agent-hub/settings.json")}), "deny", tool)
+            self.assertEqual(self.hook("", tool, {field: "/tmp/elsewhere/settings.json"}), "deny", f"{tool} at the override")
+            self.assertEqual(self.hook("", tool, {field: "/tmp/project/settings.json"}), "allow", f"{tool} of another settings.json")
+        self.assertEqual(self.hook("", "Read", {"file_path": "/tmp/elsewhere/settings.json"}), "allow", "reading is fine")
+        log = (self.logs / "approval_guard.log").read_text()
+        self.assertIn("INFO approval_guard: settings change denied", log)
+
+    def test_the_file_tools_cannot_read_or_write_the_api_token_or_socket(self):
+        for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Write", "file_path"), ("Edit", "file_path")):
+            self.assertEqual(self.hook("", tool, {field: "/run/user/1000/agent-hub/api.token"}), "deny", tool)
+            self.assertEqual(self.hook("", tool, {field: "/run/user/1000/agent-hub/api.sock"}), "deny", tool)
+        self.assertEqual(self.hook("", "Read", {"file_path": "/home/u/projects/dominus/ghostty/core/token.ts"}), "allow")
+        self.assertEqual(self.hook("", "Grep", {"pattern": "x"}), "allow", "no path, the working folder")
+        # The folder they're in, searched whole.
+        runtime = Path(self.env.get("XDG_RUNTIME_DIR") or "/tmp") / "agent-hub"
+        self.assertEqual(self.hook("", "Grep", {"pattern": ".", "path": str(runtime)}), "deny")
+
+    def test_it_is_registered_for_bash_and_the_file_tools(self):
         entries = json.loads(HOOKS_JSON.read_text())["hooks"]["PreToolUse"]
-        commands = [h["command"] for e in entries if e["matcher"] == "Bash" for h in e["hooks"]]
-        self.assertIn("${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.py", commands)
+        for tool in ("Bash", "Read", "Grep", "Write", "Edit", "MultiEdit", "NotebookEdit"):
+            commands = [h["command"] for e in entries if tool in e["matcher"].split("|") for h in e["hooks"]]
+            self.assertIn("${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.py", commands, tool)
 
 
 if __name__ == "__main__":

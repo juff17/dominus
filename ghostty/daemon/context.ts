@@ -3,16 +3,18 @@
 // actions that run past their request (approve, start an agent) and report
 // on the stream when they end.
 
-import { randomBytes } from 'node:crypto'
+import { createHash, randomBytes } from 'node:crypto'
 import type { Agent } from '../agents/classify.ts'
 import { type Proposal, readApprovals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
-import { type Logger, errorMessage } from '../core/log.ts'
+import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { Result, Tone } from '../services/result.ts'
 import { type Snapshot, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
-export type ActionResult = { isOk: boolean; message: string; tone?: Tone }
+// `name` is what a start named the agent it started, its card's title once
+// the watch lists it: how a client finds the agent it asked for.
+export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
 
@@ -32,7 +34,15 @@ export type Context = {
   // tells a watch that's behind from one with nothing new.
   stepped: (at: number) => void
   steppedAt: () => number
-  snapshot: () => Snapshot
+  // `revs: false` for a route that sends one part of it: the versions are
+  // only for the stream and GET /v1/snapshot.
+  snapshot: (o?: { revs?: boolean }) => Snapshot
+  // Names a resource clients fetch on their own (todos, PRs, a ticket
+  // board) by its path, and how to tell it changed: its version, any value,
+  // goes in the snapshot's revs, so every client knows when to fetch it
+  // again, whoever changed it and however (another client, a script, a
+  // timer here).
+  resource: (path: string, version: () => unknown) => void
   // Sends a fresh snapshot to every stream if anything in it changed.
   publish: () => void
   subscribe: (s: Stream) => () => void
@@ -53,11 +63,33 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
   const running = new Set<Promise<unknown>>()
 
   const agents = () => state?.agents ?? []
-  const snapshot = (): Snapshot => buildSnapshot(state, readProposals, steppedAt)
+  const resources = new Map<string, () => unknown>()
+  const hash = (text: string): string => createHash('sha1').update(text).digest('hex').slice(0, 12)
+  // Unique to this run, so a version counted from scratch after a restart
+  // never matches one a client kept from before it.
+  const run = randomBytes(3).toString('hex')
+  const revs = (): Record<string, string> =>
+    Object.fromEntries(
+      [...resources].map(([path, version]) => {
+        let v = ''
+        try {
+          v = hash(JSON.stringify(version()) ?? '')
+        } catch (err) {
+          // Unknown, it reads as changed when it starts failing and when it
+          // stops, so a client fetches again then (and is told why), but not
+          // every second while it keeps failing.
+          warnOnce(log, 'resource version unreadable', err, { path })
+          v = `x${hash(errorMessage(err))}`
+        }
+        return [path, `${run}.${v}`]
+      }),
+    )
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readProposals, steppedAt, withRevs ? revs : undefined)
   const publish = () => {
     if (!streams.size) return
     const snap = snapshot()
-    const key = JSON.stringify({ ...snap, stale: snap.stale ? 'stale' : '' })
+    // Whole, stale text and all: "behind 12 s" must not stay at 11.
+    const key = JSON.stringify(snap)
     if (key === last) return
     last = key
     for (const s of streams) s.send('snapshot', snap)
@@ -101,6 +133,7 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
     },
     steppedAt: () => steppedAt,
     snapshot,
+    resource: (path, version) => void resources.set(path, version),
     publish,
     subscribe: s => {
       streams.add(s)

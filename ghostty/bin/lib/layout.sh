@@ -115,7 +115,19 @@ add_hub() {
   [[ ${GHOSTTY_RAIL:-1} == 0 ]] && return 0
   cols=$(rail_cols)
   rows=$(top_rows)
-  [[ -n $(layout show -t "$session" -v @hub 2>/dev/null) ]] && return 0
+  local had pane
+  had=$(layout show -t "$session" -v @hub 2>/dev/null)
+  if [[ -n $had ]]; then
+    layout display -p -t "$had" '#{pane_id}' >/dev/null 2>&1 && return 0
+    # @hub names a pane that's gone (a start that failed, its window
+    # closed): what's left of that hub goes, rails and all, and it's built
+    # again, so `ghostty-hub setup` repairs the window as it says.
+    layout set -u -t "$session" @hub
+    layout kill-window -t "$session:hub" 2>/dev/null
+    for pane in $(layout list-panes -s -t "$session" -F '#{pane_id} #{@rail}' 2>/dev/null | awk '$2 == 1 { print $1 }'); do
+      layout kill-pane -t "$pane"
+    done
+  fi
   tabs=$(layout show -t "$session" -v @tabs 2>/dev/null) || return
   local bin="$GHOSTTY_CONF/bin/ghostty-hub"
   layout rename-window -t "$tabs" work

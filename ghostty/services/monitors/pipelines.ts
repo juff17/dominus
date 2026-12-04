@@ -78,6 +78,30 @@ export const gateKey = (p: Pick<Pipe, 'forge' | 'host' | 'project' | 'id'>, g: P
 // run again (a new id).
 export const gateSig = (g: Gate): string => `${g.id}@${g.sha}`
 
+// ------------------------------------------------------------ what shows
+
+// Which pipelines and gates a list shows, the same in Alt+M, the desktop
+// and dominusd's list: a gate you skipped doesn't wait for you, and only
+// a pipeline that ended without failing ages out, `keepMs` after it ran (0
+// keeps every one). A failed one stays until a newer run replaces it or you
+// dismiss it; one with a gate waiting stays while the gate does.
+export type Showing = { skipped: Readonly<Record<string, string>>; dismissed?: ReadonlySet<string>; keepMs?: number; now?: number }
+
+const AGES: ReadonlySet<PipeState> = new Set(['passed', 'canceled', 'skipped'])
+
+export const shownGates = (pipe: Pipe, skipped: Readonly<Record<string, string>>): Gate[] => pipe.gates.filter(g => skipped[gateKey(pipe, g)] !== gateSig(g))
+
+export function shownPipe(pipe: Pipe, v: Showing): boolean {
+  if (v.dismissed?.has(pipeKey(pipe))) return false
+  if (!v.keepMs || !AGES.has(pipe.state) || shownGates(pipe, v.skipped).length) return true
+  return (v.now ?? Date.now()) - pipe.at <= v.keepMs
+}
+
+// Settings › Monitors › Keep finished pipelines, in ms; 0 keeps them all.
+const HOUR = 3600_000
+const KEEP: Record<string, number> = { '6h': 6 * HOUR, '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR }
+export const keepMsOf = (value: string): number => KEEP[value] ?? 0
+
 // A pattern is "default branch", or a glob with * and ?.
 export function refMatches(ref: string, patterns: readonly string[], defaultBranch: string): boolean {
   return patterns.some(p => {
@@ -340,16 +364,18 @@ type Client = {
 }
 
 // One project's or PR's part, which may fail alone (a project you can't
-// see, a PR since merged): logged and left out, unless the CLI can't run or
-// isn't logged in, which fails the whole host.
-async function part<T>(c: Client, what: Json, project: string, missed: string[], fn: () => Promise<T[]>): Promise<T[]> {
+// see, a PR since merged, a timeout): logged, named in `missed`, and what
+// the last fetch had of it kept (`had`), so a gate waiting there doesn't
+// vanish for one bad call. The CLI not running or not logged in fails the
+// whole host.
+async function part<T>(c: Client, what: Json, project: string, missed: string[], fn: () => Promise<T[]>, had: () => T[] = () => []): Promise<T[]> {
   try {
     return await fn()
   } catch (err) {
     if (err instanceof CallFailed && err.why !== 'failed') throw err
     c.log.warn('pipelines part not fetched', { ...what, err: errorMessage(err), ...failure(err).fields })
     missed.push(project)
-    return []
+    return had()
   }
 }
 
@@ -442,8 +468,9 @@ async function fetchHost(c: Client, q: PipeQuery, before?: PipeHost): Promise<Pi
   const project = (name: string) => (q.forge === 'gl' ? gitlabProject(c, q.host, name, q.refs, before) : githubProject(c, q.host, name, q.refs))
   const fromPr = (pr: PrSource) => (q.forge === 'gl' ? gitlabPr(c, q.host, pr, before) : githubPr(c, q.host, pr))
   try {
-    const own = await pool(q.projects, 3, name => part(c, { forge: q.forge, host: q.host, project: name }, name, missed, () => project(name)))
-    const fromPrs = await pool(q.prs, 3, pr => part(c, { forge: q.forge, host: q.host, id: pr.url }, pr.project, missed, () => fromPr(pr)))
+    const kept = (keep: (p: Pipe) => boolean) => () => (before?.pipes ?? []).filter(keep)
+    const own = await pool(q.projects, 3, name => part(c, { forge: q.forge, host: q.host, project: name }, name, missed, () => project(name), kept(p => p.project === name && !p.pr)))
+    const fromPrs = await pool(q.prs, 3, pr => part(c, { forge: q.forge, host: q.host, id: pr.url }, pr.project, missed, () => fromPr(pr), kept(p => p.pr === pr.url)))
     const pipes = [...own.flat(), ...fromPrs.flat()]
     const ms = now() - started
     log.debug('pipelines fetched', { forge: q.forge, host: q.host, ms, pipes: pipes.length, gates: pipes.reduce((n, p) => n + p.gates.length, 0) })

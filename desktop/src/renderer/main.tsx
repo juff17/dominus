@@ -6,7 +6,7 @@ import { render } from 'preact'
 // dropped; compat's hook adds the px, as the screens' styles expect.
 import 'preact/compat'
 import { useEffect } from 'preact/hooks'
-import { openDialog, startLive, useLive, useNav, useQuestion, useToast } from './api.ts'
+import { currentNav, openDialog, startLive, useLive, useNav, useQuestion, useToast } from './api.ts'
 import { Approvals } from './screens/approvals.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
@@ -32,6 +32,8 @@ function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if ((e.target as HTMLElement | null)?.closest('.xterm')) return
+      // Over an open dialog they'd replace it, and what was typed there with it.
+      if (currentNav().dialog) return
       // Either case: Caps Lock turns Ctrl+K into a "K".
       const key = e.key.toLowerCase()
       if (key === 'k') {

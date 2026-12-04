@@ -13,6 +13,7 @@ import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
 import { firstLine, plain, promptLine, short } from './text.ts'
 import type { Ended, MonitorEvent, ToolCall, ToolInput, Transcript, TranscriptMonitor } from './transcript.ts'
+import { startedToWatch } from './board.ts'
 
 // tui/palette.ts STATE has a glyph for each.
 export type AgentState = 'needs' | 'working' | 'done' | 'idle'
@@ -61,7 +62,11 @@ export type Agent = {
   jobId: string | null
   pane: Pane | null
   // Watching something, so it lives in the monitors strip.
+  // A monitor of its own is running now.
   monitor: boolean
+  // Started to watch something (a pr-babysit, a pipeline-watch), whatever
+  // it's doing now.
+  watcher?: boolean
   monitors: Monitor[]
   // A background agent with no process (agents/stopped.ts), in Idle until
   // it's restarted.
@@ -338,6 +343,9 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, a
     jobId: session.jobId ?? null,
     pane,
     monitor: monitors.some(m => m.state !== 'ended'),
+    // A watcher by what it started with, not only while a monitor runs: a
+    // re-arm, or a question typed into it, would make it a task for a tick.
+    watcher: startedToWatch(t.startPrompt?.text),
     monitors,
   }
 }

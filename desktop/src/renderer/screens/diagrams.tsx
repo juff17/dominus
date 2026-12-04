@@ -2,7 +2,7 @@
 // larger.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, ago, call, enc, go, openAgent, useLive, useNav } from '../api.ts'
+import { type Agent, ago, call, enc, go, openAgent, revOf, useLive, useNav } from '../api.ts'
 import { Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
@@ -13,9 +13,9 @@ export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const [all, setAll] = useState<ByAgent[] | null>(null)
-  // Read again when an agent comes, goes or changes state: a diagram is
-  // drawn while it works and is there by the time it is done.
-  const ids = (snapshot?.agents ?? []).map(a => `${a.id}:${a.stateSince}`).join(',')
+  // Read again when an agent comes or goes, or dominusd sees a diagram
+  // drawn or closed.
+  const ids = `${(snapshot?.agents ?? []).map(a => a.id).join(',')}|${revOf('/v1/agents/any/diagrams', snapshot?.revs)}`
   useEffect(() => {
     if (!snapshot) return
     let gone = false

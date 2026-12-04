@@ -2,15 +2,18 @@
 // background, and opens in Session once dominusd sees it.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, call, home, openAgent, openDialog, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, act, call, currentNav, home, openAgent, openDialog, useApi, useLive, useNav } from '../api.ts'
 import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
 
-type Row = { key: string; value: unknown }
+type Choice = { value: string; label: string }
+type Row = { key: string; value: unknown; choices?: Choice[] }
 type SettingsView = { sections: { id: string; rows: Row[] }[] }
-const MODELS = ['default', 'fable', 'opus', 'sonnet', 'haiku'] as const
-const MODES = ['default', 'auto', 'acceptEdits', 'plan'] as const
-const EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh'] as const
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1)
+// What each field offers is what its Settings row offers (settings/
+// catalog.ts, models.ts): a model added there shows here, as in the TUI's
+// New agent. These stand in only until the settings are read.
+const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', 'low', 'medium', 'high'] }
+const choicesOf = (view: SettingsView | null, key: string, fallback: string[]): Choice[] =>
+  view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.choices ?? fallback.map(value => ({ value, label: value }))
 
 export function NewAgent() {
   const { newAgent } = useNav()
@@ -18,13 +21,21 @@ export function NewAgent() {
   const settings = useApi<SettingsView>('/v1/settings')
   const folders = useApi<{ folders: { path: string; isGitRepo: boolean; branch: string | null }[] }>('/v1/folders?limit=8')
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
-  const [images, setImages] = useState<string[]>([])
+  // Each pasted image keeps the number its [Image #n] in the task says, as
+  // the TUI's New agent keeps it: one removed leaves a gap, never renumbers
+  // the rest under their placeholders.
+  const [images, setImages] = useState<{ n: number; path: string }[]>([])
   const [runsIn, setRunsIn] = useState<'select' | 'default'>('select')
-  const [folder, setFolder] = useState(newAgent?.folder ?? '')
+  // As it shows in the field, ~ for home: what you type is kept as typed
+  // (dominusd expands the ~), never rewritten under the caret.
+  const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
   const [branch, setBranch] = useState<'worktree' | 'current'>('worktree')
-  const [model, setModel] = useState<(typeof MODELS)[number]>('default')
-  const [mode, setMode] = useState<(typeof MODES)[number]>('auto')
-  const [effort, setEffort] = useState<(typeof EFFORTS)[number]>('medium')
+  const [model, setModel] = useState('default')
+  const [mode, setMode] = useState('auto')
+  const [effort, setEffort] = useState('medium')
+  const models = choicesOf(settings.data, 'newAgent.task.model', FALLBACK.model)
+  const modes = choicesOf(settings.data, 'newAgent.task.mode', FALLBACK.mode)
+  const efforts = choicesOf(settings.data, 'newAgent.task.effort', FALLBACK.effort)
   const [chrome, setChrome] = useState(false)
   const [sandbox, setSandbox] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -49,14 +60,14 @@ export function NewAgent() {
     setDefaultFolder(v('general.folder', '') || '~/projects')
   }, [settings.data])
   useEffect(() => {
-    if (!folder && folders.data?.folders[0]) setFolder(folders.data.folders[0].path)
+    if (!folder && folders.data?.folders[0]) setFolder(home(folders.data.folders[0].path))
   }, [folders.data])
 
   const close = () => openDialog(null)
   const where = runsIn === 'default' ? defaultFolder : folder
   const start = async () => {
     // A ref, not busy: Ctrl+Enter twice in a frame sees the same render.
-    if (!prompt.trim() || !where || sending.current) return
+    if (!prompt.trim() || !where || !settings.data || sending.current) return
     sending.current = true
     setBusy(true)
     const body = {
@@ -68,29 +79,37 @@ export function NewAgent() {
       hasChrome: chrome,
       isSandboxed: sandbox,
       inWorktree: branch === 'worktree',
-      images: images.map((path, i) => ({ n: i + 1, path })),
+      // Only those whose placeholder is still in the task.
+      images: images.filter(im => prompt.includes(`[Image #${im.n}]`)),
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
+    const mine = currentNav().opened
     const res = await act('POST', '/v1/agents', body)
     sending.current = false
     setBusy(false)
     if (!res.isOk) return
-    close()
-    // Opens it once dominusd lists it; until then the board shows it arriving.
+    // Only this dialog: closed meanwhile and another opened (a second
+    // prompt being typed), that one stays.
+    if (currentNav().dialog === 'newAgent' && currentNav().opened === mine) close()
+    // Opens it once dominusd lists it, by the name the start gave it; until
+    // then the board shows it arriving. Not once you've gone elsewhere.
+    const name = (res.body as { name?: string } | null)?.name
+    if (!name) return
+    const from = currentNav().route
     const t0 = Date.now()
     const look = setInterval(async () => {
       const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
-      const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && a.prompt.includes(prompt.trim().slice(0, 40))) : undefined
-      if (found) openAgent(found)
-      if (found || Date.now() - t0 > 20_000) clearInterval(look)
+      const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && a.title === name) : undefined
+      if (found && currentNav().route === from) openAgent(found)
+      if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
     }, 700)
   }
   const onPaste = async (e: ClipboardEvent) => {
     const paths = await pastedImages(e, 'agent')
     if (!paths.length) return
-    const n0 = images.length
-    setImages(i => [...i, ...paths])
-    setPrompt(p => `${p}${p && !p.endsWith(' ') ? ' ' : ''}${paths.map((_, i) => `[Image #${n0 + i + 1}]`).join(' ')}`)
+    const n0 = images.reduce((n, im) => Math.max(n, im.n), 0)
+    setImages(i => [...i, ...paths.map((path, k) => ({ n: n0 + k + 1, path }))])
+    setPrompt(p => `${p}${p && !p.endsWith(' ') ? ' ' : ''}${paths.map((_, k) => `[Image #${n0 + k + 1}]`).join(' ')}`)
   }
   return (
     <>
@@ -122,15 +141,25 @@ export function NewAgent() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--patina)' }}>
               <textarea aria-label="Task" rows={4} ref={autoFocus} value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} onPaste={e => void onPaste(e)} style={{ border: 0, background: 'transparent', font: '13px/20px var(--font-ui)', resize: 'none', outline: 'none' }} />
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {images.map((p, i) => (
+                {images.map(({ n, path: p }) => (
                   <span key={p} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 4px', borderRadius: 8, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
                     <span style={{ width: 36, height: 26, borderRadius: 5, background: 'var(--surface0)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <Icon d={ICON.image} size={16} color="var(--overlay2)" />
                     </span>
                     <span class="mono" style={{ fontSize: 11.5 }}>
-                      Image #{i + 1} · {p.split('/').pop()}
+                      Image #{n} · {p.split('/').pop()}
                     </span>
-                    <button type="button" aria-label={`Remove Image #${i + 1}`} class="sub" style={{ border: 0, background: 'transparent' }} onClick={() => setImages(x => x.filter(y => y !== p))}>
+                    <button
+                      type="button"
+                      aria-label={`Remove Image #${n}`}
+                      class="sub"
+                      style={{ border: 0, background: 'transparent' }}
+                      onClick={() => {
+                        setImages(x => x.filter(y => y.path !== p))
+                        // Its placeholder and the one space before it, and nothing else of the task.
+                        setPrompt(t => t.replace(` [Image #${n}]`, '').replace(`[Image #${n}]`, ''))
+                      }}
+                    >
                       ×
                     </button>
                   </span>
@@ -153,7 +182,7 @@ export function NewAgent() {
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
               <div class="field" style={{ height: 34, borderColor: 'var(--surface1)', opacity: runsIn === 'default' ? 0.6 : 1 }}>
                 <Icon d={ICON.folder} size={15} color="var(--overlay2)" />
-                <input aria-label="Folder" class="mono" disabled={runsIn === 'default'} value={runsIn === 'default' ? defaultFolder : home(folder)} onInput={e => setFolder((e.target as HTMLInputElement).value)} style={{ fontSize: 12.5 }} />
+                <input aria-label="Folder" class="mono" disabled={runsIn === 'default'} value={runsIn === 'default' ? defaultFolder : folder} onInput={e => setFolder((e.target as HTMLInputElement).value)} style={{ fontSize: 12.5 }} />
               </div>
               {runsIn === 'select' && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
@@ -161,9 +190,9 @@ export function NewAgent() {
                     Recent
                   </span>
                   {folders.data?.folders.map(f => {
-                    const on = f.path === folder
+                    const on = home(f.path) === folder
                     return (
-                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(f.path)} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 11.5 }}>
+                      <button type="button" key={f.path} aria-pressed={on} title={f.path} onClick={() => setFolder(home(f.path))} class="mono" style={{ height: 26, padding: '0 9px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 11.5 }}>
                         {f.path.split('/').pop()}
                       </button>
                     )
@@ -177,15 +206,15 @@ export function NewAgent() {
             </div>
             <span class="lbl">Model</span>
             <div>
-              <Seg label="Model" value={model} options={MODELS} names={Object.fromEntries(MODELS.map(m => [m, cap(m)]))} onChange={setModel} />
+              <Seg label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={setModel} />
             </div>
             <span class="lbl">Mode</span>
             <div>
-              <Seg label="Permission mode" value={mode} options={MODES} onChange={setMode} />
+              <Seg label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={setMode} />
             </div>
             <span class="lbl">Effort</span>
             <div>
-              <Seg label="Effort" value={effort} options={EFFORTS} onChange={setEffort} />
+              <Seg label="Effort" value={effort} options={efforts.map(c => c.value)} onChange={setEffort} />
             </div>
             <span class="lbl">Options</span>
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
@@ -203,7 +232,9 @@ export function NewAgent() {
           <button type="button" class="b b-line b-big" onClick={close}>
             Cancel
           </button>
-          <button type="button" class="b b-fill b-big" disabled={busy || !prompt.trim() || !where} onClick={() => void start()}>
+          {/* Held until Settings are read: what the form sends is then what
+              they say, not its own starting values (sandbox off among them). */}
+          <button type="button" class="b b-fill b-big" disabled={busy || !prompt.trim() || !where || !settings.data} onClick={() => void start()}>
             {busy ? 'Starting…' : 'Start agent'}
           </button>
         </footer>

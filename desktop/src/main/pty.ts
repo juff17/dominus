@@ -32,15 +32,19 @@ export function open(id: string, argv: string[], cwd: string, cols: number, rows
   ctl.write(`${cols} ${rows}\n`)
   child.stdout.setEncoding('utf8')
   child.stderr.setEncoding('utf8')
-  child.stdout.on('data', (s: string) => sink.data(id, s))
-  child.stderr.on('data', (s: string) => sink.data(id, s))
+  // Only while it's still the terminal under this id: one closed or
+  // replaced says nothing to the window, whose new terminal may have the id.
+  const mine = () => terms.get(id) === t
+  child.stdout.on('data', (s: string) => mine() && sink.data(id, s))
+  child.stderr.on('data', (s: string) => mine() && sink.data(id, s))
   child.on('error', err => {
     log.error('terminal failed', { id, err: errorMessage(err) })
-    sink.data(id, `\r\n${errorMessage(err)}\r\n`)
+    if (mine()) sink.data(id, `\r\n${errorMessage(err)}\r\n`)
   })
   child.on('exit', code => {
-    if (terms.get(id) === t) terms.delete(id)
     log.info('terminal closed', { id, exit: code })
+    if (!mine()) return
+    terms.delete(id)
     sink.exit(id, code)
   })
 }

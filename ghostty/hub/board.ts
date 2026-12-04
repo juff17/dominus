@@ -6,7 +6,6 @@
 
 import type { Agent } from '../agents/classify.ts'
 import type { Lane, Lanes, StripMonitor } from '../agents/board.ts'
-import { t } from '../core/text.ts'
 
 export const LANES = ['needs', 'working', 'done', 'idle'] as const satisfies readonly Lane[]
 // What has focus: a lane by its index in LANES, or STRIP, the monitors
@@ -40,15 +39,9 @@ export function visible(agents: Agent[], filter: string): Agent[] {
   return agents.filter(a => `${a.title} ${a.repo} ${a.cmd} ${a.monitors.map(m => m.description).join(' ')}`.toLowerCase().includes(f))
 }
 
-// Where an agent runs, as its card says. `win` is this hub's window.
-export function where(a: Pick<Agent, 'pane' | 'kind' | 'stopped'>, win: number): string {
-  if (a.stopped) return t('hub.where.stopped')
-  if (a.pane) {
-    const tab = t(a.pane.hub ? 'hub.where.hubTab' : 'hub.where.tab', { n: a.pane.tab })
-    return a.pane.win === win || !a.pane.win ? tab : t('hub.where.otherWindow', { win: a.pane.win, tab })
-  }
-  return t(a.kind === 'bg' ? 'hub.where.bg' : 'hub.where.terminal')
-}
+// Where an agent runs, as its card says: agents/board.ts, which dominusd
+// sends every client too.
+export { where } from '../agents/board.ts'
 
 // Below minCols (Settings' hub.boardCols) the lanes get too narrow to read,
 // so the hub draws the list it shows beside an open session.

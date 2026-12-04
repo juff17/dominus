@@ -23,20 +23,27 @@ const go = async (...args: Parameters<Navigate['go']>) => (await import('../navi
 
 const log = logger('tray')
 
-// The agent services over the tray's world, loaded only for an answer: the
-// rest of the tray never presses keys.
-async function agentServicesHere() {
-  const [{ agentServices }, { tmuxOf }, { run }, { processes }, { markStopped }, { spawn }, paths] = await Promise.all([
-    import('../agents.ts'),
-    import('../../core/tmux.ts'),
-    import('../../core/proc.ts'),
-    import('../../core/procfs.ts'),
-    import('../../agents/client.ts'),
-    import('node:child_process'),
-    import('../../core/paths.ts'),
-  ])
-  const { tabs } = tmuxOf({ log })
-  return agentServices({ run, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: paths.claudeBin(), CONF: paths.CONF, claudeDir: paths.CLAUDE_DIR, agents: () => [], now: Date.now, log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
+// How a row's Allow or Deny answers: dominusd passes the agent services its
+// API answers with, so one prompt has one set of double-press guards
+// whichever client pressed. On its own (tests) it makes one set, once.
+export type Answer = (a: Agent, allow: boolean) => Promise<Result>
+
+let here: Promise<Answer> | null = null
+function answerHere(): Promise<Answer> {
+  here ??= (async () => {
+    const [{ agentServices }, { tmuxOf }, { run }, { processes }, { markStopped }, { spawn }, paths] = await Promise.all([
+      import('../agents.ts'),
+      import('../../core/tmux.ts'),
+      import('../../core/proc.ts'),
+      import('../../core/procfs.ts'),
+      import('../../agents/client.ts'),
+      import('node:child_process'),
+      import('../../core/paths.ts'),
+    ])
+    const { tabs } = tmuxOf({ log })
+    return agentServices({ run, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: paths.claudeBin(), CONF: paths.CONF, claudeDir: paths.CLAUDE_DIR, agents: () => [], now: Date.now, log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped }).answer
+  })()
+  return here
 }
 
 // Read by main.qml's setting().
@@ -96,10 +103,12 @@ export function staleness(steppedAt: number, now = Date.now()): string {
   return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-export function snapshot(state: AgentdState | null, steppedAt: number): Snapshot {
+// `notify` claims each new row for this caller (items.ts notified): a
+// cache that hands one snapshot to several widgets claims for each itself.
+export function snapshot(state: AgentdState | null, steppedAt: number, notify = true): Snapshot {
   const { items, ...rest } = trayItems(state?.agents ?? [], readSet('seen'), readSet('dismissed'), readNotes(), readApprovals())
   const stale = staleness(steppedAt)
-  return { at: state?.at ?? 0, ...rest, items: notified(items), ...(stale ? { stale } : {}), settings: widgetSettings() }
+  return { at: state?.at ?? 0, ...rest, items: notify ? notified(items) : items, ...(stale ? { stale } : {}), settings: widgetSettings() }
 }
 
 // ------------------------------------------------------------ actions
@@ -127,9 +136,9 @@ async function actOnApproval(action: string, it: Row, approval: string): Promise
   return said(await svc.approve(p))
 }
 
-async function answer(it: Row, a: Agent, allow: boolean): Promise<ActResult> {
+async function answer(it: Row, a: Agent, allow: boolean, answering?: Answer): Promise<ActResult> {
   if (!offers(it, allow ? 'allow' : 'deny')) return fail(t('tray.act.notPermission'))
-  const r = await (await agentServicesHere()).answer(a, allow)
+  const r = await (answering ?? (await answerHere()))(a, allow)
   return { ok: r.isOk, message: r.message }
 }
 
@@ -143,7 +152,7 @@ const isAlert = (it: Row): boolean => it.id.startsWith('m:')
 const reviews = (it: TrayItem, items: readonly TrayItem[]): boolean =>
   it.section === 'done' || (isAlert(it) && !items.some(x => x.id !== it.id && x.agent === it.agent && isAlert(x)))
 
-type Acting = { it: TrayItem; a: Agent; agents: readonly Agent[]; items: readonly TrayItem[] }
+type Acting = { it: TrayItem; a: Agent; agents: readonly Agent[]; items: readonly TrayItem[]; answer?: Answer }
 const ACTS: Record<string, (x: Acting) => Promise<ActResult> | ActResult> = {
   dismiss: ({ it, a, agents, items }) => {
     // Every id here is an agent's row, <kind>:<session id>:…, kept while its
@@ -154,8 +163,8 @@ const ACTS: Record<string, (x: Acting) => Promise<ActResult> | ActResult> = {
     if (reviews(it, items)) markReviewed(a.id)
     return dismissedOk()
   },
-  allow: ({ it, a }) => answer(it, a, true),
-  deny: ({ it, a }) => answer(it, a, false),
+  allow: ({ it, a, answer: by }) => answer(it, a, true, by),
+  deny: ({ it, a, answer: by }) => answer(it, a, false, by),
   go: async ({ it, a }) => {
     // Reviewed only once you're there: a Go that went nowhere leaves it as it was.
     const r = await go(a)
@@ -175,10 +184,10 @@ export function approves(action: string, id: string, agents: readonly Agent[]): 
   return Boolean(it?.approval)
 }
 
-export async function act(action: string, id: string, agents: readonly Agent[]): Promise<ActResult> {
+export async function act(action: string, id: string, agents: readonly Agent[], answering?: Answer): Promise<ActResult> {
   const started = performance.now()
   try {
-    const r = await actOn(action, id, agents)
+    const r = await actOn(action, id, agents, answering)
     log.info('action ran', { action, id, ok: r.ok, message: r.message, ms: Math.round(performance.now() - started) })
     return r
   } catch (err) {
@@ -187,7 +196,7 @@ export async function act(action: string, id: string, agents: readonly Agent[]):
   }
 }
 
-async function actOn(action: string, id: string, agents: readonly Agent[]): Promise<ActResult> {
+async function actOn(action: string, id: string, agents: readonly Agent[], answering?: Answer): Promise<ActResult> {
   const dismissed = readSet('dismissed')
   const items = trayItems(agents, new Set(), dismissed, readNotes(), readApprovals()).items
   const it = items.find(i => i.id === id)
@@ -199,7 +208,7 @@ async function actOn(action: string, id: string, agents: readonly Agent[]): Prom
   }
   const a = agents.find(x => x.id === it.agent)
   if (!a) return action === 'dismiss' ? dismissedOk() : fail(t('tray.act.sessionGone'))
-  return Object.hasOwn(ACTS, action) ? ACTS[action]({ it, a, agents, items }) : unknownAction(action)
+  return Object.hasOwn(ACTS, action) ? ACTS[action]({ it, a, agents, items, answer: answering }) : unknownAction(action)
 }
 
 // Most ids end in the time their row's state began, so a click that lands

@@ -104,6 +104,16 @@ test("sessions keeps live ones whose process is still the one that wrote the fil
   assert.deepEqual(sessions(dir, procStat).map(s => s.sessionId).sort(), ['a', 'c'])
 })
 
+test('a session file caught half written keeps its last read a few seconds, then goes', () => {
+  const dir = tmp()
+  const live = () => stat({ start: 4242 })
+  writeFileSync(join(dir, 'a.json'), JSON.stringify({ sessionId: 'a', pid: 10, procStart: 4242 }))
+  assert.deepEqual(sessions(dir, live, 1000).map(s => s.sessionId), ['a'])
+  writeFileSync(join(dir, 'a.json'), '{"sessionId": "a", "pi')
+  assert.deepEqual(sessions(dir, live, 2000).map(s => s.sessionId), ['a'], 'half written: the last read stands')
+  assert.deepEqual(sessions(dir, live, 5000).map(s => s.sessionId), [], 'still broken: it goes')
+})
+
 test('sessions is empty when the directory is missing', () => {
   assert.deepEqual(sessions(join(tmp(), 'nope')), [])
 })
@@ -394,10 +404,11 @@ test("paneOf matches a session's tmux to this server's pane only when Claude run
   assert.equal(paneOf(s('term-9:@7.%3'), panes, parent), panes.get('%3'))
   // A background agent's terminal is named for its job id.
   assert.equal(paneOf(s('term-a1b2-c3_d:@7.%3'), panes, parent), panes.get('%3'))
-  // Same pane id, another server's session or window.
-  assert.equal(paneOf(s('other:@7.%3'), panes, parent), null)
-  assert.equal(paneOf(s('ghostty-1:@8.%3'), panes, parent), null)
-  // Not under the pane's shell.
+  // A pane moved since Claude started (break-pane, join-pane): its process
+  // is still Claude's parent, so it's still Claude's pane.
+  assert.equal(paneOf(s('other:@7.%3'), panes, parent), panes.get('%3'))
+  assert.equal(paneOf(s('ghostty-1:@8.%3'), panes, parent), panes.get('%3'))
+  // Not under the pane's shell: the same pane id on another tmux server.
   assert.equal(paneOf(s('ghostty-1:@7.%3', 999), panes, parent), null)
   // Not in tmux, or a malformed value.
   assert.equal(paneOf({ pid: 300 }, panes, parent), null)

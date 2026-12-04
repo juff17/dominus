@@ -27,7 +27,10 @@ const fields = (body: unknown): Record<string, unknown> => (typeof body === 'obj
 // why. An ActionResult body keeps its own isOk, tone and message; any other
 // body is `data` on an ok with nothing to say.
 export async function request<T = unknown>(c: Caller, method: string, path: string, body?: unknown): Promise<Result<T>> {
-  if (!(await c.ensure())) return bad(t('api.down'), 'down') as Result<T>
+  if (!(await c.ensure())) {
+    log.debug('api call skipped', { cmd: [method, path], err: 'dominusd down' })
+    return bad(t('api.down'), 'down') as Result<T>
+  }
   let r: ApiReply
   try {
     r = await c.call(method, path, body)

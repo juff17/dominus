@@ -12,6 +12,7 @@
 import type { Agent } from '../agents/classify.ts'
 import { monitorsOf, watches } from '../agents/board.ts'
 import { markReviewed } from '../agents/client.ts'
+import { respawnOnce } from '../agents/respawn.ts'
 import { type BgSpawn, type LaunchSpec, launch } from '../agents/launch.ts'
 import { answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
 import { type StopWorld, describeStop, stopMonitor as stopMonitorProcess } from '../agents/stop.ts'
@@ -124,6 +125,8 @@ export type AgentServices = {
 // key, so a screen the same after that means the key was lost, and a press
 // then may try again.
 const ANSWER_SETTLE_MS = 2000
+// As long as the watch gives its own restarts (agents/tick.ts).
+const RESPAWN_MS = 60_000
 
 export function agentServices(w: AgentWorld): AgentServices {
   // A double tap, or key repeat, sends a second press while the first is
@@ -210,7 +213,8 @@ export function agentServices(w: AgentWorld): AgentServices {
   // saved conversation; the watch's next scan finds its process and moves its
   // card on.
   async function respawn(a: Agent): Promise<RunResult> {
-    const r = await w.run([w.claude, 'respawn', a.jobId as string])
+    // A respawn that hangs mustn't hold the restart (and its client) for good.
+    const r = await respawnOnce(a.jobId as string, () => w.run([w.claude, 'respawn', a.jobId as string], { timeout: RESPAWN_MS }))
     w.log.info('agent restarted', { id: a.jobId, title: a.title, ok: r.ok, ...(r.ok ? {} : { err: r.err }) })
     return r
   }

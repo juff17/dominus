@@ -65,6 +65,13 @@ repos:
         pass_filenames: false
         files: ^(ghostty/|tests/|plasmoid/|install|hub-plugin/)
         exclude: \.md$
+      # A plugin's change reaches Claude Code only with a new version.
+      - id: plugin-version
+        name: plugin versions
+        entry: tests/plugin-version.sh
+        language: system
+        pass_filenames: false
+        files: ^(hub-plugin|diagram-plugin)/
       - id: test-hub
         name: tests (hub plugin)
         entry: ./test.sh hub

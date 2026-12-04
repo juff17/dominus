@@ -9,17 +9,30 @@ import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errorMessage, logger } from '../core/log.ts'
-import { type ApprovalResult, type Proposal, readApprovals, runApproval } from './proposals.ts'
+import { type ApprovalResult, type Proposal, readApprovals, runningNow } from './proposals.ts'
+import { t } from '../core/text.ts'
 
 const log = logger('watch')
 
 export const ORPHAN_GRACE_MS = 60_000
 const SWEEP_MS = 10_000
 
-// approval.py's dismiss, which takes the proposal's lock, so one being
-// approved right now is left alone and tried again on the next sweep.
+// How an orphan goes. Never through its approval.py: which script a
+// proposal names is up to whatever wrote the file, and the watch would run
+// it with no one asking. The file is removed instead, unless an approval of
+// it is running (its `running` marker, its process alive), which leaves it
+// for the next sweep; one killed part way leaves a marker that's let go.
+// The id is checked as approval.py's path_of checks it, so one written by
+// hand can't name a file outside the folder.
 export type Dismiss = (p: Proposal) => Promise<ApprovalResult>
-const dismissWithScript: Dismiss = p => runApproval(p, ['dismiss', p.id])
+export const removeFile =
+  (dir: string): Dismiss =>
+  async p => {
+    if (runningNow((p as Proposal & { running?: unknown }).running)) return { ok: false, message: t('tray.act.beingApproved') }
+    if (!/^[A-Za-z0-9_-]+$/.test(p.id)) throw new Error('not an approval id')
+    unlinkSync(join(dir, `${p.id}.json`))
+    return { ok: true, message: t('tray.act.dismissed') }
+  }
 
 export type OrphanOptions = {
   // The approvals folder.
@@ -37,24 +50,12 @@ export type Orphans = {
   sweep(live: ReadonlySet<string>, at: number): Promise<void>
 }
 
-export function orphanSweeper({ dir, sessionsDir, dismiss = dismissWithScript }: OrphanOptions): Orphans {
+export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: OrphanOptions): Orphans {
   const goneSince = new Map<string, number>()
   let sweptAt = Number.NEGATIVE_INFINITY
   let busy = false
 
-  // With no approval.py left (its worktree removed), nothing can be
-  // approving it either, so the file goes without the lock.
-  // The id is checked as approval.py's path_of checks it, so one written by
-  // hand can't name a file outside the folder.
-  async function drop(p: Proposal): Promise<boolean> {
-    if (p.script && existsSync(p.script)) {
-      const r = await dismiss(p)
-      return r.ok
-    }
-    if (!/^[A-Za-z0-9_-]+$/.test(p.id)) throw new Error('not an approval id')
-    unlinkSync(join(dir, `${p.id}.json`))
-    return true
-  }
+  const drop = async (p: Proposal): Promise<boolean> => (await dismiss(p)).ok
 
   async function sweep(live: ReadonlySet<string>, at: number): Promise<void> {
     if (busy || at - sweptAt < SWEEP_MS || !existsSync(sessionsDir)) return

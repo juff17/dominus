@@ -4,7 +4,7 @@
 // gives uploads longer than a click's call to land.
 
 import { join } from 'node:path'
-import { type ApiEvent, type ApiReply, call as apiCall, ensureApi, events } from '../../../ghostty/core/api.ts'
+import { type ApiEvent, type ApiReply, WAIT_MS, call as apiCall, ensureApi, events, waits } from '../../../ghostty/core/api.ts'
 import { file } from '../../../ghostty/core/contract.ts'
 
 export type Reply = ApiReply
@@ -15,8 +15,10 @@ const dominusd = (): string => join(process.env.DOMINUS_REPO ?? join(import.meta
 // dominusd takes longer to start beside a starting Electron.
 const START_MS = 8000
 
+// A click's action waits for its result (?wait=true): an approval can take
+// minutes, and is given them.
 export const call = (method: string, path: string, body?: unknown, raw?: { bytes: Uint8Array; type: string }): Promise<Reply> =>
-  apiCall(method, path, body, socketPath(), { raw, timeoutMs: 60_000 })
+  apiCall(method, path, body, socketPath(), { raw, timeoutMs: waits(path) ? WAIT_MS : 60_000 })
 
 // Follows /v1/events for as long as the app runs, starting dominusd when it
 // went away.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""PreToolUse hook (Bash): denies a command that runs any skill's
+"""PreToolUse hook (Bash and the file tools): denies a command that runs any skill's
 `approval.py approve`, or that names dominusd's API socket or token. A proposal goes out under the user's name only once
 the user approves it in the Agents tray, the Alt+A popup or the desktop
 app, and dominusd runs approve, outside Claude. An agent approving its own proposal
@@ -30,7 +30,18 @@ The API socket ($XDG_RUNTIME_DIR/agent-hub/api.sock) and the token beside it
 either, or the variables that override them, is denied too, unless the
 command is a text search (grep, rg, ag, git grep), which only reads code.
 The sandbox closes the socket and hides the token besides; this is for an
-agent that runs outside it."""
+agent that runs outside it, as every monitor does.
+
+Settings (agent-hub/settings.json) say which proposals approve themselves
+(approvals.<kind> = auto), so an agent that rewrote them would approve its
+own next proposal: a command that could write the file is denied (a
+redirection to it, a program that writes what it's given naming it, sed -i,
+an assignment that moves it), as is an approval.py run with the folders it
+reads moved for it. Reading settings, or naming them in a message, is fine.
+
+The file tools are judged too (PreToolUse on Read, Grep, Write, Edit,
+MultiEdit and NotebookEdit): none may read or write the token or the
+socket, and none may write the settings file. Reading settings is fine."""
 
 import json
 import re
@@ -47,9 +58,25 @@ REASON = ("Only the user approves a proposal, in the Agents tray or the Alt+A po
           "wait for its [approval] event; you may propose, list, reject or dismiss, never approve.")
 API_REASON = ("dominusd's API socket and token are the user's: an agent doesn't call the API. Use the skill's own "
               "scripts, and leave approvals to the user in the Agents tray or the Alt+A popup.")
+SETTINGS_REASON = ("Settings are the user's, and say which proposals approve themselves: an agent doesn't change "
+                   "them. Ask the user to change it in Settings or the desktop app.")
 # A word that names the socket or the token: as a file, inside a script
 # given to a shell, or by the variables that point elsewhere.
 API_WORD = re.compile(r"(?:^|[/\s'\"=:])api\.(?:sock|token)\b|\bDOMINUS_API_(?:SOCKET|TOKEN_FILE)\b")
+# The settings file, by its place under the state folder or the variable
+# that moves it.
+SETTINGS_WORD = re.compile(r"agent-hub/settings\.json\b|\bAGENT_HUB_SETTINGS\b")
+# An assignment that moves the files approval.py reads (the settings that say
+# what approves itself, the approvals folder and its log) for the command it
+# runs: one pointing them at a copy the agent wrote would approve unasked.
+MOVES_STATE = re.compile(r"^(?:XDG_STATE_HOME|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|AGENT_HUB_\w+)=")
+# Programs that write the files they're named: what can't name settings.
+FILE_WRITERS = {"tee", "mv", "cp", "dd", "truncate", "install", "rm", "ln", "touch", "rsync",
+                "python", "python3", "node", "perl", "ruby", "bash", "sh", "zsh", "dash"}
+# The file tools and the field each names its file in; the ones that write.
+FILE_TOOLS = {"Read": "file_path", "Grep": "path", "Write": "file_path", "Edit": "file_path",
+              "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
+WRITERS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
 # Used when the command can't be lexed (an unclosed quote) and for text a
 # shell or Python reads from a pipe: any approval.py followed by approve, so
@@ -83,11 +110,12 @@ MAX_DEPTH = 8
 
 
 class Command:
-    """One simple command: its words with quotes removed, and the text its
-    here-documents and here-strings feed it on stdin."""
+    """One simple command: its words with quotes removed, the text its
+    here-documents and here-strings feed it on stdin, and the files its
+    redirections read or write."""
 
     def __init__(self):
-        self.words, self.stdin = [], []
+        self.words, self.stdin, self.targets = [], [], []
 
 
 class Lexer:
@@ -129,12 +157,14 @@ class Lexer:
                 cmd.stdin.append(text)
             elif redirect is None:
                 cmd.words.append(text)
+            else:
+                cmd.targets.append(text)
             state.update(word=None, quoted=False, redirect=None)
 
         def end_command():
             end_word()
             cmd = state["cmd"]
-            if cmd.words or cmd.stdin:
+            if cmd.words or cmd.stdin or cmd.targets:
                 self.commands.append(cmd)
             state["cmd"] = Command()
 
@@ -435,15 +465,18 @@ def runs_approve(command, depth=0):
     return any(approves(c.words, c.stdin, command, depth) for c in commands)
 
 
-def touches_api(command):
-    """Whether a simple command, past its wrappers, names the API socket or
-    token. A search of text is let through."""
+def names(command, word):
+    """Whether a simple command, past its wrappers, has a word `word` finds.
+    A search of text is let through."""
     try:
         commands = Lexer(command).run()
     except ValueError as e:
         LOG.debug("command unparsable", err=e)
-        return bool(API_WORD.search(command))
+        return bool(word.search(command))
     for c in commands:
+        # A redirection reads or writes the file whatever the command is.
+        if any(word.search(t) for t in c.targets):
+            return True
         words = unwrap(c.words)
         if not words:
             continue
@@ -451,9 +484,86 @@ def touches_api(command):
         if name in SEARCHERS or (name == "git" and "grep" in words[1:2]):
             continue
         # The whole command: an assignment before it names a socket too.
-        if any(API_WORD.search(w) for w in c.words + c.stdin):
+        if any(word.search(w) for w in c.words + c.stdin):
             return True
     return False
+
+
+def writes_settings(command):
+    """Whether a command could write the settings file: a redirection to it,
+    a program that writes the files it's given (sed -i too) naming it, or an
+    assignment that points settings elsewhere for what it runs. Reading them
+    (cat, jq, grep) and naming them in text (a commit message) go through."""
+    try:
+        commands = Lexer(command).run()
+    except ValueError as e:
+        LOG.debug("command unparsable", err=e)
+        return bool(SETTINGS_WORD.search(command))
+    for c in commands:
+        if any(SETTINGS_WORD.search(t) for t in c.targets):
+            return True
+        if any(w.startswith("AGENT_HUB_SETTINGS=") for w in c.words):
+            return True
+        words = unwrap(c.words)
+        if not words or not any(SETTINGS_WORD.search(w) for w in words[1:] + c.stdin):
+            continue
+        name = Path(words[0]).name
+        if name in FILE_WRITERS:
+            return True
+        if name == "sed" and any(w.startswith(("-i", "--in-place")) for w in words[1:]):
+            return True
+    return False
+
+
+def moves_state(command):
+    """Whether a command line runs approval.py with the folders it reads
+    (its settings, its approvals and their log) moved for it: an assignment,
+    env X= or export X= anywhere in the same line."""
+    try:
+        commands = Lexer(command).run()
+    except ValueError as e:
+        LOG.debug("command unparsable", err=e)
+        return False
+    runs = any(any(Path(w).name == "approval.py" for w in unwrap(c.words)[:2]) for c in commands)
+    return runs and any(MOVES_STATE.match(w) for c in commands for w in c.words)
+
+
+def touches_api(command):
+    """Whether a command names the API socket or token."""
+    return names(command, API_WORD)
+
+
+def _contract_file(name):
+    try:
+        from agent_hub import contract
+        return Path(contract.file(name)).resolve()
+    except (OSError, KeyError, ValueError) as e:
+        LOG.warning("contract unreadable", err=e)
+        return None
+
+
+def file_refusal(tool, tool_input):
+    """Why a file tool may not touch the file it names, or None."""
+    raw = (tool_input or {}).get(FILE_TOOLS[tool]) or ""
+    if not isinstance(raw, str) or not raw:
+        return None
+    path = Path(raw).expanduser()
+    try:
+        real = path.resolve()
+    except OSError as e:
+        # A link loop or an unreadable folder: the path as given is still
+        # judged by its name, which is what the denials match first.
+        LOG.debug("path unresolvable", err=e)
+        real = path
+    secrets = [f for f in (_contract_file("api"), _contract_file("apiToken")) if f]
+    if path.name in ("api.sock", "api.token") or real in secrets:
+        return API_REASON
+    # A search of the folder they're in reads them as much as naming them.
+    if tool == "Grep" and any(str(f).startswith(f"{real}/") for f in secrets):
+        return API_REASON
+    if tool in WRITERS and (SETTINGS_WORD.search(str(path)) or real == _contract_file("settings")):
+        return SETTINGS_REASON
+    return None
 
 
 def main():
@@ -462,17 +572,29 @@ def main():
     except ValueError as e:
         LOG.warning("hook input unreadable", err=e)
         return 0
-    if not isinstance(payload, dict) or payload.get("tool_name") != "Bash":
+    if not isinstance(payload, dict):
         return 0
-    command = (payload.get("tool_input") or {}).get("command") or ""
-    if not isinstance(command, str):
-        return 0
-    if runs_approve(command):
-        LOG.info("approve denied", command=command[:500])
-        reason = REASON
-    elif touches_api(command):
-        LOG.info("api use denied", command=command[:500])
-        reason = API_REASON
+    tool = payload.get("tool_name")
+    if tool in FILE_TOOLS:
+        reason = file_refusal(tool, payload.get("tool_input"))
+        if not reason:
+            return 0
+        LOG.info("file use denied", tool=tool, path=str((payload.get("tool_input") or {}).get(FILE_TOOLS[tool]))[:500])
+    elif tool == "Bash":
+        command = (payload.get("tool_input") or {}).get("command") or ""
+        if not isinstance(command, str):
+            return 0
+        if runs_approve(command):
+            LOG.info("approve denied", command=command[:500])
+            reason = REASON
+        elif touches_api(command):
+            LOG.info("api use denied", command=command[:500])
+            reason = API_REASON
+        elif writes_settings(command) or moves_state(command):
+            LOG.info("settings change denied", command=command[:500])
+            reason = SETTINGS_REASON
+        else:
+            return 0
     else:
         return 0
     print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",

@@ -41,15 +41,56 @@ export function follow(feed: Feed, follow: (on: (e: ApiEvent) => void) => () => 
 // The agents as dominusd last listed them, for a popup's world: it starts
 // following on the first ask, so a world that never asks (dominusd's own,
 // which has the agents in hand) never connects to itself. null until the
-// first snapshot comes.
-export function agentsFeed(start: typeof follow = follow): () => Agent[] | null {
+// first snapshot comes. `first` waits for that snapshot, so a popup that
+// opens on an agent's row doesn't pick it from an empty list; `isDown` says
+// dominusd stopped answering and the list is the last one it sent.
+export type AgentsFeed = (() => Agent[] | null) & {
+  first: (ms?: number) => Promise<Agent[] | null>
+  isDown: () => boolean
+}
+
+// How long `first` waits for dominusd before the popup goes on without it.
+export const FIRST_MS = 3000
+
+export function agentsFeed(start: typeof follow = follow): AgentsFeed {
   let agents: Agent[] | null = null
   let started = false
-  return () => {
-    if (!started) {
-      started = true
-      start({ snapshot: s => void (agents = s.agents) })
-    }
-    return agents
+  let isDown = false
+  let seenAt = 0
+  const waiting = new Set<() => void>()
+  const begin = () => {
+    if (started) return
+    started = true
+    start({
+      snapshot: s => {
+        agents = s.agents
+        seenAt = s.at
+        isDown = false
+        // One from before the watch's first look (at 0) has no agents to go
+        // by yet: `first` waits on for the next.
+        if (s.at > 0) for (const w of [...waiting]) w()
+      },
+      down: () => void (isDown = true),
+      up: () => void (isDown = false),
+    })
   }
+  const feed = (() => {
+    begin()
+    return agents
+  }) as AgentsFeed
+  feed.first = (ms = FIRST_MS) => {
+    begin()
+    if (agents && seenAt > 0) return Promise.resolve(agents)
+    return new Promise(resolve => {
+      const done = () => {
+        clearTimeout(timer)
+        waiting.delete(done)
+        resolve(agents)
+      }
+      const timer = setTimeout(done, ms)
+      waiting.add(done)
+    })
+  }
+  feed.isDown = () => isDown
+  return feed
 }

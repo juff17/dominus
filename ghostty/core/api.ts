@@ -28,7 +28,15 @@ const FRESH_MS = 3000
 const heard = new Map<string, number>()
 const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 
-export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = 30_000 }: CallOptions = {}): Promise<ApiReply> {
+// A call that asks to wait for its action (?wait=true) hears nothing until
+// the action ends: an approval runs up to 3 minutes, a ticket's start looks
+// for its repo for 90 s. Cut off sooner, the client would say it failed
+// while dominusd went on and did it.
+export const WAIT_MS = 10 * 60_000
+export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)
+export const CALL_MS = 30_000
+
+export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = waits(path) ? WAIT_MS : CALL_MS }: CallOptions = {}): Promise<ApiReply> {
   return new Promise((resolve, reject) => {
     const data = raw ? Buffer.from(raw.bytes) : body === undefined ? null : Buffer.from(JSON.stringify(body))
     const sent = raw ? raw.type : 'application/json'
@@ -80,8 +88,21 @@ const answers = async (socketPath: string): Promise<boolean> => {
 const RETRY_START_MS = 10_000
 const failedAt = new Map<string, number>()
 
-export async function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bin('dominusd')): Promise<boolean> {
-  if (Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS) return true
+// One start at a time per socket: the hub's stream, its polls and a
+// popup's all notice an outage at once, and each would start a dominusd and
+// wait for it.
+const starting = new Map<string, Promise<boolean>>()
+
+export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bin('dominusd')): Promise<boolean> {
+  if (Date.now() - (heard.get(socketPath) ?? 0) < FRESH_MS) return Promise.resolve(true)
+  const under = starting.get(socketPath)
+  if (under) return under
+  const p = startApi(socketPath, waitMs, dominusd).finally(() => starting.delete(socketPath))
+  starting.set(socketPath, p)
+  return p
+}
+
+async function startApi(socketPath: string, waitMs: number, dominusd: string): Promise<boolean> {
   if (await answers(socketPath)) return true
   if (Date.now() - (failedAt.get(socketPath) ?? -RETRY_START_MS) < RETRY_START_MS) return false
   if (!existsSync(dominusd)) {
@@ -119,6 +140,17 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
       if (await ensure(socketPath)) {
         err = await new Promise<string>(done => {
           const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { ...authHeader(), accept: 'text/event-stream' } }, res => {
+            // A refusal (no token yet, a token from before a restart) or an
+            // error is not a stream: up only once events can come, and the
+            // problem's title is why it's down, with the wait growing.
+            if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').startsWith('text/event-stream')) {
+              let text = ''
+              res.setEncoding('utf8')
+              res.on('data', (chunk: string) => void (text += chunk))
+              res.on('end', () => done(problemOf(res.statusCode ?? 0, text)))
+              res.on('error', e => done(errorMessage(e)))
+              return
+            }
             onEvent({ type: 'connection', data: { isUp: true } })
             log.debug('events connected', { path: socketPath })
             wait = 500
@@ -162,4 +194,16 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
     stopped = true
     current?.destroy()
   }
+}
+
+// What a refused or failed reply says, as one line.
+function problemOf(status: number, text: string): string {
+  try {
+    const b = JSON.parse(text) as { title?: unknown; detail?: unknown }
+    const said = [b.title, b.detail].filter(x => typeof x === 'string' && x).join(': ')
+    if (said) return `${status} ${said}`
+  } catch {
+    // Not a problem body: the status says it.
+  }
+  return `dominusd answered ${status}`
 }

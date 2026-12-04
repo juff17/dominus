@@ -13,7 +13,9 @@ import { onPath } from '../../core/forge.ts'
 
 const log = logger('monitors')
 
-export type Source = 'docker' | 'kubernetes' | 'elastic'
+// Where a log watcher can read from; every list of them is this one.
+export const SOURCES = ['docker', 'kubernetes', 'elastic'] as const
+export type Source = (typeof SOURCES)[number]
 export type Remote = Exclude<Source, 'docker'>
 export const REMOTES: readonly Remote[] = ['kubernetes', 'elastic']
 export const LOCAL = 'local'

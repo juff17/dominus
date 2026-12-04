@@ -1,6 +1,7 @@
 // Board layout shared by the hub, the rail and the tray. Pure.
 
 import { skillAt } from '../core/hub-skills.ts'
+import { t } from '../core/text.ts'
 import type { Agent, AgentState, Monitor, MonitorState } from './classify.ts'
 
 export type Lane = AgentState
@@ -8,18 +9,26 @@ export type Lanes<A> = Record<Lane, A[]>
 export type StripMonitor<A> = Monitor & { agent: A }
 export type Counts = Record<Lane, number> & { watching: number; monitors: number }
 
-type Placed = Pick<Agent, 'state' | 'since' | 'monitor' | 'prompt'>
+type Placed = Pick<Agent, 'state' | 'since' | 'monitor' | 'watcher' | 'prompt'>
 
 // A session started to watch something stays one after its watcher ends, so
 // it never turns into a finished task in Done or Idle.
 const WATCHER = new RegExp(skillAt('pr-babysit|pipeline-watch|log-watcher'))
-// prompt can be missing from an older snapshot.
-export const watches = (a: Placed): boolean => a.monitor || WATCHER.test((a.prompt ?? '').trim())
+// Started to watch something: by the prompt it started with.
+export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim())
+// prompt can be missing from an older snapshot. `watcher` holds for a
+// session started to watch even once a prompt typed after replaced its
+// prompt (classify.ts), so it never flicks into Working or Done.
+export const watches = (a: Placed): boolean => a.monitor || Boolean(a.watcher) || startedToWatch(a.prompt)
+
+// The lane an agent shows in: its state's, but a monitor agent shows only
+// in Needs you, and nowhere while it needs nothing.
+export const laneOf = (a: Placed): Lane | null => (!watches(a) || a.state === 'needs' ? a.state : null)
 
 // Needs you and Idle oldest first: the longest wait is the most urgent, the
-// longest idle the first to close. A monitor agent shows only in Needs you.
+// longest idle the first to close.
 export function lanes<A extends Placed>(agents: readonly A[]): Lanes<A> {
-  const by = (state: Lane) => agents.filter(a => a.state === state && (!watches(a) || state === 'needs'))
+  const by = (state: Lane) => agents.filter(a => laneOf(a) === state)
   const old = (a: A, b: A) => a.since - b.since
   const recent = (a: A, b: A) => b.since - a.since
   return {
@@ -68,4 +77,15 @@ export function scrollTo(heights: readonly number[], height: number, selected: n
   const fits = (a: number, b: number) => heights.slice(a, b + 1).reduce((n, h) => n + h, 0) <= height - (a > 0 ? 1 : 0) - 1
   while (top < selected && !fits(top, selected)) top++
   return top
+}
+
+// Where an agent runs, as its card says. `win` is the window asking (the
+// hub's); 0 for a client with none, which names every tab's window.
+export function where(a: Pick<Agent, 'pane' | 'kind' | 'stopped'>, win: number): string {
+  if (a.stopped) return t('hub.where.stopped')
+  if (a.pane) {
+    const tab = t(a.pane.hub ? 'hub.where.hubTab' : 'hub.where.tab', { n: a.pane.tab })
+    return a.pane.win === win || !a.pane.win ? tab : t('hub.where.otherWindow', { win: a.pane.win, tab })
+  }
+  return t(a.kind === 'bg' ? 'hub.where.bg' : 'hub.where.terminal')
 }

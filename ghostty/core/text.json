@@ -1762,6 +1762,7 @@
   "tray": {
     "act": {
       "dismissed": "Dismissed",
+      "beingApproved": "It's being approved right now",
       "itemGone": "That item is gone",
       "approvalGone": "That approval is gone",
       "sessionGone": "The session that sent this is gone",
@@ -1783,6 +1784,7 @@
       "onto": "onto {sha}",
       "replaces": "replaces {n} on the remote",
       "scriptGone": "The babysit script that proposed this is gone",
+      "scriptUntrusted": "Not run: its approval.py isn't one of the hub plugin's skills",
       "scriptSlow": "The approval script took too long and was stopped",
       "scriptFailed": "The approval script failed",
       "comment": "review · comment",
@@ -1814,6 +1816,7 @@
       "busy": "Another Go to this window is still waiting for its hub; try again"
     },
     "stale": {
+      "starting": "dominusd is starting: the rows come with its first look",
       "behind": "dominusd last looked {secs}s ago"
     },
     "where": {
@@ -1994,6 +1997,7 @@
     },
     "notes": {
       "answerKeys": "a and d answer permission prompts",
+      "promptMoved": "The prompt under the cursor just changed. Look it over, then press the key again.",
       "apiDown": "dominusd isn't answering ({err}): the board is as it last was",
       "apiUp": "dominusd is answering again",
       "openToAnswer": "Open a background session{key} to answer it",
@@ -2285,6 +2289,7 @@
       "replaced": "What you were reading was settled or replaced; this is another one",
       "unseen": "Not all of it has been on screen: J or PgDn to the end first",
       "lookAgain": "This replaced what you were reading. Look it over, then press a again.",
+      "removed": "Removed: the script that proposed it is gone, so nothing would hear an answer",
       "unchanged": "Reply unchanged",
       "edited": "Edited. Press a to post it as shown.",
       "editDropped": "Edit dropped",
@@ -2670,6 +2675,7 @@
       },
       "startFailed": "Couldn't start {what}",
       "closing": "Closing once the monitors being started have started… (press again to close now)",
+      "apiDown": "dominusd isn't answering: these are the monitors it last listed",
       "noCheckout": "no clone of {repo} on this machine"
     },
     "pipes": {
@@ -2944,6 +2950,10 @@
   "desktop": {
     "api": {
       "agentGone": "That agent isn't running any more.",
+      "noFolder": "There's no folder {folder}.",
+      "notCommit": "commit must be a commit's id.",
+      "promptChanged": "That prompt was answered or replaced: look at the one it shows now.",
+      "closeChanged": "That agent would now close another way: look again, then close it.",
       "alreadySettled": "Already settled: {status}.",
       "badValue": "Not a value for {key}.",
       "cannotClose": "That agent can't be closed.",
@@ -2962,6 +2972,7 @@
       "prGone": "Not in your PRs and MRs: {url}",
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
       "ticketGone": "That ticket isn't on your board.",
+      "ticketStarting": "That ticket's {role} was just started: it shows here in a few seconds.",
       "ticketHasAgent": "This ticket has a {role} agent already.",
       "todoGone": "That todo is gone.",
       "todoFiled": "Claude filed it meanwhile, so it stays as a todo.",

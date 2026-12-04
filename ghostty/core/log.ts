@@ -171,7 +171,8 @@ export function warnOnce(log: Logger, message: string, err: unknown, fields: Fie
     log.debug(message, failure)
     return
   }
-  const key = `${message}\0${fields.path ?? ''}\0${fields.cmd ?? ''}\0${failure.err}`
+  // By what failed too (`id`): one session's failure mustn't hide another's.
+  const key = `${message}\0${fields.path ?? ''}\0${fields.cmd ?? ''}\0${fields.id ?? ''}\0${failure.err}`
   if (warned.has(key)) {
     log.debug(message, failure)
     return

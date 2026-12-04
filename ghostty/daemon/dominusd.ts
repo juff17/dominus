@@ -17,14 +17,16 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claim, holds, release } from '../agents/lifetime.ts'
 import { createAgentd } from '../agents/tick.ts'
+import { onNewBuild } from '../core/build.ts'
 import { file } from '../core/contract.ts'
 import { errCode, logger } from '../core/log.ts'
+import { LockHeld, lock } from '../core/lock.ts'
 import { RUN } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
-import { agentRoutes } from './agents.ts'
+import { agentRoutes, servicesOf } from './agents.ts'
 import { type Context, createContext } from './context.ts'
 import { MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
-import { type Reply, type Route, Problem, eventStream, invalid, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
+import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
 import { mediaRoutes } from './media.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
@@ -38,12 +40,18 @@ export const VERSION = '1'
 export const IDLE_EXIT_MS = 60_000
 // Proposals and notes are files the agent tick doesn't look at.
 const PUBLISH_MS = 1000
+// A start takes well under a second; a start lock older than this was left
+// by a copy that died starting, and the next start takes it over.
+const START_LOCK_MS = 8000
 
 const log = logger('dominusd')
 
 export function routes(ctx: Context, tok: Tokens): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
+  // One set of agent services for every route that acts on an agent, so a
+  // prompt answered from the tray and from the hub at once is pressed once.
+  const agents = servicesOf(ctx)
   return [
     // A token for another client, with read and act at most and never
     // more than the caller's own.
@@ -63,15 +71,15 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
     // Cheap: clients ask it whenever they haven't heard from dominusd lately.
     route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
     route('GET', '/v1/snapshot', 'read', () => ok(ctx.snapshot())),
-    route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot().agents })),
-    ...agentRoutes(ctx),
+    route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
+    ...agentRoutes(ctx, agents),
     ...proposalRoutes(ctx),
     ...monitorRoutes(ctx, monitors),
     ...ticketRoutes(ctx, tickets),
     ...todoRoutes(ctx),
     ...settingsRoutes(ctx),
     ...mediaRoutes(ctx),
-    ...trayRoutes(ctx),
+    ...trayRoutes(ctx, agents),
   ]
 }
 
@@ -110,17 +118,13 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
     }
     let status = 500
     try {
-      const hits = table.filter(r => r.pattern.test(url.pathname))
-      const r = hits.find(h => h.method === method)
-      if (!r) throw hits.length ? new Problem(405, 'method-not-allowed', `${method} is not allowed here`) : new Problem(404, 'not-found', 'No such route')
+      const { route: r, params } = matchRoute(table, method, url.pathname)
       if (r.scope !== 'public' && !scopes) {
         const reply = unauthorized()
         status = reply.status
         return send(res, reply)
       }
       if (r.scope !== 'public' && !scopes?.has(r.scope)) throw forbidden(r.scope)
-      const m = r.pattern.exec(url.pathname) ?? []
-      const params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1] ?? '')]))
       const reply = await r.handler(requestOf(req, params, url, scopes ?? new Set()))
       status = reply.status
       send(res, reply)
@@ -190,31 +194,51 @@ async function main(): Promise<void> {
   const sock = file('api')
   const pidFile = file('dominusdPid')
   for (const dir of [join(RUN, 'reviewed'), join(RUN, 'stopped')]) mkdirSync(dir, { recursive: true })
-  if (!claim(pidFile, process.pid, alivePid)) {
-    log.debug('already running', { pid: process.pid })
+  // Every client that sees dominusd gone starts one, at once: after a crash
+  // they all find the same stale pid file, and two could both claim it and
+  // each write a token and bind the socket. One starts at a time, so the
+  // next finds the first running.
+  let starting: () => void
+  try {
+    starting = await lock(`${pidFile}.start`, { staleMs: START_LOCK_MS, log })
+  } catch (err) {
+    if (!(err instanceof LockHeld)) throw err
+    log.debug('another copy starting', { pid: process.pid })
     return
   }
-  process.on('exit', () => release(pidFile, process.pid))
-  if (await answers(sock)) {
-    log.warn('socket already served', { path: sock })
-    return
-  }
-  retireAgentd()
-  const ctx = createContext(log)
-  // A new token for this run, written beside the socket before it listens.
-  const tok = tokens()
+  let ctx: Context
+  let tok: Tokens
+  let server: Server
   let lastUsed = Date.now()
   const touch = () => {
     lastUsed = Date.now()
   }
-  const server = createServer(handler(ctx, routes(ctx, tok), touch, tok))
-  await listen(server, sock)
+  try {
+    if (!claim(pidFile, process.pid, alivePid)) {
+      log.debug('already running', { pid: process.pid })
+      return
+    }
+    process.on('exit', () => release(pidFile, process.pid))
+    if (await answers(sock)) {
+      log.warn('socket already served', { path: sock })
+      return
+    }
+    retireAgentd()
+    ctx = createContext(log)
+    // A new token for this run, written beside the socket before it listens.
+    tok = tokens()
+    server = createServer(handler(ctx, routes(ctx, tok), touch, tok))
+    await listen(server, sock)
+  } finally {
+    starting()
+  }
   const agentd = createAgentd({ onState: state => ctx.setState(state), onStep: at => ctx.stepped(at) })
   const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => ctx.publish(), PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   let stopping = false
+  let stopFollowing = () => {}
   const stop = async (reason: string) => {
     if (stopping) {
       // A second signal, for a tmux that hangs: out at once.
@@ -222,6 +246,7 @@ async function main(): Promise<void> {
       process.exit(0)
     }
     stopping = true
+    stopFollowing()
     clearInterval(publish)
     clearInterval(idle)
     ticks.stop()
@@ -232,12 +257,18 @@ async function main(): Promise<void> {
     // The copy that holds the pid file keeps the glyphs; clearing them
     // would only make them blink.
     if (reason !== 'replaced') await agentd.clearTabs()
-    await ctx.settled()
-    try {
-      unlinkSync(sock)
-    } catch (err) {
-      if (errCode(err) !== 'ENOENT') log.warn('socket not removed', { path: sock, err })
+    // The socket and the pid file go before the actions still running end
+    // (an approval can take minutes), so a client can start the next
+    // dominusd at once. Replaced, both are the copy that holds the pid file's.
+    if (reason !== 'replaced') {
+      try {
+        unlinkSync(sock)
+      } catch (err) {
+        if (errCode(err) !== 'ENOENT') log.warn('socket not removed', { path: sock, err })
+      }
+      release(pidFile, process.pid)
     }
+    await ctx.settled()
     log.info('stopped', { pid: process.pid, reason })
     process.exit(0)
   }
@@ -248,6 +279,15 @@ async function main(): Promise<void> {
     if (Date.now() - lastUsed > IDLE_EXIT_MS) void stop('idle')
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
+  // A pull or a merge moved the checkout on: the next client starts a
+  // dominusd on the new code, rather than this one serving the old for days.
+  // The actions still running end first: a push the tray's Approve is
+  // waiting on isn't cut off for a restart.
+  if (!stay)
+    stopFollowing = onNewBuild((from, to) => {
+      log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
+      void ctx.settled().then(() => stop('new code'))
+    })
 }
 
 if (import.meta.main) await main()

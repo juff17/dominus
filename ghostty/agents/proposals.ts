@@ -4,12 +4,14 @@
 // tray's (services/inbox/approvals.ts).
 
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 
 import { readJsonFile } from '../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
+import { alivePid } from '../core/procfs.ts'
+import { CLAUDE_DIR, CONF } from '../core/paths.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 
@@ -169,14 +171,43 @@ const failure = (r: RunResult, timedOut: boolean): string =>
 
 export type ApprovalScript = Partial<Pick<Proposal, 'id' | 'kind' | 'script'>>
 
+// Where an approval.py may be run from: a skill of the hub plugin, as
+// Claude Code installed it (plugins/cache/<marketplace>/dominus/<version>),
+// or as this repo, or a worktree of it, holds it. A proposal file names its
+// script, and the folder it's in is one an agent can write, so one naming
+// its own approval.py elsewhere (another plugin's folder included) is never
+// run. Judged by where a link points.
+const SCRIPT_UNDER: readonly RegExp[] = [/^plugins\/cache\/[^/]+\/dominus\/[^/]+\/skills\/[^/]+\/scripts\/approval\.py$/, /^hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/, /^\.claude\/worktrees\/[^/]+\/hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/]
+export function trustedRoots(claudeDir = CLAUDE_DIR, repo = dirname(CONF)): string[] {
+  return [claudeDir, repo].map(r => (existsSync(r) ? realpathSync(r) : r))
+}
+export function trustedScript(script: string, roots: readonly string[] = trustedRoots()): boolean {
+  if (!existsSync(script)) return false
+  const real = realpathSync(script)
+  return roots.some(r => real.startsWith(`${r}/`) && SCRIPT_UNDER.some(re => re.test(real.slice(r.length + 1))))
+}
+
+// An approval under way, by the marker approval.py writes as it starts and
+// clears as it ends: one whose process is gone was killed part way, and is
+// no longer running (approving it again fails it, as cut off).
+export function runningNow(running: unknown): boolean {
+  if (!running) return false
+  const pid = (running as { pid?: unknown }).pid
+  return typeof pid !== 'number' || alivePid(pid)
+}
+
 // Runs the approval.py that wrote the proposal, so a babysit from a
 // worktree's skill is approved by the same code. Under zsh, so what ~/.zshenv
 // sets (PATH, or a token exported in place of a gh/glab login) reaches it: the
 // panel that runs this didn't load it.
-export async function runApproval(p: ApprovalScript | null | undefined, args: string[], exec: Runner = runGroup, timeout = APPROVAL_MS): Promise<ApprovalResult> {
+export async function runApproval(p: ApprovalScript | null | undefined, args: string[], exec: Runner = runGroup, timeout = APPROVAL_MS, trusted: (script: string) => boolean = trustedScript): Promise<ApprovalResult> {
   if (!p?.script || !/\/approval\.py$/.test(p.script) || !existsSync(p.script)) {
     log.error('approval script gone', { id: p?.id, kind: p?.kind, path: p?.script, args })
     return { ok: false, message: t('tray.approval.scriptGone') }
+  }
+  if (!trusted(p.script)) {
+    log.error('approval script refused', { id: p.id, kind: p.kind, path: p.script, args })
+    return { ok: false, message: t('tray.approval.scriptUntrusted') }
   }
   const cmd = ['python3', p.script, ...args]
   const argv = existsSync('/bin/zsh') || existsSync('/usr/bin/zsh') ? ['zsh', '-c', 'exec "$@"', 'approval', ...cmd] : cmd

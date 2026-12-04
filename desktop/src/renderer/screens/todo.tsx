@@ -2,17 +2,27 @@
 // handed to agents a few at a time.
 
 import { useState } from 'preact/hooks'
-import { act, ago, enc, home, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, act, ago, call, enc, home, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Seg, pastedImages } from '../ui.tsx'
 
-type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number } | null; images?: { n: number; path: string }[] }
+type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
 const CAT_COLOR: Record<string, string> = { bug: 'var(--red)', feature: 'var(--patina)', 'follow-up': 'var(--yellow)', docs: 'var(--blue)', question: 'var(--mauve)', other: 'var(--subtext0)' }
-const DAY = 24 * 3600 * 1000
+// The agent a todo was handed to, as Todo's g finds it (viewer/todo/tabs.ts
+// hubAgent): a tab's by its pane, a background one by the exact name it was
+// started under. Never a guess from the prompt, which a short title would
+// find in some other agent's.
+const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Agent | undefined => {
+  const h = t.handoff
+  if (!h) return undefined
+  return agents.find(a => (h.pane ? a.pane?.pane === h.pane : a.kind === 'bg' && a.title === h.name))
+}
+// Done today is since midnight, as the TUI's list counts it (todos/store.ts arrange).
+const startOfDay = (now = Date.now()) => new Date(now).setHours(0, 0, 0, 0)
 
 export function TodoScreen() {
   const { snapshot } = useLive()
-  const { route } = useNav()
+  const { route, lastAgent } = useNav()
   const { data } = useApi<List>('/v1/todos')
   const [busy, once] = useOnce()
   const [scope, setScope] = useState<'all' | 'repo'>('all')
@@ -20,18 +30,24 @@ export function TodoScreen() {
   const [text, setText] = useState('')
   const [images, setImages] = useState<string[]>([])
   const [sel, setSel] = useState<Set<string>>(new Set())
-  const [where, setWhere] = useState<'worktree' | 'branch'>('worktree')
+  // Not chosen: dominusd starts it as Settings › Todo › Hand-off says.
+  const [where, setWhere] = useState<'worktree' | 'branch' | null>(null)
+  const [, addOnce] = useOnce()
+  // What a hand-off does unless you choose: Settings › Todo › Hand-off.
+  const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
+  const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
   if (!data) return <Empty>Reading the list…</Empty>
-  // "This repo" is the one you last had open, else your newest agent's.
-  const here = snapshot?.agents.find(a => a.id === route.agentId)?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
+  // "This repo" is the agent you opened last's, else your newest agent's;
+  // with none, dominusd files in Settings' Default folder.
+  const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   // The todo root that holds it: the root itself or a folder under it, never
   // a sibling that only shares the start (~/x/api2 isn't in ~/x/api), and
   // never a todo with no root at all.
   const hereRoot = data.todos.find(t => t.root && (here === t.root || here.startsWith(`${t.root}/`)))?.root ?? here
   const inScope = data.todos.filter(t => scope === 'all' || t.root === hereRoot)
   const open = inScope.filter(t => !t.doneAt)
-  const doneToday = inScope.filter(t => t.doneAt && Date.now() - t.doneAt < DAY)
+  const doneToday = inScope.filter(t => t.doneAt && t.doneAt >= startOfDay())
   const groups = new Map<string, Todo[]>()
   for (const t of open) {
     const g = t.filing ? 'filing' : by === 'category' ? t.category : t.repo
@@ -39,36 +55,46 @@ export function TodoScreen() {
   }
   const order = [...groups.keys()].sort((a, b) => (a === 'filing' ? -1 : b === 'filing' ? 1 : by === 'category' ? data.categories.indexOf(a) - data.categories.indexOf(b) : a.localeCompare(b)))
   const folder = hereRoot || here
-  const fileIt = async () => {
-    const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map((path, i) => ({ n: i + 1, path })) })
-    if (res.isOk) {
-      setText('')
-      setImages([])
-    }
-  }
-  const addByHand = async () => {
-    const res = await act('POST', '/v1/todos', { title: text.trim(), folder })
-    if (res.isOk) setText('')
-  }
+  // One at a time: a double click would start two filers. With no folder
+  // (no agent open), dominusd files it in Settings' Default folder.
+  const fileIt = () =>
+    addOnce(async () => {
+      const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map((path, i) => ({ n: i + 1, path })) })
+      if (res.isOk) {
+        setText('')
+        setImages([])
+      }
+    })
+  // The pictures pasted go with it, as with File it, rather than riding
+  // along on the next one.
+  const addByHand = () =>
+    addOnce(async () => {
+      const res = await act('POST', '/v1/todos', { title: text.trim(), folder, ...(images.length ? { images: images.map((path, i) => ({ n: i + 1, path })) } : {}) })
+      if (res.isOk) {
+        setText('')
+        setImages([])
+      }
+    })
   const chosen = open.filter(t => sel.has(t.id))
   const handOff = async () => {
     // One call per repo: each todo's agent starts in the repo it belongs to.
     const roots = new Map<string, string[]>()
     for (const t of chosen) roots.set(t.root, [...(roots.get(t.root) ?? []), t.id])
-    // What failed stays chosen, so Hand off can be pressed again for it.
+    // What wasn't handed off stays chosen, so Hand off can be pressed again
+    // for it, and only that: one call answers for its whole repo, so which
+    // todos went is read from the list (a hand-off since this one began).
     await once(async () => {
-      const left = new Set<string>()
-      for (const [root, ids] of roots) {
-        const res = await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, inWorktree: where === 'worktree' })
-        if (!res.isOk) for (const id of ids) left.add(id)
-      }
-      setSel(left)
+      const began = Date.now()
+      for (const [root, ids] of roots) await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, ...(where ? { inWorktree: where === 'worktree' } : {}) })
+      const now = await call<List>('GET', '/v1/todos')
+      const went = (id: string) => (now.body?.todos?.find(t => t.id === id)?.handoff?.at ?? 0) >= began
+      setSel(new Set(chosen.map(t => t.id).filter(id => !went(id))))
     })
   }
   const toggle = (id: string, on: boolean) => setSel(s => (on ? new Set([...s, id]) : new Set([...s].filter(x => x !== id))))
   const item = (t: Todo) => {
     const on = sel.has(t.id)
-    const agent = t.handoff ? snapshot?.agents.find(a => a.title === t.handoff?.name || a.prompt.includes(t.title)) : undefined
+    const agent = handedTo(t, snapshot?.agents ?? [])
     const meta = t.filing === 'filing' ? `Claude is filing this, since ${new Date(t.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : t.filing === 'failed' ? `filing failed: ${t.filingError ?? 'no reason given'}` : t.handoff ? `→ handed to ${t.handoff.name} ${t.handoff.where === 'bg' ? 'in the background' : 'in a tab'} ${ago(t.handoff.at)} ago` : `added by ${t.by === 'you' ? 'you' : 'Claude'} ${ago(t.createdAt)} ago${t.branch ? ` on ${t.branch}` : ''}`
     return (
       <div key={t.id} class="item" data-todo={t.id} style={{ display: 'flex', alignItems: 'flex-start', gap: 10, padding: '10px 12px', borderRadius: 10, background: on ? 'rgba(95, 204, 169, 0.07)' : 'var(--mantle)', border: `1px solid ${on ? 'var(--patina)' : t.id === route.id ? 'var(--surface1)' : '#1d2120'}` }}>
@@ -84,8 +110,10 @@ export function TodoScreen() {
           <span style={{ fontSize: 11.5, color: t.filing === 'failed' ? 'var(--red)' : t.filing || t.handoff ? 'var(--blue)' : 'var(--subtext0)' }}>{meta}</span>
         </div>
         <span style={{ display: 'flex', gap: 6 }}>
+          {/* Drop takes back a filing only: a row drawn before the filer finished
+              would otherwise delete the todo it filed under the same id. */}
           {t.filing === 'filing' && (
-            <button type="button" class="b b-line" onClick={() => void act('DELETE', `/v1/todos/${enc(t.id)}`)}>
+            <button type="button" class="b b-line" onClick={() => void act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`)}>
               Drop
             </button>
           )}
@@ -94,7 +122,7 @@ export function TodoScreen() {
               <button type="button" class="b b-line" onClick={() => void act('POST', `/v1/todos/${enc(t.id)}/retry`)}>
                 Retry
               </button>
-              <button type="button" class="b b-line" onClick={() => void act('DELETE', `/v1/todos/${enc(t.id)}`)}>
+              <button type="button" class="b b-line" onClick={() => void act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`)}>
                 Drop
               </button>
             </>
@@ -194,7 +222,7 @@ export function TodoScreen() {
           <b>
             {chosen.length} todo{chosen.length > 1 ? 's' : ''} →
           </b>
-          <Seg label="Where" value={where} options={['worktree', 'branch'] as const} names={{ worktree: 'worktree', branch: 'this branch' }} onChange={setWhere} />
+          <Seg label="Where" value={where ?? handoffWhere} options={['worktree', 'branch'] as const} names={{ worktree: 'worktree', branch: 'this branch' }} onChange={setWhere} />
           <span class="sub" style={{ fontSize: 12 }}>
             one agent each, in their repos
           </span>

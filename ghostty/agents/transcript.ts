@@ -23,7 +23,10 @@ export type TranscriptMonitor = Armed & { task: string; runningAt: number; event
 export type Names = { custom: string; agent: string; ai: string }
 
 export type Transcript = {
+  // The latest prompt, and the one that started the session, which says
+  // what it was started for (a /dominus:pr-babysit) whatever is typed after.
   prompt: Said | null
+  startPrompt: Said | null
   reply: Said | null
   // Calls not yet answered by a result, oldest first. Claude can make several
   // in one turn: one slot for the latest would lose a call still asking for
@@ -47,6 +50,7 @@ export type Notification = { id: string; ids: string[]; summary: string; lines: 
 export function emptyTranscript(): Transcript {
   return {
     prompt: null,
+    startPrompt: null,
     reply: null,
     tools: [],
     turnEndAt: 0,
@@ -176,7 +180,11 @@ function addToolUse(t: Transcript, b: JsonRecord, at: number): void {
   }
 }
 
-function addAssistant(t: Transcript, msg: JsonRecord, at: number): void {
+// `apiError`: Claude Code's own line for a turn the API ended (a login that
+// expired, a connection lost), a <synthetic> reply that ends the turn as
+// much as end_turn does: the card goes to Done with the error as its reply,
+// rather than to Idle, where nothing would tell you.
+function addAssistant(t: Transcript, msg: JsonRecord, at: number, apiError = false): void {
   if (typeof msg.model === 'string' && msg.model && msg.model !== '<synthetic>') t.model = msg.model
   const u = msg.usage
   if (isRecord(u)) t.ctx = num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens)
@@ -186,7 +194,7 @@ function addAssistant(t: Transcript, msg: JsonRecord, at: number): void {
     if (b.type === 'text' && typeof b.text === 'string' && b.text.trim()) t.reply = { text: b.text, at }
     if (b.type === 'tool_use') addToolUse(t, b, at)
   }
-  if (msg.stop_reason === 'end_turn') t.turnEndAt = at
+  if (msg.stop_reason === 'end_turn' || apiError) t.turnEndAt = at
 }
 
 // A Monitor's result names the task it runs as.
@@ -215,7 +223,10 @@ function addUser(t: Transcript, content: unknown, at: number): void {
     if (results.length) return
   }
   const prompt = typed(content)
-  if (prompt !== null) t.prompt = { text: prompt, at }
+  if (prompt !== null) {
+    t.prompt = { text: prompt, at }
+    t.startPrompt ??= t.prompt
+  }
   // A prompt, or an interrupt, ends every call in flight.
   const interrupted = typeof content === 'string' && content.startsWith('[Request interrupted')
   if (prompt !== null || interrupted) t.tools = []
@@ -234,6 +245,6 @@ export function addEntry(t: Transcript, entry: unknown): void {
   }
   const msg = entry.message
   if (!isRecord(msg)) return
-  if (entry.type === 'assistant') addAssistant(t, msg, at)
+  if (entry.type === 'assistant') addAssistant(t, msg, at, entry.isApiErrorMessage === true)
   else if (entry.type === 'user' && !entry.isMeta) addUser(t, msg.content, at)
 }

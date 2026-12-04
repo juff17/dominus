@@ -59,8 +59,9 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            between processes), proc (run, pool,
 │                            openUrl), procfs (/proc: a process's stat, status and argv,
 │                            one process scan, alivePid),
-│                            json (checks, coercers, writeAtomic, readJsonFile), token (the
-│                            API token header),
+│                            json (checks, coercers, writeAtomic, readJsonFile), api (the one
+│                            client of dominusd every app uses: calls, starting it, following
+│                            its events), token (the API token header),
 │                            coerce (more coercers: list, time, text), keys,
 │                            contract (the shared folders, files and sockets),
 │                            tmux (the servers, async and sync, cell size, a tab's folder), forge (gh and glab:
@@ -108,7 +109,12 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 ├── services/                result (what every action returns), agents (answer, close,
 │   │                        restart, stop a monitor, start, seen), launch (claude --bg),
 │   │                        proposals, diff (git's diffs), navigate (going to an agent,
-│   │                        opening popups), diagrams (pane files), keymap (every key)
+│   │                        opening popups), diagrams (pane files), keymap (every key),
+│   │                        snapshot (what every client draws: agents with their lane,
+│   │                        counts, proposals, notes, each resource's version), feed
+│   │                        (following the snapshot), remote (a client's call read back
+│   │                        as a result), agents-client and settings-client (the same
+│   │                        actions through the API)
 │   ├── inbox/               inbox (the tray's snapshot and buttons), items, rows (row
 │   │                        types), approvals, links
 │   ├── todos/               store (the todo list), work (filing and hand-off)
@@ -131,8 +137,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 ├── daemon/                  dominusd (entry: the server, the agent watch, its idle exit),
 │                            watch (the agent tick, once agentd), auth (tokens and their
 │                            scopes), http (routes, problems,
-│                            the event stream), context (what routes share: the agents, the
-│                            settings, act and noteResult), client (finds or starts dominusd),
+│                            the event stream, matchRoute), context (what routes share: the
+│                            agents, the snapshot, resource versions, act and noteResult),
 │                            then one file of routes per feature: agents, monitors, proposals,
 │                            tickets, todos, settings, transcript, media, tray
 └── viewer/                  modes, view, logging, tab (the tab-changed and folder watches), and
@@ -293,6 +299,24 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
   `tracker.ts`'s types, a value of `tickets.provider`, and a reference file
   for the ticket-work skill (`hub-plugin/skills/ticket-work/references/`).
   The popup, the hand-off and the skill read only the neutral types.
+- **An API route:** a `route(method, path, scope, handler)` in the daemon
+  file for its feature, listed in `daemon/dominusd.ts`'s `routes()`, and the
+  same path in `docs/api/openapi.yaml` with its `x-scope`; `api.test.mjs`
+  fails until the two match and a test calls it. An action that runs past
+  its request goes through `ctx.act`, so its result reaches every client as
+  an `actionResult` event.
+- **A resource clients fetch** (anything not in the snapshot): register its
+  version with `ctx.resource(path, version)` in its route file. The
+  snapshot's `revs` then carries it, and every client holding that path
+  (the desktop's `useApi`) fetches it again when it changes, whoever
+  changed it. A client never polls for it or guesses from its own actions.
+- **What every client shows of an agent** (a lane, a flag, a count): work it
+  out once in `services/snapshot.ts` (`apiAgent`, `buildSnapshot`) from the
+  pure rules in `agents/`, and have the clients draw the field, so the TUI,
+  the tray and the desktop can't disagree about it.
+- **A client:** call dominusd through `core/api.ts` (`call`, `ensureApi`,
+  `events`), with the token from `core/token.ts`; follow the snapshot with
+  `services/feed.ts`. One that can't run Node reads the same contract.
 - **A proposal kind:** a kind in the proposing skill's own
   `scripts/approval.py` (pr-babysit's replies, pushes and jobs; review's
   `comment`; test's `jira`), each built on `hub-plugin/lib/py/agent_hub/approvals.py`,

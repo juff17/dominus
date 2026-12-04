@@ -2,9 +2,9 @@
 // what it runs with.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned } from '../api.ts'
 import { Empty, Ring, STATE, Search } from '../ui.tsx'
-import { ctxPct, nameOf, whereOf } from './board.tsx'
+import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
 
 const GROUPS: [State, string][] = [
@@ -18,16 +18,20 @@ export function Session() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const [q, setQ] = useState('')
+  // The board's lanes: a watcher that needs you is listed, as on the board.
+  const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId)
+  // The agent asked for, and only it: one that ended doesn't hand its live
+  // terminal, keys and all, to whichever agent is first, and opened with
+  // none named, the first is pinned into the route at once.
+  const a = usePinned(agents, 'agentId')
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
-  const agents = snapshot.agents.filter(a => !a.isWatcher || a.id === route.agentId)
-  const a = snapshot.agents.find(x => x.id === route.agentId) ?? agents[0]
   const ql = q.toLowerCase()
   return (
     <div class="page">
       <aside class="side" aria-label="Agents" style={{ width: 250, padding: '14px 10px' }}>
         <Search label="Find an agent" value={q} onInput={setQ} />
         {GROUPS.map(([state, name]) => {
-          const rows = agents.filter(x => x.state === state && (!ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql)))
+          const rows = agents.filter(x => (x.lane ?? x.state) === state && (!ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql)))
           if (!rows.length) return null
           const s = STATE[state]
           return (
@@ -41,7 +45,7 @@ export function Session() {
                       {nameOf(r)}
                     </span>
                     <span class="sub" style={{ fontSize: 11 }}>
-                      {ago(r.stateSince)}
+                      {ago(ageOf(r))}
                     </span>
                   </span>
                   <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
@@ -53,7 +57,7 @@ export function Session() {
           )
         })}
       </aside>
-      {a ? <Agentview key={a.id} a={a} tab={route.tab} /> : <Empty>No agents yet. Start one with New agent.</Empty>}
+      {a ? <Agentview key={a.id} a={a} tab={route.tab} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
     </div>
   )
 }
@@ -68,7 +72,8 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
     const live = a.monitors.filter(m => m.state !== 'ended').length
     const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
     if (!(await ask(a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`, a.jobId ? 'Stop' : 'Close', true))) return
-    await act('POST', `/v1/agents/${enc(a.id)}/close`)
+    // The way the question said it would close: dominusd refuses another.
+    await act('POST', `/v1/agents/${enc(a.id)}/close`, { how: a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job' })
   }
   const opened = (why: string) => why && say({ isOk: false, message: why })
   return (
@@ -83,8 +88,8 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
               {a.title}
             </h1>
             <span class="sub" style={{ fontSize: 12 }}>
-              {/* since is when it came to this state, not when it started. */}
-              {whereOf(a)} · {s.name} · {ago(a.since)}
+              {/* How long it's been as it is, counted as its card counts it (ageOf). */}
+              {whereOf(a)} · {s.name} · {ago(ageOf(a))}
             </span>
           </span>
           {a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⑂ {a.branch}</span>}
@@ -139,17 +144,31 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
 }
 
 function AgentTerminal({ a }: { a: Agent }) {
+  const { isUp } = useLive()
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
   const [n, setN] = useState(0)
+  // Asked again when what it attaches to changes (the tab it's in, its job),
+  // so it never shows another tab the old one's session fell to. A terminal
+  // that's up needs no dominusd: one dropping leaves it be. One that
+  // couldn't be had is asked for again once dominusd answers.
+  const where = `${a.pane?.session ?? ''}:${a.pane?.window ?? ''}:${a.jobId ?? ''}`
   useEffect(() => {
+    let gone = false
     setArgv(null)
     setWhy('')
     void call<{ argv: string[]; cwd: string }>('GET', `/v1/agents/${enc(a.id)}/terminal`).then(r => {
+      if (gone) return
       if (r.status === 200) setArgv(r.body)
       else setWhy(messageOf(r).message)
     })
-  }, [a.id, a.isStopped, n])
+    return () => {
+      gone = true
+    }
+  }, [a.id, a.isStopped, where, n])
+  useEffect(() => {
+    if (isUp && why) setN(x => x + 1)
+  }, [isUp])
   if (why)
     return (
       <div class="term" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10 }}>

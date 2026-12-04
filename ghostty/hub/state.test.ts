@@ -6,7 +6,7 @@ import type { Agent, Monitor } from '../agents/classify.ts'
 import type { Question } from './actions.ts'
 import { STRIP } from './board.ts'
 import type { Peek } from './peek.ts'
-import { type HubEffects, type Place, focusedAgent, initialState, onKey, onMouse, requestOpen, takeAgents } from './state.ts'
+import { type HubEffects, PROMPT_LOOK_MS, type Place, focusedAgent, initialState, onKey, onMouse, requestOpen, takeAgents } from './state.ts'
 
 const agent = (id: string, extra: object = {}) =>
   ({ id, title: id, repo: 'dotfiles', cmd: 'Thinking…', state: 'working', since: 0, stateSince: 0, monitors: [], kind: 'tab', pane: null, ...extra }) as unknown as Agent
@@ -17,6 +17,8 @@ const BOARD: Place = { win: 1, cols: 200, peek: null, idleLane: true, boardCols:
 
 // The world, recorded: every action the state asks for, and the promises
 // background was handed, so a test can await them.
+const clock = { now: 1_000_000 }
+
 function world(question: Question | null = null, place: () => Place = () => BOARD) {
   const calls: unknown[][] = []
   const ran: Promise<unknown>[] = []
@@ -50,6 +52,8 @@ function world(question: Question | null = null, place: () => Place = () => BOAR
     background: (action, run) => {
       ran.push(Promise.resolve(run()).catch(err => calls.push(['failed', action, String(err)])))
     },
+    tell: text => void calls.push(['tell', text]),
+    now: () => clock.now,
     log: { info: rec('info'), warn: rec('warn') },
   }
   return { fx, calls, settled: () => Promise.all(ran) }
@@ -190,6 +194,29 @@ test('a request for an agent the hub has opens it, clearing a filter that hides 
   requestOpen(s, 'gone', w.fx)
   takeAgents(s, s.agents, w.fx)
   assert.deepEqual(w.calls.at(-1), ['warn', 'agent to open not found', { id: 'gone' }])
+})
+
+test('a or d just after a snapshot put another prompt under the cursor answers nothing, once', async () => {
+  const ask = (id: string, cmd: string) => agent(id, { state: 'needs', need: 'permission', cmd, since: 5 })
+  const s = initialState()
+  s.agents = [ask('p1', 'Bash(rm build)'), ask('p2', 'Bash(git push)')]
+  s.focus = 0
+  s.selected.needs = 'p1'
+  const w = world()
+  // p1 was answered in the tray: the next snapshot leaves p2 under the cursor.
+  takeAgents(s, [ask('p2', 'Bash(git push)')], w.fx)
+  onKey(s, 'a', BOARD, w.fx)
+  await w.settled()
+  assert.equal(w.calls.at(-1)?.[0], 'tell')
+  onKey(s, 'a', BOARD, w.fx)
+  await w.settled()
+  assert.deepEqual(w.calls.at(-1), ['answer', 'p2', true])
+  // A prompt that has been on screen a while answers at once.
+  takeAgents(s, [ask('p2', 'Bash(git push --force)')], w.fx)
+  clock.now += PROMPT_LOOK_MS
+  onKey(s, 'd', BOARD, w.fx)
+  await w.settled()
+  assert.deepEqual(w.calls.at(-1), ['answer', 'p2', false])
 })
 
 test('the wheel over a lane focuses it and moves its selection; a click runs the hit under it', async () => {

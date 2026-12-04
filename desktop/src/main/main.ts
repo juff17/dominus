@@ -40,6 +40,10 @@ function createWindow(): void {
       if (/^https?:/.test(url)) void shell.openExternal(url)
     }
   })
+  // A reload (the View menu's, or a renderer that crashed) starts the page
+  // afresh: the terminals the old page opened would run on unseen.
+  win.webContents.on('did-start-loading', () => pty.closeAll())
+  win.webContents.on('render-process-gone', () => pty.closeAll())
   void win.loadFile(join(HERE, 'index.html'))
 }
 

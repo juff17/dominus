@@ -5,7 +5,6 @@ import { OPEN_AGENT_KEY } from '../core/keys.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { errCode, logger } from '../core/log.ts'
 import { bin, hubOpen } from '../core/paths.ts'
-import { run } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
 
@@ -121,15 +120,19 @@ export async function showHub(): Promise<Shown> {
   return shown.ok ? { ok: true, raise: true, layout, message: t('tray.go.hub') } : { ok: false, message: t('tray.go.hubNotShown', { err: shown.err }) }
 }
 
+const quoted = (word: string): string => `'${word.replace(/'/g, `'\\''`)}'`
+
 // Opens Monitors' Running list on the monitor the proposal waits under, with
-// the approvals panel open on it.
+// the approvals panel open on it. In the background, as Alt+A's binding runs
+// it (layout.conf): the popup stays up for as long as you read, and the
+// tray's call answers now rather than once it's closed.
 export async function openPopup(pid: string): Promise<Shown> {
   const clients = (await tmux('list-clients', '-F', '#{client_activity} #{client_name} #{client_session}')).out
   const client = newest(clients)
   if (!client) return { ok: false, message: t('tray.go.noWindowFor') }
   const layout = newest(clients, 2)
   const cmd = [bin('ghostty-monitors'), client, layout, '--approval', pid]
-  const shown = await run(cmd)
+  const shown = await tmux('run-shell', '-b', cmd.map(quoted).join(' '))
   if (!shown.ok) log.warn('popup not opened', { cmd, err: shown.err })
   return shown.ok ? { ok: true, raise: true, layout, message: t('tray.go.inPopup') } : { ok: false, message: t('tray.go.popupNotOpened', { err: shown.err }) }
 }

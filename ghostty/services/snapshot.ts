@@ -4,15 +4,19 @@
 // popups follow it (feed.ts), as the desktop app does.
 
 import type { Agent } from '../agents/classify.ts'
-import { counts, monitorsOf, watches } from '../agents/board.ts'
-import { type Proposal, editable } from '../agents/proposals.ts'
+import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
+import { type Proposal, editable, runningNow } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { staleness } from './inbox/inbox.ts'
 import { type Note, readNotes } from './inbox/items.ts'
 import { sessionOf } from './inbox/approvals.ts'
 import { canAlways } from './proposals.ts'
 
-export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean }
+// `lane` is the board lane the agent shows in (agents/board.ts lanes()),
+// null for a watcher that needs nothing: every client draws the same board
+// from it rather than working it out again.
+// `where` is where it runs in the TUI's words ("w2 · tab 3", "background").
+export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string }
 
 export type ProposalSummary = {
   id: string
@@ -34,6 +38,11 @@ export type Snapshot = {
   proposals: ProposalSummary[]
   notes: Note[]
   stale: string
+  // A version of each resource a client fetches apart from the snapshot,
+  // keyed by its path (a * is one path segment): when one changes, a client
+  // holding that resource fetches it again. dominusd's routes name their
+  // own (daemon/context.ts resource()).
+  revs: Record<string, string>
 }
 
 export function summary(p: Proposal & { running?: unknown; result?: { ok?: boolean; message?: string; at?: number } }, agents: readonly Agent[]): ProposalSummary {
@@ -44,16 +53,16 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     at: p.at ?? 0,
     title: p.title ?? p.kind,
     agentId: sessionOf(p, agents)?.id ?? null,
-    isRunning: Boolean(p.running),
+    isRunning: runningNow(p.running),
     isEditable: editable(p),
     canAlways: canAlways(p),
     result: p.result ? { isOk: Boolean(p.result.ok), message: String(p.result.message ?? ''), at: Number(p.result.at ?? 0) } : null,
   }
 }
 
-export const apiAgent = (a: Agent): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped) })
+export const apiAgent = (a: Agent): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0) })
 
-export function buildSnapshot(state: AgentdState | null, readProposals: () => Proposal[], steppedAt: number): Snapshot {
+export function buildSnapshot(state: AgentdState | null, readProposals: () => Proposal[], steppedAt: number, revs: () => Record<string, string> = () => ({})): Snapshot {
   const list = state?.agents ?? []
   const props = readProposals()
     .map(p => summary(p, list))
@@ -67,5 +76,6 @@ export function buildSnapshot(state: AgentdState | null, readProposals: () => Pr
     proposals: props,
     notes,
     stale: staleness(steppedAt),
+    revs: revs(),
   }
 }

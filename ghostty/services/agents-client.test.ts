@@ -35,7 +35,8 @@ test('a refusal dominusd answers with reads as the check’s own; one it can che
   const svc = agentsOverApi(c, () => [idle])
   const r = await svc.close(idle, '')
   assert.deepEqual([r.isOk, r.tone, r.code, r.message], [false, 'info', 'cannot-close', 'Only Done and Idle agents close from here'])
-  assert.deepEqual(sent.map(s => [s.path, s.body]), [['/v1/agents/s%201/close', { place: '' }]])
+  // With the way its question said it would close, which dominusd holds it to.
+  assert.deepEqual(sent.map(s => [s.path, s.body]), [['/v1/agents/s%201/close', { place: '', how: 'job' }]])
   const notStopped = await svc.restart(idle)
   assert.equal(notStopped.code, 'not-stopped')
   const gone = await agentsOverApi(c, () => []).close(idle, 'tab 2')

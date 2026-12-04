@@ -30,9 +30,15 @@ function union(file, name) {
   assert.ok(m, `${name} in ${file}`)
   return [...m[1].matchAll(/'([\w-]+)'/g)].map(x => x[1]).sort()
 }
+// The members of a list kept as a constant: `export const NAME = ['a', 'b'] as const`.
+function constList(file, name) {
+  const m = new RegExp(`export const ${name} = \\[([^\\]]*)\\] as const`).exec(read(file))
+  assert.ok(m, `${name} in ${file}`)
+  return [...m[1].matchAll(/'([\w-]+)'/g)].map(x => x[1]).sort()
+}
 const ROWS = join(CONF, 'services', 'inbox', 'rows.ts')
 const SECTIONS = union(ROWS, 'Section')
-const ACTIONS = union(ROWS, 'Action')
+const ACTIONS = constList(ROWS, 'ACTIONS')
 
 // A JSON-looking array literal a QML property is set to.
 const listIn = (text, property) => {

@@ -6,8 +6,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type ApprovalResult, type Proposal, runApproval } from '../agents/proposals.ts'
-import { errorMessage, logger } from '../core/log.ts'
+import { removeFile } from '../agents/orphans.ts'
+import { type ApprovalResult, type Proposal, runApproval, trustedScript } from '../agents/proposals.ts'
+import { file } from '../core/contract.ts'
+import { errCode, errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { set as setSetting } from '../settings/settings.ts'
 import type { DiffFile } from './diff.ts'
@@ -15,10 +17,6 @@ import { type Caller, apiCaller, request } from './remote.ts'
 import { type Result, bad, ok } from './result.ts'
 
 const log = logger('approvals')
-
-// Deploys, comments and Jira changes always ask; the rest can be told to
-// stop asking.
-export const canAlways = (p: Proposal): boolean => p.status === 'pending' && p.kind !== 'deploy' && p.kind !== 'comment' && p.kind !== 'jira'
 
 // The Settings key and value "approve always" turns on for each kind.
 export type AlwaysSetting = readonly ['approvals.reply', 'post'] | readonly ['approvals.push' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
@@ -31,13 +29,27 @@ const ALWAYS: Record<string, AlwaysSetting> = {
 }
 export const alwaysSetting = (p: Proposal): AlwaysSetting | null => (Object.hasOwn(ALWAYS, p.kind) ? ALWAYS[p.kind] : null)
 
+// Only a kind with a setting to turn on can be told to stop asking:
+// deploys, comments and Jira changes always ask, and so does any kind
+// added before it has a row in ALWAYS, rather than offering a button that
+// then fails to save.
+export const canAlways = (p: Proposal): boolean => p.status === 'pending' && alwaysSetting(p) !== null
+
+// `remove` takes a proposal's file away without its approval.py, for one
+// whose script is gone (its worktree removed): nothing could hear a reject
+// then, and nothing else would ever take the row away.
 export type ProposalWorld = {
   runApproval: (p: Proposal, args: string[]) => Promise<ApprovalResult>
+  // Whether runApproval would run that script (agents/proposals.ts).
+  trusted: (script: string) => boolean
+  remove: (p: Proposal) => Promise<ApprovalResult>
   setSetting: (key: AlwaysSetting[0], value: AlwaysSetting[1]) => void
 }
 
 export const proposalWorld = (): ProposalWorld => ({
   runApproval: (p, args) => runApproval(p, args),
+  trusted: script => trustedScript(script),
+  remove: p => removeFile(file('approvals'))(p),
   setSetting: (key, value) => {
     setSetting(key, value)
   },
@@ -117,7 +129,24 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
     }
   }
 
-  return { approve, reject: p => settle(p, 'reject', []), dismiss: p => settle(p, 'dismiss', []) }
+  // Turning down or dismissing one whose approval.py may not run (gone, or
+  // not the plugin's) takes its file away instead: its session can't be
+  // told either now, and nothing else would ever take its row away.
+  async function unsettled(p: Proposal, verb: Verb): Promise<Result> {
+    if (p.script && w.trusted(p.script)) return settle(p, verb, [])
+    let r: ApprovalResult
+    try {
+      r = await w.remove(p)
+    } catch (err) {
+      // Gone meanwhile (the sweep, another client): as removed as asked.
+      r = errCode(err) === 'ENOENT' ? { ok: true, message: '' } : { ok: false, message: errorMessage(err) }
+    }
+    if (r.ok) log.info(SETTLED[verb], { id: p.id, kind: p.kind, ok: true, reason: 'script not run' })
+    else log.warn(UNSETTLED[verb], { id: p.id, kind: p.kind, reason: 'script not run', err: r.message })
+    return r.ok ? ok(t('approvals.notes.removed')) : bad(r.message)
+  }
+
+  return { approve, reject: p => unsettled(p, 'reject'), dismiss: p => unsettled(p, 'dismiss') }
 }
 
 // The same actions through dominusd, for a client of its API. Approving

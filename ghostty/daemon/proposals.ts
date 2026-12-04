@@ -7,13 +7,14 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type Proposal, readApprovals } from '../agents/proposals.ts'
 import { file } from '../core/contract.ts'
+import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
 import { alwaysSetting, canAlways, proposalServices } from '../services/proposals.ts'
 import { changeOf, gitOrThrow } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, Problem, bool, conflict, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
+import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 // A proposal as the API shows it whole: its summary, and the parts of the
 // file the review needs.
@@ -68,8 +69,12 @@ export function pushDiff(p: Proposal, from: string, to: string, path = '') {
 
 export function proposalRoutes(ctx: Context): Route[] {
   const svc = proposalServices()
+  const isProposalFile = (name: string) => name.endsWith('.json')
+  // A proposal whole, as the approval scripts change it: settled, edited,
+  // running, failed.
+  ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
   return [
-    route('GET', '/v1/proposals', 'read', () => ok({ proposals: ctx.snapshot().proposals })),
+    route('GET', '/v1/proposals', 'read', () => ok({ proposals: ctx.snapshot({ revs: false }).proposals })),
 
     route('GET', '/v1/proposals/{proposalId}', 'read', req => {
       const p = readApprovals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
@@ -82,6 +87,8 @@ export function proposalRoutes(ctx: Context): Route[] {
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
       const sha = req.query.get('commit')
+      // A commit's id, nothing git could read as an option or a range.
+      if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
       const path = req.query.get('path') ?? ''
       return ok(sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, p.lease ?? '', p.head ?? '', path))
     }),

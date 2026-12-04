@@ -5,7 +5,7 @@
 // run, so the three clients do the same thing.
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
@@ -24,13 +24,13 @@ import { recents, remember, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion } from '../services/agents.ts'
 import { go, showHub } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
 
 
 // The agent services (services/agents.ts) over dominusd's world. A result
 // says what the hub's footer would; the API's body carries it as is.
-function servicesOf(ctx: Context): AgentServices {
+export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log })
   return agentServices({ run: runProc, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), CONF, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
 }
@@ -49,9 +49,13 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   const v = settings()
   const folder = str(o, 'folder', { required: true }) ?? ''
   const images = Array.isArray(o.images) ? imageList(o.images) : []
+  // A folder that isn't there is said now, as New agent says it, rather
+  // than as the start's ENOENT.
+  const cwd = expandHome(folder)
+  if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   return {
     kind: 'task',
-    cwd: expandHome(folder),
+    cwd,
     prompt: str(o, 'prompt', { required: true, empty: false }) ?? '',
     name: str(o, 'name') || undefined,
     model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],
@@ -66,17 +70,18 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
 
 // What a terminal runs to show the agent live: a background job's
 // `claude attach`, or a session grouped with its tab's, so the tab the
-// workspace shows doesn't change under it.
+// workspace shows doesn't change under it. Without its status bar: the
+// terminal is this one agent's, and a click on another tab there would
+// show that agent under this one's header and buttons.
 export function terminalArgv(a: Agent, name: string): string[] | null {
   if (a.pane && a.pane.session) {
-    return ['tmux', '-L', TABS_SOCKET, '-f', join(CONF, 'tmux.conf'), 'new-session', '-t', a.pane.session, '-s', name, ';', 'set', 'destroy-unattached', 'on', ';', 'select-window', '-t', `${name}:${a.pane.window}`]
+    return ['tmux', '-L', TABS_SOCKET, '-f', join(CONF, 'tmux.conf'), 'new-session', '-t', a.pane.session, '-s', name, ';', 'set', 'destroy-unattached', 'on', ';', 'set', 'status', 'off', ';', 'select-window', '-t', `${name}:${a.pane.window}`]
   }
   if (a.jobId) return [join(CONF, 'bin', 'ghostty-hub'), 'attach', a.jobId]
   return null
 }
 
-export function agentRoutes(ctx: Context): Route[] {
-  const svc = servicesOf(ctx)
+export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)): Route[] {
   const store = storePaths()
 
   return [
@@ -84,13 +89,18 @@ export function agentRoutes(ctx: Context): Route[] {
       const spec = taskSpec(await req.body())
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
-      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => body(await svc.start(spec)))
+      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => ({ ...body(await svc.start(spec)), name: plan.name }))
     }),
 
     route('POST', '/v1/agents/{agentId}/answer', 'approve', async req => {
       const a = need(ctx, req.params.agentId)
-      const decision = oneOf(objectBody(await req.body()), 'decision', ['allow', 'deny'] as const, true)
+      const o = objectBody(await req.body())
+      const decision = oneOf(o, 'decision', ['allow', 'deny'] as const, true)
       if (a.need !== 'permission') throw conflict('not-waiting', t('hub.notes.answerKeys'))
+      // The prompt the caller showed: another in its place goes unanswered.
+      const cmd = str(o, 'cmd', { empty: true })
+      const since = typeof o.since === 'number' ? o.since : undefined
+      if ((cmd !== undefined && cmd !== a.cmd) || (since !== undefined && since !== a.since)) throw conflict('changed', t('desktop.api.promptChanged'))
       return ok(body(await svc.answer(a, decision === 'allow')))
     }),
 
@@ -112,9 +122,14 @@ export function agentRoutes(ctx: Context): Route[] {
 
     route('POST', '/v1/agents/{agentId}/close', 'act', async req => {
       const a = need(ctx, req.params.agentId)
-      const place = (str(objectBody(await req.body()), 'place') ?? '').slice(0, 80)
+      const o = objectBody(await req.body())
+      const place = (str(o, 'place') ?? '').slice(0, 80)
+      const how = oneOf(o, 'how', ['tab+job', 'tab', 'job'] as const)
       const q = closeQuestion(a, place)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
+      // The question the caller asked named one way to close it; a tab since
+      // parked on a job would take the job with it.
+      if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
       const r = await svc.close(a, place)
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
       return ok(body(r))
@@ -148,7 +163,7 @@ export function agentRoutes(ctx: Context): Route[] {
     }),
 
     route('POST', '/v1/monitors/{monitorKey}/stop', 'act', async req => {
-      const key = decodeURIComponent(req.params.monitorKey)
+      const key = req.params.monitorKey
       const m = monitorsOf(ctx.agents()).find(x => x.key === key)
       if (!m) throw notFound(t('desktop.api.monitorGone'))
       // The API's caller has asked already: the question is its own.

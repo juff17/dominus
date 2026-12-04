@@ -381,3 +381,31 @@ test('the popup is busy while an agent starts, and settles once it is linked', a
   assert.ok(readLinks(w.linksFile)['ENG-1']?.work)
   await started
 })
+
+test("a board picked while a read is on its way isn't cached under its id: the read is dropped and the new board read", async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  let board = '7'
+  const settings = () => ({ ...SETTINGS, 'jira.board': board }) as Settings
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  let release: () => void = () => {}
+  const reads: string[] = []
+  tr.board = async () => {
+    const id = board
+    reads.push(id)
+    // The first read waits: the pick lands while it's out.
+    if (reads.length === 1) await new Promise<void>(r => void (release = r))
+    return { ok: true, value: { ...structuredClone(BOARD), id } }
+  }
+  const s = start({ ...setup, board: '7' }, prefs)
+  const fx = ticketsEffects(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
+  const first = fx.refresh()
+  await new Promise(r => setImmediate(r))
+  await fx.run({ do: 'pick', board: { id: '42', name: 'Payments', project: 'ENG' }, query: 'Payments' })
+  release()
+  await first
+  assert.deepEqual(reads, ['7', '42'])
+  assert.equal(s.board?.id, '42')
+  assert.equal(readCache(w.cacheFile)?.board?.id, '42')
+})

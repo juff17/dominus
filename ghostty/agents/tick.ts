@@ -18,6 +18,7 @@ import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
 import { parseJobs, stoppedAgent, stoppedJobs } from './stopped.ts'
+import { respawnOnce } from './respawn.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
@@ -31,9 +32,13 @@ const log = logger('watch')
 // What the watch saw on its latest tick, which dominusd serves.
 export type AgentdState = { at: number; agents: Agent[] }
 
-// A pane list of every tab can be long.
+// A pane list of every tab can be long. A tmux server that hangs mustn't
+// hang the watch, and every client's board with it: a call cut off reads as
+// "tmux knows nothing" (no panes, no marks), as any failure does, and the
+// next tick asks again. claude's calls give their own, longer, limits.
 const MAX_BUFFER = 8 * 1024 * 1024
-const runBig: Runner = (args, opts) => runProc(args, { maxBuffer: MAX_BUFFER, ...opts })
+const TMUX_MS = 3000
+const runBig: Runner = (args, opts) => runProc(args, { maxBuffer: MAX_BUFFER, timeout: TMUX_MS, ...opts })
 
 const CLAUDE = claudeBin()
 
@@ -50,7 +55,9 @@ async function listJobsDefault(): Promise<string | null> {
 
 export type Restart = (jobId: string) => Promise<{ ok: boolean; err: string }>
 
-const restartDefault: Restart = jobId => runClaude(['respawn', jobId], RESPAWN_TIMEOUT_MS)
+// Shared with a restart a client asked for (respawn.ts), so the two never
+// respawn one job at once.
+const restartDefault: Restart = jobId => respawnOnce(jobId, () => runClaude(['respawn', jobId], RESPAWN_TIMEOUT_MS))
 
 export type AgentdOptions = {
   // Runs tmux; a failure reads as "tmux knows nothing" (no server, no such
@@ -74,6 +81,19 @@ export type AgentdOptions = {
   // Every step's time, changed or not, so dominusd can tell a watch that's
   // behind from one with nothing new to say.
   onStep?: (at: number) => void
+}
+
+// One agent per session id: `claude --resume <id>` (or -c) in a second tab
+// while the first is open runs two processes on one session, and two cards
+// with one id would have an action meant for one land on the other. The one
+// in a tab wins, as answering and Go can reach it.
+export function oneEach(agents: Agent[]): Agent[] {
+  const kept = new Map<string, Agent>()
+  for (const a of agents) {
+    const had = kept.get(a.id)
+    if (!had || (!had.pane && a.pane)) kept.set(a.id, a)
+  }
+  return agents.filter(a => kept.get(a.id) === a)
 }
 
 export type Agentd = {
@@ -247,7 +267,9 @@ export function createAgentd({
   async function tick() {
     const at = now()
     const list = sessions(SESSIONS)
-    if (!readOnly) orphans.sweep(new Set(list.map(s => s.sessionId)), at).catch(err => log.error('orphan sweep failed', { err }))
+    // A stopped background job has no session file but can be restarted,
+    // and its proposals heard again then: its session counts as live.
+    if (!readOnly) orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at).catch(err => log.error('orphan sweep failed', { err }))
     const listed = await panes()
     marks = listed.marks
     const pairs = pairParked(list)
@@ -268,7 +290,7 @@ export function createAgentd({
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)
     refreshProcs(agents, at)
-    return agents
+    return oneEach(agents)
   }
 
   // Only a state that changed goes on: dominusd publishes what it's given.

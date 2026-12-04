@@ -214,6 +214,8 @@ paths:
               required: [decision]
               properties:
                 decision: { type: string, enum: [allow, deny] }
+                cmd: { type: string, description: "The prompt as the caller showed it (Agent.cmd). When it, or since, is no longer the agent's, 409 changed: the key would answer a prompt nobody saw" }
+                since: { type: number, description: "Agent.since as the caller showed it" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -279,6 +281,7 @@ paths:
               type: object
               properties:
                 place: { type: string, maxLength: 80, description: "The tab in the caller's words (\"tab 2\"), for the answer's message" }
+                how: { type: string, enum: [tab+job, tab, job], description: "What the caller's question said would close. When the agent would now close another way (its tab was parked on a job), 409 changed" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -377,7 +380,7 @@ paths:
       tags: [Media]
       parameters:
         - { $ref: '#/components/parameters/AgentId' }
-        - { in: path, name: diagramId, required: true, schema: { type: string } }
+        - { in: path, name: diagramId, required: true, schema: { type: string }, description: "The id the list gave: the picture's file name, which stays the diagram's while others close" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -902,7 +905,7 @@ paths:
                 - type: object
                   required: [title]
                   properties:
-                    folder: { type: string, description: The repo it is about }
+                    folder: { type: string, description: "The folder it's about, whose repo it's filed under; left out or empty: Settings' Default folder, else home" }
                     replaces: { type: string, description: A failed filing this takes the place of, keeping its repo; its filer is stopped }
                     images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
@@ -973,10 +976,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [text, folder]
+              required: [text]
               properties:
                 text: { type: string, minLength: 1 }
-                folder: { type: string }
+                folder: { type: string, description: "Left out or empty: Settings' Default folder, else home" }
                 images: { type: array, items: { $ref: '#/components/schemas/Image' } }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1010,10 +1013,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [todoIds, folder]
+              required: [todoIds]
               properties:
                 todoIds: { type: array, items: { type: string }, minItems: 1 }
-                folder: { type: string }
+                folder: { type: string, description: "Left out or empty: Settings' Default folder, else home" }
                 inWorktree: { type: boolean }
                 model: { type: string }
       responses:
@@ -1043,7 +1046,7 @@ paths:
       operationId: changeSettings
       x-scope: admin
       summary: Change settings by key; every value is checked before any is saved
-      description: A keybind that another key holds is refused (409). Changed keybinds are handed to tmux and Ghostty.
+      description: A keybind that another key holds, counting the others in the same change, is refused (409). A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty.
       tags: [Settings]
       requestBody:
         required: true
@@ -1086,7 +1089,13 @@ paths:
           description: The settings after the reset
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Settings' }
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Settings' }
+                  - type: object
+                    required: [warning]
+                    properties:
+                      warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/prompts:
@@ -1218,6 +1227,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Tray' }
+        '503': { $ref: '#/components/responses/Problem' }
 
   /v1/tray/seen:
     post:
@@ -1250,6 +1260,7 @@ paths:
       operationId: actOnTrayItem
       x-scope: act
       summary: Press one of a tray row's buttons
+      description: Allow, deny and a proposal's settling buttons also need the approve scope; go, review and edit need local, as going to an agent does.
       tags: [Tray]
       requestBody:
         required: true
@@ -1378,6 +1389,7 @@ components:
           type: string
           enum: [ok, warn, bad, info]
           description: How it reads. ok went as asked, warn went but not as hoped, bad failed, info did nothing and says why
+        name: { type: string, description: "Starting an agent: the name it was started under, its title once it's listed, so the caller can find it" }
 
     Shown:
       description: An action's result, for one that may have shown something in Ghostty
@@ -1407,7 +1419,7 @@ components:
 
     Snapshot:
       type: object
-      required: [at, agents, counts, proposals, notes, stale]
+      required: [at, agents, counts, proposals, notes, stale, revs]
       properties:
         at: { type: number }
         agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
@@ -1426,6 +1438,15 @@ components:
         proposals: { type: array, items: { $ref: '#/components/schemas/ProposalSummary' } }
         notes: { type: array, items: { $ref: '#/components/schemas/Note' } }
         stale: { type: string, description: Why the agents may be out of date; empty when they aren't }
+        revs:
+          type: object
+          additionalProperties: { type: string }
+          description: |
+            A version of each resource a client fetches apart from the snapshot
+            (todos, settings, PRs, pipelines, monitors, tickets, proposals, an
+            agent's diagrams), keyed by its path, where * stands for one path
+            segment. When a resource's version changes, whoever changed it, a
+            client holding it (or anything under its path) fetches it again.
 
     AgentState:
       type: string
@@ -1437,7 +1458,7 @@ components:
 
     Agent:
       type: object
-      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped]
+      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where]
       properties:
         id: { type: string }
         pid: { type: integer }
@@ -1458,10 +1479,16 @@ components:
         model: { type: string }
         jobId: { type: [string, 'null'] }
         pane: { type: ['object', 'null'], description: Its tab in the Ghostty workspace }
-        monitor: { type: boolean }
+        monitor: { type: boolean, description: A monitor of its own is running now }
+        watcher: { type: boolean, description: "Started to watch something (pr-babysit, pipeline-watch, log-watcher), whatever it's doing now" }
         monitors: { type: array, items: { $ref: '#/components/schemas/Monitor' } }
         isWatcher: { type: boolean, description: Started to watch something, so it sits with the monitors }
         isStopped: { type: boolean }
+        lane:
+          type: [string, 'null']
+          enum: [needs, working, done, idle, null]
+          description: The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.
+        where: { type: string, description: "Where it runs, in the TUI's words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
 
     Monitor:
       type: object
@@ -1677,7 +1704,7 @@ components:
 
     LogSources:
       type: object
-      required: [folder, sources, envs, protectedEnvs, levels, fors, defaults]
+      required: [folder, sources, envs, protectedEnvs, levels, fors, models, efforts, defaults]
       properties:
         folder: { type: string }
         sources:
@@ -1693,6 +1720,8 @@ components:
         protectedEnvs: { type: array, items: { type: string }, description: 'The envs Settings › Log watcher › Protected names: starting on one needs isProtected, after asking once more' }
         levels: { type: array, items: { type: string } }
         fors: { type: array, items: { type: string } }
+        models: { type: array, items: { type: string }, description: The models a watcher can run on (settings/models.ts) }
+        efforts: { type: array, items: { type: string } }
         defaults:
           type: object
           required: [level, for, model, effort]
@@ -1753,7 +1782,7 @@ components:
 
     PrList:
       type: object
-      required: [hosts, counts, isRefreshing, prs]
+      required: [hosts, counts, isRefreshing, attach, prs]
       properties:
         hosts: { type: array, items: { $ref: '#/components/schemas/ForgeHost' } }
         counts:
@@ -1763,6 +1792,23 @@ components:
             mine: { type: integer }
             reviewer: { type: integer }
         isRefreshing: { type: boolean }
+        attach:
+          type: object
+          description: "The attach drawer's choices, and Settings' defaults for them"
+          required: [model, effort, watch, until, models, efforts]
+          properties:
+            model: { type: string }
+            effort: { type: string }
+            watch:
+              type: object
+              properties:
+                pipeline: { type: boolean }
+                comments: { type: boolean }
+                rebase: { type: boolean }
+                ping: { type: boolean }
+            until: { type: string }
+            models: { type: array, items: { type: string } }
+            efforts: { type: array, items: { type: string } }
         prs: { type: array, items: { $ref: '#/components/schemas/Pr' } }
 
     Gate:
@@ -1806,16 +1852,18 @@ components:
         gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
         failed: { type: string }
         at: { type: number }
+        isAged: { type: boolean, description: "Ended without failing longer ago than Settings › Monitors › Keep finished: a list leaves it out, as Alt+M does" }
         pr: { type: string }
         prRef: { type: string }
 
     PipelineList:
       type: object
-      required: [hosts, isRefreshing, dismissed, pipelines]
+      required: [hosts, isRefreshing, dismissed, waiting, pipelines]
       properties:
         hosts: { type: array, items: { $ref: '#/components/schemas/ForgeHost' } }
         isRefreshing: { type: boolean }
         dismissed: { type: array, items: { type: string }, description: The keys of the pipelines dismissed, which the list leaves out }
+        waiting: { type: integer, description: "Gates waiting for you in the pipelines a list shows: not skipped, not aged out" }
         pipelines: { type: array, items: { $ref: '#/components/schemas/Pipeline' } }
 
     Ticket:

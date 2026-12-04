@@ -9,12 +9,16 @@ import { type ProposalWorld, proposalServices } from './proposals.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-'))
 
-const push: Proposal = { id: 'p1', kind: 'push', status: 'pending', worktree: '/gone', claude_session: 's1', commits: [{ sha: 'aaa1111' }] }
+// Its approval.py stands for one on disk: this file is.
+const push: Proposal = { id: 'p1', kind: 'push', status: 'pending', worktree: '/gone', claude_session: 's1', commits: [{ sha: 'aaa1111' }], script: import.meta.filename }
 
 function world(over: Partial<ProposalWorld> = {}) {
   const calls: string[][] = []
   const w: ProposalWorld = {
     runApproval: async (_, args) => (calls.push(args), { ok: true, message: 'Pushed' }),
+    // This test's scripts are trusted while they're there.
+    trusted: script => existsSync(script),
+    remove: async p => (calls.push(['removed', p.id]), { ok: true, message: '' }),
     setSetting: () => {},
     ...over,
   }
@@ -71,4 +75,16 @@ test('a reply that can’t be written is not approved unedited', async () => {
   assert.deepEqual(calls, [])
   assert.equal(r.tone, 'bad')
   assert.match(r.message, /Couldn't write the reply/)
+})
+
+test('one whose approval.py is gone is removed by its file, turned down or dismissed, never left stuck', async () => {
+  const { w, calls } = world()
+  const svc = proposalServices(w)
+  const orphan = { ...push, script: '/gone/worktree/skills/pr-babysit/scripts/approval.py' }
+  assert.equal((await svc.reject(orphan)).isOk, true)
+  assert.equal((await svc.dismiss(orphan)).isOk, true)
+  assert.deepEqual(calls, [
+    ['removed', 'p1'],
+    ['removed', 'p1'],
+  ])
 })

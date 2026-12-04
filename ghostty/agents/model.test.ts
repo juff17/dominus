@@ -227,6 +227,13 @@ test('busy is working, with the running tool', () => {
   assert.equal(classify({ session: session('busy'), t: feed([user(1, 'go')]) }).cmd, 'Thinking…')
 })
 
+test('a turn the API ended (a login expired) is done with the error as its reply, not quietly idle', () => {
+  const error = { ...assistant(5, [{ type: 'text', text: 'API Error: Connection lost mid-response.' }], { stop_reason: 'stop_sequence', model: '<synthetic>' }), isApiErrorMessage: true }
+  const a = classify({ session: session('idle'), t: feed([user(1, 'go'), error]) })
+  assert.equal(a.state, 'done')
+  assert.equal(a.cmd, 'API Error: Connection lost mid-response.')
+})
+
 test('a finished turn is done until you review it, then idle', () => {
   const t = feed([user(1, 'go'), assistant(5, [{ type: 'text', text: '**Done.** All `3` tests pass.' }], { stop_reason: 'end_turn' })])
   let a = classify({ session: session('idle'), t })

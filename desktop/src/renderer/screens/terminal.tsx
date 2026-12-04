@@ -29,6 +29,9 @@ const THEME = {
   brightWhite: '#a2bdb5',
 }
 
+// Unique to this page, and to any page before it a reload replaced, so a
+// late word from an old terminal never lands in a new one.
+const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
 // argv empty runs your shell. `onExit` hears the program end.
@@ -37,7 +40,7 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
   useEffect(() => {
     const el = host.current
     if (!el) return
-    const id = `t${++next}`
+    const id = `t${PAGE}-${++next}`
     const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000 })
     const fit = new FitAddon()
     term.loadAddon(fit)

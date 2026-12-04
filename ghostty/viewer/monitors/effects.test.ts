@@ -152,6 +152,7 @@ function world(dir: string, more: Partial<World> = {}, answer: Record<string, An
       return { on: () => {}, unref: () => {} }
     }) as unknown as World['spawn'],
     agents: () => [AGENT],
+    agentsFirst: async () => {},
     proposals: () => [],
     approvals: {
       api: proposalApi((verb, id) => (calls.push(['approval', verb, id]), { isOk: true, message: 'Retried' })),
@@ -416,7 +417,15 @@ test('P saves pipelines from PR monitors and asks for a fetch; n skips and d dis
     await fx.run({ do: 'skipGate', pipe: PIPE, gate: PIPE.gates[0] })
     await fx.run({ do: 'dismissPipe', key: PIPE_KEY, on: true })
     await fx.run({ do: 'dismissPipe', key: PIPE_KEY, on: false })
-    assert.deepEqual(asked(api).slice(-4), [`POST /v1/pipelines/${PIPE_KEY}/gates/${GATE_KEY}/skip`, `POST /v1/pipelines/${PIPE_KEY}/dismiss`, `DELETE /v1/pipelines/${PIPE_KEY}/dismiss`, 'GET /v1/pipelines'])
+    // Each read dominusd's list again once it answered, so the list is its.
+    assert.deepEqual(asked(api).slice(-6), [
+      `POST /v1/pipelines/${PIPE_KEY}/gates/${GATE_KEY}/skip`,
+      'GET /v1/pipelines',
+      `POST /v1/pipelines/${PIPE_KEY}/dismiss`,
+      'GET /v1/pipelines',
+      `DELETE /v1/pipelines/${PIPE_KEY}/dismiss`,
+      'GET /v1/pipelines',
+    ])
     const failing = world(dir, {}, { [`POST /v1/pipelines/${PIPE_KEY}/dismiss`]: () => ({ status: 404, body: { title: 'That pipeline is gone' } }) })
     await monitorsEffects(s, failing.io).run({ do: 'dismissPipe', key: PIPE_KEY, on: true })
     assert.deepEqual(s.note, { text: 'That pipeline is gone', tone: 'bad' })

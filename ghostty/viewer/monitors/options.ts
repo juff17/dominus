@@ -5,12 +5,9 @@ import type { Settings } from '../../settings/catalog.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { attachDefaults, effortChoices, logsDefaults } from '../../services/monitors/options.ts'
+import { keepMsOf } from '../../services/monitors/pipelines.ts'
 import type { StartOptions } from './state.ts'
 
-// 0 keeps a finished pipeline forever.
-const HOUR = 3600_000
-const KEEP: Record<string, number> = { '6h': 6 * HOUR, '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR }
-const keepMsOf = (value: string): number => KEEP[value] ?? 0
 
 export function startOptions(v: Settings = settings()): StartOptions {
   return {

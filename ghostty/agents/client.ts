@@ -5,6 +5,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
+import { file } from '../core/contract.ts'
 import { RUN } from '../core/paths.ts'
 
 const log = logger('client')
@@ -16,8 +17,10 @@ const log = logger('client')
 // command, so each is written whole.
 export function markStopped(sessionId: string, task: string, command: string): void {
   const name = `${sessionId}.${task}`
-  for (const [dir, text] of [['stopped', ''], ['stop-requests', command]]) {
-    const path = join(RUN, dir, name)
+  // stop-requests/ is the contract's (stops.py reads it); stopped/ is the
+  // watch's own.
+  for (const [dir, text] of [[join(RUN, 'stopped'), ''], [file('stopRequests'), command]]) {
+    const path = join(dir, name)
     try {
       writeAtomic(path, text)
     } catch (err) {

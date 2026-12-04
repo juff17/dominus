@@ -6,6 +6,7 @@
 // afresh by the caller each time.
 
 import type { Agent } from '../agents/classify.ts'
+import { t } from '../core/text.ts'
 import { lanes, monitorsOf } from '../agents/board.ts'
 import type { Actions, Asked } from './actions.ts'
 import {
@@ -55,6 +56,10 @@ export type HubState = {
   // An agent the tray asked for that this hub's state didn't have yet: one
   // just restarted has no state, and a new agent may be in the next one.
   wanted: string | null
+  // When a new snapshot put another permission prompt under the cursor
+  // (the card read was answered elsewhere and the next took its place),
+  // 0 for none: a and d pressed just after don't answer it unseen.
+  promptMoved: number
 }
 
 export const initialState = (): HubState => ({
@@ -70,6 +75,7 @@ export const initialState = (): HubState => ({
   note: null,
   hits: [],
   wanted: null,
+  promptMoved: 0,
 })
 
 // What the state reads of the world. `idleLane` and `boardCols` are
@@ -88,6 +94,9 @@ export type HubEffects = {
   markReviewed: (id: string) => void
   workspace: () => unknown
   background: (action: string, run: () => unknown) => void
+  // A footer note of the state's own.
+  tell: (text: string) => void
+  now: () => number
   log: Pick<HubLog, 'info' | 'warn'>
 }
 
@@ -198,6 +207,24 @@ async function showNext(s: HubState, a: Agent, p: Place, fx: Pick<HubEffects, 'p
   await fx.peek.showInstead(next.agent)
 }
 
+// ------------------------------------------------------------ answering
+
+// A prompt that took the cursor this recently can't have been read: the key
+// was meant for the one before it.
+export const PROMPT_LOOK_MS = 1500
+
+// What a and d would answer: the agent and the prompt it shows.
+const promptOf = (a: Agent | null): string | null => (a?.need === 'permission' ? `${a.id}\0${a.cmd}\0${a.since}` : null)
+
+function answerSeen(s: HubState, a: Agent | null, allow: boolean, fx: HubEffects): unknown {
+  if (s.promptMoved && fx.now() - s.promptMoved < PROMPT_LOOK_MS) {
+    s.promptMoved = 0
+    fx.tell(t('hub.notes.promptMoved'))
+    return
+  }
+  return fx.act.answer(a, allow)
+}
+
 // ------------------------------------------------------------ keys
 
 function actionsOf(s: HubState, p: Place, fx: HubEffects): Record<Action, (key: string) => unknown> {
@@ -211,8 +238,8 @@ function actionsOf(s: HubState, p: Place, fx: HubEffects): Record<Action, (key: 
       s.focus = tabFocus(s.focus, filled(s, p))
     },
     open: () => fx.peek.openSession(focused()),
-    allow: () => fx.act.answer(focused(), true),
-    deny: () => fx.act.answer(focused(), false),
+    allow: () => answerSeen(s, focused(), true, fx),
+    deny: () => answerSeen(s, focused(), false, fx),
     reviewed: () => {
       const a = focused()
       if (a?.state === 'done') fx.markReviewed(a.id)
@@ -311,7 +338,11 @@ export function requestOpen(s: HubState, id: string, fx: HubEffects): void {
 // A new list from dominusd; the agent asked for before it came is looked for
 // in it, once.
 export function takeAgents(s: HubState, agents: Agent[], fx: HubEffects): void {
+  const p = fx.place()
+  const was = promptOf(focusedAgent(s, p))
   s.agents = agents
+  const is = promptOf(focusedAgent(s, p))
+  if (is && is !== was) s.promptMoved = fx.now()
   if (!s.wanted) return
   const id = s.wanted
   s.wanted = null

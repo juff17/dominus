@@ -19,6 +19,7 @@ import { seenOverApi } from '../services/agents-client.ts'
 import { apiCaller } from '../services/remote.ts'
 import { follow } from '../services/feed.ts'
 import { attentionTags, brokeTags } from '../agents/classify.ts'
+import { onNewBuild } from '../core/build.ts'
 import { errCode, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { CONF, RUN, claudeBin, hubOpen } from '../core/paths.ts'
@@ -60,10 +61,13 @@ function say(text: string, color: string = P.sub, ms = noteMs()) {
   state.note = { text, color, until: Date.now() + ms }
   draw()
 }
+// While dominusd is down, that's what the footer says once any other
+// note has gone: the board is its last snapshot, and must look it.
+let downNote: HubState['note'] = null
 const expireNote = noteExpiry(
   () => state.note,
   () => {
-    state.note = null
+    state.note = downNote
   },
   () => draw(),
   note => Math.max(0, note.until - Date.now()),
@@ -81,7 +85,11 @@ function background(action: string, act: () => unknown): void {
 
 // dominusd, which every act and mark goes through.
 const api = apiCaller()
-const markReviewed = (id: string): void => void seenOverApi(api, id)
+// A mark dominusd didn't take leaves the card in Done: the footer says why.
+const markReviewed = (id: string): void =>
+  void seenOverApi(api, id).then(r => {
+    if (!r.isOk) say(r.message, P.peach)
+  })
 
 const peek = peekOf({
   outer,
@@ -120,6 +128,8 @@ const fx: HubEffects = {
   markReviewed,
   workspace: () => outer('select-window', '-t', `layout-${WIN}:work`),
   background,
+  tell: text => say(text, P.peach),
+  now: Date.now,
   log,
 }
 
@@ -249,6 +259,12 @@ const bye = (signal: NodeJS.Signals) => {
   process.exit(0)
 }
 log.info('started', { win: WIN })
+// On a new commit (a pull, a merge) the hub starts again on its code:
+// ghostty-hub runs it again a second after it exits.
+onNewBuild((from, to) => {
+  log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
+  bye('SIGHUP')
+})
 pruneResults(RUN, Date.now(), log)
 startPane({ onData, onResize: () => background('resize', onResize), quit: bye, onEnter: FOCUS_ON })
 background('cell size', readCell)
@@ -261,8 +277,14 @@ follow({
     takeAgents(state, s.agents, fx)
     draw()
   },
-  down: err => say(t('hub.notes.apiDown', { err }), P.peach, DOWN_MS),
-  up: () => say(t('hub.notes.apiUp'), P.green),
+  down: err => {
+    say(t('hub.notes.apiDown', { err }), P.peach, DOWN_MS)
+    downNote = state.note
+  },
+  up: () => {
+    downNote = null
+    say(t('hub.notes.apiUp'), P.green)
+  },
 })
 draw()
 background('session taken back', () => peek.findPeek().then(draw))

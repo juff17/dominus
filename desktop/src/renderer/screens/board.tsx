@@ -10,7 +10,12 @@ export const nameOf = (a: Agent): string => (a.worktree && a.branch ? `${a.title
 // ctx is the tokens the agent's last turn read; this is its share of the
 // model's window.
 export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
-export const whereOf = (a: Agent): string => (a.isStopped ? 'background · stopped' : a.pane ? `tab ${a.pane.win}` : 'background')
+// How long a card has been as it is, as the TUI's cards count it
+// (hub/view.ts): a working agent since its state began, any other since
+// what it shows now began (the prompt it waits on, the reply it gave).
+export const ageOf = (a: Agent): number => (a.state === 'working' ? a.stateSince : a.since)
+// dominusd's words, the TUI's card's.
+export const whereOf = (a: Agent): string => a.where
 const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'pipeline-watch': 'PIPE', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
 const MON_STATE = { action: ['▲', 'needs action', 'var(--peach)'], watching: ['◉', 'watching', 'var(--rose)'], stale: ['◌', 'stale', 'var(--subtext0)'], ended: ['✓', 'ended', 'var(--subtext0)'] } as const
@@ -33,13 +38,17 @@ export function Board() {
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
-  const agents = snapshot.agents.filter(a => !a.isWatcher && match(a))
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
-  // As the TUI's lanes (agents/board.ts): what waits longest first in Needs you and Idle, newest first in Working and Done.
-  const oldestFirst = (s: Lane) => s === 'needs' || s === 'idle'
-  const by = (s: Lane) => agents.filter(a => a.state === s).sort((x, y) => (oldestFirst(s) ? x.stateSince - y.stateSince : y.stateSince - x.stateSince))
-  const needs = by('needs')
-  const acting = watchers.filter(w => w.monitors.some(m => m.state === 'action') && match(w))
+  // The lanes dominusd gives (Agent.lane), as the TUI and its counts have
+  // them: a watcher only in Needs you, there whatever it asks. Ordered as
+  // the TUI orders them (agents/board.ts): what waits longest first in
+  // Needs you and Idle, newest first in Working and Done. A card a monitor
+  // raised is drawn as that monitor's.
+  const oldestFirst = (l: Lane) => l === 'needs' || l === 'idle'
+  const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort((x, y) => (oldestFirst(l) ? x.since - y.since : y.since - x.since))
+  const raised = (a: Agent) => a.need === 'monitor' && a.monitors.some(m => m.state === 'action')
+  const needs = by('needs').filter(a => !raised(a))
+  const acting = by('needs').filter(raised)
   const working = by('working')
   const done = by('done')
   const idle = by('idle')
@@ -54,7 +63,8 @@ export function Board() {
       </button>
     )
   }
-  const tasks = snapshot.agents.filter(a => !a.isWatcher).length
+  // Every card in a lane, as the TUI counts them: a watcher that needs you too.
+  const tasks = snapshot.agents.filter(a => a.lane !== null).length
   return (
     <main class="main" aria-label="Board">
       <header class="head">
@@ -78,7 +88,7 @@ export function Board() {
         <AgentList agents={LANES.filter(l => !hidden.has(l)).flatMap(by)} empty={hidden.size === LANES.length ? ALL_HIDDEN : ql ? `No agent matches “${q}”.` : 'No agents.'} />
       ) : hidden.size === LANES.length ? (
         <Empty>{ALL_HIDDEN}</Empty>
-      ) : ql && !agents.length && !acting.length ? (
+      ) : ql && ![needs, acting, working, done, idle].some(l => l.length) ? (
         <Empty>No agent matches “{q}”.</Empty>
       ) : (
         <div class="lanes">
@@ -105,7 +115,7 @@ export function Board() {
                         {nameOf(a)}
                       </span>
                       <span class="sub" style={{ fontSize: 11.5 }}>
-                        {whereOf(a)} · {a.need ?? 'input'} · {ago(a.stateSince)}
+                        {whereOf(a)} · {a.need ?? 'input'} · {ago(ageOf(a))}
                       </span>
                     </span>
                   </div>
@@ -158,7 +168,7 @@ export function Board() {
                         {nameOf(a)}
                       </span>
                       <span class="mono sub" style={{ fontSize: 11 }}>
-                        {ago(a.stateSince)}
+                        {ago(ageOf(a))}
                       </span>
                       <Ring pct={ctxPct(a)} />
                     </span>
@@ -202,7 +212,7 @@ export function Board() {
                       {nameOf(a)}
                     </span>
                     <span class="sub" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
-                      {ago(a.stateSince)} ago
+                      {ago(ageOf(a))} ago
                     </span>
                   </span>
                   <span class="ellipsis">{a.prompt.split('\n')[0]}</span>
@@ -241,7 +251,7 @@ export function Board() {
                       <span class="ellipsis" style={{ fontWeight: 600 }}>
                         {s.glyph} {nameOf(a)}
                       </span>
-                      <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(a.stateSince)}</span>
+                      <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(ageOf(a))}</span>
                     </span>
                     <span class="sub" style={{ fontSize: 11.5 }}>
                       {whereOf(a)}
@@ -344,7 +354,7 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 <td class="mono ellipsis" style={{ maxWidth: 0, width: '100%', fontSize: 12 }}>
                   {a.cmd || a.prompt.split('\n')[0]}
                 </td>
-                <td class="sub">{ago(a.stateSince)}</td>
+                <td class="sub">{ago(ageOf(a))}</td>
                 <td>
                   <Ring pct={ctxPct(a)} />
                 </td>

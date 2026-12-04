@@ -2,7 +2,7 @@
 // before it runs. A push's diff must all have been on screen first.
 
 import { useEffect, useMemo, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, ask, enc, go, openAgent, useApi, useLive, useNav } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, openAgent, useApi, useLive, usePinned } from '../api.ts'
 import { Empty } from '../ui.tsx'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
@@ -31,9 +31,8 @@ const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
 
 export function Approvals() {
   const { snapshot } = useLive()
-  const { route } = useNav()
   const list = snapshot?.proposals ?? []
-  const chosen = list.find(p => p.id === route.id) ?? list[0]
+  const chosen = usePinned(list, 'id')
   const title = (p: ProposalSummary) => snapshot?.agents.find(a => a.id === p.agentId)?.title ?? ''
   const groups = new Map<string, ProposalSummary[]>()
   for (const p of list) {
@@ -78,7 +77,13 @@ export function Approvals() {
         ))}
         {!list.length && <Empty>Nothing is waiting for you.</Empty>}
       </aside>
-      {chosen ? <Detail key={chosen.id} id={chosen.id} list={list} /> : <Empty>When an agent proposes a push, a reply or a job, it waits here.</Empty>}
+      {chosen ? (
+        <Detail key={chosen.id} id={chosen.id} list={list} />
+      ) : chosen === undefined && list.length ? (
+        <Empty>That one was settled or dismissed. Pick another on the left.</Empty>
+      ) : (
+        <Empty>When an agent proposes a push, a reply or a job, it waits here.</Empty>
+      )}
     </div>
   )
 }
@@ -97,7 +102,7 @@ const drafts = new Map<string, string>()
 
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
-  const { data: p, error } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
+  const { data: fetched, error } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
   const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
   const setBody = (text: string) => {
     drafts.set(id, text)
@@ -106,12 +111,12 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const [drop, setDrop] = useState<Set<string>>(new Set())
   const [seen, setSeen] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
-  const diff = useApi<Diff>(p?.push ? `/v1/proposals/${enc(id)}/diff` : null, [p?.push?.head])
+  const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
   const [file, setFile] = useState<string | null>(null)
   useEffect(() => {
-    if (p && body === null) setBodyState(p.body ?? '')
-  }, [p])
+    if (fetched && body === null) setBodyState(fetched.body ?? '')
+  }, [fetched])
   useEffect(() => {
     if (files.length && !file) setFile(files[0].path)
   }, [diff.data])
@@ -122,9 +127,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   useEffect(() => {
     setSeen(new Set())
     setFile(null)
-  }, [p?.push?.head])
+  }, [fetched?.push?.head])
   if (error) return <Empty>{error}</Empty>
-  if (!p) return <Empty>Reading the proposal…</Empty>
+  if (!fetched) return <Empty>Reading the proposal…</Empty>
+  // Running and status as the snapshot has them now: a killed approval stops
+  // counting as running there (its process is gone) without the file
+  // changing, which is all that would fetch this again.
+  const now = list.find(x => x.id === id)
+  const p = now ? { ...fetched, isRunning: now.isRunning, status: now.status } : fetched
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
   // A push unlocks once its diff has loaded and every file of it has been
@@ -145,8 +155,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     setBusy(false)
     if (res.isOk) next()
   }
+  // On to the next one, only if you're still here: an approval can take
+  // minutes, and you may have gone to a terminal meanwhile.
   const next = () => {
     drafts.delete(id)
+    if (currentNav().route.screen !== 'approvals' || currentNav().route.id !== id) return
     const after = list[i + 1] ?? list[i - 1]
     go({ screen: 'approvals', id: after && after.id !== id ? after.id : undefined })
   }

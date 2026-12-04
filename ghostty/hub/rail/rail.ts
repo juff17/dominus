@@ -19,6 +19,7 @@ import { RAIL_REST, RAIL_TURNED } from '../../tui/gear-art.ts'
 import { FOCUS_IN, FOCUS_OFF, FOCUS_ON, FOCUS_OUT } from '../../tui/input.ts'
 import { leave, out, paint, tokens } from '../../tui/term.ts'
 import { logger } from '../../core/log.ts'
+import { onNewBuild } from '../../core/build.ts'
 import { RUN, conf } from '../../core/paths.ts'
 import { run } from '../../core/proc.ts'
 import { CELL_ARGS, parseCell, tmuxOf } from '../../core/tmux.ts'
@@ -192,6 +193,12 @@ const want = () => Number(process.env.GHOSTTY_RAIL_COLS) || settings()['layout.r
 function fitWidth() {
   if (cols() !== want() && process.env.TMUX_PANE) void tmux('resize-pane', '-t', process.env.TMUX_PANE, '-x', String(want()))
 }
+const quit = (): void => {
+  out(FOCUS_OFF)
+  leave()
+  process.exit(0)
+}
+
 startPane({
   onData: data => {
     for (const t of tokens(data)) {
@@ -205,12 +212,14 @@ startPane({
     fitWidth()
     draw()
   },
-  quit: () => {
-    out(FOCUS_OFF)
-    leave()
-    process.exit(0)
-  },
+  quit,
   onEnter: FOCUS_ON,
+})
+// A new commit (a pull, a merge): the rail starts again on its code, as
+// ghostty-hub runs it again a second after it exits.
+onNewBuild((from, to) => {
+  log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
+  quit()
 })
 // While dominusd is down the counts stay as they last were, dimmed.
 follow({

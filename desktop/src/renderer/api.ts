@@ -38,6 +38,11 @@ export type Agent = {
   monitors: Monitor[]
   isWatcher: boolean
   isStopped: boolean
+  // The board lane dominusd puts it in (agents/board.ts laneOf), null for a
+  // watcher needing nothing.
+  lane: State | null
+  // Where it runs, as the TUI's card says it.
+  where: string
 }
 export type ProposalSummary = {
   id: string
@@ -59,12 +64,16 @@ export type Snapshot = {
   proposals: ProposalSummary[]
   notes: Note[]
   stale: string
+  // Each resource's version, by its path (services/snapshot.ts): useApi
+  // fetches again when the one it reads changes.
+  revs?: Record<string, string>
 }
 export type Result = { isOk: boolean; message: string }
 export type Reply<T = unknown> = { status: number; type: string; body: T }
 
-// The latest snapshot, whether the stream is up, and the last action result.
-type Live = { snapshot: Snapshot | null; isUp: boolean; result: Result | null; tick: number }
+// The latest snapshot, whether the stream is up, and the last action result
+// (any client's: an actionResult event carries its id and its result).
+type Live = { snapshot: Snapshot | null; isUp: boolean; result: (Result & { actionId: string }) | null; tick: number }
 let live: Live = { snapshot: null, isUp: false, result: null, tick: 0 }
 const listeners = new Set<() => void>()
 const emit = (next: Partial<Live>) => {
@@ -75,7 +84,10 @@ const emit = (next: Partial<Live>) => {
 export function startLive(): void {
   D().onEvent(e => {
     if (e.type === 'snapshot') emit({ snapshot: e.data as Snapshot, isUp: true })
-    else if (e.type === 'actionResult') emit({ result: e.data as Result })
+    else if (e.type === 'actionResult') {
+      const { actionId, result } = e.data as { actionId: string; result: Result }
+      emit({ result: { ...result, actionId } })
+    }
     else if (e.type === 'connection') emit({ isUp: (e.data as { isUp: boolean }).isUp })
   })
   // The stream's first snapshot can come before the window listens.
@@ -156,7 +168,9 @@ function useActs(): number {
   return acts
 }
 
-export async function act(method: string, path: string, body?: unknown): Promise<Result> {
+// `body` is dominusd's answer as it came, for what it says besides how it
+// went (the name a start gave its agent).
+export async function act(method: string, path: string, body?: unknown): Promise<Result & { body: unknown }> {
   const sep = path.includes('?') ? '&' : '?'
   const waits = method !== 'GET' && !path.includes('wait=')
   const r = await call(method, waits ? `${path}${sep}wait=true` : path, body)
@@ -164,7 +178,7 @@ export async function act(method: string, path: string, body?: unknown): Promise
   say(res)
   acts++
   for (const f of actWatchers) f()
-  return res
+  return { ...res, body: r.body }
 }
 
 // A yes-or-no question in the window, in place of confirm(): Electron draws
@@ -230,14 +244,35 @@ export function useOnce(): [boolean, <T>(f: () => Promise<T>) => Promise<T | und
   return [busy, once]
 }
 
-// Data a screen fetches, fetched again after any action and when asked.
+// Whether snapshot rev key `key` covers `path`: the same path or one under
+// it, a * standing for any one segment.
+function covers(key: string, path: string): boolean {
+  const k = key.split('/')
+  const p = path.split('/')
+  return p.length >= k.length && k.every((seg, i) => (seg === '*' ? p[i] !== '' : seg === p[i]))
+}
+
+// The version of what `path` reads, as the snapshot last gave it: it
+// changes whenever dominusd sees that resource change, whoever changed it.
+export function revOf(path: string | null, revs: Record<string, string> | undefined): string {
+  if (!path || !revs) return ''
+  const bare = path.split('?')[0]
+  return Object.entries(revs)
+    .filter(([key]) => covers(key, bare))
+    .map(([, v]) => v)
+    .join(',')
+}
+
+// Data a screen fetches, fetched again when dominusd says it changed (the
+// snapshot's revs), after any action, and when asked.
 export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: string | null; reload: () => void; isLoading: boolean } {
   // What was read is kept with the path it came from. Read again for the
   // same path, the old data stays up until the new arrives; for another path
   // (another agent) it is not that path's data, so there is none meanwhile.
   const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; isLoading: boolean }>({ path: null, data: null, error: null, isLoading: true })
   const [n, setN] = useState(0)
-  const { result } = useLive()
+  const { result, snapshot } = useLive()
+  const rev = revOf(path, snapshot?.revs)
   const acted = useActs()
   useEffect(() => {
     if (!path) return
@@ -251,7 +286,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
     return () => {
       gone = true
     }
-  }, [path, n, result, acted, ...deps])
+  }, [path, n, result, acted, rev, ...deps])
   const isThis = state.path === path
   return { data: isThis ? state.data : null, error: isThis ? state.error : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
 }
@@ -259,8 +294,12 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
 // Where the app is. Screens are routes; New agent and the palette open over them.
 export type Screen = 'board' | 'session' | 'monitors' | 'approvals' | 'tickets' | 'todo' | 'diagrams' | 'settings'
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string }
-type Nav = { route: Route; dialog: null | 'newAgent' | 'palette'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut' }
-let nav: Nav = { route: { screen: 'board' }, dialog: null, newAgent: null, sidebar: 'open' }
+// `opened` counts dialogs opened, so work that outlives one (a start that
+// takes a while) can tell it's still the one open. `lastAgent` is the agent
+// opened last, which screens with no agent of their own (Todo) take as
+// "this repo".
+type Nav = { route: Route; dialog: null | 'newAgent' | 'palette'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut'; opened: number; lastAgent: string | null }
+let nav: Nav = { route: { screen: 'board' }, dialog: null, newAgent: null, sidebar: 'open', opened: 0, lastAgent: null }
 const navListeners = new Set<() => void>()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
@@ -270,8 +309,28 @@ export function go(route: Route): void {
   // The sidebar stays as the user left it: only its toggle opens or folds it.
   setNav({ route, dialog: null })
 }
-export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent })
+export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })
 export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === 'open' ? 'shut' : 'open' })
+// Where the app is now, for work that outlives the render that started it.
+export const currentNav = (): Nav => nav
+
+// The item a list screen shows: the one its route names, else the first,
+// written into the route at once. So a list that changes under you (a new
+// proposal sorting first, a watcher coming into Needs you) never swaps what
+// you're reading, and acting on, for another. undefined when the one the
+// route names has gone (settled, ended) since: the screen says so, rather
+// than show the next one under your cursor.
+export function usePinned<T extends { id: string }>(items: readonly T[], key: 'id' | 'agentId'): T | null | undefined {
+  const { route } = useNav()
+  const named = route[key]
+  const first = items[0]?.id
+  useEffect(() => {
+    if (!named && first) setNav({ route: { ...nav.route, [key]: first } })
+  }, [named, first])
+  if (!named) return items[0] ?? null
+  return items.find(x => x.id === named)
+}
+
 export function useNav(): Nav {
   const [, set] = useState(0)
   useEffect(() => {
@@ -287,6 +346,7 @@ export function useNav(): Nav {
 // Opening an agent: a finished one's reply counts as read once it's open.
 export function openAgent(a: Agent, tab?: string): void {
   if (a.state === 'done') void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
+  setNav({ lastAgent: a.id })
   go({ screen: 'session', agentId: a.id, tab })
 }
 

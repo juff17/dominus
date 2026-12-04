@@ -41,6 +41,8 @@ export type MonitorsEffects = {
   // The PR and pipeline lists as dominusd last fetched them; resolves once
   // they're shown.
   load: () => Promise<void>
+  // Resolves once dominusd's first agents are in (or it didn't answer).
+  ready: () => Promise<void>
   agents: () => void
   proposals: () => void
   closeWhenDone: () => void
@@ -56,9 +58,12 @@ export type MonitorsEffects = {
 
 export type EffectsOptions = { layout?: string }
 
-function agents({ s, io }: Ctx): void {
-  const list = io.agents()
-  if (list) setAgents(s, list)
+// With the attach records dominusd keeps beside them: a PR monitor started
+// from the desktop or the tray while this is open shows its options too.
+function agents(c: Ctx): void {
+  const list = c.io.agents()
+  if (list) setAgents(c.s, list)
+  readAttachedInto(c)
 }
 
 const proposals = ({ s, io }: Ctx): void => setProposals(s, io.proposals())
@@ -293,11 +298,16 @@ async function run(c: Ctx, f: Fetching, act: Act): Promise<void> {
   if (act.do === 'gate') await runGate(c, f, act.pipe, act.gate)
   if (act.do === 'watchPipe') await work.track(watchPipe(c, act.target))
   if (act.do === 'logs') await work.track(startLogs(c, act.spec))
-  if (act.do === 'skipGate') await kept(c, skipGateOverApi(io.api, act.pipe, act.gate))
+  // The key hid it here at once; dominusd's list is read once it answered,
+  // so one it refused shows again, and a read that left before the skip
+  // landed doesn't bring back one it took.
+  if (act.do === 'skipGate') {
+    await kept(c, skipGateOverApi(io.api, act.pipe, act.gate))
+    await pullPipes(c, f, false)
+  }
   if (act.do === 'dismissPipe') {
     await kept(c, dismissOverApi(io.api, act.key, act.on))
-    // One shown again is back in dominusd's list, not yet in this one.
-    if (!act.on) await pullPipes(c, f, false)
+    await pullPipes(c, f, false)
   }
   if (act.do === 'fromPrs') {
     await setFromPrs(c, act.on)
@@ -311,6 +321,11 @@ export function monitorsEffects(s: MonitorsState, io: Io, { layout = '' }: Effec
   const f: Fetching = { prs: 0, pipes: 0 }
   return {
     load: () => load(c, f),
+    ready: async () => {
+      await io.agentsFirst()
+      agents(c)
+      proposals(c)
+    },
     agents: () => agents(c),
     proposals: () => proposals(c),
     closeWhenDone: () => approvals(c)?.closeWhenDone(),

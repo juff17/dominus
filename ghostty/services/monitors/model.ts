@@ -172,6 +172,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const fetchPrs = async (): Promise<void> => {
     const hosts = configuredHosts(w.settings())
+    // Clones made since the last look: a PR's checkout, and where a
+    // pipeline's watcher starts.
+    findClones()
     d.refreshing = true
     const started = w.now()
     try {
@@ -278,6 +281,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const watchPipe = (target: string): Promise<Result> =>
     once(`pipe:${target}`, async () => {
+      // A clone made since the last look is looked for before the watcher
+      // starts anywhere else.
+      if (!cloneOf(target)) findClones()
       const v = w.settings()
       const pt = parsePipeTarget(target)
       const label = pt ? targetLabel(pt) : target
