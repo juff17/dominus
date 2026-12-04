@@ -400,7 +400,12 @@ desktop/
 ```
 
 `./install.sh --desktop` installs its npm packages, builds it, and adds
-Dominus to the app menu.
+Dominus to the app menu with its icon: the TUI rail's gear
+(`ghostty/tui/gear-art.ts`), which `build.mjs` draws into `dist/icon.svg`.
+On Ubuntu 23.10 and later it also asks for sudo once, to write
+`/etc/apparmor.d/dominus`: Ubuntu lets Electron make the user namespaces its
+sandbox is built on only under a profile, and without one Electron aborts at
+start.
 
 Every call carries the token dominusd writes beside its socket at each start
 (`api.token`, readable by you alone), so trying the API by hand is:

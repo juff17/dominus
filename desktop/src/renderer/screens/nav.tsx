@@ -1,8 +1,12 @@
 // The sidebar: search, New agent, the screens in three groups, Settings.
 // It folds to 64px of icons; Session opens with it folded.
 
+import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
+
+// The TUI rail's gear, the same pixels as the app's icon.
+const GEAR_PATH = artPath(GEAR)
 
 type Tone = 'peach' | 'rose' | 'grey'
 const TONE: Record<Tone, [string, string]> = {
@@ -53,10 +57,8 @@ export function Nav() {
   return (
     <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>
       <div class="brand">
-        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" style={{ flexShrink: 0, fill: 'none', stroke: 'var(--patina)', strokeWidth: 2, strokeLinecap: 'round' }}>
-          <circle cx="14" cy="14" r="8.5" />
-          <path d="M14 2.5v3M14 22.5v3M2.5 14h3M22.5 14h3M5.9 5.9l2.1 2.1M20 20l2.1 2.1M5.9 22.1L8 20M20 8l2.1-2.1" />
-          <path d="M11.5 10h2.2a4 4 0 0 1 0 8h-2.2z" />
+        <svg width="28" height="28" viewBox="-2 -2 28 28" aria-hidden="true" style={{ flexShrink: 0, fill: 'var(--patina)' }}>
+          <path d={GEAR_PATH} />
         </svg>
         {!shut && (
           <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>

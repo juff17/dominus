@@ -8,7 +8,9 @@
 #   ./install.sh --yes           says yes to the review for you (no terminal)
 #   ./install.sh --links         only the links: no questions, sudo or installers
 #   ./install.sh --desktop       only the desktop app (desktop/): its npm
-#                                packages, a build, and Dominus in the app menu
+#                                packages, a build, Dominus in the app menu,
+#                                and on Ubuntu the AppArmor profile Electron
+#                                needs to start (sudo, once)
 #
 # The walkthrough (install/walkthrough, Node with @inquirer/prompts) has five
 # pages: the optional parts (the btop header, the side panel, the KDE widget),
@@ -316,7 +318,7 @@ install_plugins() {
 # and dominus-desktop (its X11 class), so a launcher pinned to the taskbar
 # and the running window are one entry.
 install_desktop() {
-  local dir=$HERE/desktop apps=$DEST/.local/share/applications
+  local dir=$HERE/desktop apps=$DEST/.local/share/applications icons=$DEST/.local/share/icons/hicolor/scalable/apps
   echo "==> [desktop] npm ci, build"
   (cd "$dir" && "$(dirname "$NODE")/npm" ci && "$NODE" build.mjs)
   # Electron's own install script downloads its binary; npm set to skip
@@ -329,19 +331,58 @@ install_desktop() {
     echo "Electron's binary isn't in $dir/node_modules/electron/dist: run node node_modules/electron/install.js there and look at what it says" >&2
     return 1
   fi
-  mkdir -p "$apps"
+  allow_electron_sandbox "$dir/node_modules/electron/dist/electron" || return 1
+  # The icon goes in the icon theme, named, because the taskbar looks a
+  # window's icon up by name and doesn't always take a file path.
+  mkdir -p "$apps" "$icons"
+  cp "$dir/dist/icon.svg" "$icons/dominus.svg"
   cat >"$apps/dominus.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Dominus
 Comment=Your Claude agents, monitors and approvals
 Exec="$dir/node_modules/electron/dist/electron" "$dir"
-Icon=utilities-terminal
+Icon=dominus
 Terminal=false
 StartupWMClass=dominus-desktop
 Categories=Development;
 EOF
+  # KDE reads launchers from a cache that can lag behind the file, and until
+  # it catches up the taskbar shows the launcher's old icon.
+  if command -v kbuildsycoca6 >/dev/null && ! kbuildsycoca6 >/dev/null 2>&1; then
+    echo "KDE's app cache didn't refresh: run kbuildsycoca6 to see the new icon" >&2
+  fi
   echo "==> Done: Dominus is in the app menu ($apps/dominus.desktop)"
+}
+
+# Ubuntu 23.10 and later let a program make user namespaces, which Electron's
+# sandbox is built on, only under an AppArmor profile that allows them.
+# Without one Electron falls back to chrome-sandbox, which must be setuid
+# root, and aborts at start, so the launcher does nothing. This writes the
+# allow-all profile Ubuntu ships for VS Code and Obsidian, for this checkout's
+# Electron; npm ci puts the binary back at the same path, so it lasts.
+allow_electron_sandbox() {
+  local bin=$1 profile=/etc/apparmor.d/dominus
+  [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]] || return 0
+  if grep -qsF "\"$bin\"" "$profile"; then return 0; fi
+  echo "==> [desktop] AppArmor profile so Electron can sandbox itself: $profile (sudo)"
+  if ! sudo tee "$profile" >/dev/null <<EOF || ! sudo apparmor_parser -r "$profile"; then
+# Written by dominus's install.sh --desktop. Like Ubuntu's profile for VS
+# Code, it allows everything and only lets Electron make the user namespaces
+# its sandbox needs.
+
+abi <abi/4.0>,
+include <tunables/global>
+
+profile dominus "$bin" flags=(unconfined) {
+  userns,
+
+  include if exists <local/dominus>
+}
+EOF
+    echo "Electron can't start without that profile: run ./install.sh --desktop again where sudo works" >&2
+    return 1
+  fi
 }
 
 main() {
