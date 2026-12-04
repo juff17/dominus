@@ -1,57 +1,65 @@
-// Everything the Monitors popup does to the world. Each view's own effects
-// are in its folder (running/, prs/, pipes/, logs/); what the approvals panel
-// asks is viewer/approvals/effects.ts's to do. monitorsEffects() takes the
-// world, so tests hand it fakes.
+// Everything the Monitors popup does to the world. The PR and pipeline lists
+// are dominusd's (services/monitors/model.ts), read and refreshed through its
+// API, and so is every monitor started or stopped here; each answer becomes
+// the footer's note. What the approvals panel asks is
+// viewer/approvals/effects.ts's to do. monitorsEffects() takes the world, so
+// tests hand it fakes.
 
-import { workSet } from '../../core/work.ts'
-import { t } from '../../core/text.ts'
-import { type ApprovalsEffects, approvalEffects } from '../approvals/effects.ts'
 import { openLink } from '../../core/links.ts'
-import { configuredHosts, readCache, writeCache } from '../../services/monitors/cache.ts'
-import { readLogsWorld, startLogs } from './logs/effects.ts'
-import { refreshPipes, runGate, setFromPrs, watchPipe } from './pipes/effects.ts'
+import { errorMessage } from '../../core/log.ts'
+import { t } from '../../core/text.ts'
+import { workSet } from '../../core/work.ts'
+import { defaultFolder } from '../../settings/settings.ts'
 import { readAttached } from '../../services/monitors/attach.ts'
-import { findClones, startAll } from './prs/effects.ts'
-import { openSession, stopOne } from './running/effects.ts'
-import { type Act, type MonitorsState, panelEmptied, panelRow, setAgents, setHosts, setProposals } from './state.ts'
+import {
+  dismissOverApi,
+  pipesOverApi,
+  prsOverApi,
+  runGateOverApi,
+  skipGateOverApi,
+  sourcesOverApi,
+  startLogsOverApi,
+  startPrsOverApi,
+  stopOverApi,
+  watchPipeOverApi,
+} from '../../services/monitors/client.ts'
+import type { AttachOptions } from '../../services/monitors/attach.ts'
+import type { Pr } from '../../services/monitors/forge.ts'
+import { type LogsSpec, logsName } from '../../services/monitors/logs.ts'
+import type { Gate, Pipe } from '../../services/monitors/pipelines.ts'
+import { matchName, matchTarget } from '../../services/monitors/rows.ts'
+import type { Result } from '../../services/result.ts'
+import type { Image } from '../../core/images.ts'
+import { type ApprovalsEffects, approvalEffects } from '../approvals/effects.ts'
+import type { Note } from '../shared/note.ts'
+import { setWorld } from './logs/state.ts'
+import { type Act, type MonitorsState, allRunning, panelEmptied, panelRow, setAgents, setHosts, setProposals, started, startedOne } from './state.ts'
 import { type Ctx, type Io, log } from './world.ts'
 
 export { type ViewIo, type World, world } from './world.ts'
 
 export type MonitorsEffects = {
-  load: () => void
-  // Runs once, after the first draw.
-  findClones: () => void
+  // The PR and pipeline lists as dominusd last fetched them; resolves once
+  // they're shown.
+  load: () => Promise<void>
   agents: () => void
   proposals: () => void
   closeWhenDone: () => void
-  // Then the pipelines, which need the PR list.
+  // Fetches the PRs, then the pipelines, which need them.
   refresh: () => Promise<void>
   refreshPipes: () => Promise<void>
   readLogsWorld: () => Promise<void>
   run: (act: Act) => Promise<void>
-  // Agents being started, which closing waits for.
+  // Monitors being started, which closing waits for.
   busy: () => boolean
   settled: () => Promise<void>
 }
 
 export type EffectsOptions = { layout?: string }
 
-const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
-
-function load(c: Ctx): void {
-  const { s, io } = c
-  const { prs, pipes } = readCache(io.cacheFile)
-  const want = configuredHosts(io.settings())
-  setHosts(s, prs)
-  s.hosts = s.hosts.filter(h => want.some(w => sameHost(w, h)))
-  s.pipes.hosts = pipes.hosts.filter(h => want.some(w => sameHost(w, h)))
-  s.pipes.skipped = pipes.skipped
-  s.pipes.dismissed = new Set(pipes.dismissed)
-  s.attached = readAttached(io.attachedFile, log)
-  agents(c)
-  proposals(c)
-}
+// "Under way" reads as the dim note a start shows while it runs.
+const NOTE_TONE = { ok: 'ok', warn: 'warn', bad: 'bad', info: 'sub' } as const
+const noteOf = (r: Result): Note => ({ text: r.message, tone: NOTE_TONE[r.tone] })
 
 function agents({ s, io }: Ctx): void {
   const list = io.agents()
@@ -59,6 +67,71 @@ function agents({ s, io }: Ctx): void {
 }
 
 const proposals = ({ s, io }: Ctx): void => setProposals(s, io.proposals())
+
+function readAttachedInto({ s, io }: Ctx): void {
+  s.attached = readAttached(io.attachedFile, log)
+}
+
+// Counts the fetches under way, so two at once don't clear `refreshing`
+// while one still runs.
+type Fetching = { prs: number; pipes: number }
+
+async function pullPrs(c: Ctx, f: Fetching, refresh: boolean): Promise<boolean> {
+  const { s, io } = c
+  f.prs++
+  s.refreshing = refresh || s.refreshing
+  try {
+    const r = await prsOverApi(io.api, refresh)
+    if (!r.isOk || !r.data) {
+      s.note = noteOf(r)
+      return false
+    }
+    setHosts(s, r.data.hosts)
+    s.checkouts = r.data.checkouts
+    return true
+  } finally {
+    f.prs--
+    s.refreshing = f.prs > 0 && s.refreshing
+  }
+}
+
+async function pullPipes(c: Ctx, f: Fetching, refresh: boolean): Promise<void> {
+  const { s, io } = c
+  const p = s.pipes
+  f.pipes++
+  p.refreshing = refresh || p.refreshing
+  io.draw()
+  try {
+    const r = await pipesOverApi(io.api, refresh)
+    if (!r.isOk || !r.data) {
+      s.note = noteOf(r)
+      return
+    }
+    p.hosts = r.data.hosts
+    p.skipped = r.data.skipped
+    p.dismissed = r.data.dismissed
+  } finally {
+    f.pipes--
+    p.refreshing = f.pipes > 0 && p.refreshing
+    io.draw()
+  }
+}
+
+async function load(c: Ctx, f: Fetching): Promise<void> {
+  readAttachedInto(c)
+  agents(c)
+  proposals(c)
+  if (await pullPrs(c, f, false)) await pullPipes(c, f, false)
+  c.io.draw()
+}
+
+async function refresh(c: Ctx, f: Fetching): Promise<void> {
+  c.s.refreshing = true
+  c.io.draw()
+  const fetched = await pullPrs(c, f, true)
+  c.io.draw()
+  if (fetched) await pullPipes(c, f, true)
+}
 
 // They read the proposals themselves rather than through setProposals, which
 // would count the one just settled as replaced.
@@ -84,40 +157,6 @@ function approvals(c: Ctx): ApprovalsEffects | null {
   return fx
 }
 
-// One fetch at a time; one asked for meanwhile runs once it's done, as
-// refreshPipes does.
-async function refresh(c: Ctx): Promise<void> {
-  const { s, io } = c
-  if (s.refreshing) {
-    c.prsAgain = true
-    return
-  }
-  const want = configuredHosts(io.settings())
-  if (!want.length) {
-    setHosts(s, [])
-    return io.draw()
-  }
-  s.refreshing = true
-  io.draw()
-  const started = io.now()
-  // A fetch that throws mustn't leave it refreshing, which would stop every
-  // later one.
-  try {
-    const results = await Promise.all(want.map(w => io.forge.fetch(w.forge, w.host, s.hosts.find(h => sameHost(h, w)))))
-    setHosts(s, results)
-    writeCache(io.cacheFile, s)
-    log.debug('prs refreshed', { ms: io.now() - started, hosts: results.length, ok: results.filter(r => r.ok).length })
-  } finally {
-    s.refreshing = false
-  }
-  io.draw()
-  if (c.prsAgain) {
-    c.prsAgain = false
-    return refresh(c)
-  }
-  await refreshPipes(c)
-}
-
 function browse({ s, io }: Ctx, url: string): void {
   openLink(
     {
@@ -135,42 +174,161 @@ function browse({ s, io }: Ctx, url: string): void {
   )
 }
 
-async function run(c: Ctx, act: Act): Promise<void> {
+const rowOf = (c: Ctx, key: string) => allRunning(c.s).find(r => r.key === key) ?? null
+
+async function openSession(c: Ctx, key: string): Promise<void> {
+  const r = rowOf(c, key)
+  if (!r) return
+  const went = await c.io.go(r.m.agent, c.layout)
+  log.info('monitor session opened', { id: r.m.agent.id, ok: went.ok, ...(went.ok ? {} : { err: went.message }) })
+  if (went.ok) return c.io.quit()
+  c.s.note = { text: went.message, tone: 'bad' }
+}
+
+async function stopOne(c: Ctx, key: string, remember: boolean): Promise<void> {
+  const { s, io } = c
+  const r = rowOf(c, key)
+  if (!r) return
+  if (remember) {
+    try {
+      io.dontAskStop()
+      s.options.askStop = false
+    } catch (err) {
+      log.warn('setting not saved', { key: 'hub.askStopMonitor', err: errorMessage(err) })
+    }
+  }
+  s.note = noteOf(await stopOverApi(io.api, r.m.key))
+}
+
+// A note says it's under way while dominusd starts it; one that started
+// goes to Running, where it shows once it's listed.
+async function starting(c: Ctx, n: number, start: () => Promise<Result>, then: () => void): Promise<void> {
+  const { s, io } = c
+  s.note = { text: t('monitors.notes.starting', { n }), tone: 'sub' }
+  io.draw()
+  const r = await start()
+  s.note = noteOf(r)
+  if (r.isOk && r.tone !== 'info') then()
+}
+
+function startPrs(c: Ctx, prs: readonly Pr[], o: AttachOptions, images: readonly Image[]): Promise<void> {
+  return starting(
+    c,
+    prs.length,
+    () => startPrsOverApi(c.io.api, prs, o, images),
+    () => {
+      readAttachedInto(c)
+      started(
+        c.s,
+        prs.map(p => p.url),
+      )
+    },
+  )
+}
+
+const watchPipe = (c: Ctx, target: string): Promise<void> =>
+  starting(
+    c,
+    1,
+    () => watchPipeOverApi(c.io.api, target),
+    () => startedOne(c.s, matchTarget(target)),
+  )
+
+function startLogs(c: Ctx, spec: LogsSpec): Promise<void> {
+  const l = c.s.logs
+  return starting(
+    c,
+    1,
+    () => startLogsOverApi(c.io.api, spec),
+    () => {
+      l.task = ''
+      delete l.at
+      delete l.images
+      startedOne(c.s, matchName(logsName(spec.env)))
+    },
+  )
+}
+
+// dominusd fetches the pipelines again before it answers.
+async function runGate(c: Ctx, f: Fetching, pipe: Pipe, gate: Gate): Promise<void> {
+  const { s, io } = c
+  s.note = { text: t('monitors.pipes.notes.running', { job: gate.name, ref: pipe.pr ? pipe.prRef : pipe.ref }), tone: 'sub' }
+  io.draw()
+  const r = await runGateOverApi(io.api, pipe, gate)
+  s.note = noteOf(r)
+  await pullPipes(c, f, false)
+}
+
+// The key already hid it here; a failure to keep it says so.
+async function kept(c: Ctx, r: Promise<Result>): Promise<void> {
+  const done = await r
+  if (!done.isOk) c.s.note = noteOf(done)
+}
+
+async function readLogsWorld({ s, io, layout }: Ctx): Promise<void> {
+  const ms = io.now()
+  const folder = (await io.tabFolder(layout)) || defaultFolder(io.settings())
+  const r = await sourcesOverApi(io.api, folder)
+  if (!r.isOk || !r.data) {
+    s.note = noteOf(r)
+    return io.draw()
+  }
+  setWorld(s.logs, r.data, folder)
+  log.debug('logs world read', { ms: io.now() - ms, path: folder, blocked: r.data })
+  io.draw()
+}
+
+function setFromPrs({ s, io }: Ctx, on: boolean): void {
+  try {
+    io.setFromPrs(on)
+    log.info('setting changed', { key: 'monitors.pipelines.fromPrs', value: on })
+  } catch (err) {
+    log.warn('setting not saved', { key: 'monitors.pipelines.fromPrs', err: errorMessage(err) })
+    s.note = { text: t('settings.ui.cantSave', { err: errorMessage(err) }), tone: 'bad' }
+  }
+}
+
+async function run(c: Ctx, f: Fetching, act: Act): Promise<void> {
   if (!act) return
   const { io, work } = c
   if (act.do === 'quit') return io.quit()
   // The panel's effects draw once they're done.
   if (act.do === 'approval') return approvals(c)?.run(act.e)
   if (act.do === 'open') await openSession(c, act.key)
-  if (act.do === 'stop') stopOne(c, act.key, act.remember)
+  if (act.do === 'stop') await stopOne(c, act.key, act.remember)
   if (act.do === 'browse') browse(c, act.url)
-  if (act.do === 'refresh') await refresh(c)
-  if (act.do === 'start') await work.track(startAll(c, act.prs, act.options, act.images))
-  if (act.do === 'refreshPipes') await refreshPipes(c)
-  if (act.do === 'gate') await runGate(c, act.pipe, act.gate)
+  if (act.do === 'refresh') await refresh(c, f)
+  if (act.do === 'start') await work.track(startPrs(c, act.prs, act.options, act.images))
+  if (act.do === 'refreshPipes') await pullPipes(c, f, true)
+  if (act.do === 'gate') await runGate(c, f, act.pipe, act.gate)
   if (act.do === 'watchPipe') await work.track(watchPipe(c, act.target))
   if (act.do === 'logs') await work.track(startLogs(c, act.spec))
-  if (act.do === 'savePipes') writeCache(io.cacheFile, c.s)
+  if (act.do === 'skipGate') await kept(c, skipGateOverApi(io.api, act.pipe, act.gate))
+  if (act.do === 'dismissPipe') {
+    await kept(c, dismissOverApi(io.api, act.key, act.on))
+    // One shown again is back in dominusd's list, not yet in this one.
+    if (!act.on) await pullPipes(c, f, false)
+  }
   if (act.do === 'fromPrs') {
     setFromPrs(c, act.on)
-    await refreshPipes(c)
+    await pullPipes(c, f, true)
   }
   io.draw()
 }
 
 export function monitorsEffects(s: MonitorsState, io: Io, { layout = '' }: EffectsOptions = {}): MonitorsEffects {
-  const c: Ctx = { s, io, layout, attaching: new Set(), starting: new Set(), work: workSet(), prsAgain: false, pipesAgain: false, panel: null }
+  const c: Ctx = { s, io, layout, work: workSet(), panel: null }
+  const f: Fetching = { prs: 0, pipes: 0 }
   return {
-    load: () => load(c),
-    findClones: () => findClones(c),
+    load: () => load(c, f),
     agents: () => agents(c),
     proposals: () => proposals(c),
     closeWhenDone: () => approvals(c)?.closeWhenDone(),
     busy: c.work.busy,
     settled: c.work.settled,
-    refresh: () => refresh(c),
-    refreshPipes: () => refreshPipes(c),
+    refresh: () => refresh(c, f),
+    refreshPipes: () => pullPipes(c, f, true),
     readLogsWorld: () => readLogsWorld(c),
-    run: act => run(c, act),
+    run: act => run(c, f, act),
   }
 }

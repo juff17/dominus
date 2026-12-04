@@ -96,11 +96,16 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   │                        starting an agent on a ticket), tracker (the words any
 │   │                        tracker fills), jira (the one adapter: reads Jira, never
 │   │                        writes); its token is in settings/env's .env
-│   └── monitors/            forge (gh and glab: PRs), pipelines (gh and glab: pipelines,
-│                            and running a gate), pages (a forge's pages, up to a cap),
-│                            attach (the drawer's options and their records), checkout
-│                            (clones), sources (which of Docker, Kubernetes, Elastic a
-│                            log watcher can watch from), rows (Running's and PRs' rows)
+│   └── monitors/            model (dominusd's Monitors: the one PR and pipeline list,
+│                            the monitors it starts), client (the same through the API,
+│                            for Alt+M), cache (what's kept between runs), forge (gh and
+│                            glab: PRs), pipelines (gh and glab: pipelines, and running a
+│                            gate), pages (a forge's pages, up to a cap), attach (the
+│                            drawer's options and their records), checkout (clones),
+│                            sources (which of Docker, Kubernetes, Elastic a log watcher
+│                            can watch from), logs (what a log watcher is told), options
+│                            (a monitor's defaults from Settings), rows (Running's and
+│                            PRs' rows)
 ├── tray/                    tray (the command)
 ├── daemon/                  dominusd (entry: the server, the agent watch, its idle exit),
 │                            watch (the agent tick, once agentd), http (routes, problems,
@@ -124,21 +129,21 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
     ├── settings-panel/      settings-view (entry), state, draw: the Alt+S popup
     ├── tickets/             tickets-view (entry), keys, draw: the Alt+J popup, over
     │                        services/tickets
-    └── monitors/            monitors-view (entry), state, draw, effects: the Alt+M popup;
-        │                    world (what effects reach the world through, and the context
-        │                    each view's effects get), look (the views' colours, headings
-        │                    and lit hits), cache (what it keeps between openings), options;
-        │                    the forge, pipelines and rows are services/monitors
-        ├── running/         draw, effects (the Running view: going to and stopping a monitor)
-        ├── prs/             draw, effects (the PRs view)
-        ├── pipes/           state, draw, effects, rows (the Pipelines view)
-        └── logs/            state, draw, effects (the Logs form)
+    └── monitors/            monitors-view (entry), state, draw, effects: the Alt+M popup,
+        │                    a client of dominusd's Monitors (services/monitors); world
+        │                    (what effects reach the world through), look (the views'
+        │                    colours, headings and lit hits), options
+        ├── running/         draw (the Running view)
+        ├── prs/             draw (the PRs view)
+        ├── pipes/           state, draw, rows (the Pipelines view)
+        └── logs/            state, draw (the Logs form)
 ```
 
 Inside an app folder a screen splits this way. Todo, Diagrams and Alt+M
-have all four parts; each of Alt+M's views keeps what is its own alone in a
-folder of its own (`running/`, `prs/`, `pipes/`, `logs/`), and the popup's
-`state.ts` and `draw.ts` hand the view to them. Help and Settings run no programs, so they have no
+have all four parts; each of Alt+M's views keeps its own state and drawing
+in a folder of its own (`running/`, `prs/`, `pipes/`, `logs/`), and the popup's
+`state.ts` and `draw.ts` hand the view to them, while its one `effects.ts`
+asks dominusd for what they show and do. Help and Settings run no programs, so they have no
 `effects.ts`. Diff keeps its keys with its parsing in `diff.ts`. Alt+M's approvals panel
 has no entry: its state, drawing and effects (`approvals/state.ts`,
 `draw.ts`, `effects.ts`) draw into the region Monitors gives them, and

@@ -62,7 +62,7 @@ function draw() {
 const expireNote = expireNotes(s, draw)
 
 const fx = monitorsEffects(s, { ...world(), draw, quit: () => ov.quit(), outside }, { layout })
-fx.load()
+const loaded = fx.load()
 if (how === '--approval') openOn(s, id)
 else if (how === '--approvals') openOldest(s)
 log.info('monitors opened', { hosts: s.hosts.length, agents: s.agents.length, proposals: s.proposals.length, approval: how ? id || 'oldest' : undefined })
@@ -123,12 +123,9 @@ const take = keyReader(s, {
 // The tokenizer holds a paste or a character cut between two reads.
 ov.start(data => take(tokens(data)), draw)
 
-// Deferred so the list is on screen first. The fetch starts before the clone
-// scan, which is slow and blocks.
-setImmediate(() => {
+// Once what dominusd had is on screen, it's asked to fetch again.
+void loaded.then(() => {
   void act({ do: 'refresh' })
-  fx.findClones()
-  draw()
   void fx.readLogsWorld()
 })
 setInterval(() => {

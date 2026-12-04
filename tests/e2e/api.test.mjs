@@ -298,6 +298,30 @@ test('pipelines, their gates, and watching one', async () => {
   assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
 })
 
+test('Alt+M’s client reads the lists back as the popup draws them', async () => {
+  const { pipesOverApi, prsOverApi, sourcesOverApi } = await import('../../ghostty/services/monitors/client.ts')
+  const c = { ensure: async () => true, call: (method, path, body) => call(method, path, body) }
+  const r = await prsOverApi(c, false)
+  const prs = r.data ?? assert.fail(r.message)
+  const listed = (await get('/v1/prs')).body
+  assert.deepEqual(
+    prs.hosts.flatMap(h => h.prs.map(p => p.url)).sort(),
+    listed.prs.map(p => p.url).sort(),
+  )
+  assert.ok(prs.hosts.every(h => typeof h.ok === 'boolean' && typeof h.me === 'string'))
+  assert.equal(prs.checkouts.size, listed.prs.filter(p => p.clone).length)
+  const rp = await pipesOverApi(c, false)
+  const pipes = rp.data ?? assert.fail(rp.message)
+  assert.equal(pipes.hosts.flatMap(h => h.pipes).length, (await get('/v1/pipelines')).body.pipelines.length)
+  const folder = join(w.root, 'projects', 'api')
+  const rb = await sourcesOverApi(c, folder)
+  const blocked = rb.data ?? assert.fail(rb.message)
+  assert.deepEqual(
+    Object.keys(blocked).sort(),
+    (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body.sources.filter(s => !s.isAvailable).map(s => s.id).sort(),
+  )
+})
+
 test('logs: where they can be read from, and starting a watcher', async () => {
   const folder = join(w.root, 'projects', 'api')
   const s = (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body

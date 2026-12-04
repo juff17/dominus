@@ -32,7 +32,8 @@ export type PipeAct =
   | { do: 'gate'; pipe: Pipe; gate: Gate }
   | { do: 'watchPipe'; target: string }
   | { do: 'fromPrs'; on: boolean }
-  | { do: 'savePipes' }
+  | { do: 'skipGate'; pipe: Pipe; gate: Gate }
+  | { do: 'dismissPipe'; key: string; on: boolean }
   | { do: 'refreshPipes' }
   | { do: 'browse'; url: string }
   | null
@@ -89,7 +90,7 @@ function skip(p: PipesState, items: readonly PipeItem[], it: Extract<PipeItem, {
   p.skipped[gateKey(it.pipe, it.gate)] = gateSig(it.gate)
   p.sel = list[at + 1]?.key ?? it.pipeKey
   say(t('monitors.pipes.notes.skipped', { job: it.gate.name }), 'sub')
-  return { do: 'savePipes' }
+  return { do: 'skipGate', pipe: it.pipe, gate: it.gate }
 }
 
 // Hidden until a newer run replaces it, as the key is per run.
@@ -101,18 +102,19 @@ function dismiss(p: PipesState, items: readonly PipeItem[], it: Pick, say: Say):
   p.undo = key
   p.sel = (rows[at + 1] ?? rows[at - 1])?.key ?? null
   say(t('monitors.pipes.notes.dismissed', { project: it.pipe.project.split('/').pop() ?? it.pipe.project, ref: it.pipe.ref }), 'sub')
-  return { do: 'savePipes' }
+  return { do: 'dismissPipe', key, on: true }
 }
 
 function undismiss(p: PipesState, say: Say): PipeAct {
-  if (!p.undo || !p.dismissed.delete(p.undo)) {
+  const key = p.undo
+  if (!key || !p.dismissed.delete(key)) {
     say(t('monitors.pipes.notes.nothingToUndo'), 'sub')
     return null
   }
-  p.sel = p.undo
+  p.sel = key
   p.undo = null
   say(t('monitors.pipes.notes.undismissed'), 'sub')
-  return { do: 'savePipes' }
+  return { do: 'dismissPipe', key, on: false }
 }
 
 function togglePanel(p: PipesState, it: Pick): void {
