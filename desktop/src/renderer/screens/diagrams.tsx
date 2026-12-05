@@ -2,8 +2,8 @@
 // larger.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, call, enc, go, messageOf, openAgent, revOf, useLive, useNav } from '../api.ts'
-import { Empty } from '../ui.tsx'
+import { type Agent, act, call, enc, go, messageOf, openAgent, revOf, useLive, useNav } from '../api.ts'
+import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
 type Diagram = { id: string; title: string; width?: number; height?: number }
@@ -54,11 +54,19 @@ export function Diagrams() {
             {g.diagrams.map(d => {
               const on = cur?.d.id === d.id && cur.agent.id === g.agent.id
               return (
-                <button type="button" key={d.id} class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'diagrams', agentId: g.agent.id, id: d.id })} style={{ display: 'flex', flexDirection: 'column', padding: '7px 10px', borderRadius: 8 }}>
-                  <span class="ellipsis" style={{ fontWeight: 600 }}>
-                    {d.title}
-                  </span>
-                </button>
+                <div key={d.id} class="x-row has-x">
+                  <button type="button" class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'diagrams', agentId: g.agent.id, id: d.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '7px 30px 7px 10px', borderRadius: 8 }}>
+                    <span class="ellipsis" style={{ maxWidth: '100%', fontWeight: 600 }}>
+                      {d.title}
+                    </span>
+                  </button>
+                  {/* Closed as x in the diagram viewer closes it: gone from the
+                      list everywhere, its picture kept on disk. No question:
+                      nothing is lost. */}
+                  <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove from the list (the picture is kept)" onClick={() => void act('DELETE', `/v1/agents/${enc(g.agent.id)}/diagrams/${enc(d.id)}`)}>
+                    <Icon d={ICON.close} size={13} width={2} />
+                  </button>
+                </div>
               )
             })}
           </div>

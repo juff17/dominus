@@ -37,7 +37,7 @@ export type Current = {
 export type Picked = Omit<Current, 'editors'>
 
 export const PAGES = 5
-export const DEFAULT_FOLDER = '~/projects'
+export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
   'Always installed: Agent Hub (the hub, its rail, the tray and dominusd, in Ghostty with tmux)',

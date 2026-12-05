@@ -236,8 +236,8 @@ function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])
 }
 
 // Where an agent starts when nothing names a folder: General's Default
-// folder, else ~/projects.
-export const defaultFolderSetting = (v: Settings = load()): string => v['general.folder'] || '~/projects'
+// folder, else home.
+export const defaultFolderSetting = (v: Settings = load()): string => v['general.folder'] || '~'
 
 // Home when that folder isn't on disk, so a start never fails over it.
 export function defaultFolder(v: Settings = load(), isDir = (d: string): boolean => !!statSync(d, { throwIfNoEntry: false })?.isDirectory()): string {
@@ -246,6 +246,25 @@ export function defaultFolder(v: Settings = load(), isDir = (d: string): boolean
 }
 
 export const reset = (key: SettingKey, file = settingsFile()): Settings => set(key, row(key).default, file)
+
+// Every setting back to its default at once, Settings › General's Reset to
+// defaults. A key that isn't a setting here (one a newer version wrote)
+// stays; a broken file is the one case where nothing of it is kept, since
+// all of it is being reset anyway.
+export function resetAll(file = settingsFile()): Settings {
+  withLockSync(`${file}.lock`, { staleMs: STALE_LOCK_MS, log }, () => {
+    let saved: Record<string, unknown> = {}
+    try {
+      saved = readObjectStrict(file)
+    } catch (e) {
+      log.warn('broken settings replaced', { path: file, err: errorMessage(e) })
+    }
+    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => !BY_KEY.has(k) && !(k in RENAMED)))
+    writeJson(file, kept)
+  })
+  cache = undefined
+  return load(file)
+}
 
 export function step(r: Setting, value: SettingValue, dir: -1 | 1): SettingValue {
   switch (r.type) {

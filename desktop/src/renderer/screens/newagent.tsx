@@ -58,7 +58,7 @@ export function NewAgent() {
     setChrome(v<string>('newAgent.task.chrome', 'off') === 'on')
     setSandbox(v('newAgent.task.sandbox', false))
     setBranch(v('newAgent.task.branch', 'worktree'))
-    setDefaultFolder(v('general.folder', '') || '~/projects')
+    setDefaultFolder(v('general.folder', '') || '~')
   }, [settings.data])
   useEffect(() => {
     if (!folder && folders.data?.folders[0]) setFolder(home(folders.data.folders[0].path))

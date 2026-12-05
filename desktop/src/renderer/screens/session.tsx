@@ -61,7 +61,7 @@ export function Session() {
             <div key={state} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span style={{ padding: '4px 8px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: s.color }}>{name}</span>
               {rows.map(r => (
-                <div key={r.id} class={`agent-row ${canStop(r) ? 'can-stop' : ''}`}>
+                <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
                   <button type="button" class={`link row ${r.id === a?.id ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === a?.id ? 'page' : undefined} onClick={() => openAgent(r)} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
                     <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
@@ -77,7 +77,7 @@ export function Session() {
                     </span>
                   </button>
                   {canStop(r) && (
-                    <button type="button" class="icon-btn stop-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(r, askFirst)}>
+                    <button type="button" class="icon-btn row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(r, askFirst)}>
                       <Icon d={ICON.close} size={13} width={2} />
                     </button>
                   )}

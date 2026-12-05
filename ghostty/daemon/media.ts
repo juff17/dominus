@@ -6,18 +6,20 @@ import { readFileSync, realpathSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { imagesDir, saveImage } from '../core/images.ts'
-import { readTextFile } from '../core/json.ts'
+import { readTextFile, writeAtomic } from '../core/json.ts'
 import { filesVersion } from '../core/versions.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import { type Diagram, closing, jobFile, paneFile, paneState, panesDir, withoutClosing } from '../services/diagrams.ts'
+import { type Diagram, type PaneState, askClose, closing, jobFile, idOf as modIdOf, paneFile, paneState, panesDir, takesCloses, withoutClosing, withoutDiagram } from '../services/diagrams.ts'
 import type { Context } from './context.ts'
-import { type Route, Problem, notFound, ok, route } from './http.ts'
+import { type Route, Problem, none, notFound, ok, route } from './http.ts'
 
-function diagramsOf(a: Agent, ctx: Context): Diagram[] {
+// The agent's diagram file and what it lists, less those asked to close,
+// which the mod takes on its next change; undefined for none.
+function paneOf(a: Agent, ctx: Context): { file: string; state: PaneState } | undefined {
   const files = [a.jobId ? jobFile(panesDir(), a.jobId) : '', a.pane ? paneFile(panesDir(), TABS_SOCKET, a.pane.pane) : ''].filter(Boolean)
-  for (const f of files) {
-    const text = readTextFile(f)
+  for (const file of files) {
+    const text = readTextFile(file)
     if (text === undefined) continue
     try {
       const s = paneState(JSON.parse(text))
@@ -25,14 +27,15 @@ function diagramsOf(a: Agent, ctx: Context): Diagram[] {
       // that ended (a crash, a reboot that reused the pane's number) isn't
       // this agent's.
       if (s && typeof s.session === 'string' && s.session !== a.id) continue
-      // Less those dv asked to close, which the mod takes on its next change.
-      if (s) return withoutClosing(s, closing(f)).diagrams
+      if (s) return { file, state: withoutClosing(s, closing(file)) }
     } catch (err) {
-      ctx.log.warn('diagram file unreadable', { path: f, err })
+      ctx.log.warn('diagram file unreadable', { path: file, err })
     }
   }
-  return []
+  return undefined
 }
+
+const diagramsOf = (a: Agent, ctx: Context): Diagram[] => paneOf(a, ctx)?.state.diagrams ?? []
 
 const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp' }
 
@@ -92,6 +95,28 @@ export function mediaRoutes(ctx: Context): Route[] {
         throw notFound(t('desktop.api.diagramGone'))
       }
       return { status: 200, bytes, type: extname(d.file) === '.svg' ? 'image/svg+xml' : 'image/png' }
+    }),
+
+    // Closes a diagram as x in dv does: it leaves the session's list, here,
+    // in dv and in the pane, and its picture stays on disk. A mod that takes
+    // close requests is asked (services/diagrams.ts askClose); an older
+    // one's pane file is rewritten without it, which the mod follows on its
+    // next change.
+    route('DELETE', '/v1/agents/{agentId}/diagrams/{diagramId}', 'act', req => {
+      const a = agent(req.params.agentId)
+      const id = req.params.diagramId
+      const pane = paneOf(a, ctx)
+      const d = pane?.state.diagrams.find(x => idOf(x) === id)
+      if (!pane || !d) throw notFound(t('desktop.api.diagramGone'))
+      const asked = modIdOf(d)
+      if (asked && takesCloses(pane.state)) askClose(pane.file, asked)
+      else {
+        const next = withoutDiagram(pane.state, id)
+        if (!next) throw notFound(t('desktop.api.diagramGone'))
+        writeAtomic(pane.file, JSON.stringify(next))
+      }
+      ctx.log.info('diagram closed', { id, agent: a.id, path: pane.file, asked: Boolean(asked && takesCloses(pane.state)) })
+      return none()
     }),
 
     // The bytes of one image; where it was saved comes back, for a prompt's

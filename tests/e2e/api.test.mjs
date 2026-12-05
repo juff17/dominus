@@ -187,6 +187,11 @@ test('diagrams: listed and served as the image the pane drew', async () => {
   } finally {
     writeFileSync(join(panes, 'job-job-done.json'), was)
   }
+  // Closed: gone from the list, its picture kept.
+  assert.equal((await del(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}`)).status, 204)
+  assert.deepEqual((await get('/v1/agents/s-done/diagrams')).body.diagrams, [])
+  assert.ok(existsSync(join(panes, '..', 'login.png')))
+  assert.equal((await del(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}`)).status, 404)
 })
 
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
@@ -554,6 +559,13 @@ test('settings: read, change, refuse, reset', async () => {
   const reset = (await del('/v1/settings/newAgent.task.model')).body
   assert.equal(reset.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, row.default)
   assert.equal((await del('/v1/settings/no.such')).status, 404)
+  // Reset to defaults: every setting at once.
+  await patch('/v1/settings', { 'newAgent.task.model': 'haiku', 'todo.keepDone': 3 })
+  const all = (await del('/v1/settings')).body.sections.flatMap(x => x.rows).filter(r => r.key)
+  assert.deepEqual(
+    all.filter(r => JSON.stringify(r.value) !== JSON.stringify(r.default)).map(r => r.key),
+    [],
+  )
 })
 
 test('prompts and the keymap', async () => {

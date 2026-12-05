@@ -221,7 +221,7 @@
       "general.folder": {
         "label": "Default folder",
         "sub": "where an agent starts when nothing names a folder: New agent, Logs, a pipeline with no clone, a todo with no repo",
-        "empty": "~/projects"
+        "empty": "~"
       },
       "newAgent.task.model": {
         "label": "Model"

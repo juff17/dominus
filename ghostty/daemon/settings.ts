@@ -11,7 +11,7 @@ import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
 import { KEY_ROWS, apply as applyKeys, clash } from '../settings/keybinds.ts'
 import { AGENTS as PROMPT_IDS, type PromptId, fileOf } from '../settings/prompts.ts'
-import { load, parseHosts, parseList, reset, setMany, settingsFile, valid } from '../settings/settings.ts'
+import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
 import { keySections, rebound } from '../services/keymap.ts'
 import type { Context } from './context.ts'
@@ -96,6 +96,14 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       setMany(Object.fromEntries(rows.map(r => [r.key, o[r.key]])) as Partial<Record<SettingKey, never>>)
       const warning = rows.some(r => r.type === 'key') ? applied(ctx, keys) : ''
       ctx.log.info('settings changed', { keys: Object.keys(o) })
+      return ok({ ...settingsView(), warning: warning ? t('settings.ui.notApplied', { err: warning.slice(0, 120) }) : null })
+    }),
+
+    // Every setting at once; the keybinds go back to tmux and Ghostty too.
+    route('DELETE', '/v1/settings', 'admin', () => {
+      resetAll()
+      const warning = applied(ctx, keys)
+      ctx.log.info('settings reset', {})
       return ok({ ...settingsView(), warning: warning ? t('settings.ui.notApplied', { err: warning.slice(0, 120) }) : null })
     }),
 

@@ -4,7 +4,7 @@
 
 import { mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { basename, extname, join } from 'node:path'
 import { errCode } from '../core/log.ts'
 
 // Where the mod keeps those files.
@@ -137,4 +137,20 @@ export function fromEarlierServer(paneFile: string, started: string): boolean {
   if (!started || !Number.isFinite(at) || at <= 0) return false
   const st = statSync(paneFile, { throwIfNoEntry: false })
   return !!st && st.mtimeMs < at * 1000
+}
+
+// A diagram's id where dominusd serves it: its picture's file name, which
+// the mod gives each one once.
+export const pictureId = (d: Diagram): string => basename(d.file, extname(d.file))
+
+// The list without the diagram `id`, the same one current where it stays,
+// as x in dv leaves it (viewer/diagrams/diagram.ts dropTab). Only the
+// listing goes: the picture stays on disk. undefined when it isn't there.
+export function withoutDiagram<S extends PaneState>(state: S, id: string): S | undefined {
+  const at = state.diagrams.findIndex(d => pictureId(d) === id)
+  if (at < 0) return undefined
+  const index = state.current ?? 0
+  const diagrams = state.diagrams.filter((_, n) => n !== at)
+  const current = Math.max(0, Math.min(at < index ? index - 1 : index, diagrams.length - 1))
+  return { ...state, diagrams, current }
 }

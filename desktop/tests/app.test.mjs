@@ -398,7 +398,10 @@ test('settings: change one, see it saved, reset it, search them all', async () =
     return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'sonnet'
   })
   await shot('settings')
-  await model.getByText('Reset').click()
+  // One reset, in General, for every setting.
+  await page.locator('[data-section=general]').click()
+  await page.getByRole('button', { name: 'Reset all settings' }).click()
+  assert.match(await t.answer(true), /every setting back to its default/)
   await until('the setting reset', async () => {
     const s = (await d.get('/v1/settings')).body
     return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'opus'

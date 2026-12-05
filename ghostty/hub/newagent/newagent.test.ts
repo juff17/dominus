@@ -71,20 +71,20 @@ test('Chrome on launches with --chrome; off leaves it out', () => {
   assert.ok(!launch({ ...done, chrome: false }).argv.includes('--chrome'))
 })
 
-test('the folder is the repo when given a worktree, else the newest recent, else ~/projects', () => {
+test('the folder is the repo when given a worktree, else the newest recent, else home', () => {
   assert.equal(form({ folder: join(P, 'alpha/.claude/worktrees/fix-x') }).folder.text, '~/projects/alpha')
   assert.equal(form({ recents: [join(P, 'Beta')] }).folder.text, '~/projects/Beta')
-  assert.equal(form().folder.text, '~/projects')
+  assert.equal(form().folder.text, '~')
   // Outside home the path stays as it is.
   assert.equal(form({ folder: '/srv/app' }).folder.text, '/srv/app')
   assert.equal(form({ folder: '/srv/app', recents: ['/x'] }).recent, -1)
 })
 
-test('with Default folder at ~/projects, the form starts there whatever is selected', async () => {
+test('with Default folder chosen, the form starts there (home unless set) whatever is selected', async () => {
   const { set } = await import('../../settings/settings.ts')
   set('newAgent.defaultFolder', 'projects')
   try {
-    assert.equal(form({ folder: join(P, 'alpha'), recents: [join(P, 'Beta')] }).folder.text, '~/projects')
+    assert.equal(form({ folder: join(P, 'alpha'), recents: [join(P, 'Beta')] }).folder.text, '~')
   } finally {
     set('newAgent.defaultFolder', 'tab')
   }
@@ -97,7 +97,7 @@ test('Runs in › Default starts in General’s Default folder, on its current b
   assert.equal(d.field, 'where')
   assert.deepEqual(fields(), ['prompt', 'where', 'branch', 'model', 'mode', 'effort', 'chrome', 'start'])
   const done = specOf(key(CTRL_S))
-  assert.equal(done.cwd, P)
+  assert.equal(done.cwd, HOME)
   assert.equal(done.worktree, false)
   assert.doesNotMatch(launch(done).argv.at(-1) ?? '', /EnterWorktree/)
   const { set } = await import('../../settings/settings.ts')
@@ -135,7 +135,7 @@ test('Runs in › Default needs no folder on disk: a bad Folder is left for Sele
   type('go')
   at(d, 'where')
   keys(RIGHT)
-  assert.equal(specOf(key(CTRL_S)).cwd, P)
+  assert.equal(specOf(key(CTRL_S)).cwd, HOME)
 })
 
 test('Esc and Ctrl+C cancel without a spec', () => {

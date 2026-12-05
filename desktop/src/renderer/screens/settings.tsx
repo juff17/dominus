@@ -2,7 +2,7 @@
 // A change here shows in the TUI and the tray at once.
 
 import { useEffect, useState } from 'preact/hooks'
-import { act, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
+import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Empty, Search, Seg, Switch } from '../ui.tsx'
 
 type Choice = { value: string; label: string }
@@ -29,6 +29,7 @@ type Prompt = { id: string; path: string; body: string }
 
 const PROMPT_NAME: Record<string, string> = { task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
+const shown = (v: unknown): string => (Array.isArray(v) ? v.map(x => (typeof x === 'object' && x ? ((x as { name?: string; id?: string }).name ?? (x as { id?: string }).id) : String(x))).join(', ') : v === undefined || v === null ? '' : String(v))
 
 export function Settings() {
   const { route } = useNav()
@@ -45,8 +46,10 @@ export function Settings() {
     else if (r.body.warning) say({ isOk: false, message: r.body.warning })
     reload()
   }
-  const reset = async (key: string) => {
-    await act('DELETE', `/v1/settings/${enc(key)}`)
+  // One reset for everything, in General, in place of one on every row.
+  const resetAll = async () => {
+    if (!(await ask('Put every setting back to its default? The TUI, the tray and this app all change at once. Your instructions are kept.', 'Reset all', true))) return
+    await act('DELETE', '/v1/settings')
     reload()
   }
   return (
@@ -70,7 +73,7 @@ export function Settings() {
             <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
             {hits.map(({ s, r }) => (
               // A setting can show in two sections (an alias): one key each.
-              <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} reset={reset} />
+              <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
             ))}
             {!hits.length && <Empty>No setting has that in it.</Empty>}
           </>
@@ -82,11 +85,11 @@ export function Settings() {
             </span>
             {sec.rows.map((r, i) =>
               r.head ? (
-                <h3 key={`h${i}`} class="sub" style={{ marginTop: 16, fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-                  {r.head.toUpperCase()}
+                <h3 key={`h${i}`} style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>
+                  {r.head}
                 </h3>
               ) : r.key ? (
-                <SettingRow key={r.key} r={r} change={change} reset={reset} />
+                <SettingRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (
                 <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
               ) : r.env || r.fixed !== undefined ? (
@@ -105,6 +108,22 @@ export function Settings() {
                 </div>
               ) : null,
             )}
+            {sec.id === 'general' && (
+              <>
+                <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>Reset</h3>
+                <div data-setting-fact="reset" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+                  <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                    <b style={{ fontWeight: 600 }}>Reset to defaults</b>
+                    <span class="sub" style={{ fontSize: 12 }}>
+                      every setting in every section back to its default; your instructions are kept
+                    </span>
+                  </div>
+                  <button type="button" class="b b-danger" onClick={() => void resetAll()}>
+                    Reset all settings
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </main>
@@ -112,7 +131,7 @@ export function Settings() {
   )
 }
 
-function SettingRow({ r, where, change, reset }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<void>; reset: (k: string) => Promise<void> }) {
+function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<void> }) {
   const key = r.key as string
   const changed = !same(r.value, r.default)
   return (
@@ -121,11 +140,8 @@ function SettingRow({ r, where, change, reset }: { r: Row; where?: string; chang
         <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
           <b style={{ fontWeight: 600 }}>{r.label}</b>
           {where && <span class="sub" style={{ fontSize: 11.5 }}>{where}</span>}
-          {changed && (
-            <button type="button" class="link" style={{ color: 'var(--patina)', fontSize: 12 }} onClick={() => void reset(key)}>
-              Reset
-            </button>
-          )}
+          {/* Changed from its default, as the TUI's peach dot says. */}
+          {changed && <span role="img" aria-label="changed" title={`Default: ${shown(r.default) || 'none'}`} style={{ width: 7, height: 7, borderRadius: 4, background: 'var(--peach)', alignSelf: 'center' }} />}
         </span>
         {r.sub && (
           <span class="sub" style={{ fontSize: 12 }}>

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { addedId, defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, set, show, step, toggleFlag, valid } from './settings.ts'
+import { addedId, defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, show, step, toggleFlag, valid } from './settings.ts'
 import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
 import { type FixedLine, isSetting } from './rows.ts'
 
@@ -273,10 +273,21 @@ test('Environments always has local: typed without it, it goes first; a saved li
   assert.equal(valid(envs, ['local']), true)
 })
 
+test('Reset to defaults clears every setting and keeps a key that is not one; a broken file is replaced', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'general.folder': '~/work', 'todo.keepDone': 3, 'todo.handoff.defaultRepo': '~/a', 'future.key': 1 }))
+  resetAll(file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'future.key': 1 })
+  assert.equal(load(file)['general.folder'], '')
+  writeFileSync(file, '{ broken')
+  resetAll(file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {})
+})
+
 test('Default folder is General’s, first; Todo’s old Default repo carries over until it’s saved', () => {
   assert.equal(SECTIONS[0].id, 'general')
   const file = fresh()
-  assert.equal(defaultFolderSetting(load(file)), '~/projects', 'none set')
+  assert.equal(defaultFolderSetting(load(file)), '~', 'none set')
   writeFileSync(file, JSON.stringify({ 'todo.handoff.defaultRepo': '~/projects/personal' }))
   assert.equal(load(file)['general.folder'], '~/projects/personal')
   set('general.folder', '~/work', file)

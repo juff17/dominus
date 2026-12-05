@@ -420,6 +420,22 @@ paths:
                   diagrams: { type: array, items: { $ref: '#/components/schemas/Diagram' } }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/diagrams/{diagramId}:
+    delete:
+      operationId: closeDiagram
+      x-scope: act
+      summary: Close a diagram, as x in the diagram viewer does
+      description: It leaves the agent's list everywhere (the app, the viewer, the pane); its picture stays on disk.
+      tags: [Media]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+        - { in: path, name: diagramId, required: true, schema: { type: string }, description: "The id the list gave" }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Closed }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/diagrams/{diagramId}/image:
     get:
       operationId: getDiagramImage
@@ -1144,6 +1160,26 @@ paths:
                       warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
         '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetSettings
+      x-scope: admin
+      summary: Put every setting back to its default
+      description: Your instructions (the prompt files) are kept. The keybinds are handed to tmux and Ghostty again.
+      tags: [Settings]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The settings after the reset
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/Settings' }
+                  - type: object
+                    required: [warning]
+                    properties:
+                      warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
 
   /v1/settings/{key}:
     delete:
