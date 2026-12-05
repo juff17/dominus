@@ -34,6 +34,13 @@ def main():
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.setdefault("TERM", "xterm-256color")
+        # The resize channel (fd 3) is this bridge's, not the program's: one
+        # it started and left running (a server with &) would hold the app's
+        # end of it open after the terminal closed.
+        try:
+            os.close(3)
+        except OSError:
+            pass
         try:
             os.execvp(argv[0], argv)
         except OSError as e:
@@ -72,7 +79,8 @@ def main():
         if 0 in ready:
             data = os.read(0, 65536)
             if not data:
-                os.kill(pid, signal.SIGHUP)
+                if status is None:
+                    os.kill(pid, signal.SIGHUP)
                 break
             os.write(fd, data)
         if ctl is not None and ctl in ready:
@@ -87,7 +95,8 @@ def main():
                 parts = line.split()
                 if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
                     resize(fd, int(parts[0]), int(parts[1]))
-                    os.kill(pid, signal.SIGWINCH)
+                    if status is None:
+                        os.kill(pid, signal.SIGWINCH)
     if status is None:
         _, status = os.waitpid(pid, 0)
     return os.waitstatus_to_exitcode(status) if hasattr(os, "waitstatus_to_exitcode") else status >> 8

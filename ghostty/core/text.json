@@ -1974,6 +1974,7 @@
     "editor": {
       "noTab": "No tab to open in {editor}.",
       "noFolder": "{dir} isn't there any more, so there is nothing to open.",
+      "noFile": "{file} isn't there, so there is nothing to open.",
       "notInstalled": "{editor} ({command}) isn't installed."
     }
   },

@@ -126,14 +126,14 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   const act: Context['act'] = async (req, name, fields, work) => {
     const actionId = `${Date.now().toString(36)}-${randomBytes(3).toString('hex')}`
     const started = performance.now()
-    log.debug('action started', { id: actionId, action: name, ...fields })
+    log.debug('action started', { actionId, action: name, ...fields })
     const done = work()
       .catch((err: unknown): ActionResult => {
-        log.error('action failed', { id: actionId, action: name, err })
+        log.error('action failed', { actionId, action: name, ...fields, err })
         return { isOk: false, message: errorMessage(err) }
       })
       .then(result => {
-        log.info('action ran', { id: actionId, action: name, ok: result.isOk, ms: Math.round(performance.now() - started), ...fields })
+        log.info('action ran', { actionId, action: name, ok: result.isOk, ms: Math.round(performance.now() - started), ...fields })
         broadcast('actionResult', { actionId, result })
         publish()
         return result

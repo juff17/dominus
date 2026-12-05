@@ -283,11 +283,28 @@ export function useQuestion(): Question | null {
 // Stops a monitor once the user says yes (unless hub.askStopMonitor is off),
 // with the question x asks in the hub. dominusd doesn't ask again: it takes
 // the call as the answer.
-export async function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: string): Promise<Result | null> {
-  const s = await call<SettingsRows>('GET', '/v1/settings')
-  const askFirst = s.status !== 200 || s.body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopMonitor')?.value !== false
-  if (askFirst && !(await ask(`Stop monitor ${m.description}? ${owner} and its other monitors keep running.`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
-  return act('POST', `/v1/monitors/${enc(m.key)}/stop`)
+export function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: string): Promise<Result | null> {
+  return onlyOne(`stop:${m.key}`, async () => {
+    const s = await call<SettingsRows>('GET', '/v1/settings')
+    const askFirst = s.status !== 200 || s.body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopMonitor')?.value !== false
+    if (askFirst && !(await ask(`Stop monitor ${m.description}? ${owner} and its other monitors keep running.`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
+    return act('POST', `/v1/monitors/${enc(m.key)}/stop`)
+  })
+}
+
+// One request at a time for one thing, whichever screen's button asks (the
+// Board's and a session's Stop for one monitor): a second click while the
+// first is under way sends nothing, so its answer (no such process, the todo
+// gone) can't replace the first's.
+const underWay = new Set<string>()
+export async function onlyOne<T>(key: string, f: () => Promise<T>): Promise<T | null> {
+  if (underWay.has(key)) return null
+  underWay.add(key)
+  try {
+    return await f()
+  } finally {
+    underWay.delete(key)
+  }
 }
 
 // One action at a time from a button: busy from the click until dominusd

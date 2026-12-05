@@ -3,7 +3,7 @@
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
-import { D } from '../api.ts'
+import { D, opened } from '../api.ts'
 import { mouseSteadier } from '../mouse.ts'
 
 const THEME = {
@@ -42,7 +42,11 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
     const el = host.current
     if (!el) return
     const id = `t${PAGE}-${++next}`
-    const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000 })
+    // A program's hyperlink (OSC 8) opens in the browser through the main
+    // process, as every link in the app does: xterm.js's own asks with a
+    // native confirm() and then opens a blank window, which is refused.
+    const linkHandler = { activate: (_e: MouseEvent, uri: string) => void D().open.url(uri).then(opened) }
+    const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000, linkHandler })
     const fit = new FitAddon()
     term.loadAddon(fit)
     // tmux copies a selection through OSC 52, which xterm.js leaves to the

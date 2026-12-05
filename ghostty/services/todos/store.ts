@@ -465,8 +465,9 @@ export function handoffPlace<I extends Item>(item: I, here: Here | undefined, ex
   return { ...item, root: here.root, worktree: here.worktree, cwd: here.folder, repo: here.repo, branch: '' }
 }
 
-// Todos without a repo go to Settings' Default folder when it is on disk,
-// else `here`.
+// Todos without a repo go to Settings' Default folder when one is set and on
+// disk, else `here`. `defaultFolder` is the setting as set ('' when unset:
+// chosenFolderSetting), never the home a start falls back to.
 export async function handoffHere(
   here: Here,
   defaultFolder: string,

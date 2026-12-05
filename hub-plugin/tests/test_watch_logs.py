@@ -395,8 +395,8 @@ class Docker(Watch):
 
 POD_JSON = {"items": [
     {"metadata": {"name": "api-1"}, "status": {"phase": "Running", "containerStatuses": [
-        {"restartCount": 2, "state": {"waiting": {"reason": "CrashLoopBackOff"}}},
-        {"restartCount": 1, "state": {"terminated": {"reason": "Completed"}}}]}},
+        {"name": "app", "restartCount": 2, "state": {"waiting": {"reason": "CrashLoopBackOff"}}},
+        {"name": "migrate", "restartCount": 1, "state": {"terminated": {"reason": "Completed"}}}]}},
     {"metadata": {"name": "api-2"}, "status": {"phase": "Pending"}},
 ]}
 
@@ -441,11 +441,29 @@ class Kubernetes(Watch):
         ])
         self.assertEqual([c.args[0] for c in sleep.call_args_list], [5, 10, 20])
 
+    def test_only_the_container_that_restarted_is_renewed_and_only_after_the_stream_began(self):
+        def pod(uid="u1", app=(0, "c1", "2026-12-05T10:00:00Z"), side=(0, "s1", "2026-12-05T10:00:00Z")):
+            return {"uid": uid, "instances": {"app": app, "sidecar": side}}
+        old = {"api-1": pod()}
+        self.assertEqual(watch_logs.renewed_containers(old, {"api-1": pod(app=(1, "c2", "2026-12-05T10:05:00Z"))}),
+                         {("api-1", "app")}, "the sidecar's lines are still replayed")
+        self.assertEqual(watch_logs.renewed_containers(old, {"api-1": pod(uid="u2")}), {("api-1", None)})
+        began = datetime(2026, 12, 5, 10, 6, tzinfo=timezone.utc)
+        self.assertEqual(watch_logs.renewed_containers(old, {"api-1": pod(app=(1, "c2", "2026-12-05T10:05:00Z"))}, began), set(),
+                         "a run that started before the stream is the one it reads")
+        replays = watch_logs.Replays()
+        filt = SimpleNamespace(feed=lambda source, text: None)
+        lines = ["[pod/api-1/app] boot\n", "[pod/api-1/sidecar] tick\n"]
+        watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(lines)), filt, replays)
+        replays.restart(0, {"api-1"}, {("api-1", "app")})
+        self.assertEqual(set(replays.owed), {("api-1", "sidecar")})
+
     def test_pod_states_sum_restarts_and_skip_completed(self):
         with mock.patch.object(watch_logs, "run", return_value=(0, json.dumps(POD_JSON), "")):
             self.assertEqual(watch_logs.pod_states(self.k8s, "app=x"), {
-                "api-1": {"restarts": 3, "reasons": {"CrashLoopBackOff"}, "phase": "Running", "uid": None, "containers": 0},
-                "api-2": {"restarts": 0, "reasons": set(), "phase": "Pending", "uid": None, "containers": 0},
+                "api-1": {"restarts": 3, "reasons": {"CrashLoopBackOff"}, "phase": "Running", "uid": None, "containers": 0,
+                          "instances": {"app": (2, None, None), "migrate": (1, None, None)}},
+                "api-2": {"restarts": 0, "reasons": set(), "phase": "Pending", "uid": None, "containers": 0, "instances": {}},
             })
         with mock.patch.object(watch_logs, "run", return_value=(1, "", "")):
             self.assertIsNone(watch_logs.pod_states(self.k8s, "app=x"))
@@ -512,7 +530,7 @@ class Kubernetes(Watch):
         filt = SimpleNamespace(feed=lambda source, text: fed.append((source, text)))
         boot = ["[pod/api-1/app] starting\n", "[pod/api-1/app] ERROR no db\n"]
         watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(boot)), filt, replays)
-        replays.restart(0, {"api-1"}, {"api-1"})
+        replays.restart(0, {"api-1"}, {("api-1", "app")})
         watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(boot)), filt, replays)
         self.assertEqual(fed, [("api-1", "starting"), ("api-1", "ERROR no db")] * 2, "the second run's lines are its own")
 

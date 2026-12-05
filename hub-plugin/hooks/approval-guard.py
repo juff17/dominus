@@ -1085,18 +1085,11 @@ def _find_reads(words, cwd, files):
     # below -maxdepth.
     below = any("{}/" in a for a in args[k:])
     acts = next((j for j in range(k, len(args)) if args[j] in FIND_ACTIONS), len(args))
-    level, top = 0, []
-    for j in range(k, len(args)):
-        if args[j] == ")":
-            level -= 1
-        if level == 0:
-            top.append(j)
-        if args[j] == "(":
-            level += 1
-    files_only = any(args[j] == "-type" and j + 1 < len(args) and args[j + 1] == "f" and args[j - 1] not in ("!", "-not")
-                     for j in top if j < acts)
+    top, balanced = _find_top(args, k)
+    files_only = balanced and any(args[j] == "-type" and j + 1 < len(args) and args[j + 1] == "f" and args[j - 1] not in ("!", "-not")
+                                  for j in top if j < acts)
     # An or at the top finds what -type f's side doesn't, the folder too.
-    ored = any(args[j] in ("-o", "-or", ",") for j in top)
+    ored = not balanced or any(args[j] in ("-o", "-or", ",") for j in top)
     for f in files:
         root = next((r for r in roots if _under(r, [f])), None)
         if root is None:
@@ -1122,6 +1115,78 @@ def _find_reads(words, cwd, files):
                    for kind, t in tests):
                 return True
     return False
+
+
+# find's tests and options that take a value, and how many: a word after one
+# is its value (-name ")"), never part of the expression.
+FIND_VALUED = {
+    **dict.fromkeys(("-name", "-iname", "-path", "-ipath", "-wholename", "-iwholename", "-regex", "-iregex",
+                     "-lname", "-ilname", "-printf", "-fprint", "-fprint0", "-fls", "-anewer", "-cnewer", "-newer",
+                     "-user", "-group", "-uid", "-gid", "-perm", "-size", "-type", "-xtype", "-links", "-inum",
+                     "-samefile", "-maxdepth", "-mindepth", "-mtime", "-mmin", "-atime", "-amin", "-ctime", "-cmin",
+                     "-used", "-context", "-fstype", "-regextype", "-files0-from"), 1),
+    "-fprintf": 2,
+}
+
+
+def _find_top(args, k):
+    """The indexes of find's expression (from k) at its top level, outside
+    every group, with values and what an -exec runs left out; and whether
+    its parentheses balance."""
+    level, top, j, balanced = 0, [], k, True
+    while j < len(args):
+        a = args[j]
+        if a in FIND_RUNS:
+            if level == 0:
+                top.append(j)
+            j += 1
+            # Its command runs to ; or to the + after {}.
+            while j < len(args) and not (args[j] == ";" or (args[j] == "+" and args[j - 1] == "{}")):
+                j += 1
+            j += 1
+            continue
+        if a == ")":
+            level -= 1
+            balanced = balanced and level >= 0
+        if level == 0:
+            top.append(j)
+        if a == "(":
+            level += 1
+        j += 1 + FIND_VALUED.get(a, 2 if a.startswith("-newer") and len(a) == 8 else 0)
+    return top, balanced and level == 0
+
+
+def _du_lists(words):
+    """The files du reads names (--files0-from) or patterns (--exclude-from,
+    -X) from, as GNU spells them: any long option's unambiguous start
+    (--files0=, --f .env) and -X alone or in a cluster (-shX .env)."""
+    out, i = [], 1
+    while i < len(words):
+        w = words[i]
+        if w == "--":
+            break
+        if w.startswith("--"):
+            flag, eq, value = w.partition("=")
+            listed = (len(flag) >= 3 and "--files0-from".startswith(flag)) or (
+                len(flag) > len("--exclude") and "--exclude-from".startswith(flag))
+            if listed and eq:
+                out.append(value)
+            elif listed and i + 1 < len(words):
+                out.append(words[i + 1])
+                i += 1
+        elif w.startswith("-") and len(w) > 1:
+            for n, c in enumerate(w[1:], 1):
+                # -B, -d and -t take a value too: the rest of the word, or the next.
+                if c in "BdtX":
+                    rest = w[n + 1:]
+                    if not rest and i + 1 < len(words):
+                        rest = words[i + 1]
+                        i += 1
+                    if c == "X":
+                        out.append(rest)
+                    break
+        i += 1
+    return out
 
 
 def _found_by(words, flat):
@@ -1426,9 +1491,7 @@ def reads_jira_env(command, cwd=None):
             if sub in GIT_LOOKS or (sub == "grep" and "--no-index" not in words):
                 continue
         elif name == "du":
-            lists = [w.split("=", 1)[1] for w in words if w.startswith(("--files0-from=", "--exclude-from="))]
-            lists += [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("-X", "--files0-from", "--exclude-from")]
-            if any(_hits(w, at, env) for w in lists):
+            if any(_hits(w, at, env) for w in _du_lists(words)):
                 return True
             continue
         elif name in LISTERS:

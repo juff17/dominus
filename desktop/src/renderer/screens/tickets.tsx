@@ -30,7 +30,9 @@ export function Tickets() {
   const [picking, setPicking] = useState(false)
   // dominusd reads Jira in the background and says nothing when it's done,
   // so the screen asks again while a read, the check or the MCP lookup runs.
-  const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || data.setup.mcp === null || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
+  // The lookup runs only for Setup, with no board: with one, an MCP answer
+  // that aged out of its cache stays unknown, and would poll for ever.
+  const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
   useEffect(() => {
     if (!pending) return
     const id = setTimeout(reload, 1000)
@@ -187,7 +189,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira keys in .env first' : undefined}>
           Pick a board…
         </button>
-        <button type="button" class="b b-line" onClick={() => void D().open.editor(u.envFile).then(opened)}>
+        <button type="button" class="b b-line" onClick={() => void D().open.env(u.envFile).then(opened)}>
           Open .env
         </button>
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>

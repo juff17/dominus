@@ -88,7 +88,9 @@ function Viewer({ agent, d, prev, next, n, of }: { agent: Agent; d: Diagram; pre
     void call<Uint8Array>('GET', `/v1/agents/${enc(agent.id)}/diagrams/${enc(d.id)}/image`).then(r => {
       // Left before it came (← → flipped on): no URL is made to leak.
       if (gone) return
-      if (r.status !== 200 || !(r.body instanceof Uint8Array)) return setWhy('The image is gone.')
+      // Only a 404 means it's gone: dominusd not answering, or failing, says why.
+      if (r.status === 404) return setWhy('The image is gone.')
+      if (r.status !== 200 || !(r.body instanceof Uint8Array)) return setWhy(messageOf(r).message || 'The image couldn’t be read.')
       made = URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
       setUrl(made)
     })

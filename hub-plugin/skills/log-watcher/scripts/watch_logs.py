@@ -469,9 +469,13 @@ def pod_state(item):
     name = item["metadata"]["name"]
     if not isinstance(name, str):
         raise TypeError(f"pod name is {type(name).__name__}")
-    restarts, reasons = 0, set()
+    restarts, reasons, instances = 0, set(), {}
     for cs in item.get("status", {}).get("containerStatuses", []):
         restarts += cs.get("restartCount", 0)
+        # Which run of the container is up: a restart or a new id is another,
+        # and when it started says whether a stream began before it.
+        started = cs.get("state", {}).get("running", {}).get("startedAt")
+        instances[cs.get("name")] = (cs.get("restartCount", 0), cs.get("containerID"), started)
         for key in ("waiting", "terminated"):
             reason = cs.get("state", {}).get(key, {}).get("reason")
             if reason and reason != "Completed":
@@ -479,7 +483,37 @@ def pod_state(item):
     spec = item.get("spec", {})
     containers = len(spec.get("containers", [])) + len(spec.get("initContainers", []))
     return name, {"restarts": restarts, "reasons": reasons, "phase": item.get("status", {}).get("phase"),
-                  "uid": item["metadata"].get("uid"), "containers": containers}
+                  "uid": item["metadata"].get("uid"), "containers": containers, "instances": instances}
+
+
+def renewed_containers(old, new, stream_from=None):
+    """The (pod, container) keys whose run changed between two pod states:
+    restarted, or with a new id; (pod, None) for a pod made again, all of
+    its containers. kubectl follows one run of a container, so these are
+    the ones a stream no longer reads. A run that started before the stream
+    (`stream_from`, a UTC datetime) is the one it reads, so isn't."""
+    out = set()
+    for n in new.keys() & old.keys():
+        if new[n].get("uid") != old[n].get("uid"):
+            out.add((n, None))
+            continue
+        was = old[n].get("instances", {})
+        for c, (count, cid, started) in new[n].get("instances", {}).items():
+            if c not in was or (count, cid) == tuple(was[c][:2]):
+                continue
+            at = _utc(started)
+            if stream_from and at and at < stream_from:
+                continue
+            out.add((n, c))
+    return out
+
+
+def _utc(text):
+    """A Kubernetes time (2026-12-05T10:00:00Z) as a UTC datetime, or None."""
+    try:
+        return datetime.strptime(text, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return None
 
 
 def report_pod_changes(old, new):
@@ -539,6 +573,9 @@ def run_k8s(args, filt):
         cmd = kubectl(args, "logs", "-f", "-l", selector, "--all-containers", "--prefix",
                       "--max-log-requests", str(streams), "--since-time", rfc3339(since), "--tail=-1")
         started = time.monotonic()
+        # Kubernetes' times are whole seconds: a run started in the stream's
+        # first second counts as before it.
+        stream_from = now_utc().replace(microsecond=0) + timedelta(seconds=1)
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
         reader = threading.Thread(target=feed_prefixed, args=(proc, filt, replays), daemon=True)
@@ -560,8 +597,7 @@ def run_k8s(args, filt):
             if new is None:
                 continue
             report_pod_changes(pods, new)
-            renewed = {n for n in new.keys() & pods.keys()
-                       if new[n]["restarts"] > pods[n]["restarts"] or new[n].get("uid") != pods[n].get("uid")}
+            renewed = renewed_containers(pods, new, stream_from)
             if new.keys() != pods.keys() or renewed:
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
@@ -585,10 +621,20 @@ def run_k8s(args, filt):
             # down), so what came between its end and the next stream is read
             # back, and what's read twice dropped. A stream that read nothing
             # moves nothing on.
+            # A container that ended the stream by restarting is read again
+            # from its new run, which replays none of the old one's lines.
+            new = pod_states(args, selector)
+            renewed = set()
+            if new is not None:
+                report_pod_changes(pods, new)
+                renewed = renewed_containers(pods, new)
+                pods = new
             last = replays.last
             if last and last[1] >= started:
                 since = last[0] - timedelta(seconds=1)
-                restart = (last[1] - 2, None)
+                restart = (last[1] - 2, set(pods), renewed)
+            elif renewed:
+                restart = (time.monotonic(), set(pods), renewed)
             time.sleep(wait)
         reader.join(timeout=5)
         # Once the old stream's last lines are in, so they count as seen.
@@ -628,12 +674,12 @@ class Replays:
     def restart(self, since, pods=None, renewed=()):
         """The stream starts again from `since`, a time.monotonic(), with
         `pods` (all, when None): a pod gone from the set is forgotten, and so
-        is what a `renewed` one sent (a container restarted, or the pod made
-        again): its new instance's lines replay nothing."""
+        is what a `renewed` container sent ((pod, container), or (pod, None)
+        for all of a pod made again): its new run replays none of it."""
         with self.lock:
             if pods is not None:
                 self.recent = {k: q for k, q in self.recent.items() if k[0] in pods}
-            self.recent = {k: q for k, q in self.recent.items() if k[0] not in renewed}
+            self.recent = {k: q for k, q in self.recent.items() if k not in renewed and (k[0], None) not in renewed}
             self.owed = {k: Counter(line for t, line in q if t >= since) for k, q in self.recent.items()}
 
 

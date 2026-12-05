@@ -13,7 +13,7 @@ import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '..
 import type { BoardChoice } from '../services/tickets/tracker.ts'
 import { type TicketsModel, agentsOf, missing, startModel } from '../services/tickets/board.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
-import { type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
+import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 
 const log = logger('dominusd')
 // How long a role just started counts as on its way while the watch hasn't
@@ -108,6 +108,7 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       const role = oneOf(o, 'role', ROLES, true) as Role
       const fix = bool(o, 'isFix') ?? false
       if (role === 'work' && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
+      if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)
       if (has) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))

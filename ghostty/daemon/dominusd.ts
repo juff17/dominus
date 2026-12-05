@@ -158,8 +158,13 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
       log.debug('stream opened', { streams: ctx.streams() })
       return
     }
+    // Answered once the handler has settled and the reply has gone out (or
+    // the client went): a client that hung up mid-approval doesn't let a
+    // restart cut off the approval its handler still runs.
     requests.start()
-    res.once('close', requests.end)
+    let left = 2
+    const settled = () => void (--left === 0 && requests.end())
+    res.once('close', settled)
     let status = 500
     try {
       const { route: r, params } = matchRoute(table, method, url.pathname)
@@ -182,6 +187,7 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
       if (!res.headersSent) send(res, reply)
       else res.end()
     } finally {
+      settled()
       if (log.enabled('debug')) log.debug('request served', { method, path: url.pathname, status, ms: Math.round(performance.now() - started) })
     }
   }

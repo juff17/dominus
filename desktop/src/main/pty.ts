@@ -59,6 +59,9 @@ export function open(id: string, argv: string[], cwd: string, cols: number, rows
   const readOut = (r: Readable) => new Promise<void>(done => (r.readableEnded || r.destroyed ? done() : r.once('close', () => done())))
   child.on('exit', code => {
     log.info('terminal closed', { id, exit: code })
+    // The resize channel ends with the bridge, whatever it started that
+    // still runs.
+    t.ctl.destroy()
     const cap = new Promise<void>(done => setTimeout(done, 1000).unref())
     void Promise.race([Promise.all([readOut(child.stdout), readOut(child.stderr)]), cap]).then(() => {
       if (!mine()) return
@@ -81,6 +84,7 @@ export function close(id: string): void {
   if (!t) return
   terms.delete(id)
   t.child.stdin.end()
+  t.ctl.destroy()
   t.child.kill('SIGHUP')
 }
 

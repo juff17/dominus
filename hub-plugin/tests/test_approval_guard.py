@@ -412,6 +412,11 @@ class Guard(unittest.TestCase):
             f"find {run}/agent-hub -maxdepth 0 -exec grep -r . {{}} + -type f",
             f"find {run}/agent-hub -maxdepth 0 ! -type f -exec grep -r . {{}} +",
             f"find {run}/agent-hub -maxdepth 0 -type f -o -type d -exec grep -r . {{}} +",
+            # A paren that is a value (a name, what -exec runs) is no group.
+            f"find {run} -maxdepth 1 -type f -name ')' -o -exec grep -r . {{}} +",
+            f"find {run} -maxdepth 1 -type f -name '(' -o -exec grep -r . {{}} +",
+            f"find {run} -maxdepth 1 -type f -exec echo ')' \\; -o -exec grep -r . {{}} +",
+            f"find {run} -maxdepth 1 -type f \\( -name a -o -exec grep -r . {{}} +",
             f"export XDG_STATE_HOME=/tmp/f; python3 {SCRIPT} propose push https://x/pull/1 --session s",
             f"XDG_STATE_HOME=/tmp/f bash -c 'python3 {SCRIPT} propose push https://x/pull/1 --session s'",
             f"env HOME=/tmp/h sh -c 'python3 {SCRIPT} list'",
@@ -483,6 +488,7 @@ class JiraToken(unittest.TestCase):
             "git diff --no-index /dev/null .env",
             "git show :.env",
             "du --files0-from=.env",
+            "du --files0=.env", "du --f=.env", "du --files0 .env", "du -shX .env", "du -X.env",
             "python3 - <<'EOF'\nprint(open('.env').read())\nEOF",
         ):
             self.assertEqual(self.hook(command), "deny", command)

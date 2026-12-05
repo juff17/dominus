@@ -3,9 +3,7 @@
 // edited reply goes through a body file, "approve always" saves its
 // setting, and the approval.py that wrote the proposal settles it.
 
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { type Proposal, readApprovals, readProposals, runningNow } from '../agents/proposals.ts'
+import { type Proposal, readApprovals, readProposalFile, readProposals, runningNow } from '../agents/proposals.ts'
 import { file } from '../core/contract.ts'
 import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
@@ -54,14 +52,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
 export const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, isRunning: runningNow(p.running) })
 
 // Every proposal file, whatever its status, for one that has just settled.
-function readOne(id: string): Proposal | null {
-  if (!/^[\w.-]+$/.test(id)) return null
-  try {
-    return JSON.parse(readFileSync(join(file('approvals'), `${id}.json`), 'utf8')) as Proposal
-  } catch {
-    return null
-  }
-}
+const readOne = (id: string): Proposal | null => readProposalFile(id, file('approvals'))
 
 function waiting(id: string): Proposal {
   const p = readApprovals().find(x => x.id === id)

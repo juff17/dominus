@@ -10,7 +10,7 @@ import { type Image, imageList } from '../core/images.ts'
 import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { defaultFolder, defaultFolderSetting, load as settings } from '../settings/settings.ts'
+import { chosenFolderSetting, defaultFolder, load as settings } from '../settings/settings.ts'
 import { CATEGORIES, STORE, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
 import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
@@ -53,7 +53,7 @@ export const todoWorld = (): TodoServices =>
 
 // One agent after another, as the Todo pane's w does.
 async function handOff(todoSvc: TodoServices, items: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {
-  const at = await handoffHere({ folder, ...(await repoOf(folder)) }, defaultFolderSetting(settings()))
+  const at = await handoffHere({ folder, ...(await repoOf(folder)) }, chosenFolderSetting(settings()))
   const started: Item[] = []
   const failed: string[] = []
   let unrecorded: unknown

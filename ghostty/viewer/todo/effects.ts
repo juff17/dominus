@@ -16,7 +16,7 @@ import { type Tmux, tmuxOf } from '../../core/tmux.ts'
 import { type Work, workSet } from '../../core/work.ts'
 import { agentsFeed } from '../../services/feed.ts'
 import type { Agent } from '../../agents/classify.ts'
-import { defaultFolderSetting, load as loadSettings } from '../../settings/settings.ts'
+import { chosenFolderSetting, load as loadSettings } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import { go as openInHub } from '../../services/navigate.ts'
@@ -345,7 +345,7 @@ async function typeLine({ tabs }: Ctx, pane: string, line: string): Promise<stri
 }
 
 async function handoffAt({ s, io }: Ctx): Promise<Here> {
-  const at = await handoffHere(s.here, defaultFolderSetting(io.settings()))
+  const at = await handoffHere(s.here, chosenFolderSetting(io.settings()))
   log.debug('hand-off place', { folder: at.folder, repo: at.repo, default: at !== s.here })
   return at
 }

@@ -142,6 +142,22 @@ test('m watches the pipeline under the cursor; o opens it, or the prompt’s job
   assert.equal(watchTarget({ ...p.hosts[0].pipes[0], url: '' }), 'gitlab.example.com/platform/api@v2.14.0')
 })
 
+test('m on a row that left the list says so once, then acts on the row drawn; a filter only hides it', () => {
+  const p = state()
+  p.sel = 'no such row'
+  notes.length = 0
+  assert.equal(key(p, 'm'), null)
+  assert.match(notes.join(), /replaced by a newer run/)
+  assert.deepEqual(key(p, 'm'), { do: 'watchPipe', target: 'https://gitlab.example.com/platform/api/-/pipelines/4510' }, 'the second press acts')
+  down(p, 2)
+  const hidden = p.sel
+  notes.length = 0
+  const act = pipesKey(p, 'm', NONE, say, 'terraform')
+  assert.equal(act?.do, 'watchPipe', 'a row the filter hides isn’t gone')
+  assert.equal(p.sel, hidden)
+  assert.deepEqual(notes, [])
+})
+
 test('+ types a pipeline to watch: ↵ starts it when it’s one, esc goes back', () => {
   const p = state()
   key(p, '+')

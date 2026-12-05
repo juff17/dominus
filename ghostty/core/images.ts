@@ -57,9 +57,12 @@ export function renumber(text: string, images: readonly Image[]): { text: string
   }
 }
 
-// A spec or a store entry, read from a file, keeps only well-formed images.
+// A spec, a store entry or a request's list keeps only well-formed images,
+// each as its number and path alone.
 export const imageList = (v: unknown): Image[] =>
-  Array.isArray(v) ? v.filter((i): i is Image => isRecord(i) && typeof i.n === 'number' && typeof i.path === 'string' && i.path !== '') : []
+  Array.isArray(v)
+    ? v.flatMap((i): Image[] => (isRecord(i) && Number.isSafeInteger(i.n) && (i.n as number) >= 1 && typeof i.path === 'string' && i.path !== '' ? [{ n: i.n as number, path: i.path }] : []))
+    : []
 
 // What the agent is told about them (prompts/shared.ts).
 export function imagesLine(images: readonly Image[]): string {

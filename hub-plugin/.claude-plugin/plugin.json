@@ -1,5 +1,5 @@
 {
   "name": "dominus",
-  "version": "1.4.10",
+  "version": "1.4.11",
   "description": "What Agent Hub needs from Claude Code: the pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review and test skills, and the hooks that tell the hub when a session starts, stops or asks, hold a ticket session to one move, and leave approving a proposal to the user."
 }

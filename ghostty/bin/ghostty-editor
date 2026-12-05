@@ -6,6 +6,8 @@
 #                                the workspace (layout.conf)
 #   ghostty-editor --dir <dir>   that folder, from the hub (hub/peek.ts
 #                                openEditor): an agent's, background ones too
+#   ghostty-editor --file <file> that file, from the desktop app (Tickets'
+#                                Open .env)
 
 source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
 
@@ -24,7 +26,17 @@ say() {
 }
 
 from_hub=
-if [[ ${1:-} == --dir ]]; then
+file=
+if [[ ${1:-} == --file ]]; then
+  from_hub=1
+  file=${2:-}
+  if [[ ! -f $file ]]; then
+    ah_log warn editor "no file to open" file "$file"
+    say "$(words shell.editor.noFile file="$file")"
+    exit 1
+  fi
+  dir=$(dirname "$file")
+elif [[ ${1:-} == --dir ]]; then
   from_hub=1
   dir=${2:-}
   if [[ ! -d $dir ]]; then
@@ -42,6 +54,7 @@ else
 fi
 target=$dir
 [[ $open == root ]] && target=$(git -C "$dir" rev-parse --show-toplevel 2>/dev/null || echo "$dir")
+[[ -n $file ]] && target=$file
 if ! command -v "$editor" >/dev/null; then
   ah_log warn editor "editor not installed" editor "$editor"
   say "$(words shell.editor.notInstalled editor="$name" command="$editor")"

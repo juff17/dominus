@@ -5,6 +5,7 @@ import { basename, join } from 'node:path'
 import { test } from 'node:test'
 
 import { launch } from '../../agents/launch.ts'
+import { chosenFolderSetting } from '../../settings/settings.ts'
 import {
   FILING_TIMEOUT_MS,
   type Here,
@@ -300,6 +301,7 @@ test('an item outside git is handed off in the folder the viewer has open', () =
 test('a hand-off sends todos without a repo to the Default repo, else the open folder', async () => {
   const here = { folder: '/open', root: '/open', repo: 'none', worktree: '', branch: '' }
   assert.equal(await handoffHere(here, ''), here, 'none set: the open folder')
+  assert.equal(await handoffHere(here, chosenFolderSetting({} as Parameters<typeof chosenFolderSetting>[0])), here, 'as the callers read an unset Default folder: not home')
   assert.equal(await handoffHere(here, '/no/such/folder', () => false), here, 'gone from disk: the open folder')
   const dot = import.meta.dirname
   const at = await handoffHere(here, dot)

@@ -6,14 +6,12 @@
 // ticketsEffects() takes the world, so tests hand it fakes.
 
 import { type ChildProcess, type SpawnOptions, type SpawnSyncReturns, spawn } from 'node:child_process'
-import { chmodSync, copyFileSync, existsSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
 import type { Role } from '../../agents/launch.ts'
-import { editorCommand } from '../../core/editor.ts'
+import { editorCommand, envFromExample } from '../../core/editor.ts'
 import { openLink } from '../../core/links.ts'
-import { errorMessage, logger } from '../../core/log.ts'
+import { logger } from '../../core/log.ts'
 import { bin } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { workSet } from '../../core/work.ts'
@@ -157,15 +155,8 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
   // dominusd checks what it now holds.
   async function editEnv(): Promise<void> {
     const file = io.envFile
-    try {
-      const example = join(dirname(file), '.env.example')
-      if (!existsSync(file) && existsSync(example)) {
-        copyFileSync(example, file)
-        chmodSync(file, 0o600)
-      }
-    } catch (err) {
-      log.warn('env not copied', { path: file, err: errorMessage(err) })
-    }
+    const why = envFromExample(file)
+    if (why) log.warn('env not copied', { path: file, err: why })
     const { editor, cmd, args } = editorCommand(file)
     const r = io.outside(cmd, args)
     if (r.error || r.status !== 0) {

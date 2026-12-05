@@ -197,9 +197,15 @@ function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])
   writeJson(file, saved)
 }
 
+// General's Default folder as set: '' when it isn't.
+export const chosenFolderSetting = (v: Settings = load()): string => {
+  const folder = v['general.folder']
+  return typeof folder === 'string' ? folder.trim() : ''
+}
+
 // Where an agent starts when nothing names a folder: General's Default
 // folder, else home.
-export const defaultFolderSetting = (v: Settings = load()): string => v['general.folder'] || '~'
+export const defaultFolderSetting = (v: Settings = load()): string => chosenFolderSetting(v) || '~'
 
 // Home when that folder isn't on disk, so a start never fails over it.
 export function defaultFolder(v: Settings = load(), isDir = (d: string): boolean => !!statSync(d, { throwIfNoEntry: false })?.isDirectory()): string {

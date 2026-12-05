@@ -125,7 +125,9 @@ export function reload(s: State, list: Proposal[], settled = ''): void {
     // hand a failed one back with them instead of trying it again.
     if (list[at].status !== was?.status) s.drop = new Set()
     s.i = at
-    if (!was) s.hidden = true
+    // Back after a tick with none: the empty panel's draw counted as read,
+    // so it's read again from the top.
+    if (!was) reset(s)
     s.lost = ''
     return
   }

@@ -4,7 +4,7 @@
 // tray's (services/inbox/approvals.ts).
 
 import { spawn } from 'node:child_process'
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import { readJsonFile } from '../core/json.ts'
@@ -101,6 +101,19 @@ export const waitsOnYou = (p: Pick<Proposal, 'status'>): boolean => p.status !==
 // The proposals that wait on you, pending or failed: what can be approved,
 // rejected or tried again.
 export const readApprovals = (dir = APPROVALS): Proposal[] => readProposals(dir).filter(waitsOnYou)
+
+// One proposal's file by its id, whatever its status (a settled one too),
+// with the list's shape checks; null when there's none of that id.
+export function readProposalFile(id: string, dir = APPROVALS): Proposal | null {
+  if (!/^[\w.-]+$/.test(id)) return null
+  let p: unknown
+  try {
+    p = JSON.parse(readFileSync(join(dir, `${id}.json`), 'utf8'))
+  } catch {
+    return null
+  }
+  return isRecordValue(p) && p.id === id && typeof p.kind === 'string' && typeof p.status === 'string' ? textFields(p as Proposal) : null
+}
 
 // Every proposal still on file, hand-backs included.
 export function readProposals(dir = APPROVALS): Proposal[] {

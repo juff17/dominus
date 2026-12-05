@@ -2,7 +2,7 @@
 // handed to agents a few at a time.
 
 import { useState } from 'preact/hooks'
-import { type Agent, act, ago, call, enc, home, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, act, ago, call, enc, home, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Seg, pastedImages } from '../ui.tsx'
 
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
@@ -90,7 +90,7 @@ export function TodoScreen() {
       for (const [root, ids] of roots) await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, ...(where ? { inWorktree: where === 'worktree' } : {}) })
       const now = await call<List>('GET', '/v1/todos')
       const went = (id: string) => (now.body?.todos?.find(t => t.id === id)?.handoff?.at ?? 0) >= began
-      setSel(new Set(chosen.map(t => t.id).filter(id => !went(id))))
+      setSel(s => new Set([...s].filter(id => !went(id))))
     })
   }
   const toggle = (id: string, on: boolean) => setSel(s => (on ? new Set([...s, id]) : new Set([...s].filter(x => x !== id))))
@@ -115,16 +115,16 @@ export function TodoScreen() {
           {/* Drop takes back a filing only: a row drawn before the filer finished
               would otherwise delete the todo it filed under the same id. */}
           {t.filing === 'filing' && (
-            <button type="button" class="b b-line" onClick={() => void act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`)}>
+            <button type="button" class="b b-line" onClick={() => void onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))}>
               Drop
             </button>
           )}
           {t.filing === 'failed' && (
             <>
-              <button type="button" class="b b-line" onClick={() => void act('POST', `/v1/todos/${enc(t.id)}/retry`)}>
+              <button type="button" class="b b-line" onClick={() => void onlyOne(`retry:${t.id}`, () => act('POST', `/v1/todos/${enc(t.id)}/retry`))}>
                 Retry
               </button>
-              <button type="button" class="b b-line" onClick={() => void act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`)}>
+              <button type="button" class="b b-line" onClick={() => void onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))}>
                 Drop
               </button>
             </>

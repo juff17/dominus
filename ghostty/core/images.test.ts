@@ -121,6 +121,7 @@ test('placeholders: numbered past the highest, kept while the text names them, r
   })
   assert.equal(images.withoutImages('[Image #1] fix  the [Image #2] layout'), 'fix the layout')
   assert.deepEqual(images.imageList([{ n: 1, path: '/a.png' }, { n: '2', path: '/b.png' }, { n: 3, path: '' }, null]), [{ n: 1, path: '/a.png' }])
+  assert.deepEqual(images.imageList([{ n: 1.5, path: '/a' }, { n: 0, path: '/b' }, { n: 2, path: '/c', junk: 'x'.repeat(10) }]), [{ n: 2, path: '/c' }], 'whole numbers from 1, and nothing else kept')
   assert.equal(images.imagesLine([]), '')
   assert.equal(
     images.imagesLine(list),
