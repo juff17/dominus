@@ -54,6 +54,8 @@ export type World = {
   linksFile: string
   now: () => number
   later: (fn: () => void, ms: number) => void
+  // Where a sandboxed start makes what the sandbox denies (services/launch.ts).
+  home?: string
 }
 
 export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
@@ -442,7 +444,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   // '' once the agent runs, or what went wrong.
   function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
-    return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now }, launch(spec), spec.cwd, what)
+    return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home }, launch(spec), spec.cwd, what)
   }
 
   // The repo the ticket belongs in, so its agent's sandbox covers that repo

@@ -55,7 +55,11 @@ function taskBox(l: LogsState, w: number): string[] {
       out.push(render(i === 0 && !l.task && !focused ? [[` ${L('placeholder')}`, DIM]] : [], w, BOX))
       continue
     }
-    const drawn = render([[` ${line}`, fg(P.text)]], w, BOX)
+    // The caret's mark is measured as a cell, and caretShown drops it when
+    // it shows the character under it: that row is laid out a cell wider,
+    // so the box's edge stays where it is.
+    const takes = focused && line.includes(CARET_MARK) && !line.endsWith(CARET_MARK)
+    const drawn = render([[` ${line}`, fg(P.text)]], takes ? w + 1 : w, BOX)
     out.push(focused ? caretShown(drawn) : drawn)
   }
   return out

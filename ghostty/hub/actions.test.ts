@@ -127,6 +127,8 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
     askStopAgent: () => true,
     sandbox: () => false,
     claudeDir: dir,
+    // A sandboxed start makes the sandbox's denied paths here, not in yours.
+    home: join(dir, 'home'),
     resultFile: join(dir, 'new-agent.json'),
     env: { TMUX: '/tmp/tmux,1,0', TMUX_PANE: '%1' },
     ...extra,
@@ -277,6 +279,8 @@ test('a parked tab stops its job first, and keeps the tab when the stop fails', 
   await ok.act.closeAgent(parked, 'tab 2')?.yes()
   assert.deepEqual(ok.calls, [
     ['run', '/bin/claude', 'stop', 'job1'],
+    // Its hidden terminal goes with the job.
+    ['tabs', 'kill-session', '-t', '=term-job1'],
     ['run', '/conf/bin/ghostty-tabs', '--close', 'ghostty-1', '@12', 'keep'],
   ])
   assert.equal(ok.notes[0].text, 'Closed tab 2 and stopped Run the suite; claude attach job1 resumes it')
@@ -293,7 +297,7 @@ test('x on a background agent stops it with claude stop', async () => {
   const q = w.act.closeAgent(bg, 'bg')
   assert.equal(q?.text, 'Stop background agent Run the suite and its monitor? Its conversation is kept.')
   await q?.yes()
-  assert.deepEqual(w.calls, [['run', '/bin/claude', 'stop', 'job2']])
+  assert.deepEqual(w.calls, [['run', '/bin/claude', 'stop', 'job2'], ['tabs', 'kill-session', '-t', '=term-job2']])
   assert.equal(w.notes[0].text, 'Stopped Run the suite; claude attach job2 resumes it')
 })
 
@@ -303,7 +307,7 @@ test('x on a background agent offers a to stop asking, and stops at once once th
   const w = world({ agents: () => [bg], askStopAgent: () => false })
   assert.equal(w.act.closeAgent(bg, 'bg'), null)
   await settled()
-  assert.deepEqual(w.calls, [['run', '/bin/claude', 'stop', 'job2']])
+  assert.deepEqual(w.calls, [['run', '/bin/claude', 'stop', 'job2'], ['tabs', 'kill-session', '-t', '=term-job2']])
   await w.act.dontAsk('hub.askStopAgent')
   assert.deepEqual(w.calls.at(-1), ['setSetting', 'hub.askStopAgent', false])
 })

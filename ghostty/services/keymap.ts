@@ -26,15 +26,20 @@ export function keySections(): KeySection[] {
 // The keys as Settings has bound them: text.json keeps the defaults, which
 // the tests and docs see. A key unbound in Settings is left out.
 export function rebound<S extends Pick<KeySection, 'keys'>>(sections: readonly S[], values: KeyValues, rows: readonly Pick<KeybindRow, 'key' | 'default'>[]): S[] {
-  const moved = rows.filter(r => values[r.key] !== r.default).map((r): [from: string, to: string | undefined] => [r.default, values[r.key]])
-  if (!moved.length) return [...sections]
+  const moved = new Map(rows.filter(r => values[r.key] !== r.default).map((r): [from: string, to: string | undefined] => [r.default, values[r.key]]))
+  if (!moved.size) return [...sections]
+  // Every moved key in one pass, so a key just put in isn't replaced again
+  // (Diagrams to alt+x, then Settings to alt+d: "esc or alt+s" is alt+d).
+  const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const any = new RegExp(`(^|\\s)(${[...moved.keys()].map(esc).join('|')})(?=\\s|$)`, 'g')
   return sections.map(s => ({
     ...s,
     keys: s.keys.flatMap(k => {
-      const hit = moved.find(([from]) => k.key === from)
-      if (hit) return hit[1] ? [{ ...k, key: hit[1] }] : []
-      let key = k.key
-      for (const [from, to] of moved) key = key.replace(new RegExp(`(^|\\s)${from.replace(/\+/g, '\\+')}(?=\\s|$)`), `$1${to || ''}`)
+      if (moved.has(k.key)) {
+        const to = moved.get(k.key)
+        return to ? [{ ...k, key: to }] : []
+      }
+      const key = k.key.replace(any, (_m, pre: string, from: string) => `${pre}${moved.get(from) || ''}`)
       return [{ ...k, key: key.trim() }]
     }),
   }))

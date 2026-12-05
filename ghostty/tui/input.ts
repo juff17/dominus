@@ -153,7 +153,7 @@ export function tokenizer(opts: TokenizerOptions = {}): Tokenizer {
 
 export const tokens = tokenizer({ paste: true, ss3: true, alt: 'any' })
 
-// Not a release, the wheel (64) or a drag (32). Shift, Alt and Ctrl held with
-// it still count.
+// Not a release, the wheel (64), a drag (32) or the extra buttons, back and
+// forward (128 on). Shift, Alt and Ctrl held with it still count.
 export const leftPress = ({ button, up, released }: Pick<Mouse, 'button' | 'up' | 'released'>): boolean =>
-  !(up || released) && (button & 3) === 0 && (button & 96) === 0
+  !(up || released) && (button & 3) === 0 && (button & 224) === 0

@@ -145,7 +145,7 @@ export function fitPath(path: string, room: number): { dir: string; name: string
   let dir = path.slice(0, cut)
   let name = path.slice(cut)
   if (cells(name) > room) name = `…${tail(name, room - 1)}`
-  if (cells(dir) + cells(name) > room) dir = dir.length ? `…${tail(dir, room - cells(name) - 1)}` : ''
+  if (cells(dir) + cells(name) > room) dir = dir.length && room - cells(name) >= 2 ? `…${tail(dir, room - cells(name) - 1)}` : ''
   return { dir, name }
 }
 

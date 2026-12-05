@@ -233,14 +233,33 @@ test('x just after the agent under the cursor left closes nothing, once: the cur
   await w.settled()
   assert.equal(w.calls.at(-1)?.[0], 'tell')
   assert.ok(!w.calls.some(c => c[0] === 'closeAgent'))
+  // A close that goes ahead runs `before` (Settings ask nothing here).
+  const asked = w.fx.act.closeAgent
+  w.fx.act.closeAgent = (a, place, before) => {
+    asked(a, place)
+    void before?.()
+    return null
+  }
   onKey(s, 'x', BOARD, w.fx)
   assert.deepEqual(w.calls.at(-1), ['closeAgent', 'd2', 'tab 2'])
-  // One you closed yourself (its question answered) leaving moves the
-  // cursor on with no wait.
-  s.confirm = null
+  // One you closed yourself leaving moves the cursor on with no wait.
   takeAgents(s, [done('d3', 3)], w.fx)
   onKey(s, 'x', BOARD, w.fx)
   assert.deepEqual(w.calls.at(-1), ['closeAgent', 'd3', 'tab 3'])
+})
+
+test('x on an agent whose close is refused leaves its leaving its own: the next x waits', () => {
+  const s = initialState()
+  const w = world(null)
+  s.agents = [agent('w1', { state: 'done', pane: { tab: 1, win: 1 } }), agent('w2', { state: 'done', pane: { tab: 2, win: 1 } })]
+  s.focus = 2
+  s.selected.done = 'w1'
+  // Refused (or its question dropped): `before` never runs.
+  onKey(s, 'x', BOARD, w.fx)
+  assert.equal(s.closing, null)
+  takeAgents(s, [agent('w2', { state: 'done', pane: { tab: 2, win: 1 } })], w.fx)
+  onKey(s, 'x', BOARD, w.fx)
+  assert.notDeepEqual(w.calls.at(-1), ['closeAgent', 'w2', 'tab 2'], 'the cursor moved by itself: this x closes nothing')
 })
 
 test('a click, a wheel step or the tray opening an agent drops the question, so the next x asks again', async () => {

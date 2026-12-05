@@ -115,7 +115,9 @@ export function onMouse(s: HelpState, m: Mouse, body: number) {
 
 export const onPaste = (s: HelpState, text: string): void => {
   if (!s.typing) return
+  const was = s.query
   pasteField(s, 'query', oneLine(text))
+  if (s.query !== was) s.scroll = 0
 }
 
 export const footerHints = (s: Pick<HelpState, 'typing' | 'query'>): Hint[] =>

@@ -15,13 +15,16 @@ const STATE = '~/.local/state/agent-hub'
 
 // settings.json holds viewer mode commands that run outside the sandbox, and
 // keys.tmux.conf is sourced into the layout's tmux: a sandboxed agent that
-// could write either could run anything unsandboxed. One that could make the
-// settings lock could hold every settings change off.
+// could write either could run anything unsandboxed. The locks beside them
+// aren't denied: a deny would leave an empty file there for the agent's
+// whole life, and a lock an agent made itself only holds changes off until
+// it's stale.
 test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
   assert.ok(sandbox.filesystem.allowWrite.includes(STATE))
-  for (const name of ['settings.json', 'settings.json.lock', 'keys.tmux.conf', 'monitors', 'tickets']) {
+  for (const name of ['settings.json', 'keys.tmux.conf', 'monitors', 'tickets']) {
     assert.ok(sandbox.filesystem.denyWrite.includes(`${STATE}/${name}`), `${name} is write-protected`)
   }
+  assert.ok(!sandbox.filesystem.denyWrite.some((d: string) => d.endsWith('.lock')), 'no lock is denied')
 })
 
 // A Unix socket open to the agent reaches the layout's tmux servers, which
@@ -68,8 +71,8 @@ test('what the sandbox denies is made before an agent starts, as what it is, and
   for (const d of ['monitors', 'tickets', 'reviewed', 'logs', 'images']) assert.ok(statSync(join(state, d)).isDirectory(), d)
   assert.ok(statSync(join(home, '.cache/ghostty-layout')).isDirectory())
   assert.ok(!existsSync(join(state, 'settings.json.lock')), 'no lock made')
-  // Every deny sandbox.json names is made, but a lock.
-  for (const d of sandbox.filesystem.denyWrite as string[]) if (!d.endsWith('.lock')) assert.ok(existsSync(join(home, d.slice(2))), d)
+  // Every deny sandbox.json names is made.
+  for (const d of sandbox.filesystem.denyWrite as string[]) assert.ok(existsSync(join(home, d.slice(2))), d)
 })
 
 test('every entry of the checkout is closed but .claude, where worktrees are, and .git, less its hooks and config', () => {

@@ -289,7 +289,9 @@ async function add(args: string[]): Promise<string> {
     note: opts.note ?? '',
     by,
     cwd: dir,
-    ...(await todo.repoOf(dir)),
+    // About no repo, even when home is one (a dotfiles repo): none, as
+    // fillFiled and edit put it.
+    ...(opts.dir === 'none' ? { root: dir, repo: 'none', worktree: '', branch: '' } : await todo.repoOf(dir)),
     ...tab(),
     ...claude,
   })

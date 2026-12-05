@@ -315,8 +315,9 @@ install_system() {
   if ((${#apt[@]})); then
     echo "==> apt: ${apt[*]}"
     # Lists older than the archive name versions it has since dropped, and
-    # the install would fail on them.
-    sudo apt-get update
+    # the install would fail on them. A broken source of your own (an
+    # expired key, a PPA gone) fails the update but not the install.
+    sudo apt-get update || echo "apt-get update failed (a broken source?): installing from the lists apt has" >&2
     sudo apt-get install -y "${apt[@]}"
   fi
   if ((claude)); then

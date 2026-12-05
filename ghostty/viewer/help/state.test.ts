@@ -6,6 +6,7 @@ import { test } from 'node:test'
 
 import { FILTER_ROW, type HelpState, NAV, TOP, fitScroll, footerHints, keyWidth, onKey, onMouse, onPaste, pick, scrollBy, shown, start } from './state.ts'
 import { SECTIONS, filter, startAt } from './help.ts'
+import { rebound } from '../../services/keymap.ts'
 
 // Settings of its own, so a key rebound in the real ones can't leak in.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'help-state-')), 'settings.json')
@@ -261,4 +262,20 @@ test('the footer says what j, k and esc do now', () => {
     ['esc', 'clear'],
     ['↑ ↓', 'scroll'],
   ])
+})
+
+test('a paste that changes the filter scrolls back to the top, as typing does', () => {
+  const s = at({ typing: true, query: 'tab', scroll: 6 })
+  onPaste(s, 'le')
+  assert.deepEqual([s.query, s.scroll], ['table', 0])
+})
+
+test('rebound keys are put in once each: one moved onto a key another left is not moved again', () => {
+  const sections = [{ keys: [{ key: 'esc or alt+s', what: 'close Settings', rare: false }, { key: 'alt+d', what: 'Diagrams', rare: false }] }]
+  const rows = [
+    { key: 'keys.diagrams', default: 'alt+d' },
+    { key: 'keys.settings', default: 'alt+s' },
+  ]
+  const out = rebound(sections, { 'keys.diagrams': 'alt+x', 'keys.settings': 'alt+d' } as never, rows as never)
+  assert.deepEqual(out[0].keys.map(k => k.key), ['esc or alt+d', 'alt+x'])
 })

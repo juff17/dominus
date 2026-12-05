@@ -16,7 +16,7 @@ export type PipeItem =
 // via: the PR monitor it comes from.
 export type PipeMonitor = { kind: 'watching' } | { kind: 'via'; ref: string } | { kind: 'none' }
 
-// A pipeline that ended ages out keepMs after it started (0 keeps every
+// A pipeline that ended ages out keepMs after it ended (0 keeps every
 // one).
 export type PipeView = {
   fromPrs: boolean

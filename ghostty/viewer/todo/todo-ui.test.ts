@@ -292,6 +292,18 @@ test('the edit form adds images to its title or note, and drops only those whose
   assert.equal('images' in ui.editChanges(edit())!.fields, false, 'a todo without images gets none')
 })
 
+test('an edit that leaves the note alone keeps the images its note names', () => {
+  const images = [{ n: 1, path: '/i/stack.png' }]
+  const p = edit({ title: 'Fix crash', note: 'Stack in [Image #1]', images })
+  p.cat = 'bug'
+  const changed = ui.editChanges(p)!.fields
+  assert.equal('images' in changed, false, 'the images are as they were: none sent')
+  p.title = 'Fix the crash'
+  assert.equal('images' in ui.editChanges(p)!.fields, false)
+  p.note = 'Stack gone'
+  assert.deepEqual(ui.editChanges(p)!.fields.images, [], 'its placeholder deleted, the image goes')
+})
+
 test('Shift+A on a failed filing starts from its message, else from nothing', () => {
   const failed = { id: 'f1', title: 'the message', filing: { started: now, error: 'no' } }
   assert.deepEqual(ui.manualPrompt(failed, FILING_TIMEOUT_MS), { kind: 'title', text: 'the message', replaces: 'f1' })

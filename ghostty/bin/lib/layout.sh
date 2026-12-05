@@ -54,13 +54,18 @@ window_lock() {
 # switch between the two (layout.conf).
 add_hub() {
   local win=$1 session="layout-$1" cols rows tabs top rail hub hub_rail
+  # The workspace window is "work", rail or not: Ctrl+Shift+X closes the
+  # window from its last tab there (layout.conf's User1).
+  tabs=$(layout show -t "$session" -v @tabs 2>/dev/null) && layout rename-window -t "$tabs" work
   [[ ${GHOSTTY_RAIL:-1} == 0 ]] && return 0
   cols=$(rail_cols)
   rows=$(top_rows)
   local had pane
   had=$(layout show -t "$session" -v @hub 2>/dev/null)
   if [[ -n $had ]]; then
-    layout display -p -t "$had" '#{pane_id}' >/dev/null 2>&1 && return 0
+    # tmux's display exits 0 and prints nothing for a pane that's gone, so
+    # what it prints is what says the hub is still there.
+    [[ $(layout display -p -t "$had" '#{pane_id}' 2>/dev/null) == "$had" ]] && return 0
     # @hub names a pane that's gone (a start that failed, its window
     # closed): what's left of that hub goes, rails and all, and it's built
     # again, so `ghostty-hub setup` repairs the window as it says.
@@ -75,7 +80,6 @@ add_hub() {
   # has a space still starts.
   local bin
   bin=$(printf '%q' "$GHOSTTY_CONF/bin/ghostty-hub")
-  layout rename-window -t "$tabs" work
   rail=$(layout split-window -d -h -b -f -l "$cols" -t "$tabs" -P -F '#{pane_id}' \
     "$bin rail $win work") || { pane_failed "$?" rail "$win"; return; }
   layout set -p -t "$rail" @rail 1

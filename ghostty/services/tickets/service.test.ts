@@ -52,6 +52,8 @@ function fakeWorld(dir: string) {
     env: () => ENV,
     envSet: () => ({ JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }),
     envFile: join(dir, '.env'),
+    // A sandboxed start makes the sandbox's denied paths here, not in yours.
+    home: join(dir, 'home'),
     settings: () => SETTINGS,
     setSetting: () => {},
     tracker: () => tracker,

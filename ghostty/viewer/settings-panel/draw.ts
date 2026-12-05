@@ -155,12 +155,14 @@ function content(s: SettingsState, w: number, sh: Shown): Body {
 }
 
 // Keeps the line above the selected setting in view too, so the first under
-// a heading shows its heading.
+// a heading shows its heading. While lines are left below, the last row says
+// "▾ more", so the setting's description stays above it.
 function scrollFor(s: SettingsState, { lines, at }: Body, height: number): number {
   let scroll = s.scroll
   const first = at[s.sel] ?? 0
   if (s.sel === 0 || first - 1 < scroll) scroll = s.sel === 0 ? 0 : first - 1
-  if (first + 1 >= scroll + height) scroll = first + 2 - height
+  const room = height - (scroll + height < lines.length ? 1 : 0)
+  if (first + 1 >= scroll + room) scroll = first + 3 - height
   return clampScroll(scroll, lines.length, height)
 }
 

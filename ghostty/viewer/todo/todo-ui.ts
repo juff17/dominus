@@ -372,10 +372,14 @@ export function editChanges(
   const before = was?.fields
   const fields: Fields = before ? Object.fromEntries(Object.entries(all).filter(([k, v]) => before[k as keyof typeof before] !== v)) : all
   if (images.length) {
-    const text = `${fields.title}\n${fields.note}`
+    // The whole text as edited, not only the fields that changed: an image
+    // whose placeholder is in an unchanged note stays.
+    const text = `${all.title}\n${all.note}`
     const had = new Set(was?.images.map(i => i.path))
     const old = images.filter(i => had.has(i.path))
-    fields.images = [...keptImages(old, text, was?.text ?? ''), ...keptImages(images.filter(i => !had.has(i.path)), text)]
+    const kept = [...keptImages(old, text, was?.text ?? ''), ...keptImages(images.filter(i => !had.has(i.path)), text)]
+    const same = was && kept.length === was.images.length && kept.every((i, n) => i.path === was.images[n]?.path)
+    if (!same) fields.images = kept
   }
   if (repo && repo !== from) {
     const root = repo === NO_REPO ? home : repo.root

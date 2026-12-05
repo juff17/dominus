@@ -215,3 +215,16 @@ test('a pipeline monitor’s prompt: /dominus:pipeline-watch <target>, then Unti
   assert.equal(plan.argv?.at(-1), '/dominus:pipeline-watch https://gitlab.example.com/platform/api/-/pipelines/4512\nUntil: finished')
   assert.equal(plan.name, 'pipeline platform/api #4512')
 })
+
+test('the Watch for box keeps its width with the caret on a character, a wide one too', async () => {
+  const { logsBody } = await import('./draw.ts')
+  const { visible } = await import('../../../tui/text.ts')
+  for (const [task, at] of [['find the 500s', 3], ['fix 漢字 now', 4], ['end', undefined]] as const) {
+    const l = startLogs()
+    l.field = 'task'
+    l.task = task
+    if (at === undefined) delete l.at
+    else l.at = at
+    for (const line of logsBody({ logs: l }, 90, 30)) assert.equal(visible(line), 90, `${task} @${at}: ${JSON.stringify(line)}`)
+  }
+})

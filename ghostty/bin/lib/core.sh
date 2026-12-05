@@ -61,17 +61,23 @@ find_node() {
 }
 
 # node_runs_ts <node>: whether that node fits (node_fits in lib/node.sh), kept
-# in $AH_LAYOUT_CACHE/node-fits/ until that node changes.
+# in $AH_LAYOUT_CACHE/node-fits/ until that node changes. A package manager
+# installs a binary with its build's time, older than the answer, so the
+# answer is kept with the file it was for (inode, size and times, through a
+# link) rather than trusted by time.
 node_runs_ts() {
-  local memo="$AH_LAYOUT_CACHE/node-fits/${1//\//%}" answer=no
-  if [[ -f $memo && ! $1 -nt $memo ]]; then
-    read -r answer <"$memo"
-    [[ $answer == yes ]]
-    return
+  local memo="$AH_LAYOUT_CACHE/node-fits/${1//\//%}" answer=no id saved='' was=''
+  id=$(stat -Lc '%i %s %Y %Z' -- "$1" 2>/dev/null) || id=''
+  if [[ -f $memo && -n $id ]]; then
+    read -r saved was <"$memo"
+    if [[ $was == "$id" ]]; then
+      [[ $saved == yes ]]
+      return
+    fi
   fi
   node_fits "$1" && answer=yes
   ah_log info "$AH_COMPONENT" "node checked" path "$1" fits "$answer" major "$DOMINUS_NODE_MAJOR"
-  mkdir -p "${memo%/*}" && echo "$answer" >"$memo"
+  mkdir -p "${memo%/*}" && echo "$answer $id" >"$memo"
   [[ $answer == yes ]]
 }
 

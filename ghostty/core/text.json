@@ -753,7 +753,7 @@
       },
       "monitors.pipelines.keepFinished": {
         "label": "Keep finished",
-        "sub": "how long a passed or canceled pipeline shows after it started; failed ones stay. x hides one sooner",
+        "sub": "how long a passed or canceled pipeline shows after it ended; failed ones stay. x hides one sooner",
         "choices": {
           "6h": "6h",
           "24h": "24h",

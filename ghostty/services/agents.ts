@@ -38,6 +38,8 @@ export type AgentWorld = StopWorld & {
   agents: () => Agent[]
   now: () => number
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
+  // Where a sandboxed start makes what the sandbox denies (services/launch.ts).
+  home?: string
 }
 
 // ------------------------------------------------------------ close
@@ -199,13 +201,23 @@ export function agentServices(w: AgentWorld): AgentServices {
     // bare kill-window: a workspace whose only tab this was gets a fresh one
     // first (`keep`), so closing a Claude tab never closes the window.
     const killTab = () => w.run([join(w.CONF, 'bin', 'ghostty-tabs'), '--close', a.pane?.session ?? '', a.pane?.window ?? '', 'keep'])
+    // The job's terminal (ghostty-term's term-<job>, hidden from its popup)
+    // goes with it: nothing else would ever end its shell. One made a
+    // workspace tab stays, as that tab: only the popup's session goes.
+    const dropTerm = async () => {
+      const r = await w.tabs('kill-session', '-t', `=term-${a.jobId}`)
+      if (r.ok) w.log.info('agent terminal closed', { id: a.jobId })
+    }
     if (q.how === 'tab+job') {
       const stop = await stopJob()
       if (!stop.ok) return done(stop, '')
+      await dropTerm()
       return done(await killTab(), t('hub.notes.closedTabJob', words))
     }
     if (q.how === 'tab') return done(await killTab(), t('hub.notes.closedTab', words))
-    return done(await stopJob(), t('hub.notes.stoppedJob', words))
+    const stop = await stopJob()
+    if (stop.ok) await dropTerm()
+    return done(stop, t('hub.notes.stoppedJob', words))
   }
 
   // A stopped background agent (agents/stopped.ts) comes back from its
@@ -238,7 +250,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   // claude --bg prints the job's id and returns.
   async function start(spec: LaunchSpec): Promise<Result<{ name: string }>> {
     const plan = launch(spec)
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
     const data = { name: plan.name }
     // A sandbox refusal is said whole: its advice is its end.
     if (plan.refused) return { ...bad(plan.refused), data }

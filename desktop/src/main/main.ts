@@ -124,21 +124,31 @@ async function openUrl(url: string): Promise<string> {
   })
 }
 ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(url) : 'not a web link'))
-// The editor Alt+E opens: VS Code, in the agent's folder. VS Code itself
-// reuses a window that has the folder open; the front is ours to bring it to.
+// The editor Alt+E opens, through Alt+E's own script: Settings › Editor's
+// app, whether the repo's root or the folder opens, and in which window. An
+// editor reuses a window that has the folder open; the front is ours to
+// bring it to.
+const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'ghostty', 'bin', 'ghostty-editor')
 ipcMain.handle('open:editor', (_e, path: unknown) =>
   !isPath(path) ? 'not a path' : shown(
     editorTarget(path),
     () =>
       new Promise<string>(resolve => {
-        const child = spawn('code', [path], { detached: true, stdio: 'ignore' })
+        // What it says on stderr is why it didn't open (no such editor, the
+        // folder gone).
+        const child = spawn(EDITOR, ['--dir', path], { stdio: ['ignore', 'ignore', 'pipe'] })
+        let said = ''
+        child.stderr.setEncoding('utf8')
+        child.stderr.on('data', (d: string) => (said += d))
         child.on('error', err => {
           log.warn('editor not opened', { path, err: errorMessage(err) })
           resolve(errorMessage(err))
         })
-        child.on('spawn', () => {
-          child.unref()
-          resolve('')
+        child.on('close', code => {
+          if (code === 0) return resolve('')
+          const why = said.trim().split('\n').at(-1) || `exit ${code}`
+          log.warn('editor not opened', { path, exit: code, err: why })
+          resolve(why)
         })
       }),
   ),

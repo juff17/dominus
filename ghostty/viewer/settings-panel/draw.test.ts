@@ -38,3 +38,19 @@ test('an .env row says set or missing from what the view read, and names the fil
   const page = drawn(shown(), r => 'env' in r)
   assert.match(page, /\/conf\/\.env/)
 })
+
+test('moving down a section taller than the panel keeps the setting’s description above “▾ more”', async () => {
+  const { current, items } = await import('./state.ts')
+  const sec = [...SECTIONS].sort((a, b) => b.rows.length - a.rows.length)[0]
+  const s = start(sec.id)
+  const size = { cols: 140, rows: 24 }
+  for (let i = 0; i < items(s).length; i++) {
+    s.sel = i
+    const f = frame(s, size, shown())
+    s.scroll = f.scroll
+    const sub = (current(s) as { sub?: string }).sub
+    if (!sub) continue
+    const out = f.lines.map(plain).join('\n')
+    assert.ok(out.includes(sub.slice(0, 40)), `${sec.id} row ${i}: “${sub.slice(0, 40)}” shows`)
+  }
+})

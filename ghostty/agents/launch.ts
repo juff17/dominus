@@ -169,9 +169,10 @@ export function sandboxRefusal(cwd: string, home = homedir(), checkout = real(di
 // place while each sandboxed command runs: a writer then can't replace it
 // (settings are saved by a rename), and a lock taker takes it for held. So
 // what sandbox.json's denies name is made before a sandboxed agent starts,
-// as what it is (prepareSandbox), and a lock, which only its taker makes, is
-// left out while it isn't there: an agent that made one would only hold
-// settings changes off until it's stale.
+// as what it is (prepareSandbox). The locks beside them aren't denied at
+// all: one is there only while it's taken, so a deny would put that empty
+// file back for an agent's whole life, and an agent that made one itself
+// only holds settings changes off until it's stale.
 const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/settings.json': '{}\n',
   '~/.local/state/agent-hub/keys.tmux.conf': '',
@@ -213,8 +214,7 @@ export function sandboxSettings(localSockets: boolean): string {
   const s: typeof sandboxFile & { env: Record<string, string> } = structuredClone(sandboxFile)
   if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
   const checkout = real(dirname(CONF))
-  const lockThere = (p: string) => !p.endsWith('.lock') || existsSync(inHome(p))
-  s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite.filter(lockThere), ...checkoutDenies(checkout)]
+  s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...checkoutDenies(checkout)]
   s.env = { ...s.env, AGENT_HUB_SANDBOX_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
   return JSON.stringify(s)
 }

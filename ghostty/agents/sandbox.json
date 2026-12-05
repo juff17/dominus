@@ -41,14 +41,12 @@
       ],
       "denyWrite": [
         "~/.local/state/agent-hub/settings.json",
-        "~/.local/state/agent-hub/settings.json.lock",
         "~/.local/state/agent-hub/keys.tmux.conf",
         "~/.local/state/agent-hub/monitors",
         "~/.local/state/agent-hub/tickets",
         "~/.local/state/agent-hub/api-tokens.json",
         "~/.local/state/agent-hub/reviewed",
         "~/.local/state/agent-hub/tray.json",
-        "~/.local/state/agent-hub/tray.json.lock",
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
         "~/.cache/ghostty-layout"

@@ -53,11 +53,18 @@ export function open(id: string, argv: string[], cwd: string, cols: number, rows
       sink.exit(id, null)
     }
   })
+  // Its output can still be on the way when it exits (a command that failed
+  // at once says why last): the end goes once both streams are read out, or
+  // a second on at most.
+  const readOut = (r: Readable) => new Promise<void>(done => (r.readableEnded || r.destroyed ? done() : r.once('close', () => done())))
   child.on('exit', code => {
     log.info('terminal closed', { id, exit: code })
-    if (!mine()) return
-    terms.delete(id)
-    sink.exit(id, code)
+    const cap = new Promise<void>(done => setTimeout(done, 1000).unref())
+    void Promise.race([Promise.all([readOut(child.stdout), readOut(child.stderr)]), cap]).then(() => {
+      if (!mine()) return
+      terms.delete(id)
+      sink.exit(id, code)
+    })
   })
 }
 

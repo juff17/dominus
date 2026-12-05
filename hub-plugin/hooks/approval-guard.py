@@ -1064,7 +1064,8 @@ def _find_reads(words, cwd, files):
     # action before the first test runs on everything; a -path test matches
     # the path as find spells it (./agent-hub/…), which isn't worked out here.
     first = min(named) if named else len(args)
-    loose = any(a in ("-regex", "-iregex", "-o", "-or", "(", ")") for a in args) or (
+    # GNU find's comma runs what follows it on everything, whatever came before.
+    loose = any(a in ("-regex", "-iregex", "-o", "-or", "(", ")", ",") for a in args) or (
         not tests and any(a in ("!", "-not") for a in args)) or any(
         a in FIND_ACTIONS or a.startswith(("-fprint", "-fls")) for a in args[k:first]) or any(
         kind not in ("-name", "-iname") for kind, _ in tests)
@@ -1075,9 +1076,13 @@ def _find_reads(words, cwd, files):
             continue
         if depth is not None and len(Path(f).relative_to(root).parts) > depth:
             continue
-        # -name as find matches it, case and all; -iname without case.
-        if loose or not tests or any(fnmatch.fnmatchcase(f.name, t) if kind == "-name"
-                                     else fnmatch.fnmatchcase(f.name.lower(), t.lower()) for kind, t in tests):
+        # -name as find matches it, case and all; -iname without case. A
+        # test that matches a folder on the way (-name agent-hub) finds the
+        # folder, and what it runs on that ({}/the file, grep -r) reads in.
+        parts = Path(f).relative_to(root).parts or (f.name,)
+        if loose or not tests or any(fnmatch.fnmatchcase(part, t) if kind == "-name"
+                                     else fnmatch.fnmatchcase(part.lower(), t.lower())
+                                     for kind, t in tests for part in parts):
             return True
     return False
 

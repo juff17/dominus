@@ -3,7 +3,9 @@
 
 Its stdin goes to the terminal and the terminal's output to its stdout.
 Lines of "<cols> <rows>" on fd 3 resize it. It exits with the program's
-code when the program ends, or ends the program when its stdin closes.
+code when the program ends, or ends the program when its stdin closes. A
+program that ends while something it started still holds the terminal (a
+shell's `cmd &`) ends the bridge too, once what it wrote is read out.
 Python's pty module stands in for node-pty, which needs a native build.
 """
 
@@ -15,6 +17,9 @@ import signal
 import struct
 import sys
 import termios
+import time
+
+DRAIN_S = 0.5
 
 
 def resize(fd, cols, rows):
@@ -41,11 +46,21 @@ def main():
         ctl = None
     inputs = [fd, 0] + ([ctl] if ctl is not None else [])
     pending = b""
+    # The program's wait status once it has ended; then what's left of its
+    # output is read for at most DRAIN_S, however long a background job
+    # that kept the terminal goes on writing.
+    status, drain_until = None, None
     while True:
+        if status is None:
+            done, st = os.waitpid(pid, os.WNOHANG)
+            if done:
+                status, drain_until = st, time.monotonic() + DRAIN_S
         try:
-            ready, _, _ = select.select(inputs, [], [])
+            ready, _, _ = select.select(inputs, [], [], 0.25 if status is None else 0)
         except InterruptedError:
             continue
+        if status is not None and (fd not in ready or time.monotonic() > drain_until):
+            break
         if fd in ready:
             try:
                 data = os.read(fd, 65536)
@@ -73,7 +88,8 @@ def main():
                 if len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
                     resize(fd, int(parts[0]), int(parts[1]))
                     os.kill(pid, signal.SIGWINCH)
-    _, status = os.waitpid(pid, 0)
+    if status is None:
+        _, status = os.waitpid(pid, 0)
     return os.waitstatus_to_exitcode(status) if hasattr(os, "waitstatus_to_exitcode") else status >> 8
 
 

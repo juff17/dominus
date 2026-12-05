@@ -13,6 +13,9 @@ export type BgStart = {
   claude: string
   log: Pick<Logger, 'info' | 'error'>
   now?: () => number
+  // Whose home a sandboxed start makes the denied paths in (prepareSandbox):
+  // yours unless a test names its own.
+  home?: string
 }
 
 // What `id` names in the log, and the fixed messages for it: a monitor or
@@ -41,7 +44,7 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
     return { err: plan.refused, ran: false, out: '', name: plan.name }
   }
   // What the sandbox's denies name, made first (agents/launch.ts MADE).
-  if (plan.argv.includes('--settings')) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }))
+  if (plan.argv.includes('--settings')) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
   const { exit, out, error } = await startBg(w.spawn, w.claude, plan, cwd)
   if (error) {
     w.log.error(said.failed, { id: what.id, cmd, err: error.message })

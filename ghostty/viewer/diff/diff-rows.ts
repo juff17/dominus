@@ -58,17 +58,20 @@ export function fileRow(file: DiffFile, { open, selected, width, most }: FileRow
 
 export function diffRow(row: DiffRow, width: number): string {
   const edge = `   ${C.accent}▎${C.reset}`
-  const room = Math.max(1, width - 4 - 5 - 2)
+  // Line numbers take four cells, more from line 10000 on: the text gives
+  // way, so the row stays width cells.
+  const num = 'num' in row ? String(row.num).padStart(4) : ''
+  const room = Math.max(1, width - 4 - Math.max(4, num.length) - 1 - 2)
   switch (row.kind) {
     case 'hunk':
       return `${edge}     ${C.mauve}${fit(row.text, room + 2)}${C.reset}`
     case 'note':
       return `${edge}       ${C.overlay}${fit(row.text, room)}${C.reset}`
     case 'add':
-      return `${edge}${C.addBg}${C.overlay}${String(row.num).padStart(4)} ${C.green}+ ${fit(row.text, room)}${C.reset}`
+      return `${edge}${C.addBg}${C.overlay}${num} ${C.green}+ ${fit(row.text, room)}${C.reset}`
     case 'del':
-      return `${edge}${C.delBg}${C.overlay}${String(row.num).padStart(4)} ${C.red}- ${fit(row.text, room)}${C.reset}`
+      return `${edge}${C.delBg}${C.overlay}${num} ${C.red}- ${fit(row.text, room)}${C.reset}`
     default:
-      return `${edge}${C.overlay}${String(row.num).padStart(4)} ${C.text}  ${fit(row.text, room)}${C.reset}`
+      return `${edge}${C.overlay}${num} ${C.text}  ${fit(row.text, room)}${C.reset}`
   }
 }

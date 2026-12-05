@@ -28,7 +28,7 @@ function content(groups: HelpSection[], query: string, w: number): string[] {
     ])
     for (const k of g.keys) {
       lines.push([
-        [k.key.padEnd(keyW - (width(k.key) - k.key.length)), BOLD + fg(k.rare ? ACCENT : P.text)],
+        [k.key.padEnd(Math.max(keyW, width(k.key) + 2) - (width(k.key) - k.key.length)), BOLD + fg(k.rare ? ACCENT : P.text)],
         [k.what, fg(P.text)],
       ])
     }

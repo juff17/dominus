@@ -16,9 +16,10 @@
 # the shell. Its tmux window carries the same id (@term_agent), which stays
 # with it when it becomes a workspace tab, so the agent's terminal is found
 # there too. While it is only in the popup, its session outlives the popup
-# (destroy-unattached off). Once it is a tab, the popup shows it through a
-# term-<job> session that links the tab's window and ends when the popup
-# closes, which leaves the tab where it is.
+# (destroy-unattached off), until the agent is closed (x in the hub stops its
+# job and ends the session, services/agents.ts). Once it is a tab, the popup
+# shows it through a term-<job> session that links the tab's window and ends
+# when the popup closes, which leaves the tab where it is.
 #
 # Ghostty sends Ctrl+Shift+T as \e[9001~, which the layout server reads as
 # User0 (user-keys[0]), and tmux drops a user key on its way into a popup. So

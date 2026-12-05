@@ -198,8 +198,14 @@ function close(s: HubState, key: string, p: Place, fx: HubEffects): void {
   if (moved(s, fx)) return
   const m = focusedMonitor(s, p)
   const a = m ? null : focusedAgent(s, p)
-  s.closing = a?.id ?? null
-  const question = m ? fx.act.stopMonitor(m) : fx.act.closeAgent(a, a && where(a, p.win), () => a && showNext(s, a, fx.place(), fx))
+  // Marked only once the close goes ahead (closeAgent runs `before` then): a
+  // close refused, or a question dropped, leaves the agent's leaving its own.
+  const before = () => {
+    if (!a) return
+    s.closing = a.id
+    return showNext(s, a, fx.place(), fx)
+  }
+  const question = m ? fx.act.stopMonitor(m) : fx.act.closeAgent(a, a && where(a, p.win), before)
   if (question) s.confirm = { ...question, key }
 }
 
