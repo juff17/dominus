@@ -145,16 +145,13 @@ function modes(b: Body, r: Extract<SettingRow, { type: 'modes' }>, s: SettingsSt
 function setting(b: Body, r: SettingItem, s: SettingsState, sh: Shown, w: number): void {
   const on = b.at.length === s.sel
   const fill = on ? SEL : BASE
-  const v = sh.values[r.key]
-  const changed = JSON.stringify(v) !== JSON.stringify(r.default)
   const vw = r.type === 'flags' ? Math.min(w - 20, r.choices.reduce((n, c) => n + width(c.label) + 3, 0)) : VALUE
-  const sub = changed ? [r.sub, t('settings.ui.changedFrom', { value: show(r, r.default) })].filter(Boolean).join(' · ') : r.sub
   b.at.push(b.lines.length)
   b.lines.push(
     ...twoLines(
-      [[changed ? '• ' : '  ', fg(ACCENT)], [r.label, (on ? BOLD : '') + fg(P.text)]],
+      [['  ', fg(ACCENT)], [r.label, (on ? BOLD : '') + fg(P.text)]],
       valueSpans(r, sh, on, s.flag, s.capture),
-      sub,
+      r.sub,
       w,
       fill,
       vw,
@@ -185,9 +182,21 @@ function scrollFor(s: SettingsState, { lines, at }: Body, height: number): numbe
   return clampScroll(scroll, lines.length, height)
 }
 
-function navRow(s: SettingsState, i: number): string {
-  const on = i === s.sec
-  return render([[` ${on ? '▸' : ' '} `, fg(ACCENT)], [SECTIONS[i].name, on ? BOLD + fg(P.text) : fg(P.sub)]], NAV - 1, on ? SEL : BASE)
+type NavItem = { type: 'head'; label: string } | { type: 'sec'; index: number }
+
+const NAV_ITEMS: NavItem[] = SECTIONS.flatMap((s, i): NavItem[] => (s.group !== SECTIONS[i - 1]?.group ? [{ type: 'head', label: s.group }, { type: 'sec', index: i }] : [{ type: 'sec', index: i }]))
+
+function navScroll(sec: number, height: number): number {
+  const at = NAV_ITEMS.findIndex(item => item.type === 'sec' && item.index === sec)
+  if (at <= 0 || NAV_ITEMS.length <= height) return 0
+  return clampScroll(Math.max(0, at - Math.floor(height / 2)), NAV_ITEMS.length, height)
+}
+
+function navRow(s: SettingsState, item: NavItem | undefined): string {
+  if (!item) return render([], NAV - 1, BASE)
+  if (item.type === 'head') return render([[' '], [item.label.toUpperCase(), BOLD + fg(P.overlay1)]], NAV - 1, BASE)
+  const on = item.index === s.sec
+  return render([[` ${on ? '▸' : ' '} `, fg(ACCENT)], [SECTIONS[item.index].name, on ? BOLD + fg(P.text) : fg(P.sub)]], NAV - 1, on ? SEL : BASE)
 }
 
 const H = (k: string) => t(`hints.${k}`)
@@ -267,8 +276,9 @@ export function frame(s: SettingsState, { cols: w, rows }: Size, sh: Shown): Fra
     render([[` ${SECTIONS[s.sec].where}`, fg(P.sub)]], w, BASE),
     render([], w, BASE),
   ]
+  const navTop = navScroll(s.sec, height)
   for (let y = 0; y < height; y++) {
-    const nav = y < SECTIONS.length ? navRow(s, y) : render([], NAV - 1, BASE)
+    const nav = navRow(s, NAV_ITEMS[navTop + y])
     const more = y === height - 1 && scroll + height < body.lines.length
     const line = more ? render([[t('settings.ui.more'), fg(P.overlay1)]], right, BASE) : (body.lines[scroll + y] ?? render([], right, BASE))
     lines.push(`${nav}${render([['│', fg(P.surface0)]], 1, BASE)}${BASE} ${line}`)

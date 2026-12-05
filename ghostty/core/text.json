@@ -9,6 +9,12 @@
     "more": "+{n} more"
   },
   "settings": {
+    "groups": {
+      "app": "App",
+      "agents": "Agents",
+      "monitors": "Monitors",
+      "tui": "TUI"
+    },
     "sections": {
       "general": {
         "name": "General",
@@ -1004,7 +1010,6 @@
       "askFile": "{label}: ",
       "matches": "Matches",
       "noMatches": "nothing matches",
-      "changedFrom": "default {value}",
       "keys": {
         "setting": "setting",
         "section": "section",

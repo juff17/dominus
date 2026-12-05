@@ -24,12 +24,11 @@ type Row = {
   env?: string
   fixed?: string
 }
-type View = { sections: { id: string; name: string; where: string; rows: Row[] }[] }
+type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string }
 
 const PROMPT_NAME: Record<string, string> = { task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
-const shown = (v: unknown): string => (Array.isArray(v) ? v.map(x => (typeof x === 'object' && x ? ((x as { name?: string; id?: string }).name ?? (x as { id?: string }).id) : String(x))).join(', ') : v === undefined || v === null ? '' : String(v))
 
 export function Settings() {
   const { route } = useNav()
@@ -58,12 +57,20 @@ export function Settings() {
         <h1 style={{ margin: '0 6px 8px' }}>Settings</h1>
         <Search label="Search settings" placeholder="Search every setting" value={q} onInput={setQ} />
         <div style={{ height: 6 }} />
-        {data.sections.map(s => {
+        {data.sections.map((s, i) => {
           const on = !ql && s.id === sec.id
+          const showGroup = s.group && s.group !== data.sections[i - 1]?.group
           return (
-            <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: 'settings', id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 32, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
-              {s.name}
-            </button>
+            <>
+              {showGroup && (
+                <span key={`g:${s.group}`} style={{ padding: `${i ? 12 : 2}px 10px 3px`, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--overlay1)' }}>
+                  {s.group}
+                </span>
+              )}
+              <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: 'settings', id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
+                {s.name}
+              </button>
+            </>
           )
         })}
       </aside>
@@ -133,15 +140,12 @@ export function Settings() {
 
 function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<void> }) {
   const key = r.key as string
-  const changed = !same(r.value, r.default)
   return (
     <div data-setting={key} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
       <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
         <span style={{ display: 'flex', gap: 10, alignItems: 'baseline' }}>
           <b style={{ fontWeight: 600 }}>{r.label}</b>
           {where && <span class="sub" style={{ fontSize: 11.5 }}>{where}</span>}
-          {/* Changed from its default, as the TUI's peach dot says. */}
-          {changed && <span role="img" aria-label="changed" title={`Default: ${shown(r.default) || 'none'}`} style={{ width: 7, height: 7, borderRadius: 4, background: 'var(--peach)', alignSelf: 'center' }} />}
         </span>
         {r.sub && (
           <span class="sub" style={{ fontSize: 12 }}>

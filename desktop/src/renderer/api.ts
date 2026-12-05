@@ -112,10 +112,12 @@ export function startLive(): void {
 }
 
 export function useLive(): Live {
-  const [, set] = useState(0)
+  const [tick, set] = useState(live.tick)
   useEffect(() => {
-    const l = () => set(n => n + 1)
+    const l = () => set(live.tick)
     listeners.add(l)
+    // Catch an emit (e.g. startLive's GET /v1/snapshot) that landed between render and effect.
+    if (live.tick !== tick) set(live.tick)
     return () => {
       listeners.delete(l)
     }

@@ -3,7 +3,7 @@
 // (settings.ts) checks values against these rows.
 
 import { FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Mode, type Section, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, keybind, list, modes, number, prompt, textRow } from './rows.ts'
+import { type Mode, type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, keybind, list, modes, number, prompt, textRow } from './rows.ts'
 
 // The viewer pane's modes (bin/ghostty-viewer): these four, and any you add,
 // which run a command of yours in the pane and have an id that starts with x-.
@@ -50,8 +50,37 @@ const DEFINED = [
   // For every sandboxed agent, whichever switch put it in the sandbox. On
   // Linux Claude Code can't allow sockets by path, so it's all of them or
   // none, the layout's tmux servers among them.
-  define('general', [head('folders'), file('general.folder', { dir: true }), head('sandbox'), bool('sandbox.localSockets', false)]),
-  define('newAgent', [
+  define('general', 'app', [head('folders'), file('general.folder', { dir: true }), head('sandbox'), bool('sandbox.localSockets', false)]),
+  define('tray', 'app', [
+    head('panelChip'),
+    flags('tray.count', TRAY_SECTIONS, TRAY_SECTIONS),
+    number('tray.flash', 2, { min: 0, max: 10 }),
+    bool('tray.ring', true),
+    fixed('shortcut'),
+    number('tray.pollSecs', 2, { min: 1, max: 10 }),
+    head('inbox'),
+    number('tray.noteHours', 24, { min: 1, max: 168 }),
+    bool('tray.foldDone', true),
+    alias('approvals.trayButtons'),
+    bool('tray.desktop', false),
+    number('tray.messageSecs', 6, { min: 2, max: 30 }),
+    number('tray.inboxWidth', 600, { min: 400, max: 1200, step: 50 }),
+    number('tray.inboxHeight', 540, { min: 300, max: 2400, step: 60 }),
+    head('sounds'),
+    bool('tray.soundYou', false),
+    bool('tray.soundBroke', false),
+    choice('tray.sound', SOUNDS, 'message-new-instant'),
+    file('tray.soundFile'),
+    bool('tray.quiet', true),
+    bool('tray.tabBell', true),
+  ]),
+  define('editor', 'app', [
+    head('opening'),
+    choice('editor.app', ['code'], 'code'),
+    choice('editor.window', ['default', 'new', 'reuse'], 'default'),
+    choice('editor.open', ['root', 'folder'], 'root'),
+  ]),
+  define('newAgent', 'agents', [
     head('task'),
     ...agent('newAgent.task', 'opus'),
     choice('newAgent.task.branch', ['worktree', 'current'], 'worktree'),
@@ -64,78 +93,7 @@ const DEFINED = [
     bool('newAgent.gitOnly', true),
     choice('newAgent.defaultFolder', ['tab', 'projects'], 'tab'),
   ]),
-  // A PR or log monitor's model and effort keep their newAgent.* keys from
-  // when New agent started them, so saved values carry over; they're set
-  // here only, and PR babysit and Log watcher keep the mode and Chrome.
-  define('monitors', [
-    head('prs'),
-    hosts('monitors.githubHosts', 'gh', ['github.com']),
-    hosts('monitors.gitlabHosts', 'glab', []),
-    choice('monitors.startOn', ['mine', 'reviewer'], 'mine'),
-    bool('monitors.drafts', true),
-    number('monitors.refreshSecs', 60, { min: 15, max: 600, step: 15 }),
-    flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
-    choice('monitors.until', UNTIL, 'merged'),
-    choice('newAgent.pr.model', MODEL, 'sonnet'),
-    choice('newAgent.pr.effort', EFFORT, 'medium'),
-    head('key'),
-    alias('keys.monitors'),
-    head('pipelines'),
-    bool('monitors.pipelines.fromPrs', true),
-    list('monitors.pipelines.projects', [], { item: PROJECT, max: 20 }),
-    list('monitors.pipelines.refs', ['default branch', 'v*'], { item: REF }),
-    choice('monitors.pipelines.keepFinished', ['6h', '24h', '3d', '7d', 'always'], '24h'),
-    choice('monitors.pipelines.model', MODEL, 'haiku'),
-    choice('monitors.pipelines.effort', EFFORT, 'low'),
-    head('logs'),
-    list('monitors.logs.envs', ['local', 'qa', 'stage', 'eu', 'ca', 'us'], { item: ENV, keep: ['local'] }),
-    file('monitors.logs.kubeconfig'),
-    list('monitors.logs.protected', [], { item: ENV_GLOB }),
-    choice('monitors.logs.level', ['warn', 'error', 'info'], 'warn'),
-    choice('monitors.logs.for', ['30m', '1h', '2h', '4h', '8h', '24h'], '2h'),
-    choice('newAgent.logs.model', MODEL, 'haiku'),
-    choice('newAgent.logs.effort', EFFORT, 'low'),
-  ]),
-  define('prBabysit', [
-    head('agent'),
-    choice('newAgent.pr.mode', MODE, 'auto'),
-    choice('newAgent.pr.chrome', OFF_ON, 'off'),
-    head('watcher'),
-    number('prBabysit.interval', 60, { min: 15, max: 600, step: 15 }),
-    number('prBabysit.stuckAfter', 30, { min: 5, max: 240, step: 5 }),
-    number('prBabysit.errorAfter', 5, { min: 1, max: 20 }),
-    bool('prBabysit.notifyStage', false),
-    bool('prBabysit.autoFix', true),
-    head('actOnItsOwn'),
-    alias('approvals.push'),
-    choice('prBabysit.autoRebase', ['off', 'clean', 'always'], 'off'),
-    alias('approvals.reply'),
-  ]),
-  define('approvals', [
-    head('autoApprove'),
-    choice('approvals.retry', ASK, 'ask'),
-    choice('approvals.move', ASK, 'ask'),
-    choice('approvals.manual', ASK, 'ask'),
-    choice('approvals.push', ASK, 'ask'),
-    choice('approvals.reply', ['off', 'draft', 'post'], 'draft'),
-    fixed('approveADeployment'),
-    head('whenYouApprove'),
-    choice('approvals.edited', ['post', 'confirm'], 'post'),
-    choice('approvals.editor', ['editor', 'inline'], 'editor'),
-    alias('keys.approvals'),
-    bool('approvals.trayButtons', true),
-  ]),
-  define('logger', [
-    head('agent'),
-    choice('newAgent.logs.mode', MODE, 'auto'),
-    choice('newAgent.logs.chrome', OFF_ON, 'off'),
-    head('watcher'),
-    number('logger.dedup', 120, { min: 0, max: 3600, step: 30 }),
-    number('logger.floodLimit', 25, { min: 5, max: 200, step: 5 }),
-    number('logger.traceLines', 15, { min: 0, max: 100, step: 5 }),
-    number('logger.lineChars', 400, { min: 80, max: 2000, step: 40 }),
-  ]),
-  define('todo', [
+  define('todo', 'agents', [
     head('handOff'),
     choice('todo.handoff.model', MODEL_IDS, 'opus'),
     choice('todo.handoff.mode', MODE, 'auto'),
@@ -154,7 +112,7 @@ const DEFINED = [
   ]),
   // Alt+J. Its credentials are in .env (settings/env.ts), shown here
   // only as set or missing.
-  define('tickets', [
+  define('tickets', 'agents', [
     head('tracker'),
     choice('tickets.provider', ['jira'], 'jira'),
     envLine('JIRA_SITE'),
@@ -194,14 +152,85 @@ const DEFINED = [
   ]),
   // The read-only claude -p that picks the repo an agent starts in
   // (agents/locate.ts), shared by whatever starts agents in a folder of repos.
-  define('repoFinder', [
+  define('repoFinder', 'agents', [
     head('scout'),
     choice('locate.model', MODEL_IDS, 'haiku'),
     choice('locate.effort', EFFORT, 'low'),
     number('locate.timeoutSecs', 90, { min: 15, max: 300, step: 15 }),
     number('locate.depth', 3, { min: 1, max: 5 }),
   ]),
-  define('hub', [
+  // A PR or log monitor's model and effort keep their newAgent.* keys from
+  // when New agent started them, so saved values carry over; they're set
+  // here only, and PR babysit and Log watcher keep the mode and Chrome.
+  define('monitors', 'monitors', [
+    head('prs'),
+    hosts('monitors.githubHosts', 'gh', ['github.com']),
+    hosts('monitors.gitlabHosts', 'glab', []),
+    choice('monitors.startOn', ['mine', 'reviewer'], 'mine'),
+    bool('monitors.drafts', true),
+    number('monitors.refreshSecs', 60, { min: 15, max: 600, step: 15 }),
+    flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
+    choice('monitors.until', UNTIL, 'merged'),
+    choice('newAgent.pr.model', MODEL, 'sonnet'),
+    choice('newAgent.pr.effort', EFFORT, 'medium'),
+    head('key'),
+    alias('keys.monitors'),
+    head('pipelines'),
+    bool('monitors.pipelines.fromPrs', true),
+    list('monitors.pipelines.projects', [], { item: PROJECT, max: 20 }),
+    list('monitors.pipelines.refs', ['default branch', 'v*'], { item: REF }),
+    choice('monitors.pipelines.keepFinished', ['6h', '24h', '3d', '7d', 'always'], '24h'),
+    choice('monitors.pipelines.model', MODEL, 'haiku'),
+    choice('monitors.pipelines.effort', EFFORT, 'low'),
+    head('logs'),
+    list('monitors.logs.envs', ['local', 'qa', 'stage', 'eu', 'ca', 'us'], { item: ENV, keep: ['local'] }),
+    file('monitors.logs.kubeconfig'),
+    list('monitors.logs.protected', [], { item: ENV_GLOB }),
+    choice('monitors.logs.level', ['warn', 'error', 'info'], 'warn'),
+    choice('monitors.logs.for', ['30m', '1h', '2h', '4h', '8h', '24h'], '2h'),
+    choice('newAgent.logs.model', MODEL, 'haiku'),
+    choice('newAgent.logs.effort', EFFORT, 'low'),
+  ]),
+  define('prBabysit', 'monitors', [
+    head('agent'),
+    choice('newAgent.pr.mode', MODE, 'auto'),
+    choice('newAgent.pr.chrome', OFF_ON, 'off'),
+    head('watcher'),
+    number('prBabysit.interval', 60, { min: 15, max: 600, step: 15 }),
+    number('prBabysit.stuckAfter', 30, { min: 5, max: 240, step: 5 }),
+    number('prBabysit.errorAfter', 5, { min: 1, max: 20 }),
+    bool('prBabysit.notifyStage', false),
+    bool('prBabysit.autoFix', true),
+    head('actOnItsOwn'),
+    alias('approvals.push'),
+    choice('prBabysit.autoRebase', ['off', 'clean', 'always'], 'off'),
+    alias('approvals.reply'),
+  ]),
+  define('approvals', 'monitors', [
+    head('autoApprove'),
+    choice('approvals.retry', ASK, 'ask'),
+    choice('approvals.move', ASK, 'ask'),
+    choice('approvals.manual', ASK, 'ask'),
+    choice('approvals.push', ASK, 'ask'),
+    choice('approvals.reply', ['off', 'draft', 'post'], 'draft'),
+    fixed('approveADeployment'),
+    head('whenYouApprove'),
+    choice('approvals.edited', ['post', 'confirm'], 'post'),
+    choice('approvals.editor', ['editor', 'inline'], 'editor'),
+    alias('keys.approvals'),
+    bool('approvals.trayButtons', true),
+  ]),
+  define('logger', 'monitors', [
+    head('agent'),
+    choice('newAgent.logs.mode', MODE, 'auto'),
+    choice('newAgent.logs.chrome', OFF_ON, 'off'),
+    head('watcher'),
+    number('logger.dedup', 120, { min: 0, max: 3600, step: 30 }),
+    number('logger.floodLimit', 25, { min: 5, max: 200, step: 5 }),
+    number('logger.traceLines', 15, { min: 0, max: 100, step: 5 }),
+    number('logger.lineChars', 400, { min: 80, max: 2000, step: 40 }),
+  ]),
+  define('hub', 'monitors', [
     head('lanes'),
     number('hub.doneCards', 2, { min: 0, max: 6 }),
     bool('hub.idleLane', true),
@@ -219,36 +248,7 @@ const DEFINED = [
     flags('hub.attention', EVENTS, EVENTS),
     flags('hub.broke', BROKE, BROKE),
   ]),
-  define('tray', [
-    head('panelChip'),
-    flags('tray.count', TRAY_SECTIONS, TRAY_SECTIONS),
-    number('tray.flash', 2, { min: 0, max: 10 }),
-    bool('tray.ring', true),
-    fixed('shortcut'),
-    number('tray.pollSecs', 2, { min: 1, max: 10 }),
-    head('inbox'),
-    number('tray.noteHours', 24, { min: 1, max: 168 }),
-    bool('tray.foldDone', true),
-    alias('approvals.trayButtons'),
-    bool('tray.desktop', false),
-    number('tray.messageSecs', 6, { min: 2, max: 30 }),
-    number('tray.inboxWidth', 600, { min: 400, max: 1200, step: 50 }),
-    number('tray.inboxHeight', 540, { min: 300, max: 2400, step: 60 }),
-    head('sounds'),
-    bool('tray.soundYou', false),
-    bool('tray.soundBroke', false),
-    choice('tray.sound', SOUNDS, 'message-new-instant'),
-    file('tray.soundFile'),
-    bool('tray.quiet', true),
-    bool('tray.tabBell', true),
-  ]),
-  define('editor', [
-    head('opening'),
-    choice('editor.app', ['code'], 'code'),
-    choice('editor.window', ['default', 'new', 'reuse'], 'default'),
-    choice('editor.open', ['root', 'folder'], 'root'),
-  ]),
-  define('workspace', [
+  define('workspace', 'tui', [
     head('viewerModes'),
     modes(
       'workspace.modes',
@@ -260,7 +260,7 @@ const DEFINED = [
     head('whenAModeIsOff'),
     choice('workspace.popupsWhenOff', ['works', 'off'], 'works'),
   ]),
-  define('layout', [
+  define('layout', 'tui', [
     head('window'),
     bool('layout.header', true),
     bool('layout.sidePanel', true),
@@ -274,7 +274,7 @@ const DEFINED = [
     number('layout.helpPercent', 80, { min: 40, max: 100, step: 5 }),
     number('layout.settingsPercent', 80, { min: 40, max: 100, step: 5 }),
   ]),
-  define('viewers', [
+  define('viewers', 'tui', [
     head('diagrams'),
     number('viewer.zoomStep', 15, { min: 5, max: 50, step: 5 }),
     number('viewer.panPercent', 20, { min: 5, max: 50, step: 5 }),
@@ -282,7 +282,7 @@ const DEFINED = [
     head('diff'),
     number('viewer.scrollLines', 3, { min: 1, max: 20 }),
   ]),
-  define('keys', [
+  define('keys', 'tui', [
     head('anywhere'),
     keybind('keys.help', 'alt', 'alt+h'),
     keybind('keys.todo', 'alt', 'alt+t'),
@@ -323,9 +323,9 @@ export function row(key: string): SettingRow | undefined {
 
 // An alias becomes its setting's row under the alias's own name, so both
 // sections change the one value.
-export function section(id: string, defs: readonly Defined[]): Section {
+export function section(id: string, group: SectionGroup, defs: readonly Defined[]): Section {
   const w = T.sections?.[id] ?? {}
-  return { id, name: w.name ?? id, where: w.where ?? '', rows: defs.map(d => sectionRow(d, w)) }
+  return { id, group: T.groups?.[group] ?? group, name: w.name ?? id, where: w.where ?? '', rows: defs.map(d => sectionRow(d, w)) }
 }
 
 function sectionRow(d: Defined, w: SectionWords): SectionRow {
@@ -344,4 +344,4 @@ function sectionRow(d: Defined, w: SectionWords): SectionRow {
   return d
 }
 
-export const SECTIONS: Section[] = DEFINED.map(s => section(s.id, s.rows))
+export const SECTIONS: Section[] = DEFINED.map(s => section(s.id, s.group, s.rows))

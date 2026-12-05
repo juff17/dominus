@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { autoFocus, Empty, Scrim, Seg, STATE, useEscape } from '../ui.tsx'
+import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; agents: Record<Role, string | null> }
@@ -217,7 +217,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           </span>
           <span class="sub">{[t.type, t.points !== undefined ? `${t.points} pts` : '', t.priority].filter(Boolean).join(' · ')}</span>
           <span class="grow" />
-          <button type="button" class="link" style={{ color: 'var(--patina)' }} onClick={() => void D().open.url(t.url)}>
+          <button type="button" class="b b-line" onClick={() => void D().open.url(t.url)}>
             Jira ↗
           </button>
           <button type="button" class="icon-btn" aria-label="Close" onClick={() => go({ screen: 'tickets' })}>
@@ -249,7 +249,11 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
               </div>
               {!a && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {role !== 'work' && <Seg label={`${ROLE_NAME[role]} may`} value={isFix[role] ? 'fix' : 'feedback'} options={['fix', 'feedback'] as const} names={{ fix: 'Fixes allowed', feedback: 'Feedback only' }} onChange={v => setIsFix(x => ({ ...x, [role]: v === 'fix' }))} />}
+                  {role !== 'work' && (
+                    <Switch label={`${ROLE_NAME[role]} may fix`} on={isFix[role]} onChange={v => setIsFix(x => ({ ...x, [role]: v }))}>
+                      Fixes allowed
+                    </Switch>
+                  )}
                   <span class="grow" />
                   <button type="button" class="b b-fill" disabled={busy} onClick={() => void once(() => act('POST', `/v1/tickets/${enc(t.key)}/agents`, role === 'work' ? { role } : { role, isFix: isFix[role] }))}>
                     Start {ROLE_NAME[role].toLowerCase()}

@@ -27,7 +27,7 @@ function rowView(r: object, values: Record<string, unknown>) {
 
 export function settingsView() {
   const values = load() as unknown as Record<string, unknown>
-  return { sections: SECTIONS.map(s => ({ id: s.id, name: s.name, where: s.where, rows: s.rows.map(r => rowView(r, values)) })) }
+  return { sections: SECTIONS.map(s => ({ id: s.id, group: s.group, name: s.name, where: s.where, rows: s.rows.map(r => rowView(r, values)) })) }
 }
 
 // A value as the Settings popup would save it from what was typed: hosts

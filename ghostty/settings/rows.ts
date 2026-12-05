@@ -39,7 +39,8 @@ export type FixedLine = { fixed: string; label: string; sub: string }
 // says only whether it's set, never what it holds.
 export type EnvLine = { env: string; label: string; sub: string }
 export type SectionRow = SettingRow | Heading | PromptLine | FixedLine | EnvLine
-export type Section = { id: string; name: string; where: string; rows: SectionRow[] }
+export type SectionGroup = 'app' | 'agents' | 'monitors' | 'tui'
+export type Section = { id: string; group: string; name: string; where: string; rows: SectionRow[] }
 
 export const isSetting = <R extends object>(r: R): r is Extract<R, { key: string }> => 'key' in r
 
@@ -57,7 +58,7 @@ export type SectionWords = {
   aliases?: Record<string, Named>
   env?: Record<string, Named>
 }
-type SettingsText = { rows?: Record<string, RowWords>; sections?: Record<string, SectionWords>; modes?: Record<string, { name?: string; sub?: string }> }
+type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords>; modes?: Record<string, { name?: string; sub?: string }> }
 export const T = text<SettingsText>('settings')
 export const words = (key: string): RowWords => T.rows?.[key] ?? {}
 const named = (key: string) => ({ label: words(key).label ?? key, sub: words(key).sub ?? '' })
@@ -101,4 +102,4 @@ export const prompt = (id: PromptId): PromptLine => ({ prompt: id })
 export const fixed = (id: string): FixedDef => ({ fixedId: id })
 export const alias = (key: string): AliasDef => ({ alias: key })
 export const envLine = (key: string): EnvDef => ({ envKey: key })
-export const define = <D extends Def>(id: string, rows: D[]) => ({ id, rows })
+export const define = <D extends Def>(id: string, group: SectionGroup, rows: D[]) => ({ id, group, rows })
