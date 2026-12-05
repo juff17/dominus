@@ -10,7 +10,7 @@ import { SECTIONS, row } from '../../settings/catalog.ts'
 import { isSetting } from '../../settings/rows.ts'
 import * as nav from './state.ts'
 import { AGENTS } from '../../settings/prompts.ts'
-import { type FileInput, type Input, type ModeItem, type SettingsState, current, items, mayClose, onKey, start } from './state.ts'
+import { type FileInput, type Input, type SettingsState, current, items, mayClose, onKey, start } from './state.ts'
 import { logger } from '../../core/log.ts'
 import { createContext } from '../../daemon/context.ts'
 import { routesCaller } from '../../daemon/routes.test.ts'
@@ -192,123 +192,6 @@ test('the overlay’s own keys may close it, but not while a path is typed or a 
   assert.equal(mayClose({ ...start(), capture: true }), false)
 })
 
-function onMode(i: number) {
-  const s = start('workspace')
-  s.sel = items(s).findIndex(r => r.type === 'mode' && r.index === i)
-  return s
-}
-const modes = () => get('workspace.modes').map(m => `${m.id}${m.on ? '' : ' off'}`)
-
-test('Workspace lists a row per viewer mode, then one to add a mode', async () => {
-  const s = start('workspace')
-  const rows = items(s).filter(r => r.key === 'workspace.modes')
-  assert.deepEqual(rows.map(r => r.label), ['Files', 'Diff', 'Todo', 'Diagrams', '+ Add a mode'])
-})
-
-test('space turns a mode off and on, but the last one on stays on', async () => {
-  const s = onMode(1)
-  await press(s, ' ')
-  assert.deepEqual(modes(), ['files', 'diff off', 'todo', 'diagrams'])
-  await press(s, RIGHT)
-  assert.deepEqual(modes(), ['files', 'diff', 'todo', 'diagrams'])
-  set('workspace.modes', [{ id: 'files', on: true }, { id: 'diff', on: false }, { id: 'todo', on: false }, { id: 'diagrams', on: false }])
-  await press(onMode(0), ' ')
-  assert.equal(get('workspace.modes')[0].on, true)
-})
-
-test('J and K move a mode down and up, and it stays selected', async () => {
-  const s = onMode(0)
-  await press(s, 'J', 'J')
-  assert.deepEqual(modes(), ['diff', 'todo', 'files', 'diagrams'])
-  assert.equal((current(s) as ModeItem).mode.id, 'files')
-  await press(s, 'K')
-  assert.deepEqual(modes(), ['diff', 'files', 'todo', 'diagrams'])
-  await press(onMode(3), 'J')
-  assert.deepEqual(modes(), ['diff', 'files', 'todo', 'diagrams'], 'the last stays last')
-})
-
-test('a adds a mode from a name and a command; esc gives up', async () => {
-  const s = onMode(0)
-  await press(s, 'a', ...'lazygit', '\r', ...'lazygit', '\r')
-  assert.deepEqual(get('workspace.modes').at(-1), { id: 'x-lazygit', name: 'lazygit', cmd: 'lazygit', on: true })
-  assert.equal((current(s) as ModeItem).mode.id, 'x-lazygit')
-  assert.equal(s.input, null)
-  await press(s, 'a', ...'tig', '\x1b')
-  assert.equal(s.input, null)
-  assert.equal(get('workspace.modes').length, 5)
-})
-
-test('typing into a new mode takes q and esc as text, not as closing the panel', async () => {
-  const s = onMode(0)
-  assert.deepEqual(await press(s, 'a', 'q'), [undefined, undefined])
-  assert.equal(s.input?.text, 'q')
-  await press(s, '\x7f', '\r')
-  assert.equal(s.input?.field, 'name', 'a name is needed first')
-  nav.typeText(s, 'two\nlines')
-  assert.equal(s.input?.text, 'two lines')
-})
-
-test('an emoji typed into a new mode is kept, though it is two UTF-16 units', async () => {
-  const s = onMode(0)
-  await press(s, 'a', ...tokens(Buffer.from('🚀 x')).map(tok => tok.key ?? ''))
-  assert.equal(s.input?.text, '🚀 x')
-})
-
-test('x removes a mode you added, never a built-in one', async () => {
-  set('workspace.modes', [...get('workspace.modes'), { id: 'x-tig', name: 'tig', cmd: 'tig', on: true }])
-  await press(onMode(1), 'x')
-  assert.equal(get('workspace.modes').length, 5)
-  await press(onMode(4), 'x')
-  assert.deepEqual(modes(), ['files', 'diff', 'todo', 'diagrams'])
-})
-
-test('r on a mode puts the built-in ones back in order and on, keeping added ones', async () => {
-  set('workspace.modes', [{ id: 'x-tig', name: 'tig', cmd: 'tig', on: true }, { id: 'todo', on: false }, { id: 'files', on: true }])
-  const s = onMode(0)
-  await press(s, 'r')
-  assert.deepEqual(modes(), ['files', 'diff', 'todo', 'diagrams', 'x-tig'])
-  assert.equal((current(s) as ModeItem).mode.id, 'x-tig', 'the reset mode stays selected')
-})
-
-test('without yazi, Files alone on is refused, as the viewer pane could run nothing', async () => {
-  const hasYazi = nav.effects.hasYazi
-  try {
-    nav.effects.hasYazi = () => false
-    set('workspace.modes', [{ id: 'files', on: true }, { id: 'diff', on: true }, { id: 'todo', on: false }, { id: 'diagrams', on: false }])
-    const s = onMode(1)
-    await press(s, ' ')
-    assert.deepEqual(modes(), ['files', 'diff', 'todo off', 'diagrams off'])
-    assert.notEqual(s.note, null)
-    nav.effects.hasYazi = () => true
-    await press(s, ' ')
-    assert.deepEqual(modes(), ['files', 'diff off', 'todo off', 'diagrams off'])
-  } finally {
-    nav.effects.hasYazi = hasYazi
-  }
-})
-
-test('a mode taken out from elsewhere leaves the cursor on the row it was on', async () => {
-  const tig = { id: 'x-tig', name: 'tig', cmd: 'tig', on: true }
-  set('workspace.modes', [...get('workspace.modes'), tig])
-  // On the last row, as the panel last drew it.
-  const last = on('workspace.startMode')
-  await press(last, DOWN)
-  // Another client's panel, or a hand edit, takes x-tig out.
-  set('workspace.modes', get('workspace.modes').filter(m => m.id !== 'x-tig'))
-  await press(last, RIGHT)
-  assert.equal(current(last).key, 'workspace.popupsWhenOff')
-  assert.equal(get('workspace.popupsWhenOff'), 'off')
-
-  set('workspace.modes', [...get('workspace.modes'), tig])
-  const mid = on('workspace.startMode')
-  await press(mid, 'v')
-  set('workspace.modes', get('workspace.modes').filter(m => m.id !== 'x-tig'))
-  await press(mid, RIGHT)
-  assert.equal(current(mid).key, 'workspace.startMode')
-  assert.equal(get('workspace.startMode'), 'files')
-  assert.equal(get('workspace.popupsWhenOff'), 'off', 'the row now at its old place is left alone')
-})
-
 test('the footer note goes when the cursor moves off its row', async () => {
   applyKeys = () => ''
   const s = on('keys.help')
@@ -341,10 +224,10 @@ test('a keybind saved but not taken up says so, not that it was not saved', asyn
   }
 })
 
-test('J and K still change section outside the list of modes', async () => {
-  const s = on('workspace.startMode')
+test('J and K change section', async () => {
+  const s = on('layout.header')
   await press(s, 'J')
-  assert.equal(SECTIONS[s.sec].id, 'layout')
+  assert.equal(SECTIONS[s.sec].id, 'diagrams')
 })
 
 test('↵ on Sound file types a path; only a file that is there is saved, and backspace clears it', async () => {
@@ -436,10 +319,6 @@ test('a save that fails keeps what was typed in the footer', async () => {
   await press(f, '\r', ...ding, '\r')
   assert.match(f.note?.text ?? '', /^Couldn't save/)
   assert.equal(f.input?.text, ding)
-  const m = onMode(0)
-  await press(m, 'a', ...'lazygit', '\r', ...'lazygit', '\r')
-  assert.match(m.note?.text ?? '', /^Couldn't save/)
-  assert.deepEqual([m.input?.field, m.input?.text], ['cmd', 'lazygit'])
 })
 
 test('a row of hosts: ↵ types them in the footer, ↵ saves, a bad list stays to fix, backspace clears', async () => {

@@ -18,14 +18,6 @@ const PANEL = bg(P.mantle)
 
 export type Frame = { lines: string[]; setup: string; chips: ChipHit[]; view: View | undefined }
 
-function header(s: DiagramState, cols: number): string {
-  const { pane, modes } = s.config
-  const line = modes.map((m, i) => (i === pane.at ? `\x1b[7;1m${m.label}\x1b[0m` : `\x1b[2m${m.label}\x1b[0m`)).join(' ')
-  if (!pane.next) return line
-  const what = ` ${t('hints.switch')}`
-  return `${line}\x1b[${cols - width(`tab${what}`) + 1}G\x1b[34mtab\x1b[0;2m${what}\x1b[0m`
-}
-
 function chip(d: Diagram, i: number, index: number): { spans: Span[]; cells: number } {
   const on = i === index
   const color = on ? ACCENT : P.surface0
@@ -142,7 +134,7 @@ export function frame(s: DiagramState, size: Size, pngThere: boolean): Frame {
   const b = box(s, size)
   const picture = pictureRows(s, size, pngThere)
   const chips = chipRow(s, b, w)
-  const body = [...(s.config.header ? [header(s, size.cols)] : []), chips.line, ...picture.rows, footer(s, picture.view, w)]
+  const body = [chips.line, ...picture.rows, footer(s, picture.view, w)]
   const title = [t('diagrams.title'), s.tabTitle]
   const lines = s.config.frame ? compose(s.backdrop, size, b, { title, close: closeLabel('keys.diagrams') }, body) : body
   return { lines, setup: picture.setup, chips: chips.chips, view: picture.view }

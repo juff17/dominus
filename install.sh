@@ -266,13 +266,12 @@ run_walkthrough() {
 
 # read_plan <plan file>: the steps plan.ts's planFile wrote, into the
 # variables below.
-apt=() toolkits=() refresh=() yazi=0 claude=0 plugin=0 diagrams=0 widget=off
+apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 widget=off
 read_plan() {
   local step rest
   while read -r step rest; do
     case $step in
       apt) read -ra apt <<<"$rest" ;;
-      yazi) yazi=1 ;;
       claude) claude=1 ;;
       plugin) plugin=1 ;;
       refresh) refresh+=("$rest") ;;
@@ -286,14 +285,10 @@ read_plan() {
 # The system's own packages and Claude Code, with one password asked before
 # the first step that needs it.
 install_system() {
-  if ((${#apt[@]} || yazi)); then sudo -v; fi
+  if ((${#apt[@]})); then sudo -v; fi
   if ((${#apt[@]})); then
     echo "==> apt: ${apt[*]}"
     sudo apt-get install -y "${apt[@]}"
-  fi
-  if ((yazi)); then
-    echo "==> yazi (snap)"
-    sudo snap install yazi --classic
   fi
   if ((claude)); then
     echo "==> Claude Code"

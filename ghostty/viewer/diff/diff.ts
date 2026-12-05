@@ -4,7 +4,6 @@ import { readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { errorMessage, logger } from '../../core/log.ts'
 import { t } from '../../core/text.ts'
-import { load as settings } from '../../settings/settings.ts'
 import { type Tokenizer, tokenizer } from '../../tui/input.ts'
 import { head, tail } from '../../tui/line.ts'
 import { clampScroll, keepInView } from '../../tui/list.ts'
@@ -22,7 +21,7 @@ export type LineCount = Omit<Counts, 'del'>
 export type BodyRow = { kind: 'file'; i: number } | { kind: 'diff'; row: DiffRow } | { kind: 'gap' }
 export type KeyAction = readonly ['quit'] | readonly ['next'] | readonly ['toggle'] | readonly ['move', number] | readonly ['scroll', number]
 
-export const scrollLines = (): number => settings()['viewer.scrollLines']
+export const scrollLines = (): number => 3
 
 // Untracked files past this size aren't read to count their lines.
 export const MAX_COUNT_BYTES = 2 * 1024 * 1024

@@ -2,9 +2,7 @@
 // fills it from the world, and todo-ui.ts holds what each key does to it.
 
 import { socket } from '../../core/contract.ts'
-import { t } from '../../core/text.ts'
 import type { Agent } from '../../agents/classify.ts'
-import { type ModeLink, type PaneModes, modeLinks, paneModes } from '../modes.ts'
 import type { BodyRow } from './draw.ts'
 import { type Arranged, type Here, type Item, arrange } from '../../services/todos/store.ts'
 import * as ui from './todo-ui.ts'
@@ -17,8 +15,6 @@ export type Config = {
   tabsSession: string
   win: number
   popup: boolean
-  pane: PaneModes
-  modes: ModeLink[]
 }
 
 // window is tmux's window id (@N), win the Ghostty window's number. server is
@@ -52,15 +48,12 @@ export type State = {
 export function config(env: NodeJS.ProcessEnv = process.env, argv = process.argv, cwd = process.cwd()): Config {
   const [tabsSocket, tabsSession = ''] = env.DV_TABS?.split(':') ?? [socket('tabs', env), '']
   const popup = env.TD_POPUP === '1'
-  const pane = paneModes(t('settings.modes.todo.name'), popup ? {} : env)
   return {
     dir: argv[2] || cwd,
     tabsSocket,
     tabsSession,
     win: Number(/^ghostty-(\d+)$/.exec(tabsSession)?.[1]) || 0,
     popup,
-    pane,
-    modes: modeLinks(pane),
   }
 }
 

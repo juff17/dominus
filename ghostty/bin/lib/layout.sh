@@ -8,7 +8,6 @@
 # panes exactly; Ghostty's own splits can't be sized from a script, since its
 # global keybinds act on every split of every window.
 
-viewer_percent() { setting layout.viewerPercent GHOSTTY_VIEWER_SHARE 30; }
 rail_cols() { setting layout.railCols GHOSTTY_RAIL_COLS 6; }
 top_rows() { setting layout.topRows GHOSTTY_TOP_ROWS 10; }
 
@@ -47,63 +46,6 @@ window_lock() {
   mkdir -p "$dir" 2>/dev/null && exec {WINDOW_LOCK_FD}>"$dir/$2-$1.lock" &&
     flock -w 5 "$WINDOW_LOCK_FD" 2>/dev/null && return 0
   ah_log warn "$AH_COMPONENT" "window not locked" win "$1" lock "$2"
-}
-
-# yazi's client id in window <win>'s viewer, which `ya emit-to` sends actions
-# to. Window numbers are unique within the Ghostty process.
-viewer_id() {
-  echo $((4200000 + $1))
-}
-
-# The folder Files shows next in window <win>'s viewer, for when yazi isn't
-# running to be told now.
-viewer_dir_file() {
-  viewer_id_dir_file "$(viewer_id "$1")"
-}
-
-# viewer_id_dir_file <id>: the same, by the viewer's yazi client id, which
-# the viewer itself has (VIEWER_ID) rather than its window.
-viewer_id_dir_file() {
-  echo "$AH_LAYOUT_RUN/viewer-$1.dir"
-}
-
-# open_viewer <win> <dir> [keep]: opens window <win>'s viewer left of the tab
-# session, in Files at <dir>. With keep, the viewer keeps focus afterwards.
-# yazi asks Ghostty about the terminal through tmux, and tmux hands Ghostty's
-# answers to whichever pane has focus; in a Claude pane one reads as Alt+P
-# (the model picker). So the viewer holds focus while yazi starts. yazi sets
-# allow-passthrough on its pane between its first round of questions, which
-# tmux answers, and its second, which Ghostty answers a moment later.
-open_viewer() {
-  local win=$1 dir=$2 keep=${3:-} tabs viewer share left i
-  tabs=$(layout show -t "layout-$win" -v @tabs 2>/dev/null) || return
-  share=$(viewer_percent)
-  # DV_TABS tells Diagrams and Diff whose active tab to follow.
-  viewer=$(layout split-window -d -h -b -l "$share%" \
-    -t "$tabs" -P -F '#{pane_id}' -c "$dir" \
-    -e "DV_TABS=$AH_TABS_SOCKET:ghostty-$win" -e "VIEWER_ID=$(viewer_id "$win")" \
-    "$GHOSTTY_CONF/bin/ghostty-viewer" "$dir" 2>/dev/null) || {
-    pane_failed "$?" viewer "$win"
-    return
-  }
-  # Ghostty opens a window small and the window manager grows it after, and
-  # tmux shares that growth out between the panes, so the viewer would end
-  # up far from its share of the row. This puts it back after every resize,
-  # which also undoes a drag of its divider. The hook's [0] is add_hub's.
-  left=$(layout display -p -t "$viewer" '#{pane_left}')
-  layout set-hook -t "layout-$win" 'window-resized[1]' \
-    "run -C 'resize-pane -t $viewer -x #{e|/:#{e|*:#{e|-:#{window_width},$left},$share},100}'"
-  if ! command -v yazi >/dev/null; then
-    [[ -n $keep ]] && layout select-pane -t "$viewer"
-    return 0
-  fi
-  layout select-pane -t "$viewer"
-  for ((i = 0; i < 40; i++)); do
-    [[ $(layout show -p -t "$viewer" -v allow-passthrough) == all ]] && break
-    sleep 0.05
-  done
-  sleep 1
-  [[ -n $keep ]] || layout select-pane -t "$tabs"
 }
 
 # Adds the agent hub to window <win>'s outer session: the rail down the left

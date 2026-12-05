@@ -70,14 +70,6 @@ test('the values the scripts compare a choice with are its choices', () => {
   assert.deepEqual(values('editor.window'), ['default', 'new', 'reuse'])
   assert.match(editor, /\[\[ \$open == root \]\]/)
   assert.deepEqual(values('editor.open'), ['root', 'folder'])
-  assert.match(read(join(BIN, 'ghostty-surface')), /== shown \]\]/)
-  assert.deepEqual(values('workspace.viewerShown'), ['hidden', 'shown'])
-})
-
-test('popup_opens is asked about built-in mode ids only', () => {
-  const ids = scripts.flatMap(s => [...read(join(BIN, s)).matchAll(/popup_opens (\w+)/g)].map(m => m[1]))
-  assert.deepEqual(ids.sort(), ['diagrams', 'todo'])
-  for (const id of ids) assert.ok(settings.BUILTIN_MODES.some(m => m.id === id))
 })
 
 // What the jq program a script reads `key` with prints for a settings file

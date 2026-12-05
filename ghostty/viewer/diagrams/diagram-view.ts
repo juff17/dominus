@@ -35,7 +35,7 @@ const SCREEN = { drag: true, pixels: true, paste: false }
 // tmux passes focus reports on with focus-events on.
 
 const s = createState(config(process.env, settings()['layout.diagramsPercent']))
-const { pane: PANE, panes: PANES, follows: FOLLOWS } = s.config
+const { panes: PANES, follows: FOLLOWS } = s.config
 
 const size = (): Size => ({ cols: process.stdout.columns, rows: process.stdout.rows })
 
@@ -148,10 +148,9 @@ function onKey(key: string): void {
   if (!act) return
   switch (act[0]) {
     case 'quit':
-      quit(PANE.quit)
+      quit(0)
       break
     case 'tab':
-      if (PANE.next) quit(PANE.next)
       break
     case 'pan':
       pan(panPixels(region(s, size()), act[1], act[2], panStep(settings())))

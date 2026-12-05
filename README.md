@@ -14,7 +14,7 @@ and hooks.
 | [`ghostty/`](ghostty) | the layout's config, and the hub, rail, tray, viewer and `dominusd` (Node.js); see [`docs/architecture.md`](docs/architecture.md) | `~/.config/ghostty/`, file by file |
 | [`plasmoid/`](plasmoid) | the Agents panel widget (QML) | `~/.local/share/plasma/plasmoids/`, as one folder |
 | [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test) and hooks; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
-| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws the Side panel's Diagrams, and the make-diagram skill | copied by `claude plugin install`, with the Side panel; `./install.sh` again updates it |
+| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws `Alt+D` Diagrams, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` like the TUI; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) the TUI and the desktop app both draw from | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and what runs after linking | |
@@ -33,10 +33,10 @@ Ubuntu or Kubuntu, with Node.js 26 or later (the hub, tray and viewer run on it;
 ```
 
 - **Asks first, installs after.** A short walkthrough (Inquirer, in the hub's colours) asks five
-  things: the optional parts (the btop Header, the Side panel, the KDE widget under Plasma 6), the
+  things: the optional parts (the btop Header and the KDE widget under Plasma 6), the
   editor Alt+E opens (VS Code), whether to restart stopped agents after a reboot, the
   default folder, and whether the agents the hub starts run in Claude Code's sandbox. Agent Hub and its plugin are always installed. Then a review lists, like apt,
-  what's missing: packages with versions and sizes, yazi, Claude Code, the plugin. Nothing is
+  what's missing: packages with versions and sizes, Claude Code, the plugins. Nothing is
   installed until you say yes, and sudo asks once.
 - **Answers are kept.** The hub's own settings go to its Settings (change them there later); the
   rest to `~/.config/dominus/install.json`. A later run asks nothing and only installs what's

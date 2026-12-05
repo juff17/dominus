@@ -7,7 +7,6 @@ import type { PromptId } from './prompts.ts'
 import type { SettingRow } from './catalog.ts'
 
 // name and cmd are only on a mode you added.
-export type Mode = { id: string; on: boolean; name?: string; cmd?: string }
 export type KeyKind = 'alt' | 'ghostty'
 export type Choice<V extends string = string> = { value: V; label: string }
 
@@ -18,7 +17,6 @@ export type BoolRow<K extends string = string> = Row<K, 'bool', boolean>
 export type FlagsRow<K extends string = string> = Row<K, 'flags', string[]> & { choices: Choice[] }
 // run is what Ghostty sends for a ghostty key, as config.ghostty has it.
 export type KeyRow<K extends string = string> = Row<K, 'key', string> & { kind: KeyKind; run?: string }
-export type ModesRow<K extends string = string> = Row<K, 'modes', Mode[]>
 // `empty` is what the panel shows for '' (a default the reader fills in).
 export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir: boolean; empty: string }
 export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab' }
@@ -27,7 +25,7 @@ export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { it
 // One line of text, '' for none. `empty` is what the panel shows for ''.
 export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string }
 // Any setting. SettingRow, further down, is the ones there are, by key.
-export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | KeyRow | ModesRow | FileRow | HostsRow | ListRow | TextRow
+export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | KeyRow | FileRow | HostsRow | ListRow | TextRow
 export type SettingValue = Setting['default']
 
 // A FixedLine is a value set somewhere else (KDE, layout.conf) or not up to
@@ -58,7 +56,7 @@ export type SectionWords = {
   aliases?: Record<string, Named>
   env?: Record<string, Named>
 }
-type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords>; modes?: Record<string, { name?: string; sub?: string }> }
+type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords> }
 export const T = text<SettingsText>('settings')
 export const words = (key: string): RowWords => T.rows?.[key] ?? {}
 const named = (key: string) => ({ label: words(key).label ?? key, sub: words(key).sub ?? '' })
@@ -79,7 +77,6 @@ export const flags = <K extends string>(key: K, choices: readonly string[], def:
 // An alt key layout.conf binds, or a ctrl+shift key Ghostty sends `run` for
 // (config.ghostty). '' is unbound.
 export const keybind = <K extends string>(key: K, kind: KeyKind, def: string, run?: string): KeyRow<K> => ({ key, ...named(key), type: 'key', kind, default: def, run })
-export const modes = <K extends string>(key: K, def: Mode[]): ModesRow<K> => ({ key, ...named(key), type: 'modes', default: def })
 // '' is none.
 type FileOptions = { dir?: boolean }
 export const file = <K extends string>(key: K, { dir = false }: FileOptions = {}): FileRow<K> => ({ key, ...named(key), type: 'file', dir, empty: words(key).empty ?? '', default: '' })

@@ -17,9 +17,5 @@ if [[ $1 == --panel ]]; then
 fi
 
 client=$1 dir=$2
-if ! popup_opens todo; then
-  layout display -c "$client" "Todo is off in Settings › Workspace"
-  exit 0
-fi
 session=$(layout display -p -c "$client" '#{client_session}' 2>/dev/null)
 overlay "$client" -d "$dir" ghostty-todo-panel --panel "$session"

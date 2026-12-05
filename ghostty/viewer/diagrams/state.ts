@@ -6,11 +6,9 @@ import { panesDir } from '../../services/diagrams.ts'
 
 import type { Settings } from '../../settings/catalog.ts'
 import { type CellSize, type Mouse, leftPress } from '../../tui/input.ts'
-import { type ModeLink, type PaneModes, modeAt, modeLinks, paneModes } from '../modes.ts'
 import { type Region, type View, home } from '../view.ts'
 import { type Box, type Grid, frameBox } from '../../tui/backdrop.ts'
 import { closeLabel, mouseIn } from '../../tui/overlay.ts'
-import { t } from '../../core/text.ts'
 import {
   type CellAt,
   type Diagram,
@@ -47,17 +45,11 @@ export type Config = {
   frame: boolean
   // That window (OV_UNDER, a layout window id).
   under: string
-  // The viewer pane's mode header (GV_MODES, viewer/modes.ts). The diagrams
-  // window has none.
-  pane: PaneModes
-  modes: ModeLink[]
-  header: boolean
   edge: number
   // The frame's share of the screen each way (layout.diagramsPercent).
   share: number
-  // Rows inside the frame above the picture (the frame's top, the mode
-  // header, the row of diagram chips) and below it (the hint row, the
-  // frame's bottom).
+  // Rows inside the frame above the picture (the frame's top, the row of
+  // diagram chips) and below it (the hint row, the frame's bottom).
   above: number
   below: number
 }
@@ -68,9 +60,6 @@ export function config(env: NodeJS.ProcessEnv = process.env, percent = 100): Con
   const [tabsSocket = '', tabsSession = ''] = (env.DV_TABS ?? '').split(':')
   const [pinSocket = '', pinPane = ''] = (env.DV_PANE ?? '').split(':')
   const frame = Boolean(env.DV_FRAME)
-  const pane = paneModes(t('settings.modes.diagrams.name'), frame ? {} : env)
-  const modes = modeLinks(pane)
-  const header = !frame && modes.length > 1
   const edge = frame ? 1 : 0
   return {
     panes: panesDir(env),
@@ -83,12 +72,9 @@ export function config(env: NodeJS.ProcessEnv = process.env, percent = 100): Con
     follows: Boolean(tabsSession || pinPane || env.DV_JOB),
     frame,
     under: env.OV_UNDER ?? '',
-    pane,
-    modes,
-    header,
     edge,
     share: frame ? percent : 100,
-    above: edge + (header ? 1 : 0) + 1,
+    above: edge + 1,
     below: 1 + edge,
   }
 }
@@ -204,8 +190,6 @@ function clickAction(s: DiagramState, size: Size, { row, col }: CellAt, at: Poin
   // A click outside the frame, or on its close hint, closes it, as it would
   // any overlay.
   if (s.config.frame && mouseIn(box(s, size), { button: 0, x: col, y: row }, closeLabel('keys.diagrams')) === 'close') return { act: 'quit', code: 0 }
-  const mode = s.config.header && row === 1 ? modeAt(s.config.modes, col) : undefined
-  if (mode?.exit) return { act: 'quit', code: mode.exit }
   const chip = row === chipLine(s, size) ? s.chips.find(c => col >= c.from && col <= c.to) : undefined
   if (chip) return { act: col >= chip.close ? 'close' : 'select', i: chip.i }
   return { act: 'grab', at }

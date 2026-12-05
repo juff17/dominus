@@ -125,20 +125,6 @@ setting() {
   echo "$fallback"
 }
 
-# popup_opens <mode>: whether the popup key of viewer mode <mode> (todo,
-# diagrams) opens it, which Settings › Workspace can turn off with the mode.
-# It opens when Node can't be found or can't say: only a plain "off" keeps it
-# shut, so a modes.ts that crashes never reads as the mode turned off.
-popup_opens() {
-  local NODE answer status
-  find_node || return 0
-  answer=$("$NODE" "$GHOSTTY_CONF/viewer/modes.ts" popup "$1" 2>/dev/null)
-  status=$?
-  [[ $status == 0 && $answer == off ]] && return 1
-  ((status == 0)) || ah_log warn "$AH_COMPONENT" "popup check failed" exit "$status" mode "$1"
-  return 0
-}
-
 # overlay <client> [-d <dir>] <script> [arg]...: opens bin/<script> with its
 # args as an overlay (tui/overlay.ts) on that client: a borderless tmux popup
 # over the whole window, where the view draws its own frame over the window

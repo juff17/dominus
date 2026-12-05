@@ -68,14 +68,6 @@ test('a Ghostty row moved onto a default another row gave up stays bound there',
   assert.equal(last('ctrl+shift+a'), 'keybind = ctrl+shift+a=unbind')
 })
 
-test('a moved key that passes itself through elsewhere passes the new key', () => {
-  const text = tmuxConf({ ...defaults(), 'keys.viewer': 'alt+x' }, CONF)
-  const viewer = text.slice(text.indexOf('bind -n M-x '))
-  assert.match(viewer, /^bind -n M-x if -F "#\{==:#\{window_name\},work\}"/)
-  assert.match(viewer, /\{ send-keys M-x \}/)
-  assert.doesNotMatch(text, /send-keys M-v\b/)
-})
-
 test('a keypress names an alt key with or without alt, and a Ghostty key with or without ctrl', () => {
   const alt = row('keys.help')
   const gh = row('keys.newTab')

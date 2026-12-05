@@ -3,17 +3,7 @@
 // (settings.ts) checks values against these rows.
 
 import { FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Mode, type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, keybind, list, modes, number, prompt, textRow } from './rows.ts'
-
-// The viewer pane's modes (bin/ghostty-viewer): these four, and any you add,
-// which run a command of yours in the pane and have an id that starts with x-.
-const BUILTIN_IDS = ['files', 'diff', 'todo', 'diagrams'] as const
-export type BuiltinMode = { id: (typeof BUILTIN_IDS)[number]; name: string; sub: string }
-export const BUILTIN_MODES: BuiltinMode[] = BUILTIN_IDS.map(id => ({ id, name: T.modes?.[id]?.name ?? id, sub: T.modes?.[id]?.sub ?? '' }))
-export const BUILTIN = new Map<string, BuiltinMode>(BUILTIN_MODES.map(m => [m.id, m]))
-export const isAdded = (id: string): boolean => /^x-[a-z0-9-]{1,40}$/.test(id)
-// The id stands in only for a mode no check let through.
-export const modeName = (m: Mode): string => BUILTIN.get(m.id)?.name ?? m.name ?? m.id
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, keybind, list, number, prompt, textRow } from './rows.ts'
 
 // What an agent starts with; New agent offers the same lists.
 export const MODEL = ['default', ...MODEL_IDS] as const
@@ -248,25 +238,11 @@ const DEFINED = [
     number('logger.traceLines', 15, { min: 0, max: 100, step: 5 }),
     number('logger.lineChars', 400, { min: 80, max: 2000, step: 40 }),
   ]),
-  define('workspace', 'tui', [
-    head('viewerModes'),
-    modes(
-      'workspace.modes',
-      BUILTIN_MODES.map(m => ({ id: m.id, on: true })),
-    ),
-    head('startup'),
-    choice('workspace.viewerShown', ['hidden', 'shown'], 'hidden'),
-    choice('workspace.startMode', ['first', ...BUILTIN_MODES.map(m => [m.id, m.name] as const)], 'first'),
-    head('whenAModeIsOff'),
-    choice('workspace.popupsWhenOff', ['works', 'off'], 'works'),
-  ]),
   define('layout', 'tui', [
     head('window'),
     bool('layout.header', true),
-    bool('layout.sidePanel', true),
     number('layout.railCols', 6, { min: 5, max: 12 }),
     number('layout.diagramsPercent', 85, { min: 50, max: 100, step: 5 }),
-    number('layout.viewerPercent', 30, { min: 20, max: 70, step: 5 }),
     number('layout.topRows', 10, { min: 4, max: 30 }),
     head('popups'),
     number('layout.todoWidth', 70, { min: 40, max: 100, step: 5 }),
@@ -274,13 +250,11 @@ const DEFINED = [
     number('layout.helpPercent', 80, { min: 40, max: 100, step: 5 }),
     number('layout.settingsPercent', 80, { min: 40, max: 100, step: 5 }),
   ]),
-  define('viewers', 'tui', [
+  define('diagrams', 'tui', [
     head('diagrams'),
     number('viewer.zoomStep', 15, { min: 5, max: 50, step: 5 }),
     number('viewer.panPercent', 20, { min: 5, max: 50, step: 5 }),
     number('viewer.maxZoom', 16, { min: 2, max: 32 }),
-    head('diff'),
-    number('viewer.scrollLines', 3, { min: 1, max: 20 }),
   ]),
   define('keys', 'tui', [
     head('anywhere'),
@@ -289,7 +263,6 @@ const DEFINED = [
     keybind('keys.settings', 'alt', 'alt+s'),
     keybind('keys.diagrams', 'alt', 'alt+d'),
     keybind('keys.approvals', 'alt', 'alt+a'),
-    keybind('keys.viewer', 'alt', 'alt+v'),
     keybind('keys.newAgent', 'alt', 'alt+n'),
     keybind('keys.editor', 'alt', 'alt+e'),
     keybind('keys.monitors', 'alt', 'alt+m'),

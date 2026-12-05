@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { parseInput as diagrams } from '../viewer/diagrams/diagram.ts'
-import { parseInput as diff } from '../viewer/diff/diff.ts'
 import { parseInput as todo } from '../viewer/todo/todo-ui.ts'
 import { tokenizer } from './input.ts'
 import { tokens as term } from './term.ts'
@@ -49,7 +48,7 @@ test('a mouse report or arrow a read cuts in two comes whole from the next read'
 // Each row feeds the same bytes to every view's tokenizer, which differ only
 // in the options they take (Alt, SS3, terminal replies, how a release is
 // named); a sequence never runs on into the next one, whichever view reads it.
-const TOKENIZERS = { term, todo, diff, diagrams }
+const TOKENIZERS = { term, todo, diagrams }
 type Name = keyof typeof TOKENIZERS
 
 // [what, input, { tokenizer: tokens }]
@@ -60,7 +59,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: 'a' }, { key: 'b' }],
       todo: [{ key: 'a' }, { key: 'b' }],
-      diff: [{ key: 'a' }, { key: 'b' }],
       diagrams: [{ key: 'a' }, { key: 'b' }],
     },
   ],
@@ -70,7 +68,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\r' }, { key: '\x03' }, { key: '\t' }, { key: ' ' }, { key: '\x13' }],
       todo: [{ key: '\r' }, { key: '\x03' }, { key: '\t' }, { key: ' ' }, { key: '\x13' }],
-      diff: [{ key: '\r' }, { key: '\x03' }, { key: '\t' }, { key: ' ' }, { key: '\x13' }],
       diagrams: [{ key: '\r' }, { key: '\x03' }, { key: '\t' }, { key: ' ' }, { key: '\x13' }],
     },
   ],
@@ -80,7 +77,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[A' }, { key: '\x1b[B' }, { key: '\x1b[C' }, { key: '\x1b[D' }],
       todo: [{ key: '\x1b[A' }, { key: '\x1b[B' }, { key: '\x1b[C' }, { key: '\x1b[D' }],
-      diff: [{ key: '\x1b[A' }, { key: '\x1b[B' }, { key: '\x1b[C' }, { key: '\x1b[D' }],
       diagrams: [{ key: '\x1b[A' }, { key: '\x1b[B' }, { key: '\x1b[C' }, { key: '\x1b[D' }],
     },
   ],
@@ -90,7 +86,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: 'j' }, { key: '\x1b[B' }, { key: 'k' }],
       todo: [{ key: 'j' }, { key: '\x1b[B' }, { key: 'k' }],
-      diff: [{ key: 'j' }, { key: '\x1b[B' }, { key: 'k' }],
       diagrams: [{ key: 'j' }, { key: '\x1b[B' }, { key: 'k' }],
     },
   ],
@@ -100,7 +95,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1bOP' }, { key: '\x1bOA' }],
       todo: [{ key: '\x1bO' }, { key: 'P' }, { key: '\x1bO' }, { key: 'A' }],
-      diff: [{ key: '\x1bO' }, { key: 'P' }, { key: '\x1bO' }, { key: 'A' }],
       diagrams: [{ key: '\x1b' }, { key: 'O' }, { key: 'P' }, { key: '\x1b' }, { key: 'O' }, { key: 'A' }],
     },
   ],
@@ -110,7 +104,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[5~' }, { key: '\x1b[6~' }, { key: '\x1b[Z' }, { key: '\x1b[9100~' }],
       todo: [{ key: '\x1b[5~' }, { key: '\x1b[6~' }, { key: '\x1b[Z' }, { key: '\x1b[9100~' }],
-      diff: [{ key: '\x1b[5~' }, { key: '\x1b[6~' }, { key: '\x1b[Z' }, { key: '\x1b[9100~' }],
       diagrams: [{ key: '\x1b[5~' }, { key: '\x1b[6~' }, { key: '\x1b[Z' }, { key: '\x1b[9100~' }],
     },
   ],
@@ -122,7 +115,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[9104~' }, { mouse: { button: 65, x: 10, y: 5, up: false } }, { key: '\x1b[9104~' }, { key: 'x' }],
       todo: [{ key: '\x1b[9104~' }, { mouse: { button: 65, x: 10, y: 5, released: false } }, { key: '\x1b[9104~' }, { key: 'x' }],
-      diff: [{ key: '\x1b[9104~' }, { mouse: { button: 65, x: 10, y: 5, released: false } }, { key: '\x1b[9104~' }, { key: 'x' }],
       diagrams: [{ key: '\x1b[9104~' }, { mouse: { button: 65, x: 10, y: 5, released: false } }, { key: '\x1b[9104~' }, { key: 'x' }],
     },
   ],
@@ -132,7 +124,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[1;5C' }],
       todo: [{ key: '\x1b[1;5C' }],
-      diff: [{ key: '\x1b[1;5C' }],
       diagrams: [{ key: '\x1b[1;5C' }],
     },
   ],
@@ -142,7 +133,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[5~' }, { key: '\x1b[A' }],
       todo: [{ key: '\x1b[5~' }, { key: '\x1b[A' }],
-      diff: [{ key: '\x1b[5~' }, { key: '\x1b[A' }],
       diagrams: [{ key: '\x1b[5~' }, { key: '\x1b[A' }],
     },
   ],
@@ -152,7 +142,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[6~' }, { mouse: { button: 0, x: 3, y: 4, up: false } }],
       todo: [{ key: '\x1b[6~' }, { mouse: { button: 0, x: 3, y: 4, released: false } }],
-      diff: [{ key: '\x1b[6~' }, { mouse: { button: 0, x: 3, y: 4, released: false } }],
       diagrams: [{ key: '\x1b[6~' }, { mouse: { button: 0, x: 3, y: 4, released: false } }],
     },
   ],
@@ -162,7 +151,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1bq' }, { key: '\x1bt' }, { key: '\x1bd' }],
       todo: [{ key: '\x1bq' }, { key: '\x1bt' }, { key: '\x1bd' }],
-      diff: [{ key: '\x1bq' }, { key: '\x1bt' }, { key: '\x1bd' }],
       diagrams: [{ key: '\x1bq' }, { key: '\x1bt' }, { key: '\x1bd' }],
     },
   ],
@@ -172,7 +160,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1bQ' }],
       todo: [{ key: '\x1bQ' }],
-      diff: [{ key: '\x1bQ' }],
       diagrams: [{ key: '\x1b' }, { key: 'Q' }],
     },
   ],
@@ -182,7 +169,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b1' }],
       todo: [{ key: '\x1b' }, { key: '1' }],
-      diff: [{ key: '\x1b1' }],
       diagrams: [{ key: '\x1b' }, { key: '1' }],
     },
   ],
@@ -192,7 +178,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b ' }],
       todo: [{ key: '\x1b' }, { key: ' ' }],
-      diff: [{ key: '\x1b ' }],
       diagrams: [{ key: '\x1b' }, { key: ' ' }],
     },
   ],
@@ -202,7 +187,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[' }],
       todo: [{ key: '\x1b' }, { key: '[' }],
-      diff: [{ key: '\x1b[' }],
       diagrams: [{ key: '\x1b' }, { key: '[' }],
     },
   ],
@@ -212,7 +196,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b' }],
       todo: [{ key: '\x1b' }],
-      diff: [{ key: '\x1b' }],
       diagrams: [{ key: '\x1b' }],
     },
   ],
@@ -222,7 +205,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: 'a' }, { key: '\x1b' }],
       todo: [{ key: 'a' }, { key: '\x1b' }],
-      diff: [{ key: 'a' }, { key: '\x1b' }],
       diagrams: [{ key: 'a' }, { key: '\x1b' }],
     },
   ],
@@ -232,7 +214,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b' }, { key: '\x1b' }],
       todo: [{ key: '\x1b' }, { key: '\x1b' }],
-      diff: [{ key: '\x1b' }, { key: '\x1b' }],
       diagrams: [{ key: '\x1b' }, { key: '\x1b' }],
     },
   ],
@@ -244,7 +225,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b' }, { mouse: { button: 0, x: 30, y: 5, up: false } }, { key: '\x1b' }, { key: '\x1b[A' }],
       todo: [{ key: '\x1b' }, { mouse: { button: 0, x: 30, y: 5, released: false } }, { key: '\x1b' }, { key: '\x1b[A' }],
-      diff: [{ key: '\x1b' }, { mouse: { button: 0, x: 30, y: 5, released: false } }, { key: '\x1b' }, { key: '\x1b[A' }],
       diagrams: [{ key: '\x1b' }, { mouse: { button: 0, x: 30, y: 5, released: false } }, { key: '\x1b' }, { key: '\x1b[A' }],
     },
   ],
@@ -254,7 +234,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ paste: 'hi\nthere' }, { key: 'z' }],
       todo: [{ paste: 'hi\nthere' }, { key: 'z' }],
-      diff: [{ key: '\x1b[200~' }, { key: 'h' }, { key: 'i' }, { key: '\n' }, { key: 't' }, { key: 'h' }, { key: 'e' }, { key: 'r' }, { key: 'e' }, { key: '\x1b[201~' }, { key: 'z' }],
       diagrams: [{ key: '\x1b[200~' }, { key: 'h' }, { key: 'i' }, { key: '\n' }, { key: 't' }, { key: 'h' }, { key: 'e' }, { key: 'r' }, { key: 'e' }, { key: '\x1b[201~' }, { key: 'z' }],
     },
   ],
@@ -266,7 +245,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ paste: 'ab' }, { paste: 'c\nd' }, { key: 'z' }],
       todo: [{ paste: 'ab' }, { paste: 'c\nd' }, { key: 'z' }],
-      diff: [{ key: '\x1b[200~' }, { key: 'a' }, { key: 'b' }, { key: 'c' }, { key: '\n' }, { key: 'd' }, { key: '\x1b[201~' }, { key: 'z' }],
       diagrams: [{ key: '\x1b[200~' }, { key: 'a' }, { key: 'b' }, { key: 'c' }, { key: '\n' }, { key: 'd' }, { key: '\x1b[201~' }, { key: 'z' }],
     },
   ],
@@ -276,7 +254,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ paste: '' }],
       todo: [{ paste: '' }],
-      diff: [{ key: '\x1b[200~' }, { key: '\x1b[201~' }],
       diagrams: [{ key: '\x1b[200~' }, { key: '\x1b[201~' }],
     },
   ],
@@ -286,7 +263,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ mouse: { button: 0, x: 12, y: 7, up: false } }, { mouse: { button: 0, x: 12, y: 7, up: true } }],
       todo: [{ mouse: { button: 0, x: 12, y: 7, released: false } }, { mouse: { button: 0, x: 12, y: 7, released: true } }],
-      diff: [{ mouse: { button: 0, x: 12, y: 7, released: false } }, { mouse: { button: 0, x: 12, y: 7, released: true } }],
       diagrams: [{ mouse: { button: 0, x: 12, y: 7, released: false } }, { mouse: { button: 0, x: 12, y: 7, released: true } }],
     },
   ],
@@ -296,7 +272,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ mouse: { button: 64, x: 1, y: 2, up: false } }, { mouse: { button: 65, x: 1, y: 2, up: false } }, { mouse: { button: 32, x: 5, y: 5, up: false } }],
       todo: [{ mouse: { button: 64, x: 1, y: 2, released: false } }, { mouse: { button: 65, x: 1, y: 2, released: false } }, { mouse: { button: 32, x: 5, y: 5, released: false } }],
-      diff: [{ mouse: { button: 64, x: 1, y: 2, released: false } }, { mouse: { button: 65, x: 1, y: 2, released: false } }, { mouse: { button: 32, x: 5, y: 5, released: false } }],
       diagrams: [{ mouse: { button: 64, x: 1, y: 2, released: false } }, { mouse: { button: 65, x: 1, y: 2, released: false } }, { mouse: { button: 32, x: 5, y: 5, released: false } }],
     },
   ],
@@ -306,7 +281,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[6;20;10t' }],
       todo: [{ key: '\x1b[6;20;10t' }],
-      diff: [{ key: '\x1b[6;20;10t' }],
       diagrams: [{ cell: { ch: 20, cw: 10 } }],
     },
   ],
@@ -316,7 +290,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[6;0;0t' }],
       todo: [{ key: '\x1b[6;0;0t' }],
-      diff: [{ key: '\x1b[6;0;0t' }],
       diagrams: [{ cell: { ch: 0, cw: 0 } }],
     },
   ],
@@ -326,7 +299,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '\x1b[?1016;1$y' }, { key: '\x1b[?1016;2$y' }, { key: '\x1b[?1016;3$y' }],
       todo: [{ key: '\x1b[?1016;1$y' }, { key: '\x1b[?1016;2$y' }, { key: '\x1b[?1016;3$y' }],
-      diff: [{ key: '\x1b[?1016;1$y' }, { key: '\x1b[?1016;2$y' }, { key: '\x1b[?1016;3$y' }],
       diagrams: [{ pixels: true }, { pixels: false }, { pixels: true }],
     },
   ],
@@ -336,7 +308,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '日' }, { key: '🙂' }],
       todo: [{ key: '日' }, { key: '🙂' }],
-      diff: [{ key: '日' }, { key: '🙂' }],
       diagrams: [{ key: '日' }, { key: '🙂' }],
     },
   ],
@@ -346,7 +317,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: 'é' }],
       todo: [{ key: 'é' }],
-      diff: [{ key: 'é' }],
       diagrams: [{ key: 'é' }],
     },
   ],
@@ -356,7 +326,6 @@ const ROWS: [string, string | string[], Record<Name, unknown[]>][] = [
     {
       term: [{ key: '' }, { key: '\b' }],
       todo: [{ key: '' }, { key: '\b' }],
-      diff: [{ key: '' }, { key: '\b' }],
       diagrams: [{ key: '' }, { key: '\b' }],
     },
   ],
@@ -372,5 +341,5 @@ for (const [name, input, want] of ROWS)
 // A tokenizer settles a read when it's called, so what it carries to the
 // next read doesn't hang on the caller looking at every token.
 test('every tokenizer returns its tokens as an array', () => {
-  for (const parse of [term, todo, diff, diagrams]) assert.ok(Array.isArray(parse('a')))
+  for (const parse of [term, todo, diagrams]) assert.ok(Array.isArray(parse('a')))
 })

@@ -25,10 +25,6 @@ elif [[ $from == %* ]]; then
 else
   pick="DV_TABS=$AH_TABS_SOCKET:$from"
 fi
-popup_opens diagrams || {
-  layout display -t "$session:" "Diagrams are off in Settings › Workspace"
-  exit 0
-}
 # A second quick press runs this again before the first's window is made;
 # it waits, so the first's window is there to go below.
 window_lock "$win" diagrams

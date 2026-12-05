@@ -1,4 +1,4 @@
-// What this machine already has, for plan.ts: Debian packages, yazi, Claude
+// What this machine already has, for plan.ts: Debian packages, Claude
 // Code and this repo's plugins, and whether KDE Plasma 6 is running. Only
 // reads; every command that fails counts as "not there".
 
@@ -82,7 +82,6 @@ export function probe(pkgs: string[]): Probe {
     apt,
     installed: have,
     aptInfo: Object.fromEntries(pkgs.filter(p => apt && !have.has(p)).map(p => [p, aptInfo(p)])),
-    yazi: onPath('yazi') || run('snap', ['list', 'yazi']).ok,
     claude: claude !== null,
     plugin: plugins.has(PLUGIN),
     repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),

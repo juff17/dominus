@@ -93,9 +93,8 @@ test('a filing Claude is still on spins, with its card', () => {
   assert.equal(draw(state({ filing: true, cursorId: 'j0k' })), golden('filing'))
 })
 
-test('the header: the popup’s frame, or the mode tabs in the viewer pane', () => {
+test('the header: the popup’s frame', () => {
   assert.equal(drawPopup(state({ env: { TD_POPUP: '1' } })), golden('popup'))
-  assert.equal(draw(state({ env: { GV_MODES: 'Files\tDiff\tTodo\tDiagrams', GV_AT: '2', GV_QUIT: '10' } })), golden('modes'))
 })
 
 test('a note said while a prompt is open shows on the row above it', () => {

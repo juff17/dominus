@@ -7,8 +7,8 @@ import { tilde } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { type PromptId, fileOf } from '../../settings/prompts.ts'
 import { settingsFile, show } from '../../settings/settings.ts'
-import { BUILTIN_MODES, SECTIONS, type SettingRow, type Settings } from '../../settings/catalog.ts'
-import type { EnvLine, FixedLine, Heading, Mode, PromptLine } from '../../settings/rows.ts'
+import { SECTIONS, type Settings } from '../../settings/catalog.ts'
+import type { EnvLine, FixedLine, Heading, PromptLine } from '../../settings/rows.ts'
 import { type Hint, hintSpansAfter } from '../../tui/chrome.ts'
 import { matchesOf } from '../../tui/complete.ts'
 import { checks, chips, field, onOff, select } from '../../tui/controls.ts'
@@ -17,7 +17,7 @@ import type { Size } from '../../tui/overlay.ts'
 import { ACCENT, BOLD, type Line, P, type Span, bg, fg, render, spanWidth, split, width } from '../../tui/term.ts'
 import { CLI, type ForgeId } from '../../core/forge.ts'
 import type { JiraKey } from '../../settings/env.ts'
-import { type FileInput, type Input, type Item, type SettingItem, type SettingsState, current, loginKey, logins, modeRows, pathGhost } from './state.ts'
+import { type FileInput, type Input, type Item, type SettingItem, type SettingsState, current, loginKey, logins, pathGhost } from './state.ts'
 import { TONE_COLOR } from '../shared/note.ts'
 
 export const NAV = 22
@@ -45,8 +45,6 @@ const BASE = bg(P.base)
 const SEL = bg(P.surface0)
 
 export const bodyRows = (rows: number): number => Math.max(1, rows - TOP - BOTTOM)
-
-const modeSub = (m: Mode): string => BUILTIN_MODES.find(b => b.id === m.id)?.sub ?? t('settings.ui.addedMode', { cmd: m.cmd ?? '' })
 
 function valueSpans(r: SettingItem, sh: Shown, on: boolean, flag: number, capture: boolean): Span[] {
   const values = sh.values
@@ -127,21 +125,6 @@ function fixed(b: Body, r: FixedLine, w: number): void {
   b.lines.push(...twoLines([[`  ${r.label}`, fg(P.text)]], [[r.fixed, fg(P.sub)]], r.sub, w, BASE))
 }
 
-function modes(b: Body, r: Extract<SettingRow, { type: 'modes' }>, s: SettingsState, values: Settings, w: number): void {
-  for (const m of modeRows(r, values)) {
-    const on = b.at.length === s.sel
-    const fill = on ? SEL : BASE
-    const add = m.type === 'addMode'
-    const name = add ? m.label : `⠿ ${m.index + 1}  ${m.label}`
-    const value: Span[] = add ? [['a', fg(ACCENT)], [` ${t('hints.add')}`, fg(P.sub)]] : onOff(m.mode.on)
-    b.at.push(b.lines.length)
-    b.lines.push(
-      ...twoLines([['  '], [name, (on ? BOLD : '') + fg(add ? ACCENT : P.text)]], value, add ? t('settings.ui.addModeSub') : modeSub(m.mode), w, fill)
-    )
-  }
-  b.lines.push(render([[`  ${r.sub}`, fg(P.overlay1)]], w, BASE))
-}
-
 function setting(b: Body, r: SettingItem, s: SettingsState, sh: Shown, w: number): void {
   const on = b.at.length === s.sel
   const fill = on ? SEL : BASE
@@ -166,7 +149,6 @@ function content(s: SettingsState, w: number, sh: Shown): Body {
     else if ('prompt' in r) prompt(b, r, w, sh)
     else if ('fixed' in r) fixed(b, r, w)
     else if ('env' in r) envRow(b, r, w, sh)
-    else if (r.type === 'modes') modes(b, r, s, sh.values, w)
     else setting(b, r, s, sh, w)
   }
   return b
@@ -208,10 +190,6 @@ function rowHints(r: Item, capture: boolean): Hint[] {
       return capture
         ? [['esc', H('cancel')], ['backspace', K('unbind')]]
         : [['↵', K('pressNewKey')], ['backspace', K('unbind')]]
-    case 'mode':
-      return [['space', H('onOff')], ['J K', H('move')], ['x', H('remove')], ['a', H('add')]]
-    case 'addMode':
-      return [['↵', K('addMode')]]
     case 'file':
       return [['↵', K('typePath')], ['backspace', H('clear')]]
     case 'hosts':
@@ -241,9 +219,7 @@ function asking(input: Input): [ask: string, done: string] {
   if (input.field === 'file') return [t('settings.ui.askFile', { label: input.label }), t('hints.save')]
   if (input.field === 'hosts') return [t('settings.ui.askHosts', { label: input.label }), t('hints.save')]
   if (input.field === 'list') return [t('settings.ui.askList', { label: input.label }), t('hints.save')]
-  if (input.field === 'text') return [t('settings.ui.askText', { label: input.label }), t('hints.save')]
-  if (input.field === 'name') return [t('settings.ui.askName'), t('hints.next')]
-  return [t('settings.ui.askCommand', { name: input.name }), t('hints.add')]
+  return [t('settings.ui.askText', { label: input.label }), t('hints.save')]
 }
 
 function promptLine(s: SettingsState, input: Input, w: number): string {

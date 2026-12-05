@@ -89,10 +89,8 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.deepEqual(changes(calls), [
       'sudo -v',
-      'sudo apt-get install -y ghostty tmux jq btop imagemagick',
-      'apt-get install -y ghostty tmux jq btop imagemagick',
-      'sudo snap install yazi --classic',
-      'snap install yazi --classic',
+      'sudo apt-get install -y ghostty tmux jq imagemagick btop',
+      'apt-get install -y ghostty tmux jq imagemagick btop',
       `claude plugin marketplace add ${REPO}`,
       'claude plugin install dominus@dominus --scope user',
       'npm ci --omit=dev --no-audit --no-fund',

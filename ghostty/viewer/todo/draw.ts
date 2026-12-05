@@ -6,7 +6,7 @@ import { basename } from 'node:path'
 import { t } from '../../core/text.ts'
 import { LONGEST_MODEL_ID, modelLabel, modelName } from '../../settings/models.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { type Hint, keyHints, keyHintsWidth, modeHeader, switchCol } from '../../tui/chrome.ts'
+import { type Hint, keyHints, keyHintsWidth, modeHeader } from '../../tui/chrome.ts'
 import { ansi, chips, confirm, field, fieldLabel, radio, select } from '../../tui/controls.ts'
 import { ACCENT, BG, BOLD, FG, ITALIC, P, RESET, STRIKE, fg } from '../../tui/palette.ts'
 import { frame as screenFrame } from '../../tui/screen.ts'
@@ -85,12 +85,11 @@ type Frame = { s: State; cols: number; now: number; settings: () => Settings; fi
 
 const tabOf = (f: Frame, pane: string | undefined, server: string | undefined): string => tabs.tabOf(pane, f.s.panes, f.s.config.win, server)
 
-function header({ s, cols }: Frame): string[] {
-  const { popup, pane, modes } = s.config
-  return popup ? [] : [modeHeader(modes, pane.at, pane.next, switchCol(cols))]
+function header({ s }: Frame): string[] {
+  return s.config.popup ? [] : [modeHeader([{ label: ` ${TITLE} ` }], 0)]
 }
 
-export const TITLE = t('settings.modes.todo.name')
+export const TITLE = t('settings.sections.todo.name')
 
 function summary({ s, cols }: Frame, view: Arranged): string {
   const scope = s.only ? ui.scopeName(s.here.repo) : t('todo.allRepos')

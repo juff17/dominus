@@ -20,16 +20,6 @@ test('config: the folder, the tab session and its window, and the popup', () => 
   assert.equal(config({ DV_TABS: 'tabs:hubtabs-3' }, argv(), '/cwd').win, 0)
 })
 
-test('config: the mode tabs in the viewer pane, none in the popup', () => {
-  const env = { GV_MODES: 'Files\tTodo', GV_AT: '1', GV_QUIT: '10' }
-  const pane = config(env, argv(), '/cwd')
-  assert.deepEqual(pane.modes, [{ label: ' Files ', exit: 10 }, { label: ' Todo ', exit: 0 }])
-  assert.equal(pane.pane.quit, 10)
-  const popup = config({ ...env, TD_POPUP: '1' }, argv(), '/cwd')
-  assert.deepEqual(popup.modes, [{ label: ' Todo ', exit: 0 }])
-  assert.equal(popup.pane.quit, 0)
-})
-
 test('moveCursor walks the list and says whether it moved', () => {
   const s = createState(config({}, argv(), '/cwd'))
   assert.equal(moveCursor(s, 1, []), false)

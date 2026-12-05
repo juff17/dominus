@@ -19,20 +19,17 @@ run_layout() {
   local win=$1 session="layout-$1" rows cols tabs top top_height
   read -r rows cols < <(stty size </dev/tty) || return
   top_height=$(top_rows)
-  # Settings › Layout: the btop header and the side panel can be left out.
-  local header panel
+  # Settings › Layout: the btop header can be left out.
+  local header
   header=$(setting layout.header '' true)
-  panel=$(setting layout.sidePanel '' true)
   # One with a client is a live window's, which two surfaces claiming the same
   # number would otherwise close; leave it be and give this one a shell.
   if [[ -n $(layout list-clients -t "=$session" 2>/dev/null) ]]; then
     ah_log error "$AH_COMPONENT" "window already laid out" win "$win"
     return 1
   fi
-  # Left over from an earlier Ghostty process that reused the window number,
-  # as is the folder Files was to open in next.
+  # Left over from an earlier Ghostty process that reused the window number.
   layout kill-session -t "=$session" 2>/dev/null
-  rm -f "$(viewer_dir_file "$win")"
   layout new-session -d -s "$session" -x "$cols" -y "$rows" -c "$PWD" \
     "$SELF" tabs "$win" "$PWD" || { pane_failed "$?" tabs "$win"; return; }
   tabs=$(layout display -p -t "$session" '#{pane_id}')
@@ -49,22 +46,7 @@ run_layout() {
   # The rail and the hub window; this replaces the hook above with one that
   # also keeps the rails' width.
   add_hub "$win"
-  [[ $panel != false && $(setting workspace.viewerShown '' hidden) == shown ]] &&
-    setsid -f "$SELF" viewer "$win" "$PWD" >/dev/null 2>&1
   exec tmux -L "$AH_LAYOUT_SOCKET" attach-session -t "$session"
-}
-
-# Opens the viewer once the window's session is attached: yazi needs Ghostty
-# there to answer its questions. Doing it now, before Claude starts, keeps
-# Claude's start from taking focus away while you type.
-run_viewer() {
-  local i
-  for ((i = 0; i < 100; i++)); do
-    [[ -n $(layout list-clients -t "=layout-$1" 2>/dev/null) ]] && break
-    sleep 0.05
-  done
-  open_viewer "$1" "$2"
-  exit
 }
 
 # btop, started again whenever it exits, so quitting it by accident doesn't
@@ -138,7 +120,6 @@ new_window() {
 case ${1:-} in
   top) run_top ;;
   tabs) run_tabs "$2" "$3" ;;
-  viewer) run_viewer "$2" "$3" ;;
   closed) run_closed "$2" ;;
 esac
 if win=$(new_window); then

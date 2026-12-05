@@ -70,7 +70,6 @@ function current(saved: Answers, desktop: boolean): Current {
   const s = load()
   return {
     header: s['layout.header'],
-    sidePanel: s['layout.sidePanel'],
     // Plasma not seen (over SSH, from a text console, plasmashell can't
     // answer) keeps the answer given before, rather than unlinking it.
     widget: saved.widget ?? desktop,
@@ -89,7 +88,6 @@ const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.han
 function savePicked(now: Current, picked: Picked): void {
   const changes: [string, unknown, unknown][] = [
     ['layout.header', now.header, picked.header],
-    ['layout.sidePanel', now.sidePanel, picked.sidePanel],
     ['editor.app', now.editor, picked.editor],
     ['hub.restartStopped', now.restartStopped, picked.restartStopped],
     ['general.folder', now.folder, picked.folder],
@@ -122,12 +120,12 @@ async function main(argv: string[]): Promise<number> {
     picked = await runPages(await loadPrompts(), screen, now, desktop)
     savePicked(now, picked)
     saveAnswers({ asked: true, widget: picked.widget })
-    log.info('answers saved', { header: picked.header, sidePanel: picked.sidePanel, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
+    log.info('answers saved', { header: picked.header, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
   }
 
-  const choices = { header: picked.header, sidePanel: picked.sidePanel, widget: picked.widget, sandbox: picked.sandbox }
+  const choices = { header: picked.header, widget: picked.widget, sandbox: picked.sandbox }
   if (flag('--links')) {
-    writeFileSync(planPath, planFile({ apt: [], byHand: [], yazi: false, claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [] }))
+    writeFileSync(planPath, planFile({ apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [] }))
     return 0
   }
   const found = probe(packagesFor(choices))
@@ -143,12 +141,12 @@ async function main(argv: string[]): Promise<number> {
     const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message: 'Install these?', default: true })))
     if (!yes) {
       out(tty ? 'Nothing installed. Your answers are saved; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
-      log.info('install declined', { apt: plan.apt, yazi: plan.yazi, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams })
+      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams })
       return 10
     }
   }
   writeFileSync(planPath, planFile(plan))
-  log.info('install approved', { apt: plan.apt, yazi: plan.yazi, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget })
+  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget })
   return 0
 }
 

@@ -7,11 +7,11 @@ import { run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { type Menu, complete, suggestion } from '../../tui/complete.ts'
 import { editField, insertAt, length } from '../../tui/line.ts'
-import { addedId, load, parseHosts, parseList, step, toggleFlag, valid } from '../../settings/settings.ts'
-import { BUILTIN_MODES, type RowOf, SECTIONS, type SettingKey, type SettingRow, type Settings, isAdded, modeName, row } from '../../settings/catalog.ts'
-import { type Mode, isSetting } from '../../settings/rows.ts'
+import { load, parseHosts, parseList, step, toggleFlag, valid } from '../../settings/settings.ts'
+import { type RowOf, SECTIONS, type SettingKey, type SettingRow, type Settings, row } from '../../settings/catalog.ts'
+import { isSetting } from '../../settings/rows.ts'
 import { type KeybindRow, captured, clash } from '../../settings/keybinds.ts'
-import { type ForgeId, loggedIn, onPath } from '../../core/forge.ts'
+import { type ForgeId, loggedIn } from '../../core/forge.ts'
 import type { Note } from '../shared/note.ts'
 import { expandHome } from '../../core/paths.ts'
 import { type Caller, apiCaller } from '../../services/remote.ts'
@@ -25,12 +25,10 @@ const log = logger('settings-panel')
 // answered.
 export const effects: {
   api: Caller
-  hasYazi: () => boolean
   loggedIn: (forge: ForgeId, host: string) => Promise<boolean>
   changed: () => void
 } = {
   api: apiCaller(),
-  hasYazi: () => onPath('yazi'),
   loggedIn: (forge, host) => loggedIn(forge, host, run),
   changed: () => {},
 }
@@ -85,28 +83,23 @@ export function askLogins(values: Pick<Settings, 'monitors.githubHosts' | 'monit
   }
 }
 
-type ModesKey = Extract<SettingRow, { type: 'modes' }>['key']
 type FileRow = Extract<SettingRow, { type: 'file' }>
 type HostsRow = Extract<SettingRow, { type: 'hosts' }>
 type ListRow = Extract<SettingRow, { type: 'list' }>
 type TextRow = Extract<SettingRow, { type: 'text' }>
 type SteppedRow = Extract<SettingRow, { type: 'choice' | 'number' | 'bool' }>
 
-// Each mode row carries the list's key, so a row knows which setting it's in.
-export type ModeItem = { key: ModesKey; type: 'mode'; index: number; mode: Mode; label: string }
-export type AddModeItem = { key: ModesKey; type: 'addMode'; label: string }
-export type SettingItem = Exclude<SettingRow, { type: 'modes' }>
-export type Item = SettingItem | ModeItem | AddModeItem
+export type SettingItem = SettingRow
+export type Item = SettingItem
 
 // `at` undefined is the caret at the end. `files` is whether completion
 // offers files, or only folders. Hosts and lists are typed as one line,
 // comma apart.
-export type ModeInput = { field: 'name' | 'cmd'; key: ModesKey; name: string; text: string }
 export type FileInput = { field: 'file'; key: FileRow['key']; label: string; text: string; files: boolean; menu: Menu | null; at?: number }
 export type HostsInput = { field: 'hosts'; key: HostsRow['key']; label: string; text: string; at?: number }
 export type ListInput = { field: 'list'; key: ListRow['key']; label: string; text: string; at?: number }
 export type TextInput = { field: 'text'; key: TextRow['key']; label: string; text: string; at?: number }
-export type Input = ModeInput | FileInput | HostsInput | ListInput | TextInput
+export type Input = FileInput | HostsInput | ListInput | TextInput
 // The longest command or path set() takes.
 const LONGEST = 500
 
@@ -131,19 +124,12 @@ export const start = (id?: string): SettingsState => ({
   input: null,
 })
 
-export const modeRows = (r: { key: ModesKey }, now: Settings = values()): (ModeItem | AddModeItem)[] => [
-  ...now[r.key].map((m, index): ModeItem => ({ key: r.key, type: 'mode', index, mode: m, label: modeName(m) })),
-  { key: r.key, type: 'addMode', label: t('settings.ui.addMode') },
-]
-
-// Not the lines that only say where an agent's instructions are; a list of
-// modes is a row each.
-export const items = (s: Pick<SettingsState, 'sec'>): Item[] =>
-  SECTIONS[s.sec].rows.filter(isSetting).flatMap((r): Item[] => (r.type === 'modes' ? modeRows(r) : [r]))
+// Not the lines that only say where an agent's instructions are.
+export const items = (s: Pick<SettingsState, 'sec'>): Item[] => SECTIONS[s.sec].rows.filter(isSetting)
 export const current = (s: Pick<SettingsState, 'sec' | 'sel'>): Item => items(s)[s.sel]
 
 // Which row an item is, apart from where the list puts it.
-const itemId = (i: Item | undefined): string => (!i ? '' : i.type === 'mode' ? `${i.key}:${i.mode.id}` : i.type === 'addMode' ? `${i.key}:+` : i.key)
+const itemId = (i: Item | undefined): string => (!i ? '' : i.key)
 
 const mark = (s: SettingsState, list: Item[] = items(s)): void => {
   s.seen = { sec: s.sec, sel: s.sel, id: itemId(list[s.sel]) }
@@ -232,69 +218,6 @@ const say = (s: SettingsState, text: string): void => {
   s.note = { text, tone: 'warn' }
 }
 
-// A string from fn is a note to show instead of saving.
-function editModes(s: SettingsState, key: ModesKey, fn: (list: Mode[]) => Mode[] | string): boolean {
-  const out = fn(values()[key].map(m => ({ ...m })))
-  if (typeof out === 'string') {
-    say(s, out)
-    return false
-  }
-  return save(s, key, out)
-}
-
-// Why the viewer pane would have nothing to run with this list, or null.
-// bin/ghostty-viewer skips Files without yazi, so Files alone on is as bad
-// as none on.
-function noneRuns(list: Mode[]): string | null {
-  if (list.some(m => m.on && (m.id !== 'files' || effects.hasYazi()))) return null
-  return list.some(m => m.on) ? t('settings.ui.filesNeedsYazi') : t('settings.ui.oneModeOn')
-}
-
-function flipMode(s: SettingsState, { key, index }: ModeItem): void {
-  editModes(s, key, list => {
-    list[index].on = !list[index].on
-    return noneRuns(list) ?? list
-  })
-}
-
-function moveMode(s: SettingsState, { key, index }: ModeItem, dir: -1 | 1): void {
-  const to = index + dir
-  if (to < 0 || to >= values()[key].length) return
-  const moved = editModes(s, key, list => {
-    ;[list[index], list[to]] = [list[to], list[index]]
-    return list
-  })
-  if (moved) pickRow(s, s.sel + dir)
-}
-
-function removeMode(s: SettingsState, { key, index, mode }: ModeItem) {
-  if (!isAdded(mode.id)) return say(s, t('settings.ui.builtIn', { name: modeName(mode) }))
-  editModes(s, key, list => {
-    list.splice(index, 1)
-    return noneRuns(list) ?? list
-  })
-  pickRow(s, s.sel)
-}
-
-// Ones you added stay, after the built-ins. Like J and K, the mode stays
-// selected wherever the new order puts it.
-function resetModes(s: SettingsState, r: ModeItem | AddModeItem): void {
-  const saved = editModes(s, r.key, list => [...BUILTIN_MODES.map(b => ({ id: b.id, on: true })), ...list.filter(m => isAdded(m.id))])
-  if (!saved || r.type !== 'mode') return
-  const at = items(s).findIndex(i => i.type === 'mode' && i.mode.id === r.mode.id)
-  if (at >= 0) pickRow(s, at)
-}
-
-export function startAdd(s: SettingsState): void {
-  const list = items(s)
-  const at = list.findIndex(i => i.type === 'addMode')
-  const add = list[at]
-  if (add?.type !== 'addMode') return
-  s.sel = at
-  s.input = { field: 'name', key: add.key, name: '', text: '' }
-  s.note = null
-}
-
 function inputKey(s: SettingsState, input: Input, key: string) {
   if (key === '\x1b' || key === '\x03') {
     s.input = null
@@ -304,13 +227,6 @@ function inputKey(s: SettingsState, input: Input, key: string) {
   if (key === '\r') return submit(s, input)
   if (input.field === 'file') return pathKey(input, key)
   if (input.field === 'hosts' || input.field === 'list' || input.field === 'text') return void editField(input, 'text', key)
-  if (key === '\x7f' || key === '\b') {
-    input.text = [...input.text].slice(0, -1).join('')
-    return
-  }
-  // Counted in code points: the tokenizer hands an emoji over as one key of
-  // two UTF-16 units.
-  if ([...key].length === 1 && key >= ' ') typeText(s, key)
 }
 
 function submit(s: SettingsState, input: Input) {
@@ -319,17 +235,6 @@ function submit(s: SettingsState, input: Input) {
   if (input.field === 'hosts') return saveHosts(s, input.key, text)
   if (input.field === 'list') return saveList(s, input.key, text)
   if (input.field === 'text') return saveText(s, input.key, text)
-  if (!text) return say(s, t(input.field === 'name' ? 'settings.ui.nameFirst' : 'settings.ui.commandFirst'))
-  if (input.field === 'name') {
-    s.input = { field: 'cmd', key: input.key, name: text.slice(0, 24), text: '' }
-    s.note = null
-    return
-  }
-  // The footer stays open on a failed save, so the name and command typed
-  // aren't lost.
-  if (!editModes(s, input.key, list => [...list, { id: addedId(input.name, list), name: input.name, cmd: text.slice(0, LONGEST), on: true }])) return
-  s.input = null
-  pickRow(s, items(s).findIndex(i => i.type === 'addMode') - 1)
 }
 
 // A path that's wrong keeps the footer open to fix it.
@@ -436,17 +341,12 @@ export const pathGhost = (input: Input): string =>
 
 export function typeText(s: SettingsState, text: string): void {
   if (!s.input) return
-  const most = s.input.field === 'name' ? 24 : LONGEST
   const clean = text.replace(/[\t\r\n]/g, ' ')
-  if (s.input.field === 'file' || s.input.field === 'hosts' || s.input.field === 'list' || s.input.field === 'text') {
-    if (s.input.field === 'file') s.input.menu = null
-    const r = insertAt(s.input.text, s.input.at, clean)
-    s.input.text = r.text.slice(0, most)
-    if (r.at < length(s.input.text)) s.input.at = r.at
-    else delete s.input.at
-    return
-  }
-  s.input.text = (s.input.text + clean).slice(0, most)
+  if (s.input.field === 'file') s.input.menu = null
+  const r = insertAt(s.input.text, s.input.at, clean)
+  s.input.text = r.text.slice(0, LONGEST)
+  if (r.at < length(s.input.text)) s.input.at = r.at
+  else delete s.input.at
 }
 
 // The footer's note is about the row it was set on, so moving off drops it.
@@ -467,9 +367,8 @@ export function pickRow(s: SettingsState, i: number): void {
 
 export function change(s: SettingsState, dir: -1 | 1): void {
   const r = current(s)
-  if (r.type === 'key' || r.type === 'file' || r.type === 'hosts' || r.type === 'list' || r.type === 'text' || r.type === 'addMode') return
-  if (r.type === 'mode') flipMode(s, r)
-  else if (r.type === 'flags') s.flag = (s.flag + dir + r.choices.length) % r.choices.length
+  if (r.type === 'key' || r.type === 'file' || r.type === 'hosts' || r.type === 'list' || r.type === 'text') return
+  if (r.type === 'flags') s.flag = (s.flag + dir + r.choices.length) % r.choices.length
   else save(s, r.key, stepped(r, dir))
 }
 
@@ -480,8 +379,6 @@ export function toggle(s: SettingsState) {
     s.note = null
     return
   }
-  if (r.type === 'mode') return flipMode(s, r)
-  if (r.type === 'addMode') return startAdd(s)
   if (r.type === 'file') return startFile(s, r)
   if (r.type === 'hosts') return startHosts(s, r)
   if (r.type === 'list') return startList(s, r)
@@ -491,15 +388,12 @@ export function toggle(s: SettingsState) {
 }
 
 function shift(s: SettingsState, dir: -1 | 1): void {
-  const r = current(s)
-  if (r?.type === 'mode') moveMode(s, r, dir)
-  else pickSection(s, s.sec + dir)
+  pickSection(s, s.sec + dir)
 }
 
 function resetRow(s: SettingsState): void {
   const r = current(s)
   if (r.type === 'key') bindKey(s, r, r.default)
-  else if (r.type === 'mode' || r.type === 'addMode') resetModes(s, r)
   else restore(s, r.key)
 }
 
@@ -528,7 +422,6 @@ export function onKey(s: SettingsState, key: string): 'quit' | undefined {
 function keyed(s: SettingsState, key: string): 'quit' | undefined {
   if (s.input) return void inputKey(s, s.input, key)
   if (s.capture) return void onCapture(s, key)
-  const modes = items(s).some(i => i.type === 'addMode')
   const quit = () => 'quit' as const
   const actions: Record<string, () => unknown> = {
     q: quit,
@@ -551,13 +444,6 @@ function keyed(s: SettingsState, key: string): 'quit' | undefined {
     '\r': () => toggle(s),
     r: () => resetRow(s),
     '\x7f': () => clearRow(s),
-    ...(modes && {
-      a: () => startAdd(s),
-      x: () => {
-        const r = current(s)
-        if (r.type === 'mode') removeMode(s, r)
-      },
-    }),
   }
   return Object.hasOwn(actions, key) && actions[key]() === 'quit' ? 'quit' : undefined
 }

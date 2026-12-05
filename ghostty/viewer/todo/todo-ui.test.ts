@@ -111,7 +111,7 @@ test('c cycles the categories in order and wraps; t runs through the types then 
 
 test('every key with no prompt open does what the docs say', () => {
   const want = {
-    q: 'quit', '\x03': 'quit', '\x1b': 'close', '\t': 'next-mode',
+    q: 'quit', '\x03': 'quit', '\x1b': 'close',
     j: 'down', k: 'up', '\x1b[B': 'down', '\x1b[A': 'up',
     '\x04': 'page-down', '\x15': 'page-up', '\x1b[6~': 'page-down', '\x1b[5~': 'page-up',
     g: 'first', G: 'last', '\r': 'go', ' ': 'done', a: 'claude', A: 'manual', r: 'retry',

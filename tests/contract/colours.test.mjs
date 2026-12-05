@@ -151,14 +151,6 @@ test('every copy of the theme colour outside TypeScript is ACCENT', () => {
   }
   // The terminal popup's border asks the layout server for it.
   assert.match(readFileSync(join(BIN, 'ghostty-term'), 'utf8'), /display-popup .*-S "fg=\$\(layout show -gv @accent /)
-  const lua = readFileSync(join(CONF, 'yazi', 'init.lua'), 'utf8')
-  assert.match(lua, new RegExp(`^local ACCENT, ACCENT_INK = "${ACCENT}", "${ACCENT_INK}"$`, 'm'))
-  const toml = readFileSync(join(CONF, 'yazi', 'theme.toml'), 'utf8')
-  for (const key of ['cwd', 'normal_alt']) assert.match(toml, new RegExp(`^${key} += \\{ fg = "${ACCENT}"`, 'm'), key)
-  for (const key of ['parent', 'current', 'normal_main']) {
-    assert.match(toml, new RegExp(`^${key} += \\{ fg = "${ACCENT_INK}", bg = "${ACCENT}"`, 'm'), key)
-  }
-  assert.match(toml, new RegExp(`\\{ url = "\\*/", fg = "${ACCENT}"`), 'folders')
   assert.equal(M.accent, ACCENT)
 })
 

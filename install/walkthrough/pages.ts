@@ -23,7 +23,6 @@ export type Screen = {
 
 export type Current = {
   header: boolean
-  sidePanel: boolean
   widget: boolean
   editor: string
   editors: SelectChoice<string>[]
@@ -46,7 +45,7 @@ const ALWAYS = [
 
 export async function runPages(ask: Prompts, screen: Screen, now: Current, plasma6: boolean): Promise<Picked> {
   screen.page(1, PAGES, ALWAYS)
-  const parts = await ask.checkbox<'header' | 'sidePanel' | 'widget'>({
+  const parts = await ask.checkbox<'header' | 'widget'>({
     message: 'Optional parts',
     choices: [
       ask.separator('── Workspace ──'),
@@ -55,12 +54,6 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
         name: 'Header: btop',
         checked: now.header,
         description: 'btop across the top of every window, showing CPU use, so you can see when agents are busy. Without it, your tabs take the full height.',
-      },
-      {
-        value: 'sidePanel',
-        name: 'Side panel: files, diagrams, diff, todo',
-        checked: now.sidePanel,
-        description: 'A panel on the left that Alt+V shows and hides: Files (yazi, with previews), the Diagrams Claude draws, a Diff of your changes, and your Todo list.',
       },
       ask.separator('── Desktop ──'),
       plasma6
@@ -94,7 +87,6 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
 
   return {
     header: parts.includes('header'),
-    sidePanel: parts.includes('sidePanel'),
     widget: plasma6 && parts.includes('widget'),
     editor,
     restartStopped,

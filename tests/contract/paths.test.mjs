@@ -7,7 +7,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync }
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, REPO, VIEWER, sandbox } from '../harness.mjs'
+import { BIN, CONF, REPO, sandbox } from '../harness.mjs'
 
 const read = f => readFileSync(f, 'utf8')
 // Programs only: bin/lib/ holds sourced helpers of its own.
@@ -74,7 +74,6 @@ test('the scan finds references in every kind of file that names one', () => {
     'plasmoid main.qml': /^bin\/ghostty-hub$/,
     'hub-plugin hooks.json': /^bin\/ghostty-/,
     'bin/ghostty-hub': /^hub\/.+\.ts$/,
-    'bin/ghostty-viewer': /^viewer\/.+\.ts$/,
     'bin/ghostty-lib.sh': /^bin\/lib\/\w+\.sh$/,
     'bin/lib/core.sh': /^settings\/settings\.ts$/,
     'services/': /^bin\/ghostty-/,
@@ -120,8 +119,6 @@ test('every bin/ script that sources ghostty-lib.sh finds it beside its own real
     'ghostty-term',
     'ghostty-tickets',
     'ghostty-todo-panel',
-    'ghostty-viewer',
-    'ghostty-viewer-toggle',
   ])
   for (const s of sourcing) assert.match(read(join(BIN, s)), /^source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/ghostty-lib\.sh"$/m)
 })
@@ -187,6 +184,5 @@ test('ghostty-keys --tmux writes the layout’s keys through keybinds.ts', () =>
 })
 
 test('the modules the scripts start are there', () => {
-  assert.ok(exists(join(VIEWER, 'modes.ts')))
   assert.ok(exists(join(CONF, 'daemon/dominusd.ts')), 'the hub and the tray start daemon/dominusd.ts')
 })

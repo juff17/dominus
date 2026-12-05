@@ -11,7 +11,7 @@ type Row = {
   head?: string
   label?: string
   sub?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'key' | 'modes' | 'prompt' | string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'key' | 'prompt' | string
   choices?: Choice[]
   min?: number
   max?: number
@@ -191,18 +191,6 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<void> 
         {r.choices.map(c => (
           <Switch key={c.value} label={c.label} on={on.has(c.value)} onChange={v => void change(r.choices?.map(x => x.value).filter(x => (x === c.value ? v : on.has(x))))}>
             {c.label}
-          </Switch>
-        ))}
-      </div>
-    )
-  }
-  if (r.type === 'modes' && Array.isArray(r.value)) {
-    const modes = r.value as { id: string; on: boolean; name?: string }[]
-    return (
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
-        {modes.map(m => (
-          <Switch key={m.id} label={m.name ?? m.id} on={m.on} onChange={v => void change(modes.map(x => (x.id === m.id ? { ...x, on: v } : x)))}>
-            {m.name ?? m.id}
           </Switch>
         ))}
       </div>

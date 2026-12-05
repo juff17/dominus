@@ -26,7 +26,6 @@ import { todoEffects, world } from './effects.ts'
 import { config, confirmPrompt, createState, cursorItem, moveCursor as move, pinEdit, selectable } from './state.ts'
 import { type Item, STORE, filingState, filingTimeoutMs, knownRepos } from '../../services/todos/store.ts'
 import * as ui from './todo-ui.ts'
-import { modeAt } from '../modes.ts'
 import { type EditPrompt, type HandoffPrompt, KEYS, type KeyAction, type Prompt } from './todo-ui.ts'
 import { onTabChanged, watchName } from '../tab.ts'
 import { CTRL_C, CTRL_V } from '../../tui/input.ts'
@@ -41,7 +40,7 @@ const REFRESH_MS = 2000
 const SCREEN = { drag: true, paste: true }
 
 const s = createState(config())
-const { popup: POPUP, pane: PANE, modes: MODES } = s.config
+const { popup: POPUP } = s.config
 
 const ov = POPUP
   ? openOverlay({
@@ -107,7 +106,7 @@ function quitWhenDone(code = 0): void {
 // claude --bg that never returns mustn't keep the view open.
 function onLeavingKey(code: number, key: string | undefined): void {
   const action = key === undefined ? undefined : KEYS[key]
-  if (action === 'quit' || action === 'close' || action === 'next-mode' || (key !== undefined && ov?.closes(key))) quit(code)
+  if (action === 'quit' || action === 'close' || (key !== undefined && ov?.closes(key))) quit(code)
 }
 
 const fx = todoEffects(s, { ...world(), say, draw, confirm, quit: quitWhenDone })
@@ -259,11 +258,7 @@ function onMouse(raw: Mouse) {
   const action = ui.mouseAction(report, { prompt: s.prompt, top: listTop(POPUP), height: bodyHeight(size().rows, POPUP) })
   if (!action) return
   if ('move' in action) return moveCursor(action.move)
-  if ('header' in action) {
-    const mode = POPUP ? undefined : modeAt(MODES, action.header)
-    if (mode?.exit) quitWhenDone(mode.exit)
-    return
-  }
+  if ('header' in action) return
   const row = s.drawn[s.scroll + action.row]
   if (row?.done) {
     s.showDone = !s.showDone
@@ -283,9 +278,8 @@ function toggle(key: 'only' | 'showDone'): void {
 }
 
 const ACTIONS: Record<KeyAction, () => void> = {
-  quit: () => quitWhenDone(PANE.quit),
+  quit: () => quitWhenDone(0),
   close: () => POPUP && quitWhenDone(),
-  'next-mode': () => PANE.next && quitWhenDone(PANE.next),
   down: () => moveCursor(1),
   up: () => moveCursor(-1),
   'page-down': () => moveCursor(halfPage()),

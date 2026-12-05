@@ -34,22 +34,18 @@ test('config: DV_TABS follows a session, DV_PANE pins a pane, neither follows no
   assert.equal(config({}).follows, false)
 })
 
-test('config: the viewer pane has a header row; the diagrams window a frame and no header', () => {
+test('config: the diagrams window has a frame and share', () => {
   const pane = config(VIEWER)
-  assert.deepEqual([pane.header, pane.edge, pane.share, pane.above, pane.below], [true, 0, 100, 2, 1])
-  assert.deepEqual(
-    pane.modes.map(m => m.exit),
-    [10, 0],
-  )
+  assert.deepEqual([pane.edge, pane.share, pane.above, pane.below], [0, 100, 1, 1])
   const win = config({ ...VIEWER, DV_FRAME: '1' }, 85)
-  assert.deepEqual([win.header, win.edge, win.share, win.above, win.below], [false, 1, 85, 2, 2])
+  assert.deepEqual([win.edge, win.share, win.above, win.below], [1, 85, 2, 2])
 })
 
 test('the picture starts under the chips, and its region is what the frame leaves', () => {
   const s = createState(config(VIEWER))
-  assert.equal(pictureTop(s, SIZE), 3)
-  assert.equal(chipLine(s, SIZE), 2)
-  assert.deepEqual(region(s, SIZE), { cols: 100, rows: 27, cw: 10, ch: 20 })
+  assert.equal(pictureTop(s, SIZE), 2)
+  assert.equal(chipLine(s, SIZE), 1)
+  assert.deepEqual(region(s, SIZE), { cols: 100, rows: 28, cw: 10, ch: 20 })
 })
 
 test('select clamps to the list and starts from the home view, or none', () => {
@@ -75,12 +71,6 @@ test('a press grabs the picture, a drag moves it, a release lets go', () => {
   assert.equal(mouseAction(s, SIZE, press(30, 15, { button: 32 }))?.act, 'drag')
   assert.deepEqual(mouseAction(s, SIZE, press(30, 15, { released: true })), { act: 'release' })
   assert.equal(mouseAction(s, SIZE, press(30, 15, { button: 2 })), undefined, 'the right button does nothing')
-})
-
-test('a click on a mode tab exits with its code; on its own tab it grabs', () => {
-  const s = createState(config(VIEWER))
-  assert.deepEqual(mouseAction(s, SIZE, press(2, 1)), { act: 'quit', code: 10 })
-  assert.equal(mouseAction(s, SIZE, press(10, 1))?.act, 'grab')
 })
 
 test('a click on a chip selects it, and on its × closes it', () => {

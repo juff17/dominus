@@ -23,9 +23,4 @@ fi
 if claude=$(command -v claude); then
   mkdir -p "$AH_LAYOUT_CACHE" && echo "$claude" >"$AH_CLAUDE"
 fi
-
-dir_file=$(viewer_dir_file "$WIN")
-mkdir -p "$(dirname "$dir_file")" && echo "$PWD" >"$dir_file"
-ya=$(command -v ya || command -v yazi.ya) &&
-  "$ya" emit-to "$(viewer_id "$WIN")" cd "$PWD" >/dev/null 2>&1
 exit 0

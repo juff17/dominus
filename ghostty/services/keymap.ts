@@ -12,7 +12,7 @@ export type KeySection = { id: string; name: string; where: string; keys: HelpKe
 
 type SectionWords = { name?: string; where?: string; keys?: [key: string, what: string, rare?: boolean][] }
 
-export const SECTION_IDS = ['any', 'tabs', 'viewer', 'diff', 'dv', 'todo', 'hub', 'new', 'approvals', 'monitors', 'tickets', 'set'] as const
+export const SECTION_IDS = ['any', 'tabs', 'dv', 'todo', 'hub', 'new', 'approvals', 'monitors', 'tickets', 'set'] as const
 
 const WORDS = text<Record<string, SectionWords | undefined>>('help.sections')
 

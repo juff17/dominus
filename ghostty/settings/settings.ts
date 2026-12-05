@@ -14,8 +14,8 @@ import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
 import { t } from '../core/text.ts'
-import type { FlagsRow, KeyKind, ListRow, Mode, Setting, SettingValue } from './rows.ts'
-import { BUILTIN, BUILTIN_MODES, BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, isAdded, modeName, row } from './catalog.ts'
+import type { FlagsRow, KeyKind, ListRow, Setting, SettingValue } from './rows.ts'
+import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
 const log = logger('settings')
 
@@ -42,8 +42,6 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
       return Array.isArray(v) && v.every((x: unknown) => r.choices.some(c => c.value === x))
     case 'key':
       return v === '' || (typeof v === 'string' && KEY_PATTERN[r.kind].test(v))
-    case 'modes':
-      return validModes(v)
     case 'file':
       return v === '' || (isText(v, 500) && /^(\/|~\/)/.test(v))
     case 'hosts':
@@ -79,41 +77,6 @@ export function parseHosts(text: string): string[] | null {
 }
 
 const isText = (v: unknown, most: number): v is string => typeof v === 'string' && v.trim() !== '' && v.length <= most && !/[\t\n\r]/.test(v)
-
-const isMode = (m: unknown): m is Mode =>
-  isRecord(m) && typeof m.on === 'boolean' && typeof m.id === 'string' && (BUILTIN.has(m.id) || (isAdded(m.id) && isText(m.name, 24) && isText(m.cmd, 500)))
-
-function validModes(v: unknown): v is Mode[] {
-  return Array.isArray(v) && v.every(isMode) && new Set(v.map(m => m.id)).size === v.length && v.some(m => m.on)
-}
-
-// The saved list's good entries, the first of each id. A bad one (a hand
-// edit, or a built-in a later version drops) costs only itself: were the
-// whole list to read as the default, the panel's next edit of it would save
-// that default over every mode you added.
-function savedModes(v: unknown, fallback: Mode[]): Mode[] {
-  const kept: Mode[] = []
-  const entries = Array.isArray(v) ? v : []
-  for (const m of entries) if (isMode(m) && !kept.some(k => k.id === m.id)) kept.push(m)
-  // Said, as the panel's next mode edit saves the list without them.
-  if (kept.length < entries.length) log.warn('modes dropped', { kept: kept.length, saved: entries.length })
-  const list = withBuiltins(kept)
-  return list.some(m => m.on) ? list : withBuiltins(fallback)
-}
-
-// A built-in mode the list doesn't have (one a later version adds) goes on at
-// its end.
-const withBuiltins = (list: Mode[]): Mode[] => [
-  ...list,
-  ...BUILTIN_MODES.filter(b => !list.some(m => m.id === b.id)).map(b => ({ id: b.id, on: true })),
-]
-
-export function addedId(name: string, list: readonly { id: string }[]): string {
-  const base = `x-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'mode'}`
-  let id = base
-  for (let n = 2; list.some(m => m.id === id); n++) id = `${base}-${n}`
-  return id
-}
 
 const isMissing = (e: unknown): boolean => errCode(e) === 'ENOENT'
 
@@ -152,7 +115,6 @@ const raw = (file: string): Record<string, unknown> => {
 
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
   const v = saved[r.key]
-  if (r.type === 'modes') return savedModes(v, r.default)
   return valid(r, v) ? v : r.default
 }
 
@@ -292,11 +254,6 @@ export function show(r: Setting, v: SettingValue): string {
       return String(v) || t('settings.ui.unbound')
     case 'file':
       return String(v) || r.empty || t('settings.ui.none')
-    case 'modes':
-      return (v as Mode[])
-        .filter(m => m.on)
-        .map(modeName)
-        .join(', ')
     case 'number':
       return `${v}${r.unit}`
     case 'bool':

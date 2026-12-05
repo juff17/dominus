@@ -42,7 +42,6 @@ export { cells, caretParts, caretShown, editLine, fit, head, tail, tidy, visible
 export type KeyAction =
   | 'quit'
   | 'close'
-  | 'next-mode'
   | 'down'
   | 'up'
   | 'page-down'
@@ -69,7 +68,6 @@ export const KEYS: Partial<Record<string, KeyAction>> = {
   q: 'quit',
   '\x03': 'quit',
   '\x1b': 'close',
-  '\t': 'next-mode',
   j: 'down',
   k: 'up',
   '\x1b[B': 'down',

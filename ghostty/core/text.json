@@ -185,15 +185,6 @@
           "opening": "Opening"
         }
       },
-      "workspace": {
-        "name": "Workspace",
-        "where": "the viewer pane on the left: its modes, their order and how it opens",
-        "heads": {
-          "viewerModes": "Viewer modes · their order is the tab cycle",
-          "startup": "Startup",
-          "whenAModeIsOff": "When a mode is off"
-        }
-      },
       "layout": {
         "name": "Layout",
         "where": "the parts of every Ghostty window",
@@ -202,12 +193,11 @@
           "popups": "Popups"
         }
       },
-      "viewers": {
-        "name": "Viewers",
-        "where": "the left pane’s Diagrams and Diff, and Alt+D",
+      "diagrams": {
+        "name": "Diagrams",
+        "where": "Alt+D’s zoom and pan",
         "heads": {
-          "diagrams": "Diagrams",
-          "diff": "Diff"
+          "diagrams": "Diagrams"
         }
       },
       "keys": {
@@ -605,33 +595,6 @@
           "folder": "tab’s folder"
         }
       },
-      "workspace.modes": {
-        "label": "Viewer modes",
-        "sub": "off hides a mode from the header and the tab cycle; its data stays"
-      },
-      "workspace.viewerShown": {
-        "label": "Viewer pane in new windows",
-        "sub": "hidden: Alt+V opens it"
-      },
-      "workspace.startMode": {
-        "label": "Viewer opens in",
-        "sub": "a mode that is off falls back to the first one on",
-        "choices": {
-          "first": "first mode on",
-          "files": "Files",
-          "diff": "Diff",
-          "todo": "Todo",
-          "diagrams": "Diagrams"
-        }
-      },
-      "workspace.popupsWhenOff": {
-        "label": "Its popup key",
-        "sub": "Alt+T for Todo, Alt+D for Diagrams",
-        "choices": {
-          "works": "still works",
-          "off": "off too"
-        }
-      },
       "layout.railCols": {
         "label": "Rail width",
         "unit": " cols"
@@ -644,15 +607,6 @@
       "layout.header": {
         "label": "Header (btop)",
         "sub": "btop across the top of new windows, showing CPU use; off gives the tabs the full height"
-      },
-      "layout.sidePanel": {
-        "label": "Side panel",
-        "sub": "the viewer Alt+V shows: Files, Diagrams, Diff and Todo; off turns Alt+V off"
-      },
-      "layout.viewerPercent": {
-        "label": "Viewer pane width",
-        "sub": "each time Alt+V shows it; GHOSTTY_VIEWER_SHARE wins",
-        "unit": "%"
       },
       "layout.topRows": {
         "label": "btop height",
@@ -691,10 +645,6 @@
         "sub": "big diagrams can stop sooner: the picture has only so many cells",
         "unit": "×"
       },
-      "viewer.scrollLines": {
-        "label": "Lines per scroll",
-        "sub": "a wheel notch, or J / K"
-      },
       "keys.help": {
         "label": "Help"
       },
@@ -711,9 +661,6 @@
       "keys.approvals": {
         "label": "Approvals popup",
         "sub": "what babysitters want to post, push or run"
-      },
-      "keys.viewer": {
-        "label": "Show or hide the viewer"
       },
       "keys.newAgent": {
         "label": "New agent"
@@ -954,24 +901,6 @@
       "keys.jira": {
         "label": "Tickets popup",
         "sub": "your sprint board (Jira)"
-      }
-    },
-    "modes": {
-      "files": {
-        "name": "Files",
-        "sub": "yazi, in Claude’s folder"
-      },
-      "diff": {
-        "name": "Diff",
-        "sub": "the active tab’s uncommitted changes"
-      },
-      "todo": {
-        "name": "Todo",
-        "sub": "every repo’s todos"
-      },
-      "diagrams": {
-        "name": "Diagrams",
-        "sub": "the diagrams Claude draws"
       }
     },
     "ui": {
@@ -1261,55 +1190,6 @@
             "◀ / ▶",
             "More tabs that way than fit on the bar",
             true
-          ]
-        ]
-      },
-      "viewer": {
-        "name": "Viewer pane",
-        "where": "the left pane: Diagrams, Files, Diff, Todo",
-        "keys": [
-          [
-            "alt+v",
-            "Show or hide it (or view on the rail); new windows open without it"
-          ],
-          [
-            "tab",
-            "Next mode (click the viewer first to focus it)"
-          ],
-          [
-            "click a mode",
-            "Switch to that mode"
-          ],
-          [
-            "q in Files",
-            "Go to Diagrams",
-            true
-          ]
-        ]
-      },
-      "diff": {
-        "name": "Diff",
-        "where": "uncommitted changes of the active tab’s repo",
-        "keys": [
-          [
-            "j / k",
-            "Move between changed files"
-          ],
-          [
-            "↵ or click",
-            "Open that file’s diff in place, or close it"
-          ],
-          [
-            "J / K  pgdn / pgup",
-            "Scroll"
-          ],
-          [
-            "g / G",
-            "Top / bottom"
-          ],
-          [
-            "q",
-            "Back to Files"
           ]
         ]
       },

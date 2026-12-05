@@ -9,7 +9,6 @@ import { type Current, type Prompts, runPages } from './pages.ts'
 
 const now: Current = {
   header: true,
-  sidePanel: true,
   widget: true,
   editor: 'code',
   editors: [{ value: 'code', name: 'VS Code' }],
@@ -39,16 +38,16 @@ function fake(answers: { parts: string[]; editor: string; restart: boolean; fold
 }
 
 test('five pages, each saying where you are', async () => {
-  const f = fake({ parts: ['header', 'sidePanel', 'widget'], editor: 'code', restart: false, folder: 'enter' })
+  const f = fake({ parts: ['header', 'widget'], editor: 'code', restart: false, folder: 'enter' })
   await runPages(f.ask, f.screen, now, true)
   assert.deepEqual(f.shown.pages, ['1/5', '2/5', '3/5', '4/5', '5/5'])
   assert.equal(f.shown.select, 'code')
 })
 
 test('the answers come back as picked; Enter on the folder keeps the hub’s default unset', async () => {
-  const f = fake({ parts: ['sidePanel'], editor: 'code', restart: true, folder: 'enter', sandbox: true })
+  const f = fake({ parts: [], editor: 'code', restart: true, folder: 'enter', sandbox: true })
   const picked = await runPages(f.ask, f.screen, now, true)
-  assert.deepEqual(picked, { header: false, sidePanel: true, widget: false, editor: 'code', restartStopped: true, folder: '', sandbox: true })
+  assert.deepEqual(picked, { header: false, widget: false, editor: 'code', restartStopped: true, folder: '', sandbox: true })
 })
 
 test('a folder typed is kept, trimmed', async () => {

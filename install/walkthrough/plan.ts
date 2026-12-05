@@ -6,9 +6,8 @@ import { CHROME } from '../../diagram-plugin/hooks/chrome.ts'
 // install.sh does.
 
 export type Choices = {
-  // Settings › Layout: btop across the top, and the side panel (Alt+V).
+  // Settings › Layout: btop across the top.
   header: boolean
-  sidePanel: boolean
   // The KDE panel widget; it can only be on under Plasma 6.
   widget: boolean
   // Agents the hub starts run in Claude Code's sandbox, which needs SANDBOX.
@@ -25,7 +24,6 @@ export type Probe = {
   installed: ReadonlySet<string>
   // apt-cache show for each package that isn't; missing when apt doesn't know it.
   aptInfo: Readonly<Record<string, AptInfo | undefined>>
-  yazi: boolean
   claude: boolean
   // The dominus plugin is installed, at user scope.
   plugin: boolean
@@ -44,10 +42,9 @@ export type Plan = {
   apt: string[]
   // Ones apt-get isn't here to install: shown, but left to you.
   byHand: string[]
-  yazi: boolean
   claude: boolean
   plugin: boolean
-  // The Side panel's Diagrams: diagram-pane's npm packages, then the plugin
+  // Alt+D Diagrams: diagram-pane's npm packages, then the plugin
   // unless it's installed already (then it's in refresh).
   diagrams: boolean
   // This repo's plugins installed already, updated on every run: Claude Code
@@ -83,9 +80,9 @@ export const TOOLKITS = [
 
 export const packagesFor = (c: Choices): string[] => [
   ...ALWAYS,
+  ...DIAGRAMS,
   ...(c.sandbox ? SANDBOX : []),
   ...(c.header ? HEADER : []),
-  ...(c.sidePanel ? DIAGRAMS : []),
 ]
 
 export function planOf(c: Choices, probe: Probe): Plan {
@@ -93,19 +90,18 @@ export function planOf(c: Choices, probe: Probe): Plan {
   return {
     apt: probe.apt ? missing : [],
     byHand: probe.apt ? [] : missing,
-    yazi: c.sidePanel && !probe.yazi,
     claude: !probe.claude,
     plugin: !probe.plugin,
-    diagrams: c.sidePanel && !probe.diagrams,
+    diagrams: !probe.diagrams,
     refresh: REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)),
-    chromeByHand: c.sidePanel && !probe.chrome,
+    chromeByHand: !probe.chrome,
     widget: c.widget,
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
   }
 }
 
 // Nothing to install, so there's nothing to approve: install.sh only links.
-export const nothingToInstall = (p: Plan): boolean => !p.apt.length && !p.yazi && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length
+export const nothingToInstall = (p: Plan): boolean => !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length
 
 // One package's paragraph of `apt-cache show --no-all-versions`.
 export function parseAptShow(text: string): AptInfo | null {
@@ -150,12 +146,11 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'aptInfo'>): Line[] {
       })
     }
   }
-  if (p.yazi) lines.push({ text: 'Snap', tone: 'head' }, { text: '  yazi', dim: 'file manager, for the Side panel' })
   if (p.claude)
     lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: 'head' }, { text: '  claude' })
   if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: 'head' })
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
-  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for the Side panel’s Diagrams, with mermaid-cli from npm' })
+  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for Alt+D Diagrams, with mermaid-cli from npm' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)
   if (known.length) {
@@ -178,7 +173,6 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'aptInfo'>): Line[] {
 export function planFile(p: Plan): string {
   const steps = [
     p.apt.length ? `apt ${p.apt.join(' ')}` : '',
-    p.yazi ? 'yazi' : '',
     p.claude ? 'claude' : '',
     p.plugin ? 'plugin' : '',
     p.diagrams ? 'diagrams' : '',
