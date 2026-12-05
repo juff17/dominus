@@ -232,8 +232,9 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     // once, or a second press) isn't started twice.
     route('POST', '/v1/todos/handoff', 'spawn', async req => {
       const o = objectBody(await req.body())
-      const ids = strings(o, 'todoIds')
-      if (!ids?.length) throw invalid('todoIds', 'todoIds must name at least one todo')
+      // A todo named twice is handed to one agent.
+      const ids = [...new Set(strings(o, 'todoIds') ?? [])]
+      if (!ids.length) throw invalid('todoIds', 'todoIds must name at least one todo')
       for (const id of ids) need(id)
       const busy = ids.filter(id => handing.has(id))
       if (busy.length) throw conflict('handing-off', t('desktop.api.todoHandingOff', { n: busy.length }))

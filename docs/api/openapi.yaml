@@ -1423,7 +1423,7 @@ components:
       in: path
       name: todoId
       required: true
-      description: A todo's id, or a prefix only it has
+      description: The todo's whole id (a prefix is not looked up)
       schema: { type: string }
     Wait:
       in: query

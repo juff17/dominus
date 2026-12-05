@@ -509,9 +509,9 @@ MAIN_CALL = re.compile(r"\bmain\s*\(\s*\[[^\]]*['\"]approve['\"]")
 RUN_PATH = re.compile(r"\brun_(?:path|module)\s*\([^)]*\bapproval\b[\s\S]*\bapprove\b")
 
 
-# The Jira poster imported and called: what approving a jira proposal runs.
-JIRA_IMPORT = re.compile(r"\bagent_hub\b[\s\S]*\bjira\b")
-JIRA_CALL = re.compile(r"\b(?:comment|posted|_call|_upload)\s*\(")
+# The hub's Jira module in code at all: it holds the token (config()) and
+# posts with it, which only an approval runs, and an alias would hide a call.
+JIRA_IMPORT = re.compile(r"\bagent_hub\b[\s\S]*\bjira\b|\bagent_hub\.jira\b")
 
 
 def code_approves(code):
@@ -520,7 +520,7 @@ def code_approves(code):
     that posts to Jira with the hub's poster, which only an approval runs."""
     if LOOSE.search(code) or LISTED.search(code) or RUN_PATH.search(code):
         return True
-    if JIRA_IMPORT.search(code) and JIRA_CALL.search(code):
+    if JIRA_IMPORT.search(code):
         return True
     return bool(STORE_IMPORT.search(code) and (APPROVE_CALL.search(code) or MAIN_CALL.search(code)))
 
@@ -1084,6 +1084,7 @@ def _find_reads(words, cwd, files):
     # An action that names a path under what it found ({}/the file) reads
     # below -maxdepth.
     below = any("{}/" in a for a in args[k:])
+    files_only = any(args[j] == "-type" and args[j + 1] == "f" for j in range(k, len(args) - 1))
     for f in files:
         root = next((r for r in roots if _under(r, [f])), None)
         if root is None:
@@ -1095,7 +1096,10 @@ def _find_reads(words, cwd, files):
         chain = [n for n in (Path(root).name, *rel)] if rel else [Path(root).name or f.name]
         reach = len(chain) - 1 if rel else 0
         if loose or not tests:
-            if depth is None or reach <= depth or below:
+            # The start folder itself is found at depth 0, and an action on
+            # it (grep -r, {}/the file) reads below any -maxdepth: only a
+            # find of files alone (-type f) stops at its depth.
+            if depth is None or reach <= depth or below or not files_only:
                 return True
             continue
         for i, part in enumerate(chain):
@@ -1361,13 +1365,19 @@ def _protected(name, reads=False):
 
 
 def _jira_env():
-    """The .env with the hub's Jira token, as agent_hub.jira finds it."""
+    """The .env with the hub's Jira token, as agent_hub.jira finds it
+    (agent_hub.envfile, which loads nothing else: this runs on every Bash
+    call). A failure here names no file rather than deny every command."""
     try:
-        from agent_hub import jira
-        return [Path(jira.env_file()).resolve()]
-    except (ImportError, OSError, ValueError) as e:
+        from agent_hub import envfile
+        return [Path(envfile.env_file()).resolve()]
+    # Any failure leaves only this check out.
+    except Exception as e:
         LOG.warning("jira env unknown", err=e)
         return []
+
+
+ENV_WORD = re.compile(r"(?<![\w.-])\.env(?![\w.-])")
 
 
 def reads_jira_env(command, cwd=None):
@@ -1379,8 +1389,37 @@ def reads_jira_env(command, cwd=None):
     if not env:
         return False
     cwd = cwd or os.getcwd()
-    for c, at in _walk(command, cwd, []):
-        if any(_hits(t, at, env) for t in c.targets) or any(_hits(w, at, env) for w in c.words):
+    path = str(env[0])
+    walked = _walk(command, cwd, [])
+    flat = [c for c, _ in walked]
+    for c, at in walked:
+        if any(_hits(t, at, env) for t in c.targets):
+            return True
+        words = unwrap(c.words)
+        if not words:
+            continue
+        name = Path(words[0]).name
+        if name == "find":
+            # Only a find that names it (-name .env) and reads what it finds:
+            # a walk of the whole checkout is a search, as grep -r is.
+            by = _found_by(words, flat)
+            named = any(ENV_WORD.search(a) or path in a for a in words[1:])
+            if named and _acts_on_found(words, flat) and not (by and by <= FIND_LISTERS) and _find_reads(words, at, env):
+                return True
+            continue
+        if name in LISTERS or name == "git":
+            continue
+        if name in SEARCHERS:
+            if any(_hits(p, at, env) for p in _searched(words)[0]):
+                return True
+            continue
+        if any(_hits(w, at, env) for w in words):
+            return True
+        # Code that opens it by name: its whole path anywhere, or .env (or
+        # node's loadEnvFile) run in its folder.
+        here = str(Path(at).resolve()) == str(env[0].parent)
+        if name not in TEXT_PROGRAMS and any(path in w or (here and (ENV_WORD.search(w) or "loadEnvFile" in w))
+                                             for w in words[1:]):
             return True
     return False
 

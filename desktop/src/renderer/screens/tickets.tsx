@@ -1,7 +1,7 @@
 // Tickets: your team's sprint board from Jira, unassigned and yours, and a
 // worker, reviewer and tester to start on a ticket.
 
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
 
@@ -275,10 +275,15 @@ function BoardPicker({ close }: { close: () => void }) {
   const [q, setQ] = useState('')
   const [boards, setBoards] = useState<{ id: string; name: string; project?: string }[] | null>(null)
   const [why, setWhy] = useState('')
+  // Only the newest search's answer shows: an older one that comes back
+  // last would replace it.
+  const asked = useRef(0)
   const search = async () => {
+    const mine = ++asked.current
     setWhy('')
     setBoards(null)
     const r = await call<{ boards: { id: string; name: string; project?: string }[] }>('GET', `/v1/tickets/boards?q=${enc(q)}`)
+    if (mine !== asked.current) return
     if (r.status === 200) setBoards(r.body.boards)
     else setWhy(messageOf(r).message)
   }

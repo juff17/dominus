@@ -349,6 +349,18 @@ class JiraWiki(unittest.TestCase):
         out = jira.wiki('returned {"ok": true} - [x] done, ***both***, a|b, [run](https://x/1)', {})
         self.assertEqual(out, 'returned \\{"ok": true\\} - \\[x\\] done, *_both_*, a\\|b, [run|https://x/1]')
 
+    def test_tables_links_in_bold_and_markdown_escapes_come_out_as_jira_has_them(self):
+        md = ("| Case | Result |\n|---|:---:|\n| login | **pass** |\n"
+              "**Fixed in [PR 12](https://x/12)**\n"
+              "a \\| b, \\[not a link\\], \\*not bold\\*\n"
+              "![gone](elsewhere.png)")
+        self.assertEqual(jira.wiki(md, {}).split("\n"), [
+            "||Case||Result||", "|login|*pass*|",
+            "*Fixed in [PR 12|https://x/12]*",
+            "a \\| b, \\[not a link\\], \\*not bold\\*",
+            "!\\[gone\\](elsewhere.png)",
+        ])
+
     def test_screenshots_with_one_name_are_told_apart(self):
         self.assertEqual(list(jira.names(["/a/screens/01.png", "/a/terminal/01.png"]).values()), ["01.png", "01-2.png"])
 

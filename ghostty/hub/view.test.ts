@@ -208,6 +208,15 @@ test('a lane too short for its cards says how many it hides, and scrolls to the 
   assert.match(screen(down), /▴ \d+ above/)
 })
 
+test('a footer that wraps leaves every monitor row and its hit above it', () => {
+  const f = boardFrame(ui({ agents: WORLD, focus: 4 }), PREFS, { w: 100, h: 40 }, recorder().acts)
+  assert.equal(f.lines.length, 40)
+  const foot = f.lines.findIndex(l => /x stop monitor|n new agent/.test(plain(l)))
+  const row = f.lines.findIndex(l => text(l).includes('watch m1'))
+  assert.ok(row > 0 && row < foot, `monitor row ${row}, footer from ${foot}`)
+  assert.ok(f.hits.every(h => h.y1 <= foot), 'no hit under the footer')
+})
+
 test('the monitors strip: a row per monitor that picks it, broke events in red', () => {
   const r = recorder()
   const f = boardFrame(ui({ agents: WORLD, focus: 4 }), PREFS, { w: 140, h: 40 }, r.acts)

@@ -153,15 +153,20 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
   const [file, setFile] = useState<string | null>(null)
+  // The file on screen is asked for on its own (?path=), as Alt+A does: the
+  // whole diff is cut at 1 MB, and a file past the cut would read as having
+  // no changes, and count as seen.
+  const one = useApi<Diff>(fetched?.push && file ? `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(file)}` : null, [fetched?.push?.head])
   useEffect(() => {
     if (fetched && body === null) setBodyState(fetched.body ?? '')
   }, [fetched])
   useEffect(() => {
     if (files.length && !file) setFile(files[0].path)
   }, [diff.data])
+  // Seen once its own diff is on screen, not when it's picked.
   useEffect(() => {
-    if (file) setSeen(s => new Set([...s, file]))
-  }, [file])
+    if (file && one.data && !one.error) setSeen(s => new Set([...s, file]))
+  }, [one.data])
   // A new head is a new diff: what was seen of the old one doesn't count.
   useEffect(() => {
     setSeen(new Set())
@@ -323,8 +328,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                 })}
                 {diff.error && <span class="sub">{diff.error}</span>}
               </div>
-              {file && diff.data && <SideBySide text={diff.data.diff} path={file} />}
-              {diff.data?.isCut && <span class="sub" style={{ padding: 8 }}>The diff was cut at 1 MB.</span>}
+              {one.error && <span class="sub" style={{ padding: 8 }}>{one.error}</span>}
+              {file && one.data && <SideBySide text={one.data.diff} path={file} />}
+              {one.data?.isCut && <span class="sub" style={{ padding: 8 }}>This file's diff was cut at 1 MB.</span>}
             </section>
           </>
         )}
@@ -382,7 +388,9 @@ type Line = { n: number | ''; t: string; k: '' | 'add' | 'del' }
 function SideBySide({ text, path }: { text: string; path: string }) {
   const rows = useMemo(() => {
     const parts = text.split(/^diff --git /m).filter(Boolean)
-    const part = parts.find(p => p.split('\n')[0].endsWith(` b/${path}`)) ?? ''
+    // The text is this file's alone (asked for by path); a name git quotes
+    // (non-ASCII) wouldn't match its header.
+    const part = parts.length === 1 ? parts[0] : (parts.find(p => p.split('\n')[0].endsWith(` b/${path}`)) ?? '')
     const left: Line[] = []
     const right: Line[] = []
     let ln = 0

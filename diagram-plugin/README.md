@@ -22,9 +22,10 @@ the top of `hooks/register.tsx`.
 
 Both modes render every diagram. The tabs belong to the session that drew
 them: a new session starts with none, `claude --resume` brings that session's
-own back, and `/clear` starts over. The store keeps the 20 sessions used last,
-each under a key of its own (`session:<id>`), so sessions saving at once don't
-overwrite each other.
+own back, and `/clear` starts over. The store keeps the 20 sessions that drew
+something used last (and any whose pictures a pane file still lists), each
+under a key of its own (`session:<id>`), so sessions saving at once don't
+overwrite each other; one that drew nothing keeps no record.
 `/diagram-pane` opens the in-chat pane in either mode.
 
 dv lives in this repo's `ghostty/viewer/`, not in the mod. In the Ghostty
@@ -46,9 +47,11 @@ without its `%`, so `ghostty-12.json`. A background job (`claude --bg`, which
 runs outside tmux, with `CLAUDE_JOB_DIR` set) writes `panes/job-<id>.json`
 instead, `<id>` being its job folder's name, which dominusd and the hub call its
 `jobId`. Each change rewrites it whole. A tmux session deletes its file when it
-exits; a job keeps its file while the job folder is there, and a job session
-starting deletes the files of jobs whose folder is gone. Outside both, nothing
-is written.
+exits, if the file is its own; a session with no tabs leaves another session's
+tabs in it as they are (a `claude -p` run from an agent's shell shares its
+pane), and `/clear` empties it for whichever session goes on there. A job keeps
+its file while the job folder is there, and a job session starting deletes the
+files of jobs whose folder is gone. Outside both, nothing is written.
 
 ```json
 {

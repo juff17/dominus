@@ -408,7 +408,9 @@ test('moving through the list shows each agent in the open session once the sele
     ['reviewed', 'a2'],
   ])
   assert.deepEqual(w.peek.current, { pane: '%5', id: 'a2', window: '@13' })
-  assert.equal(w.selected(), 'a2')
+  // The preview follows the cursor, and never moves it: a key pressed while
+  // tmux opened it stays where it put the cursor.
+  assert.equal(w.selected(), 'a1')
   // A workspace tab doesn't open in the hub, so the session stays as it was.
   w.calls.length = 0
   sel = workAgent

@@ -10,7 +10,7 @@
 // This file wires the keys and the terminal; state.ts holds the state,
 // draw.ts draws it and effects.ts does what touches the world.
 
-import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { mkdirSync, realpathSync, statSync } from 'node:fs'
 import { dirname, extname } from 'node:path'
 
 import { errorMessage, logger } from '../../core/log.ts'
@@ -80,7 +80,7 @@ function awaitPng(file: string): void {
   missingPng = file
   pngTimer = file
     ? setInterval(() => {
-        if (existsSync(file)) schedule()
+        if (pictureThere(file)) schedule()
       }, 1000)
     : undefined
 }

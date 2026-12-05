@@ -2,6 +2,8 @@
 // with their line counts, and a diff's rows. The Diff mode, the approvals
 // panel and dominusd's push review all read diffs this way.
 
+import { execFile } from 'node:child_process'
+
 import { runSync } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 
@@ -103,12 +105,12 @@ export function parseDiff(text: string): DiffRow[] {
 // with counts, and the unified text, cut at 1 MB: every file's, or `path`'s
 // alone (with the path it had, for a rename). `git` throws on a
 // failure, so a worktree that's gone never reads as no changes.
-export type Git = (cwd: string, args: string[]) => string
+export type Git = (cwd: string, args: string[]) => string | Promise<string>
 
 // The folder is a proposal's worktree, which an agent names: its git config
 // must not run anything here, so no fsmonitor hook and (below) no textconv.
-// It runs in dominusd's own loop, so not for long: past 20 s it's given up,
-// and a diff past 16 MB is cut there (changeOf cuts it at 1 MB anyway).
+// Past 20 s it's given up, and a diff past 16 MB is cut there (changeOf
+// cuts it at 1 MB anyway).
 export const gitOrThrow: Git = (cwd, args) => {
   const r = runSync(['git', '-c', 'core.fsmonitor=', '-C', cwd, ...args], { maxBuffer: 1 << 24, timeout: 20_000 })
   if (!r.ok && r.code === 'ENOBUFS' && r.out.length > 1 << 20) return r.out
@@ -116,17 +118,29 @@ export const gitOrThrow: Git = (cwd, args) => {
   return r.out
 }
 
+// The same, without holding the loop it runs in: dominusd answers every
+// client from one, and a push's diff is three git calls of up to 20 s.
+export const gitAsync: Git = (cwd, args) =>
+  new Promise((resolve, reject) => {
+    const child = execFile('git', ['-c', 'core.fsmonitor=', '-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 20_000 }, (err, out, errOut) => {
+      if (!err) return resolve(out)
+      if ((err as NodeJS.ErrnoException).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && out.length > 1 << 20) return resolve(out)
+      reject(new Error((errOut || err.message).trim().split('\n')[0] || 'git failed'))
+    })
+    child.stdin?.end()
+  })
+
 // A ref comes from a request or a proposal file, which an agent writes: one
 // that starts with - would be read as an option (--output=<file> writes
 // anywhere), so git is told the options ended.
 const END = '--end-of-options'
 
-export function changeOf(git: Git, cwd: string, from: string, to: string, path = '') {
-  const counts = parseNumstat(git(cwd, ['diff', '--no-textconv', '--numstat', '-M', '-z', END, from, to]))
-  const files = parseNameStatus(git(cwd, ['diff', '--no-textconv', '--name-status', '-M', '-z', END, from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
+export async function changeOf(git: Git, cwd: string, from: string, to: string, path = '') {
+  const counts = parseNumstat(await git(cwd, ['diff', '--no-textconv', '--numstat', '-M', '-z', END, from, to]))
+  const files = parseNameStatus(await git(cwd, ['diff', '--no-textconv', '--name-status', '-M', '-z', END, from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
   const one = files.find(f => f.path === path)
   const only = one ? ['--', one.path, ...(one.old ? [one.old] : [])] : []
-  const text = path && !one ? '' : git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', '--no-textconv', END, from, to, ...only])
+  const text = path && !one ? '' : await git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', '--no-textconv', END, from, to, ...only])
   const cut = text.length > 1 << 20
   return { from, to, files, diff: cut ? text.slice(0, 1 << 20) : text, isCut: cut }
 }

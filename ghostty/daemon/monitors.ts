@@ -28,7 +28,7 @@ import { row } from '../settings/catalog.ts'
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 const choicesOf = (key: 'monitors.logs.level' | 'monitors.logs.for'): string[] => row(key).choices.map(c => c.value)
 const ENV_NAME = /^[\w.-]+$/
-import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
+import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
@@ -170,7 +170,9 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   // would have every client fetch all three on every call.
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
-  ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile())])
+  // A monitor's target names its PR as the fetched list has it, so a PR
+  // refresh changes it too.
+  ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
   // The log form's environments and their protection come from Settings.
   ctx.resource('/v1/logs/sources', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, watched(), proposals(), fileVersion(settingsFile())])
@@ -216,11 +218,13 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const urls = strings(o, 'prUrls')
       if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR or MR')
       const all = m.data.hosts.flatMap(h => h.prs)
-      const prs = urls.map(u => {
+      const found = urls.map(u => {
         const pr = all.find(p => sameUrl(p.url) === sameUrl(u))
         if (!pr) throw notFound(t('desktop.api.prGone', { url: u }))
         return pr
       })
+      // One PR named twice, or by two spellings of its link, is one babysitter.
+      const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i)
       const options = attachOptions(o)
       m.findClones()
       return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images(o))))
@@ -232,7 +236,10 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     }),
 
     route('POST', '/v1/monitors/pipeline', 'spawn', async req => {
-      const target = str(objectBody(await req.body()), 'target', { required: true }) ?? ''
+      const target = (str(objectBody(await req.body()), 'target', { required: true }) ?? '').trim()
+      // As Monitors' own field refuses it: a typo would spend an agent's run
+      // only to fail, and a line break would add lines to its prompt.
+      if (/[\x00-\x1f\x7f]/.test(target) || !parsePipeTarget(target)) throw invalid('target', t('monitors.pipes.notes.notATarget'))
       return ctx.act(req, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
     }),
 

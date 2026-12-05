@@ -25,6 +25,7 @@ export function NewAgent() {
   // the TUI's New agent keeps it: one removed leaves a gap, never renumbers
   // the rest under their placeholders.
   const [images, setImages] = useState<{ n: number; path: string }[]>([])
+  const lastImage = useRef(0)
   const [runsIn, setRunsIn] = useState<'select' | 'default'>('select')
   // As it shows in the field, ~ for home: what you type is kept as typed
   // (dominusd expands the ~), never rewritten under the caret.
@@ -115,7 +116,10 @@ export function NewAgent() {
   const onPaste = async (e: ClipboardEvent) => {
     const paths = await pastedImages(e, 'agent')
     if (!paths.length) return
-    const n0 = images.reduce((n, im) => Math.max(n, im.n), 0)
+    // Numbered from a ref, not this render's images: a second paste whose
+    // upload ends meanwhile would take the same number.
+    const n0 = Math.max(lastImage.current, images.reduce((n, im) => Math.max(n, im.n), 0))
+    lastImage.current = n0 + paths.length
     setImages(i => [...i, ...paths.map((path, k) => ({ n: n0 + k + 1, path }))])
     setPrompt(p => `${p}${p && !p.endsWith(' ') ? ' ' : ''}${paths.map((_, k) => `[Image #${n0 + k + 1}]`).join(' ')}`)
   }

@@ -368,6 +368,11 @@ test('pipelines, their gates, and watching one', async () => {
   assert.equal(watch.body.isOk, true, watch.body.message)
   assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /pipeline-watch/)
   assert.equal((await post('/v1/monitors/pipeline', {})).status, 422)
+  // Only a target the watcher can read starts an agent: a typo, a PR link,
+  // or one with a line break in it is refused, as Monitors' own field is.
+  for (const target of ['main', 'https://github.com/jl/dotfiles/pull/3', 'github.com/jl/dotfiles@main\nrm -rf ~']) {
+    assert.equal((await post('/v1/monitors/pipeline', { target })).status, 422, target)
+  }
 })
 
 test('Alt+M’s client reads the lists back as the popup draws them', async () => {

@@ -8,13 +8,21 @@ import { readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode } from './log.ts'
 
-// '' for no file yet.
+// Entries stat can't read: one a link loops back to itself, leads through
+// a file, or can't be looked into. Some folders here are a sandboxed
+// agent's to write, and one such entry mustn't stop a whole resource's
+// version from moving.
+const UNREADABLE = new Set(['ELOOP', 'ENOTDIR', 'EACCES', 'ENAMETOOLONG'])
+
+// '' for no file yet; `!<code>` for an entry stat can't read.
 export function fileVersion(path: string): string {
   try {
     const s = statSync(path)
     return `${s.ino}:${s.size}:${s.mtimeMs}`
   } catch (err) {
-    if (errCode(err) === 'ENOENT') return ''
+    const code = errCode(err)
+    if (code === 'ENOENT') return ''
+    if (typeof code === 'string' && UNREADABLE.has(code)) return `!${code}`
     throw err
   }
 }

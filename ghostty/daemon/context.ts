@@ -162,6 +162,9 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     publish,
     subscribe: s => {
       streams.add(s)
+      // This stream has another snapshot than the rest last had: the next
+      // publish goes out whatever it holds, so none stays on an old one.
+      last = ''
       try {
         s.send('snapshot', snapshot())
       } catch (err) {

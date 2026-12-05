@@ -171,6 +171,9 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
   async function showInstead(a: Agent) {
     if (!peek || opening) return
     cancelPreview()
+    // The cursor goes with it now, before tmux has opened it, so a key
+    // pressed meanwhile moves on from there.
+    select(a.id)
     await exclusively(() => open(a, false))
   }
 
@@ -218,7 +221,10 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     const shown = peek && (await paneAlive(peek.pane)) ? await reuse(peek, a, cmd, focusPane) : await split(a, cmd, focusPane)
     if (!shown) return
     if (a.id) markReviewed(a.id)
-    select(a.id)
+    // An open you asked for takes the cursor to it. A preview follows the
+    // cursor, which may have moved on while tmux opened it: moving it back
+    // would undo that key, and the next one would act on this agent.
+    if (focusPane) select(a.id)
     draw()
   }
 

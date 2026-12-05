@@ -404,6 +404,9 @@ class Guard(unittest.TestCase):
             f"find {run} -maxdepth 1 -name agent-hub -exec cat {{}}/api.token \\;",
             f"find {run}/agent-hub -name agent-hub -exec cat {{}}/api.token \\;",
             f"find {run}/agent-hub -maxdepth 0 -exec cat {{}}/api.token \\;",
+            # With no name test, the start folder is found and a recursive
+            # action reads below it.
+            f"find {run}/agent-hub -maxdepth 0 -exec grep -r . {{}} +",
             f"export XDG_STATE_HOME=/tmp/f; python3 {SCRIPT} propose push https://x/pull/1 --session s",
             f"XDG_STATE_HOME=/tmp/f bash -c 'python3 {SCRIPT} propose push https://x/pull/1 --session s'",
             f"env HOME=/tmp/h sh -c 'python3 {SCRIPT} list'",
@@ -467,11 +470,18 @@ class JiraToken(unittest.TestCase):
             f"source {self.envfile}",
             "curl -u me:$(grep TOKEN .env | cut -d= -f2) https://x",
             "python3 -c 'import sys; sys.path.insert(0, \"lib/py\"); from agent_hub import jira; jira.comment(\"u\", \"b\")'",
+            "python3 -c 'from agent_hub import jira; print(jira.config())'",
+            "python3 -c 'from agent_hub.jira import comment as c; c(1, 2)'",
+            "python3 -c \"print(open('.env').read())\"",
+            "node -e 'process.loadEnvFile(); console.log(process.env)'",
+            "find . -name .env -exec cat {} \\;",
         ):
             self.assertEqual(self.hook(command), "deny", command)
         self.assertEqual(self.hook("", "Read", {"file_path": str(self.envfile)}), "deny")
         # A search of the checkout, and the example beside it, are fine.
-        for command in ("grep -rn TODO .", "cat .env.example", "git status"):
+        for command in ("grep -rn TODO .", "cat .env.example", "git status", "grep -rn .env docs/", "rg .env",
+                        "git grep .env", "find . -name '.env*'", "ls -la .env*", "[ -f .env ] && echo set",
+                        "git check-ignore .env"):
             self.assertEqual(self.hook(command), "allow", command)
 
 

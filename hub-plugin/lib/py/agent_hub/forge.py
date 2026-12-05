@@ -186,14 +186,27 @@ class GitHub(Forge):
     def workflow_run(self, run_id):
         return self.api(f"{self.repo()}/actions/runs/{run_id}")
 
+    def own_run(self, r):
+        """A run of this repo's own commits: a pull_request run from a fork
+        whose branch has the same name (main) matches a branch filter too.
+        Told by the repos' ids, which a rename keeps; by name without them."""
+        head, repo = r.get("head_repository") or {}, r.get("repository") or {}
+        if head.get("id") is not None and repo.get("id") is not None:
+            return head["id"] == repo["id"]
+        return (head.get("full_name") or self.project).lower() == self.project.lower()
+
     def latest_run(self, ref):
         filt = f"head_sha={ref}" if re.fullmatch(r"[0-9a-f]{40}", ref) else f"branch={urllib.parse.quote(ref, safe='')}"
-        runs = self.api(f"{self.repo()}/actions/runs?{filt}&per_page=20").get("workflow_runs") or []
-        # A pull_request run from a fork whose branch has the same name
-        # (main) matches too: only this repo's own commits are the ref's.
-        own = [r for r in runs if ((r.get("head_repository") or {}).get("full_name") or self.project).lower()
-               == self.project.lower()]
-        return own[0] if own else None
+        # A busy repo's newest runs on main can all be forks': a few pages on.
+        for page in range(1, 6):
+            more = f"&page={page}" if page > 1 else ""
+            runs = self.api(f"{self.repo()}/actions/runs?{filt}&per_page=20{more}").get("workflow_runs") or []
+            own = [r for r in runs if self.own_run(r)]
+            if own:
+                return own[0]
+            if len(runs) < 20:
+                break
+        return None
 
     def run_jobs(self, run_id):
         return [self.check(j) for j in self.pages(f"{self.repo()}/actions/runs/{run_id}/jobs?filter=latest", key="jobs")]

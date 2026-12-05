@@ -84,12 +84,18 @@ function Viewer({ agent, d, prev, next, n, of }: { agent: Agent; d: Diagram; pre
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   useEffect(() => {
     let made = ''
+    let gone = false
     void call<Uint8Array>('GET', `/v1/agents/${enc(agent.id)}/diagrams/${enc(d.id)}/image`).then(r => {
+      // Left before it came (← → flipped on): no URL is made to leak.
+      if (gone) return
       if (r.status !== 200 || !(r.body instanceof Uint8Array)) return setWhy('The image is gone.')
       made = URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
       setUrl(made)
     })
-    return () => made && URL.revokeObjectURL(made)
+    return () => {
+      gone = true
+      if (made) URL.revokeObjectURL(made)
+    }
   }, [agent.id, d.id])
   const pct = zoom === 'fit' ? null : Math.round(zoom * 100)
   const step = (by: number) => setZoom(z => Math.max(0.25, Math.min(4, (z === 'fit' ? 1 : z) + by)))

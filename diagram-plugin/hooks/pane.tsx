@@ -101,14 +101,16 @@ async function migrateSessions($: EngineInterface) {
 async function listedNow($: EngineInterface): Promise<Set<string>> {
   const panes = `${await cacheDir($)}/panes`
   const out = new Set<string>()
-  let entries: { name: string; isLink?: boolean }[] = []
+  let entries: { name: string; isLink?: boolean; kind?: string }[] = []
   try {
     entries = await $.fs.list(panes)
   } catch {
     return out
   }
-  for (const { name, isLink } of entries) {
-    if (isLink || !name.endsWith('.json')) continue
+  // Plain files only: a FIFO planted there would hold the read, and every
+  // save after it.
+  for (const { name, isLink, kind } of entries) {
+    if (isLink || (kind && kind !== 'file') || !name.endsWith('.json')) continue
     try {
       const shown = JSON.parse(await $.fs.read(`${panes}/${name}`)) as { diagrams?: { file?: unknown }[] }
       for (const d of Array.isArray(shown.diagrams) ? shown.diagrams : []) if (typeof d?.file === 'string') out.add(d.file)
@@ -177,29 +179,30 @@ async function paneFile($: EngineInterface) {
   return `${await cacheDir($)}/panes/${socket}-${pane.replace('%', '')}.json`
 }
 
-// The session a pane file is written for; '' for none or one unreadable.
-async function fileSession($: EngineInterface, file: string): Promise<string> {
+// The session a pane file is written for, '' for none or one unreadable,
+// and whether it lists any tabs.
+async function fileOwner($: EngineInterface, file: string): Promise<{ session: string; tabs: boolean }> {
   try {
-    const shown = JSON.parse(await $.fs.read(file)) as { session?: unknown }
-    return typeof shown.session === 'string' ? shown.session : ''
+    const shown = JSON.parse(await $.fs.read(file)) as { session?: unknown; diagrams?: unknown }
+    return { session: typeof shown.session === 'string' ? shown.session : '', tabs: Array.isArray(shown.diagrams) && shown.diagrams.length > 0 }
   } catch {
-    return ''
+    return { session: '', tabs: false }
   }
 }
 
 // Whether the pane file now says this session's tabs. A session with no
-// tabs leaves a file another session wrote as it is: one in the same pane
+// tabs leaves another session's tabs as they are: one in the same pane
 // (claude -p run from the agent's shell inherits TMUX_PANE) would otherwise
-// empty the agent's. A /clear or resume empties it whoever wrote it
-// (`force`), as the session that goes on there has no tabs yet.
-async function publish($: EngineInterface, force = false): Promise<boolean> {
+// empty the agent's. A /clear or resume (`cleared`) empties it and names no
+// session, so the one that goes on there takes it, and removes it at exit.
+async function publish($: EngineInterface, cleared = false): Promise<boolean> {
   const file = await paneFile($)
   if (!file) return false
   const list = (await read($, diagrams)).map(({ id, title, file, width, height }) => ({ id, title, file, width, height }))
-  const session = await $.session.id()
-  if (!force && !list.length) {
-    const owner = await fileSession($, file)
-    if (owner && owner !== session) return false
+  const session = cleared ? '' : await $.session.id()
+  if (!cleared && !list.length) {
+    const owner = await fileOwner($, file)
+    if (owner.session && owner.session !== session && owner.tabs) return false
   }
   // closes: 1 tells dv this mod takes close requests (takeCloses).
   const state = { session, diagrams: list, current: await read($, current), closes: 1 }
@@ -341,7 +344,7 @@ export async function endSession($: EngineInterface, reason: string) {
     await update($, diagrams, () => [])
     await update($, current, () => 0)
     await publish($, true)
-  } else if (!(await jobId($)) && [await $.session.id(), ''].includes(await fileSession($, file))) {
+  } else if (!(await jobId($)) && [await $.session.id(), ''].includes((await fileOwner($, file)).session)) {
     // Only this session's own: another in the same pane wrote it.
     await $.process.run(['rm', '-rf', file, closesDir(file)])
   }

@@ -26,6 +26,7 @@ import urllib.request
 from pathlib import Path
 
 from agent_hub import contract
+from agent_hub.envfile import env_file, parse_env
 from agent_hub.log import logger
 
 LOG = logger("jira")
@@ -49,36 +50,6 @@ class JiraAuthError(JiraError):
 
 
 # ------------------------------------------------------------ credentials
-
-def env_file(env=None):
-    """The .env Tickets reads: the install root is the folder above the real
-    ghostty folder, which ~/.config/ghostty's links lead to."""
-    env = os.environ if env is None else env
-    if env.get("DOMINUS_ENV_FILE"):
-        return Path(env["DOMINUS_ENV_FILE"])
-    config = Path(env.get("XDG_CONFIG_HOME") or Path(env.get("HOME") or Path.home()) / ".config")
-    return Path(os.path.realpath(config / "ghostty" / "config.ghostty")).parent.parent / ".env"
-
-
-def parse_env(text):
-    """KEY=value lines, as env.ts reads them: a value may be quoted, and an
-    unquoted one ends at " #"."""
-    out = {}
-    for raw in text.splitlines():
-        line = re.sub(r"^\s*export\s+", "", raw).strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        key, value = key.strip(), value.strip()
-        if not key or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key):
-            continue
-        if value[:1] in ("'", '"') and value.find(value[0], 1) > 0:
-            value = value[1:value.find(value[0], 1)]
-        else:
-            value = re.sub(r"\s+#.*$", "", value).strip()
-        out[key] = value
-    return out
-
 
 JIRA_KEYS = ("JIRA_SITE", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_TOKEN_KIND")
 
@@ -223,39 +194,59 @@ IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 LINK = re.compile(r"(?<!!)\[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 
-# Wiki markup reads these as a macro, a link or a table cell: in plain text
-# they're escaped.
+# Wiki markup reads these as a macro, a link, a table cell or emphasis: in
+# plain text they're escaped.
 WIKI_SPECIAL = re.compile(r"([{}\[\]|])")
+# What a Markdown backslash keeps literal; wiki markup's own backslash keeps
+# the same ones literal there.
+MD_ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|>~^])")
+WIKI_ESCAPED = set("{}[]|*_!")
+TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
+TABLE_RULE = re.compile(r"^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?\|?\s*$")
+
+
+def _escape(text):
+    return WIKI_SPECIAL.sub(r"\\\1", text)
 
 
 def _plain(text):
-    """Bold and italic of plain text, which is escaped first."""
-    text = WIKI_SPECIAL.sub(r"\\\1", text)
+    """Bold and italic of plain text, which is escaped first. Markup of ours
+    already made stands in it as \x01n\x01, which none of this touches."""
+    text = _escape(text)
     text = re.sub(r"\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*", "\x00_\\1_\x00", text)
     text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: "\x00" + (m.group(1) or m.group(2)) + "\x00", text)
     text = re.sub(r"(?<![\w*\x00])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"_\1_", text)
     return text.replace("\x00", "*")
 
 
+def _inline_part(part, shown):
+    """Text outside `code`: links, images and Markdown's own escapes made and
+    kept aside first, so the bold or italic around them still reads as one."""
+    kept = []
+
+    def keep(made):
+        kept.append(made)
+        return f"\x01{len(kept) - 1}\x01"
+
+    part = MD_ESCAPE.sub(lambda m: keep(("\\" + m.group(1)) if m.group(1) in WIKI_ESCAPED else m.group(1)), part)
+    part = IMAGE.sub(lambda m: keep(shown(m.group(2), m.group(1))), part)
+    part = LINK.sub(lambda m: keep("[" + _escape(m.group(1)) + "|" + m.group(2) + "]"), part)
+    return re.sub(r"\x01(\d+)\x01", lambda m: kept[int(m.group(1))], _plain(part))
+
+
 def _inline(text, shown):
     """One line's Markdown inline forms, with `code` kept as it is."""
-    parts = re.split(r"(`[^`]+`)", text)
     out = []
-    for part in parts:
+    for part in re.split(r"(`[^`]+`)", text):
         if part.startswith("`") and part.endswith("`") and len(part) > 1:
             out.append("{{" + part[1:-1] + "}}")
-            continue
-        # Images and links are markup of ours; the text around them is plain.
-        at = 0
-        for m in re.finditer(f"{IMAGE.pattern}|{LINK.pattern}", part):
-            out.append(_plain(part[at:m.start()]))
-            if m.group(0).startswith("!"):
-                out.append(shown(m.group(2), m.group(1)))
-            else:
-                out.append(f"[{WIKI_SPECIAL.sub(r'\\\1', m.group(3))}|{m.group(4)}]")
-            at = m.end()
-        out.append(_plain(part[at:]))
+        else:
+            out.append(_inline_part(part, shown))
     return "".join(out)
+
+
+def _cells(row):
+    return [c.strip() for c in re.split(r"(?<!\\)\|", TABLE_ROW.match(row).group(1))]
 
 
 def wiki(markdown, attached):
@@ -267,12 +258,14 @@ def wiki(markdown, attached):
     def shown(ref, caption):
         name = attached.get(ref) or attached.get(os.path.basename(ref))
         if not name:
-            return f"![{caption}]({ref})"
+            # Not one of its screenshots: the text as written, as text.
+            return _escape(f"![{caption}]({ref})")
         used.append(name)
-        return f"!{name}|thumbnail!" + (f" _{caption}_" if caption else "")
+        return f"!{name}|thumbnail!" + (f" _{_escape(caption)}_" if caption else "")
 
+    lines = markdown.splitlines()
     out, fence = [], None
-    for line in markdown.splitlines():
+    for at, line in enumerate(lines):
         m = FENCE.match(line)
         if fence is not None:
             if m and m.group(1) == fence:
@@ -284,6 +277,15 @@ def wiki(markdown, attached):
         if m:
             fence = m.group(1)
             out.append("{code:" + m.group(2) + "}" if m.group(2) else "{code}")
+            continue
+        # A table: its header (the row above a |---| rule) as ||h||, its
+        # rows as |a|, the rule itself gone.
+        if TABLE_RULE.match(line) and at and TABLE_ROW.match(lines[at - 1]):
+            continue
+        if TABLE_ROW.match(line):
+            cells = [_inline(c, shown) for c in _cells(line)]
+            header = at + 1 < len(lines) and TABLE_RULE.match(lines[at + 1])
+            out.append(("||" + "||".join(cells) + "||") if header else ("|" + "|".join(cells) + "|"))
             continue
         if h := HEADING.match(line):
             out.append(f"h{len(h.group(1))}. {_inline(h.group(2), shown)}")

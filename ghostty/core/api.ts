@@ -47,6 +47,12 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
       res => {
         const parts: Buffer[] = []
         res.on('data', (d: Buffer) => parts.push(d))
+        // Node drops a reply cut off part way with no end and no error: the
+        // call would wait for good.
+        res.on('error', reject)
+        res.on('close', () => {
+          if (!res.complete) reject(new Error('dominusd closed the connection part way through its answer'))
+        })
         res.on('end', () => {
           heard.set(socketPath, Date.now())
           const bytes = Buffer.concat(parts)
@@ -195,6 +201,8 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
     while (!stopped) {
       let err = ''
       if (await ensure(socketPath)) {
+        // Stopped while dominusd was starting: no stream opens after it.
+        if (stopped) return
         err = await new Promise<string>(done => {
           const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { ...authHeader(), accept: 'text/event-stream' } }, res => {
             // A refusal (no token yet, a token from before a restart) or an

@@ -435,13 +435,16 @@ export function boardFrame(ui: HubUi, prefs: HubPrefs, size: Size, acts: ClickAc
     ctx: { win: ui.win, now: ui.now, broke: prefs.broke },
   }
   const lines = [summary(board, counts(ui.agents), W), render([], W)]
-  const { stripH, laneH } = boardRows(H, strip.length, prefs.monitorRows)
+  // The key line wraps on a board narrower than it: the lanes and the tray
+  // give up the rows it takes past one, so the tray's last row (and the
+  // monitor under the cursor) is never under it.
+  const foot = footer(ui, boardKeys(board.focus, ui.agents), W)
+  const { stripH, laneH } = boardRows(H - (foot.length - 1), strip.length, prefs.monitorRows)
   const at = laneColumns(W, prefs.shown.length)
   const cols = prefs.shown.map((name, i) => lane(board, name, at[i].w, laneH, laneFocus(i), at[i].x))
   for (let r = 0; r < laneH; r++) lines.push(cols.map(c => c[r]).join(' '.repeat(LANE_GAP)))
   lines.push(render([], W))
   lines.push(...monitorRows(board, W, stripH, lines.length + 1))
-  const foot = footer(ui, boardKeys(board.focus, ui.agents), W)
   return { lines: [...lines.slice(0, H - foot.length), ...foot], hits: board.hits, focus: board.focus, selected, scroll: board.scroll, listSel: ui.listSel }
 }
 

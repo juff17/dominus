@@ -210,7 +210,9 @@ const NO_SERVER = /no server running|error connecting to|spawnSync tmux ENOENT/
 // Why tmux refused the file, or ''.
 function sourceInTmux(): string {
   const file = tmuxFile()
-  const r = tmuxSyncOf().layout('source-file', file)
+  // Run inside dominusd too (a Settings change): a tmux that hangs must not
+  // hold every client with it.
+  const r = tmuxSyncOf({ opts: { timeout: 5000 } }).layout('source-file', file)
   // No layout running yet (or no tmux at all): layout.conf applies the
   // file when one starts.
   if (r.ok || NO_SERVER.test(r.err)) return ''

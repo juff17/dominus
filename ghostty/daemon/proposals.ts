@@ -10,7 +10,7 @@ import { file } from '../core/contract.ts'
 import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
 import { alwaysSetting, canAlways, proposalServices } from '../services/proposals.ts'
-import { changeOf, gitOrThrow } from '../services/diff.ts'
+import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
 import { type Context, actionBody as body } from './context.ts'
@@ -62,11 +62,11 @@ function waiting(id: string): Proposal {
 
 
 // The diff of a push, all of it or one commit. git's complaint is a 422.
-export function pushDiff(p: Proposal, from: string, to: string, path = '') {
+export async function pushDiff(p: Proposal, from: string, to: string, path = '') {
   const cwd = String(p.worktree ?? '')
   if (!cwd || !from || !to) throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
   try {
-    return changeOf(gitOrThrow, cwd, from, to, path)
+    return await changeOf(gitAsync, cwd, from, to, path)
   } catch (err) {
     throw new Problem(422, 'git-failed', errorMessage(err))
   }
@@ -93,7 +93,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       return ok(fullProposal(p, ctx))
     }),
 
-    route('GET', '/v1/proposals/{proposalId}/diff', 'read', req => {
+    route('GET', '/v1/proposals/{proposalId}/diff', 'read', async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
@@ -101,7 +101,7 @@ export function proposalRoutes(ctx: Context): Route[] {
       // A commit's id, nothing git could read as an option or a range.
       if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
       const path = req.query.get('path') ?? ''
-      return ok(sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, p.lease ?? '', p.head ?? '', path))
+      return ok(await (sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, p.lease ?? '', p.head ?? '', path)))
     }),
 
     route('POST', '/v1/proposals/{proposalId}/approve', 'approve', async req => {

@@ -434,6 +434,19 @@ test('when the session exits its pane file goes', async ($, on) => {
   expect(ran).toContainEqual(['rm', '-rf', PANE_FILE, PANE_FILE.replace(/\.json$/, '.closed')])
 })
 
+test('after a /clear the pane file names no session: the next one takes it, and removes it at exit', async ($, on) => {
+  const { ran, written, setSession } = fakeRenders(on, { tmux: true })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Before')
+  await $.session.end({ reason: 'clear' } as never)
+  expect(JSON.parse(written[PANE_FILE]!)).toMatchObject({ session: '', diagrams: [] })
+  setSession('sess-2')
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.end({ reason: 'prompt_input_exit' } as never)
+  expect(ran).toContainEqual(['rm', '-rf', PANE_FILE, PANE_FILE.replace(/\.json$/, '.closed')])
+})
+
 test('another session in the same pane with no tabs leaves the agent’s pane file alone', async ($, on) => {
   const agent = JSON.stringify({ session: 'agent-1', diagrams: [{ id: '1-a', title: 'Flow', file: `${CACHE}/1-a.png` }], current: 0, closes: 1 })
   const { ran, written } = fakeRenders(on, { tmux: true, files: { [PANE_FILE]: agent } })

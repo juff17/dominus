@@ -388,7 +388,7 @@ def find_remote(forge, cwd):
         host, project = parse_remote(url)
         if (host.lower(), project.lower()) == want:
             return name
-        if project.lower() == want[1]:
+        if project.lower() == want[1] and "." not in host:
             by_path.add(name)
     # An ssh host alias (git@github-work:org/repo, for a second identity)
     # names no web host: the one remote with the project's path is it.

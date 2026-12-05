@@ -24,7 +24,10 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
 export function Palette() {
   const { snapshot } = useLive()
   const [q, setQ] = useState('')
-  const [sel, setSel] = useState(0)
+  // The highlighted row by what it is, not where it is: the lists change
+  // under it (an agent ends, the PRs load), and Enter must run the row the
+  // user picked. null is the first row.
+  const [sel, setSel] = useState<string | null>(null)
   const prs = useApi<Prs>('/v1/prs')
   const todos = useApi<Todos>('/v1/todos?done=false')
   const tickets = useApi<Tickets>('/v1/tickets')
@@ -69,8 +72,10 @@ export function Palette() {
     ],
   ]
   const shown = groups.map(([name, rows]) => [name, rows.slice(0, 6)] as [string, Row[]]).filter(([, rows]) => rows.length)
+  const keyOf = (name: string, r: Row) => `${name}\0${r.text}\0${r.sub}`
+  const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
-  const at = Math.min(sel, Math.max(0, flat.length - 1))
+  const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))
   const run = (r: Row | undefined) => {
     if (!r) return
     close()
@@ -89,15 +94,15 @@ export function Palette() {
             value={q}
             onInput={e => {
               setQ((e.target as HTMLInputElement).value)
-              setSel(0)
+              setSel(null)
             }}
             onKeyDown={e => {
               if (e.key === 'ArrowDown') {
                 e.preventDefault()
-                setSel(Math.min(at + 1, flat.length - 1))
+                setSel(keys[Math.min(at + 1, flat.length - 1)] ?? null)
               } else if (e.key === 'ArrowUp') {
                 e.preventDefault()
-                setSel(Math.max(at - 1, 0))
+                setSel(keys[Math.max(at - 1, 0)] ?? null)
               } else if (e.key === 'Enter') run(flat[at])
             }}
             style={{ flex: 1, border: 0, background: 'transparent', font: '16px var(--font-ui)', outline: 'none' }}
@@ -114,7 +119,7 @@ export function Palette() {
                 const on = i === at
                 const idx = i
                 return (
-                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseEnter={() => setSel(idx)} onClick={() => run(r)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
+                  <button type="button" class="link" key={`${name}${idx}`} role="option" aria-selected={on} onMouseEnter={() => setSel(keys[idx] ?? null)} onClick={() => run(r)} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 38, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent' }}>
                     <span style={{ width: 22, textAlign: 'center', color: r.color, fontWeight: 700 }}>{r.glyph}</span>
                     <span class="ellipsis grow">
                       <Hit text={r.text} q={q.trim()} /> <span class="sub">{r.sub}</span>

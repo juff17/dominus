@@ -111,6 +111,9 @@ export function Session() {
 
 function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean }) {
   const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
+  // The shell's folder as it opened: the agent's moves on (EnterWorktree),
+  // and a new folder would end the shell, and what runs in it, unasked.
+  const [shellCwd, setShellCwd] = useState(a.cwd)
   // Leaving the shell closes it, and whatever runs there with it: the
   // Terminal tab asks, and so does every other way out (Diagrams, another
   // agent, the palette), which all go through go().
@@ -159,7 +162,14 @@ function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?:
           <button type="button" class="b b-line" onClick={() => void D().open.editor(a.cwd).then(opened)}>
             Editor
           </button>
-          <button type="button" class="b b-line" onClick={() => setTab('shell')}>
+          <button
+            type="button"
+            class="b b-line"
+            onClick={() => {
+              if (tab !== 'shell') setShellCwd(a.cwd)
+              setTab('shell')
+            }}
+          >
             Shell here
           </button>
           <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
@@ -207,7 +217,7 @@ function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?:
         {tab === 'shell' && (
           <Term
             argv={[]}
-            cwd={a.cwd}
+            cwd={shellCwd}
             onExit={code => {
               if (code === 0) setTab('terminal')
             }}

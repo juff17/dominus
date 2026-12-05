@@ -84,7 +84,9 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
       D().pty.resize(id, term.cols, term.rows)
     })
     ro.observe(el)
-    term.focus()
+    // Not from under a dialog: a terminal that remounts (a restart, dominusd
+    // back) would take the keys typed into it, Enter and all.
+    if (!document.querySelector('.scrim')) term.focus()
     return () => {
       ro.disconnect()
       osc.dispose()
