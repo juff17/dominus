@@ -29,6 +29,16 @@ const THEME = {
   brightWhite: '#a2bdb5',
 }
 
+// tmux changes the mouse mode by turning every mode off, then on again up to
+// the one it wants (tty.c). xterm.js drops a drag in progress as soon as a
+// mode without drags passes, and takes drags up again only on the next
+// press. A drag on Claude Code (which asks for every motion) that tmux's
+// copy mode takes over (drags only) would stop after its first cell, and
+// the release never reach tmux, leaving it in copy mode. The burst becomes
+// the one mode it ends in, which keeps the drag going.
+const MOUSE_BURST = /\x1b\[\?1006l\x1b\[\?1000l\x1b\[\?1002l\x1b\[\?1003l(\x1b\[\?1006h)?((?:\x1b\[\?100[023]h)+)/g
+export const steadyMouse = (text: string): string => text.replace(MOUSE_BURST, (_, sgr: string | undefined, modes: string) => `${sgr ?? '\x1b[?1006l'}${modes.slice(-8)}`)
+
 // Unique to this page, and to any page before it a reload replaced, so a
 // late word from an old terminal never lands in a new one.
 const PAGE = Math.random().toString(36).slice(2, 8)
@@ -67,7 +77,7 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
     })
     term.open(el)
     fit.fit()
-    const offData = D().pty.onData((tid, text) => tid === id && term.write(text))
+    const offData = D().pty.onData((tid, text) => tid === id && term.write(steadyMouse(text)))
     const offExit = D().pty.onExit((tid, code) => {
       if (tid !== id) return
       term.write(`\r\n\x1b[2m[ended${code ? ` with ${code}` : ''}]\x1b[0m\r\n`)

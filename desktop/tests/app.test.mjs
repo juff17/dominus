@@ -6,8 +6,11 @@
 // Screenshots of each screen go to test-results/shots/ (not headless).
 
 import assert from 'node:assert/strict'
+import { execFileSync, spawnSync } from 'node:child_process'
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
-import { launch, until } from './harness.mjs'
+import { isHeadless, launch, until } from './harness.mjs'
 
 let w
 let d
@@ -99,6 +102,45 @@ test('Shell here opens your shell in the agent’s folder', async () => {
   await page.keyboard.type('pwd; echo pty-$((6*7))\n')
   await until('the shell', async () => /pty-42/.test(await term.innerText()))
   assert.match(await term.innerText(), /projects\/api/)
+})
+
+// The tmux the terminal attaches an agent through, on a socket of the
+// test's own, with tmux.conf's mouse lines: a drag on Claude Code selects
+// with tmux. Claude Code asks for every motion and tmux's copy mode for
+// drags only, so tmux changes the mouse mode as the drag starts.
+const TMUX = spawnSync('sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).stdout.trim()
+test('a drag on Claude Code in tmux selects whole lines and copies them', { skip: !TMUX && 'no tmux here' }, async () => {
+  const dir = join(w.root, 'drag')
+  mkdirSync(dir, { recursive: true })
+  const sock = join(dir, 'tmux.sock')
+  const conf = readFileSync(new URL('../../ghostty/tmux.conf', import.meta.url), 'utf8')
+    .split('\n')
+    .filter(l => /^set -g (set-clipboard|mouse|@claude_pane|@tmux_selects) |^bind -n MouseDrag1Pane /.test(l))
+  assert.equal(conf.length, 5, 'tmux.conf still has its mouse lines')
+  writeFileSync(join(dir, 'tmux.conf'), `${conf.join('\n')}\nset -g status off\n`)
+  // A shell under the name tmux.conf's @claude_pane looks for.
+  copyFileSync('/bin/sh', join(dir, 'claude'))
+  chmodSync(join(dir, 'claude'), 0o755)
+  writeFileSync(join(dir, 'tui.sh'), "printf '\\033[?1049h\\033[?1003h\\033[?1006h'\nfor i in 1 2 3 4 5 6 7 8; do echo \"line $i some words to select\"; done\nwhile read -r _; do :; done\n")
+  const tmux = (...a) => spawnSync(TMUX, ['-S', sock, ...a], { encoding: 'utf8' }).stdout.trim()
+  const term = page.getByTestId('terminal')
+  await term.click()
+  await page.keyboard.type(`${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
+  await until('the stand-in for Claude Code', async () => /line 8 some/.test(await term.innerText()))
+  assert.equal(tmux('display', '-p', '#{pane_current_command} #{mouse_any_flag}'), 'claude 1')
+  const row = async n => (await page.locator('.term .xterm-rows > div', { hasText: new RegExp(`^line ${n} some`) }).boundingBox()) ?? assert.fail(`line ${n} not drawn`)
+  const [from, to] = [await row(3), await row(5)]
+  await page.mouse.move(from.x + 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 12 })
+  await page.mouse.up()
+  // The release reached tmux: copy mode copied and ended.
+  await until('tmux to copy', async () => tmux('display', '-p', '#{pane_in_mode}') === '0' && tmux('show-buffer').length > 0)
+  assert.match(tmux('show-buffer'), /^line 3 some words to select\nline 4 some words to select\nline 5 /)
+  // tmux sent it on with OSC 52, which the terminal puts on the clipboard.
+  if (!isHeadless) await until('the clipboard', async () => /^line 3 [\s\S]*\nline 5 /.test(await t.app.evaluate(({ clipboard }) => clipboard.readText())))
+  execFileSync(TMUX, ['-S', sock, 'kill-server'])
+  await until('the shell again', async () => /\[exited\]|server exited/.test(await term.innerText()))
 })
 
 test('opening a finished agent marks it read, and a stopped one restarts', async () => {
