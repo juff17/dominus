@@ -75,7 +75,7 @@ function App() {
       </div>
       {dialog === 'newAgent' && <NewAgent />}
       {dialog === 'palette' && <Palette />}
-      {question && <AskDialog q={question} />}
+      {question && <AskDialog key={question.text} q={question} />}
       {toast && (
         <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast">
           {toast.message}

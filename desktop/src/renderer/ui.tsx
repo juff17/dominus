@@ -2,7 +2,7 @@
 // context ring, state glyphs and colours.
 
 import type { ComponentChildren } from 'preact'
-import { useLayoutEffect } from 'preact/hooks'
+import { useLayoutEffect, useState } from 'preact/hooks'
 import { type Question, type Reply, type State, messageOf, say } from './api.ts'
 
 export const ICON = {
@@ -151,18 +151,26 @@ export function Scrim({ close, style }: { close: () => void; style?: Record<stri
 }
 
 // The question ask() puts: what it does, Cancel, and the answer that goes
-// ahead, which has the keys so Enter says yes.
+// ahead, which has the keys so Enter says yes. One Settings can turn off
+// has "Don't ask again" beside the buttons.
 export function AskDialog({ q }: { q: Question }) {
+  const [remember, setRemember] = useState(false)
   return (
     <>
       <Scrim close={() => q.answer(false)} />
       <div role="alertdialog" aria-modal="true" aria-label="Confirm" class="dialog" style={{ top: '28%', transform: 'translateX(-50%)', width: 'min(460px, 92vw)', padding: 20, gap: 18 }}>
         <p style={{ margin: 0, lineHeight: '21px' }}>{q.text}</p>
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
+          {q.skip && (
+            <label class="sub" title="Settings › Hub & monitors turns it back on" style={{ display: 'flex', alignItems: 'center', gap: 7, marginRight: 'auto', fontSize: 12, cursor: 'pointer' }}>
+              <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--patina)' }} />
+              Don't ask again
+            </label>
+          )}
           <button type="button" class="b b-line" onClick={() => q.answer(false)}>
             Cancel
           </button>
-          <button type="button" class={q.isDanger ? 'b b-danger' : 'b b-fill'} ref={autoFocus} onClick={() => q.answer(true)}>
+          <button type="button" class={q.isDanger ? 'b b-danger' : 'b b-fill'} ref={autoFocus} onClick={() => q.answer(true, remember)}>
             {q.yes}
           </button>
         </div>

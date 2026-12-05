@@ -48,6 +48,13 @@ h2, h3 { margin: 0; }
 .nav .new { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; border-radius: 8px; background: var(--patina); color: var(--crust); font-weight: 600; border: 0; }
 .icon-btn { width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 7px; background: transparent; color: var(--subtext0); display: flex; align-items: center; justify-content: center; }
 .icon-btn:hover { background: var(--surface0); }
+/* A session row's ×: over its age, while the row is pointed at, has the
+   keys or is the one open, so the list stays as quiet as the TUI's. */
+.agent-row { position: relative; }
+.agent-row .stop-x { position: absolute; top: 3px; right: 4px; width: 22px; height: 22px; border-radius: 6px; visibility: hidden; }
+.agent-row:hover .stop-x, .agent-row:focus-within .stop-x, .agent-row:has(.sel) .stop-x { visibility: visible; }
+.agent-row.can-stop:is(:hover, :focus-within, :has(.sel)) .age { visibility: hidden; }
+.agent-row .stop-x:hover { background: rgba(242, 100, 126, .14); color: var(--red); }
 
 /* Buttons */
 .b { height: 28px; padding: 0 11px; border-radius: 7px; font: 600 12px var(--font-ui); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }

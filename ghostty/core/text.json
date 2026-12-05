@@ -453,6 +453,10 @@
         "label": "Show the Idle lane",
         "sub": "off gives its room to the other three; idle agents still count"
       },
+      "hub.askStopAgent": {
+        "label": "Ask before stopping a background agent",
+        "sub": "x in the hub and Stop in the desktop app ask first; closing a tab always asks"
+      },
       "hub.restartStopped": {
         "label": "Restart stopped agents",
         "sub": "background agents left with no process, as after a reboot: once each per login"

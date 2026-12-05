@@ -220,27 +220,37 @@ export async function act(method: string, path: string, body?: unknown, once?: I
 
 // A yes-or-no question in the window, in place of confirm(): Electron draws
 // confirm() as a native box, out of the theme, and with no display at all
-// (headless) it crashes. A new question answers the open one no.
-export type Question = { text: string; yes: string; isDanger: boolean; answer: (yes: boolean) => void }
+// (headless) it crashes. A new question answers the open one no. `skip` is
+// the setting that turns the question off: the dialog then offers "Don't
+// ask again", and a yes with it ticked turns that setting off, as a in the
+// hub's footer does (hub/actions.ts dontAsk).
+export type Question = { text: string; yes: string; isDanger: boolean; skip?: string; answer: (yes: boolean, remember?: boolean) => void }
 let question: Question | null = null
 const questionListeners = new Set<() => void>()
-export function ask(text: string, yes: string, isDanger = false): Promise<boolean> {
+export function ask(text: string, yes: string, isDanger = false, skip?: string): Promise<boolean> {
   question?.answer(false)
   return new Promise(resolve => {
     const q: Question = {
       text,
       yes,
       isDanger,
-      answer: v => {
+      skip,
+      answer: (v, remember) => {
         if (question !== q) return
         question = null
         for (const l of questionListeners) l()
+        if (v && remember && skip) void dontAsk(skip)
         resolve(v)
       },
     }
     question = q
     for (const l of questionListeners) l()
   })
+}
+// Settings can turn it back on; only a failure is worth a word.
+async function dontAsk(key: string): Promise<void> {
+  const r = messageOf(await call('PATCH', '/v1/settings', { [key]: false }))
+  if (!r.isOk) say({ isOk: false, message: `Couldn't save “don't ask again”: ${r.message}` })
 }
 export function useQuestion(): Question | null {
   const [, bump] = useState(0)
@@ -365,6 +375,14 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
   useEffect(() => () => setFailure(owner, null), [])
   const isThis = state.path === path
   return { data: isThis ? state.data : null, error: isThis ? state.error : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
+}
+
+// One setting's value, as dominusd reads it (a missing or broken one is its
+// default); undefined until the settings have been read.
+type SettingsRows = { sections: { rows: { key?: string; value?: unknown }[] }[] }
+export function useSetting(key: string): unknown {
+  const { data } = useApi<SettingsRows>('/v1/settings')
+  return data?.sections.flatMap(x => x.rows).find(r => r.key === key)?.value
 }
 
 // Where the app is. Screens are routes; New agent and the palette open over them.

@@ -26,7 +26,7 @@ import { type Caller, apiCaller, request } from '../services/remote.ts'
 import type { Result } from '../services/result.ts'
 
 // The setting that turns a question off, when it can be ("don't ask again").
-export type AskSetting = 'hub.askStopMonitor'
+export type AskSetting = 'hub.askStopMonitor' | 'hub.askStopAgent'
 // A question for the footer: pressing its key again runs `yes`.
 export type Question = { text: string; yes: () => unknown; skip?: AskSetting }
 // A question as the hub holds it: `key` is the key that asked it.
@@ -49,6 +49,7 @@ export type ActionsWorld = {
   api: Caller
   setSetting: (key: AskSetting, value: boolean) => Promise<Result>
   askStopMonitor: () => boolean
+  askStopAgent: () => boolean
   // Settings › New agent › Run in the sandbox.
   sandbox: () => boolean
   resultFile: string
@@ -136,6 +137,8 @@ async function answer(ctx: Ctx, a: Agent | null, allow: boolean): Promise<void> 
 // x closes a done or idle agent, stopped with its conversation kept
 // (`claude attach <id>` resumes it). The card leaves once the watch sees it
 // gone. `before` runs once y is sure to close, ahead of the close itself.
+// Settings can turn the question off for a background agent only: a tab
+// that closes takes its scrollback with it, so that one always asks.
 function closeAgent(ctx: Ctx, a: Agent | null, place: string | null, before?: () => unknown): Question | null {
   if (!a) return null
   const q = closeQuestion(a, place ?? '')
@@ -143,7 +146,13 @@ function closeAgent(ctx: Ctx, a: Agent | null, place: string | null, before?: ()
     ctx.say(q.refuse, P.sub)
     return null
   }
-  return { text: q.text, yes: async () => tell(ctx, await ctx.services.close(a, place ?? '', before), true) }
+  const yes = async () => tell(ctx, await ctx.services.close(a, place ?? '', before), true)
+  if (q.how !== 'job') return { text: q.text, yes }
+  if (!ctx.askStopAgent()) {
+    void yes()
+    return null
+  }
+  return { text: q.text, yes, skip: 'hub.askStopAgent' }
 }
 
 async function restart(ctx: Ctx, a: Agent | null): Promise<void> {
@@ -326,6 +335,7 @@ export function actionsOf(deps: ActionsDeps, world: Partial<ActionsWorld> = {}):
     api: world.api ?? apiCaller(),
     setSetting: (key: AskSetting, value: boolean) => changeSettings(ctx.api, { [key]: value }),
     askStopMonitor: () => settings()['hub.askStopMonitor'],
+    askStopAgent: () => settings()['hub.askStopAgent'],
     sandbox: () => settings()['newAgent.task.sandbox'],
     resultFile: resultPath(world.env ?? process.env),
     env: process.env,

@@ -208,6 +208,7 @@ const DEFINED = [
     number('hub.listCols', 46, { min: 36, max: 80, step: 2 }),
     number('hub.boardCols', 96, { min: 60, max: 200, step: 4 }),
     number('hub.noteSecs', 8, { min: 2, max: 60 }),
+    bool('hub.askStopAgent', true),
     head('stopped'),
     bool('hub.restartStopped', false),
     head('monitors'),

@@ -124,6 +124,7 @@ function world({ rules = [], ...extra }: { rules?: Rule[] } & Partial<ActionsDep
     },
     setSetting: async (key, value) => (calls.push(['setSetting', key, value]), { isOk: true, tone: 'ok', message: '' }),
     askStopMonitor: () => true,
+    askStopAgent: () => true,
     sandbox: () => false,
     claudeDir: dir,
     resultFile: join(dir, 'new-agent.json'),
@@ -294,6 +295,26 @@ test('x on a background agent stops it with claude stop', async () => {
   await q?.yes()
   assert.deepEqual(w.calls, [['run', '/bin/claude', 'stop', 'job2']])
   assert.equal(w.notes[0].text, 'Stopped Run the suite; claude attach job2 resumes it')
+})
+
+test('x on a background agent offers a to stop asking, and stops at once once that is off', async () => {
+  const bg = { ...doneTab, pane: null, jobId: 'job2' }
+  assert.equal(world({ agents: () => [bg] }).act.closeAgent(bg, 'bg')?.skip, 'hub.askStopAgent')
+  const w = world({ agents: () => [bg], askStopAgent: () => false })
+  assert.equal(w.act.closeAgent(bg, 'bg'), null)
+  await settled()
+  assert.deepEqual(w.calls, [['run', '/bin/claude', 'stop', 'job2']])
+  await w.act.dontAsk('hub.askStopAgent')
+  assert.deepEqual(w.calls.at(-1), ['setSetting', 'hub.askStopAgent', false])
+})
+
+test('a tab asks before it closes even with the question turned off', () => {
+  const parked = { ...doneTab, jobId: 'job1' }
+  const w = world({ agents: () => [parked], askStopAgent: () => false })
+  const q = w.act.closeAgent(parked, 'tab 2')
+  assert.equal(q?.skip, undefined)
+  assert.ok(q?.text.startsWith('Close tab 2'))
+  assert.deepEqual(w.calls, [])
 })
 
 test('y closes nothing once the agent went back to work, or went, while the question waited', async () => {

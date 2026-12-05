@@ -2,8 +2,8 @@
 // what it runs with.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned } from '../api.ts'
-import { Empty, Ring, STATE, Search } from '../ui.tsx'
+import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { Empty, ICON, Icon, Ring, STATE, Search } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
 
@@ -14,10 +14,33 @@ const GROUPS: [State, string][] = [
   ['idle', 'IDLE'],
 ]
 
+// Like x in the hub, only a Done or Idle agent closes: a busy one would
+// lose what it's doing. One outside the layout closes where it runs.
+const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
+const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
+
+// Stop in the header and × on a row: the hub's x (hub/board.ts
+// closeQuestion), monitors and all. Settings › Hub & monitors › Ask before
+// stopping a background agent turns the question off for a background
+// agent; a tab that closes takes its scrollback, so that always asks.
+async function stopAgent(a: Agent, askFirst: boolean): Promise<void> {
+  const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
+  const live = a.monitors.filter(m => m.state !== 'ended').length
+  const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
+  if (how !== 'job' || askFirst) {
+    const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`
+    if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return
+  }
+  // The way the question said it would close: dominusd refuses another.
+  await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })
+}
+
 export function Session() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const [q, setQ] = useState('')
+  // Asks until Settings says not to, and while the settings are still coming.
+  const askFirst = useSetting('hub.askStopAgent') !== false
   // The board's lanes: a watcher that needs you is listed, as on the board.
   const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId)
   // The agent asked for, and only it: one that ended doesn't hand its live
@@ -38,31 +61,38 @@ export function Session() {
             <div key={state} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
               <span style={{ padding: '4px 8px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: s.color }}>{name}</span>
               {rows.map(r => (
-                <button type="button" key={r.id} class={`link row ${r.id === a?.id ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === a?.id ? 'page' : undefined} onClick={() => openAgent(r)} style={{ display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
-                  <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                    <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
-                    <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-                      {nameOf(r)}
+                <div key={r.id} class={`agent-row ${canStop(r) ? 'can-stop' : ''}`}>
+                  <button type="button" class={`link row ${r.id === a?.id ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === a?.id ? 'page' : undefined} onClick={() => openAgent(r)} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+                    <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                      <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
+                      <span class="ellipsis grow" style={{ fontWeight: 600 }}>
+                        {nameOf(r)}
+                      </span>
+                      <span class="sub age" style={{ fontSize: 11 }}>
+                        {ago(ageOf(r))}
+                      </span>
                     </span>
-                    <span class="sub" style={{ fontSize: 11 }}>
-                      {ago(ageOf(r))}
+                    <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
+                      {r.cmd || r.prompt.split('\n')[0]}
                     </span>
-                  </span>
-                  <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
-                    {r.cmd || r.prompt.split('\n')[0]}
-                  </span>
-                </button>
+                  </button>
+                  {canStop(r) && (
+                    <button type="button" class="icon-btn stop-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(r, askFirst)}>
+                      <Icon d={ICON.close} size={13} width={2} />
+                    </button>
+                  )}
+                </div>
               ))}
             </div>
           )
         })}
       </aside>
-      {a ? <Agentview key={a.id} a={a} tab={route.tab} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
+      {a ? <Agentview key={a.id} a={a} tab={route.tab} askFirst={askFirst} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
     </div>
   )
 }
 
-function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
+function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFirst: boolean }) {
   const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
   // Leaving the shell closes it, and whatever runs there with it.
   const toTerminal = async () => {
@@ -72,14 +102,6 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
   const diagrams = useApi<{ diagrams: unknown[] }>(`/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
-  const stop = async () => {
-    // The hub's own question (hub/board.ts closeQuestion), monitors and all.
-    const live = a.monitors.filter(m => m.state !== 'ended').length
-    const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
-    if (!(await ask(a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`, a.jobId ? 'Stop' : 'Close', true))) return
-    // The way the question said it would close: dominusd refuses another.
-    await act('POST', `/v1/agents/${enc(a.id)}/close`, { how: a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job' })
-  }
   const opened = (why: string) => why && say({ isOk: false, message: why })
   return (
     <>
@@ -119,14 +141,13 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
               Restart
             </button>
           ) : (
-            // Like x in the hub, only a Done or Idle agent closes: a busy one
-            // would lose what it's doing.
+            // Like x in the hub, only a Done or Idle agent in the hub closes.
             <button
               type="button"
               class="b b-danger"
-              disabled={a.state === 'working' || a.state === 'needs' || (!a.pane && !a.jobId)}
-              title={a.state === 'working' || a.state === 'needs' ? 'Only Done and Idle agents close from here' : !a.pane && !a.jobId ? 'It runs outside the hub: close it where it runs' : undefined}
-              onClick={() => void stop()}
+              disabled={!canStop(a)}
+              title={busy(a) ? 'Only Done and Idle agents close from here' : !a.pane && !a.jobId ? 'It runs outside the hub: close it where it runs' : undefined}
+              onClick={() => void stopAgent(a, askFirst)}
             >
               Stop
             </button>

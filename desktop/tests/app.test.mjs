@@ -406,3 +406,28 @@ test('settings: change one, see it saved, reset it, search them all', async () =
   await page.getByLabel('Search settings').fill('sandbox')
   await page.locator('main[aria-label="Search results"] [data-setting]').first().waitFor()
 })
+
+// Last: it stops one of the world's agents (the fake claude's stop leaves it).
+test('× on a session row stops it, and Don’t ask again stops the next without asking', async () => {
+  const askStop = async () => (await d.get('/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopAgent')?.value
+  const stops = () => w.calls('claude-calls').filter(c => c.args[0] === 'stop' && c.args[1] === 'job-done').length
+  await nav('session')
+  const side = page.locator('aside[aria-label=Agents]')
+  // A busy agent has no ×, as x in the hub refuses it. A row's × shows
+  // while it has the keys, as it does under the pointer.
+  await side.locator('[data-agent=s-work]').focus()
+  assert.equal(await page.getByRole('button', { name: 'Stop parser' }).count(), 0)
+  await side.locator('[data-agent=s-done]').focus()
+  await page.getByRole('button', { name: 'Stop login-bug' }).click()
+  const q = page.getByRole('alertdialog')
+  await q.getByLabel("Don't ask again").check()
+  await shot('stop-ask')
+  await q.getByRole('button', { name: 'Stop', exact: true }).click()
+  await until('claude stop job-done', async () => stops() === 1)
+  await until('the question turned off', async () => (await askStop()) === false)
+  await side.locator('[data-agent=s-done]').focus()
+  await page.getByRole('button', { name: 'Stop login-bug' }).click()
+  await until('claude stop job-done again', async () => stops() === 2)
+  assert.equal(await page.getByRole('alertdialog').count(), 0)
+  await d.call('DELETE', '/v1/settings/hub.askStopAgent')
+})

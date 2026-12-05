@@ -165,7 +165,7 @@ Diagrams come from the diagram-pane mod (`diagram-plugin/`, the `diagram-pane@do
 | `e` / `E` in the hub | Mark the selected done agent, or all of them, as seen |
 | `o` in the hub | Go to the selected agent's tab in the workspace; a hub tab opens beside the list, since the workspace doesn't have it |
 | `r` / `R` in the hub | Restart the selected stopped background agent / every stopped one (asks first: `R` again restarts them), with `claude respawn` |
-| `x` in the hub | Close a done or idle agent's tab, and any monitors it still runs (asks first: `x` or `ctrl+x` again closes it, any other key keeps it); for a tab parked on a background job, stop the job too (its conversation is kept); on a monitor, stop only that monitor (asks first, until you answer `a`: yes, don't ask again) |
+| `x` in the hub | Close a done or idle agent's tab, and any monitors it still runs (asks first: `x` or `ctrl+x` again closes it, any other key keeps it); for a tab parked on a background job, stop the job too (its conversation is kept); on a background agent, stop it, asking first until you answer `a` (Settings › Hub & monitors › Ask before stopping a background agent, which the desktop app's Stop and its Sessions rows' `×` follow too; closing a tab always asks); on a monitor, stop only that monitor (asks first, until you answer `a`: yes, don't ask again) |
 | `/` in the hub | Filter agents by name, repo or command |
 | `ctrl+s`, `esc` in New agent | Start, cancel (`↑`/`↓` fields, `←`/`→` choices, `tab` completes the folder) |
 | `ctrl+v` in New agent's Task | Paste an image from the clipboard as `[Image #n]` (see [Images](#images)) |
