@@ -3,7 +3,8 @@
 // so the log reads the same from each: one line when it runs, one when it
 // didn't, with the same keys.
 
-import { type BgSpawn, type LaunchPlan, prepareSandbox, startBg } from '../agents/launch.ts'
+import { type BgSpawn, type LaunchPlan, startBg } from '../agents/launch.ts'
+import { prepareSandbox } from '../agents/sandbox.ts'
 import type { Fields, Logger } from '../core/log.ts'
 import { brief } from '../core/plain.ts'
 

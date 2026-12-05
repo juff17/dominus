@@ -30,6 +30,7 @@ import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, t
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
+import { sandboxed } from '../../agents/sandbox-policy.ts'
 
 const log = logger('tickets')
 
@@ -133,7 +134,8 @@ const LINK_DAYS = 30
 // The Settings › Tickets rows each role's agent starts with.
 export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; sandbox: boolean } {
   const rows = role === Role.Review ? 'tickets.review' : role === Role.Test ? 'tickets.test' : 'tickets.handoff'
-  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], sandbox: v[`${rows}.sandbox`] }
+  const starter = role === Role.Review ? 'ticket-review' : role === Role.Test ? 'ticket-test' : 'ticket-work'
+  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], sandbox: sandboxed(starter, v) }
 }
 
 // ------------------------------------------------------------ what Settings and .env say

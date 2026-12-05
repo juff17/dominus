@@ -25,6 +25,7 @@ import { go, showHub } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
+import { sandboxed } from '../agents/sandbox-policy.ts'
 
 
 // The agent services (services/agents.ts) over dominusd's world. A result
@@ -66,7 +67,7 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
     mode: oneOf(o, 'permissionMode', MODE) ?? v['newAgent.task.mode'],
     effort: oneOf(o, 'effort', EFFORT) ?? v['newAgent.task.effort'],
     chrome: bool(o, 'hasChrome') ?? v['newAgent.task.chrome'] === 'on',
-    sandbox: bool(o, 'isSandboxed') ?? v['newAgent.task.sandbox'],
+    sandbox: sandboxed('task', v, bool(o, 'isSandboxed')),
     worktree: bool(o, 'inWorktree') ?? v['newAgent.task.branch'] === 'worktree',
     ...(images.length ? { images: images as Image[] } : {}),
   }

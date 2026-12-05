@@ -1,0 +1,35 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { SANDBOX_MODES, STARTER_SETTING, type Starter, sandboxMode, sandboxed } from './sandbox-policy.ts'
+import { row } from '../settings/catalog.ts'
+import { load } from '../settings/settings.ts'
+
+const STARTERS = Object.keys(STARTER_SETTING) as Starter[]
+
+test('with each (the default), every starter goes by its own switch, and a start that asks is heard', () => {
+  assert.equal(sandboxMode({}), 'each')
+  for (const s of STARTERS) {
+    assert.equal(sandboxed(s, {}), false, `${s} off by default`)
+    assert.equal(sandboxed(s, { [STARTER_SETTING[s]]: true }), true, `${s} on by its switch`)
+  }
+  assert.equal(sandboxed('task', { 'newAgent.task.sandbox': true }, false), false, 'the desktop switch turned off')
+  assert.equal(sandboxed('task', {}, true), true, 'the desktop switch turned on')
+})
+
+test('all or none decides for every starter at once, whatever their switches or a start asks', () => {
+  const on = Object.fromEntries(STARTERS.map(s => [STARTER_SETTING[s], true]))
+  for (const s of STARTERS) {
+    assert.equal(sandboxed(s, { 'sandbox.agents': 'all' }), true, s)
+    assert.equal(sandboxed(s, { ...on, 'sandbox.agents': 'none' }), false, s)
+    assert.equal(sandboxed(s, { 'sandbox.agents': 'none' }, true), false, `${s}: asked, but none says no`)
+  }
+  assert.equal(sandboxMode({ 'sandbox.agents': 'bogus' }), 'each', 'an unknown value is the default')
+})
+
+test('every starter switch is a real Settings row, and so is the master one', () => {
+  const v = load() as unknown as Record<string, unknown>
+  for (const key of [...Object.values(STARTER_SETTING), 'sandbox.agents']) assert.ok(key in v, key)
+  assert.equal(v['sandbox.agents'], 'each')
+  assert.deepEqual(row('sandbox.agents').choices.map(c => c.value), [...SANDBOX_MODES], 'the Settings row offers the modes the policy reads')
+})

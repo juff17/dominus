@@ -7,11 +7,27 @@ import { test } from 'node:test'
 // Settings are read from a file of the test's own, set before launch.ts
 // reads it.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-test-')), 'settings.json')
-const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, launch, prepareSandbox, sandboxRefusal, sandboxSettings } = await import('./launch.ts')
+const { launch } = await import('./launch.ts')
+const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, prepareSandbox, sandboxRefusal, sandboxSettings } = await import('./sandbox.ts')
 
 const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
 const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
+
+// A sandboxed agent reads anywhere it could unsandboxed (other repos, the
+// main checkout, /usr, docs): Claude Code's sandbox only closes what
+// denyRead names, and that's secrets alone. A folder of code there, or an
+// allowRead list (which would close everything else), would take reading
+// outside its repo away.
+test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
+  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/api\.token|\/tmp\/agent-hub\/api\.token)$/
+  for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
+  assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
+  // The settings an agent gets carry no more read denies than the file.
+  const sent = JSON.parse(sandboxSettings(false))
+  assert.deepEqual(sent.sandbox.filesystem.denyRead, sandbox.filesystem.denyRead)
+  assert.equal(sent.sandbox.filesystem.allowRead, undefined)
+})
 
 // settings.json holds viewer mode commands that run outside the sandbox, and
 // keys.tmux.conf is sourced into the layout's tmux: a sandboxed agent that

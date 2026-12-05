@@ -24,6 +24,7 @@ import { type AgentServices, type Monitored, closeQuestion } from '../services/a
 import { agentsOverApi } from '../services/agents-client.ts'
 import { type Caller, apiCaller, request } from '../services/remote.ts'
 import type { Result } from '../services/result.ts'
+import { sandboxed } from '../agents/sandbox-policy.ts'
 
 // The setting that turns a question off, when it can be ("don't ask again").
 export type AskSetting = 'hub.askStopMonitor' | 'hub.askStopAgent'
@@ -336,7 +337,7 @@ export function actionsOf(deps: ActionsDeps, world: Partial<ActionsWorld> = {}):
     setSetting: (key: AskSetting, value: boolean) => changeSettings(ctx.api, { [key]: value }),
     askStopMonitor: () => settings()['hub.askStopMonitor'],
     askStopAgent: () => settings()['hub.askStopAgent'],
-    sandbox: () => settings()['newAgent.task.sandbox'],
+    sandbox: () => sandboxed('task', settings()),
     resultFile: resultPath(world.env ?? process.env),
     env: process.env,
     now: Date.now,

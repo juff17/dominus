@@ -40,7 +40,16 @@ const DEFINED = [
   // For every sandboxed agent, whichever switch put it in the sandbox. On
   // Linux Claude Code can't allow sockets by path, so it's all of them or
   // none, the layout's tmux servers among them.
-  define('general', 'app', [head('folders'), file('general.folder', { dir: true }), head('sandbox'), bool('sandbox.localSockets', false)]),
+  define('general', 'app', [
+    head('folders'),
+    file('general.folder', { dir: true }),
+    head('sandbox'),
+    // Every starter at once, or each by its own switch: agents/sandbox-policy.ts
+    // reads it (settings sit below agents, so the choices are said here too,
+    // and its test holds the two to the same).
+    choice('sandbox.agents', ['each', 'all', 'none'], 'each'),
+    bool('sandbox.localSockets', false),
+  ]),
   define('tray', 'app', [
     head('panelChip'),
     flags('tray.count', TRAY_SECTIONS, TRAY_SECTIONS),

@@ -52,9 +52,9 @@ export function Seg<T extends string>({ label, value, options, onChange, names }
   )
 }
 
-export function Switch({ label, on, onChange, children }: { label: string; on: boolean; onChange: (v: boolean) => void; children?: ComponentChildren }) {
+export function Switch({ label, on, onChange, children, disabled, title }: { label: string; on: boolean; onChange: (v: boolean) => void; children?: ComponentChildren; disabled?: boolean; title?: string }) {
   return (
-    <button type="button" class="switch" role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)}>
+    <button type="button" class="switch" role="switch" aria-checked={on} aria-label={label} disabled={disabled} title={title} onClick={() => onChange(!on)}>
       <span class="track">
         <span class="knob" />
       </span>

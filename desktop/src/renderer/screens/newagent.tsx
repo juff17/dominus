@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
+import { sandboxMode, sandboxed } from '../../../../ghostty/agents/sandbox-policy.ts'
 
 type Choice = { value: string; label: string }
 type Row = { key: string; value: unknown; choices?: Choice[] }
@@ -45,6 +46,9 @@ export function NewAgent() {
   const efforts = choicesOf(settings.data, 'newAgent.task.effort', FALLBACK.effort)
   const [chrome, setChrome] = useState(false)
   const [sandbox, setSandbox] = useState(false)
+  // Settings › General › Sandbox: all or none decides for every agent, and
+  // this switch only shows it.
+  const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
   const keyOf = useIdempotencyKey()
   const [defaultFolder, setDefaultFolder] = useState('')
@@ -63,7 +67,9 @@ export function NewAgent() {
     setMode(v('newAgent.task.mode', 'auto'))
     setEffort(v('newAgent.task.effort', 'medium'))
     setChrome(v<string>('newAgent.task.chrome', 'off') === 'on')
-    setSandbox(v('newAgent.task.sandbox', false))
+    const values = Object.fromEntries(rows)
+    setSandbox(sandboxed('task', values))
+    setSandboxSetBy(sandboxMode(values))
     setBranches(x => ({ ...x, select: v('newAgent.task.branch', 'worktree') }))
     setDefaultFolder(v('general.folder', '') || '~')
   }, [settings.data])
@@ -233,7 +239,13 @@ export function NewAgent() {
               <Switch label="Chrome" on={chrome} onChange={setChrome}>
                 Chrome
               </Switch>
-              <Switch label="Run in the sandbox" on={sandbox} onChange={setSandbox}>
+              <Switch
+                label="Run in the sandbox"
+                on={sandbox}
+                onChange={setSandbox}
+                disabled={sandboxSetBy !== 'each'}
+                title={sandboxSetBy === 'each' ? undefined : `Settings › General › Sandbox runs ${sandboxSetBy === 'all' ? 'every agent in the sandbox' : 'no agent in the sandbox'}`}
+              >
                 Run in the sandbox
               </Switch>
             </div>

@@ -13,6 +13,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { startInBackground } from '../launch.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec } from './store.ts'
+import { sandboxed } from '../../agents/sandbox-policy.ts'
 
 const log = logger('todo')
 
@@ -103,7 +104,7 @@ export function todoServices(w: TodoWorld): TodoServices {
     const values = w.settings()
     const spec = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
     if (!spec) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
-    const plan = launch({ ...spec, sandbox: values['todo.handoff.sandbox'] })
+    const plan = launch({ ...spec, sandbox: sandboxed('todo', values) })
     const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log }, plan, spec.cwd, { id: item.id, kind: 'agent' })
     // Not claude's fault: the sandbox's refusal, said as it is.
     if (plan.refused) return { error: plan.refused }
