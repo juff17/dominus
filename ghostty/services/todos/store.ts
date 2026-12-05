@@ -256,7 +256,13 @@ function read(file: string): { items: Item[]; other: unknown[] } {
   if (!r.found && r.missing) return { items: [], other: [] }
   if (!r.found) throw new Error(t('todo.store.unreadable', { file, err: errorMessage(r.err) }))
   const data = r.value
-  const entries: unknown[] = isRecord(data) && Array.isArray(data.items) ? data.items : []
+  // One that parses but isn't this store's shape (a bare list, items not a
+  // list, a newer v) is broken to this version too: the next write would
+  // save one item over it all.
+  if (!isRecord(data) || !Array.isArray(data.items) || (typeof data.v === 'number' && data.v > 1)) {
+    throw new Error(t('todo.store.unreadable', { file, err: 'not a todo list this version can read' }))
+  }
+  const entries: unknown[] = data.items
   const items = entries.filter(isItem)
   const other = entries.filter(e => !isItem(e))
   if (other.length) log.warn('store entries skipped', { path: file, n: other.length })

@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import type { Proposal } from '../../agents/proposals.ts'
 import type { DiffFile } from '../diff/diff.ts'
-import { type Approve, type Effect, type KeyResult, type State, bodyOf, current, edited, inline, mayClose, onKey, openDiff, reload, seen, start } from './state.ts'
+import { type Approve, type Effect, type KeyResult, type State, bodyOf, current, edited, inline, mayClose, onKey, openDiff, paste, reload, seen, start } from './state.ts'
 import { alwaysSetting, canAlways } from '../../services/proposals.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'approvals-')), 'settings.json')
@@ -339,4 +339,12 @@ test('← and → step between proposals', () => {
   onKey(s, '\x1b[D')
   onKey(s, '\x1b[D')
   assert.equal(current(s)?.id, 't1', 'wraps round')
+})
+
+test('a pasted reply keeps its line breaks as \\n, not \\r\\n or \\r', () => {
+  const s = start([reply()])
+  s.editing = true
+  s.draft = ''
+  paste(s, 'one\r\ntwo\rthree')
+  assert.equal(s.draft, 'one\ntwo\nthree')
 })

@@ -78,6 +78,12 @@ test('a package apt has none of is left to you, not put in apt-get’s list to f
   assert.ok(text.includes('Install these yourself first (apt has no package for them): ghostty'))
 })
 
+test('apt with no package lists yet says to run apt update, not that it has no package', () => {
+  const empty: Probe = { ...fresh, aptEmpty: true, aptInfo: {} }
+  const text = reviewLines(planOf(all, empty), empty).map(l => l.text).join('\n')
+  assert.ok(text.includes('Install these yourself first (apt has no package lists yet: run sudo apt update, then this again): ghostty'), text)
+})
+
 test('without apt-get, missing packages are left to you', () => {
   const p = planOf(all, { ...fresh, apt: false })
   assert.deepEqual(p.apt, [])

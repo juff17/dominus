@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import type { ChildProcess, SpawnSyncReturns } from 'node:child_process'
-import { existsSync, mkdtempSync } from 'node:fs'
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -176,4 +176,22 @@ test('the editor is $VISUAL before $EDITOR, run with its arguments, and its file
   assert.deepEqual([cmd, flag, script], ['sh', '-c', 'code --wait "$1"'])
   assert.equal(existsSync(file), false)
   assert.match(s.note?.text ?? '', /exited with 1/)
+})
+
+test('an editor left alone posts nothing, though the body ended in a newline; one that changed it posts', async () => {
+  const reply: Proposal = { ...push, kind: 'reply', body: 'Fixed in abc123.\n' }
+  const s = start([reply])
+  const { io, calls } = fake()
+  await approvalEffects(s, io).run({ do: 'editor', p: reply, text: reply.body ?? '' })
+  assert.deepEqual(calls.approval, [])
+  assert.equal(s.edited, false)
+  const { io: io2, calls: calls2 } = fake({
+    outside: (_cmd, args) => {
+      writeFileSync(args.at(-1) ?? '', 'Fixed in def456.\n')
+      return { status: 0 } as SpawnSyncReturns<Buffer>
+    },
+  })
+  const s2 = start([reply])
+  await approvalEffects(s2, io2).run({ do: 'editor', p: reply, text: reply.body ?? '' })
+  assert.equal(calls2.approval.length, 1, 'posted at once, as Settings say')
 })

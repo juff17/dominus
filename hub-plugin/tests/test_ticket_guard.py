@@ -88,12 +88,17 @@ class Guard(unittest.TestCase):
         self.start("<command-message>dominus:ticket-work</command-message>\n<command-name>/dominus:ticket-work</command-name>")
         self.assertIsNone(self.hook("transitionJiraIssue", MOVE), "typed as a slash command")
 
-    def test_the_one_move_sets_no_field_and_a_call_naming_no_move_isnt_it(self):
+    def test_a_call_naming_no_move_is_an_edit_and_the_one_move_may_fill_its_required_fields(self):
         sprint = {"cloudId": "https://acme.atlassian.net", "issueIdOrKey": "ENG-412", "sprintId": 42}
         self.assertDenied(self.hook("transitionJiraIssue", sprint), "also sets sprintId")
-        labels = {**MOVE, "fields": {"labels": ["x"]}}
-        self.assertDenied(self.hook("transitionJiraIssue", labels), "also sets labels")
-        self.assertIsNone(self.hook("transitionJiraIssue", {**MOVE, "fields": {"assignee": ASSIGN}}), "the move, assigning")
+        # The fields its transition requires, which the skill asks the user for.
+        self.assertIsNone(self.hook("transitionJiraIssue", {**MOVE, "fields": {"resolution": {"name": "Done"}}}), "the move")
+        self.assertDenied(self.hook("transitionJiraIssue", MOVE, tool_use_id="toolu_2"), "one move")
+        # A transition whose id can't be read is still the one move.
+        self.start(HANDOFF)
+        odd = {**MOVE, "transition": {"id": 0}}
+        self.assertIsNone(self.hook("transitionJiraIssue", odd, session="s9"))
+        self.assertDenied(self.hook("transitionJiraIssue", MOVE, session="s9", tool_use_id="toolu_3"), "one move")
 
     def test_moves_are_counted_per_session(self):
         self.assertIsNone(self.hook("mcp__atlassian__transitionJiraIssue", MOVE))

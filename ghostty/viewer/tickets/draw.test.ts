@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
+// The fixtures' times are UTC; Jira's times show as the day they are here.
+process.env.TZ = 'UTC'
+
 import type { Agent } from '../../agents/classify.ts'
 import { columnsShown, frame, shortDate, title } from './draw.ts'
 import { type Setup, type TicketsState, setBoard, start } from '../../services/tickets/board.ts'
@@ -132,6 +135,26 @@ test('between sprints the board says so and names the next one', () => {
 test('the title names the team, the sprint and when it ends, and any other active sprint', () => {
   assert.deepEqual(title(boardState()), ['Tickets', 'Payments', 'Sprint 42', 'ends Dec 2', ''])
   assert.equal(shortDate('2026-12-02T00:00:00Z'), 'Dec 2')
+  // A sprint ending Friday 5 pm Pacific is Saturday 01:00 UTC: Friday there.
+  process.env.TZ = 'America/Los_Angeles'
+  assert.equal(shortDate('2026-12-05T01:00:00.000Z'), 'Dec 4')
+  assert.equal(shortDate('2026-12-05'), 'Dec 5', 'a date alone stays the day it says')
+  process.env.TZ = 'UTC'
   const two = boardState({ ...structuredClone(BOARD), others: ['Hotfix'] })
   assert.equal((title(two) as string[]).at(-1), 'also active: Hotfix, not shown')
+})
+
+test('a board search with more boards than fit shows those around the one picked', () => {
+  const s = boardState()
+  const boards = Array.from({ length: 50 }, (_, i) => ({ id: String(i + 1), name: `Board ${i + 1}`, project: 'ENG' }))
+  s.picker = { query: 'b', searched: 'b', state: 'ok', boards, sel: 25 }
+  s.screen = 'picker'
+  const f = frame(s, { cols: 100, rows: 30 }, NOW)
+  assert.equal(f.lines.length, 30)
+  const out = text(f.lines)
+  assert.match(out, /▸ Board 26 /)
+  assert.match(out, /▴ \d+ above/)
+  assert.match(out, /▾ \d+ more/)
+  assert.doesNotMatch(out, /Board 1 /)
+  assert.match(out, /b on the board opens this list again/, 'the line after the list stays')
 })

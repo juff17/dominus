@@ -139,7 +139,12 @@ function editInEditor(c: Ctx, p: Proposal, text: string): Approve | undefined {
     writeFileSync(file, `${text}\n`)
     const ed = editorCommand(file)
     const r = io.outside(ed.cmd, ed.args)
-    if (r.status === 0) return edited(s, p, readFileSync(file, 'utf8').replace(/\n+$/, ''))
+    if (r.status === 0) {
+      // The file as written is the body untouched, a newline at its end or
+      // not: only words changed count as an edit.
+      const back = readFileSync(file, 'utf8')
+      return edited(s, p, back === `${text}\n` ? text : back.replace(/\n+$/, ''))
+    }
     log.warn('editor failed', { id: p.id, cmd: [ed.editor], exit: r.status, err: r.error?.message })
     s.note = { text: t('approvals.notes.editorFailed', { exit: String(r.status) }), tone: 'bad' }
   } catch (err) {

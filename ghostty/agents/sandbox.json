@@ -26,6 +26,10 @@
         "~/**/.env",
         "~/**/.env.local",
         "~/**/.env.*.local",
+        "~/**/.env.production",
+        "~/**/.env.prod",
+        "~/**/.env.staging",
+        "~/**/.env.stage",
         "/run/user/*/agent-hub/api.token",
         "/tmp/agent-hub/api.token"
       ],

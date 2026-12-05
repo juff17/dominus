@@ -87,7 +87,9 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
 
   return {
     header: parts.includes('header'),
-    widget: plasma6 && parts.includes('widget'),
+    // Plasma not seen (over SSH, from a text console) leaves the widget as it
+    // was, rather than unlinking it.
+    widget: plasma6 ? parts.includes('widget') : now.widget,
     editor,
     restartStopped,
     sandbox,

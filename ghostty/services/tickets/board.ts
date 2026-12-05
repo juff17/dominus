@@ -231,6 +231,9 @@ function nearestPickable(s: TicketsState, col: number): number {
 export function firstCard(s: TicketsState): void {
   const b = s.board
   if (!b) return
+  s.lane = 0
+  s.col = 0
+  s.row = 0
   for (const lane of [0, 1])
     for (let col = 0; col < b.columns.length; col++)
       if (pickable(s, col) && columnTickets(b, lane, col).length) {

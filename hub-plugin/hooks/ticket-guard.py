@@ -221,20 +221,24 @@ def check_move(event, args, started):
     move = parsed(args.get("transition"))
     transition = (move.get("id") if isinstance(move, dict) else move) or args.get("transitionId") \
         or args.get("transitionName")
+    named = any(args.get(k) is not None for k in MOVE_ARGS)
     others = sorted(set_fields({k: v for k, v in args.items() if k not in MOVE_ARGS}) - {"assignee"})
-    if others:
-        LOG.info("move with fields denied", id=issue, transition=transition, fields=others,
-                 ms=round((time.monotonic() - started) * 1000))
-        return EDIT_REASON.format(fields=", ".join(others))
-    if not transition:
-        LOG.info("move without a transition", id=issue)
+    # A call that names no transition moves nothing: what it sets (a
+    # sprint, the backlog) is an edit, and held to an edit's rule.
+    if not named:
+        if others:
+            LOG.info("edit as a move denied", id=issue, fields=others, ms=round((time.monotonic() - started) * 1000))
+            return EDIT_REASON.format(fields=", ".join(others))
         return None
-    before = claim_once(event, "moves", {"id": issue, "transition": transition})
+    # The one move may fill the fields its transition requires (the skill
+    # asks the user for them first, references/jira.md); it's still the one
+    # move, however its transition is spelled.
+    before = claim_once(event, "moves", {"id": issue, "transition": transition, "fields": others})
     ms = round((time.monotonic() - started) * 1000)
     if before:
         LOG.info("move denied", id=issue, transition=transition, before=before.get("id"), ms=ms)
         return MOVE_REASON
-    LOG.info("move allowed", id=issue, transition=transition, ms=ms)
+    LOG.info("move allowed", id=issue, transition=transition, fields=others, ms=ms)
     return None
 
 

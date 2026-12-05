@@ -121,6 +121,24 @@ test('why a host failed: not installed, not logged in, or anything else', () => 
   assert.equal(whyFailed(r('Post "https://api.github.com/graphql": dial tcp: i/o timeout')), 'failed')
 })
 
+test('a GraphQL answer with errors beside its data still gives the PRs, and the errors are logged', async () => {
+  const logs: unknown[][] = []
+  const log = { ...quiet, warn: (...a: unknown[]) => logs.push(a) }
+  const real = fake()
+  let first = true
+  // gh exits 1 on an answer with errors, printing it whole all the same.
+  const partly: Runner = async (cmd, opts) => {
+    const r = await real(cmd, opts)
+    if (!first || !cmd.includes('graphql') || !r.ok) return r
+    first = false
+    const errors = [{ type: 'FORBIDDEN', message: 'Resource protected by organization SAML enforcement' }]
+    return { ok: false, exit: 1, err: 'GraphQL: Resource protected by organization SAML enforcement', out: JSON.stringify({ ...JSON.parse(r.out), errors }) }
+  }
+  const r = await forgeClient({ run: partly, log }).fetch('gh', 'github.com')
+  assert.deepEqual([r.ok, r.prs.length], [true, 5])
+  assert.ok(logs.some(l => l[0] === 'graphql answered in part'))
+})
+
 test('a host that can’t be read shows no rows; one that failed this time keeps the last ones', async () => {
   const logs: unknown[][] = []
   const log = { ...quiet, warn: (...a: unknown[]) => logs.push(a) }

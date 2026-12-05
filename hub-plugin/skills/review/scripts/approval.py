@@ -70,7 +70,13 @@ def gitlab_place(forge, number, path, line, side):
     kept, without which GitLab refuses it ("line_code can't be blank").
     Nothing more when the file or line isn't in the diff: the post says why."""
     for page in range(1, 11):
-        files = forge.api(f"{forge.proj()}/merge_requests/{number}/diffs?per_page=100&page={page}")
+        try:
+            files = forge.api(f"{forge.proj()}/merge_requests/{number}/diffs?per_page=100&page={page}")
+        except (hub_forge.ApiError, hub_forge.AuthError) as e:
+            # A GitLab before 15.7 has no /diffs, or it failed this once: the
+            # comment goes as it would have, on the line alone.
+            approvals.LOGGER.warning("mr diff not read", url=f"{forge.proj()}/merge_requests/{number}", err=e)
+            return {}
         if not isinstance(files, list):
             return {}
         for f in files:

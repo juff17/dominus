@@ -235,6 +235,12 @@ test('x just after the agent under the cursor left closes nothing, once: the cur
   assert.ok(!w.calls.some(c => c[0] === 'closeAgent'))
   onKey(s, 'x', BOARD, w.fx)
   assert.deepEqual(w.calls.at(-1), ['closeAgent', 'd2', 'tab 2'])
+  // One you closed yourself (its question answered) leaving moves the
+  // cursor on with no wait.
+  s.confirm = null
+  takeAgents(s, [done('d3', 3)], w.fx)
+  onKey(s, 'x', BOARD, w.fx)
+  assert.deepEqual(w.calls.at(-1), ['closeAgent', 'd3', 'tab 3'])
 })
 
 test('a click, a wheel step or the tray opening an agent drops the question, so the next x asks again', async () => {

@@ -66,12 +66,14 @@ test('a folder typed is kept, trimmed', async () => {
   assert.equal((await runPages(f.ask, f.screen, now, true)).folder, '~/code')
 })
 
-test('without Plasma 6 the widget is shown disabled with the reason, and stays off', async () => {
+test('without Plasma 6 the widget is shown disabled with the reason, and keeps its answer', async () => {
   const f = fake({ parts: ['header', 'widget'], editor: 'code', restart: false, folder: 'enter' })
   const picked = await runPages(f.ask, f.screen, now, false)
   const widget = (f.shown.checkbox as { value?: string; disabled?: string }[]).find(c => c.value === 'widget')
   assert.equal(widget?.disabled, '(skipped: needs KDE Plasma 6)')
-  assert.equal(picked.widget, false)
+  assert.equal(picked.widget, true, 'on before, it stays on')
+  const off = fake({ parts: ['widget'], editor: 'code', restart: false, folder: 'enter' })
+  assert.equal((await runPages(off.ask, off.screen, { ...now, widget: false }, false)).widget, false, 'off before, it stays off')
 })
 
 test('answers are saved outside the repo, and a broken file reads as none', () => {

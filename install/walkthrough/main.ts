@@ -104,6 +104,10 @@ function draw(line: Line): string {
   return parts.join('  ')
 }
 
+// The pages' answers are saved before the review, which a later run comes
+// back to: a stop after that keeps them.
+let answered = false
+
 async function main(argv: string[]): Promise<number> {
   const flag = (name: string) => argv.includes(name)
   const at = argv.indexOf('--plan')
@@ -119,7 +123,9 @@ async function main(argv: string[]): Promise<number> {
   if (!flag('--links') && tty && (flag('--reconfigure') || !saved.asked)) {
     picked = await runPages(await loadPrompts(), screen, now, desktop)
     savePicked(now, picked)
-    saveAnswers({ asked: true, widget: picked.widget })
+    // Plasma not seen keeps the widget answer given before, or none yet.
+    saveAnswers({ asked: true, widget: desktop ? picked.widget : saved.widget })
+    answered = true
     log.info('answers saved', { header: picked.header, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
   }
 
@@ -154,7 +160,7 @@ try {
   process.exitCode = await main(process.argv.slice(2))
 } catch (err) {
   if (err instanceof Error && err.name === 'ExitPromptError') {
-    out('\nStopped; nothing saved.')
+    out(answered ? '\nStopped; nothing installed. Your answers are saved; ./install.sh comes back to the review.' : '\nStopped; nothing saved.')
     process.exitCode = 130
   } else {
     log.error('walkthrough failed', { err: errorMessage(err), stack: err instanceof Error ? err.stack : undefined })

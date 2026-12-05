@@ -42,6 +42,9 @@ export type Pipe = {
   gates: Gate[]
   failed: string
   at: number
+  // When one that ended did (its last update): Keep finished counts from
+  // then, so one that waited days at a gate isn't gone the moment it passes.
+  settledAt?: number
   pr: string
   prRef: string
   // GitLab's updated_at as it read it: a pipeline is taken from the last
@@ -97,7 +100,7 @@ export const shownGates = (pipe: Pipe, skipped: Readonly<Record<string, string>>
 export function shownPipe(pipe: Pipe, v: Showing): boolean {
   if (v.dismissed?.has(pipeKey(pipe))) return false
   if (!v.keepMs || !AGES.has(pipe.state) || shownGates(pipe, v.skipped).length) return true
-  return (v.now ?? Date.now()) - pipe.at <= v.keepMs
+  return (v.now ?? Date.now()) - (pipe.settledAt || pipe.at) <= v.keepMs
 }
 
 // Settings › Monitors › Keep finished pipelines, in ms; 0 keeps them all.
@@ -244,6 +247,7 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     gates,
     failed: (all.find(j => j.status === 'failed' && !j.optional) ?? all.find(j => j.status === 'failed'))?.name ?? '',
     at: time(p.created_at) || time(p.updated_at),
+    ...(AGES.has(GL_STATE[str(p.status)] ?? 'pending') ? { settledAt: time(p.finished_at) || time(p.updated_at) } : {}),
     pr,
     prRef,
     updated: str(p.updated_at),
@@ -318,6 +322,7 @@ export function githubPipe(
     gates,
     failed: failed ? str(failed.name) : '',
     at: time(r.run_started_at) || time(r.created_at),
+    ...(AGES.has(githubState(r)) ? { settledAt: time(r.updated_at) } : {}),
     pr,
     prRef,
   }

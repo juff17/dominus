@@ -234,8 +234,10 @@ function editKey(s: State, p: Proposal, key: string): KeyResult {
   return undefined
 }
 
+// A paste from Windows (or some browsers) ends lines in \r\n: the reply
+// posted has \n alone, as the box shows it.
 export function paste(s: State, text: string): void {
-  pasteField(s, 'draft', text)
+  pasteField(s, 'draft', text.replace(/\r\n?/g, '\n'))
 }
 
 export function openDiff(s: State, { title, commit, files, error = '' }: Pick<DiffView, 'title' | 'commit' | 'files'> & { error?: string }): void {

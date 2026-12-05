@@ -1982,6 +1982,7 @@ components:
         gates: { type: array, items: { $ref: '#/components/schemas/Gate' } }
         failed: { type: string }
         at: { type: number }
+        settledAt: { type: number, description: "When one that ended did: what Keep finished counts from" }
         isAged: { type: boolean, description: "Ended without failing longer ago than Settings › Monitors › Keep finished: a list leaves it out, as Alt+M does" }
         pr: { type: string }
         prRef: { type: string }

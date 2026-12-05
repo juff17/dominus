@@ -62,6 +62,8 @@ export type HubState = {
   promptMoved: number
   // When the agent under the cursor last changed by itself (takeAgents).
   selMoved: number
+  // The agent x was last pressed on: its leaving is the hub's own doing.
+  closing: string | null
 }
 
 export const initialState = (): HubState => ({
@@ -79,6 +81,7 @@ export const initialState = (): HubState => ({
   wanted: null,
   promptMoved: 0,
   selMoved: 0,
+  closing: null,
 })
 
 // What the state reads of the world. `idleLane` and `boardCols` are
@@ -195,6 +198,7 @@ function close(s: HubState, key: string, p: Place, fx: HubEffects): void {
   if (moved(s, fx)) return
   const m = focusedMonitor(s, p)
   const a = m ? null : focusedAgent(s, p)
+  s.closing = a?.id ?? null
   const question = m ? fx.act.stopMonitor(m) : fx.act.closeAgent(a, a && where(a, p.win), () => a && showNext(s, a, fx.place(), fx))
   if (question) s.confirm = { ...question, key }
 }
@@ -370,7 +374,8 @@ export function takeAgents(s: HubState, agents: Agent[], fx: HubEffects): void {
   // frame to put the cursor on another: a, d, x and ctrl+x wait for it to be
   // seen, as for a prompt that moved (which says so itself).
   if (is && is !== was) s.promptMoved = fx.now()
-  else if (before && now?.id !== before.id) s.selMoved = fx.now()
+  else if (before && now?.id !== before.id && before.id !== s.closing) s.selMoved = fx.now()
+  if (before && now?.id !== before.id && before.id === s.closing) s.closing = null
   if (!s.wanted) return
   const id = s.wanted
   s.wanted = null

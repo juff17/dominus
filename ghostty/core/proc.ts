@@ -5,7 +5,7 @@ import { type ExecFileOptions, execFile, spawnSync } from 'node:child_process'
 
 // err is stderr, else the error's message. exit is null when it didn't run or
 // a signal ended it.
-export type RunResult = { ok: boolean; out: string; err: string; exit: number | null }
+export type RunResult = { ok: boolean; out: string; err: string; exit: number | null; code?: string }
 export type Runner = (args: string[], opts?: ExecFileOptions) => Promise<RunResult>
 export type SyncOptions = { maxBuffer?: number; timeout?: number }
 export type SyncRunner = (args: string[], opts?: SyncOptions) => RunResult
@@ -19,6 +19,9 @@ export const runSync: SyncRunner = ([cmd = '', ...args], { maxBuffer, timeout } 
     out: r.stdout ?? '',
     err: (r.stderr || r.error?.message || '').trim(),
     exit: r.status,
+    // Why it didn't run or was cut off (ENOBUFS past maxBuffer, ETIMEDOUT),
+    // which stderr can hide.
+    ...((r.error as NodeJS.ErrnoException | undefined)?.code ? { code: (r.error as NodeJS.ErrnoException).code } : {}),
   }
 }
 

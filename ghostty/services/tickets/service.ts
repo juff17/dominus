@@ -408,10 +408,19 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   async function pick(board: BoardChoice, query: string): Promise<Result> {
     try {
       io.setSetting('jira.board', board.id)
-      if (!s.setup.team) io.setSetting('jira.team', query || board.name)
     } catch (err) {
       log.error('board not saved', { id: board.id, err: errorMessage(err) })
       return bad(t('tickets.notes.notSaved', { err: errorMessage(err) }))
+    }
+    // The team is a name to show, as Settings takes text: one line, at most
+    // 100 characters. Not saved, the board still is, and the pick stands.
+    const team = (query.trim() || board.name).replace(/\s+/g, ' ').trim().slice(0, 100)
+    if (!s.setup.team && team) {
+      try {
+        io.setSetting('jira.team', team)
+      } catch (err) {
+        log.warn('team not saved', { id: board.id, err: errorMessage(err) })
+      }
     }
     log.info('board picked', { id: board.id, project: board.project })
     // Taken in now, so the read doesn't take the pick for a board changed

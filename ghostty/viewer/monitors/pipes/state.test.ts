@@ -199,6 +199,10 @@ test('a pipeline that passed goes once it started over keepMs ago; failed ones a
   assert.equal(hiddenCount(h, v), 1)
   assert.ok(names(pipeItems(h, { ...v, keepMs: 0 }, NONE)).includes('platform/api main'), '0 keeps every one')
   assert.ok(names(pipeItems(h, { ...v, now: NOW - 2 * HOUR }, NONE)).includes('platform/api main'), 'younger than keepMs')
+  // Started days ago, passed an hour ago (a gate played late): counted from when it ended.
+  main.settledAt = NOW - HOUR
+  assert.ok(names(pipeItems(h, v, NONE)).includes('platform/api main'), 'kept from when it ended')
+  delete main.settledAt
   main.state = 'failed'
   assert.ok(names(pipeItems(h, v, NONE)).includes('platform/api main'), 'failed stays')
   // Passed but with a prompt still waiting: it stays until the prompt is skipped.

@@ -89,6 +89,8 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.deepEqual(changes(calls), [
       'sudo -v',
+      'sudo apt-get update',
+      'apt-get update',
       'sudo apt-get install -y ghostty tmux jq imagemagick btop',
       'apt-get install -y ghostty tmux jq imagemagick btop',
       `claude plugin marketplace add ${REPO}`,
@@ -340,6 +342,49 @@ test('~/.config/ghostty as one link into the dotfiles layout gives way to a fold
     const dir = join(box.home, '.config', 'ghostty')
     assert.ok(lstatSync(dir).isDirectory() && !lstatSync(dir).isSymbolicLink())
     assert.equal(readlinkSync(join(dir, 'config.ghostty')), join(REPO, 'ghostty', 'config.ghostty'))
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a folder in ~/.config/ghostty folded into the dotfiles layout gives way to a folder of links', () => {
+  const box = sandbox('install')
+  const folded = join(box.root, 'dots', 'modules', 'ghostty', 'home', '.config', 'ghostty', 'bin')
+  try {
+    const { r } = install(['--links'], {
+      box,
+      before: b => {
+        b.write(join(folded, 'ghostty-surface'), 'the dotfiles copy')
+        mkdirSync(join(b.home, '.config', 'ghostty'), { recursive: true })
+        symlinkSync(folded, join(b.home, '.config', 'ghostty', 'bin'))
+      },
+    })
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /unlink {2}~\/\.config\/ghostty\/bin \(a link to a folder/)
+    const bin = join(box.home, '.config', 'ghostty', 'bin')
+    assert.ok(lstatSync(bin).isDirectory() && !lstatSync(bin).isSymbolicLink())
+    assert.equal(readlinkSync(join(bin, 'ghostty-surface')), join(REPO, 'ghostty', 'bin', 'ghostty-surface'))
+    assert.equal(readFileSync(join(folded, 'ghostty-surface'), 'utf8'), 'the dotfiles copy', 'nothing written into the dotfiles')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a folder in ~/.config/ghostty linked elsewhere is refused, and nothing is written through it', () => {
+  const box = sandbox('install')
+  const elsewhere = join(box.root, 'elsewhere')
+  try {
+    const { r } = install(['--links'], {
+      box,
+      before: b => {
+        mkdirSync(elsewhere)
+        mkdirSync(join(b.home, '.config', 'ghostty'), { recursive: true })
+        symlinkSync(elsewhere, join(b.home, '.config', 'ghostty', 'viewer'))
+      },
+    })
+    assert.equal(r.status, 1)
+    assert.match(r.stderr, /viewer is a link to .*elsewhere/)
+    assert.deepEqual(readdirSync(elsewhere), [])
   } finally {
     box.cleanup()
   }

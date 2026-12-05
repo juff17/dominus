@@ -7,7 +7,7 @@
 // each key does to the state, draw.ts draws it, effects.ts asks dominusd for
 // the board and does what touches this terminal.
 
-import { logger } from '../../core/log.ts'
+import { errorMessage, logger } from '../../core/log.ts'
 import { tilde } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
@@ -50,6 +50,20 @@ const expireNote = expireNotes(s, draw, NOTE_MS)
 const fx = ticketsEffects(s, { ...w, draw, quit: () => ov.quit(), outside }, { client, layout })
 const loaded = fx.load().then(() => log.info('tickets opened', { screen: s.screen, cached: !!s.board }))
 
+// An effect never rejects into the event loop, where logCrashes would close
+// the popup: what escaped it is logged and shown.
+function safely(what: string, run: Promise<void>): void {
+  run.catch((err: unknown) => {
+    log.error('action failed', { do: what, err: errorMessage(err) })
+    s.note = { text: errorMessage(err), tone: 'bad' }
+    try {
+      draw()
+    } catch (again) {
+      log.error('draw failed', { err: errorMessage(again) })
+    }
+  })
+}
+
 // Closing waits for an agent being started, so it gets linked to its card;
 // asked again meanwhile, it closes at once.
 let leaving = false
@@ -69,20 +83,23 @@ ov.start(data => {
     else if (tok.mouse) {
       if (ov.mouse(tok.mouse) === 'close' && mayClose(s)) close()
     } else if (ov.closes(tok.key ?? '') && mayClose(s)) close()
-    else void fx.run(onKey(s, tok.key ?? ''))
+    else {
+      const act = onKey(s, tok.key ?? '')
+      safely(act?.do ?? 'key', fx.run(act))
+    }
   }
   draw()
 }, draw)
 
 // Once the board dominusd had is on screen, it's asked to fetch it again, or
 // to check the setup while something is missing.
-void loaded.then(() => fx.refresh(true))
+safely('refresh', loaded.then(() => fx.refresh(true)))
 setInterval(() => {
   fx.agents()
-  if (!fx.busy()) void fx.pull()
+  if (!fx.busy()) safely('pull', fx.pull())
 }, AGENTS_MS)
 // Only while it's open, with a little jitter so many popups don't ask at once.
 const every = Math.max(30, settings()['tickets.refreshSecs']) * 1000
 setInterval(() => {
-  if (s.screen === 'board') void fx.refresh(false)
+  if (s.screen === 'board') safely('refresh', fx.refresh(false))
 }, every + Math.round((Math.random() - 0.5) * every * 0.2))

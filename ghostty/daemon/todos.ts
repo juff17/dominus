@@ -16,7 +16,8 @@ import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
 import { type ActionResult, type Context, actionBody as body } from './context.ts'
-import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { MODEL_IDS } from '../settings/models.ts'
 
 const log = logger('todo')
 
@@ -132,7 +133,10 @@ function todosVersion(ctx: Context): () => unknown {
     // so one that failed by the clock stops ticking once it has.
     if (file !== seen.file || (seen.filing && bucket !== seen.bucket)) {
       const items = load()
-      seen = { file, bucket, filing: items.some(i => filingState(i) === 'filing'), handed: items.filter(i => i.handoff).map(i => ({ handoff: i.handoff })) }
+      // With the list's own timeout: one shorter would stop the ticks while
+      // the list still says filing, and it would say so for good.
+      const timeout = filingTimeoutMs(settings())
+      seen = { file, bucket, filing: items.some(i => filingState(i, Date.now(), timeout) === 'filing'), handed: items.filter(i => i.handoff).map(i => ({ handoff: i.handoff })) }
     }
     return [file, seen.filing ? bucket : 0, seen.handed.map(handedIds(ctx))]
   }
@@ -235,7 +239,9 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       if (busy.length) throw conflict('handing-off', t('desktop.api.todoHandingOff', { n: busy.length }))
       const folder = folderOf(str(o, 'folder', { empty: true }))
       const v = settings()
-      const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: str(o, 'model') || v['todo.handoff.model'] }
+      // A model claude doesn't take would fail each agent only once it ran.
+      const model = str(o, 'model') ? oneOf(o, 'model', MODEL_IDS) : undefined
+      const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: model ?? v['todo.handoff.model'] }
       for (const id of ids) handing.add(id)
       return ctx.act(req, 'hand off todos', { n: ids.length }, async () => {
         try {

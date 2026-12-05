@@ -401,9 +401,30 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
   }
 
+  // A GraphQL answer with errors beside its data (a PR in an org that wants
+  // SSO the token hasn't, a team review it can't see): gh exits 1, but the
+  // data is there, the forbidden nodes null. Taken, and the errors logged.
+  async function partial(cmd: string[]): Promise<unknown> {
+    try {
+      return await json(cmd)
+    } catch (err) {
+      if (!(err instanceof CallFailed) || !err.out.trim()) throw err
+      let answer: unknown
+      try {
+        answer = JSON.parse(err.out)
+      } catch {
+        throw err
+      }
+      if (!isRecord(rec(rec(answer).data).viewer)) throw err
+      const errors = Array.isArray(rec(answer).errors) ? (rec(answer).errors as unknown[]) : []
+      log.warn('graphql answered in part', { cmd: cmd.slice(0, 4), err: errors.map(e => String(rec(e).message ?? rec(e).type ?? '')).slice(0, 3).join('; ') })
+      return answer
+    }
+  }
+
   async function github(host: string): Promise<{ me: string; prs: Pr[] }> {
     const cmd = [CLI.gh, ...githubArgs(host)]
-    const answer = await json(cmd)
+    const answer = await partial(cmd)
     const data = rec(rec(answer).data)
     if (isRecord(data.viewer)) await githubMore(host, data)
     const parsed = parseGithub(answer, host)

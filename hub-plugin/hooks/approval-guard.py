@@ -120,6 +120,8 @@ LISTERS = {"ls", "stat", "du", "cd", "pushd", "test", "[", "realpath", "readlink
 # What find may hand what it finds to without reading it: no option of
 # theirs reads a file's contents.
 FIND_LISTERS = {"ls", "stat", "test", "["}
+# find's actions: one before its first name test runs on all it walks.
+FIND_ACTIONS = {"-exec", "-execdir", "-ok", "-okdir", "-print", "-print0", "-printf", "-ls", "-delete"}
 # What a shell or Python reads its program from when named as the script.
 STDIN_NAMES = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 # Programs that only show or search text: approval.py and approve in their
@@ -1055,12 +1057,17 @@ def _find_reads(words, cwd, files):
     roots = [_path_of(a, cwd) for a in args[i:k]] or [cwd]
     named = [j for j in range(k, len(args) - 1) if args[j] in ("-name", "-iname", "-path", "-ipath", "-wholename")]
     negated = [j for j in named if j > 0 and args[j - 1] in ("!", "-not")]
-    tests = [args[j + 1] for j in named if j not in negated]
+    tests = [(args[j], args[j + 1]) for j in named if j not in negated]
     # Or'ed tests (-o) don't narrow what it finds, nor a group (! \( … \)
     # finds all the group doesn't), nor a negated test with no other test
-    # beside it (! -name x finds the rest).
+    # beside it (! -name x finds the rest). find reads left to right, so an
+    # action before the first test runs on everything; a -path test matches
+    # the path as find spells it (./agent-hub/…), which isn't worked out here.
+    first = min(named) if named else len(args)
     loose = any(a in ("-regex", "-iregex", "-o", "-or", "(", ")") for a in args) or (
-        not tests and any(a in ("!", "-not") for a in args))
+        not tests and any(a in ("!", "-not") for a in args)) or any(
+        a in FIND_ACTIONS or a.startswith(("-fprint", "-fls")) for a in args[k:first]) or any(
+        kind not in ("-name", "-iname") for kind, _ in tests)
     depth = next((int(args[j + 1]) for j in range(len(args) - 1) if args[j] == "-maxdepth" and args[j + 1].isdigit()), None)
     for f in files:
         root = next((r for r in roots if _under(r, [f])), None)
@@ -1068,7 +1075,9 @@ def _find_reads(words, cwd, files):
             continue
         if depth is not None and len(Path(f).relative_to(root).parts) > depth:
             continue
-        if loose or not tests or any(fnmatch.fnmatch(f.name, t) or fnmatch.fnmatch(str(f), t) for t in tests):
+        # -name as find matches it, case and all; -iname without case.
+        if loose or not tests or any(fnmatch.fnmatchcase(f.name, t) if kind == "-name"
+                                     else fnmatch.fnmatchcase(f.name.lower(), t.lower()) for kind, t in tests):
             return True
     return False
 

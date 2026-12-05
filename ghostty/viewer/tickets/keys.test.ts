@@ -142,3 +142,12 @@ test('the picker searches a changed name first, then ↵ picks', () => {
   onKey(s, '\x1b')
   assert.equal(s.screen, 'board')
 })
+
+test('a board picked with no card to start on puts the cursor at its start, not past its columns', () => {
+  const s = boardState()
+  s.col = 3
+  s.row = 2
+  s.board = null
+  setBoard(s, { ...structuredClone(BOARD), columns: BOARD.columns.slice(0, 2), unassigned: [], mine: [] }, 2000)
+  assert.deepEqual([s.lane, s.col, s.row], [0, 0, 0])
+})

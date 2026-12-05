@@ -20,6 +20,14 @@ import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
 import { type Monitors, monitors, monitorsWorld } from '../services/monitors/model.ts'
 import { attachDefaults, effortChoices, logsDefaults } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
+import { row } from '../settings/catalog.ts'
+
+// A choice the client may leave out (or send empty) for its default; one
+// it names must be one of them, as Settings' own: a model or effort
+// claude doesn't take would fail the agent only once it ran.
+const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
+const choicesOf = (key: 'monitors.logs.level' | 'monitors.logs.for'): string[] => row(key).choices.map(c => c.value)
+const ENV_NAME = /^[\w.-]+$/
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
@@ -132,8 +140,8 @@ function attachOptions(o: Record<string, unknown>): AttachOptions {
   return {
     watch: { pipeline: flag('pipeline'), comments: flag('comments'), rebase: flag('rebase'), ping: flag('ping') },
     until: oneOf(o, 'until', UNTILS) ?? d.until,
-    model: str(o, 'model') || d.model,
-    effort: str(o, 'effort') || d.effort,
+    model: picked(o, 'model', MODEL_IDS) ?? d.model,
+    effort: picked(o, 'effort', effortChoices()) ?? d.effort,
     brief: str(o, 'brief', { empty: true }) ?? '',
   }
 }
@@ -270,15 +278,19 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     route('POST', '/v1/monitors/logs', 'spawn', async req => {
       const o = objectBody(await req.body())
       const d = logsDefaults(settings())
+      const env = str(o, 'env', { required: true }) ?? ''
+      // It names the watch and goes in its prompt: one word, as Settings'
+      // environments are.
+      if (!ENV_NAME.test(env)) throw invalid('env', 'env is one word: letters, digits, dots, dashes')
       const spec = {
-        env: str(o, 'env', { required: true }) ?? '',
+        env,
         source: oneOf(o, 'source', SOURCES, true) as Source,
         folder: expandHome(str(o, 'folder', { required: true }) ?? ''),
-        level: str(o, 'level') || d.level,
-        for: str(o, 'for') || d.for,
+        level: picked(o, 'level', choicesOf('monitors.logs.level')) ?? d.level,
+        for: picked(o, 'for', choicesOf('monitors.logs.for')) ?? d.for,
         watchFor: str(o, 'watchFor', { empty: true }) ?? '',
-        model: str(o, 'model') || d.model,
-        effort: str(o, 'effort') || d.effort,
+        model: picked(o, 'model', MODEL_IDS) ?? d.model,
+        effort: picked(o, 'effort', effortChoices()) ?? d.effort,
         // From Settings as they are now, whatever the form was drawn from:
         // a client's stale or wrong word can't start a protected watch as
         // an ordinary one.

@@ -37,6 +37,8 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     args: ['--no-sandbox', ...display, ...args, `--user-data-dir=${join(w.root, 'electron')}`, APP],
     env: { ...w.env, ...(isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
   })
+  // Taken now: once the app has closed, Playwright no longer hands out its process.
+  const pid = app.process().pid
   let stderr = ''
   app.process().stderr?.on('data', b => (stderr += b))
   app.process().on('exit', (code, signal) => code !== 0 && console.error(`electron exited ${code} ${signal}:\n${stderr.slice(-3000)}`))
@@ -80,6 +82,15 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
       if (!shut) {
         console.error('electron would not close: killed')
         app.process().kill('SIGKILL')
+      }
+      // An Electron that crashed (its GPU process gone, under xvfb) leaves
+      // its zygotes behind, holding its stderr open, and the test file would
+      // never end. Playwright starts it as a process group of its own: what's
+      // left of the group goes too. None left is the usual case.
+      try {
+        if (pid) process.kill(-pid, 'SIGKILL')
+      } catch (err) {
+        if (err.code !== 'ESRCH') throw err
       }
       await w.close()
     },

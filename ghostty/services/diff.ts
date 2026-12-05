@@ -111,7 +111,7 @@ export type Git = (cwd: string, args: string[]) => string
 // and a diff past 16 MB is cut there (changeOf cuts it at 1 MB anyway).
 export const gitOrThrow: Git = (cwd, args) => {
   const r = runSync(['git', '-c', 'core.fsmonitor=', '-C', cwd, ...args], { maxBuffer: 1 << 24, timeout: 20_000 })
-  if (!r.ok && /ENOBUFS/.test(r.err) && r.out.length > 1 << 20) return r.out
+  if (!r.ok && r.code === 'ENOBUFS' && r.out.length > 1 << 20) return r.out
   if (!r.ok) throw new Error(r.err.split('\n')[0] || 'git failed')
   return r.out
 }

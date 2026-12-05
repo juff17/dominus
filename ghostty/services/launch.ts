@@ -3,7 +3,7 @@
 // so the log reads the same from each: one line when it runs, one when it
 // didn't, with the same keys.
 
-import { type BgSpawn, type LaunchPlan, startBg } from '../agents/launch.ts'
+import { type BgSpawn, type LaunchPlan, prepareSandbox, startBg } from '../agents/launch.ts'
 import type { Fields, Logger } from '../core/log.ts'
 import { brief } from '../core/plain.ts'
 
@@ -40,6 +40,8 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
     w.log.error(said.failed, { id: what.id, cmd, err: plan.refused })
     return { err: plan.refused, ran: false, out: '', name: plan.name }
   }
+  // What the sandbox's denies name, made first (agents/launch.ts MADE).
+  if (plan.argv.includes('--settings')) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }))
   const { exit, out, error } = await startBg(w.spawn, w.claude, plan, cwd)
   if (error) {
     w.log.error(said.failed, { id: what.id, cmd, err: error.message })

@@ -494,6 +494,7 @@ def run_k8s(args, filt):
     failures = 0  # streams in a row that ended before STREAM_OK
     replays = Replays()
     while True:
+        restart = None  # (monotonic since, pods) once the pod set changed
         where = f"{len(pods)} pod(s) {selector} in {args.context}/{args.namespace}"
         if not failures:
             emit(f"[watch] attached to {where} (since {rfc3339(since)})")
@@ -523,7 +524,9 @@ def run_k8s(args, filt):
             if new.keys() != pods.keys():
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
-                replays.restart(time.monotonic() - POD_POLL)
+                # --since-time goes in whole seconds, rounded down: what's
+                # owed reaches a second further back.
+                restart = (time.monotonic() - POD_POLL - 1, set(pods))
                 failures = 0
                 proc.terminate()
                 break
@@ -540,6 +543,9 @@ def run_k8s(args, filt):
             since = now_utc()
             time.sleep(wait)
         reader.join(timeout=5)
+        # Once the old stream's last lines are in, so they count as seen.
+        if restart:
+            replays.restart(*restart)
 
 
 class Replays:
@@ -569,9 +575,12 @@ class Replays:
                 q.popleft()
             return False
 
-    def restart(self, since):
-        """The stream starts again from `since`, a time.monotonic()."""
+    def restart(self, since, pods=None):
+        """The stream starts again from `since`, a time.monotonic(), with
+        `pods` (all, when None): a pod gone from the set is forgotten."""
         with self.lock:
+            if pods is not None:
+                self.recent = {k: q for k, q in self.recent.items() if k[0] in pods}
             self.owed = {k: Counter(line for t, line in q if t >= since) for k, q in self.recent.items()}
 
 

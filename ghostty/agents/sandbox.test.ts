@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -7,7 +7,7 @@ import { test } from 'node:test'
 // Settings are read from a file of the test's own, set before launch.ts
 // reads it.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-test-')), 'settings.json')
-const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, launch, sandboxRefusal, sandboxSettings } = await import('./launch.ts')
+const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, launch, prepareSandbox, sandboxRefusal, sandboxSettings } = await import('./launch.ts')
 
 const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
 const sandbox = file.sandbox
@@ -52,6 +52,25 @@ test('a sandboxed agent may not write the checkout the hub runs from, nor the lo
 })
 
 const settingsOf = (argv: string[]) => argv[argv.indexOf('--settings') + 1]
+
+// A deny on a missing path would leave an empty file in its place while each
+// sandboxed command runs: what the denies name is made first, never over
+// what's there, and a lock, which only its taker makes, isn't.
+test('what the sandbox denies is made before an agent starts, as what it is, and nothing there is touched', () => {
+  const home = mkdtempSync(join(tmpdir(), 'sandbox-made-'))
+  const state = join(home, '.local/state/agent-hub')
+  mkdirSync(state, { recursive: true })
+  writeFileSync(join(state, 'settings.json'), '{"hub.idleLane": false}')
+  prepareSandbox(() => assert.fail('nothing fails here'), home)
+  assert.equal(readFileSync(join(state, 'settings.json'), 'utf8'), '{"hub.idleLane": false}', 'yours kept')
+  assert.deepEqual(JSON.parse(readFileSync(join(state, 'api-tokens.json'), 'utf8')), { tokens: [] })
+  assert.equal(readFileSync(join(state, 'keys.tmux.conf'), 'utf8'), '')
+  for (const d of ['monitors', 'tickets', 'reviewed', 'logs', 'images']) assert.ok(statSync(join(state, d)).isDirectory(), d)
+  assert.ok(statSync(join(home, '.cache/ghostty-layout')).isDirectory())
+  assert.ok(!existsSync(join(state, 'settings.json.lock')), 'no lock made')
+  // Every deny sandbox.json names is made, but a lock.
+  for (const d of sandbox.filesystem.denyWrite as string[]) if (!d.endsWith('.lock')) assert.ok(existsSync(join(home, d.slice(2))), d)
+})
 
 test('every entry of the checkout is closed but .claude, where worktrees are, and .git, less its hooks and config', () => {
   const co = mkdtempSync(join(tmpdir(), 'sandbox-checkout-'))

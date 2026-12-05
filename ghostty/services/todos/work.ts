@@ -105,6 +105,8 @@ export function todoServices(w: TodoWorld): TodoServices {
     if (!spec) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
     const plan = launch({ ...spec, sandbox: values['todo.handoff.sandbox'] })
     const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log }, plan, spec.cwd, { id: item.id, kind: 'agent' })
+    // Not claude's fault: the sandbox's refusal, said as it is.
+    if (plan.refused) return { error: plan.refused }
     if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
     if (r.err) return { error: t('todo.handOff.bgFailed', { out: clean(r.out).trim().slice(0, 120) }) }
     try {

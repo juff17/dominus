@@ -316,7 +316,7 @@ const edit = (fields: Partial<Item> = {}, repos = REPOS): ui.EditPrompt => ({ ..
 
 test('the edit form starts on the title, with no type or note as null and empty', () => {
   const { repos, repo, from, ...rest } = edit()
-  assert.deepEqual(rest, { kind: 'edit', id: 'a1', field: 'title', title: 'Fix it', cat: 'bug', type: null, find: '', note: '', was: { text: 'Fix it\n', images: [] } })
+  assert.deepEqual(rest, { kind: 'edit', id: 'a1', field: 'title', title: 'Fix it', cat: 'bug', type: null, find: '', note: '', was: { text: 'Fix it\n', images: [], fields: { title: 'Fix it', cat: 'bug', type: null, note: '' } } })
   assert.equal(repo, REPOS[0])
   assert.equal(from, repo)
   assert.equal(edit({ type: 'review', note: 'n' }).type, 'review')
@@ -403,9 +403,8 @@ test('saving an edit to another repo moves the item there, without its branch, w
   assert.equal('repo' in ui.editChanges(p)!.fields, false, 'an unchanged repo writes none of it')
   ui.editKey(p, '\x1b[C')
   assert.deepEqual(ui.editChanges(p)!.fields, {
-    title: 'Fix it', cat: 'bug', type: null, note: '',
     repo: 'other', root: '/r/other', cwd: '/r/other', worktree: '', branch: '', session: '',
-  })
+  }, 'the fields left as they were are not sent')
   ui.editKey(p, '\x1b[D')
   ui.editKey(p, '\x1b[D')
   assert.equal(p.repo, ui.NO_REPO)
@@ -416,10 +415,13 @@ test('saving an edit to another repo moves the item there, without its branch, w
 test('saving an edit trims the title and note, and refuses an empty title', () => {
   assert.deepEqual(ui.editChanges({ ...edit({ type: 'chore' }), title: '  New  ', note: ' why \n' }), {
     id: 'a1',
-    fields: { title: 'New', cat: 'bug', type: 'chore', note: 'why' },
+    fields: { title: 'New', note: 'why' },
   })
+  // Only what the edit changed: a category this version doesn't know, or a
+  // note another writer added meanwhile, isn't sent back as it was.
+  assert.deepEqual(ui.editChanges({ ...edit({ cat: 'someday' }), title: 'Fixed it' })?.fields, { title: 'Fixed it' })
   assert.equal(ui.editChanges({ ...edit(), title: '   ' }), null)
-  assert.deepEqual(ui.editChanges(edit())!.fields.type, null, 'no type is saved as null, which clears it')
+  assert.deepEqual(ui.editChanges({ ...edit({ type: 'chore' }), type: null })!.fields, { type: null }, 'a type taken off is sent as null, which clears it')
 })
 
 test('a saved edit says so; a failed one leaves the store’s error showing', () => {

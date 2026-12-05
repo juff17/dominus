@@ -137,6 +137,15 @@ test('the store adds, changes and removes under its lock', () => {
   assert.deepEqual(load(join(file, '..', 'none.json')), [])
 })
 
+test('a file that parses but isn’t a todo list this version reads is refused, never written over', () => {
+  for (const body of ['[]', '{"items": null}', '{"items": {}}', '{"v": 2, "items": []}']) {
+    const file = join(mkdtempSync(join(tmpdir(), 'todo-')), 'todos.json')
+    writeFileSync(file, body)
+    assert.throws(() => add({ title: 'One', root: '/r' } as NewItem, file), /todo/i, body)
+    assert.equal(readFileSync(file, 'utf8'), body, `${body} is left as it was`)
+  }
+})
+
 test('a lock left by a writer that just died is waited out, not reported as locked', () => {
   const file = join(mkdtempSync(join(tmpdir(), 'todo-')), 'todos.json')
   const lock = `${file}.lock`

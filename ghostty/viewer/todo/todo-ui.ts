@@ -118,7 +118,10 @@ export type EditPrompt = {
   // The item's images and those pasted since; `was` its title and note,
   // and images, as the edit found them.
   images?: Image[]
-  was: { text: string; images: Image[] }
+  // As the form opened: its text and images, and the fields, so a save
+  // sends only what was changed in it (another writer's change meanwhile, a
+  // note ghostty-todo edit added, stays).
+  was: { text: string; images: Image[]; fields?: { title: string; cat: string; type: string | null; note: string } }
 }
 // moved: sent there for having no repo of its own.
 export type HandoffPlace = { cwd: string | undefined; git: boolean; moved: boolean }
@@ -290,7 +293,7 @@ export function editPrompt(item: EditSource, repos: readonly KnownRepo[] = []): 
     find: '',
     note,
     ...withImages(imagesOf(item)),
-    was: { text: `${item.title}\n${note}`, images: imagesOf(item) },
+    was: { text: `${item.title}\n${note}`, images: imagesOf(item), fields: { title: item.title.trim(), cat: item.cat, type: item.type ?? null, note: note.trim() } },
   }
 }
 
@@ -365,7 +368,9 @@ export function editChanges(
   home = homedir(),
 ): EditSave | null {
   if (!title.trim()) return null
-  const fields: Fields = { title: title.trim(), cat, type, note: note.trim() }
+  const all: Fields = { title: title.trim(), cat, type, note: note.trim() }
+  const before = was?.fields
+  const fields: Fields = before ? Object.fromEntries(Object.entries(all).filter(([k, v]) => before[k as keyof typeof before] !== v)) : all
   if (images.length) {
     const text = `${fields.title}\n${fields.note}`
     const had = new Set(was?.images.map(i => i.path))

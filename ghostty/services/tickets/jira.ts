@@ -289,6 +289,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         token = str(v.nextPageToken)
         if (!token || v.isLast === true) return out
       }
+      log.debug('pages truncated', { what: 'sprint issues', id: sprintId, pages: 20, n: out.length })
       return out
     } catch (e) {
       if (!(e instanceof JiraFailed && e.status === 404)) throw e
@@ -342,9 +343,19 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
       const gone = missing()
       if (gone) return gone
       try {
-        const q = new URLSearchParams({ maxResults: '50', ...(name.trim() ? { name: name.trim() } : {}) })
-        const v = rec(await call(`${await base()}/rest/agile/1.0/board?${q}`))
-        const value: BoardChoice[] = list(v.values).map(x => ({ id: str(rec(x).id), name: str(rec(x).name), project: str(rec(rec(x).location).projectKey) }))
+        // Every page, up to 10 (500 boards): a site with more than one page
+        // would otherwise never list a board past the first 50.
+        const b = await base()
+        const all: unknown[] = []
+        for (let page = 0; page < 10; page++) {
+          const q = new URLSearchParams({ maxResults: '50', startAt: String(all.length), ...(name.trim() ? { name: name.trim() } : {}) })
+          const v = rec(await call(`${b}/rest/agile/1.0/board?${q}`))
+          const got = list(v.values)
+          all.push(...got)
+          if (v.isLast !== false || !got.length) break
+          if (page === 9) log.debug('pages truncated', { what: 'boards', pages: 10, n: all.length })
+        }
+        const value: BoardChoice[] = all.map(x => ({ id: str(rec(x).id), name: str(rec(x).name), project: str(rec(rec(x).location).projectKey) }))
         log.debug('boards found', { n: value.length })
         return { ok: true, value }
       } catch (e) {

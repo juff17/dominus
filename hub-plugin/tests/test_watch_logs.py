@@ -495,6 +495,10 @@ class Kubernetes(Watch):
         watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(again)), filt, replays)
         self.assertEqual(fed, [("api-1", "ERROR charge failed"), ("api-1", "INFO fine"),
                                ("api-2", "ERROR charge failed"), ("api-1", "ERROR charge failed")])
+        # A pod gone from the set is forgotten, and owes nothing.
+        replays.restart(0, {"api-2"})
+        self.assertNotIn(("api-1", "app"), replays.recent)
+        self.assertEqual(set(replays.owed), {("api-2", "app")})
 
 class WatchCommandLine(unittest.TestCase):
     def test_bad_arguments_exit_2(self):

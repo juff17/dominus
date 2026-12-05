@@ -3,7 +3,7 @@
 // reads; every command that fails counts as "not there".
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { existsSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -70,6 +70,17 @@ export function plasma6(): boolean {
   return !!m && Number(m[1]) >= 6
 }
 
+// apt with no package lists yet (a fresh cloud or container image, before
+// apt update) knows no package at all; an unreadable folder isn't taken for
+// that.
+export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
+  try {
+    return !readdirSync(dir).some(f => /_Packages(\.|$)/.test(f))
+  } catch {
+    return false
+  }
+}
+
 // Packages whose program has another name, for a machine without apt.
 const BINARY: Record<string, string> = { bubblewrap: 'bwrap' }
 
@@ -85,6 +96,7 @@ export function probe(pkgs: string[]): Probe {
   const plugins = userPlugins(claude)
   return {
     apt,
+    aptEmpty: apt && aptListsEmpty(),
     installed: have,
     aptInfo: Object.fromEntries(Object.entries(info).filter(([p]) => !have.has(p))),
     claude: claude !== null,

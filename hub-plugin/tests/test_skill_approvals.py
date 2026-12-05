@@ -116,6 +116,12 @@ class ReviewComments(Store):
         post = self.posts()[0]
         for field in ("position[old_path]=old.py", "position[new_path]=a.py", "position[old_line]=12", "position[new_line]=15"):
             self.assertIn(field, post)
+        # No /diffs (a GitLab before 15.7): proposed as before, on the line alone.
+        self.reply({mr: {"sha": "h1", "diff_refs": read}, f"{mr}/diffs?per_page=100&page=1": "fail"})
+        _, out = self.cli(review, "propose", "comment", GL_URL, "--session", "r2", "--path", "a.py", "--line", "15",
+                          "--body", "Still fine?")
+        self.assertTrue(out.startswith("[proposed] "), out)
+        self.assertNotIn("lines", approvals.load(out.split()[1])["comment"])
         # An added line is on the new side alone.
         self.assertIsNone(review.kept_line(diff, 13, "RIGHT"))
         self.assertEqual(review.kept_line(diff, 10, "LEFT"), [10, 12])

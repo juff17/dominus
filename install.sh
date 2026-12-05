@@ -115,6 +115,31 @@ own_config_dest() {
   return 1
 }
 
+# A folder inside ~/.config/ghostty can be a link too (GNU stow folds one
+# so), and place would write through it just the same. Only a link standing
+# where this repo has a folder matters: one into this repo or the dotfiles
+# layout gives way to a real folder, one anywhere else stops the install.
+unfold_dirs() {
+  local link rel target resolved here
+  [ -d "$CONFIG_DEST" ] || return 0
+  here=$(readlink -f "$HERE")
+  while IFS= read -r -d '' link; do
+    rel=${link#"$CONFIG_DEST"/}
+    [ -d "$CONFIG/$rel" ] || continue
+    target=$(readlink "$link")
+    resolved=$(readlink -f "$link") || resolved=''
+    [[ $target == /* ]] || target="$(dirname "$link")/$target"
+    # shellcheck disable=SC2053 # $LEGACY is a pattern
+    if [[ (-n $resolved && $resolved == "$here"/*) || $target == "$HERE"/* || $target/ == $LEGACY ]]; then
+      rm "$link"
+      echo "  unlink  ~/.config/ghostty/$rel (a link to a folder; its files are linked one by one now)"
+    else
+      echo "$link is a link to $target, so its files would be linked in there: make it a folder (or move it aside), then run this again" >&2
+      return 1
+    fi
+  done < <(find "$CONFIG_DEST" -type l -print0)
+}
+
 prune() {
   local link target
   [ -d "$CONFIG_DEST" ] || return 0
@@ -131,6 +156,7 @@ prune() {
 link_ghostty() { # link_ghostty <on|off: the KDE widget>
   local f
   own_config_dest
+  unfold_dirs
   # A .example is copied by after-link.sh, not linked. Tests aren't needed
   # at run time, and a link made to one before is pruned.
   while IFS= read -r -d '' f; do
@@ -288,6 +314,9 @@ install_system() {
   if ((${#apt[@]})); then sudo -v; fi
   if ((${#apt[@]})); then
     echo "==> apt: ${apt[*]}"
+    # Lists older than the archive name versions it has since dropped, and
+    # the install would fail on them.
+    sudo apt-get update
     sudo apt-get install -y "${apt[@]}"
   fi
   if ((claude)); then

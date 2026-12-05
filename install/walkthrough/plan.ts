@@ -20,6 +20,8 @@ export type AptInfo = { version: string; size: number; installedKiB: number }
 export type Probe = {
   // apt-get is on this machine (Debian, Ubuntu).
   apt: boolean
+  // It has no package lists yet, so it knows no package until apt update.
+  aptEmpty?: boolean
   // Debian packages already installed.
   installed: ReadonlySet<string>
   // apt-cache show for each package that isn't; missing when apt doesn't know it.
@@ -127,7 +129,7 @@ export function bytes(n: number): string {
 // The review's lines, each with how it's drawn; walkthrough.ts colours them.
 export type Line = { text: string; dim?: string; size?: string; tone?: 'head' | 'dim' }
 
-export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptInfo'>): Line[] {
+export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'aptInfo'>): Line[] {
   const lines: Line[] = [{ text: 'The following will be installed:' }, { text: '' }]
   if (p.apt.length) {
     lines.push({ text: 'System packages', dim: 'apt, needs sudo', tone: 'head' })
@@ -165,7 +167,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptInfo'>): Lin
     )
   }
   if (p.byHand.length)
-    lines.push({ text: '' }, { text: `Install these yourself first (${probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
+    lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
   if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
   if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
   lines.push({ text: 'Also links dominus into ~/.config/ghostty. Your own Claude settings aren’t touched.', tone: 'dim' })

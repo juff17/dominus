@@ -36,11 +36,15 @@ export class CallFailed extends Error {
   readonly why: Why
   readonly cmd: string[]
   readonly exit: number | null
-  constructor(r: Pick<RunResult, 'err' | 'exit'>, cmd: string[]) {
+  // What it printed all the same: gh api graphql exits 1 on an answer with
+  // errors, data and all.
+  readonly out: string
+  constructor(r: Pick<RunResult, 'err' | 'exit'> & { out?: string }, cmd: string[]) {
     super(r.err.split('\n').find(l => l.trim())?.trim().slice(0, 200) || `exit ${r.exit}`)
     this.why = whyFailed(r)
     this.cmd = cmd
     this.exit = r.exit
+    this.out = r.out ?? ''
   }
 }
 

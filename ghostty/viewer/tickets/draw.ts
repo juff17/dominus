@@ -269,7 +269,7 @@ function boardBody(s: TicketsState, cols: number, rows: number, now: number): { 
     const left = rows - lines.length
     const words: Line[] = [
       [[t('tickets.noSprint.title', { board: b.name }), BOLD + fg(P.text)]],
-      [[b.next ? t('tickets.noSprint.next', { name: b.next.name, date: (b.next.starts ?? '').slice(0, 10) }) : t('tickets.noSprint.none'), fg(P.sub)]],
+      [[b.next ? t('tickets.noSprint.next', { name: b.next.name, date: isoDay(b.next.starts ?? '') }) : t('tickets.noSprint.none'), fg(P.sub)]],
       [[t('tickets.noSprint.after'), fg(P.sub)]],
     ]
     const top = Math.max(0, Math.floor((left - words.length) / 2))
@@ -343,7 +343,7 @@ function setupBody(s: TicketsState, cols: number, envPath: string): string[] {
   return lines
 }
 
-function pickerBody(s: TicketsState, cols: number): string[] {
+function pickerBody(s: TicketsState, cols: number, rows: number): string[] {
   const p = s.picker
   if (!p) return []
   const lines: string[] = [blank(cols, BASE)]
@@ -356,8 +356,16 @@ function pickerBody(s: TicketsState, cols: number): string[] {
     lines.push(render([[`   ${why}`, fg(P.red)]], cols, BASE))
   }
   else if (!p.boards.length) lines.push(render([[`   ${t('tickets.picker.none', { query: p.searched })}`, ITALIC + fg(P.overlay1)]], cols, BASE))
-  else
-    p.boards.forEach((x, i) => {
+  else {
+    // A search finds up to 50: those that don't fit go above and below the
+    // one picked, as a column's cards do, the line after the list kept.
+    const room = Math.max(1, rows - lines.length - 2)
+    const fit = p.boards.length <= room ? p.boards.length : Math.max(1, room - 2)
+    const from = Math.max(0, Math.min(p.sel - Math.floor(fit / 2), p.boards.length - fit))
+    const below = p.boards.length - from - fit
+    if (from > 0) lines.push(render([[`   ▴ ${t('tickets.board.above', { n: from })}`, fg(P.sub)]], cols, BASE))
+    p.boards.slice(from, from + fit).forEach((x, j) => {
+      const i = from + j
       const on = i === p.sel
       lines.push(
         render(
@@ -371,6 +379,8 @@ function pickerBody(s: TicketsState, cols: number): string[] {
         ),
       )
     })
+    if (below > 0) lines.push(render([[`   ▾ ${t('tickets.board.more', { n: below })}`, fg(P.sub)]], cols, BASE))
+  }
   lines.push(blank(cols, BASE), render([[` ${t('tickets.picker.after')}`, fg(P.overlay1)]], cols, BASE))
   return lines
 }
@@ -386,9 +396,23 @@ export function title(s: TicketsState): HeaderTitle {
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+// A time Jira gives (an instant, in its own zone, often UTC) as the day it
+// is here: a sprint ending Friday 5 pm Pacific is 01:00 Saturday in UTC. A
+// date alone is a calendar day, and stays the one it says.
+const localDay = (iso: string): Date | null => {
+  if (!/T\d/.test(iso)) return null
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? null : d
+}
 export const shortDate = (iso: string): string => {
+  const d = localDay(iso)
+  if (d) return `${MONTHS[d.getMonth()]} ${d.getDate()}`
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso)
   return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}` : iso
+}
+const isoDay = (iso: string): string => {
+  const d = localDay(iso)
+  return d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : iso.slice(0, 10)
 }
 
 export function frame(s: TicketsState, size: Size, now: number, envPath = '.env'): Frame {
@@ -405,7 +429,7 @@ export function frame(s: TicketsState, size: Size, now: number, envPath = '.env'
   let body: string[]
   let firstCol = s.firstCol
   if (s.screen === 'setup') body = setupBody(s, cols, envPath)
-  else if (s.screen === 'picker') body = pickerBody(s, cols)
+  else if (s.screen === 'picker') body = pickerBody(s, cols, bodyRows)
   else {
     const r = boardBody(s, cols, bodyRows, now)
     body = r.lines
