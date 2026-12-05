@@ -82,7 +82,7 @@ class Guard(unittest.TestCase):
     def test_the_role_is_the_command_the_prompt_runs_not_one_it_mentions(self):
         # A tester whose instructions mention the reviewer's command is still a tester.
         self.start("/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nFrom the hub: unlike /dominus:review, comment once.")
-        self.assertIsNone(self.hook("addCommentToJiraIssue", COMMENT), "a tester's one comment")
+        self.assertDenied(self.hook("addCommentToJiraIssue", COMMENT), "propose the comment")
         self.start("From the hub: Ask first. Unlike /dominus:ticket-work, read only.\n\nMy prompt:\n/dominus:review https://x/pull/1")
         self.assertDenied(self.hook("transitionJiraIssue", MOVE), "review skill only reads")
         self.start("<command-message>dominus:ticket-work</command-message>\n<command-name>/dominus:ticket-work</command-name>")
@@ -170,12 +170,8 @@ class Guard(unittest.TestCase):
         self.start("/dominus:review https://acme.atlassian.net/browse/ENG-412 --feedback")
         self.assertDenied(self.hook("mcp__atlassian__addOrEditJiraIssueComment", COMMENT), "doesn't comment")
         self.start("/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix")
-        self.assertIsNone(self.hook("mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment", COMMENT,
-                                    session="t1"))
-        self.result("toolu_1", error=False)
-        out = self.hook("mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment", COMMENT, session="t1",
-                        tool_use_id="toolu_2")
-        self.assertDenied(out, "one comment")
+        out = self.hook("mcp__plugin_atlassian_atlassian__addOrEditJiraIssueComment", COMMENT, session="t1")
+        self.assertDenied(out, "propose the comment")
 
     def test_no_session_edits_a_comment_already_there(self):
         for skill in ("ticket-work", "test"):
@@ -192,8 +188,8 @@ class Guard(unittest.TestCase):
         self.assertIsNone(self.run_hook("{not json"))
         self.assertIn("WARN ticket_guard: check failed", (self.logs / "ticket_guard.log").read_text())
 
-    def test_a_worker_may_comment(self):
-        self.assertIsNone(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT))
+    def test_a_worker_proposes_a_comment_rather_than_posting_it(self):
+        self.assertDenied(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT), "propose the comment")
 
     def test_review_and_test_sessions_never_move_or_edit(self):
         for skill in ("review", "test"):
@@ -207,18 +203,12 @@ class Guard(unittest.TestCase):
         self.start("/dominus:review https://acme.atlassian.net/browse/ENG-412 --feedback")
         self.assertDenied(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT), "doesn't comment")
 
-    def test_a_test_session_comments_once(self):
+    def test_a_test_session_proposes_its_evidence_rather_than_posting_it(self):
         self.start("/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix")
-        self.assertIsNone(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT))
-        self.result("toolu_1", error=False)
-        out = self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT, tool_use_id="toolu_2")
-        self.assertDenied(out, "one comment")
-
-    def test_a_failed_comment_does_not_use_it_up(self):
-        self.start("/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix")
-        self.assertIsNone(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT))
-        self.result("toolu_1", error=True)
-        self.assertIsNone(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT, tool_use_id="toolu_2"))
+        for tool in ("mcp__atlassian__addCommentToJiraIssue", "mcp__atlassian__addOrEditJiraIssueComment"):
+            self.assertDenied(self.hook(tool, COMMENT), "the hub posts exactly the text the user approves")
+        wrapped = {"name": "addCommentToJiraIssue", "inputs": COMMENT}
+        self.assertDenied(self.hook("mcp__atlassian__executeWrite", wrapped), "propose the comment")
 
     def test_missing_transcript_allowed(self):
         self.transcript.unlink()

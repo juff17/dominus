@@ -136,8 +136,9 @@ Then ask one AskUserQuestion:
 
 ## Hard rules
 
-- The tracker is read only, except for one comment the user approved
-  (`evidence.md`). Never move, edit or assign the ticket.
+- The tracker is read only. The one comment, the evidence, is proposed and
+  the hub posts it once the user approves (`evidence.md`). Never post to,
+  move, edit or assign the ticket yourself.
 - Never post the screenshots or output of a failing run.
 - Never print a token, password or auth header. Blank them in every file
   and screenshot.

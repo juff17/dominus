@@ -215,8 +215,12 @@ Then:
 
 - Never move the ticket again: not after the MR, not when the work is done.
   People move it on after review.
-- Never edit the ticket's other fields, comment on it, log work on it or
-  reassign it unless the user asks in this session.
+- Never edit the ticket's other fields, log work on it or reassign it unless
+  the user asks in this session.
+- Never post a comment yourself. When the user asks for one, propose it and
+  the hub posts exactly the text they approve:
+  `python3 ${CLAUDE_PLUGIN_ROOT}/skills/ticket-work/scripts/approval.py propose jira <ticket link> --session work-<KEY> --body <the comment in Markdown>`.
+  It shows in Alt+A and the Agents tray; tell the user it's waiting there.
 - Tracker writes only through its MCP server; never call its API with
   `curl` or a script.
 - Never work in more than one repo, or outside the worktree from step 5.

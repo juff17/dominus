@@ -30,12 +30,16 @@ open in `design-escalation.md`. With no ticket, the summary stays in the
 chat. With `--feedback`, nothing goes to Jira and the findings stay in
 `report.md` and the chat.
 
-1. Draft it: two or three lines on what was tested, on which commit, and the
-   result, then the screenshots in order with a caption each, every page of
-   the terminal screenshots for backend and eval runs, and one line per fix
-   with its commit.
+1. Draft it in Markdown: two or three lines on what was tested, on which
+   commit, and the result, then the screenshots in order with a caption
+   each, every page of the terminal screenshots for backend and eval runs,
+   and one line per fix with its commit. Put each screenshot where it goes
+   as `![caption](<its file name>)`; one the text doesn't place goes at the
+   end.
 2. Propose it for approval. It shows in the Agents tray and Alt+A, where the
-   user posts, edits or rejects it.
+   user posts, edits or rejects it. Approving posts it: the hub attaches the
+   screenshots and posts exactly the approved text itself. You never post
+   to the ticket; the comment tools are denied to you.
 
    ```bash
    python3 ${CLAUDE_PLUGIN_ROOT}/skills/test/scripts/approval.py propose jira <ticket link> \
@@ -50,12 +54,11 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
 
    | `status` | Do |
    | --- | --- |
-   | `handed` | The user approved it. Post its `body` exactly as it is now, which may include their edits, through the Atlassian MCP's `addOrEditJiraIssueComment`, with no `commentId`. Then run `approval.py dismiss <id>` |
-   | `rejected` | Don't post it, and say so in the report |
+   | `done` | The hub posted it. Put its `result.url` in the report |
+   | `failed` | The post failed. Put its `result.message` in the report; the user can approve it again in Alt+A once that's fixed (a token without the comment scopes, say) |
+   | `rejected` | Nothing was posted. Say so in the report |
    | `pending` | It's still waiting. Say so in the report and leave it |
 
-Never post a comment the user didn't approve, or any text but the approved
-`body`. You can post one comment, so send it whole. Attach the screenshots
-with the MCP's attachment tool if it has one. If it doesn't, post the
-comment without them, say in it that the screenshots are in the run report,
-and give the user the run folder's path so they can attach them by hand.
+Propose one comment, whole. Never post to the ticket yourself, through the
+MCP, `curl` or a script: what goes up is only ever the text the user
+approved, posted by the hub.

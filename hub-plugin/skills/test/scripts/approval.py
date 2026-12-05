@@ -9,70 +9,34 @@ edited or as it is. It always asks.
   approval.py dismiss <id>
   approval.py list
 
-The hub's own Jira token only reads, so approving doesn't post: it hands the
-approved text back (status `handed`), and the tester posts exactly that
-through the tracker's MCP. The store, the locking and the command line are
-agent_hub.approvals', shared with pr-babysit's and review's approval.py.
+Approving posts it: the hub attaches the screenshots and posts the
+approved text (with the user's edits) itself, with the Jira token in .env
+(agent_hub.jira), so what goes up is exactly what was approved. The tester
+never posts to the ticket; ticket-guard denies it the comment tools. The
+store, the locking and the command line are agent_hub.approvals', shared
+with pr-babysit's and review's approval.py.
 """
 
-import re
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib" / "py"))
-from agent_hub import approvals
+from agent_hub import approvals, jira
 
 KINDS = ("jira",)
-# A Jira ticket's key, from its link.
-TICKET = re.compile(r"/browse/([A-Z][A-Z0-9_]*-\d+)")
-
-
-def ticket_info(url):
-    """The ticket where a PR would be, so the tray and the store read it the
-    same way."""
-    m = TICKET.search(url)
-    if not m:
-        raise SystemExit(f"Not a Jira ticket link: {url}")
-    return {"key": f"jira:{m.group(1)}", "url": url, "number": m.group(1), "forge": "jira", "repo": m.group(1), "ref": ""}
-
-
-def build(args):
-    if args.body is None:
-        raise SystemExit("A Jira comment needs --body")
-    pr = ticket_info(args.url)
-    images = [str(Path(i).expanduser().resolve()) for i in args.image or []]
-    gone = [i for i in images if not Path(i).is_file()]
-    if gone:
-        raise SystemExit(f"No such screenshot: {', '.join(gone)}")
-    p = approvals.new(args.kind, args.session, pr, Path(__file__).resolve())
-    p["body"], p["images"] = args.body, images
-    n = len(images)
-    p["title"] = f"Comment on {pr['number']}" + (f" with {n} screenshot{'s' if n != 1 else ''}" if n else "")
-    p["key"] = "jira"
-    p["where"] = pr["repo"]
-    return p
 
 
 def propose(args):
-    approvals.submit(build(args))
+    approvals.submit(jira.proposal(args, Path(__file__).resolve()))
     return 0
 
 
 def approve(pid, body=None):
-    # Settled before anything runs: the tester posts it.
-    def before(p):
-        return approvals.finish(p, "handed", True, f"Approved: the tester posts it to {p['pr']['number']}")
-
-    return approvals.approve(pid, lambda p: "", body=body, editable=KINDS, before=before)
-
-
-def propose_args(pr):
-    pr.add_argument("--body", help="the comment, exactly as it will be posted")
-    pr.add_argument("--image", action="append", help="a screenshot the comment carries, in order")
+    return approvals.approve(pid, jira.posted, body=body, editable=KINDS)
 
 
 def main(argv=None):
-    return approvals.cli(argv, __doc__, KINDS, propose_args, propose, lambda pid, body, args: approve(pid, body))
+    return approvals.cli(argv, __doc__, KINDS, jira.proposal_args, propose, lambda pid, body, args: approve(pid, body))
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """review's and test's own approval.py, on agent_hub.approvals: a reviewer's
 PR comment posts on its line only once approved, and a tester's Jira comment
-is handed back, as approved, for the tester to post. GitHub is a fake `gh` on
-PATH that logs its calls."""
+is posted by the hub itself, exactly as approved, with its screenshots.
+GitHub is a fake `gh` on PATH that logs its calls; Jira is a fake urlopen."""
 
 import contextlib
 import importlib.util
@@ -10,6 +10,8 @@ import json
 import os
 import tempfile
 import unittest
+import urllib.error
+import urllib.parse
 from pathlib import Path
 from unittest import mock
 
@@ -30,7 +32,9 @@ def load(name, path):
 
 review = load("review_approval", SKILLS / "review/scripts/approval.py")
 tester = load("test_approval", SKILLS / "test/scripts/approval.py")
+worker = load("work_approval", SKILLS / "ticket-work/scripts/approval.py")
 approvals = review.approvals
+jira = tester.jira
 
 
 class Store(unittest.TestCase):
@@ -150,31 +154,155 @@ class ReviewComments(Store):
             self.cli(review, "propose", "push", URL, "--session", "r")
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+
+
+class FakeJira:
+    """urlopen for agent_hub.jira: records each request and answers by path."""
+
+    def __init__(self, answers=None):
+        self.calls = []
+        self.answers = answers or {}
+
+    def __call__(self, req, timeout=None):
+        url = req.full_url
+        self.calls.append({"method": req.get_method(), "url": url, "headers": dict(req.header_items()),
+                           "data": req.data})
+        path = urllib.parse.urlsplit(url).path
+        answer = self.answers.get(path, {})
+        if isinstance(answer, int):
+            raise urllib.error.HTTPError(url, answer, "no", {}, None)
+        return contextlib.closing(io.BytesIO(json.dumps(answer).encode()))
+
+    def paths(self):
+        return [(c["method"], urllib.parse.urlsplit(c["url"]).path) for c in self.calls]
+
+
 class JiraComment(Store):
-    def test_it_waits_then_is_handed_back_with_the_approved_text(self):
-        shot = self.tmp / "01-upload.png"
-        shot.write_bytes(b"png")
-        code, out = self.cli(tester, "propose", "jira", TICKET, "--session", "test-ENG-412",
-                             "--body", "Tested on 3f9a1c2: 12/12 pass.", "--image", str(shot))
+    def setUp(self):
+        super().setUp()
+        self.env = self.tmp / ".env"
+        self.env.write_text("JIRA_SITE=https://acme.atlassian.net\nJIRA_EMAIL=me@example.com\n"
+                            "JIRA_API_TOKEN='not-a-real-token'  # fake\nJIRA_TOKEN_KIND=classic\n")
+        env = mock.patch.dict(os.environ, {"DOMINUS_ENV_FILE": str(self.env)})
+        env.start()
+        self.addCleanup(env.stop)
+        self.shot = self.tmp / "01-upload.png"
+        self.shot.write_bytes(PNG)
+
+    def jira(self, answers=None):
+        fake = FakeJira({"/rest/api/2/issue/ENG-412/comment": {"id": "10001"}, **(answers or {})})
+        patch = mock.patch.object(jira.urllib.request, "urlopen", fake)
+        patch.start()
+        self.addCleanup(patch.stop)
+        return fake
+
+    def propose(self, body="Tested on 3f9a1c2: 12/12 pass.", *images):
+        code, out = self.cli(tester, "propose", "jira", TICKET, "--session", "test-ENG-412", "--body", body,
+                             *[a for i in images for a in ("--image", str(i))])
         self.assertEqual(code, 0, out)
-        pid = out.split()[1]
+        return out.split()[1]
+
+    def test_approving_posts_the_approved_text_and_its_screenshots_itself(self):
+        fake = self.jira()
+        pid = self.propose("Tested on 3f9a1c2: 12/12 pass.", self.shot)
         p = approvals.load(pid)
-        self.assertEqual((p["title"], p["images"], p["pr"]["key"]), ("Comment on ENG-412 with 1 screenshot", [str(shot)], "jira:ENG-412"))
+        self.assertEqual((p["title"], p["images"], p["pr"]["key"]), ("Comment on ENG-412 with 1 screenshot", [str(self.shot)], "jira:ENG-412"))
+        self.assertEqual(fake.calls, [], "nothing goes to Jira until it's approved")
         edit = self.tmp / "edit.txt"
-        edit.write_text("Tested on 3f9a1c2: all 12 cases pass.\n")
+        edit.write_text("Tested on **3f9a1c2**: all 12 cases pass.\n\n![The upload page](01-upload.png)\n")
         code, out = self.cli(tester, "approve", pid, "--body-file", str(edit))
         self.assertEqual(code, 0, out)
-        self.assertFalse(self.log.exists(), "the hub posts nothing to Jira itself")
+        self.assertEqual(fake.paths(), [("GET", "/rest/api/2/issue/ENG-412"), ("POST", "/rest/api/2/issue/ENG-412/attachments"),
+                                        ("POST", "/rest/api/2/issue/ENG-412/comment")])
+        upload, posted = fake.calls[1], fake.calls[2]
+        self.assertEqual(upload["headers"].get("X-atlassian-token"), "no-check")
+        self.assertIn(b'filename="01-upload.png"', upload["data"])
+        self.assertIn(PNG, upload["data"])
+        self.assertEqual(json.loads(posted["data"]), {"body": "Tested on *3f9a1c2*: all 12 cases pass.\n\n!01-upload.png|thumbnail! _The upload page_"})
+        self.assertTrue(posted["headers"]["Authorization"].startswith("Basic "))
         p = approvals.load(pid)
-        self.assertEqual((p["status"], p["body"]), ("handed", "Tested on 3f9a1c2: all 12 cases pass."))
-        self.assertEqual(self.cli(tester, "dismiss", pid)[0], 0, "the tester clears it once posted")
-        self.assertIsNone(approvals.load(pid))
+        self.assertEqual((p["status"], p["result"]["url"]), ("done", "https://acme.atlassian.net/browse/ENG-412?focusedCommentId=10001"))
+
+    def test_a_scoped_token_goes_through_the_gateway(self):
+        self.env.write_text("JIRA_SITE=acme.atlassian.net\nJIRA_EMAIL=me@example.com\nJIRA_API_TOKEN=fake\n")
+        fake = self.jira({"/_edge/tenant_info": {"cloudId": "c-123"}, "/ex/jira/c-123/rest/api/2/issue/ENG-412/comment": {"id": "7"}})
+        code, out = self.cli(tester, "approve", self.propose())
+        self.assertEqual(code, 0, out)
+        self.assertEqual([c["url"] for c in fake.calls], ["https://acme.atlassian.net/_edge/tenant_info",
+                                                          "https://api.atlassian.com/ex/jira/c-123/rest/api/2/issue/ENG-412/comment"])
+        self.assertNotIn("Authorization", fake.calls[0]["headers"], "tenant_info is asked without the token")
+
+    def test_a_refused_token_says_which_scopes_and_leaves_it_to_try_again(self):
+        self.jira({"/rest/api/2/issue/ENG-412/comment": 403})
+        pid = self.propose()
+        self.cli(tester, "approve", pid)
+        p = approvals.load(pid)
+        self.assertEqual(p["status"], "failed")
+        self.assertIn("write:comment:jira", p["result"]["message"])
+        self.assertNotIn("not-a-real-token", json.dumps(p))
+
+    def test_a_screenshot_already_attached_by_a_failed_try_is_not_sent_again(self):
+        fake = self.jira({"/rest/api/2/issue/ENG-412": {"fields": {"attachment": [{"filename": "01-upload.png", "size": len(PNG)}]}}})
+        code, out = self.cli(tester, "approve", self.propose("Done.", self.shot))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn(("POST", "/rest/api/2/issue/ENG-412/attachments"), fake.paths())
+        self.assertEqual(json.loads(fake.calls[-1]["data"]), {"body": "Done.\n\n!01-upload.png|thumbnail!"},
+                         "one the text doesn't place goes at the end")
+
+    def test_only_pictures_go_up_and_only_to_the_hubs_own_site(self):
+        key = self.tmp / "id_ed25519"
+        key.write_text("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 a key of yours, as text")
+        with self.assertRaises(SystemExit):
+            self.propose("x", key)
+        fake = self.jira()
+        pid = self.propose("x", self.shot)
+        p = approvals.load(pid)
+        p["images"] = [str(key)]
+        approvals.save(p)
+        self.cli(tester, "approve", pid)
+        self.assertEqual(approvals.load(pid)["status"], "failed")
+        self.assertIn("Not a picture", approvals.load(pid)["result"]["message"])
+        p = approvals.load(pid)
+        p["images"], p["status"], p["pr"]["url"] = [], "pending", "https://evil.example/browse/ENG-412"
+        approvals.save(p)
+        self.cli(tester, "approve", pid)
+        self.assertIn("isn't on the hub's Jira site", approvals.load(pid)["result"]["message"])
+        self.assertEqual(fake.calls, [])
+
+    def test_a_ticket_worker_proposes_a_comment_the_same_way_under_its_own_script(self):
+        fake = self.jira()
+        code, out = self.cli(worker, "propose", "jira", TICKET, "--session", "work-ENG-412", "--body", "Blocked on ENG-9.")
+        self.assertEqual(code, 0, out)
+        pid = out.split()[1]
+        self.assertEqual(approvals.load(pid)["script"], str((SKILLS / "ticket-work/scripts/approval.py").resolve()))
+        self.assertEqual(self.cli(worker, "approve", pid)[0], 0)
+        self.assertEqual(json.loads(fake.calls[-1]["data"]), {"body": "Blocked on ENG-9."})
 
     def test_it_needs_a_ticket_and_its_screenshots(self):
         with self.assertRaises(SystemExit):
             self.cli(tester, "propose", "jira", URL, "--session", "t", "--body", "x")
         with self.assertRaises(SystemExit):
             self.cli(tester, "propose", "jira", TICKET, "--session", "t", "--body", "x", "--image", str(self.tmp / "gone.png"))
+
+
+class JiraWiki(unittest.TestCase):
+    def test_markdown_becomes_wiki_markup(self):
+        md = ("## Result\nTested **all** of it on `main`, see [the run](https://ci.example/1).\n"
+              "- one\n  - nested *note*\n1. first\n```python\nx = **1**\n```\n"
+              "![Login](shots/02-login.png)")
+        out = jira.wiki(md, {"shots/02-login.png": "02-login.png", "/tmp/03-more.png": "03-more.png"})
+        self.assertEqual(out.split("\n"), [
+            "h2. Result", "Tested *all* of it on {{main}}, see [the run|https://ci.example/1].",
+            "* one", "** nested _note_", "# first", "{code:python}", "x = **1**", "{code}",
+            "!02-login.png|thumbnail! _Login_", "", "!03-more.png|thumbnail!",
+        ])
+
+    def test_screenshots_with_one_name_are_told_apart(self):
+        self.assertEqual(list(jira.names(["/a/screens/01.png", "/a/terminal/01.png"]).values()), ["01.png", "01-2.png"])
+
+    def test_env_values_read_as_tickets_reads_them(self):
+        self.assertEqual(jira.parse_env("export A=1\nB='two # three'\nC=four # note\n# D=5\n"), {"A": "1", "B": "two # three", "C": "four"})
 
 
 if __name__ == "__main__":

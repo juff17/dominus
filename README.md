@@ -96,11 +96,12 @@ pr-babysit without approvals). `glab auth login` asks for `api` and `write_repos
 doesn't need `write_repository`: pushes run plain `git push` with your git credentials (an SSH
 key or a credential helper), for GitHub too.
 
-**Jira (optional, for Alt+J).** Tickets shows your team's sprint board and reads it itself, with a
-read-only API token. Install copies `.env.example` to `.env` at the repo root (git ignores it,
+**Jira (optional, for Alt+J).** Tickets shows your team's sprint board and reads it itself, with an
+API token. The same token posts the comments you approve (a tester's evidence, a comment you asked
+a ticket agent for): agents only propose them, and the hub posts exactly the approved text. Install copies `.env.example` to `.env` at the repo root (git ignores it,
 and it's kept at 0600); open it and fill in `JIRA_SITE`, `JIRA_EMAIL` and `JIRA_API_TOKEN`. Make
 the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
-as a token with scopes, and tick these, all read-only:
+as a token with scopes, and tick these:
 
 ```text
 read:jira-work
@@ -111,13 +112,16 @@ read:board-scope.admin:jira-software   # the board's column config
 read:sprint:jira-software
 read:issue-details:jira
 read:jql:jira
+write:comment:jira                     # the comments you approve
+write:attachment:jira                  # their screenshots
 ```
 
 A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch reads
 `.env`; Settings → Tickets and Alt+J's setup screen show whether each value is set, never the
 value, and nothing logs it. Tokens expire within a year, and Alt+J says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
-started column) go through the Atlassian MCP server, which holds its own login. Add it at user
+started column) go through the Atlassian MCP server, which holds its own login, and the hub denies
+them its comment tools. Add it at user
 scope: ticket agents start in the ticket's repo, and a server added for one folder only loads there.
 
 ```bash

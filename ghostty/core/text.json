@@ -1676,8 +1676,8 @@
       "handedMeta": "handed back to its session",
       "comment": "review · comment",
       "jira": {
-        "one": "test · Jira comment · {n} screenshot",
-        "other": "test · Jira comment · {n} screenshots"
+        "one": "Jira comment · {n} screenshot",
+        "other": "Jira comment · {n} screenshots"
       }
     },
     "links": {

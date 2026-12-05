@@ -7,9 +7,10 @@ the rest with a reason the model reads.
 A ticket session is one whose first prompt holds /dominus:ticket-work, which
 is how the Tickets popup (Alt+J) starts it. Review and test sessions
 (/dominus:review, /dominus:test) only read the ticket: they may not move or
-edit it, and a test session may add one comment, its evidence. Any other
-session is left alone. A bug here must never block the user, so any error
-allows the call and logs."""
+edit it. None of them posts a comment: a comment is proposed, and the hub
+posts exactly the approved text itself (agent_hub.jira), so every comment
+tool is denied. Any other session is left alone. A bug here must never block
+the user, so any error allows the call and logs."""
 
 import fcntl
 import json
@@ -53,8 +54,9 @@ READ_ONLY_REASON = ("The {skill} skill only reads the ticket: it never moves or 
                     "review. If the user wants it changed, tell them to change it in the tracker.")
 REVIEW_COMMENT_REASON = ("The review skill doesn't comment on the ticket: findings go to the PR through approvals, "
                          "or into the report.")
-COMMENT_REASON = ("This session already added its one comment to the ticket: the test evidence. Put anything else "
-                  "in the run report, or tell the user.")
+COMMENT_REASON = ("The {skill} skill doesn't post to the ticket itself: propose the comment with its approval.py "
+                  "(`approval.py propose jira <ticket link> --session <S> --body <text>`), and the hub posts "
+                  "exactly the text the user approves.")
 COMMENT_EDIT_REASON = ("The {skill} skill never edits a comment already on the ticket. If the user wants one changed, "
                        "tell them to change it in the tracker.")
 EDIT_REASON = ("The ticket-work skill only sets the assignee, and this edit also sets {fields}. Leave the ticket's "
@@ -204,18 +206,6 @@ def claim_once(event, what, record):
     return None
 
 
-def check_comment(event, args, started):
-    """A test session's one comment: its evidence."""
-    issue = issue_of(args)
-    before = claim_once(event, "comments", {"id": issue})
-    ms = round((time.monotonic() - started) * 1000)
-    if before:
-        LOG.info("comment denied", id=issue, before=before.get("id"), ms=ms)
-        return COMMENT_REASON
-    LOG.info("comment allowed", id=issue, ms=ms)
-    return None
-
-
 def check_move(event, args, started):
     issue = issue_of(args)
     move = parsed(args.get("transition"))
@@ -269,15 +259,11 @@ def check(event, started):
     if name in COMMENTS and args.get("commentId"):
         LOG.info("comment edit denied", id=issue, skill=skill, comment=args.get("commentId"))
         return COMMENT_EDIT_REASON.format(skill=SKILLS[skill])
-    if skill == "work":
-        if name in COMMENTS:
-            return None
-        return check_move(event, args, started) if name == MOVE else check_edit(args, started)
     if name in COMMENTS:
-        if skill == "test":
-            return check_comment(event, args, started)
         LOG.info("comment denied", id=issue, skill=skill)
-        return REVIEW_COMMENT_REASON
+        return REVIEW_COMMENT_REASON if skill == "review" else COMMENT_REASON.format(skill=SKILLS[skill])
+    if skill == "work":
+        return check_move(event, args, started) if name == MOVE else check_edit(args, started)
     LOG.info("change denied", id=issue, skill=skill, tool=name)
     return READ_ONLY_REASON.format(skill=skill)
 
