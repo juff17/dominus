@@ -445,6 +445,20 @@ desktop/
                         world of tests/e2e/world.mjs; xvfb.sh gives it a display
 ```
 
+What the app opens outside itself (a folder, the editor, a ticket, a PR or
+MR, any link) comes to the front in the window that already shows it, on
+whichever virtual desktop that is, and opens only when none does; a window
+it opens is brought to the front once it shows (`ghostty/core/windows.ts`).
+Wayland lets no app raise another's window, so the compositor is asked:
+KWin's windows runner over D-Bus on KDE (Wayland or X11), `swaymsg` on
+Sway, `hyprctl` on Hyprland, the Window Calls extension on GNOME, and
+`wmctrl` on any other X11 desktop. Without one, things open as before,
+unraised. Windows are told apart by their titles: a file manager's by the
+folder's name, VS Code's by the folder it has open, and a browser's by the
+ticket key, `!n` or `#n` with its repo in the page title. A browser tab
+that's open but not the one its window shows can't be seen, so that link
+opens a second tab.
+
 `./install.sh --desktop` installs its npm packages, builds it, and adds
 Dominus to the app menu with its icon: the TUI rail's gear
 (`ghostty/tui/gear-art.ts`), which `theme/build.mjs` draws into

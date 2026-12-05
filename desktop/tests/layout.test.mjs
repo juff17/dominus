@@ -118,6 +118,8 @@ function measure() {
       const a = controls[i]
       const b = controls[j]
       if (a.contains(b) || b.contains(a) || topLayer(a) !== topLayer(b)) continue
+      // A row's × sits over its corner on purpose (app.css .x-row), above it.
+      if (a.closest('.x-row') && a.closest('.x-row') === b.closest('.x-row')) continue
       const p = seen(a)
       const q = seen(b)
       const x = Math.min(p.right, q.right) - Math.max(p.left, q.left)

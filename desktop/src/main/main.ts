@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, ipcMain, shell } from 'electron'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
+import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../ghostty/core/windows.ts'
 import { call, follow } from './api.ts'
 import * as pty from './pty.ts'
 
@@ -32,7 +33,7 @@ function createWindow(): void {
   })
   // Links open in the browser, never in the app's window.
   win.webContents.setWindowOpenHandler(({ url }) => {
-    if (/^https?:/.test(url)) void shell.openExternal(url)
+    if (/^https?:/.test(url)) void openUrl(url)
     return { action: 'deny' }
   })
   // Only the app's own page loads in the window, with the preload: any other
@@ -41,7 +42,7 @@ function createWindow(): void {
   win.webContents.on('will-navigate', (e, url) => {
     if (url.split('#')[0] === own) return
     e.preventDefault()
-    if (/^https?:/.test(url)) void shell.openExternal(url)
+    if (/^https?:/.test(url)) void openUrl(url)
   })
   // A reload (the View menu's, or a renderer that crashed) starts the page
   // afresh: the terminals the old page opened would run on unseen.
@@ -86,30 +87,56 @@ ipcMain.on('pty:write', (_e, id: string, data: string) => pty.write(id, data))
 ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => pty.resize(id, cols, rows))
 ipcMain.on('pty:close', (_e, id: string) => pty.close(id))
 
+// Whatever opens outside the app, a folder, the editor or a page, comes to
+// the front in the window that already shows it, on whichever desktop
+// that's on, and opens only when none does (core/windows.ts). The window
+// manager is asked once; the default apps' names each time, as they change.
+let windows: Promise<Backend | null> | null = null
+const backend = (): Promise<Backend | null> => {
+  windows ??= backendOf().then(b => {
+    log.info('window backend', { name: b?.name ?? 'none' })
+    return b
+  })
+  return windows
+}
+const shown = async (target: Target, open: () => Promise<string>): Promise<string> => openOrFocus(target, open, { backend: await backend(), log })
+
 ipcMain.handle('open:path', async (_e, path: string) => {
-  const why = await shell.openPath(path)
+  const why = await shown(folderTarget(path, await defaultAppName('inode/directory')), () => shell.openPath(path))
   if (why) log.warn('folder not opened', { path, err: why })
   return why
 })
-ipcMain.handle('open:url', async (_e, url: string) => {
-  if (!/^https?:/.test(url)) return 'not a web link'
-  await shell.openExternal(url)
-  return ''
-})
-// The editor Alt+E opens: VS Code, in the agent's folder.
-ipcMain.handle('open:editor', (_e, path: string) => {
-  return new Promise<string>(resolve => {
-    const child = spawn('code', [path], { detached: true, stdio: 'ignore' })
-    child.on('error', err => {
-      log.warn('editor not opened', { path, err: errorMessage(err) })
-      resolve(errorMessage(err))
-    })
-    child.on('spawn', () => {
-      child.unref()
-      resolve('')
-    })
+async function openUrl(url: string): Promise<string> {
+  return shown(pageTarget(url, await defaultAppName('x-scheme-handler/https')), async () => {
+    try {
+      await shell.openExternal(url)
+      return ''
+    } catch (err) {
+      log.warn('link not opened', { url, err: errorMessage(err) })
+      return errorMessage(err)
+    }
   })
-})
+}
+ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(url) : 'not a web link'))
+// The editor Alt+E opens: VS Code, in the agent's folder. VS Code itself
+// reuses a window that has the folder open; the front is ours to bring it to.
+ipcMain.handle('open:editor', (_e, path: string) =>
+  shown(
+    editorTarget(path),
+    () =>
+      new Promise<string>(resolve => {
+        const child = spawn('code', [path], { detached: true, stdio: 'ignore' })
+        child.on('error', err => {
+          log.warn('editor not opened', { path, err: errorMessage(err) })
+          resolve(errorMessage(err))
+        })
+        child.on('spawn', () => {
+          child.unref()
+          resolve('')
+        })
+      }),
+  ),
+)
 
 app.whenReady().then(() => {
   log.info('desktop started', { pid: process.pid })
