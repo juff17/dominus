@@ -29,6 +29,7 @@ import argparse
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -298,6 +299,10 @@ def docker_state(container):
 
 def watch_container(container, since, filt):
     told = None  # why the container can't be watched, as last told, so a retry loop tells it once
+    # Streams in a row that failed at once with the container still running
+    # (a logging driver docker logs can't read): backed off and told once,
+    # rather than "attached" every two seconds.
+    quick = 0
     while True:
         try:
             state = docker_state(container)
@@ -315,10 +320,17 @@ def watch_container(container, since, filt):
             continue
         told = None
         if state["status"] != "running":
+            # Stopped while a failing stream was backed off: said once, as
+            # a stop after a stream is.
+            if quick:
+                quick = 0
+                emit(f"[status] {container}: {state['status']}")
             time.sleep(2)
             continue
-        emit(f"[watch] attached to {container} (since {rfc3339(since)})")
-        stream(["docker", "logs", "-f", "--since", rfc3339(since), container], container, filt)
+        if not quick:
+            emit(f"[watch] attached to {container} (since {rfc3339(since)})")
+        started = time.monotonic()
+        code = stream(["docker", "logs", "-f", "--since", rfc3339(since), container], container, filt)
         since = now_utc()
         try:
             state = docker_state(container)
@@ -330,6 +342,14 @@ def watch_container(container, since, filt):
         elif state["status"] != "running":
             oom = " (OOM killed)" if state["oom"] else ""
             emit(f"[status] {container}: {state['status']}, exit code {state['exit']}{oom}")
+        elif code and time.monotonic() - started < STREAM_OK:
+            quick += 1
+            if quick == 1:
+                emit(f"[watch] {container}: docker logs fails as soon as it starts (exit {code}) while it runs, retrying")
+            LOG.warning("log stream ended at once", id=container, tries=quick)
+            time.sleep(min(RECONNECT_FIRST * 2 ** (quick - 1), RECONNECT_MOST))
+            continue
+        quick = 0
         time.sleep(2)
 
 
@@ -380,7 +400,9 @@ def resolve_selector(args):
             return ",".join(f"{k}={v}" for k, v in labels.items())
         if not code or GONE_RE.search(err):
             # On stdout, as every event is: the Monitor reads nothing else.
-            emit(f"[watch] cannot read deployment {args.deployment}: {err or 'no selector'}")
+            # [setup]: it exits, and the skill doesn't re-arm a watch that
+            # can't start.
+            emit(f"[setup] cannot read deployment {args.deployment}: {err or 'no selector'}")
             LOG.error("deployment unreadable", id=args.deployment, err=err or "no selector")
             sys.exit(1)
         reason = err.splitlines()[-1] if err else f"exit {code}"
@@ -451,6 +473,12 @@ def report_pod_changes(old, new):
 
 
 def run_k8s(args, filt):
+    # Without kubectl, -l would crash on its first stream and --deployment
+    # retry "cannot reach" for ever: say it once and end.
+    if not shutil.which("kubectl"):
+        emit("[setup] cannot watch: kubectl is not installed. Install it, then start the watcher again.")
+        LOG.error("kubectl missing", cmd=["kubectl"])
+        sys.exit(1)
     selector = resolve_selector(args)
     since = parse_since(args.since)
     pods = pod_states(args, selector) or {}
@@ -463,12 +491,19 @@ def run_k8s(args, filt):
     # kubectl logs -l never picks up pods created after it starts, so restart
     # the stream whenever the pod set changes.
     failures = 0  # streams in a row that ended before STREAM_OK
+    replay = True  # every line since `since`, not kubectl's last 10 a container
     while True:
         where = f"{len(pods)} pod(s) {selector} in {args.context}/{args.namespace}"
         if not failures:
             emit(f"[watch] attached to {where} (since {rfc3339(since)})")
+        # --tail=-1: with -l kubectl shows only each container's last 10
+        # lines unless told, --since-time or not, and the first stream or a
+        # reconnect would lose the rest. A restart for a new pod set reads
+        # back a few seconds the old pods were streamed through already:
+        # there the 10-line cap keeps that overlap small.
         cmd = kubectl(args, "logs", "-f", "-l", selector, "--all-containers", "--prefix",
-                      "--max-log-requests", "50", "--since-time", rfc3339(since))
+                      "--max-log-requests", "50", "--since-time", rfc3339(since), *(["--tail=-1"] if replay else []))
+        replay = True
         started = time.monotonic()
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
@@ -487,6 +522,7 @@ def run_k8s(args, filt):
             if new.keys() != pods.keys():
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
+                replay = False
                 failures = 0
                 proc.terminate()
                 break
@@ -540,7 +576,8 @@ def main():
     args = parser.parse_args()
     if args.only_match and not args.match:
         parser.error("--only-match needs at least one --match")
-    if stops.stopped_by_user(sys.argv, LOG):
+    # A re-arm gives --since the time it expired, as live-tail.md says.
+    if stops.stopped_by_user(sys.argv, LOG, ignore=("--since",)):
         emit("[unwatched] stopped by the user from Monitors; do not re-arm")
         return
     filt = Filter(args)

@@ -1,8 +1,8 @@
 // Session: the agents down the side, the chosen one's live terminal, and
 // what it runs with.
 
-import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { type Agent, D, type State, act, ago, ask, call, enc, go, guardLeaving, guarded, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
@@ -47,6 +47,13 @@ export function Session() {
   // terminal, keys and all, to whichever agent is first, and opened with
   // none named, the first is pinned into the route at once.
   const a = usePinned(agents, 'agentId')
+  // An agent that ends (stopped here, or quit in its tab) while its shell is
+  // open keeps its view, and the shell, until you leave through the
+  // question: the shell isn't the agent's, and may run a dev server.
+  const last = useRef<Agent | null>(null)
+  if (a) last.current = a
+  const held = !a && guarded() && last.current?.id === route.agentId ? last.current : null
+  const shown = a ?? held
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   return (
@@ -87,23 +94,34 @@ export function Session() {
           )
         })}
       </aside>
-      {a ? <Agentview key={a.id} a={a} tab={route.tab} askFirst={askFirst} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
+      {shown ? <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
     </div>
   )
 }
 
-function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFirst: boolean }) {
+function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean }) {
   const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
-  // Leaving the shell closes it, and whatever runs there with it.
+  // Leaving the shell closes it, and whatever runs there with it: the
+  // Terminal tab asks, and so does every other way out (Diagrams, another
+  // agent, the palette), which all go through go().
+  const closeShell = () => ask('Close the shell? Anything running in it stops.', 'Close shell', true)
   const toTerminal = async () => {
-    if (tab === 'shell' && !(await ask('Close the shell? Anything running in it stops.', 'Close shell', true))) return
+    if (tab === 'shell' && !(await closeShell())) return
     setTab('terminal')
   }
   // In a narrow window the Inspector is folded away (app.css .inspector)
   // and shows over the terminal while this is on.
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
-  const diagrams = useApi<{ diagrams: unknown[] }>(`/v1/agents/${enc(a.id)}/diagrams`)
+  useEffect(() => {
+    if (tab !== 'shell') return
+    // This agent again keeps this view, and its shell, open: nothing to ask.
+    guardLeaving(to => (to.screen === 'session' && to.agentId === a.id ? Promise.resolve(true) : closeShell()))
+    return () => guardLeaving(null)
+  }, [tab, a.id])
+  // An ended agent's view, held for its shell, has no diagrams to read: the
+  // 404 would show as a failed read.
+  const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
   const opened = (why: string) => why && say({ isOk: false, message: why })
@@ -120,7 +138,7 @@ function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFir
             </h1>
             <span class="sub" style={{ fontSize: 12 }}>
               {/* How long it's been as it is, counted as its card counts it (ageOf). */}
-              {whereOf(a)} · {s.name} · {ago(ageOf(a))}
+              {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
             </span>
           </span>
           {a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⑂ {a.branch}</span>}
@@ -138,12 +156,12 @@ function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFir
           <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
             Details
           </button>
-          {a.pane && (
+          {ended ? null : a.pane && (
             <button type="button" class="b b-line" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
               Show in Ghostty
             </button>
           )}
-          {a.isStopped ? (
+          {ended ? null : a.isStopped ? (
             <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/restart`)}>
               Restart
             </button>
@@ -175,7 +193,17 @@ function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFir
           </button>
         </div>
         {tab === 'terminal' && <AgentTerminal a={a} />}
-        {tab === 'shell' && <Term argv={[]} cwd={a.cwd} />}
+        {/* An exit typed there leaves nothing to ask about; one that failed
+            stays up, to show why. */}
+        {tab === 'shell' && (
+          <Term
+            argv={[]}
+            cwd={a.cwd}
+            onExit={code => {
+              if (code === 0) setTab('terminal')
+            }}
+          />
+        )}
       </section>
       <Inspector a={a} open={details} close={() => setDetails(false)} />
     </>

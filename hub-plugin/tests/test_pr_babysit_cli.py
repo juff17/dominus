@@ -109,7 +109,7 @@ class GitHubOnce(Cli):
         self.assertEqual(json.loads((cache / "github.com_u_gad_91.lock-holder").read_text())["session"], "s1",
                          "a re-arm of s1 can find who holds the lock")
         self.assertEqual(json.loads((cache / "github.com_u_gad_91.s1.notes.json").read_text()),
-                         {"branch": "feat/pagination", "remote": "origin"})
+                         {"branch": "feat/pagination", "remote": "origin", "base": "main", "base_remote": "origin"})
         self.assertEqual(json.loads((cache / "github.com_u_gad_91.s1.json").read_text())["sha"], GH_SHA)
 
     def test_a_remote_saved_for_a_fork_survives_a_re_arm(self):
@@ -121,7 +121,9 @@ class GitHubOnce(Cli):
         self.assertEqual(code, 0)
         self.assertIn(", remote fork,", lines[0])
         notes = self.box.cache / "pr-babysit" / "github.com_u_gad_91.s1.notes.json"
-        self.assertEqual(json.loads(notes.read_text()), {"branch": "feat/pagination", "remote": "fork"})
+        # The fork's remote for the push; the base stays on the PR repo's.
+        self.assertEqual(json.loads(notes.read_text()),
+                         {"branch": "feat/pagination", "remote": "fork", "base": "main", "base_remote": "origin"})
 
     def test_another_session_holding_the_lock_is_busy(self):
         base = watch_pr.pr_base(watch_pr.GitHub("github.com", "u/gad"), 91)

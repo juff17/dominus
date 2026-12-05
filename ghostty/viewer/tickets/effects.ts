@@ -56,6 +56,7 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo, where: Where
       return false
     }
     applyTickets(s, r.data)
+    s.heard = true
     io.draw()
     return true
   }

@@ -134,7 +134,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     running.add(done)
     void done.finally(() => running.delete(done))
     if (req.query.get('wait') === 'true') return ok(await done)
-    return ok({ actionId }, 202)
+    return { ...ok({ actionId }, 202), outcome: done }
   }
 
   return {

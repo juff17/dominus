@@ -26,6 +26,9 @@ export type PipesState = {
   keepMs: number
   fromPrs: boolean
   watch: WatchField
+  // Gates asked to run, by gateKey, until dominusd answers: a second y
+  // meanwhile would play it twice, and the second's refusal read as failed.
+  running: Set<string>
 }
 
 export type PipeAct =
@@ -48,6 +51,7 @@ export const startPipes = (fromPrs = true, keepMs = 0): PipesState => ({
   closed: new Set(),
   skipped: {},
   dismissed: new Set(),
+  running: new Set(),
   undo: null,
   keepMs,
   fromPrs,
@@ -155,7 +159,15 @@ export function pipesKey(p: PipesState, key: string, watched: ReadonlySet<string
   const it = selectedItem(p, items)
   switch (key) {
     case 'y':
-      if (it?.kind === 'gate') return { do: 'gate', pipe: it.pipe, gate: it.gate }
+      if (it?.kind === 'gate') {
+        const k = gateKey(it.pipe, it.gate)
+        if (p.running.has(k)) {
+          say(t('monitors.pipes.notes.alreadyRunning', { job: it.gate.name }), 'sub')
+          return null
+        }
+        p.running.add(k)
+        return { do: 'gate', pipe: it.pipe, gate: it.gate }
+      }
       say(t('monitors.pipes.notes.onPrompt'), 'sub')
       return null
     case 'n':

@@ -2,7 +2,7 @@
 // and their manual gates, and a new log watcher.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, act, ago, ask, currentNav, enc, go, home, openAgent, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, act, ago, ask, currentNav, enc, go, home, openAgent, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, pastedImages, useEscape } from '../ui.tsx'
 
@@ -10,7 +10,7 @@ const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓'
 const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
 const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
-type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: 'needs' | 'watching' | 'ended'; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[] }
+type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: 'needs' | 'watching' | 'ended'; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: 'left' | 'gone' | 'handed' | null }
 type Pr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null }
 type PrList = { hosts: { forge: string; host: string; at: number; isOk: boolean; why?: string }[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
@@ -68,7 +68,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const first = list.find(m => m.group === 'needs') ?? list[0]
   const chosen = sel ? list.find(m => m.key === sel) : first
   useEffect(() => {
-    if (!sel && first) go({ screen: 'monitors', tab: 'running', id: first.key })
+    if (!sel && first) pin({ id: first.key })
   }, [sel, first?.key])
   if (!list.length) return <Empty>No monitors running. Attach one to a PR, watch a pipeline, or start a log watcher.</Empty>
   const groups = [
@@ -79,6 +79,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const agent = snapshot?.agents.find(a => a.id === chosen?.agentId)
   const mon = agent?.monitors.find(m => m.key === chosen?.key)
   const waits = (snapshot?.proposals ?? []).filter(p => chosen?.waits.includes(p.id))
+  const handed = (snapshot?.handed ?? []).filter(p => chosen?.handed?.includes(p.id))
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
       <section class="stack" aria-label="Running monitors" style={{ width: 'clamp(260px, 34%, 420px)', flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
@@ -142,7 +143,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
                 {chosen.kind === 'pr' ? 'PR ↗' : 'Open ↗'}
               </button>
             )}
-            {chosen.group !== 'ended' && (
+            {chosen.group !== 'ended' && !chosen.standIn && (
               <button type="button" class="b b-danger" onClick={() => void stopMonitor({ key: chosen.key, description: mon?.description ?? chosen.title }, agent ? nameOf(agent) : chosen.title)}>
                 Stop
               </button>
@@ -180,6 +181,19 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
                   <button type="button" class="b b-accent" onClick={() => go({ screen: 'approvals', id: p.id })}>
                     Review
                   </button>
+                </div>
+              ))}
+            </section>
+          )}
+          {handed.length > 0 && (
+            <section aria-label="Handed back" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <h3 style={{ fontSize: 13 }}>Handed back · {handed.length}</h3>
+              {handed.map(p => (
+                <div key={p.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
+                  <span class="sub">↩</span>
+                  <span class="grow">
+                    <b>{p.title}</b> <span class="sub">· approved, the session does it now</span>
+                  </span>
                 </div>
               ))}
             </section>

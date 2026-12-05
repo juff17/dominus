@@ -96,6 +96,20 @@ export function moveCursor(s: State, by: number, list: readonly Pick<Item, 'id'>
   return true
 }
 
+// The item under the cursor left the list (deleted, dropped, done or changed
+// elsewhere): the cursor goes to the item drawn after it, or else the one
+// before, rather than back to the top where the next x or Space would act
+// far from where you were.
+export function keepCursor(s: State, list: readonly Pick<Item, 'id'>[] = selectable(s)): void {
+  if (!s.cursorId || list.some(i => i.id === s.cursorId)) return
+  const was = s.drawn.flatMap(r => (r.item ? [r.item.id] : []))
+  const at = was.indexOf(s.cursorId)
+  if (at < 0) return
+  const there = new Set(list.map(i => i.id))
+  const next = was.slice(at + 1).find(id => there.has(id)) ?? was.slice(0, at).reverse().find(id => there.has(id))
+  if (next) s.cursorId = next
+}
+
 // The edit form is drawn inside the cursor item's card, so the cursor stays on
 // that item while the form is open. Once the item has left the list the form
 // closes rather than take keys unseen; false then.
@@ -103,6 +117,13 @@ export function pinEdit(s: State, list: readonly Pick<Item, 'id'>[] = selectable
   const prompt = s.prompt
   if (prompt?.kind !== 'edit') return true
   if (!list.some(i => i.id === prompt.id)) {
+    // Still there, only hidden by "this repo only" (the active tab moved to
+    // another repo): every repo shows again rather than the edit being lost.
+    if (s.only && s.items.some(i => i.id === prompt.id && !i.done)) {
+      s.only = false
+      s.cursorId = prompt.id
+      return true
+    }
     s.prompt = null
     return false
   }

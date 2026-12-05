@@ -6,7 +6,8 @@
     "status": "manual",
     "source": "push",
     "web_url": "https://gitlab.example.com/platform/api/-/pipelines/4512",
-    "created_at": "@-6m"
+    "created_at": "@-6m",
+    "updated_at": "2026-11-20T10:12:00Z"
   },
   {
     "id": 4510,
@@ -15,7 +16,8 @@
     "status": "running",
     "source": "push",
     "web_url": "https://gitlab.example.com/platform/api/-/pipelines/4510",
-    "created_at": "@-4m"
+    "created_at": "@-4m",
+    "updated_at": "2026-11-20T10:10:00Z"
   },
   {
     "id": 4508,
@@ -24,7 +26,8 @@
     "status": "success",
     "source": "push",
     "web_url": "https://gitlab.example.com/platform/api/-/pipelines/4508",
-    "created_at": "@-20m"
+    "created_at": "@-20m",
+    "updated_at": "2026-11-20T10:08:00Z"
   },
   {
     "id": 4400,
@@ -33,6 +36,7 @@
     "status": "success",
     "source": "push",
     "web_url": "https://gitlab.example.com/platform/api/-/pipelines/4400",
-    "created_at": "@-1d"
+    "created_at": "@-1d",
+    "updated_at": "2026-11-20T10:20:00Z"
   }
 ]

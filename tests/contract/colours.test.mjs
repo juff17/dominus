@@ -121,7 +121,7 @@ test('every hex the tmux configs and the popup scripts use is a term.ts P colour
       assert.match(text, new RegExp(`^bind -n ${key} .*#\\{E:@(claude_pane|tmux_selects)\\}" \\{ copy-mode -[MH]\\b`, 'm'), `${conf} ${key}`)
     }
   }
-  assert.match(readFileSync(join(CONF, 'layout.conf'), 'utf8'), /^set -g @claude_pane ".*#\{m:\*ghostty-hub attach \*,#\{pane_start_command\}\}/m)
+  assert.match(readFileSync(join(CONF, 'layout.conf'), 'utf8'), /^set -g @claude_pane ".*#\{m:\*ghostty-hub\* attach \*,#\{pane_start_command\}\}/m)
   assert.match(readFileSync(join(CONF, 'tmux.conf'), 'utf8'), /^set -g @claude_pane ".*#\{==:#\{pane_current_command\},claude\}/m)
   assert.match(readFileSync(join(CONF, 'tmux.conf'), 'utf8'), /^set -g pane-active-border-style "fg=#\{@accent\}"$/m)
   const layout = readFileSync(join(CONF, 'layout.conf'), 'utf8')

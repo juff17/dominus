@@ -308,7 +308,7 @@ class KubectlRefused(Tmp):
         logs = [c for c in self.calls.read_text().splitlines() if " logs " in f" {c} "]
         self.assertEqual(len(logs), 7)
         self.assertEqual(logs[0], "--context staging -n pay logs -f -l app=api --all-containers --prefix "
-                                  "--max-log-requests 50 --since-time 2026-10-08T14:00:00Z")
+                                  "--max-log-requests 50 --since-time 2026-10-08T14:00:00Z --tail=-1")
 
     def test_a_stream_that_stays_up_is_told_back(self):
         bin_ = self.fake("kubectl", "kubectl_flaky.sh")
@@ -348,7 +348,7 @@ class StatusLines(Tmp):
                 raise StopIteration
 
         with mock.patch.object(watch_logs, "docker_state", side_effect=list(states)), \
-                mock.patch.object(watch_logs, "stream"), \
+                mock.patch.object(watch_logs, "stream", return_value=0), \
                 mock.patch.object(watch_logs, "now_utc", return_value=NOW), \
                 mock.patch.object(watch_logs.time, "sleep", sleep), \
                 self.assertRaises(StopIteration):

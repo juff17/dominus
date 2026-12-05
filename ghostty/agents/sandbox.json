@@ -23,9 +23,9 @@
         "~/.config/gh",
         "~/.config/glab-cli",
         "~/.docker/config.json",
-        "~/projects/**/.env",
-        "~/projects/**/.env.local",
-        "~/projects/**/.env.*.local",
+        "~/**/.env",
+        "~/**/.env.local",
+        "~/**/.env.*.local",
         "/run/user/*/agent-hub/api.token",
         "/tmp/agent-hub/api.token"
       ],
@@ -44,7 +44,10 @@
         "~/.local/state/agent-hub/api-tokens.json",
         "~/.local/state/agent-hub/reviewed",
         "~/.local/state/agent-hub/tray.json",
-        "~/.local/state/agent-hub/tray.json.lock"
+        "~/.local/state/agent-hub/tray.json.lock",
+        "~/.local/state/agent-hub/logs",
+        "~/.local/state/agent-hub/images",
+        "~/.cache/ghostty-layout"
       ]
     },
     "credentials": {

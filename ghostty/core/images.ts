@@ -8,7 +8,7 @@
 // instead; a paste that is only paths to image files attaches those.
 
 import { spawnSync } from 'node:child_process'
-import { copyFileSync, existsSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, lstatSync, mkdirSync, readdirSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -234,12 +234,21 @@ export function attachFiles(files: readonly string[], dir: string): Pasted[] {
   })
 }
 
-// Removes the files in `dir` older than `ms` that nothing in `keep` names:
-// prompts closed without saving, and todos long gone.
+// The names fileName() gives: only those are ever swept.
+const IMAGE_NAME = /^image-\d{8}-\d{6}-[a-z0-9]+\.[a-z0-9]+$/
+
+// Removes the images in `dir` older than `ms` that nothing in `keep` names:
+// prompts closed without saving, and todos long gone. Only files this made,
+// in a real folder: a folder made a link to your home would otherwise lose
+// every old file in it.
 export function sweepImages(dir: string, keep: ReadonlySet<string>, ms: number, now = Date.now()): number {
   let names: string[]
   try {
-    names = readdirSync(dir)
+    if (lstatSync(dir).isSymbolicLink()) {
+      log.warn('images folder refused', { path: dir, err: 'a link' })
+      return 0
+    }
+    names = readdirSync(dir).filter(n => IMAGE_NAME.test(n))
   } catch (err) {
     if (errCode(err) !== 'ENOENT') log.warn('images folder unreadable', { path: dir, err })
     return 0
@@ -249,7 +258,8 @@ export function sweepImages(dir: string, keep: ReadonlySet<string>, ms: number, 
     const path = join(dir, name)
     if (keep.has(path)) continue
     try {
-      if (now - statSync(path).mtimeMs < ms) continue
+      const st = lstatSync(path)
+      if (!st.isFile() || now - st.mtimeMs < ms) continue
       unlinkSync(path)
       removed++
     } catch (err) {

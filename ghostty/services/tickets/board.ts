@@ -91,6 +91,9 @@ export type TicketsState = TicketsModel & {
   firstCol: number
   confirm: Confirm | null
   note: Note | null
+  // Whether dominusd has answered once: until then the setup it shows is
+  // the popup's guess, not your .env.
+  heard: boolean
 }
 
 export type Act =
@@ -129,6 +132,7 @@ export function start(setup: Setup, prefs: Prefs): TicketsState {
     firstCol: 0,
     confirm: null,
     note: null,
+    heard: false,
   }
 }
 
@@ -195,6 +199,13 @@ export function clampFocus(s: TicketsState, keep?: string): void {
       if (!t) continue
       const col = b.columns.findIndex(c => c.id === t.column)
       s.lane = lane
+      if (!pickable(s, col)) {
+        // Moved to a collapsed Done column (its worker finished it): the
+        // cursor stays in the nearest column it can pick from.
+        s.col = nearestPickable(s, col)
+        s.row = 0
+        return
+      }
       s.col = col
       s.row = columnTickets(b, lane, col).findIndex(x => x.key === keep)
       return
@@ -203,6 +214,17 @@ export function clampFocus(s: TicketsState, keep?: string): void {
   s.col = Math.max(0, Math.min(b.columns.length - 1, s.col))
   const n = columnTickets(b, s.lane, s.col).length
   s.row = Math.max(0, Math.min(Math.max(0, n - 1), s.row))
+}
+
+// The pickable column nearest `col`, the ones before it first; `col` when
+// there's none.
+function nearestPickable(s: TicketsState, col: number): number {
+  const n = s.board?.columns.length ?? 0
+  for (let d = 1; d < n; d++) {
+    if (col - d >= 0 && pickable(s, col - d)) return col - d
+    if (col + d < n && pickable(s, col + d)) return col + d
+  }
+  return col
 }
 
 // The first card on the board, Unassigned first: where the cursor starts.

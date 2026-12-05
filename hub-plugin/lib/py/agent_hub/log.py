@@ -9,6 +9,7 @@ written is dropped rather than break the script."""
 
 import json
 import os
+import stat
 import traceback
 from datetime import UTC, datetime
 
@@ -81,8 +82,16 @@ def _write(component, line):
                     path.replace(path.with_name(path.name + ".1"))
             except OSError:
                 pass  # No file yet: nothing to rotate.
-        with open(path, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
+        # The file itself, never through a link: sandboxed agents may write
+        # the state folder, and a log linked to ~/.zshrc would carry their
+        # text into it from processes that aren't sandboxed.
+        # O_NONBLOCK: a FIFO put there would hold the open until a reader came.
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o644)
+        try:
+            if stat.S_ISREG(os.fstat(fd).st_mode):
+                os.write(fd, (line + "\n").encode("utf-8"))
+        finally:
+            os.close(fd)
     except OSError:
         pass  # A log that can't be written mustn't break what it describes.
 

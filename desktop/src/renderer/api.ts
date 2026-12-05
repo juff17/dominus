@@ -90,9 +90,18 @@ export function startLive(): void {
     if (e.type === 'snapshot') {
       const snap = e.data as Snapshot
       // One from before a restarted dominusd's first look has no agents yet,
-      // not none: the last one stays until it looks.
-      if (snap.at === 0 && live.snapshot) emit({ isUp: true, isDown: false })
-      else emit({ snapshot: snap, isUp: true, isDown: false })
+      // not none: the last agents stay until it looks, and with them what's
+      // read against them (each proposal's agent, so a live hand-back isn't
+      // offered Dismiss; the revs, so screens don't read agent-less lists).
+      // Its stale text and notes are its own, so a watch that never looks
+      // shows its "behind" banner rather than old agents passing for live.
+      const was = live.snapshot
+      const { needs, working, done, idle, watching, monitors } = was?.counts ?? snap.counts
+      const merged =
+        snap.at === 0 && was
+          ? { ...snap, agents: was.agents, proposals: was.proposals, handed: was.handed, revs: was.revs, counts: { ...snap.counts, needs, working, done, idle, watching, monitors, proposals: was.counts.proposals } }
+          : snap
+      emit({ snapshot: merged, isUp: true, isDown: false })
     }
     else if (e.type === 'actionResult') {
       const { actionId, result } = e.data as { actionId: string; result: Result }
@@ -351,7 +360,10 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
   // (another agent) it is not that path's data, so there is none meanwhile.
   const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; isLoading: boolean }>({ path: null, data: null, error: null, isLoading: true })
   const [n, setN] = useState(0)
-  const { result, snapshot } = useLive()
+  // A read that failed is read again once the stream is back, even if no
+  // rev moved (the same dominusd came back); one that worked waits for its
+  // rev, not for a dominusd that hasn't looked yet.
+  const { result, snapshot, isUp } = useLive()
   const rev = revOf(path, snapshot?.revs)
   const acted = useActs()
   useEffect(() => {
@@ -376,7 +388,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
     return () => {
       gone = true
     }
-  }, [path, n, result, acted, rev, ...deps])
+  }, [path, n, result, acted, rev, isUp && state.error !== null, ...deps])
   useEffect(() => () => setFailure(owner, null), [])
   const isThis = state.path === path
   return { data: isThis ? state.data : null, error: isThis ? state.error : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
@@ -404,10 +416,37 @@ const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }
   for (const l of navListeners) l()
 }
-export function go(route: Route): void {
-  // The sidebar stays as the user left it: only its toggle opens or folds it.
-  setNav({ route, dialog: null })
+// A screen holding something that leaving it would end (Session's shell)
+// asks first: every go() waits on its answer. Set while that holds.
+type Leaving = (to: Route) => Promise<boolean>
+let leaving: Leaving | null = null
+export function guardLeaving(check: Leaving | null): void {
+  leaving = check
+  // Session holds an ended agent's view only while this is set: it draws
+  // again when it goes.
+  for (const l of navListeners) l()
 }
+// Whether it went: false when the screen's question was answered No.
+export function go(route: Route): Promise<boolean> {
+  // The sidebar stays as the user left it: only its toggle opens or folds it.
+  const check = leaving
+  if (!check) {
+    setNav({ route, dialog: null })
+    return Promise.resolve(true)
+  }
+  return check(route).then(yes => {
+    if (yes) setNav({ route, dialog: null })
+    return yes
+  })
+}
+// Whether a screen holds something leaving would end (Session's shell).
+export const guarded = (): boolean => leaving !== null
+// A question on screen, or one go() would ask: work that goes somewhere by
+// itself, later, leaves it be rather than answer it No.
+export const asking = (): boolean => question !== null || leaving !== null
+// Writes into the route what a screen shows, leaving any dialog open: a
+// list that fills in under New agent mustn't close it.
+export const pin = (part: Partial<Route>): void => setNav({ route: { ...nav.route, ...part } })
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })
 export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === 'open' ? 'shut' : 'open' })
 // Where the app is now, for work that outlives the render that started it.
@@ -424,7 +463,7 @@ export function usePinned<T extends { id: string }>(items: readonly T[], key: 'i
   const named = route[key]
   const first = items[0]?.id
   useEffect(() => {
-    if (!named && first) setNav({ route: { ...nav.route, [key]: first } })
+    if (!named && first) pin({ [key]: first })
   }, [named, first])
   if (!named) return items[0] ?? null
   return items.find(x => x.id === named)
@@ -444,9 +483,12 @@ export function useNav(): Nav {
 
 // Opening an agent: a finished one's reply counts as read once it's open.
 export function openAgent(a: Agent, tab?: string): void {
-  if (a.state === 'done') void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
-  setNav({ lastAgent: a.id })
-  go({ screen: 'session', agentId: a.id, tab })
+  // Read only once it's opened: No to "Close the shell?" leaves it as it was.
+  void go({ screen: 'session', agentId: a.id, tab }).then(opened => {
+    if (!opened) return
+    if (a.state === 'done') void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
+    setNav({ lastAgent: a.id })
+  })
 }
 
 export function ago(ms: number | undefined | null, now = Date.now()): string {

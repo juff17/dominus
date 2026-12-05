@@ -63,7 +63,7 @@ test('each Ghostty tab key does in tmux what its name says', () => {
   // the agent's folder (@peek_bg, hub/peek.ts): there Ctrl+Shift+T opens a
   // terminal in a popup (bin/ghostty-term); anywhere else, a tab.
   // A session opened before the hub named a folder is known by its command.
-  const newTab = /^if -F "#\{\|\|:#\{@peek_bg\},#\{m:\*ghostty-hub attach \*,#\{pane_start_command\}\}\}" \{ run-shell -b '"#\{@conf\}\/bin\/ghostty-term" "#\{client_name\}" "#\{pane_id\}"' \} \{ (.*) \}$/.exec(userBinds.get(0) ?? '')
+  const newTab = /^if -F "#\{\|\|:#\{@peek_bg\},#\{m:\*ghostty-hub\* attach \*,#\{pane_start_command\}\}\}" \{ run-shell -b '"#\{@conf\}\/bin\/ghostty-term" "#\{client_name\}" "#\{pane_id\}"' \} \{ (.*) \}$/.exec(userBinds.get(0) ?? '')
   assert.ok(newTab, `User0: ${userBinds.get(0)}`)
   const tabCommand = i => (i === 0 ? newTab[1] : userBinds.get(i)) ?? ''
   for (const [code, want] of Object.entries(does)) {

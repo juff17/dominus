@@ -23,7 +23,7 @@ import { leave, needTerminal, out, startPane } from '../../tui/screen.ts'
 import { logCrashes } from '../logging.ts'
 import { SPIN_MS, TITLE, bodyHeight, frame, listTop, paint, sayMs } from './draw.ts'
 import { todoEffects, world } from './effects.ts'
-import { config, confirmPrompt, createState, cursorItem, moveCursor as move, pinEdit, selectable } from './state.ts'
+import { config, confirmPrompt, createState, cursorItem, moveCursor as move, keepCursor, pinEdit, selectable } from './state.ts'
 import { type Item, STORE, filingState, filingTimeoutMs, knownRepos } from '../../services/todos/store.ts'
 import * as ui from './todo-ui.ts'
 import { type EditPrompt, type HandoffPrompt, KEYS, type KeyAction, type Prompt } from './todo-ui.ts'
@@ -57,11 +57,17 @@ const ov = POPUP
 const size = () => ov?.size() ?? { cols: process.stdout.columns, rows: process.stdout.rows }
 
 // Settings › Todo says how long a note shows, read for each one.
+// The exit code once q, Esc, Tab or the effects have asked to quit while
+// work was in flight; null until then. The view then quits once it has
+// settled, and takes no keys but another quit.
+let leaving: number | null = null
+
 const expireNote = expireNotes(s, draw, () => sayMs(loadSettings()))
 
 function draw(): void {
   ui.pruneMarks(s.marked, s.items)
   if (!pinEdit(s)) s.note = { text: t('todo.say.gone'), tone: 'warn' }
+  keepCursor(s)
   const { cols, rows } = size()
   const f = frame(s, cols, rows, { settings: loadSettings() })
   if (f.cursorId) s.cursorId = f.cursorId
@@ -69,7 +75,8 @@ function draw(): void {
   s.scroll = f.scroll
   if (ov) ov.paint(f.lines, TITLE)
   else out(paint(f.lines))
-  expireNote()
+  // While it waits to quit, its note says why keys do nothing: kept up.
+  if (leaving === null) expireNote()
 }
 
 function say(text: string, tone: Tone = 'sub'): void {
@@ -87,10 +94,6 @@ function quit(code = 0): never {
   process.exit(code)
 }
 
-// The exit code once q, Esc, Tab or the effects have asked to quit while
-// work was in flight; null until then. The view then quits once it has
-// settled, and takes no keys but another quit.
-let leaving: number | null = null
 
 // Quits once a hand-off, a reopened tab or an add by hand under way has
 // finished, so every agent asked for starts and gets recorded.
@@ -99,6 +102,7 @@ function quitWhenDone(code = 0): void {
   if (leaving !== null) return
   leaving = code
   if (s.handingOff.size) say(t('todo.handOff.starting', { n: s.handingOff.size }), 'warn')
+  else say(t('todo.say.saving'), 'working')
   void fx.settled().then(() => quit(code))
 }
 

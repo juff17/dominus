@@ -41,7 +41,10 @@ export const CHOICES: readonly Focus[] = ['until', 'model', 'effort']
 
 // `at` is the brief's caret; `more` is whether the choices `m` opens show;
 // `images` those pasted into the brief (Ctrl+V), each its [Image #n] there.
-export type Drawer = AttachOptions & { at?: number; more: boolean; focus: Focus; images?: Image[] }
+// `prs`: what it attaches to, as it was when it opened: a refresh that drops
+// the PR under the cursor mustn't turn a brief written for one into a
+// babysitter on another.
+export type Drawer = AttachOptions & { at?: number; more: boolean; focus: Focus; images?: Image[]; prs: Pr[] }
 
 // A line the footer says until the next key.
 export type { Note } from '../shared/note.ts'
@@ -166,6 +169,13 @@ const indexOf = (keys: readonly string[], sel: string | null): number => Math.ma
 export function selectedRun(s: MonitorsState): RunRow | null {
   const rows = runningRows(s)
   return rows[indexOf(rows.map(r => r.key), s.run.sel)] ?? null
+}
+
+// The monitor the cursor was on, or null once it has left the list: what a
+// key acts on, rather than whichever row the cursor fell back to.
+function chosenRun(s: MonitorsState): RunRow | null {
+  const r = selectedRun(s)
+  return r && (s.run.sel === null || r.key === s.run.sel) ? r : null
 }
 
 export function selectedPr(s: MonitorsState): PrRow | null {
@@ -321,9 +331,10 @@ export function paste(s: MonitorsState, text: string): void {
 // ------------------------------------------------------------ the drawer
 
 export function openDrawer(s: MonitorsState): void {
-  if (!targets(s).length) return
+  const prs = targets(s)
+  if (!prs.length) return
   const o = s.options
-  s.drawer = { watch: { ...o.watch }, until: o.until, model: o.model, effort: o.effort, brief: '', more: false, focus: 'list' }
+  s.drawer = { watch: { ...o.watch }, until: o.until, model: o.model, effort: o.effort, brief: '', more: false, focus: 'list', prs }
 }
 
 function changeChoice(s: MonitorsState, d: Drawer, dir: -1 | 1): void {
@@ -342,9 +353,9 @@ const toggleWatch = (d: Drawer, i: number): void => {
   d.watch = { ...d.watch, [k]: !d.watch[k] } satisfies Watch
 }
 
-export const startAct = (s: MonitorsState, d: Drawer): Act => ({
+export const startAct = (_s: MonitorsState, d: Drawer): Act => ({
   do: 'start',
-  prs: targets(s),
+  prs: d.prs,
   options: { watch: d.watch, until: d.until, model: d.model, effort: d.effort, brief: d.brief.trim() },
   images: keptImages(d.images ?? [], d.brief),
 })
@@ -487,10 +498,14 @@ function panelKey(s: MonitorsState, panel: Panel, key: string): Act {
 
 // ------------------------------------------------------------ the keys
 
-// An ended monitor or a stand-in has nothing to stop.
+// An ended monitor or a stand-in has nothing to stop; one gone from the list
+// since it was drawn isn't swapped for the row the cursor fell back to.
 function stop(s: MonitorsState): Act {
-  const r = selectedRun(s)
-  if (!r) return null
+  const r = chosenRun(s)
+  if (!r) {
+    s.note = { text: t('monitors.notes.gone'), tone: 'sub' }
+    return null
+  }
   if (r.m.state === 'ended' || r.standIn) {
     s.note = { text: t('monitors.notes.ended', { name: r.target }), tone: 'sub' }
     return null

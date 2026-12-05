@@ -75,13 +75,18 @@ const BINARY: Record<string, string> = { bubblewrap: 'bwrap' }
 
 export function probe(pkgs: string[]): Probe {
   const apt = onPath('apt-get')
-  const have = apt ? installed(pkgs) : new Set(pkgs.filter(p => onPath(BINARY[p] ?? p)))
+  const listed = apt ? installed(pkgs) : new Set<string>()
+  const info = Object.fromEntries(pkgs.filter(p => apt && !listed.has(p)).map(p => [p, aptInfo(p)]))
+  // Without apt, or for one apt has no package for (Ghostty on an Ubuntu
+  // LTS), the program on PATH says: a snap, an AppImage or a build of your
+  // own isn't one dpkg knows.
+  const have = new Set([...listed, ...pkgs.filter(p => !listed.has(p) && !info[p] && onPath(BINARY[p] ?? p))])
   const claude = claudeCommand()
   const plugins = userPlugins(claude)
   return {
     apt,
     installed: have,
-    aptInfo: Object.fromEntries(pkgs.filter(p => apt && !have.has(p)).map(p => [p, aptInfo(p)])),
+    aptInfo: Object.fromEntries(Object.entries(info).filter(([p]) => !have.has(p))),
     claude: claude !== null,
     plugin: plugins.has(PLUGIN),
     repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),

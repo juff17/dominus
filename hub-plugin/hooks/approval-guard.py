@@ -21,16 +21,20 @@ PR body, a quoted here-document) passes.
 This is defence in depth, not a sandbox. It can't see commands built at run
 time (`$cmd approve`, `$(echo approval.py) approve`), aliases or functions
 defined earlier, a script written to a file and then run, or programs that
-run other programs in ways it doesn't know (ssh, tmux send-keys, make,
-python -m runpy). A shell or Python reading its program from a pipe is
-denied when the whole command mentions approval.py approve at all.
+run other programs in ways it doesn't know (ssh, tmux send-keys, make). A
+shell or Python reading its program from a pipe is denied when the whole
+command mentions approval.py approve at all. Any error of its own denies:
+a hook that fails lets the command run.
 
 The API socket ($XDG_RUNTIME_DIR/agent-hub/api.sock) and the token beside it
 (api.token) answer approve as well, so a command any of whose words names
-either, or the variables that override them, is denied too, unless the
-command is a text search (grep, rg, ag, git grep), which only reads code.
-So is the store of tokens minted for other clients (api-tokens.json in the
-state folder): one written into it would let an agent call the API.
+either, or the variables that override them, is denied too, however the
+path is spelled (relative after a cd, a glob, braces, a variable, inside
+bash -c), unless the command is a text search (grep, rg, ag, git grep) that
+doesn't read them, which only reads code. So is a command that could write
+the store of tokens minted for other clients (api-tokens.json in the state
+folder): one written into it would let an agent call the API. That store
+holds only hashes, so reading it or naming it in text is fine.
 The sandbox closes the socket and hides the token besides; this is for an
 agent that runs outside it, as every monitor does.
 
@@ -38,14 +42,18 @@ Settings (agent-hub/settings.json) say which proposals approve themselves
 (approvals.<kind> = auto), so an agent that rewrote them would approve its
 own next proposal: a command that could write the file is denied (a
 redirection to it, a program that writes what it's given naming it, sed -i,
-an assignment that moves it), as is an approval.py run with the folders it
-reads moved for it. Reading settings, or naming them in a message, is fine.
+any program not known only to read given its path, an assignment that
+moves it), as is an approval.py run with the folders it reads moved for it.
+Reading settings, or naming them in a message, is fine.
 
 The file tools are judged too (PreToolUse on Read, Grep, Write, Edit,
 MultiEdit and NotebookEdit): none may read or write the token or the
 socket, and none may write the settings file. Reading settings is fine."""
 
 import fnmatch
+import functools
+import glob
+import itertools
 import json
 import os
 import re
@@ -59,21 +67,28 @@ from agent_hub.log import logger
 LOG = logger("approval_guard")
 
 REASON = ("Only the user approves a proposal, in the Agents tray or the Alt+A popup. Leave it pending and "
-          "wait for its [approval] event; you may propose, list, reject or dismiss, never approve.")
+          "wait for its [approval] event, or check `approval.py list`; you may propose, list, reject or dismiss, "
+          "never approve.")
 API_REASON = ("dominusd's API socket and token are the user's: an agent doesn't call the API. Use the skill's own "
               "scripts, and leave approvals to the user in the Agents tray or the Alt+A popup.")
 SETTINGS_REASON = ("Settings are the user's, and say which proposals approve themselves: an agent doesn't change "
                    "them. Ask the user to change it in Settings or the desktop app.")
-# A word that names the socket or the token: as a file, inside a script
-# given to a shell, or by the variables that point elsewhere.
-API_WORD = re.compile(r"(?:^|[/\s'\"=:])api\.(?:sock|token)\b|\bapi-tokens\.json\b|\bDOMINUS_API_(?:SOCKET|TOKEN_FILE)\b")
+# A word that names the socket or the token by their folder, or reads the
+# variables that point at them. Matched on words with no space in them, so
+# a commit message or a PR body that mentions one goes through; a real path
+# to them, however spelled, is names_file()'s.
+API_WORD = re.compile(r"(?:^|[/=:{,])agent-hub/api\.(?:sock|token)\b|\$\{?DOMINUS_API_(?:SOCKET|TOKEN_FILE)\b")
 # The settings file, by its place under the state folder or the variable
-# that moves it.
+# that moves it; as a whole path, for a program that might write it.
 SETTINGS_WORD = re.compile(r"agent-hub/settings\.json\b|\bAGENT_HUB_SETTINGS\b")
+SETTINGS_PATH = re.compile(r"(?:^|[/=])agent-hub/settings\.json$")
+# The store of tokens minted for other clients, the same two ways.
+STORE_WORD = re.compile(r"agent-hub/api-tokens\.json\b")
+STORE_PATH = re.compile(r"(?:^|[/=])agent-hub/api-tokens\.json$")
 # An assignment that moves the files approval.py reads (the settings that say
 # what approves itself, the approvals folder and its log) for the command it
 # runs: one pointing them at a copy the agent wrote would approve unasked.
-MOVES_STATE = re.compile(r"^(?:XDG_STATE_HOME|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|AGENT_HUB_\w+)=")
+MOVES_STATE = re.compile(r"^(?:XDG_STATE_HOME|XDG_RUNTIME_DIR|XDG_CONFIG_HOME|HOME|AGENT_HUB_SETTINGS)=")
 # Programs that write the files they're named: what can't name settings.
 FILE_WRITERS = {"tee", "mv", "cp", "dd", "truncate", "install", "rm", "ln", "touch", "rsync",
                 "python", "python3", "node", "perl", "ruby", "bash", "sh", "zsh", "dash"}
@@ -82,6 +97,31 @@ FILE_TOOLS = {"Read": "file_path", "Grep": "path", "Write": "file_path", "Edit":
               "MultiEdit": "file_path", "NotebookEdit": "notebook_path"}
 WRITERS = {"Write", "Edit", "MultiEdit", "NotebookEdit"}
 SEARCHERS = {"grep", "egrep", "fgrep", "rg", "ag", "ack"}
+# Programs that only read the files they're named: any other given a
+# protected file's path, or its folder, might write it. (sed, awk and xxd can
+# write through their own scripts, so they aren't here.)
+READERS = {"cat", "head", "tail", "less", "more", "jq", "wc", "stat", "ls", "file", "diff", "cmp", "bat", "batcat",
+           "md5sum", "sha1sum", "sha256sum", "sha512sum", "b2sum", "git", "gh", "glab", "echo", "printf", "realpath",
+           "readlink", "dirname", "basename", "test", "[", "du", "od", "hexdump", "strings", "nl", "cut", "tr",
+           "column", "cd", "pushd", "mkdir"}
+# Programs that don't read what's in the files they're named: naming the
+# token's folder is nothing to them.
+LISTERS = {"ls", "stat", "du", "cd", "pushd", "test", "[", "realpath", "readlink", "dirname", "basename", "echo",
+           "printf", "mkdir"}
+# What a shell or Python reads its program from when named as the script.
+STDIN_NAMES = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
+# Programs that only show or search text: approval.py and approve in their
+# words are text, not a run.
+TEXT_PROGRAMS = {"echo", "printf", "grep", "egrep", "fgrep", "rg", "ag", "ack", "git", "gh", "glab", "cat", "less",
+                 "more", "head", "tail", "jq", "man", "which", "type", "wc", "tee"}
+# A text search's options that take a value, which isn't its pattern or a file.
+SEARCH_VALUE = {"-e", "-f", "-A", "-B", "-C", "-m", "-d", "-D", "--regexp", "--file", "--glob", "--type", "--type-not",
+                "--include", "--exclude", "--exclude-dir", "--max-count", "--context", "--after-context",
+                "--before-context", "--max-depth"}
+# rg's own: -g, -t, -T, -j, -M and -r take a value there, not in grep.
+RG_VALUE = {"-g", "-t", "-T", "-j", "-M", "-r", "--replace"}
+# find's tests that run a command on each file found.
+FIND_RUNS = {"-exec", "-execdir", "-ok", "-okdir"}
 # Used when the command can't be lexed (an unclosed quote) and for text a
 # shell or Python reads from a pipe: any approval.py followed by approve, so
 # what the guard can't follow never lets one through.
@@ -99,7 +139,7 @@ RESERVED = {"!", "{", "}", "if", "then", "else", "elif", "fi", "do", "done", "wh
 # options of each that take a value (so the value isn't taken for the command).
 WRAPPERS = {
     "env": {"-u", "--unset", "-C", "--chdir"},
-    "command": set(), "builtin": set(), "exec": {"-a"}, "nohup": set(), "setsid": set(),
+    "command": set(), "builtin": set(), "exec": {"-a"}, "nohup": set(), "setsid": set(), "noglob": set(),
     "time": {"-f", "--format", "-o", "--output"},
     "nice": {"-n", "--adjustment"},
     "timeout": {"-s", "--signal", "-k", "--kill-after"},
@@ -109,10 +149,28 @@ WRAPPERS = {
     "xargs": {"-I", "-i", "-n", "-L", "-l", "-P", "-d", "-E", "-e", "-s", "-a", "--max-args", "--max-procs",
               "--delimiter", "--arg-file", "--replace", "--max-lines", "--max-chars", "--eof"},
 }
+# Python modules that run another module or script they're given.
+RUNNERS = {"runpy", "pdb", "cProfile", "profile", "trace", "timeit"}
 # Deeper than this is no command a skill writes, so it's denied rather than followed.
 MAX_DEPTH = 8
+# $( inside $( deeper than this: the lexer stops rather than recurse until
+# Python gives up.
+MAX_NEST = 40
+# A word longer than this, or with a space in it, isn't a path to expand.
+MAX_PATH = 4096
 # A word the shell would expand to the names of files that match it.
 GLOB = re.compile(r"[*?\[]")
+# Braces bash expands, innermost first: a{b,c}d, and sequences a{1..3}.
+BRACE = re.compile(r"\{([^{}]*,[^{}]*)\}")
+SEQUENCE = re.compile(r"\{(-?\d+|[A-Za-z])\.\.(-?\d+|[A-Za-z])\}")
+# Bracket classes fnmatch doesn't know, as ranges it does; one it doesn't
+# know at all as any printable character. [=c=] and [.c.] are c.
+POSIX_CLASS = re.compile(r"\[:(\w+):\]|\[[=.](.)[=.]\]")
+CLASS_SET = {"alpha": "a-zA-Z", "digit": "0-9", "alnum": "a-zA-Z0-9", "lower": "a-z", "upper": "A-Z",
+             "xdigit": "0-9a-fA-F", "space": " \t\n", "blank": " \t", "punct": "\"-.:-@{-~!", "word": "a-zA-Z0-9_"}
+PRINTABLE = " -~"
+# $NAME, ${NAME}, ${NAME:-x}, ${NAME-x}, ${NAME:=x}: what _expand() reads.
+VARIABLE = re.compile(r"\$\{([A-Za-z_]\w*)(?:(:?)[-=]([^}]*))?\}|\$([A-Za-z_]\w*)")
 
 
 class Command:
@@ -124,15 +182,30 @@ class Command:
         self.words, self.stdin, self.targets = [], [], []
 
 
+class LexError(ValueError):
+    """An unclosed quote or substitution; `at` is where it opened, so the
+    lines before it, which bash still runs, can be read on their own."""
+
+    def __init__(self, message, at):
+        super().__init__(message)
+        self.at = at
+
+
 class Lexer:
     """Reads a bash command into the simple commands it runs. Commands inside
     $(...), backticks, process substitutions and unquoted here-documents land
-    in the same flat list, since they run as well. Raises ValueError on an
-    unclosed quote or substitution."""
+    in the same flat list, since they run as well. Raises LexError on an
+    unclosed quote or substitution, or nesting past MAX_NEST."""
 
-    def __init__(self, text):
+    def __init__(self, text, nest=0):
         self.s = text
         self.commands = []
+        self.nest = nest
+
+    def deeper(self, at):
+        self.nest += 1
+        if self.nest > MAX_NEST:
+            raise LexError("nested too deep", at)
 
     def run(self):
         self.script(0, stop=False)
@@ -142,6 +215,9 @@ class Lexer:
         """Lexes from i to the end, or with stop up to the `)` that closes a
         $( or <(, and returns the index after it."""
         s, n = self.s, len(self.s)
+        opened = i - 2
+        if stop:
+            self.deeper(opened)
         state = {"cmd": Command(), "word": None, "quoted": False, "redirect": None}
         pending = []  # here-documents whose bodies start after this line
         depth = 0
@@ -182,10 +258,19 @@ class Lexer:
                     continue
                 add(s[i + 1:i + 2], quoted=True)
                 i += 2
+            elif s.startswith("$'", i):
+                # ANSI-C quoting: \' inside doesn't end it.
+                j = i + 2
+                while j < n and s[j] != "'":
+                    j += 2 if s[j] == "\\" else 1
+                if j >= n:
+                    raise LexError("unclosed $'", i)
+                add(re.sub(r"\\(.)", r"\1", s[i + 2:j]), quoted=True)
+                i = j + 1
             elif c == "'":
                 j = s.find("'", i + 1)
                 if j < 0:
-                    raise ValueError("unclosed '")
+                    raise LexError("unclosed '", i)
                 add(s[i + 1:j], quoted=True)
                 i = j + 1
             elif c == '"':
@@ -216,8 +301,9 @@ class Lexer:
                 end_command()
                 i = self.heredocs(i + 1, pending)
                 pending.clear()
-            elif s.startswith("((", i) and state["word"] is None and not state["cmd"].words:
+            elif s.startswith("((", i) and state["word"] is None and not state["cmd"].words and self.closes_as_arithmetic(i):
                 # An arithmetic command: its << is a shift, not a here-document.
+                # ((cmd) ) is two subshells, and lexed as such below.
                 i = self.arithmetic(i + 2)
             elif c == "&" and s.startswith(">", i + 1):
                 end_word()
@@ -232,12 +318,19 @@ class Lexer:
                 op = next(o for o in ("<<<", "<<-", "<<", "<>", ">>", ">|", ">&", "<&", "<", ">") if s.startswith(o, i))
                 state["redirect"] = op if op in ("<<<", "<<-", "<<") else "target"
                 i += len(op)
+            elif c == "(" and state["word"] is not None and not state["quoted"] and s.find(")", i) > i:
+                # zsh's glob group, api.(tok)en: part of the word, as braces
+                # that _braces() expands ({tok,} is tok, or nothing).
+                j = s.find(")", i)
+                add("{" + s[i + 1:j].replace("|", ",") + ",}")
+                i = j + 1
             elif c in ";&|()":
                 end_command()
                 if c == "(":
                     depth += 1
                 elif c == ")":
                     if depth == 0 and stop:
+                        self.nest -= 1
                         return i + 1
                     depth -= 1
                 i += 2 if s[i:i + 2] in (";;", ";&", "&&", "||", "|&") else 1
@@ -245,15 +338,35 @@ class Lexer:
                 add(c)
                 i += 1
         if stop:
-            raise ValueError("unclosed $(")
+            raise LexError("unclosed $(", opened)
         end_command()
         return n
+
+    def closes_as_arithmetic(self, i):
+        """Whether the (( at i is closed by an adjacent )): else it's a
+        subshell in a subshell, ((cmd) ), which runs cmd."""
+        s, n, depth, j = self.s, min(len(self.s), i + 20_000), 0, i
+        while j < n:
+            if s[j] in "'\"":
+                q = s[j]
+                j = s.find(q, j + 1)
+                if j < 0:
+                    return True
+            elif s[j] == "(":
+                depth += 1
+            elif s[j] == ")":
+                depth -= 1
+                if depth == 1:
+                    return s.startswith(")", j + 1)
+            j += 1
+        return True
 
     def quoted(self, i, end):
         """Reads double-quoted text from i up to `end` (None for the end of the
         text), lexing the $(...) and backticks in it, and returns the text and
         the index after `end`."""
         s, n, out = self.s, len(self.s), []
+        start = i
         while i < n:
             c = s[i]
             if c == end:
@@ -276,12 +389,14 @@ class Lexer:
             i = j
         if end is None:
             return "".join(out), n
-        raise ValueError(f"unclosed {end}")
+        raise LexError(f"unclosed {end}", start - 1)
 
     def arithmetic(self, i):
         """Skips $(( ... )) or (( ... )) from just inside it, lexing any $(...)
         in it, and returns the index after the closing parentheses."""
         s, n, depth = self.s, len(self.s), 2
+        opened = i - 2
+        self.deeper(opened)
         while i < n:
             if s.startswith("$((", i):
                 i = self.arithmetic(i + 3)
@@ -293,8 +408,9 @@ class Lexer:
                 depth += {"(": 1, ")": -1}.get(s[i], 0)
                 i += 1
                 if depth == 0:
+                    self.nest -= 1
                     return i
-        raise ValueError("unclosed $((")
+        raise LexError("unclosed $((", opened)
 
     def backtick(self, i):
         """Lexes the command in `...` from just inside it and returns the index
@@ -303,9 +419,9 @@ class Lexer:
         while j < n and s[j] != "`":
             j += 2 if s[j] == "\\" else 1
         if j >= n:
-            raise ValueError("unclosed `")
+            raise LexError("unclosed `", i - 1)
         inner = re.sub(r"\\([`$\\])", r"\1", s[i:j])
-        self.commands.extend(Lexer(inner).run())
+        self.commands.extend(Lexer(inner, self.nest + 1).run())
         return j + 1
 
     def heredocs(self, i, pending):
@@ -325,7 +441,7 @@ class Lexer:
                 lines.append(line)
             body = "\n".join(lines)
             if not quoted:
-                inner = Lexer(body)
+                inner = Lexer(body, self.nest + 1)
                 body = inner.quoted(0, None)[0]
                 self.commands.extend(inner.commands)
             stdin.append(body)
@@ -370,12 +486,18 @@ def unwrap(words):
     return words[i:]
 
 
+# main(['approve', …]) of an approval imported, or approval.py run as a
+# module path (runpy.run_path) with approve anywhere after.
+MAIN_CALL = re.compile(r"\bmain\s*\(\s*\[[^\]]*['\"]approve['\"]")
+RUN_PATH = re.compile(r"\brun_(?:path|module)\s*\([^)]*\bapproval\b[\s\S]*\bapprove\b")
+
+
 def code_approves(code):
     """Python source that imports the approvals store and calls approve, or
-    runs approval.py approve as a subprocess."""
-    if LOOSE.search(code) or LISTED.search(code):
+    runs approval.py approve as a subprocess, through its main or runpy."""
+    if LOOSE.search(code) or LISTED.search(code) or RUN_PATH.search(code):
         return True
-    return bool(STORE_IMPORT.search(code) and APPROVE_CALL.search(code))
+    return bool(STORE_IMPORT.search(code) and (APPROVE_CALL.search(code) or MAIN_CALL.search(code)))
 
 
 def python_approves(args, stdin, whole):
@@ -401,19 +523,17 @@ def python_approves(args, stdin, whole):
                 if flag == "c":
                     return code_approves(value)
                 if flag == "m":
-                    # Run as a module, from its folder or PYTHONPATH: the
-                    # same script under another name.
-                    rest = args[i + step:]
-                    last = value.rsplit(".", 1)[-1]
-                    if last == "approval":
-                        return subcommand(rest) == "approve"
-                    if last == "runpy":
-                        return bool(rest) and Path(rest[0]).name == "approval.py" and subcommand(rest[1:]) == "approve"
-                    return False
+                    # Run as a module (-m, -Bm), from its folder or PYTHONPATH: the
+                    # same script under another name. Or a module that runs
+                    # another it's given (runpy approval, pdb approval.py,
+                    # cProfile, trace): approval anywhere after, then approve.
+                    rest = [value, *args[i + step:]]
+                    return any((Path(x).name == "approval.py" or x == "approval" or x.endswith(".approval"))
+                               and subcommand(rest[k + 1:]) == "approve" for k, x in enumerate(rest))
                 break
         i += step
     script = args[i] if i < len(args) else "-"
-    if script != "-":
+    if script not in STDIN_NAMES:
         return Path(script).name == "approval.py" and subcommand(args[i + 1:]) == "approve"
     if stdin:
         return any(code_approves(body) for body in stdin)
@@ -436,7 +556,7 @@ def shell_approves(args, stdin, whole, depth):
             i += 1
             continue
         break
-    if i < len(args):
+    if i < len(args) and (command_mode or args[i] not in STDIN_NAMES):
         return command_mode and runs_approve(args[i], depth + 1)
     if stdin:
         return any(runs_approve(body, depth + 1) for body in stdin)
@@ -458,6 +578,10 @@ def approves(words, stdin, whole, depth):
         return shell_approves(args, stdin, whole, depth)
     if name == "eval":
         return runs_approve(" ".join(args), depth + 1)
+    if name in ("source", "."):
+        # A file it reads can't be seen; stdin can.
+        return bool(args) and args[0] in STDIN_NAMES and (any(runs_approve(b, depth + 1) for b in stdin) or
+                                                          (not stdin and bool(LOOSE.search(whole))))
     if name == "find":
         # find ... -exec CMD ... ; runs CMD for every file.
         for k, word in enumerate(args):
@@ -465,94 +589,519 @@ def approves(words, stdin, whole, depth):
                 end = next((e for e in range(k + 1, len(args)) if args[e] in (";", "+")), len(args))
                 if approves(args[k + 1:end], [], whole, depth + 1):
                     return True
+    # A runner it doesn't know (uv run, poetry run, flock, ionice): what it
+    # runs from the first Python, shell or approval.py in its words, unless
+    # the program only shows text.
+    if name not in TEXT_PROGRAMS:
+        k = _runs_from(words)
+        return k is not None and approves(words[k:], stdin, whole, depth + 1)
     return False
+
+
+def _runs_from(words):
+    """Where a program it doesn't know runs another it does: the first
+    Python, shell, eval or approval.py after its own name."""
+    for k, w in enumerate(words[1:], 1):
+        n = Path(w).name
+        if n == "approval.py" or PYTHON.match(n) or n in SHELLS or n == "eval":
+            return k
+    return None
 
 
 def runs_approve(command, depth=0):
     if depth > MAX_DEPTH:
         return True
-    try:
-        commands = Lexer(command).run()
-    except ValueError as e:
-        LOG.debug("command unparsable", err=e)
-        return bool(LOOSE.search(command))
-    return any(approves(c.words, c.stdin, command, depth) for c in commands)
+    commands, rest = _commands(command)
+    return bool(LOOSE.search(rest)) or any(approves(c.words, c.stdin, command, depth) for c in commands)
+
+
+class At(str):
+    """A folder a command runs in, with the variables assigned before it on
+    the same line (d=...; cat $d/x), which _expand() reads."""
+
+    env = {}
+
+
+def _expand(word, env=None):
+    """$NAME, ${NAME}, ${NAME:-x} and the like, as the shell would, from the
+    hook's environment (the session's), UID and EUID, and `env` (assignments
+    earlier on the line); ~ too. One it can't tell stays as written."""
+    names = {**os.environ, "UID": str(os.getuid()), "EUID": str(os.geteuid()), **(env or {})}
+
+    def one(m):
+        name = m.group(1) or m.group(4)
+        value = names.get(name)
+        if m.group(1) and m.group(3) is not None:
+            unset = value is None or (m.group(2) == ":" and value == "")
+            return m.group(3) if unset else value
+        return m.group(0) if value is None else value
+
+    return os.path.expanduser(VARIABLE.sub(one, word))
 
 
 def _path_of(word, cwd):
-    """The file a word names, as the shell finds it: ~ and $VARS expanded from
-    the environment the hook runs in (the session's), joined to the folder the
-    command runs in. A --flag=value names its value. One holding glob
-    characters stays a pattern."""
-    if word.startswith("-") and "=" in word:
+    """The file a word names, as the shell finds it: variables expanded
+    (_expand), joined to the folder the command runs in. A --flag=value or
+    key=value (dd's of=) names its value. One holding glob characters stays
+    a pattern."""
+    if "=" in word and (word.startswith("-") or ASSIGNMENT.match(word) or re.match(r"^\w+=", word)):
         word = word.split("=", 1)[1]
-    w = os.path.expanduser(os.path.expandvars(word))
+    w = _expand(word, getattr(cwd, "env", None))
     if not w or "\n" in w or "\0" in w:
         return None
     return os.path.normpath(os.path.join(cwd, w))
 
 
-def _hits(word, cwd, files):
-    """Whether a word names one of `files`, a glob that matches one, or a
-    link to one, however it spells the path (relative, //, ./, a variable)."""
-    p = _path_of(word, cwd)
-    if not p:
+def _braces(word, most=64):
+    """The words bash's brace expansion makes of one: a{b,c}d is abd and acd,
+    a{1..3} is a1 a2 a3. Quoted braces, which bash leaves, are expanded too:
+    it only finds more. Past `most`, what's left has each brace group as *,
+    which matches more, not less."""
+    done, todo = [], [word]
+    while todo:
+        w = todo.pop()
+        seq = SEQUENCE.search(w)
+        m = seq or BRACE.search(w)
+        if not m:
+            done.append(w)
+            continue
+        if seq:
+            a, b = seq.group(1), seq.group(2)
+            if a.lstrip("-").isdigit() and b.lstrip("-").isdigit():
+                lo, hi = sorted((int(a), int(b)))
+                parts = [str(k) for k in range(lo, min(hi, lo + most) + 1)]
+            elif a.isalpha() and b.isalpha():
+                lo, hi = sorted((ord(a), ord(b)))
+                parts = [chr(k) for k in range(lo, hi + 1)]
+            else:
+                parts = ["*"]
+        else:
+            parts = m.group(1).split(",")
+        if len(done) + len(todo) + len(parts) > most:
+            done.append(BRACE.sub("*", SEQUENCE.sub("*", w)))
+            continue
+        todo.extend(w[:m.start()] + part + w[m.end():] for part in parts)
+    return done
+
+
+def _component_match(pats, parts):
+    """Whether path components match glob components as bash's globstar
+    would: * and ? within one, ** across any number, a leading dot only by a
+    dot. Runs of ** are one; what's been tried is remembered."""
+    collapsed = []
+    for p in pats:
+        if not (p == "**" and collapsed and collapsed[-1] == "**"):
+            collapsed.append(p)
+    return _match(tuple(collapsed), tuple(parts))
+
+
+@functools.lru_cache(maxsize=4096)
+def _match(pats, parts):
+    if not pats:
+        return not parts
+    pat = pats[0]
+    if pat == "**":
+        return any(_match(pats[1:], parts[k:]) for k in range(len(parts) + 1))
+    if not parts:
         return False
-    if GLOB.search(p):
-        return any(fnmatch.fnmatchcase(str(f), p) for f in files)
-    if any(p == str(f) for f in files):
+    part = parts[0]
+    if part.startswith(".") and pat[:1] and pat[0] in "*?[":
+        return False
+    return fnmatch.fnmatchcase(part, pat) and _match(pats[1:], parts[1:])
+
+
+def _pattern(p):
+    """A glob as fnmatch reads it: [^x] as [!x], POSIX classes as ranges."""
+    def cls(m):
+        if m.group(2) is not None:
+            return m.group(2)
+        return CLASS_SET.get(m.group(1), PRINTABLE)
+    return POSIX_CLASS.sub(cls, p).replace("[^", "[!")
+
+
+def _glob_hits(pattern, files):
+    """Whether bash's glob `pattern`, a whole path, matches one of `files`
+    (_component_match), or matches on disk something that resolves to one,
+    for a folder reached through a link."""
+    pattern = _pattern(pattern)
+    pats = pattern.split("/")
+    if any(_component_match(pats, str(f).split("/")) for f in files):
         return True
+    # On disk only for a pattern with few wild folders: /*/*/*/x would walk
+    # the whole filesystem.
+    if sum(1 for p in pats[:-1] if GLOB.search(p)) > 1:
+        return False
     try:
-        return any(os.path.realpath(p) == str(f) for f in files)
-    except (OSError, ValueError):
+        names = {str(f) for f in files}
+        return any(os.path.realpath(m) in names for m in itertools.islice(glob.iglob(pattern), 2000))
+    except (OSError, ValueError, re.error) as e:
+        LOG.debug("glob unreadable", err=e)
         return False
 
 
-def _walk(commands, cwd):
-    """Each simple command with the folder it runs in: a cd moves it for the
-    commands after it, as near as a flat list can say."""
+# The protected files whose name alone says what they are: matched by the
+# end of a path whose start couldn't be expanded ($SOMETHING/api.token).
+DISTINCT = {"api.token", "api.sock", "api-tokens.json"}
+
+
+def _tail_hits(p, files):
+    """For a path still holding a variable the hook couldn't expand: whether
+    what follows it matches the end of one of `files`, at least the file
+    and, for a name as plain as settings.json, its folder."""
+    parts = p.split("/")
+    last = max(k for k, x in enumerate(parts) if "$" in x)
+    tail = [_pattern(x) for x in parts[last + 1:]]
+    for f in files:
+        need = 1 if f.name in DISTINCT else 2
+        fparts = str(f).split("/")
+        literal = any(not GLOB.search(x) for x in tail)
+        if literal and need <= len(tail) <= len(fparts) and _component_match(tail, fparts[-len(tail):]):
+            return True
+    return False
+
+
+def _hits(word, cwd, files):
+    """Whether a word names one of `files`: by a path, a glob or a brace
+    expansion that reaches one, or a link to one, however it spells the path
+    (relative, //, ./, a variable, ${V:-x}); by its end, when a variable in it
+    can't be expanded. A word too long or with a space in it is compared as
+    it is."""
+    if not files:
+        return False
+    names = {str(f) for f in files}
+    plain = len(word) > MAX_PATH or any(ch.isspace() for ch in word)
+    for w in [word] if plain else _braces(word):
+        p = _path_of(w, cwd)
+        if not p:
+            continue
+        if "$" in p and not plain:
+            if _tail_hits(p, files):
+                return True
+            continue
+        if GLOB.search(p) and not plain:
+            if _glob_hits(p, files):
+                return True
+            continue
+        if p in names:
+            return True
+        try:
+            if os.path.realpath(p) in names:
+                return True
+        except (OSError, ValueError) as e:
+            LOG.debug("path unresolvable", err=e)
+    return False
+
+
+SHARED = {"/", "/tmp", "/var/tmp", "/private/tmp", "/run", "/run/user"}
+
+
+def _folders(files, above):
+    """The folders `files` are in, and with `above` the ones over those (a
+    copy of a whole agent-hub folder lands there), never a shared one."""
+    out = {str(f.parent) for f in files}
+    if above:
+        out |= {str(f.parent.parent) for f in files}
+    return {d for d in out if d not in SHARED and os.path.realpath(d) not in SHARED}
+
+
+def _near(word, cwd, files, above=True):
+    """Whether a word names the folder one of `files` is in, or (`above`) the
+    folder over it: a copy or a link into either reaches the file."""
+    if len(word) > MAX_PATH or any(ch.isspace() for ch in word):
+        return False
+    folders = _folders(files, above)
+    p = _path_of(word, cwd)
+    if not p or "$" in p or GLOB.search(p):
+        return False
+    try:
+        return p.rstrip("/") in folders or os.path.realpath(p) in folders
+    except (OSError, ValueError) as e:
+        LOG.debug("path unresolvable", err=e)
+        return False
+
+
+def _commands(text):
+    """The simple commands bash would run of `text`, and the text it couldn't
+    read. On an unclosed quote bash still runs the lines before the one it
+    opened on, so those are read on their own and only the rest is left. A
+    command nested past what the lexer follows is left whole."""
+    rest = ""
+    for _ in range(8):
+        try:
+            return Lexer(text).run(), rest
+        except LexError as e:
+            LOG.debug("command unparsable", err=e)
+            cut = text.rfind("\n", 0, max(0, e.at)) + 1
+            if cut <= 0:
+                return [], text + rest
+            text, rest = text[:cut], text[cut:] + rest
+        except (ValueError, RecursionError) as e:
+            LOG.debug("command unparsable", err=e)
+            return [], text + rest
+    return [], text + rest
+
+
+def _inner(c):
+    """What a simple command runs as commands of its own: a shell's -c script,
+    or what a shell reads on stdin (a here-document, a here-string; as -,
+    /dev/stdin and the like too); eval's text; source of stdin."""
+    words = unwrap(c.words)
+    if not words:
+        return []
+    name = Path(words[0]).name
+    if name not in SHELLS and name not in ("eval", "source", ".") and name not in TEXT_PROGRAMS:
+        # flock, uv run and the like: the shell they run.
+        k = _runs_from(words)
+        if k is not None:
+            words = words[k:]
+            name = Path(words[0]).name
+    args = words[1:]
+    if name == "busybox" and args and args[0] in SHELLS:
+        name, args = args[0], args[1:]
+    if name == "eval":
+        return [" ".join(args)]
+    if name in ("source", "."):
+        return list(c.stdin) if args and args[0] in STDIN_NAMES else []
+    if name not in SHELLS:
+        return []
+    command_mode, i = False, 0
+    while i < len(args) and args[i][:1] in "-+" and len(args[i]) > 1:
+        if args[i] == "--":
+            i += 1
+            break
+        if not args[i].startswith("--"):
+            command_mode |= "c" in args[i][1:]
+            if "o" in args[i][1:] or "O" in args[i][1:]:
+                i += 1
+        i += 1
+    if i < len(args) and (command_mode or args[i] not in STDIN_NAMES):
+        return [args[i]] if command_mode else []
+    return list(c.stdin)
+
+
+def _chdir_of(words, cwd):
+    """The folder a command runs in when env -C or git -C moves it, else
+    `cwd`."""
+    for k, w in enumerate(words):
+        name = Path(w).name
+        if name not in ("env", "git"):
+            continue
+        skip = False
+        for j in range(k + 1, len(words)):
+            o = words[j]
+            if skip:
+                skip = False
+                continue
+            if name == "git" and o == "-c":
+                skip = True
+                continue
+            if o in ("-C", "--chdir") and j + 1 < len(words):
+                return _at(_path_of(words[j + 1], cwd) or cwd, cwd)
+            if o.startswith("--chdir="):
+                return _at(_path_of(o.split("=", 1)[1], cwd) or cwd, cwd)
+            if o.startswith("-C") and len(o) > 2:
+                return _at(_path_of(o[2:], cwd) or cwd, cwd)
+            if not o.startswith("-") and not ASSIGNMENT.match(o):
+                break
+        break
+    return cwd
+
+
+def _at(path, like):
+    """`path` as an At, with the variables `like` carries."""
+    a = At(path)
+    a.env = getattr(like, "env", {})
+    return a
+
+
+def _assignments(words):
+    """The NAME=value words a command sets for itself or the shell: those
+    before its command word, and those export, declare and env are given."""
+    out, k = [], 0
+    while k < len(words) and ASSIGNMENT.match(words[k]):
+        out.append(words[k])
+        k += 1
+    if k < len(words) and Path(words[k]).name in ("export", "declare", "typeset", "local", "readonly", "env"):
+        out += [w for w in words[k + 1:] if ASSIGNMENT.match(w)]
+    return out
+
+
+def _walk(command, cwd, unread=None, depth=0):
+    """Each simple command bash would run, with the folder it runs in: a cd or
+    pushd moves it for the commands after, env -C and git -C for its own; and
+    the variables assigned so far on the line, which the folder carries
+    (At). A shell's -c script, the text it reads on stdin and eval's text are
+    walked as well, from the folder they start in, without moving the
+    commands after them. What couldn't be read goes into `unread`."""
+    commands, rest = _commands(command)
+    if rest and unread is not None:
+        unread.append(rest)
+    cwd = cwd if isinstance(cwd, At) else _at(cwd, None)
+    out = []
     for c in commands:
-        yield c, cwd
+        here = _chdir_of(c.words, cwd)
+        out.append((c, here))
+        if depth < MAX_DEPTH:
+            for text in _inner(c):
+                out.extend(_walk(text, here, unread, depth + 1))
+        elif unread is not None:
+            unread.extend(_inner(c))
         words = unwrap(c.words)
-        if words and words[0] == "cd":
+        if not words or (Path(words[0]).name in ("export", "declare", "typeset", "local", "readonly")):
+            # Assignments alone (d=...; cat $d) carry on to the commands after.
+            env = dict(cwd.env)
+            for a in _assignments(c.words):
+                name, _, value = a.partition("=")
+                env[name.rstrip("+").split("[")[0]] = _expand(value, cwd.env)
+            cwd = _at(cwd, None)
+            cwd.env = env
+        elif words[0] in ("cd", "pushd"):
             arg = next((a for a in words[1:] if not a.startswith("-")), None)
-            cwd = (_path_of(arg, cwd) if arg else os.path.expanduser("~")) or cwd
+            cwd = _at((_path_of(arg, cwd) if arg else os.path.expanduser("~")) or cwd, cwd)
+    return out
+
+
+def _under(root, files):
+    """Whether any of `files` is at or below the folder `root`."""
+    if not root:
+        return False
+    base = root.rstrip("/") + "/"
+    return any(str(f) == root or str(f).startswith(base) for f in files)
+
+
+def _searched(words):
+    """The paths a text search reads, past its pattern, and whether it goes
+    down into folders (rg and ag always do; grep with -r, -R, -d recurse)."""
+    name, args = Path(words[0]).name, words[1:]
+    takes_value = SEARCH_VALUE | (RG_VALUE if name == "rg" else set())
+    recursive = name in ("rg", "ag", "ack")
+    patterns_given, paths, i = False, [], 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            paths.extend(args[i + 1:])
+            break
+        if a.startswith("-") and a != "-":
+            flag = a.split("=", 1)[0]
+            patterns_given |= flag in ("-e", "--regexp", "-f", "--file")
+            recursive |= a in ("--recursive", "--dereference-recursive", "--directories=recurse") or (
+                not a.startswith("--") and name != "rg" and ("r" in a[1:] or "R" in a[1:]))
+            if flag in ("-d", "--directories") and "=" not in a and i + 1 < len(args):
+                recursive |= args[i + 1] == "recurse"
+            i += 2 if flag in takes_value and "=" not in a else 1
+            continue
+        paths.append(a)
+        i += 1
+    return (paths if patterns_given else paths[1:]), recursive
+
+
+def _search_reads(words, cwd, files):
+    """Whether a text search reads one of `files`: one it's given, or one in
+    a folder it searches down through (the working folder when given none),
+    or through a link to the folder."""
+    paths, recursive = _searched(words)
+    if any(_hits(p, cwd, files) for p in paths):
+        return True
+    if not recursive:
+        return False
+    for p in paths or ["."]:
+        root = _path_of(p, cwd)
+        if not root:
+            continue
+        try:
+            real = os.path.realpath(root)
+        except (OSError, ValueError):
+            real = root
+        if _under(root, files) or _under(real, files):
+            return True
+    return False
+
+
+def _find_reads(words, cwd, files):
+    """Whether find reaches one of `files`: under a folder it starts from,
+    matching its -name or -path tests. What it finds can go anywhere (to
+    xargs cat), so it needn't run a command itself."""
+    args = words[1:]
+    i = 0
+    while i < len(args) and (args[i] in ("-H", "-L", "-P", "-D") or args[i].startswith("-O")):
+        i += 2 if args[i] == "-D" else 1
+    k = next((j for j in range(i, len(args)) if args[j].startswith("-") or args[j] in ("(", "!")), len(args))
+    roots = [_path_of(a, cwd) for a in args[i:k]] or [cwd]
+    tests = [args[j + 1] for j in range(k, len(args) - 1) if args[j] in ("-name", "-iname", "-path", "-ipath", "-wholename")]
+    # A test negated or or'ed (! -name x, -o) doesn't narrow what it finds.
+    loose = any(a in ("-regex", "-iregex", "!", "-not", "-o", "-or") for a in args)
+    depth = next((int(args[j + 1]) for j in range(len(args) - 1) if args[j] == "-maxdepth" and args[j + 1].isdigit()), None)
+    for f in files:
+        root = next((r for r in roots if _under(r, [f])), None)
+        if root is None:
+            continue
+        if depth is not None and len(Path(f).relative_to(root).parts) > depth:
+            continue
+        if loose or not tests or any(fnmatch.fnmatch(f.name, t) or fnmatch.fnmatch(str(f), t) for t in tests):
+            return True
+    return False
+
+
+def _acts_on_found(words, flat):
+    """Whether find does something with what it finds (-exec, -delete, a
+    file it prints to), or the line hands it to xargs."""
+    args = set(words[1:])
+    return bool(FIND_RUNS & args or "-delete" in args or any(a.startswith(("-fprint", "-fls")) for a in args)
+                or any(_program(c.words) == "xargs" for c in flat))
+
+
+def _program(words):
+    """A command's own program name, before unwrap() looks past it."""
+    return next((Path(w).name for w in words if not ASSIGNMENT.match(w) and w not in RESERVED), "")
 
 
 def names_file(command, files, cwd):
-    """Whether a simple command, past its wrappers, names one of `files` by
-    any spelling: a redirection whatever the command, else any word unless
-    it's a search of text."""
+    """Whether a command reads one of `files` by any spelling: a redirection
+    whatever the program; any word of a program that reads what it's named,
+    or its folder (a copy or a link of the folder); a search of text by what
+    it searches, not its pattern; git grep --no-index; find reaching it.
+    Inside bash -c and eval too. Text bash couldn't read counts when it
+    holds a file's name."""
     if not files:
         return False
-    try:
-        commands = Lexer(command).run()
-    except ValueError as e:
-        LOG.debug("command unparsable", err=e)
-        return False
-    for c, at in _walk(commands, cwd):
+    unread = []
+    walked = _walk(command, cwd, unread)
+    flat = [c for c, _ in walked]
+    for c, at in walked:
         if any(_hits(t, at, files) for t in c.targets):
             return True
         words = unwrap(c.words)
         if not words:
             continue
         name = Path(words[0]).name
-        if name in SEARCHERS or (name == "git" and "grep" in words[1:2]):
+        if name in SEARCHERS:
+            if _search_reads(words, at, files):
+                return True
+            continue
+        if name == "git":
+            k = next((j for j, w in enumerate(words) if w == "grep"), None)
+            if k is not None:
+                if "--no-index" in words and _search_reads(["grep", "-r", *words[k + 1:]], at, files):
+                    return True
+                continue
+        if name == "find":
+            if _acts_on_found(words, flat) and _find_reads(words, at, files):
+                return True
             continue
         if any(_hits(w, at, files) for w in c.words):
             return True
-    return False
+        if name not in LISTERS and any(_near(w, at, files, above=False) for w in words[1:]):
+            return True
+    return any(Path(f).name in text for f in files for text in unread)
 
 
 def names(command, word):
-    """Whether a simple command, past its wrappers, has a word `word` finds.
-    A search of text is let through."""
-    try:
-        commands = Lexer(command).run()
-    except ValueError as e:
-        LOG.debug("command unparsable", err=e)
-        return bool(word.search(command))
-    for c in commands:
+    """Whether a command has a word, with no space in it, that `word` finds;
+    or code a shell or Python reads on stdin that it finds. Inside bash -c
+    and eval too. A search of text is let through, as is text with spaces
+    (a commit message, a PR body)."""
+    unread = []
+    for c, _ in _walk(command, os.getcwd(), unread):
         # A redirection reads or writes the file whatever the command is.
         if any(word.search(t) for t in c.targets):
             return True
@@ -562,67 +1111,130 @@ def names(command, word):
         name = Path(words[0]).name
         if name in SEARCHERS or (name == "git" and "grep" in words[1:2]):
             continue
-        # The whole command: an assignment before it names a socket too.
-        if any(word.search(w) for w in c.words + c.stdin):
+        code = c.stdin if name in SHELLS or PYTHON.match(name) else []
+        # Text with spaces in it goes through only for a program that shows
+        # it (a commit message); a -c script or awk program reads files.
+        text = name in TEXT_PROGRAMS
+        if any(word.search(w) for w in c.words if not (text and any(ch.isspace() for ch in w))) or \
+                any(word.search(b) for b in code):
             return True
-    return False
+    return any(word.search(text) for text in unread)
+
+
+def writes(command, cwd, files, word, path_word):
+    """Whether a command could write one of `files`: a redirection to it; a
+    program that writes what it's given (FILE_WRITERS) with any word `word`
+    finds (Python's code too), or its file name alone run in its folder; any
+    program not known only to read (READERS) given its path, a word `word`
+    finds, or its folder or the one above (cp x folder/, cp -r agent-hub
+    ~/.local/state/). Found however it's spelled; inside bash -c and eval
+    too, whose script text is walked rather than matched. Reading it, or
+    naming it in text (a commit message, a here-document), goes through."""
+    unread = []
+    walked = _walk(command, cwd, unread)
+    flat = [c for c, _ in walked]
+    for c, at in walked:
+        if any(_hits(t, at, files) for t in c.targets):
+            return True
+        words = unwrap(c.words)
+        if not words:
+            continue
+        name = Path(words[0]).name
+        if name in SEARCHERS or name in READERS:
+            continue
+        args = words[1:]
+        if name == "find":
+            # Only what's done with what it finds: -exec cp, -delete, xargs.
+            if _acts_on_found(words, flat) and _find_reads(words, at, files):
+                return True
+            continue
+        if name in SHELLS or name == "eval":
+            # The script is walked as commands of its own; its positional
+            # arguments ($1, $2) are what it's given.
+            script = next((a for a in args if not a.startswith("-") and a not in STDIN_NAMES), None)
+            args = [a for a in args if a is not script]
+        # Run in the folder of one, or the one above (tar -x there): it
+        # writes there whatever it's given.
+        if str(at) in _folders(files, True) or os.path.realpath(str(at)) in _folders(files, True):
+            return True
+        here = [f for f in files if str(f.parent) == str(at)]
+        # Its name anywhere in what it's given (a sed or awk script, Python's
+        # code), or its file name alone, run in its folder.
+        if any(word.search(w) or any(f.name in w for f in here) for w in args):
+            return True
+        if any(_hits(w, at, files) or _near(w, at, files) or (not any(ch.isspace() for ch in w) and path_word.search(w))
+               for w in args):
+            return True
+    return any(word.search(text) for text in unread)
 
 
 def writes_settings(command, cwd=None):
-    """Whether a command could write the settings file: a redirection to it,
-    a program that writes the files it's given (sed -i too) naming it, or an
-    assignment that points settings elsewhere for what it runs. Reading them
-    (cat, jq, grep) and naming them in text (a commit message) go through.
-    The file is found however it's spelled: relative after a cd, through a
-    variable, //, ./ or a glob."""
-    try:
-        commands = Lexer(command).run()
-    except ValueError as e:
-        LOG.debug("command unparsable", err=e)
-        return bool(SETTINGS_WORD.search(command))
-    settings = [f for f in (_contract_file("settings"),) if f]
-    for c, at in _walk(commands, cwd or os.getcwd()):
-        if any(SETTINGS_WORD.search(t) or _hits(t, at, settings) for t in c.targets):
-            return True
-        if any(w.startswith("AGENT_HUB_SETTINGS=") for w in c.words):
-            return True
-        words = unwrap(c.words)
-        if not words or not any(SETTINGS_WORD.search(w) or _hits(w, at, settings) for w in words[1:] + c.stdin):
-            continue
-        name = Path(words[0]).name
-        if name in FILE_WRITERS:
-            return True
-        if name == "sed" and any(w.startswith(("-i", "--in-place")) for w in words[1:]):
-            return True
-    return False
+    """Whether a command could write the settings file (writes()), or points
+    settings elsewhere for what it runs (AGENT_HUB_SETTINGS= set for it, not
+    a mention of it)."""
+    cwd = cwd or os.getcwd()
+    if any(w.startswith("AGENT_HUB_SETTINGS=") for c, _ in _walk(command, cwd) for w in _assignments(c.words)):
+        return True
+    return writes(command, cwd, _protected("settings"), SETTINGS_WORD, SETTINGS_PATH)
 
 
-def moves_state(command):
+def moves_state(command, cwd=None):
     """Whether a command line runs approval.py with the folders it reads
     (its settings, its approvals and their log) moved for it: an assignment,
-    env X= or export X= anywhere in the same line."""
-    try:
-        commands = Lexer(command).run()
-    except ValueError as e:
-        LOG.debug("command unparsable", err=e)
-        return False
+    env X= or export X= anywhere in the same line, bash -c and eval too."""
+    flat = [c for c, _ in _walk(command, cwd or os.getcwd())]
+
     # approval.py anywhere in what runs (python3 -u approval.py, a wrapper's
-    # options), or run as a module.
+    # options), or run as a module: -m approval, -Bm approval, or a module
+    # that runs another (runpy, pdb, cProfile) given it.
     def runs_it(words):
         w = unwrap(words)
-        return any(Path(x).name == "approval.py" for x in w) or any(
-            x.startswith("-m") and (x[2:] or (w[k + 1] if k + 1 < len(w) else "")).rsplit(".", 1)[-1] == "approval"
-            for k, x in enumerate(w))
-    runs = any(runs_it(c.words) for c in commands)
-    return runs and any(MOVES_STATE.match(w) for c in commands for w in c.words)
+        if any(Path(x).name == "approval.py" for x in w):
+            return True
+        k = next((j for j, x in enumerate(w) if x.startswith("-") and not x.startswith("--") and "m" in x[1:]), None)
+        if k is None:
+            return False
+        after = w[k][w[k].index("m") + 1:]
+        module, rest = (after, w[k + 1:]) if after else ((w[k + 1], w[k + 2:]) if k + 1 < len(w) else ("", []))
+        if module.rsplit(".", 1)[-1] == "approval":
+            return True
+        # A module that runs another it's given: approval among its words.
+        return module in RUNNERS and any(x == "approval" or x.endswith(".approval") or Path(x).name == "approval.py" for x in rest)
+
+    return any(runs_it(c.words) for c in flat) and any(MOVES_STATE.match(w) for c in flat for w in _assignments(c.words))
 
 
 def touches_api(command, cwd=None):
-    """Whether a command names the API socket, the token or the store of
-    minted tokens, by name or by any path that reaches them (a glob, a
-    variable, relative after a cd)."""
-    secrets = [f for f in (_contract_file("api"), _contract_file("apiToken"), _contract_file("apiTokens")) if f]
-    return names(command, API_WORD) or names_file(command, secrets, cwd or os.getcwd())
+    """Whether a command reads the API socket or the token, by their folder's
+    name or by any path that reaches them (a glob, braces, a variable,
+    relative after a cd, a search or a copy of their folder), or could write
+    the store of minted tokens. That store holds only hashes: reading it, or
+    naming it in text, is fine."""
+    cwd = cwd or os.getcwd()
+    secrets = _protected("api") + _protected("apiToken")
+    return names(command, API_WORD) or names_file(command, secrets, cwd) or \
+        writes(command, cwd, _protected("apiTokens"), STORE_WORD, STORE_PATH)
+
+
+def _protected(name):
+    """A protected file where this session's environment puts it, and where
+    it is with no override of its own (AGENT_HUB_SETTINGS, DOMINUS_API_*):
+    dominusd, started from elsewhere, may use that one."""
+    try:
+        from agent_hub import contract
+        env = dict(os.environ)
+        found = [contract.file(name, env)]
+        override = contract.CONTRACT["files"][name].get("override")
+        if override and env.pop(override, None):
+            found.append(contract.file(name, env))
+        # With XDG folders unset (env -u), it's the default place.
+        for var in ("XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
+            env.pop(var, None)
+        found.append(contract.file(name, env))
+        return list(dict.fromkeys(Path(p).resolve() for p in found))
+    except (OSError, KeyError, ValueError) as e:
+        LOG.warning("contract unreadable", err=e)
+        return []
 
 
 def _contract_file(name):
@@ -651,7 +1263,7 @@ def file_refusal(tool, tool_input):
     if path.name in ("api.sock", "api.token") or real in secrets:
         return API_REASON
     # A search of the folder they're in reads them as much as naming them.
-    if tool == "Grep" and any(str(f).startswith(f"{real}/") for f in secrets):
+    if tool == "Grep" and _under(str(real), secrets):
         return API_REASON
     # The minted tokens' store holds only hashes: reading it is harmless,
     # writing it would let an agent in.
@@ -664,6 +1276,17 @@ def file_refusal(tool, tool_input):
 
 
 def main():
+    try:
+        return decide()
+    except Exception as e:  # any bug here must deny, not allow
+        LOG.error("guard failed", err=e)
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
+                                                 "permissionDecisionReason": "The approval guard couldn't read this "
+                                                 "command; write it more simply."}}))
+        return 0
+
+
+def decide():
     try:
         payload = json.load(sys.stdin)
     except ValueError as e:
@@ -689,7 +1312,7 @@ def main():
         elif touches_api(command, cwd):
             LOG.info("api use denied", command=command[:500])
             reason = API_REASON
-        elif writes_settings(command, cwd) or moves_state(command):
+        elif writes_settings(command, cwd) or moves_state(command, cwd):
             LOG.info("settings change denied", command=command[:500])
             reason = SETTINGS_REASON
         else:

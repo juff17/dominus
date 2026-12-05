@@ -102,6 +102,8 @@ test('a window under 80 × 24 shows only what it needs', () => {
 
 test('setup lists what’s missing and the lines to add, never a value', () => {
   const s = start({ ...ready, env: { JIRA_SITE: true, JIRA_EMAIL: false, JIRA_API_TOKEN: false, JIRA_TOKEN_KIND: false }, board: '', mcp: false, check: { state: 'idle' } }, prefs)
+  assert.match(text(frame(s, SIZE, NOW).lines), /Waiting for dominusd/, 'not a guess before dominusd answers')
+  s.heard = true
   const out = text(frame(s, SIZE, NOW, '~/dominus/.env').lines)
   assert.match(out, /✓ JIRA_SITE +set in \.env/)
   assert.match(out, /✗ JIRA_API_TOKEN +not set in \.env/)

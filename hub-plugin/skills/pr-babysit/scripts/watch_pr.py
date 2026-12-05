@@ -160,7 +160,14 @@ class GitHub(hub_forge.GitHub):
         """Check runs, outside CI statuses, and workflow runs waiting for a
         maintainer, as jobs."""
         checks = [self.check(c) for c in self.pages(f"{self.repo()}/commits/{sha}/check-runs", key="check_runs")]
-        for s in self.api(f"{self.repo()}/commits/{sha}/status").get("statuses", []):
+        # The combined status gives its first 30; a commit with more is read
+        # whole, or a red one past them would pass for green.
+        path = f"{self.repo()}/commits/{sha}/status"
+        combined = self.api(path)
+        statuses = combined.get("statuses", [])
+        if (combined.get("total_count") or 0) > len(statuses):
+            statuses = self.pages(path, key="statuses")
+        for s in statuses:
             state = {"success": "success", "pending": "pending"}.get(s["state"], "failed")
             checks.append({
                 "id": f"status:{s['context']}",
@@ -178,10 +185,11 @@ class GitHub(hub_forge.GitHub):
         # yet. Environment approvals are already a "waiting" check run.
         runs = self.api(f"{self.repo()}/actions/runs?head_sha={sha}&per_page=100")
         for r in runs.get("workflow_runs", []):
-            if r["status"] == "action_required":
+            # GitHub says so in the conclusion, with the status completed.
+            if r.get("conclusion") == "action_required" or r["status"] == "action_required":
                 checks.append({
                     "id": f"run:{r['id']}",
-                    "name": f"workflow {r['name']} ({r['status'].replace('_', ' ')})",
+                    "name": f"workflow {r['name']} (action required)",
                     "status": "manual",
                     "url": r["html_url"],
                     "waited": 0,
@@ -205,6 +213,7 @@ class GitHub(hub_forge.GitHub):
                     "body": c["body"],
                     "url": c["url"],
                     "resolved": t["isResolved"],
+                    "thread": t.get("id"),
                 })
         return comments
 
@@ -337,6 +346,7 @@ class GitLab(hub_forge.GitLab):
                     "body": n["body"],
                     "url": f"{mr['web_url']}#note_{n['id']}",
                     "resolved": bool(n.get("resolvable") and n.get("resolved")),
+                    "thread": d.get("id"),
                 })
 
         approvals = self.api(f"{self.proj()}/merge_requests/{iid}/approvals")
@@ -464,11 +474,19 @@ SETS = ("comments", "events")
 
 
 def load_state(path):
-    return hub_watch.load_state(path, SETS)
+    state = hub_watch.load_state(path, SETS)
+    # "resolved" came later: a state saved before it has none, which mustn't
+    # make the whole state unreadable (every comment told again).
+    if state is not None:
+        state["resolved"] = set(state.get("resolved") or [])
+    return state
 
 
 def save_state(path, state):
-    hub_watch.save_state(path, state, SETS)
+    # Kept only while it holds something.
+    quiet = state.get("resolved")
+    rest = {k: v for k, v in state.items() if k != "resolved"}
+    hub_watch.save_state(path, {**rest, "resolved": quiet} if quiet else rest, (*SETS, "resolved") if quiet else SETS)
 
 
 once = hub_watch.once
@@ -533,8 +551,17 @@ def report(snap, state, me, stuck_after):
         if r["author"] != me and once(state, f"review:{r['id']}"):
             emit("review", f"@{r['author']} {r['state']} {r['url']}")
 
+    # A resolved thread's comments, when first seen, are kept aside
+    # ("resolved"): told if it's reopened, not now. One added to a thread
+    # seen before is news even while it's resolved, as a reply to a resolved
+    # thread doesn't reopen it.
+    quiet = state.setdefault("resolved", set())
+    known = {c["thread"] for c in snap["comments"] if c.get("thread") and (c["id"] in state["comments"] or c["id"] in quiet)}
     for c in snap["comments"]:
-        if c["resolved"] or c["id"] in state["comments"]:
+        if c["id"] in state["comments"]:
+            continue
+        if c["resolved"] and (c["id"] in quiet or c.get("thread") not in known):
+            quiet.add(c["id"])
             continue
         state["comments"].add(c["id"])
         if c["author"] == me:
@@ -577,11 +604,12 @@ def save_facts(ap, args, forge, number):
     return 0
 
 
-def whoami(forge):
+def whoami(forge, once=False):
     """The user's login on the forge, whose own comments and reviews are not
-    news. Exits with [auth] or [setup] when the forge can't be reached."""
+    news. Exits with [auth] or [setup] when the forge can't be reached, after
+    a minute or so of trying (once: at the first failure)."""
     try:
-        return forge.me()
+        return hub_watch.first_call(forge.me, LOG, waits=() if once else hub_watch.FIRST_CALL_WAITS)
     except AuthError as e:
         emit("auth", f"{forge.login_hint()} ({e})")
         sys.exit(2)
@@ -609,6 +637,8 @@ class Watch:
         """The [watch] line, once, and the branch and remote approval.py needs
         to propose a push."""
         notes = self.notes
+        # The PR repo's own remote, before a fork's: the base branch is on it.
+        upstream = self.remote
         # A remote saved with --set (a fork's) wins over the PR repo's.
         self.remote = notes.get("remote") or self.remote
         fork = " (from a fork)" if snap["fork"] else ""
@@ -619,9 +649,13 @@ class Watch:
                       f"{open_comments} open comment(s), polling every {self.args.interval}s"
                       f"{f' | saved: {show_notes(notes)}' if notes else ''}")
         self.attached = True
-        if self.path and (notes.get("branch"), notes.get("remote")) != (snap["branch"], self.remote):
+        # Where the PR merges into, so a push lists only its own commits.
+        base = snap.get("base") or ""
+        facts = (snap["branch"], self.remote, base, upstream)
+        if self.path and (notes.get("branch"), notes.get("remote"), notes.get("base", ""), notes.get("base_remote")) != facts:
             self.notes = set_notes(notes_path(self.base, self.args.session),
-                                   [f"branch={snap['branch']}", f"remote={self.remote}"])
+                                   [f"branch={snap['branch']}", f"remote={self.remote}", f"base={base}",
+                                    f"base_remote={upstream}"])
 
     def poll_once(self):
         """One poll and its events. Returns the exit code once the watch is
@@ -703,7 +737,7 @@ def main():
         emit("busy", f"{args.url} is already being babysat by another session")
         sys.exit(2)
 
-    watch = Watch(args, forge, number, base, remote, whoami(forge))
+    watch = Watch(args, forge, number, base, remote, whoami(forge, args.once))
     while True:
         code = watch.poll_once()
         if code is not None:

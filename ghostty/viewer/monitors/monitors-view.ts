@@ -147,6 +147,9 @@ void loaded.then(() => {
 setInterval(() => {
   fx.agents()
   fx.proposals()
+  // The log form's sources, until one read works (dominusd restarting when
+  // the popup opened): else it says "Checking sources…" for good.
+  if (s.logs.blocked === null) void fx.readLogsWorld()
   if (feed.isDown() && !s.note) s.note = { text: t('monitors.notes.apiDown'), tone: 'warn' }
   draw()
 }, AGENTS_MS)

@@ -41,6 +41,9 @@ const ok = (stdout = '') => ({
   value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
 })
 
+// The folder mktemp makes for one render; mermaid.ts's scratch().
+const SCRATCH = '/tmp/diagram-pane.test'
+
 // Every render succeeds as a 720x860 PNG unless `exitCode` says otherwise.
 // `tmux` runs the session in pane %5 of the ghostty socket, `job` as background
 // job ab12cd34; `listed` is the panes folder and `jobs` the job folders there;
@@ -94,7 +97,15 @@ const fakeRenders = (
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    const result = ok(e.argv[1] === '+show-config' ? 'background = #282c34\nforeground = #ffffff\n' : e.argv[1]?.endsWith('/svg-render.mjs') ? svgOut : '')
+    const out =
+      e.argv[0] === 'mktemp'
+        ? `${SCRATCH}\n`
+        : e.argv[1] === '+show-config'
+          ? 'background = #282c34\nforeground = #ffffff\n'
+          : e.argv[1]?.endsWith('/svg-render.mjs')
+            ? svgOut
+            : ''
+    const result = ok(out)
     const code = exitCode([...e.argv])
     if (code === 0) return result
     const stderr = 'Error: Parse error on line 2:\nExpecting NODE\n    at foo (bar.js:1:1)'
@@ -141,6 +152,9 @@ const SVG = '<svg viewBox="0 0 400 200"><rect width="400" height="200"/></svg>'
 const showSvg = ($: Engine, title: string, force?: boolean) =>
   $.tool.call({ tool: 'mcp__diagram-pane__show_svg', title, svg: SVG, ...(force === undefined ? {} : { force }) })
 const svgRender = (ran: string[][]) => ran.find(argv => argv[0] === 'node' && argv[1]?.endsWith('/render/svg-render.mjs'))
+// Where a file drawn in the scratch folder was moved to (mermaid.ts keep).
+const keptAs = (ran: string[][], from: string) => ran.find(argv => argv[0] === 'mv' && argv[2] === from)?.[3]
+const CACHE = '/home/test/.cache/claude-diagram-pane'
 
 test('the pane starts empty', async $ => {
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -154,7 +168,10 @@ test('a rendered diagram shows as an image sized to its aspect ratio', async ($,
   const call = await show($, 'Loop')
   expect(call.deny).toBeUndefined()
   const mmdc = ran.find(argv => argv[0]?.endsWith('/node_modules/.bin/mmdc'))
-  expect(mmdc?.[mmdc.indexOf('-o') + 1]).toStartWith('/home/test/.cache/claude-diagram-pane/')
+  const drawn = mmdc?.[mmdc.indexOf('-o') + 1]
+  expect(drawn).toBe(`${SCRATCH}/diagram.png`)
+  expect(keptAs(ran, drawn!)).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.png$/)
+  expect(ran).toContainEqual(['rm', '-rf', SCRATCH])
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const image = await ui.find({ type: 'Image' })
@@ -240,7 +257,7 @@ test('a PNG gone from the cache is drawn again from its source', async ($, on) =
   expect(await ui.find({ type: 'Text', text: /drawing it again/ })).toBeDefined()
   await clock.advance(1)
   const mmdc = ran.find(argv => argv[0]?.endsWith('/node_modules/.bin/mmdc'))
-  expect(mmdc?.[mmdc.indexOf('-o') + 1]).toBe('/home/test/.cache/claude-diagram-pane/a.png')
+  expect(keptAs(ran, mmdc![mmdc!.indexOf('-o') + 1]!)).toBe(`${CACHE}/a.png`)
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
 })
@@ -443,7 +460,7 @@ test('boxes are drawn without the neo look’s light drop shadow', async ($, on)
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await show($, 'Loop')
-  const config = Object.entries(written).find(([path]) => /\/\d+-\w+\.json$/.test(path))
+  const config = Object.entries(written).find(([path]) => path === `${SCRATCH}/config.json`)
   expect(JSON.parse(config![1]).themeVariables.dropShadow).toBe('none')
 })
 
@@ -452,7 +469,7 @@ test('boxes are measured in the font their text is drawn in', async ($, on) => {
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await show($, 'Loop')
-  const [, text] = Object.entries(written).find(([path]) => /\/\d+-\w+\.json$/.test(path))!
+  const [, text] = Object.entries(written).find(([path]) => path === `${SCRATCH}/config.json`)!
   const config = JSON.parse(text)
   const drawn = config.themeVariables.fontFamily
   expect(drawn).toContain('monospace')
@@ -484,9 +501,12 @@ test('a hand-drawn SVG is rendered by Chrome and shows as a tab', async ($, on) 
   const call = await showSvg($, 'Hand drawn')
   expect(call.deny).toBeUndefined()
   const argv = svgRender(ran)
-  expect(argv?.[2]).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.svg$/)
+  expect(argv?.[2]).toBe(`${SCRATCH}/diagram.svg`)
   expect(written[argv![2]!]).toBe(SVG)
-  expect(argv?.[3]).toBe(argv![2]!.replace(/\.svg$/, '.png'))
+  expect(argv?.[3]).toBe(`${SCRATCH}/diagram.png`)
+  const svgAt = keptAs(ran, argv![2]!)
+  expect(svgAt).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.svg$/)
+  expect(keptAs(ran, argv![3]!)).toBe(svgAt!.replace(/\.svg$/, '.png'))
   expect(argv?.[4]).toBe('/usr/bin/google-chrome')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -528,7 +548,7 @@ test('an SVG diagram gone from the cache is drawn again from its SVG', async ($,
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await clock.advance(1)
-  expect(svgRender(ran)?.[3]).toBe('/home/test/.cache/claude-diagram-pane/s.png')
+  expect(keptAs(ran, svgRender(ran)![3]!)).toBe(`${CACHE}/s.png`)
   expect(ran.some(argv => argv[0]?.endsWith('mmdc'))).toBe(false)
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()

@@ -1,9 +1,12 @@
 // Decides the command, and startBg runs it for the hub, Todo, Tickets and
 // Monitors.
 
-import { basename } from 'node:path'
+import { existsSync, realpathSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { file as contractFile } from '../core/contract.ts'
 import { skillCommand } from '../core/hub-skills.ts'
+import { CONF } from '../core/paths.ts'
 import { OWN_WORKTREE, SANDBOX } from '../core/prompts/shared.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
@@ -117,20 +120,30 @@ export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m
 // stay in the folder they start in, and secrets stay unreadable. Monitors
 // never get it: their scripts call gh, glab and docker, which need your login
 // and can't work in the sandbox. Sessions you start yourself don't load it.
-export const SANDBOX_SETTINGS = fileURLToPath(new URL('./sandbox.json', import.meta.url))
+export const SANDBOX_FILE = fileURLToPath(new URL('./sandbox.json', import.meta.url))
+
+// What sandbox.json, a fixed file, can't say: this checkout's live code (the
+// hub, the tray and the approval scripts run from it, unsandboxed, so an
+// agent that rewrote it would run outside), and where a sandboxed agent's own
+// scripts log, apart from the logs unsandboxed processes append to (one
+// linked by an agent would carry its text into a file of yours).
+const LIVE = ['ghostty', 'hub-plugin', 'install', 'install.sh', 'desktop']
+const real = (p: string): string => (existsSync(p) ? realpathSync(p) : p)
 
 // sandbox.json keeps Unix sockets closed: one open would reach the layout's
-// tmux servers, and through them run anything outside the sandbox. With
-// local sockets allowed, the agent gets the same settings with them open, as
-// JSON on the command line rather than a file, so nothing a sandboxed agent
-// can write is read by the next one's claude. A second --settings file
-// wouldn't do: claude reads only one.
+// tmux servers, and through them run anything outside the sandbox. The
+// settings go as JSON on the command line rather than a file, so nothing a
+// sandboxed agent can write is read by the next one's claude. A second
+// --settings file wouldn't do: claude reads only one.
 export function sandboxSettings(localSockets: boolean): string {
-  if (!localSockets) return SANDBOX_SETTINGS
-  const s = structuredClone(sandboxFile)
-  s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
+  const s: typeof sandboxFile & { env: Record<string, string> } = structuredClone(sandboxFile)
+  if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
+  const checkout = real(dirname(CONF))
+  s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...LIVE.map(p => join(checkout, p))]
+  s.env = { ...s.env, AGENT_HUB_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
   return JSON.stringify(s)
 }
+export const SANDBOX_SETTINGS = sandboxSettings(false)
 
 function options(spec: LaunchSpec): string[] {
   const opts: string[] = []

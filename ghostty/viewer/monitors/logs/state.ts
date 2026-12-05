@@ -129,6 +129,11 @@ function submit(l: LogsState, say: Say, sure = false): LogsAct {
     say(t('monitors.logs.notes.noTask'), 'warn')
     return null
   }
+  // No folder until the sources are read: dominusd would refuse it anyway.
+  if (!l.folder) {
+    say(t('monitors.logs.notes.noSources'), 'warn')
+    return null
+  }
   const prot = isProtected(l, l.env)
   if (prot && !sure) {
     l.confirm = true

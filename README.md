@@ -139,13 +139,15 @@ Run every suite before committing a change, agents included:
 
 ```bash
 ./test.sh                # every suite
-./test.sh ghostty contract    # one or more of: ghostty, contract, hub, mods
+./test.sh ghostty contract    # one or more of: ghostty, contract, api, desktop, hub, mods
 ```
 
 | Suite | Covers | Runner |
 |---|---|---|
 | `ghostty` | unit tests beside each `ghostty/**/*.ts` | `node --test`, nothing to install |
 | `contract` | `tests/contract`: what the Node, Python, shell and QML sides must agree on | `node --test` |
+| `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
+| `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
 | `hub` | the hub plugin's skill scripts, `agent_hub` and its fetch hook, `hub-plugin/tests/test_<tool>.py` | Python's `unittest`, nothing to install |
 | `mods` | the diagram-pane mod's `diagram-plugin/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 

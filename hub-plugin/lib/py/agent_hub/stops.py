@@ -17,20 +17,38 @@ from agent_hub import contract
 MAX_AGE = 3600
 
 
-def runs(command, argv):
-    """Whether `command` (a shell line) runs this script with these args."""
+def _without(args, ignore):
+    """args less each option in `ignore` and its value (--since X, --since=X)."""
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+            continue
+        if a in ignore:
+            skip = True
+            continue
+        if a.split("=", 1)[0] in ignore:
+            continue
+        out.append(a)
+    return out
+
+
+def runs(command, argv, ignore=()):
+    """Whether `command` (a shell line) runs this script with these args,
+    the options in `ignore` aside: a re-arm may give them new values."""
     try:
         words = shlex.split(command)
     except ValueError:
         return False
-    script, rest = os.path.basename(argv[0]), list(argv[1:])
-    return any(os.path.basename(w) == script and words[i + 1:i + 1 + len(rest)] == rest
+    script, rest = os.path.basename(argv[0]), _without(argv[1:], ignore)
+    return any(os.path.basename(w) == script and _without(words[i + 1:], ignore)[:len(rest)] == rest
                for i, w in enumerate(words))
 
 
-def stopped_by_user(argv, log, now=time.time):
+def stopped_by_user(argv, log, now=time.time, ignore=()):
     """True once for each stop the user made on this session's watch with
-    these args. Taking the request means a start the user asks for later runs."""
+    these args (those in `ignore` aside). Taking the request means a start
+    the user asks for later runs."""
     session = os.environ.get("CLAUDE_CODE_SESSION_ID")
     if not session:
         return False
@@ -52,7 +70,7 @@ def stopped_by_user(argv, log, now=time.time):
         except OSError as e:
             log.warning("stop request unreadable", path=str(path), err=e)
             continue
-        if age <= MAX_AGE and not runs(command, argv):
+        if age <= MAX_AGE and not runs(command, argv, ignore):
             continue
         try:
             path.unlink(missing_ok=True)

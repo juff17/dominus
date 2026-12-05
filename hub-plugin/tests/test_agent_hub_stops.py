@@ -67,6 +67,13 @@ class Runs(unittest.TestCase):
         self.assertFalse(stops.runs("python3 watch_pipeline.py https://h/o/a/pull/2", ["watch_pr.py", "https://h/o/a/pull/2"]))
         self.assertFalse(stops.runs("python3 'unclosed", ["watch_pr.py"]))
 
+    def test_a_rearm_with_a_new_since_still_matches_the_stopped_log_watch(self):
+        stopped = "python3 watch_logs.py docker api --since 2026-12-04T10:00:00Z"
+        rearm = ["/x/watch_logs.py", "docker", "api", "--since=2026-12-04T10:30:00Z"]
+        self.assertTrue(stops.runs(stopped, rearm, ignore=("--since",)))
+        self.assertFalse(stops.runs(stopped, rearm), "only when told to look past it")
+        self.assertFalse(stops.runs(stopped, ["/x/watch_logs.py", "docker", "web", "--since", "x"], ignore=("--since",)))
+
 
 class ExitOnSigterm(unittest.TestCase):
     def test_sigterm_runs_finally_blocks_and_exits_143(self):

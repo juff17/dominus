@@ -914,6 +914,7 @@
       "savedTo": "saved to {file}",
       "cantSave": "Couldn't save: {err}",
       "notSaved": "{why}; not saved",
+      "saving": "Saving\u2026 esc again closes without waiting",
       "notAKey": "Not a key it takes: {mods} and a letter or digit",
       "pressKey": "press a key… ",
       "escCancels": "esc cancels",
@@ -1935,6 +1936,7 @@
       "editorFailed": "Couldn't open the editor",
       "outsideTabs": "{title} runs outside the layout's tabs",
       "switchedTab": "Switched {title}'s tab in Ghostty window {win}",
+      "tabGone": "Couldn't go to {title}'s tab: {err}",
       "notStopped": "{title} isn't stopped; r restarts only stopped background agents",
       "restarting": "Restarting {title}…",
       "restarted": "Restarted {title}",
@@ -2130,6 +2132,7 @@
       "gone": "That todo is gone",
       "filerFailed": "Couldn't run ghostty-todo: {err}",
       "sent": "Sent to Claude. It shows here once it’s filed.",
+      "saving": "Saving\u2026 q or esc again closes without waiting",
       "askedAgain": "Asked Claude again"
     },
     "go": {
@@ -2562,6 +2565,7 @@
       "ended": "{name} has already ended",
       "noLink": "No PR to open for this one",
       "noMonitor": "No monitor watches {ref}; ↵ attaches one",
+      "gone": "That monitor has left the list since it was drawn: pick it again",
       "opened": "Opened {url}",
       "noOpener": "Couldn't open {url}",
       "starting": {
@@ -2639,6 +2643,7 @@
         "nothingToUndo": "Nothing to bring back",
         "notATarget": "Paste a pipeline URL, or project@ref",
         "running": "Running {job} on {ref}…",
+        "alreadyRunning": "{job} is being asked to run already",
         "ran": "Ran {job} on {ref}",
         "approved": "Approved the deployment to {env} on {ref}",
         "changed": "{job} changed since it was shown ({why}), so it didn't run; r refreshes",
@@ -2687,6 +2692,7 @@
       "notes": {
         "noEnv": "Pick an environment to watch",
         "noTask": "Say what to watch for",
+        "noSources": "Still reading where it can watch from dominusd: try again in a moment",
         "started": "Started a log watcher on {env}; it shows here once it's watching",
         "startFailed": "Couldn't start a log watcher on {env}: {err}"
       }
@@ -2791,6 +2797,7 @@
     "setup": {
       "title": "setup",
       "needs": "Tickets needs a few things before it can show your board",
+        "waiting": "Waiting for dominusd to say what's set up\u2026",
       "ready": "Tickets is ready",
       "intro": "Credentials live in {path}, never in Settings. e opens it; r checks again.",
       "set": "set in .env",

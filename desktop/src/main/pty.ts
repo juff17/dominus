@@ -2,6 +2,8 @@
 // output sent to the window that opened it.
 
 import { type ChildProcessByStdio, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
@@ -19,9 +21,12 @@ export function open(id: string, argv: string[], cwd: string, cols: number, rows
   if (!argv.length) argv = [process.env.SHELL || 'bash', '-l']
   const env: NodeJS.ProcessEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
   delete env.ELECTRON_RUN_AS_NODE
+  // A folder removed since (a worktree gone, the agent still listed) would
+  // fail the spawn as "python3 ENOENT": it opens at home and says so.
+  const gone = !existsSync(cwd)
   // -I: Python's isolated mode, so nothing beside the script or in the
   // environment changes which modules it imports.
-  const child = spawn('python3', ['-I', join(import.meta.dirname, 'ptybridge.py'), ...argv], { cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }) as unknown as ChildProcessByStdio<Writable, Readable, Readable>
+  const child = spawn('python3', ['-I', join(import.meta.dirname, 'ptybridge.py'), ...argv], { cwd: gone ? homedir() : cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }) as unknown as ChildProcessByStdio<Writable, Readable, Readable>
   const ctl = (child.stdio as unknown as Writable[])[3]
   const t: Term = { child, ctl }
   terms.set(id, t)
@@ -35,11 +40,18 @@ export function open(id: string, argv: string[], cwd: string, cols: number, rows
   // Only while it's still the terminal under this id: one closed or
   // replaced says nothing to the window, whose new terminal may have the id.
   const mine = () => terms.get(id) === t
+  if (gone) sink.data(id, `\x1b[2m${cwd} is gone: opened in your home folder\x1b[0m\r\n`)
   child.stdout.on('data', (s: string) => mine() && sink.data(id, s))
   child.stderr.on('data', (s: string) => mine() && sink.data(id, s))
   child.on('error', err => {
     log.error('terminal failed', { id, err: errorMessage(err) })
-    if (mine()) sink.data(id, `\r\n${errorMessage(err)}\r\n`)
+    if (!mine()) return
+    sink.data(id, `\r\n${errorMessage(err)}\r\n`)
+    // Never started (no python3): no exit comes, so it ends here.
+    if (child.pid === undefined) {
+      terms.delete(id)
+      sink.exit(id, null)
+    }
   })
   child.on('exit', code => {
     log.info('terminal closed', { id, exit: code })

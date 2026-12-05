@@ -25,6 +25,9 @@ export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
 const PRUNE_MS = 10 * 60 * 1000
 const JOBS_SCAN_MS = 5000
+// How long the orphan sweep waits for a first list of background jobs
+// before it goes on without one (orphans.ts UNLISTED_KEEP_MS).
+const JOBS_WAIT_MS = 2 * 60 * 1000
 const LIST_TIMEOUT_MS = 5000
 const RESPAWN_TIMEOUT_MS = 60_000
 
@@ -168,6 +171,7 @@ export function createAgentd({
   let jobsAt = Number.NEGATIVE_INFINITY
   let listing: Promise<void> | null = null
   let jobsKnown = false
+  const startedAt = now()
   let unlinked = false
   let stopping = false
 
@@ -190,8 +194,10 @@ export function createAgentd({
   function reviewed(live: Set<string>, at: number): Map<string, number> {
     const seen = reviews(REVIEWED, live)
     // None live may be a sessions folder that couldn't be read. A stopped
-    // job's session keeps its marks: it can be restarted.
-    if (!readOnly && live.size && at - prunedAt >= PRUNE_MS) {
+    // job's session keeps its marks: it can be restarted. So nothing goes
+    // before the jobs have been listed (or the wait for them is over), or a
+    // stopped job's old marks would go on every dominusd start.
+    if (!readOnly && live.size && (jobsKnown || at - startedAt >= JOBS_WAIT_MS) && at - prunedAt >= PRUNE_MS) {
       prunedAt = at
       const kept = new Set([...live, ...stopped.map(a => a.id)])
       for (const [path, removed] of [
@@ -296,7 +302,12 @@ export function createAgentd({
     // and its proposals heard again then: its session counts as live.
     // Not before the jobs were listed once: an empty list then is unknown,
     // and a stopped job's proposals would go with it.
-    if (!readOnly && jobsKnown) orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at).catch(err => log.error('orphan sweep failed', { err }))
+    // One that never comes (an older claude, a list that won't parse) only
+    // makes the sweep keep proposals a while longer, not for good.
+    if (!readOnly && (jobsKnown || at - startedAt >= JOBS_WAIT_MS)) {
+      if (!jobsKnown) warnOnce(log, 'orphan sweep without the job list', new Error('no list of background jobs yet'), { ms: at - startedAt })
+      orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at, jobsKnown).catch(err => log.error('orphan sweep failed', { err }))
+    }
     const listed = await panes()
     marks = listed.marks
     if (listed.server) tabServer = listed.server

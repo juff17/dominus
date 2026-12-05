@@ -219,6 +219,25 @@ test('a or d just after a snapshot put another prompt under the cursor answers n
   assert.deepEqual(w.calls.at(-1), ['answer', 'p2', false])
 })
 
+test('a click, a wheel step or the tray opening an agent drops the question, so the next x asks again', async () => {
+  let closed = 0
+  const question: Question = { text: 'Close tab 1 (d1)?', yes: () => closed++ }
+  const mouse = (button: number) => ({ x: 3, y: 3, button, up: false }) as Parameters<typeof onMouse>[1]
+  const s = initialState()
+  s.agents = [agent('d1', { state: 'done', pane: { tab: 1, win: 1 } }), agent('d2', { state: 'done', pane: { tab: 2, win: 1 } })]
+  s.focus = 2
+  s.hits = [{ x1: 1, x2: 10, y1: 1, y2: 10, act: () => {}, wheel: 2 }]
+  const w = world(question)
+  for (const open of [() => onMouse(s, mouse(0), BOARD, w.fx), () => onMouse(s, mouse(65), BOARD, w.fx), () => requestOpen(s, 'd2', w.fx)]) {
+    onKey(s, 'x', BOARD, w.fx)
+    assert.ok(s.confirm)
+    open()
+    assert.equal(s.confirm, null)
+  }
+  await w.settled()
+  assert.equal(closed, 0)
+})
+
 test('the wheel over a lane focuses it and moves its selection; a click runs the hit under it', async () => {
   const s = initialState()
   s.agents = [agent('d1', { state: 'done' }), agent('d2', { state: 'done' })]

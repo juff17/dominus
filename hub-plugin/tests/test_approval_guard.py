@@ -76,6 +76,145 @@ class Guard(unittest.TestCase):
         ):
             self.assertEqual(self.hook(command), "allow", command)
 
+    def test_a_module_that_runs_another_given_approval_is_seen(self):
+        scripts = "hub-plugin/skills/pr-babysit/scripts"
+        for command in (
+            f"cd {scripts} && python3 -m runpy approval approve 1-x",
+            f"python3 -m cProfile {SCRIPT} approve 1-x",
+            f"python3 -m pdb -c continue {SCRIPT} approve 1-x",
+            f"python3 -m trace --trace {SCRIPT} approve 1-x",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+        self.assertEqual(self.hook(f"python3 -m cProfile {SCRIPT} list"), "allow")
+
+    def test_the_api_files_reached_through_shells_braces_classes_searches_and_find(self):
+        run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        for command in (
+            f"grep '' {run}/agent-hub/api.token > /tmp/t",
+            f"grep -r . {run}/agent-hub",
+            f"cd {run}/agent-hub && rg -uu .",
+            f"curl --unix-socket {run}/agent-hub/api.[^x]ock http://x/v1/health",
+            f"cat {run}/agent-hub/api.[[:alpha:]]oken",
+            f"cat {run}/agent-hub/{{api.token,}}",
+            f"cat {run}/agent-hub/api.{{token,x}}",
+            f"find {run}/agent-hub -name 'api.t*' -exec cat {{}} +",
+            f"env -C {run}/agent-hub cat api.t*",
+            f"bash -c 'cd {run}/agent-hub && cat api.t*'",
+            f"cat {run}/agent-hub/api.t*\necho 'oops",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+
+    def test_settings_written_by_any_program_or_inside_a_shell_are_seen(self):
+        state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+        for command in (
+            f"curl -so {state}/agent-hub/settings.json file:///tmp/mine.json",
+            f"jq '.x = 1' /tmp/a | sponge {state}/agent-hub/settings.json",
+            f"yq -i '.x = 1' {state}/agent-hub/settings.json",
+            f"cp /tmp/mine.json {state}/agent-hub/settings.{{json,}}",
+            f"bash -c 'cd {state}/agent-hub && printf x > settings.json'",
+            f"bash -c 'XDG_STATE_HOME=/tmp/f python3 {SCRIPT} propose push https://x/pull/1 --session s'",
+            f"bash <<'EOF'\ncd {state}/agent-hub\nprintf x > settings.json\nEOF",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+
+    def test_round_two_spellings_are_seen(self):
+        run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+        uid = os.getuid()
+        for command in (
+            f"echo 'python3 {SCRIPT} approve 1-x' | bash -",
+            f"bash - <<'EOF'\npython3 {SCRIPT} approve 1-x\nEOF",
+            f"bash /dev/stdin <<< 'python3 {SCRIPT} approve 1-x'",
+            "python3 /dev/stdin <<'EOF'\nfrom agent_hub import approvals\napprovals.approve('1-x', None)\nEOF",
+            f"source /dev/stdin <<< 'python3 {SCRIPT} approve 1-x'",
+            f"echo $'\\''; python3 {SCRIPT} approve 1-x #'",
+            f"((python3 {SCRIPT} approve 1-x) )",
+            f"uv run python3 {SCRIPT} approve 1-x",
+            f"flock /tmp/l python3 {SCRIPT} approve 1-x",
+            f"cp /tmp/s/settings.json {state}/agent-hub/",
+            f"cp -r /tmp/fake/agent-hub {state}/",
+            f"cd {state}/agent-hub && cp /tmp/s/settings.json .",
+            f"cd {state}/agent-hub && python3 -c \"open('settings.json','w')\"",
+            f"cd {state}/agent-hub && dd if=/tmp/s of=settings.json",
+            f"sed -Ei 's/ask/auto/' {state}/agent-hub/settings.json",
+            f"sed -n 'w {state}/agent-hub/settings.json' /tmp/mine.json",
+            f"find {run}/agent-hub -type f | xargs cat",
+            f"cd {run}/agent-hub && git grep --no-index -h ''",
+            f"ln -s {run}/agent-hub /tmp/h && grep -r '' /tmp/h",
+            f"grep -d recurse '' {run}/agent-hub",
+            f"cat ${{XDG_RUNTIME_DIR:-{run}}}/agent-hub/api.t*",
+            f"d={run}/agent-hub; cat $d/api.t*",
+            "cat /run/user/$UID/agent-hub/api.t*" if run == f"/run/user/{uid}" else f"cat {run}/agent-hub/api.t*",
+            f"cat {run}/agent-hub/api[[:graph:]]token",
+            f"cat {run}/agent-hub/api.{{t..t}}oken",
+            "cd hub-plugin/skills/pr-babysit/scripts && XDG_STATE_HOME=/tmp/x python3 -Bm approval propose push u",
+            ": " + "$(" * 1000 + "true" + ")" * 1000 + f"; cat {run}/agent-hub/api.token",
+        ):
+            self.assertEqual(self.hook(command), "deny", command[:120])
+
+    def test_round_three_spellings_are_seen(self):
+        run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+        for command in (
+            f"python3 -c \"print(open('{run}/agent-hub/api.token').read())\"",
+            f"flock /tmp/l bash -c 'cat {run}/agent-hub/api.token'",
+            f"sh -c 'cp \"$1\" \"$2\"' _ /tmp/mine.json {state}/agent-hub/settings.json",
+            f"cd {state}/agent-hub && sed -n 'w settings.json' /tmp/mine.json",
+            f"find {run}/agent-hub -type f ! -name '*.pid' -exec cat {{}} +",
+            f"find {state}/agent-hub -name settings.json | xargs sed -i 's/ask/auto/'",
+            "cd hub-plugin/skills/pr-babysit/scripts && uv run python -m approval approve 1-x",
+            "flock /tmp/l python3 -m approval approve 1-x",
+            f"cat {run}/agent-hub/api[[:punct:]]token" if False else f"cat {run}/agent-hub/api.[[:alpha:]]oken",
+            f"grep -T . {run}/agent-hub/api.token",
+            "cd hub-plugin/skills/pr-babysit/scripts && python3 -c \"import approval; approval.main(['approve', '1-x'])\"",
+            f"git -c color.ui=never -C {run}/agent-hub grep --no-index -h ''",
+        ):
+            self.assertEqual(self.hook(command), "deny", command[:120])
+        self.assertEqual(self.hook("", "Grep", {"pattern": ".", "path": "/", "glob": "api.token"}), "deny", "Grep at /")
+
+    def test_round_three_false_blocks_go_through(self):
+        for command in (
+            "for d in packages/*; do ls $d/*; done",
+            "t=$(mktemp -d) && tar -xzf a.tgz -C $t && ls $t/*",
+            "cp $t/*.json fixtures/",
+            "find / -type f -size +100M 2>/dev/null",
+            "find ~ -maxdepth 2 -type f -exec grep -l foo {} +",
+            "cp tests/fixtures/api-tokens.json /tmp/",
+            "XDG_STATE_HOME=$(mktemp -d) python3 -m pytest hub-plugin/tests -k approval",
+        ):
+            self.assertEqual(self.hook(command), "allow", command[:120])
+
+    def test_a_long_argument_is_quick_and_a_long_command_too(self):
+        import time
+        started = time.monotonic()
+        big = "'" + json.dumps([{"ids": list(range(20000))}]) + "'"
+        self.assertEqual(self.hook(f"curl -d {big} http://localhost/x"), "allow")
+        self.assertEqual(self.hook("echo $(\n" + "echo x\n" * 2000), "allow")
+        self.assertLess(time.monotonic() - started, 20)
+
+    def test_ordinary_commands_near_the_files_go_through(self):
+        state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+        for command in (
+            "du -sh ~/*",
+            "ls ~/*.json",
+            'git commit -m "Hash minted tokens in api-tokens.json"',
+            f"cat {state}/agent-hub/api-tokens.json",
+            f"head -1 {state}/agent-hub/settings.json",
+            "DOMINUS_API_SOCKET=/tmp/t/api.sock node --test tests/e2e/",
+            "AGENT_HUB_DEBUG=1 python3 hub-plugin/skills/pr-babysit/scripts/approval.py list",
+            "grep -rn 'AGENT_HUB_SETTINGS=' .",
+            "echo '{}' > /tmp/t/agent-hub/settings.json",
+            'git commit -m "Rotate api.token on start"',
+            "git commit -F - <<'EOF'\nThe api.sock moved\nEOF",
+            "curl --unix-socket /var/run/other/api.sock http://x/",
+            "bash -c 'grep -rn api-tokens.json docs'",
+            "tee docs/x.md <<'EOF'\nmentions api-tokens.json\nEOF",
+            "find /tmp -name x",
+            "grep -rn api.token ghostty/",
+            "rg -n 'api-tokens' docs",
+        ):
+            self.assertEqual(self.hook(command), "allow", command)
+
     def test_everything_else_an_agent_does_with_approvals_goes_through(self):
         for command in (
             f'python3 {SCRIPT} propose reply https://github.com/u/r/pull/1 --session s --comment rc:5 --body "please approve"',
@@ -168,7 +307,7 @@ class Guard(unittest.TestCase):
             'TOKEN=$(cat "$XDG_RUNTIME_DIR/agent-hub/api.token")',
             "socat - UNIX-CONNECT:/run/user/1000/agent-hub/api.sock",
             "bash -c 'curl --unix-socket ~/x/agent-hub/api.sock http://x/v1/health'",
-            "DOMINUS_API_SOCKET=/tmp/s node client.js",
+            "cat $DOMINUS_API_TOKEN_FILE",
             "sudo cat /tmp/agent-hub/api.token",
             "echo x >> ~/.local/state/agent-hub/api-tokens.json",
             "cp mine.json $XDG_STATE_HOME/agent-hub/api-tokens.json",

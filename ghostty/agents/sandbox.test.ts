@@ -7,9 +7,9 @@ import { test } from 'node:test'
 // Settings are read from a file of the test's own, set before launch.ts
 // reads it.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-test-')), 'settings.json')
-const { SANDBOX_SETTINGS, launch, sandboxSettings } = await import('./launch.ts')
+const { SANDBOX_FILE, SANDBOX_SETTINGS, launch, sandboxSettings } = await import('./launch.ts')
 
-const file = JSON.parse(readFileSync(SANDBOX_SETTINGS, 'utf8'))
+const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
 const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
@@ -35,7 +35,16 @@ test('with local sockets allowed, an agent gets the same settings with sockets o
   const open = JSON.parse(sandboxSettings(true))
   assert.equal(open.sandbox.network.allowAllUnixSockets, true)
   open.sandbox.network.allowAllUnixSockets = false
-  assert.deepEqual(open, file)
+  assert.deepEqual(open, JSON.parse(SANDBOX_SETTINGS))
+})
+
+test('a sandboxed agent may not write the checkout the hub runs from, nor the logs and caches unsandboxed processes trust', () => {
+  const s = JSON.parse(SANDBOX_SETTINGS)
+  const deny: string[] = s.sandbox.filesystem.denyWrite
+  for (const live of ['ghostty', 'hub-plugin']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
+  for (const p of ['~/.local/state/agent-hub/logs', '~/.local/state/agent-hub/images', '~/.cache/ghostty-layout']) assert.ok(deny.includes(p), p)
+  // Its own scripts log apart, where nothing unsandboxed appends.
+  assert.match(s.env.AGENT_HUB_LOG_DIR, /\/sandbox-logs$/)
 })
 
 const settingsOf = (argv: string[]) => argv[argv.indexOf('--settings') + 1]

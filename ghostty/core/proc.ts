@@ -48,16 +48,19 @@ export async function pool<T, R>(items: readonly T[], n: number, fn: (x: T) => P
 }
 
 export const run: Runner = (args, opts = {}) =>
-  new Promise(resolve =>
-    execFile(args[0], args.slice(1), { ...opts, encoding: 'utf8' }, (err, out, errOut) =>
+  new Promise(resolve => {
+    const child = execFile(args[0], args.slice(1), { ...opts, encoding: 'utf8' }, (err, out, errOut) =>
       resolve({
         ok: !err,
         out: out ?? '',
         err: (errOut || err?.message || '').trim(),
         exit: err ? (typeof err.code === 'number' ? err.code : null) : 0,
       }),
-    ),
-  )
+    )
+    // Nothing comes on stdin: a program that reads it when it isn't a
+    // terminal (claude -p) would otherwise wait for it.
+    child.stdin?.end()
+  })
 
 // One word for sh, whatever it holds: a command tmux runs is a shell string.
 export const shq = (s: unknown): string => `'${String(s).replace(/'/g, `'\\''`)}'`

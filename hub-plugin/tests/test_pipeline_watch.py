@@ -326,7 +326,8 @@ class Polls(unittest.TestCase):
         self.assertNotIn(("glab", "GET", f"{GL}/pipelines/901"), self.box.paths())
 
     def test_a_first_time_contributor_run_waits_for_approval(self):
-        routes = gh_routes(status="action_required", jobs=[])
+        # As GitHub gives it: completed, with the conclusion action_required.
+        routes = gh_routes(status="completed", conclusion="action_required", jobs=[])
         code, lines = self.watch(GH_URL, routes)
         self.assertEqual(code, "killed")
         self.assertEqual(lines[1], f'[manual] workflow run "CI" needs a maintainer\'s approval to run id=run:7001 {GH_URL}')

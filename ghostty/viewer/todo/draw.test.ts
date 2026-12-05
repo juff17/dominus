@@ -85,6 +85,12 @@ test('an open prompt replaces the status row', () => {
   assert.equal(draw(edit), golden('edit-title'))
 })
 
+test('a list dominusd can no longer give says so on the status row, not passing for live', () => {
+  const lines = draw(state({ loadError: 'dominusd isn’t answering' })).split('\n')
+  assert.match(lines.at(-2) ?? '', /dominusd isn’t answering/)
+  assert.equal(draw(state()), golden('list'), 'the key hints come back once it reads again')
+})
+
 test('marks show on their rows and the status row counts them', () => {
   assert.equal(draw(state({ cursorId: 'c3d', marked: new Set(['a1b', 'b2c']) })), golden('marked'))
 })

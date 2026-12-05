@@ -41,8 +41,11 @@ export function TodoScreen() {
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   // The todo root that holds it: the root itself or a folder under it, never
   // a sibling that only shares the start (~/x/api2 isn't in ~/x/api), and
-  // never a todo with no root at all.
-  const hereRoot = data.todos.find(t => t.root && (here === t.root || here.startsWith(`${t.root}/`)))?.root ?? here
+  // never a todo with no root at all. The deepest such root, and a folder
+  // that's no repo (a todo added from ~/projects) only as itself: an agent
+  // in ~/projects/api isn't in ~/projects' list.
+  const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
+  const hereRoot = data.todos.filter(holds).map(t => t.root).sort((x, y) => y.length - x.length)[0] ?? here
   const inScope = data.todos.filter(t => scope === 'all' || t.root === hereRoot)
   const open = inScope.filter(t => !t.doneAt)
   const doneToday = inScope.filter(t => t.doneAt && t.doneAt >= startOfDay())
@@ -52,9 +55,10 @@ export function TodoScreen() {
     groups.set(g, [...(groups.get(g) ?? []), t])
   }
   const order = [...groups.keys()].sort((a, b) => (a === 'filing' ? -1 : b === 'filing' ? 1 : by === 'category' ? data.categories.indexOf(a) - data.categories.indexOf(b) : a.localeCompare(b)))
-  const folder = hereRoot || here
-  // One at a time: a double click would start two filers. With no folder
-  // (no agent open), dominusd files it in Settings' Default folder.
+  // The agent's own folder: dominusd finds its repo. With none (no agent
+  // open), it files in Settings' Default folder.
+  const folder = here
+  // One at a time: a double click would start two filers.
   const fileIt = () =>
     addOnce(async () => {
       const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map((path, i) => ({ n: i + 1, path })) })

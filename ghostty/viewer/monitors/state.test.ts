@@ -181,7 +181,9 @@ test('↵ opens the drawer for the marked PRs, else the selected one, from Setti
     targets(s).map(p => p.number),
     [3],
   )
-  assert.deepEqual(s.drawer, { watch: { pipeline: true, comments: true, rebase: true, ping: false }, until: 'merged', model: 'sonnet', effort: 'medium', brief: '', more: false, focus: 'list' })
+  const { prs, ...opened } = s.drawer ?? { prs: [] }
+  assert.deepEqual(opened, { watch: { pipeline: true, comments: true, rebase: true, ping: false }, until: 'merged', model: 'sonnet', effort: 'medium', brief: '', more: false, focus: 'list' })
+  assert.deepEqual(prs.map(p => p.number), [3], 'the drawer keeps the PRs it opened for')
   keys(s, ESC)
   assert.equal(s.drawer, null)
   keys(s, 'j', ' ', ' ', '\r')
@@ -285,7 +287,8 @@ test('the drawer starts from Settings › Monitors’ watch and until', () => {
   const s = state({ view: 'prs' })
   Object.assign(s.options, { watch: { pipeline: false, comments: true, rebase: false, ping: true }, until: '24h', model: 'opus', effort: 'high' })
   onKey(s, '\r')
-  assert.deepEqual(s.drawer, { watch: { pipeline: false, comments: true, rebase: false, ping: true }, until: '24h', model: 'opus', effort: 'high', brief: '', more: false, focus: 'list' })
+  const { prs: _, ...opened } = s.drawer ?? { prs: [] }
+  assert.deepEqual(opened, { watch: { pipeline: false, comments: true, rebase: false, ping: true }, until: '24h', model: 'opus', effort: 'high', brief: '', more: false, focus: 'list' })
 })
 
 // ------------------------------------------------------------ the approvals panel

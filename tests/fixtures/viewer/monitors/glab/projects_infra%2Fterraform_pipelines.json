@@ -6,6 +6,7 @@
     "status": "manual",
     "source": "push",
     "web_url": "https://gitlab.example.com/infra/terraform/-/pipelines/77",
-    "created_at": "@-1d"
+    "created_at": "@-1d",
+    "updated_at": "2026-11-20T10:17:00Z"
   }
 ]

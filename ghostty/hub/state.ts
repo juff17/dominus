@@ -288,6 +288,9 @@ export function onKey(s: HubState, key: string, p: Place, fx: HubEffects): void 
 
 export function onMouse(s: HubState, m: Mouse, p: Place, fx: HubEffects): void {
   const act = mouseAction(m)
+  // A click or a wheel step can move the selection: the footer's question
+  // was about the old one, and the next key must not answer it for the new.
+  if (act) s.confirm = null
   if (act?.wheel) {
     // The sidebar list scrolls from the keyboard only: a wheel there skipped
     // past headers it couldn't come back to.
@@ -332,7 +335,10 @@ function openById(s: HubState, id: string, fx: HubEffects): boolean {
 
 // The tray asked for `id`: opened now, or once a state has it.
 export function requestOpen(s: HubState, id: string, fx: HubEffects): void {
-  if (id && !openById(s, id, fx)) s.wanted = id
+  if (!id) return
+  // It moves the selection, so a question about the old one goes.
+  s.confirm = null
+  if (!openById(s, id, fx)) s.wanted = id
 }
 
 // A new list from dominusd; the agent asked for before it came is looked for

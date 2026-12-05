@@ -30,6 +30,9 @@ const dominus = {
       return () => ipcRenderer.off('pty:exit', fn)
     },
   },
+  clipboard: {
+    write: (text: string) => ipcRenderer.send('clipboard:write', text),
+  },
   open: {
     path: (p: string): Promise<string> => ipcRenderer.invoke('open:path', p),
     url: (u: string): Promise<string> => ipcRenderer.invoke('open:url', u),

@@ -11,7 +11,7 @@ import { logger } from '../core/log.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { attachedFile } from '../services/monitors/attach.ts'
-import { readApprovals } from '../agents/proposals.ts'
+import { readProposals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
 import { expandHome } from '../core/paths.ts'
@@ -32,7 +32,9 @@ import { type Route, bool, invalid, isObj, none, notFound, objectBody, ok, oneOf
 
 
 export function openMonitors(ctx: Context): Monitors {
-  const m = monitors(monitorsWorld(), () => ctx.agents(), readApprovals)
+  // Hand-backs too: the rows show them apart from what waits on you, as
+  // Alt+M does from /v1/proposal-records.
+  const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals)
   m.findClones()
   return m
 }
@@ -111,6 +113,10 @@ export function runningView(m: Monitors) {
       lastEvent: r.m.event,
       ended: r.m.ended,
       waits: r.waits.map(p => p.id),
+      handed: r.handed.map(p => p.id),
+      // A row made up for proposals whose monitor isn't running: nothing to
+      // stop.
+      standIn: r.standIn ?? null,
     })),
   }
 }

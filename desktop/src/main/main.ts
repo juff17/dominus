@@ -5,7 +5,7 @@
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, app, ipcMain, shell } from 'electron'
+import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../ghostty/core/windows.ts'
 import { call, follow } from './api.ts'
@@ -26,7 +26,9 @@ function createWindow(): void {
     backgroundColor: '#101212',
     title: 'Dominus',
     autoHideMenuBar: true,
-    webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: false },
+    // Sandboxed: the page draws agents' output, PR and Jira text and diagram
+    // images. The preload needs only contextBridge and ipcRenderer.
+    webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   })
   win.on('closed', () => {
     win = null
@@ -138,7 +140,25 @@ ipcMain.handle('open:editor', (_e, path: string) =>
   ),
 )
 
+// What a terminal copies (tmux's OSC 52, Ctrl+Shift+C): text only, and not
+// past a megabyte.
+ipcMain.on('clipboard:write', (_e, text: unknown) => {
+  if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text)
+})
+
+// One app: opened again (the menu, krunner) while it runs, it brings its
+// window forward rather than start a second, with its own stream and
+// terminals.
+const first = app.requestSingleInstanceLock()
+if (!first) app.quit()
+app.on('second-instance', () => {
+  if (!win) return
+  if (win.isMinimized()) win.restore()
+  win.focus()
+})
+
 app.whenReady().then(() => {
+  if (!first) return
   log.info('desktop started', { pid: process.pid })
   stop = follow(ev => send('api:event', ev))
   createWindow()

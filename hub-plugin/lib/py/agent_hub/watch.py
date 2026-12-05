@@ -8,6 +8,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from agent_hub import files
@@ -22,6 +23,29 @@ RETRYABLE = NETWORK + SHAPE
 # After the first [error], a failure still going on is told again this many
 # times as many polls later, so a long outage isn't told only once.
 ERROR_REPEAT = 10
+# The seconds a watcher's first call waits before each try again while the
+# network is out. A re-arm comes every half hour and right after a laptop
+# wakes, often before the network is back: [setup] then, which says don't
+# re-arm, would end a watch of hours for a blip.
+FIRST_CALL_WAITS = (5, 10, 20, 40)
+# A refusal: a 4xx but 429, and not a 403 that's GitHub's rate limit.
+CLIENT_ERROR = re.compile(r"^(?!.*rate limit).*\bHTTP 4(?!29)\d\d\b", re.IGNORECASE | re.DOTALL)
+
+
+def first_call(call, log, waits=FIRST_CALL_WAITS, sleep=time.sleep):
+    """call(), tried again after each of `waits` seconds while it fails on the
+    network (a failed call, a timeout); the last failure is raised. Anything
+    else (auth, a missing CLI, a reply of the wrong shape) is raised at once."""
+    for wait in (*waits, None):
+        try:
+            return call()
+        except (ApiError, subprocess.TimeoutExpired) as e:
+            # A refusal (404, 403, 422) won't pass by waiting; a rate limit
+            # (429) and the rest may.
+            if wait is None or CLIENT_ERROR.search(str(e)):
+                raise
+            log.warning("first call failed", err=e, retry_ms=wait * 1000)
+            sleep(wait)
 
 
 def emitter(log):
@@ -77,12 +101,21 @@ def cache_base(skill, name, safe="A-Za-z0-9_.-"):
     return root / re.sub(f"[^{safe}]", "_", name)
 
 
+def state_files(base):
+    """Every session's files for one target: <base>.<session>.json, and a
+    babysit's <base>.<session>.notes.json. A session id has no dot, so
+    another target whose name only starts like this one's (@main and
+    @main.v2) isn't taken for one of its sessions."""
+    return [p for p in base.parent.glob(f"{base.name}.*.json")
+            if "." not in p.name[len(base.name) + 1:-len(".json")].removesuffix(".notes")]
+
+
 def session_state(base, session, keep=()):
     """The state file for this session. Other sessions' files for the same
     target, but those in keep, are removed, so a new session starts clean."""
     mine = Path(f"{base}.{session}.json")
     kept = {mine, *keep}
-    for old in base.parent.glob(f"{base.name}.*.json"):
+    for old in state_files(base):
         if old not in kept:
             old.unlink(missing_ok=True)
     return mine

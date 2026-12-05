@@ -2,8 +2,11 @@
 // worker, reviewer and tester to start on a ticket.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, say, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
+
+// Why the main process couldn't open it (no editor, not a web link), said.
+const opened = (why: string) => why && say({ isOk: false, message: why })
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; agents: Record<Role, string | null> }
@@ -184,7 +187,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira keys in .env first' : undefined}>
           Pick a board…
         </button>
-        <button type="button" class="b b-line" onClick={() => void D().open.editor(u.envFile)}>
+        <button type="button" class="b b-line" onClick={() => void D().open.editor(u.envFile).then(opened)}>
           Open .env
         </button>
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
@@ -217,7 +220,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           </span>
           <span class="sub">{[t.type, t.points !== undefined ? `${t.points} pts` : '', t.priority].filter(Boolean).join(' · ')}</span>
           <span class="grow" />
-          <button type="button" class="b b-line" onClick={() => void D().open.url(t.url)}>
+          <button type="button" class="b b-line" onClick={() => void D().open.url(t.url).then(opened)}>
             Jira ↗
           </button>
           <button type="button" class="icon-btn" aria-label="Close" onClick={() => go({ screen: 'tickets' })}>

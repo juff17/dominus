@@ -32,8 +32,9 @@ info:
       printable characters, such as a UUID). Sent again within an hour with
       the same key and body, by the same token, it gets the first reply
       rather than doing it twice; with another body it's refused (`422`,
-      `idempotency-mismatch`). A call that failed (a problem, a crash) isn't
-      kept, so sending it again tries again.
+      `idempotency-mismatch`). A call that failed (a problem, a crash, an
+      action whose result is `isOk: false`, a `202`'s included once its
+      result comes) isn't kept, so sending it again tries again.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
       this file, and fails when a route is missing from it.
 servers:
@@ -1055,7 +1056,7 @@ paths:
     post:
       operationId: fileTodos
       x-scope: spawn
-      summary: Have Claude file a message as todos, as the Todo pane's f does
+      summary: Have Claude file a message as todos, as the Todo pane's a does
       tags: [Todos]
       requestBody:
         required: true
@@ -1113,6 +1114,7 @@ paths:
         '202': { $ref: '#/components/responses/Accepted' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 
   # ------------------------------------------------------------ settings
   /v1/settings:
@@ -1204,6 +1206,7 @@ paths:
                     properties:
                       warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
         '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
 
   /v1/prompts:
     get:
@@ -1644,6 +1647,11 @@ components:
         lastEvent: { type: ['object', 'null'] }
         ended: { type: ['object', 'null'] }
         waits: { type: array, items: { type: string }, description: Ids of the proposals it waits on }
+        handed: { type: array, items: { type: string }, description: Ids of the proposals approved and handed back to its session, which does them now; never waiting on you }
+        standIn:
+          type: [string, 'null']
+          enum: [left, gone, handed, null]
+          description: Set on a row made up for proposals whose monitor isn't running (its session left, its monitor gone, or only hand-backs); such a row has nothing to stop
 
     Note:
       type: object

@@ -22,8 +22,10 @@ export type Request = {
   scopes: ReadonlySet<Scope>
 }
 // What a handler gives back: JSON with a status, no body, or bytes of a type.
+// `outcome` is a 202's action, for what keeps replies (idempotency.ts): it
+// isn't sent.
 export type Reply =
-  | { status: number; json: unknown; headers?: Record<string, string> }
+  | { status: number; json: unknown; headers?: Record<string, string>; outcome?: Promise<{ isOk: boolean }> }
   | { status: number; empty: true }
   | { status: number; bytes: Buffer; type: string }
 export type Handler = (req: Request) => Promise<Reply> | Reply

@@ -231,10 +231,20 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
                   else if (line.startsWith('data: ')) data += line.slice(6)
                 }
                 if (!data) continue
+                let parsed: unknown
                 try {
-                  onEvent({ type, data: JSON.parse(data) })
+                  parsed = JSON.parse(data)
                 } catch (e) {
                   log.warn('event not json', { type, err: errorMessage(e) })
+                  continue
+                }
+                // A throw in the client's handler is its own bug, logged as
+                // that with its stack, not as dominusd sending bad JSON; the
+                // stream goes on.
+                try {
+                  onEvent({ type, data: parsed })
+                } catch (e) {
+                  log.error('event handler failed', { type, err: errorMessage(e), stack: e instanceof Error ? e.stack : undefined })
                 }
               }
             })

@@ -45,7 +45,13 @@ export function navigationOf({ outer, tabs, run, say, agents, focused, win: WIN,
     // By session as well: a bare window id picks whichever session used it last,
     // which can be the hub's own peek session.
     const r = await tabs('select-window', '-t', `${pane.session}:${pane.window}`)
-    log.info('went to tab', { id: a.id, window: pane.window, win: pane.win, ok: r.ok })
+    // The tab closed since the last state: the workspace would show
+    // whichever tab is active, so stay here and say why.
+    if (!r.ok) {
+      log.warn('tab not found', { id: a.id, window: pane.window, win: pane.win, err: r.err })
+      return say(t('hub.notes.tabGone', { title: a.title, err: r.err }), P.red)
+    }
+    log.info('went to tab', { id: a.id, window: pane.window, win: pane.win })
     if (pane.win === WIN || !WIN) await outer('select-window', '-t', `layout-${WIN}:work`)
     else say(t('hub.notes.switchedTab', { title: a.title, win: pane.win }), P.sub)
   }

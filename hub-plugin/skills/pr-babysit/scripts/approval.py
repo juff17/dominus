@@ -68,8 +68,19 @@ def saved(url, session):
     return babysit.load_notes(babysit.notes_path(babysit.pr_base(forge, number), session))
 
 
+SHA = re.compile(r"[0-9a-fA-F]{4,40}")
+
+
+def sha_of(value, flag):
+    """A commit the agent named, as a sha: anything else (an option such as
+    --output=FILE) never reaches git's argv."""
+    if not SHA.fullmatch(value or ""):
+        raise SystemExit(f"{flag} needs a commit sha, not {value!r}")
+    return value
+
+
 def commit_info(cwd, sha):
-    out = git(cwd, "show", "--numstat", "--format=%H%x00%s", sha)
+    out = git(cwd, "show", "--numstat", "--format=%H%x00%s", "--end-of-options", sha_of(sha, "a commit"))
     head, *rest = out.splitlines()
     full, subject = head.split("\x00", 1)
     added = removed = files = 0
@@ -160,6 +171,7 @@ def branch_facts(p, notes):
         raise SystemExit(f"Save {', '.join(need)} first: watch_pr.py <url> --session <id> --set KEY=VALUE")
     wt = notes["worktree"]
     p.update(worktree=wt, remote=notes["remote"], branch=notes["branch"], lease=notes["lease_sha"],
+             base=notes.get("base", ""), base_remote=notes.get("base_remote", ""),
              local=git(wt, "branch", "--show-current"))
 
 
@@ -167,27 +179,57 @@ def build_move(p, args, notes):
     branch_facts(p, notes)
     if not args.onto:
         raise SystemExit("A move needs --onto <sha>, the PR's new head")
-    p["onto"] = args.onto
+    p["onto"] = sha_of(args.onto, "--onto")
     count = int(git(p["worktree"], "rev-list", "--count", f"{p['lease']}..HEAD") or 0)
     p["title"] = f"Move {count} local commit{'s' if count != 1 else ''} onto {args.onto[:7]}"
     p["key"] = "move"
 
 
+def base_refs(wt, p):
+    """The PR base's remote-tracking branch, when the watcher saved it and
+    the worktree has it; else nothing more, so every commit past the lease
+    is listed."""
+    if not (p.get("base") and p.get("base_remote")):
+        return []
+    ref = f"refs/remotes/{p['base_remote']}/{p['base']}"
+    try:
+        git(wt, "rev-parse", "--verify", "--quiet", ref)
+    except RuntimeError:
+        return []
+    return [ref]
+
+
+def mid_rebase(wt):
+    """Whether a rebase in the worktree stopped part way (a conflict, an edit
+    or break stop, a commit made in place of --continue): its HEAD then
+    lacks the rest of the branch's commits."""
+    return any(Path(wt, git(wt, "rev-parse", "--git-path", d)).exists() for d in ("rebase-merge", "rebase-apply"))
+
+
 def build_push(p, args, notes):
     branch_facts(p, notes)
     wt, lease = p["worktree"], p["lease"]
-    shas = git(wt, "rev-list", "--reverse", f"{lease}..HEAD").split()
-    if not shas:
+    if not p["local"] or mid_rebase(wt):
+        raise SystemExit("The worktree is in the middle of a rebase, or on no branch: finish it (git rebase --continue) "
+                         "or abort it first")
+    every = git(wt, "rev-list", "--reverse", f"{lease}..HEAD").split()
+    if not every:
         raise SystemExit(f"Nothing to push: {p['local']} has no commits past {lease[:7]}")
     if git(wt, "status", "--porcelain", "--untracked-files=no"):
         raise SystemExit("The worktree has uncommitted changes; commit or drop them first")
+    # The branch's own commits: after a rebase, lease..HEAD holds the base's
+    # new commits too, which aren't this push's to list, or to drop. Only the
+    # PR's base branch is left out (on the PR repo's remote, a fork's being
+    # elsewhere): another branch merged in by mistake is listed, as pushed.
+    shas = git(wt, "rev-list", "--reverse", "HEAD", "--not", lease, *base_refs(wt, p)).split()
+    base = len(every) - len(shas)
     notes_for = dict(pair.split("=", 1) for pair in args.for_ or [] if "=" in pair)
     p["commits"] = []
     for sha in shas:
         info = commit_info(wt, sha)
         info["note"] = next((v for k, v in notes_for.items() if sha.startswith(k)), "")
         p["commits"].append(info)
-    p["head"] = shas[-1]
+    p["head"] = git(wt, "rev-parse", "HEAD")
     p["checks"] = []
     for pair in args.check or []:
         name, _, state = pair.rpartition("=")
@@ -199,7 +241,8 @@ def build_push(p, args, notes):
     # None for a plain push, the old commits after a rebase.
     p["removes"] = [commit_info(wt, sha) for sha in git(wt, "rev-list", f"HEAD..{lease}").split()]
     n = len(shas)
-    p["title"] = f"Push {n} commit{'s' if n != 1 else ''} to {p['branch']}"
+    p["title"] = f"Push {n} commit{'s' if n != 1 else ''} to {p['branch']}" + (
+        f", rebased onto {base} newer commit{'s' if base != 1 else ''} of its base" if base else "")
     p["command"] = push_command(p)
     p["key"] = "push"
 
@@ -208,6 +251,9 @@ def build_job(p, args):
     if not args.job or not args.name:
         raise SystemExit(f"A {args.kind} needs --job and --name")
     jid = str(args.job)
+    # Only a job's own forms: it goes into an API path.
+    if not re.fullmatch(r"\d+|run:\d+|status:.+", jid):
+        raise SystemExit(f"--job needs a job id (digits, or run:<digits>), not {jid!r}")
     if jid.startswith("status:"):
         raise SystemExit(f"{args.name} is an outside CI status; it can only be rerun from its own page")
     if jid.startswith("run:") and args.kind != "deploy":
@@ -220,7 +266,9 @@ def build_job(p, args):
     p["key"] = f"{args.kind}:{args.job}"
 
 
-NO_ACCESS = re.compile(r"Resource not accessible by (personal access token|integration)|HTTP 403", re.IGNORECASE)
+# The token lacks the right; a 403 for a rate limit isn't that, and passes.
+NO_ACCESS = re.compile(r"^(?!.*rate limit).*(Resource not accessible by (personal access token|integration)|HTTP 403)",
+                       re.IGNORECASE | re.DOTALL)
 
 
 def job_facts(url, jid, kind):

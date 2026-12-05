@@ -87,9 +87,12 @@ export const packagesFor = (c: Choices): string[] => [
 
 export function planOf(c: Choices, probe: Probe): Plan {
   const missing = packagesFor(c).filter(p => !probe.installed.has(p))
+  // One apt has no package for (ghostty on an Ubuntu LTS) is left to you:
+  // in apt-get's list it would fail the whole install before anything links.
+  const fromApt = probe.apt ? missing.filter(p => probe.aptInfo[p]) : []
   return {
-    apt: probe.apt ? missing : [],
-    byHand: probe.apt ? [] : missing,
+    apt: fromApt,
+    byHand: missing.filter(p => !fromApt.includes(p)),
     claude: !probe.claude,
     plugin: !probe.plugin,
     diagrams: !probe.diagrams,
@@ -124,7 +127,7 @@ export function bytes(n: number): string {
 // The review's lines, each with how it's drawn; walkthrough.ts colours them.
 export type Line = { text: string; dim?: string; size?: string; tone?: 'head' | 'dim' }
 
-export function reviewLines(p: Plan, probe: Pick<Probe, 'aptInfo'>): Line[] {
+export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptInfo'>): Line[] {
   const lines: Line[] = [{ text: 'The following will be installed:' }, { text: '' }]
   if (p.apt.length) {
     lines.push({ text: 'System packages', dim: 'apt, needs sudo', tone: 'head' })
@@ -162,7 +165,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'aptInfo'>): Line[] {
     )
   }
   if (p.byHand.length)
-    lines.push({ text: '' }, { text: `Install these yourself first (apt-get isn't here): ${p.byHand.join(', ')}`, tone: 'dim' })
+    lines.push({ text: '' }, { text: `Install these yourself first (${probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
   if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
   if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
   lines.push({ text: 'Also links dominus into ~/.config/ghostty. Your own Claude settings aren’t touched.', tone: 'dim' })

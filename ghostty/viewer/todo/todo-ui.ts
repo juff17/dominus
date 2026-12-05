@@ -544,12 +544,14 @@ export type MouseContext = { prompt: Prompt | null; top: number; height: number 
 
 // Only left presses click, and none while a prompt is open; the wheel moves
 // the cursor under any prompt but the edit form, which is drawn in its
-// item's card and would vanish with it. Null for anything else.
+// item's card and would vanish with it, and a question, which is about the
+// item under the cursor: moved, x again would answer it for another one.
+// Null for anything else.
 export function mouseAction(report: Mouse, { prompt, top, height }: MouseContext): MouseAction | null {
   const { button, x, y } = report
   if (wheelOf(button)) {
     const move = wheelStep(button)
-    return prompt?.kind === 'edit' || !move ? null : { move }
+    return prompt?.kind === 'edit' || prompt?.kind === 'confirm' || !move ? null : { move }
   }
   if (!leftPress(report) || prompt) return null
   if (y === 1) return { header: x }

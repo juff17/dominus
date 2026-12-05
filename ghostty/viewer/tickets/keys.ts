@@ -10,7 +10,8 @@ function move(s: TicketsState, dCol: number, dRow: number): void {
   if (!b) return
   if (dCol) {
     let col = s.col + dCol
-    while (col >= 0 && col < b.columns.length && !pickable(s, col) && !columnTickets(b, s.lane, col).length) col += dCol
+    // A collapsed Done column has nothing to pick, tickets in it or not.
+    while (col >= 0 && col < b.columns.length && !pickable(s, col)) col += dCol
     if (col < 0 || col >= b.columns.length) return
     s.col = col
     s.row = Math.min(s.row, Math.max(0, columnTickets(b, s.lane, col).length - 1))

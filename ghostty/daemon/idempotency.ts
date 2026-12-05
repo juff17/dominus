@@ -6,7 +6,8 @@
 // waits for its reply. The same key with another body can't be the same
 // request and is refused (422). Only a reply that went through is kept: a
 // problem dominusd threw, a 5xx, or an action that answered isOk false
-// isn't, so asking again (once its cause is fixed) tries again.
+// isn't, so asking again (once its cause is fixed) tries again. A 202's
+// action that ends isOk false is let go then, as its result comes.
 
 import { createHash } from 'node:crypto'
 import { isRecord } from '../core/json.ts'
@@ -50,11 +51,22 @@ export function idempotency(now: () => number = Date.now): Once {
     }
     const reply = run()
     held.set(id, { at, body: bodyHash, reply })
+    const forget = () => {
+      // Only this reply's: a later request may hold the key by now.
+      if (held.get(id)?.reply === reply) held.delete(id)
+    }
     reply.then(
       r => {
-        if (r.status >= 500 || ('json' in r && isRecord(r.json) && r.json.isOk === false)) held.delete(id)
+        if (r.status >= 500 || ('json' in r && isRecord(r.json) && r.json.isOk === false)) forget()
+        else if ('outcome' in r && r.outcome)
+          r.outcome.then(
+            o => {
+              if (!o.isOk) forget()
+            },
+            forget,
+          )
       },
-      () => held.delete(id),
+      forget,
     )
     return reply
   }

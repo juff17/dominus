@@ -92,18 +92,18 @@ class GitHubSnapshot(ForgeCase):
         pr = "https://github.com/u/gad/pull/91"
         self.assertEqual(snap["comments"], [
             {"id": "rc:2001", "author": "alice", "where": "src/api/list.py:42",
-             "body": "This loads every row before slicing.\n\nUse LIMIT/OFFSET.", "url": f"{pr}#discussion_r2001", "resolved": False},
+             "body": "This loads every row before slicing.\n\nUse LIMIT/OFFSET.", "url": f"{pr}#discussion_r2001", "resolved": False, "thread": None},
             {"id": "rc:2002", "author": "me", "where": "src/api/list.py:42", "body": "Will do.",
-             "url": f"{pr}#discussion_r2002", "resolved": False},
+             "url": f"{pr}#discussion_r2002", "resolved": False, "thread": None},
             # line is null on an outdated thread: originalLine stands in.
             {"id": "rc:2003", "author": "bob", "where": "src/api/list.py:7", "body": "typo",
-             "url": f"{pr}#discussion_r2003", "resolved": True},
+             "url": f"{pr}#discussion_r2003", "resolved": True, "thread": None},
             # GraphQL's Bot gets REST's "[bot]" suffix back; no line at all is the path alone.
             {"id": "rc:2004", "author": "coderabbitai[bot]", "where": "README.md", "body": "Consider documenting the page size.",
-             "url": f"{pr}#discussion_r2004", "resolved": False},
+             "url": f"{pr}#discussion_r2004", "resolved": False, "thread": None},
             # A deleted account has a null author.
             {"id": "rc:2005", "author": "ghost", "where": "README.md", "body": "deleted user",
-             "url": f"{pr}#discussion_r2005", "resolved": False},
+             "url": f"{pr}#discussion_r2005", "resolved": False, "thread": None},
             # REST logins keep their own "[bot]".
             {"id": "ic:5001", "author": "github-actions[bot]", "where": "", "body": "Coverage: 81%",
              "url": f"{pr}#issuecomment-5001", "resolved": False},
@@ -312,17 +312,17 @@ class GitLabSnapshot(ForgeCase):
         ])
         self.assertEqual(snap["comments"], [
             {"id": "note:301", "author": "alice", "where": "src/api/list.py:42", "body": "This loads every row before slicing.",
-             "url": f"{mr}#note_301", "resolved": False},
+             "url": f"{mr}#note_301", "resolved": False, "thread": "d1"},
             {"id": "note:302", "author": "me", "where": "src/api/list.py:42", "body": "Will do.",
-             "url": f"{mr}#note_302", "resolved": False},
+             "url": f"{mr}#note_302", "resolved": False, "thread": "d1"},
             # System notes are skipped; old_path/old_line stand in for a removed line.
             {"id": "note:304", "author": "bob", "where": "src/old.py:5", "body": "typo",
-             "url": f"{mr}#note_304", "resolved": True},
+             "url": f"{mr}#note_304", "resolved": True, "thread": "d3"},
             # resolved counts only on a resolvable note.
             {"id": "note:305", "author": "carol", "where": "", "body": "Can this land before Friday?",
-             "url": f"{mr}#note_305", "resolved": False},
+             "url": f"{mr}#note_305", "resolved": False, "thread": "d4"},
             {"id": "note:306", "author": "dave", "where": "README.md", "body": "Document the page size.",
-             "url": f"{mr}#note_306", "resolved": False},
+             "url": f"{mr}#note_306", "resolved": False, "thread": "d5"},
         ])
         # Every approver is a review, the user too; report() leaves "me" out.
         self.assertEqual(snap["reviews"], [

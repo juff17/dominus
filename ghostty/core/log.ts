@@ -2,7 +2,7 @@
 // TUIs' screens and the tray's JSON, and a log it can't write is dropped
 // rather than break the program.
 
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
+import { closeSync, constants, fstatSync, mkdirSync, openSync, renameSync, statSync, writeSync } from 'node:fs'
 import { join } from 'node:path'
 import { file } from './contract.ts'
 
@@ -65,6 +65,22 @@ function writer(component: string): Writer {
   return w
 }
 
+// Appends to the log file itself, never through a link: sandboxed agents may
+// write the state folder, and a log linked to ~/.zshrc would have dominusd,
+// which isn't sandboxed, append lines that carry an agent's text (a file
+// name, a title) to it. Only a plain file is written.
+function append(file: string, text: string): void {
+  // O_NONBLOCK: a FIFO put there would otherwise hold the open until a
+  // reader came, and dominusd with it.
+  const fd = openSync(file, constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o644)
+  try {
+    if (!fstatSync(fd).isFile()) return
+    writeSync(fd, text)
+  } finally {
+    closeSync(fd)
+  }
+}
+
 function write(component: string, line: string): void {
   try {
     const dir = logDir()
@@ -83,13 +99,13 @@ function write(component: string, line: string): void {
       }
     }
     try {
-      appendFileSync(file, `${line}\n`)
+      append(file, `${line}\n`)
     } catch (e) {
       if (errCode(e) !== 'ENOENT') throw e
       // The logs were cleared after this writer made the folder: make it again,
       // or every later line of a long-lived process is lost.
       mkdirSync(dir, { recursive: true })
-      appendFileSync(file, `${line}\n`)
+      append(file, `${line}\n`)
     }
   } catch {
     // A log that can't be written mustn't break what it describes.

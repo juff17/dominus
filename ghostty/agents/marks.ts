@@ -71,9 +71,16 @@ export function pruneMarks(dir: string, kept: (name: string) => boolean, now = D
 // (a stopped job restarted, a tab resumed) after a re-login. Each process
 // counts from when it first saw the session gone, so a restart only waits
 // longer. `sessionOf` is the session a mark's name is for.
+//
+// That clock lives in memory, and dominusd restarts on every new build, on
+// an idle exit and on every login: one that never runs a day straight would
+// never prune. So a mark for a session not live goes too once the mark
+// itself is `stale` old, whatever this process has seen.
 export type GoneMarks = (dir: string, sessionOf: (name: string) => string, live: ReadonlySet<string>, now: number) => number
 
-export function goneMarks(keep = REVIEW_KEEP_MS): GoneMarks {
+export const MARK_STALE_MS = 14 * 24 * 3600_000
+
+export function goneMarks(keep = REVIEW_KEEP_MS, stale = MARK_STALE_MS): GoneMarks {
   const since = new Map<string, number>()
   return (dir, sessionOf, live, now) => {
     let names: string[] = []
@@ -94,9 +101,9 @@ export function goneMarks(keep = REVIEW_KEEP_MS): GoneMarks {
       }
       const from = since.get(key) ?? now
       since.set(key, from)
-      if (now - from < keep) continue
       const path = join(dir, name)
       try {
+        if (now - from < keep && now - statSync(path).mtimeMs < stale) continue
         unlinkSync(path)
         removed++
       } catch (err) {

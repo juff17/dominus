@@ -158,7 +158,20 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     p.refreshing = true
     const started = w.now()
     try {
-      const results = await Promise.all(queries.map(q => w.pipelines.fetch(q, p.hosts.find(h => sameHost(h, q)))))
+      const fetched = await Promise.all(queries.map(q => w.pipelines.fetch(q, p.hosts.find(h => sameHost(h, q)))))
+      // A host whose PRs couldn't be read (logged out, no CLI) has no projects
+      // to ask when Settings name none: it's carried as failed, with what it
+      // had, so its error shows and its skips and dismissals stay.
+      const down: PipeHost[] = d.hosts
+        .filter(h => !h.ok && !queries.some(q => sameHost(q, h)))
+        .map(h => {
+          const had = p.hosts.find(x => sameHost(x, h))
+          const why = h.ok ? 'failed' : h.why
+          // When it was last read, not now; and a host logged out or without
+          // its CLI shows no pipelines that only look fresh, as a fetch would.
+          return { forge: h.forge, host: h.host, at: had?.at ?? 0, ms: 0, pipes: why === 'failed' ? (had?.pipes ?? []) : [], ok: false, why, err: h.ok ? '' : h.err } satisfies PipeHost
+        })
+      const results = [...fetched, ...down]
       p.hosts = results
       p.skipped = keptSkips(results, p.skipped)
       p.dismissed = keptDismissed(results, p.dismissed)

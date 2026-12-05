@@ -48,7 +48,8 @@ todo in one tab about another repo, or about no repo at all, and won't always
 say which.
 
 1. List the candidates: `~/.config/ghostty/bin/ghostty-todo repos` prints the
-   git repos on disk, one `name<TAB>path` a line.
+   git repos the todo list knows (those its items are in, and their
+   neighbours), one `name<TAB>path` a line; with an empty list it knows none.
 2. If the user names one, even loosely ("my dotfiles", "pixel mcp" for
    pixel-mcp), that's the repo.
 3. Otherwise search those repos for what the item is about, read-only, with

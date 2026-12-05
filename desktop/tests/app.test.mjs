@@ -102,7 +102,13 @@ test('Shell here opens your shell in the agent’s folder', async () => {
 })
 
 test('opening a finished agent marks it read, and a stopped one restarts', async () => {
+  // The shell from the test before is still open: leaving it asks first,
+  // and No keeps it.
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  assert.equal(await t.answer(false), 'Close the shell? Anything running in it stops.')
+  assert.equal(await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).count(), 1)
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await t.answer(true)
   await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await until('s-done to move to Idle', async () => (await d.get('/v1/agents')).body.agents.find(a => a.id === 's-done')?.state === 'idle')
   await nav('board')

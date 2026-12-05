@@ -167,7 +167,12 @@ export function agentServices(w: AgentWorld): AgentServices {
       return info('')
     }
     const sent = await w.tabs('send-keys', '-t', pane, answerKey(allow))
-    if (sent.ok) answered.set(a.id, { screen, at: w.now() })
+    if (sent.ok) {
+      // Only the ones still settling: dominusd runs for days, and each
+      // keeps a whole screen.
+      for (const [id, x] of answered) if (w.now() - x.at >= ANSWER_SETTLE_MS) answered.delete(id)
+      answered.set(a.id, { screen, at: w.now() })
+    }
     said({ ok: sent.ok, ...(sent.ok ? {} : { err: sent.err }) })
     const what = permissionTool(a.cmd)
     if (!sent.ok) return bad(t(allow ? 'hub.notes.allowFailed' : 'hub.notes.denyFailed', { what, err: brief(sent.err) }))

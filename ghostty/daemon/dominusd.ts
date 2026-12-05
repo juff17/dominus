@@ -331,11 +331,25 @@ async function main(): Promise<void> {
     log.info('stopped', { pid: process.pid, reason })
     process.exit(0)
   }
+  // A stop that waits for work under way first, queued once per reason: a
+  // second, queued while the first waited, would take stop()'s "second
+  // signal" way out mid-drain. `still` is asked again once the work is done.
+  const queued = new Set<string>()
+  const stopOnceSettled = (reason: string, settled: () => Promise<unknown>, still: () => boolean = () => true) => {
+    if (stopping || queued.has(reason)) return
+    queued.add(reason)
+    void settled().then(() => {
+      queued.delete(reason)
+      if (!stopping && still()) void stop(reason)
+    })
+  }
+  const idleNow = () => !stay && !ctx.streams() && Date.now() - lastUsed > IDLE_EXIT_MS
   const idle = setInterval(() => {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     // The hub, the rails and the popups each hold a stream open.
     if (stay || ctx.streams()) return touch()
-    if (Date.now() - lastUsed > IDLE_EXIT_MS) void ctx.settled().then(() => stop('idle'))
+    // A client that came while an action ran keeps it up.
+    if (idleNow()) stopOnceSettled('idle', () => ctx.settled(), idleNow)
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
   // A pull or a merge moved the checkout on: the next client starts a
@@ -345,7 +359,7 @@ async function main(): Promise<void> {
   if (!stay)
     stopFollowing = onNewBuild((from, to) => {
       log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
-      void Promise.all([ctx.settled(), requests.idle()]).then(() => stop('new code'))
+      stopOnceSettled('new code', () => Promise.all([ctx.settled(), requests.idle()]))
     })
 }
 

@@ -457,7 +457,14 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const jobs = green || sameJobs ? null : await maybeAll(() => pages(jobsPath, GITLAB_PAGES.jobs, 'jobs', url))
       const pr = gitlabPr(item, { mr, approvals, discussions, jobs }, host)
       if (!pr) return null
-      const { approvedBy, required, waiting, threads } = reuse?.reviews ?? pr.reviews
+      // A part whose call failed keeps what the last refresh read, rather
+      // than reading as no approvals and no threads.
+      const fresh = {
+        ...pr.reviews,
+        ...(approvals === null && had ? { approvedBy: had.reviews.approvedBy, required: had.reviews.required, waiting: had.reviews.waiting } : {}),
+        ...(discussions === null && had ? { threads: had.reviews.threads } : {}),
+      }
+      const { approvedBy, required, waiting, threads } = reuse?.reviews ?? fresh
       const reviews = { ...pr.reviews, approvedBy, required, waiting, threads, reviewers: [...new Set([...pr.reviews.reviewers, ...approvedBy])] }
       // A part that failed this time isn't kept (no stamp, no pipeline), so
       // the next refresh asks for it again.

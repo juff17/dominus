@@ -56,7 +56,7 @@
   "repos/u/gad/actions/runs?head_sha=a1b2c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0&per_page=100": {
     "total_count": 2,
     "workflow_runs": [
-      {"id": 900, "name": "Fork CI", "status": "action_required", "conclusion": null,
+      {"id": 900, "name": "Fork CI", "status": "completed", "conclusion": "action_required",
        "html_url": "https://github.com/u/gad/actions/runs/900"},
       {"id": 901, "name": "CI", "status": "in_progress", "conclusion": null,
        "html_url": "https://github.com/u/gad/actions/runs/901"}

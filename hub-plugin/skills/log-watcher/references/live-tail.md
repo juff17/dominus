@@ -92,6 +92,7 @@ Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
 | `[error]` | Default error pattern matched |
 | `[match]` | A `--match` pattern (user request or change marker) matched |
 | `[repeat]` | An already reported message repeated N times |
+| `[setup]` | The watch can't start (kubectl isn't installed, the deployment doesn't exist) and the script exited. Do not re-arm: relay the line and stop |
 | `[unwatched]` | The user stopped this watch from Monitors (`x`) and the script exited. A watcher killed that way first exits with no event; the re-arm brings this line. Do not re-arm: give the watch summary and stop |
 | indented line | Stack trace lines that followed the error above |
 

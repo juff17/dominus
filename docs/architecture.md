@@ -382,7 +382,7 @@ A few places spell a name themselves, as they can't load a reader:
   `layout.conf`'s key bindings name the tab server's socket, since tmux
   config can't source the shell libraries. `bin/ghostty-claude-ping` checks
   that socket too, before it finds the libraries.
-- `viewer/todo/todo.ts`'s `OLD_STORE` is where the todo list lived before,
+- `services/todos/store.ts`'s `OLD_STORE` is where the todo list lived before,
   read once to move it. `bin/ghostty-viewer`'s own temp folder isn't a
   shared path.
 - `agents/sandbox.json`, which Claude Code reads, writes the state folder as

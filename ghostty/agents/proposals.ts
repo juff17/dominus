@@ -185,11 +185,13 @@ export type ApprovalScript = Partial<Pick<Proposal, 'id' | 'kind' | 'script'>>
 
 // Where an approval.py may be run from: a skill of the hub plugin, as
 // Claude Code installed it (plugins/cache/<marketplace>/dominus/<version>),
-// or as this repo, or a worktree of it, holds it. A proposal file names its
-// script, and the folder it's in is one an agent can write, so one naming
-// its own approval.py elsewhere (another plugin's folder included) is never
-// run. Judged by where a link points.
-const SCRIPT_UNDER: readonly RegExp[] = [/^plugins\/cache\/[^/]+\/dominus\/[^/]+\/skills\/[^/]+\/scripts\/approval\.py$/, /^hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/, /^\.claude\/worktrees\/[^/]+\/hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/]
+// or as this repo holds it. A proposal file names its script, and the folder
+// it's in is one an agent can write, so one naming its own approval.py
+// elsewhere (another plugin's folder included) is never run. Not a worktree's:
+// a sandboxed agent may write those (launch.ts keeps it off the checkout's
+// own hub-plugin), and approving would run what it wrote outside the
+// sandbox. Judged by where a link points.
+const SCRIPT_UNDER: readonly RegExp[] = [/^plugins\/cache\/[^/]+\/dominus\/[^/]+\/skills\/[^/]+\/scripts\/approval\.py$/, /^hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/]
 export function trustedRoots(claudeDir = CLAUDE_DIR, repo = dirname(CONF)): string[] {
   return [claudeDir, repo].map(r => (existsSync(r) ? realpathSync(r) : r))
 }

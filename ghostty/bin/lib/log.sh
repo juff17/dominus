@@ -48,7 +48,8 @@ ah_json_string() {
 ah_log_line() {
   local level=$1 component=$2 message=$3
   shift 3
-  local t=$EPOCHREALTIME stamp frac json='' key value
+  # Bash writes it with the locale's decimal point: a comma under de_DE.
+  local t=${EPOCHREALTIME/[!0-9]/.} stamp frac json='' key value
   TZ=UTC printf -v stamp '%(%Y-%m-%dT%H:%M:%S)T' "${t%.*}"
   frac=${t#*.}
   while (($# >= 2)); do
@@ -91,6 +92,11 @@ ah_log() {
       size=$(stat -c %s "$file" 2>/dev/null) || size=0
       ((size > AH_LOG_MAX_BYTES)) && mv -f "$file" "$file.1"
     fi
-    printf '%s\n' "$REPLY" >>"$file"
+    # Only a plain file or none: never through a link (an agent could link a
+    # log to ~/.zshrc, and this runs outside its sandbox) nor into a FIFO,
+    # which would hold this until a reader came. Its logs folder is one no
+    # sandboxed agent may write (agents/sandbox.json), which closes the gap
+    # between the test and the write.
+    [[ ! -e $file && ! -L $file || -f $file && ! -L $file ]] && printf '%s\n' "$REPLY" >>"$file"
   } 2>/dev/null || true
 }

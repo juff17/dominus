@@ -552,7 +552,7 @@ test("only a skill's approval.py under the plugin's own folders is run: never on
   const installed = at(claude, 'plugins', 'cache', 'dominus', 'dominus', '1.2.0', 'skills', 'pr-babysit', 'scripts', 'approval.py')
   assert.equal(trustedScript(installed, roots), true, 'as Claude Code installed it')
   assert.equal(trustedScript(at(repo, 'hub-plugin', 'skills', 'review', 'scripts', 'approval.py'), roots), true, 'this repo')
-  assert.equal(trustedScript(at(repo, '.claude', 'worktrees', 'wt', 'hub-plugin', 'skills', 'test', 'scripts', 'approval.py'), roots), true, 'a worktree of it')
+  assert.equal(trustedScript(at(repo, '.claude', 'worktrees', 'wt', 'hub-plugin', 'skills', 'test', 'scripts', 'approval.py'), roots), false, 'not a worktree of it, which a sandboxed agent may write')
   const elsewhere = at(TMP, 'trust', 'agent-cache', 'skills', 'x', 'scripts', 'approval.py')
   assert.equal(trustedScript(elsewhere, roots), false, 'outside the plugin')
   assert.equal(trustedScript(at(claude, 'plugins', 'data', 'x', 'skills', 'y', 'scripts', 'approval.py'), roots), false, "another plugin's folder")

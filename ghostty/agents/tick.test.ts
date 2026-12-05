@@ -213,6 +213,10 @@ test('a tick reads only the live sessions’ review marks, and prunes a mark a d
     writeFileSync(join(dir, id), '')
     utimesSync(join(dir, id), old, old)
   }
+  await d.tick()
+  // Nothing goes before the background jobs are known: a stopped one's
+  // session keeps its marks.
+  await d.jobsListed()
   const first = await d.tick()
   // Looked at two days ago, but only seen gone now: kept for a day.
   assert.deepEqual(readdirSync(dir).sort(), ['done', 'gone1', 'gone2', 'tabperm'])

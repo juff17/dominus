@@ -44,6 +44,9 @@ export type Pipe = {
   at: number
   pr: string
   prRef: string
+  // GitLab's updated_at as it read it: a pipeline is taken from the last
+  // refresh only while this hasn't moved (unchanged()).
+  updated?: string
 }
 
 // A failure keeps the pipes it had.
@@ -243,6 +246,7 @@ export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, proje
     at: time(p.created_at) || time(p.updated_at),
     pr,
     prRef,
+    updated: str(p.updated_at),
   }
 }
 
@@ -393,15 +397,25 @@ async function githubJobs(c: Client, host: string, r: string, id: number): Promi
   return { jobs: await jobPages(c, 'gh', host, `${r}/actions/runs/${id}/jobs`, id, page => list(rec(page).jobs)) }
 }
 
+// Lists of pipelines or runs as one, newest first (ids only grow), each once,
+// as the first list has it (a tag list's may be leaner).
+function newestFirst(lists: readonly Json[][]): Json[] {
+  const byId = new Map<number, Json>()
+  for (const l of lists) for (const x of l) if (!byId.has(num(x.id))) byId.set(num(x.id), x)
+  return [...byId.values()].sort((a, b) => num(b.id) - num(a.id))
+}
+
+// The newest 30 alone lose the default branch's and the tags' in a busy
+// repo, where MR or PR pipelines fill them: those are asked for by ref too.
 async function gitlabProject(c: Client, host: string, project: string, refs: readonly string[], before?: PipeHost): Promise<Pipe[]> {
   const p = `projects/${enc(project)}`
   const info = rec(await c.call('gl', host, p))
   const main = str(info.default_branch)
   const recent = list(await c.call('gl', host, `${p}/pipelines?per_page=30`))
-  const tags = refs.some(r => r !== 'default branch')
-    ? new Set(list(await c.call('gl', host, `${p}/pipelines?scope=tags&per_page=30`)).map(x => num(x.id)))
-    : new Set<number>()
-  const kept = latestPerRef(recent, x => str(x.ref), x => str(x.ref), ref => refMatches(ref, refs, main))
+  const onMain = main && refs.includes('default branch') ? list(await c.call('gl', host, `${p}/pipelines?ref=${enc(main)}&per_page=5`)) : []
+  const tagged = refs.some(r => r !== 'default branch') ? list(await c.call('gl', host, `${p}/pipelines?scope=tags&per_page=30`)) : []
+  const tags = new Set(tagged.map(x => num(x.id)))
+  const kept = latestPerRef(newestFirst([recent, onMain, tagged]), x => str(x.ref), x => str(x.ref), ref => refMatches(ref, refs, main))
   const pipes = await pool(
     kept,
     4,
@@ -410,14 +424,17 @@ async function gitlabProject(c: Client, host: string, project: string, refs: rea
   return pipes.filter((x): x is Pipe => x !== null)
 }
 
-// Once a pipeline has finished or waits on a person, only a change of its
-// status (a retry, a job played) changes its jobs, and the list it came in
-// says that. So the last refresh's is kept and its jobs aren't read again.
+// Once a pipeline has finished or waits on a person, only a change (a retry,
+// a job played) changes its jobs, and the list it came in says that by its
+// updated_at: its status alone doesn't, as one played gate can run and stop
+// at the next, manual again. So the last refresh's is kept, its jobs not read
+// again, only while both match.
 const SETTLED = new Set<PipeState>(['passed', 'failed', 'canceled', 'skipped', 'manual'])
 function unchanged(before: PipeHost | undefined, project: string, pr: string, x: Json): Pipe | null {
   const id = num(x.id)
   const had = before?.pipes.find(p => p.forge === 'gl' && p.project === project && p.pr === pr && p.id === id)
-  return had && SETTLED.has(had.state) && GL_STATE[str(x.status)] === had.state ? had : null
+  const same = !!had?.updated && had.updated === str(x.updated_at)
+  return had && same && SETTLED.has(had.state) && GL_STATE[str(x.status)] === had.state ? had : null
 }
 
 async function gitlabPr(c: Client, host: string, pr: PrSource, before?: PipeHost): Promise<Pipe[]> {
@@ -447,7 +464,8 @@ async function githubProject(c: Client, host: string, project: string, refs: rea
   const r = `repos/${project}`
   const main = str(rec(await c.call('gh', host, r)).default_branch)
   const runs = list(rec(await c.call('gh', host, `${r}/actions/runs?per_page=30`)).workflow_runs)
-  const kept = latestPerRef(runs, x => str(x.head_branch), x => `${str(x.head_branch)}\t${str(x.name)}`, ref => refMatches(ref, refs, main))
+  const onMain = main && refs.includes('default branch') ? list(rec(await c.call('gh', host, `${r}/actions/runs?branch=${enc(main)}&exclude_pull_requests=true&per_page=10`)).workflow_runs) : []
+  const kept = latestPerRef(newestFirst([runs, onMain]), x => str(x.head_branch), x => `${str(x.head_branch)}\t${str(x.name)}`, ref => refMatches(ref, refs, main))
   return githubRuns(c, host, project, kept, {})
 }
 

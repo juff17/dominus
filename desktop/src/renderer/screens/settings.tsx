@@ -39,12 +39,14 @@ export function Settings() {
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
-  const change = async (key: string, value: unknown) => {
+  // Whether dominusd took it.
+  const change = async (key: string, value: unknown): Promise<boolean> => {
     const r = await call<{ warning: string | null }>('PATCH', '/v1/settings', { [key]: value })
     const res = messageOf(r)
     if (!res.isOk) say(res)
     else if (r.body.warning) say({ isOk: false, message: r.body.warning })
     reload()
+    return res.isOk
   }
   // One reset for everything, in General, in place of one on every row.
   const resetAll = async () => {
@@ -151,7 +153,7 @@ export function Settings() {
   )
 }
 
-function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<void> }) {
+function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: string, v: unknown) => Promise<boolean> }) {
   const key = r.key as string
   return (
     <div data-setting={key} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
@@ -173,7 +175,7 @@ function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: 
   )
 }
 
-function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<void> }) {
+function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolean> }) {
   const [text, setText] = useState('')
   const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v))
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
@@ -206,7 +208,12 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<void> 
       setText(String(r.value ?? ''))
       return
     }
-    if (!same(v, r.value)) void change(v)
+    // Refused, the field shows what's saved again: left as typed, leaving
+    // it would send it again.
+    if (!same(v, r.value))
+      void change(v).then(took => {
+        if (!took) setText(asText(r.value))
+      })
   }
   return (
     <form

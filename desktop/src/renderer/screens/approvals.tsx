@@ -99,9 +99,15 @@ export function Approvals() {
                       {p.result?.message || 'approved, waiting on its session'}
                     </span>
                   </span>
-                  {agent && (
+                  {agent ? (
                     <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() => openAgent(agent)}>
                       Go
+                    </button>
+                  ) : (
+                    // Its session is gone: nothing will take it, so it can only
+                    // be cleared.
+                    <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() => void act('DELETE', `/v1/proposals/${enc(p.id)}`)}>
+                      Dismiss
                     </button>
                   )}
                 </div>

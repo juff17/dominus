@@ -44,6 +44,27 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
     const term = new Terminal({ theme: THEME, fontFamily: '"JetBrains Mono", ui-monospace, monospace', fontSize: 12.5, lineHeight: 1.2, cursorBlink: true, allowProposedApi: true, scrollback: 5000 })
     const fit = new FitAddon()
     term.loadAddon(fit)
+    // tmux copies a selection through OSC 52, which xterm.js leaves to the
+    // page: to the clipboard. A query (?) gets nothing back.
+    const osc = term.parser.registerOscHandler(52, data => {
+      const b64 = data.slice(data.indexOf(';') + 1)
+      if (!b64 || b64 === '?') return true
+      try {
+        D().clipboard.write(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))))
+      } catch {
+        // Not base64: nothing to copy, and the terminal goes on.
+      }
+      return true
+    })
+    // Ctrl+Shift+C copies the selection, as in a terminal: Ctrl+C is the
+    // program's.
+    term.attachCustomKeyEventHandler(e => {
+      if (e.type === 'keydown' && e.ctrlKey && e.shiftKey && e.code === 'KeyC' && term.hasSelection()) {
+        D().clipboard.write(term.getSelection())
+        return false
+      }
+      return true
+    })
     term.open(el)
     fit.fit()
     const offData = D().pty.onData((tid, text) => tid === id && term.write(text))
@@ -62,6 +83,7 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
     term.focus()
     return () => {
       ro.disconnect()
+      osc.dispose()
       input.dispose()
       offData()
       offExit()

@@ -316,6 +316,12 @@ function setupBody(s: TicketsState, cols: number, envPath: string): string[] {
   const u = s.setup
   const gone = missing(u)
   const lines: string[] = [blank(cols, BASE)]
+  // Not "not set in .env" before dominusd has said: that would send you to
+  // fix a file that may be right.
+  if (!s.heard) {
+    lines.push(render([[` ${t('tickets.setup.waiting')}`, fg(P.sub)]], cols, BASE))
+    return lines
+  }
   const row = (m: Span, label: string, value: string, tone = P.sub) => render([m, [label.padEnd(18), fg(P.text)], [value, fg(tone)]], cols, BASE)
   lines.push(render([[gone.length ? ` ${t('tickets.setup.needs')}` : ` ${t('tickets.setup.ready')}`, BOLD + fg(ACCENT)]], cols, BASE))
   lines.push(render([[` ${t('tickets.setup.intro', { path: envPath })}`, fg(P.sub)]], cols, BASE), blank(cols, BASE))

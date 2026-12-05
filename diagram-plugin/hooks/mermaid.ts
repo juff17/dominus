@@ -52,6 +52,22 @@ async function resize($: EngineInterface, file: string, geometry: string) {
   return false
 }
 
+// A folder of its own for one render. The cache folder is one a sandboxed
+// agent can write, and a file there named in advance (the browser's config
+// mmdc reads, the source, the picture ImageMagick rewrites) could be a link
+// it planted or swapped in. Only the finished files go there, by rename,
+// which replaces a link rather than follow it.
+export async function scratch($: EngineInterface): Promise<string | null> {
+  const made = await $.process.run(['mktemp', '-d', '-t', 'diagram-pane.XXXXXXXX'])
+  return made.exitCode === 0 ? made.stdout.trim() || null : null
+}
+
+// Moves a finished file into the cache folder; the reason when it can't.
+export async function keep($: EngineInterface, from: string, to: string): Promise<string | null> {
+  const moved = await $.process.run(['mv', '-fT', from, to])
+  return moved.exitCode === 0 ? null : moved.stderr.trim() || `couldn't keep ${to}`
+}
+
 export async function renderMermaid(
   $: EngineInterface,
   title: string,
@@ -59,31 +75,38 @@ export async function renderMermaid(
   id = newId(),
 ): Promise<Diagram | { error: string }> {
   const dir = await cacheDir($)
-  const input = `${dir}/${id}.mmd`
   const output = `${dir}/${id}.png`
-  const config = `${dir}/${id}.json`
-  const puppeteer = `${dir}/puppeteer.json`
+  const tmp = await scratch($)
+  if (!tmp) return { error: "Couldn't make a folder to draw in" }
+  try {
+    const input = `${tmp}/diagram.mmd`
+    const config = `${tmp}/config.json`
+    const puppeteer = `${tmp}/puppeteer.json`
+    const drawn = `${tmp}/diagram.png`
+    await $.fs.write(input, mermaid)
+    await $.fs.write(config, JSON.stringify(mermaidConfig(await ghosttyColors($))))
+    await $.fs.write(puppeteer, JSON.stringify({ executablePath: CHROME }))
 
-  await $.process.run(['mkdir', '-p', dir])
-  await $.fs.write(input, mermaid)
-  await $.fs.write(config, JSON.stringify(mermaidConfig(await ghosttyColors($))))
-  await $.fs.write(puppeteer, JSON.stringify({ executablePath: CHROME }))
-
-  const ran = await $.process.run(
-    [
-      `${$.plugin.root}/node_modules/.bin/mmdc`,
-      ...['-q', '-i', input, '-o', output, '-c', config, '-p', puppeteer],
-      ...['-b', 'transparent', '-s', String(SCALE)],
-    ],
-    { timeoutMs: 60_000 },
-  )
-  await $.process.run(['rm', '-f', input, config])
-  if (ran.exitCode !== 0) {
-    const error = ran.stderr.match(/Error:[\s\S]*?(?=\n\s+at |$)/)?.[0] ?? ran.stderr
-    return { error: error.trim().slice(0, 1500) }
+    const ran = await $.process.run(
+      [
+        `${$.plugin.root}/node_modules/.bin/mmdc`,
+        ...['-q', '-i', input, '-o', drawn, '-c', config, '-p', puppeteer],
+        ...['-b', 'transparent', '-s', String(SCALE)],
+      ],
+      { timeoutMs: 60_000 },
+    )
+    if (ran.exitCode !== 0) {
+      const error = ran.stderr.match(/Error:[\s\S]*?(?=\n\s+at |$)/)?.[0] ?? ran.stderr
+      return { error: error.trim().slice(0, 1500) }
+    }
+    const size = await fitPng($, drawn)
+    await $.process.run(['mkdir', '-p', dir])
+    const why = await keep($, drawn, output)
+    if (why) return { error: why }
+    return { id, title, mermaid, file: output, ...size, opened: Date.now() }
+  } finally {
+    await $.process.run(['rm', '-rf', tmp])
   }
-
-  return { id, title, mermaid, file: output, ...(await fitPng($, output)), opened: Date.now() }
 }
 
 // Shrinks a PNG to what the pane takes, and gives its size. Without

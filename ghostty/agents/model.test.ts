@@ -12,7 +12,7 @@ import { promptLine } from './text.ts'
 import { type BgChild, BgTimeout, SANDBOX_SETTINGS, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
 import { SANDBOX } from '../core/prompts/shared.ts'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { set as setSetting } from '../settings/settings.ts'
@@ -571,7 +571,7 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
 })
 
 test('the sandbox settings are strict, and tell rm-guard', () => {
-  const s = JSON.parse(readFileSync(SANDBOX_SETTINGS, 'utf8'))
+  const s = JSON.parse(SANDBOX_SETTINGS)
   assert.equal(s.sandbox.enabled, true)
   assert.equal(s.sandbox.autoAllowBashIfSandboxed, true)
   assert.equal(s.sandbox.allowUnsandboxedCommands, false, 'no retries outside the sandbox')

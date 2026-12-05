@@ -26,7 +26,10 @@ def pr_base(forge, number):
 
 # What the agent records with --set. A file apart from the state, because the
 # running watcher rewrites the state on every poll and would undo a --set.
-NOTE_KEYS = ("lease_sha", "worktree", "clone", "branch", "remote")
+# base and base_remote: the branch the PR merges into, and the PR repo's own remote
+# (a fork's being elsewhere); the watcher saves them, so a push lists only
+# the branch's own commits.
+NOTE_KEYS = ("lease_sha", "worktree", "clone", "branch", "remote", "base", "base_remote")
 
 
 def notes_path(base, session):
@@ -93,8 +96,21 @@ def outcomes(key, session, tell=None):
         pid = str(p.get("id"))
         try:
             event = outcome(p, tell)
-        # SystemExit is path_of() refusing an id that isn't one.
-        except (KeyError, TypeError, AttributeError, SystemExit) as e:
+        # SystemExit with a message is path_of() refusing an id that isn't
+        # one. One with a code is the watcher ending (stdout closed, SIGTERM
+        # from a re-arm) while it told this: that must end it, not be told
+        # as a proposal that can't be read.
+        except SystemExit as e:
+            if e.code is None or isinstance(e.code, int):
+                raise
+            event = None
+            if first_time("unreadable", pid):
+                LOGGER.warning("proposal unreadable", id=pid, err=e)
+                event = Outcome(f"proposal {pid} can't be read ({type(e).__name__}: {e}); "
+                                f"dismiss it with approval.py dismiss {pid}")
+                if tell:
+                    tell(event)
+        except (KeyError, TypeError, AttributeError) as e:
             event = None
             if first_time("unreadable", pid):
                 LOGGER.warning("proposal unreadable", id=pid, err=e)
@@ -128,8 +144,13 @@ def expire(key, why):
             if approvals.remove(pid):
                 gone.append(pid)
                 LOGGER.info("proposal expired", id=pid, kind=p.get("kind"), why=why)
-        # SystemExit is path_of() refusing an id that isn't one.
-        except (OSError, SystemExit) as e:
+        # SystemExit with a message is path_of() refusing an id that isn't
+        # one; one with a code is the watcher ending, which must go on.
+        except SystemExit as e:
+            if e.code is None or isinstance(e.code, int):
+                raise
+            LOGGER.warning("proposal not expired", id=pid, err=e)
+        except OSError as e:
             LOGGER.warning("proposal not expired", id=pid, err=e)
     return gone
 

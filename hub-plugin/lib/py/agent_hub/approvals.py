@@ -210,8 +210,15 @@ def history():
 
 # ------------------------------------------------------------ git and the forge
 
+# The worktree is an agent's, and approve runs outside its sandbox: nothing
+# its config or tree names runs (an fsmonitor, hooks such as pre-push, an
+# ext:: transport). The agent ran its checks before proposing.
+SAFE_GIT = ["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"]
+
+
 def git(cwd, *args):
-    p = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True, timeout=min(120, max(1, time_left())))
+    p = subprocess.run(["git", *SAFE_GIT, "-C", cwd, *args], capture_output=True, text=True,
+                       timeout=min(120, max(1, time_left())))
     if p.returncode != 0:
         err = (p.stderr or p.stdout).strip()
         raise RuntimeError(err.splitlines()[-1] if err else f"git {args[0]} failed")

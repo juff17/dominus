@@ -76,3 +76,17 @@ test('the same key with another body is refused; a bad key too; a failure is not
   await once('g', call({ method: 'GET' }), get)
   assert.equal(gets, 2)
 })
+
+test('a 202 is kept while its action runs and once it went through, and let go once it failed', async () => {
+  const once = idempotency()
+  let runs = 0
+  const action = (isOk: boolean) => async (): Promise<Reply> => (runs++, { status: 202, json: { actionId: `a${runs}` }, outcome: Promise.resolve({ isOk }) })
+  await once('ok', call(), action(true))
+  await new Promise(r => setImmediate(r))
+  await once('ok', call(), action(true))
+  assert.equal(runs, 1, 'went through: the first reply again')
+  await once('bad', call(), action(false))
+  await new Promise(r => setImmediate(r))
+  await once('bad', call(), action(false))
+  assert.equal(runs, 3, 'failed on the stream: asked again, it runs again')
+})

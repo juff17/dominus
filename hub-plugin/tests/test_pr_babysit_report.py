@@ -36,8 +36,9 @@ def snap(sha=A, checks=(), comments=(), reviews=(), state="open", **extra):
             "fork": False, "checks": list(checks), "comments": list(comments), "reviews": list(reviews), **extra}
 
 
-def comment(id, author="alice", where="", body="nit", resolved=False):
-    return {"id": id, "author": author, "where": where, "body": body, "url": f"https://x/{id}", "resolved": resolved}
+def comment(id, author="alice", where="", body="nit", resolved=False, thread=None):
+    return {"id": id, "author": author, "where": where, "body": body, "url": f"https://x/{id}", "resolved": resolved,
+            "thread": thread}
 
 
 class Case(unittest.TestCase):
@@ -239,6 +240,14 @@ class Comments(Case):
         # Resolved and unresolved again: not again.
         self.poll(snap(comments=[comment("rc:2", resolved=True)]))
         self.assertEqual(self.poll(snap(comments=[comment("rc:2")])), [])
+
+    def test_a_reply_to_a_resolved_thread_is_told_though_it_stays_resolved(self):
+        first = comment("rc:1", resolved=True, thread="t1")
+        self.assertEqual(self.poll(snap(comments=[first])), [])
+        reply = comment("rc:3", body="one more thing", resolved=True, thread="t1")
+        self.assertEqual(self.poll(snap(comments=[first, reply])), ['[comment] @alice: "one more thing" id=rc:3 https://x/rc:3'])
+        # Another resolved thread first seen now: read, not told.
+        self.assertEqual(self.poll(snap(comments=[first, reply, comment("rc:4", resolved=True, thread="t2")])), [])
 
 
 class Reviews(Case):

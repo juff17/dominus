@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { config, createState, moveCursor, pinEdit } from './state.ts'
+import { type State, config, createState, keepCursor, moveCursor, pinEdit } from './state.ts'
 import { editPrompt } from './todo-ui.ts'
 
 const argv = (dir?: string): string[] => ['node', 'todo-view.ts', ...(dir ? [dir] : [])]
@@ -40,4 +40,20 @@ test('the edit form keeps the cursor on its item, and closes once the item leave
   assert.equal(s.cursorId, 'b')
   assert.equal(pinEdit(s, [{ id: 'a' }]), false, 'done or deleted elsewhere')
   assert.equal(s.prompt, null)
+})
+
+test('an item gone from under the cursor leaves it on the next one drawn, or the one before, not the top', () => {
+  const s = createState(config({}, argv(), '/cwd'))
+  const row = (id: string) => ({ text: id, item: { id } as State['items'][number] })
+  s.drawn = [{ text: 'header', header: true }, row('a'), row('b'), row('c'), row('d')]
+  s.cursorId = 'c'
+  keepCursor(s, [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }])
+  assert.equal(s.cursorId, 'c', 'still there: stays')
+  keepCursor(s, [{ id: 'a' }, { id: 'b' }, { id: 'd' }])
+  assert.equal(s.cursorId, 'd')
+  keepCursor(s, [{ id: 'a' }, { id: 'b' }])
+  assert.equal(s.cursorId, 'b', 'the last one: the one before')
+  s.cursorId = 'z'
+  keepCursor(s, [{ id: 'a' }])
+  assert.equal(s.cursorId, 'z', 'never drawn: nothing to go by')
 })

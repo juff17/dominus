@@ -17,7 +17,6 @@ import {
   type MonitorsState,
   prList,
   selectedPr,
-  targets,
 } from '../state.ts'
 import { BASE, BOX, DIM, SEL, SUB, blank, hiddenLine, lit, rule } from '../look.ts'
 
@@ -249,7 +248,7 @@ export function prs(s: MonitorsState, w: number, height: number, now: number): {
   if (s.drawer) {
     const visible = new Set(rows.slice(scroll, scroll + listH).map(r => sameUrl(r.pr.url)))
     const offScreen = [...s.prs.marked].filter(u => !visible.has(u)).length
-    lines.push(...drawerLines(s, s.drawer, targets(s), offScreen, w))
+    lines.push(...drawerLines(s, s.drawer, s.drawer.prs, offScreen, w))
   } else if (sel) lines.push(blank(w), ...infoBox(s, sel, w, now))
   return { lines, scroll }
 }

@@ -349,6 +349,31 @@ test('a new token of the same length makes a new Jira client', async t => {
   assert.deepEqual(made, ['secret-token', 'fresh-token!'])
 })
 
+test('another JIRA_SITE asks its own cloud id, not the saved one, and who "me" is again', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  let env: Record<string, string> = ENV
+  const ids: string[] = []
+  let asked = 0
+  const inner = w.tracker(configOf(ENV, SETTINGS))
+  const io: World = {
+    ...w,
+    env: () => env,
+    settings: () => ({ ...SETTINGS, 'jira.cloudId': 'acme-cloud' }) as Settings,
+    tracker: c => {
+      ids.push(c.cloudId)
+      return { ...inner, me: async () => (asked++, inner.me()) }
+    },
+  }
+  const fx = ticketsService(start(setup, prefs), io)
+  await fx.refresh()
+  env = { ...ENV, JIRA_SITE: 'https://other.atlassian.net' }
+  await fx.refresh()
+  assert.deepEqual(ids, ['acme-cloud', ''], 'the saved id was asked of acme')
+  assert.equal(asked, 2, 'me again for the other site')
+})
+
 test('pressing start again while an agent is starting starts no second one', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))

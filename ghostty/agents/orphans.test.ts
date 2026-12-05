@@ -13,7 +13,7 @@ const root = mkdtempSync(join(tmpdir(), 'orphans-'))
 after(() => rmSync(root, { recursive: true, force: true }))
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_LOG_DIR ??= join(root, 'logs')
-const { ORPHAN_GRACE_MS, orphanSweeper } = await import('./orphans.ts')
+const { ORPHAN_GRACE_MS, UNLISTED_KEEP_MS, orphanSweeper } = await import('./orphans.ts')
 
 const T0 = Date.UTC(2026, 10, 14, 12, 0, 0)
 
@@ -73,6 +73,16 @@ test('a session back within the grace keeps its proposal, and its clock starts o
   assert.deepEqual(w.left(), ['p1.json'])
   await w.sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS + 30_000 + ORPHAN_GRACE_MS)
   assert.deepEqual(w.left(), [])
+})
+
+test('with the background jobs unlisted, only a proposal written days ago counts as an orphan', async () => {
+  const w = world()
+  w.propose('new', 'gone', { at: T0 - 60_000 })
+  w.propose('old', 'gone', { at: T0 - UNLISTED_KEEP_MS })
+  w.propose('undated', 'gone')
+  await w.sweeper.sweep(new Set(), T0, false)
+  await w.sweeper.sweep(new Set(), T0 + ORPHAN_GRACE_MS, false)
+  assert.deepEqual(w.left(), ['new.json', 'undated.json'], 'a stopped job can still be restarted and hear them')
 })
 
 test('one being approved right now is left, and tried again on the next sweep', async () => {

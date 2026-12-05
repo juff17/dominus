@@ -15,6 +15,11 @@ import { t } from '../core/text.ts'
 const log = logger('watch')
 
 export const ORPHAN_GRACE_MS = 60_000
+// With the background jobs unlisted (a claude without `agents --json`, or
+// one whose list won't parse), a stopped job's session looks as gone as an
+// ended one, and it can still be restarted. Its proposals are kept this long
+// past their writing before they count as orphans, rather than forever.
+export const UNLISTED_KEEP_MS = 3 * 24 * 3600_000
 const SWEEP_MS = 10_000
 
 // How an orphan goes. Never through its approval.py: which script a
@@ -46,8 +51,9 @@ export type OrphanOptions = {
 export type Orphans = {
   // `live`: the ids of the Claude sessions running now. The watch doesn't
   // wait for it, so a slow approval.py can't hold up a tick; a sweep while
-  // one is still going does nothing.
-  sweep(live: ReadonlySet<string>, at: number): Promise<void>
+  // one is still going does nothing. `jobsListed` false: the stopped
+  // background jobs, which count as live, aren't known (UNLISTED_KEEP_MS).
+  sweep(live: ReadonlySet<string>, at: number, jobsListed?: boolean): Promise<void>
 }
 
 export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: OrphanOptions): Orphans {
@@ -57,20 +63,21 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
 
   const drop = async (p: Proposal): Promise<boolean> => (await dismiss(p)).ok
 
-  async function sweep(live: ReadonlySet<string>, at: number): Promise<void> {
+  async function sweep(live: ReadonlySet<string>, at: number, jobsListed = true): Promise<void> {
     if (busy || at - sweptAt < SWEEP_MS || !existsSync(sessionsDir)) return
     sweptAt = at
     busy = true
     try {
-      await dropOrphans(live, at)
+      await dropOrphans(live, at, jobsListed)
     } finally {
       busy = false
     }
   }
 
-  async function dropOrphans(live: ReadonlySet<string>, at: number): Promise<void> {
+  async function dropOrphans(live: ReadonlySet<string>, at: number, jobsListed: boolean): Promise<void> {
     // A hand-back too: with its session gone nothing would ever take it.
-    const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session))
+    const old = (p: Proposal): boolean => p.at !== undefined && at - p.at >= UNLISTED_KEEP_MS
+    const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session) && (jobsListed || old(p)))
     const ids = new Set(orphans.map(p => p.id))
     for (const id of goneSince.keys()) if (!ids.has(id)) goneSince.delete(id)
     for (const p of orphans) {

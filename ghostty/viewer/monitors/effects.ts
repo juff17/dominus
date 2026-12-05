@@ -25,7 +25,7 @@ import {
 import type { AttachOptions } from '../../services/monitors/attach.ts'
 import type { Pr } from '../../services/monitors/forge.ts'
 import { type LogsSpec, logsName } from '../../services/monitors/logs.ts'
-import type { Gate, Pipe } from '../../services/monitors/pipelines.ts'
+import { type Gate, type Pipe, gateKey } from '../../services/monitors/pipelines.ts'
 import { matchName, matchTarget } from '../../services/monitors/rows.ts'
 import type { Result } from '../../services/result.ts'
 import type { Image } from '../../core/images.ts'
@@ -255,9 +255,13 @@ async function runGate(c: Ctx, f: Fetching, pipe: Pipe, gate: Gate): Promise<voi
   const { s, io } = c
   s.note = { text: t('monitors.pipes.notes.running', { job: gate.name, ref: pipe.pr ? pipe.prRef : pipe.ref }), tone: 'sub' }
   io.draw()
-  const r = await runGateOverApi(io.api, pipe, gate)
-  s.note = noteOf(r)
-  await pullPipes(c, f, false)
+  try {
+    const r = await runGateOverApi(io.api, pipe, gate)
+    s.note = noteOf(r)
+    await pullPipes(c, f, false)
+  } finally {
+    s.pipes.running.delete(gateKey(pipe, gate))
+  }
 }
 
 // The key already hid it here; a failure to keep it says so.
@@ -266,7 +270,20 @@ async function kept(c: Ctx, r: Promise<Result>): Promise<void> {
   if (!done.isOk) c.s.note = noteOf(done)
 }
 
-async function readLogsWorld({ s, io, layout }: Ctx): Promise<void> {
+// One read at a time: the view asks again every few seconds until one works.
+let readingLogs = false
+
+async function readLogsWorld(c: Ctx): Promise<void> {
+  if (readingLogs) return
+  readingLogs = true
+  try {
+    await readLogsOnce(c)
+  } finally {
+    readingLogs = false
+  }
+}
+
+async function readLogsOnce({ s, io, layout }: Ctx): Promise<void> {
   const ms = io.now()
   const folder = (await io.tabFolder(layout)) || defaultFolder(io.settings())
   const r = await sourcesOverApi(io.api, folder)

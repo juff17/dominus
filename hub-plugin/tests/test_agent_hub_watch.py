@@ -24,6 +24,36 @@ class Log:
         self.lines.append(("warning", msg, fields))
 
 
+class FirstCall(unittest.TestCase):
+    def test_a_network_blip_is_waited_out_and_anything_else_raised_at_once(self):
+        calls, slept, log = [], [], Log()
+
+        def flaky():
+            calls.append(1)
+            if len(calls) < 3:
+                raise ApiError("error connecting to api.github.com")
+            return "me"
+
+        self.assertEqual(watch.first_call(flaky, log, waits=(5, 10, 20), sleep=slept.append), "me")
+        self.assertEqual(slept, [5, 10])
+        self.assertEqual([m for _, m, _ in log.lines], ["first call failed", "first call failed"])
+
+        def down():
+            raise ApiError("still down")
+
+        with self.assertRaises(ApiError):
+            watch.first_call(down, log, waits=(1,), sleep=slept.append)
+        tries = []
+
+        def broken():
+            tries.append(1)
+            raise ValueError("not json")
+
+        with self.assertRaises(ValueError):
+            watch.first_call(broken, log, waits=(1, 2), sleep=slept.append)
+        self.assertEqual(len(tries), 1, "a reply of the wrong shape isn't the network")
+
+
 class FailedPolls(unittest.TestCase):
     def told(self, err, polls, error_after=5):
         said = []

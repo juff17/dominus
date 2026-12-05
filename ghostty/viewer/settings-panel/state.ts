@@ -50,6 +50,8 @@ export function values(): Settings {
 
 // Once every change sent so far has its answer.
 export const settled = (): Promise<void> => queue
+// Whether a change sent has no answer yet.
+export const unsent = (): boolean => pending.size > 0
 
 // Whether gh or glab is logged in to each host the hosts rows list, by
 // loginKey(). A host still being asked has no entry yet. Asked once per panel,

@@ -116,17 +116,20 @@ def snapshot(forge, pid):
     """The pipeline and its jobs, the same shape from either host."""
     if isinstance(forge, hub_forge.GitHub):
         r = forge.workflow_run(pid)
-        done = r["status"] == "completed"
+        # A first-time contributor's run waits for a maintainer before any
+        # job starts. GitHub says so in its conclusion, the status being
+        # completed: it isn't over, nor failed.
+        waits = r.get("conclusion") == "action_required" or r["status"] == "action_required"
+        done = r["status"] == "completed" and not waits
         return {
             "id": pid,
             "url": r["html_url"],
             "name": r.get("name") or r.get("display_title") or f"run {pid}",
             "ref": r.get("head_branch") or "",
             "sha": r.get("head_sha") or "",
-            "status": r["status"].replace("_", " "),
+            "status": "action required" if waits else r["status"].replace("_", " "),
             "result": GITHUB_RESULT.get(r.get("conclusion"), "failed") if done else None,
-            # A first-time contributor's run waits for a maintainer before any job starts.
-            "approval": r["status"] == "action_required",
+            "approval": waits,
             "jobs": forge.run_jobs(pid),
         }
     p = forge.pipeline(pid)
@@ -217,8 +220,7 @@ def session_state(base, session):
     """The state file for this session. Other sessions' files for the same
     target go, so a new session starts clean, but not those of a session
     still watching it: the lock is per session, so two may watch at once."""
-    live = [old for old in base.parent.glob(f"{base.name}.*.json")
-            if watching(base, old.name[len(base.name) + 1:-len(".json")])]
+    live = [old for old in hub_watch.state_files(base) if watching(base, old.name[len(base.name) + 1:-len(".json")])]
     return hub_watch.session_state(base, session, keep=live)
 
 
@@ -287,7 +289,9 @@ def watch(args, forge, pid, ref, path):
     poller = Poller(args, forge, path)
     resumed = bool(poller.state.get("pipeline"))
     try:
-        snap = poller.first_poll(pid, ref)
+        # A network blip at a re-arm is waited out, not told as [setup].
+        snap = hub_watch.first_call(lambda: poller.first_poll(pid, ref), poller.log,
+                                    waits=() if args.once else hub_watch.FIRST_CALL_WAITS)
     except SetupError as e:
         return give_up(args, "setup", str(e))
     except AuthError as e:

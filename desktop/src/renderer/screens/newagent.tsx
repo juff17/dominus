@@ -2,7 +2,7 @@
 // background, and opens in Session once dominusd sees it.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
 
 type Choice = { value: string; label: string }
@@ -101,7 +101,8 @@ export function NewAgent() {
     const look = setInterval(async () => {
       const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
       const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && a.title === name) : undefined
-      if (found && currentNav().route === from) openAgent(found)
+      // Not over a question: this comes by itself, up to 20 s later.
+      if (found && currentNav().route === from && !asking()) openAgent(found)
       if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
     }, 700)
   }

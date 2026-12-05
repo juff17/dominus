@@ -419,6 +419,9 @@ function promptStatus(f: Frame, prompt: Prompt): string {
 function idleStatus(f: Frame, list: readonly Item[], current: Item | undefined): string {
   const { s, cols } = f
   if (s.note) return noteLine(s.note, cols)
+  // The list on screen is the last one read: say it can't be read now, or it
+  // passes for live. An empty list says so in its body instead.
+  if (s.loadError && list.length) return noteLine({ text: s.loadError, tone: 'warn' }, cols)
   // Marks on items f hides don't count: w wouldn't hand them off.
   const marks = ui.markedIds(list, s.marked).length
   const pairs = ui.statusPairs(marks, s.only)

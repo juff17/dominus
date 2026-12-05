@@ -246,5 +246,7 @@ export function addEntry(t: Transcript, entry: unknown): void {
   const msg = entry.message
   if (!isRecord(msg)) return
   if (entry.type === 'assistant') addAssistant(t, msg, at, entry.isApiErrorMessage === true)
-  else if (entry.type === 'user' && !entry.isMeta) addUser(t, msg.content, at)
+  // A compaction's summary is a user entry nobody typed, often dated before
+  // the entries around it: not the prompt.
+  else if (entry.type === 'user' && !entry.isMeta && !entry.isCompactSummary && !entry.isVisibleInTranscriptOnly) addUser(t, msg.content, at)
 }

@@ -50,6 +50,8 @@ export function Board() {
   const needs = by('needs').filter(a => !raised(a))
   const acting = by('needs').filter(raised)
   const working = by('working')
+  // As the snapshot has it now, not as it was when the pointer came in.
+  const tip = hover ? working.find(a => a.id === hover.a.id) : undefined
   const done = by('done')
   const idle = by('idle')
   const monitors = watchers.flatMap(a => a.monitors.filter(m => m.state !== 'ended').map(m => ({ a, m })))
@@ -179,17 +181,17 @@ export function Board() {
                 )
               })}
               {!working.length && <Empty>Nothing running.</Empty>}
-              {hover && working.some(a => a.id === hover.a.id) && (
+              {hover && tip && (
                 <div role="tooltip" class="tip" style={{ position: 'fixed', left: hover.x, top: hover.y, transform: hover.isAbove ? 'translateY(-100%)' : undefined }}>
                   <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-                    {hover.a.title.toUpperCase()} · TASK
+                    {tip.title.toUpperCase()} · TASK
                   </span>
-                  <span>{hover.a.prompt || hover.a.cmd}</span>
+                  <span>{tip.prompt || tip.cmd}</span>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {hover.a.branch && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>⑂ {hover.a.branch}</span>}
-                    {hover.a.model && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>{hover.a.model}</span>}
+                    {tip.branch && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>⑂ {tip.branch}</span>}
+                    {tip.model && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>{tip.model}</span>}
                     <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
-                      ctx {Math.round(ctxPct(hover.a))}%
+                      ctx {Math.round(ctxPct(tip))}%
                     </span>
                   </span>
                 </div>

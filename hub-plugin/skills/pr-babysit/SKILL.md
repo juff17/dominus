@@ -189,8 +189,11 @@ git -C <worktree> push --force-with-lease=<branch>:<lease_sha> <remote> <head sh
 
 which is refused if anyone pushed to the PR since `lease_sha`. The user's
 own local copy of `<branch>` is not updated by this; they `git pull` it if
-they use it. For a fork, the push goes to the fork's remote, which the user
-may need to add.
+they use it. For a fork, the push must go to the fork's remote, not the PR
+repo's: add it if the clone lacks it (`git remote add fork <url>`), then save
+it with `watch_pr.py <url> --session <id> --set remote=<fork remote>` before
+proposing a push. The watcher keeps the base branch on the PR repo's remote,
+so the push lists only the branch's own commits.
 
 ## 4. Handle events
 

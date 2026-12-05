@@ -154,6 +154,8 @@ test('the mouse: the wheel moves, a left press picks a row or a mode, nothing el
   assert.deepEqual(ui.mouseAction({ button: 65, x: 4, y: 5 }, { ...at, prompt: {} as ui.Prompt }), { move: 1 }, 'the wheel still moves under a prompt')
   const edit = ui.editPrompt({ id: 'a1', title: 'a1', cat: 'bug', note: '', repo: 'none', root: '' })
   assert.equal(ui.mouseAction({ button: 65, x: 4, y: 5 }, { ...at, prompt: edit }), null, 'but not under the edit form, drawn in its item’s card')
+  const confirm: ui.Prompt = { kind: 'confirm', text: 'Delete a1?', yes: () => {}, key: 'x', answers: [] }
+  assert.equal(ui.mouseAction({ button: 65, x: 4, y: 5 }, { ...at, prompt: confirm }), null, 'nor under a question about the item under the cursor')
 })
 
 test('a line being typed: backspace, Ctrl+U, Ctrl+W, and printable keys only', () => {

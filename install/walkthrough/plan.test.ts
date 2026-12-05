@@ -69,6 +69,15 @@ test('only what is missing is listed, and a machine with everything needs no app
   assert.ok(!nothingToInstall(some))
 })
 
+test('a package apt has none of is left to you, not put in apt-get’s list to fail the install', () => {
+  const { ghostty: _, ...rest } = fresh.aptInfo
+  const p = planOf(all, { ...fresh, aptInfo: rest })
+  assert.deepEqual(p.apt, ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat', 'btop'])
+  assert.deepEqual(p.byHand, ['ghostty'])
+  const text = reviewLines(p, { ...fresh, aptInfo: rest }).map(l => l.text)
+  assert.ok(text.includes('Install these yourself first (apt has no package for them): ghostty'))
+})
+
 test('without apt-get, missing packages are left to you', () => {
   const p = planOf(all, { ...fresh, apt: false })
   assert.deepEqual(p.apt, [])

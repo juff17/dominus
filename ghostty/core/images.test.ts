@@ -1,6 +1,6 @@
 // node --test ghostty/core/images.test.ts
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -140,4 +140,20 @@ test('the sweep removes old images nothing names, and leaves the rest', () => {
   assert.ok(!existsSync(old))
   assert.deepEqual(readdirSync(into).sort(), [named, fresh].map(p => p.split('/').pop()).sort())
   assert.equal(images.sweepImages(join(dir, 'never-made'), new Set(), day), 0)
+})
+
+test('the sweep takes only its own image files, and never through a linked folder', () => {
+  const home = join(dir, 'home')
+  mkdirSync(home, { recursive: true })
+  const day = 24 * 60 * 60 * 1000
+  const then = (Date.now() - 2 * day) / 1000
+  for (const name of ['.zshrc', 'notes.txt']) {
+    writeFileSync(join(home, name), 'x')
+    utimesSync(join(home, name), then, then)
+  }
+  const linked = join(dir, 'linked')
+  symlinkSync(home, linked)
+  assert.equal(images.sweepImages(linked, new Set(), day), 0)
+  assert.equal(images.sweepImages(home, new Set(), day), 0, 'not image-… names')
+  assert.deepEqual(readdirSync(home).sort(), ['.zshrc', 'notes.txt'])
 })

@@ -118,7 +118,8 @@ session_window "$(layout display -p -c "$client" '#{client_session}' 2>/dev/null
 # dominusd doesn't have the job or doesn't answer, and the home folder when
 # neither is there. This never starts dominusd.
 dir='' from=home job=''
-if [[ $(layout display -p -t "$pane" '#{pane_start_command}' 2>/dev/null) =~ ghostty-hub\ attach\ ([[:alnum:]_-]+) ]]; then
+# A checkout path with a space comes quoted: '/a b/…/ghostty-hub' attach <job>.
+if [[ $(layout display -p -t "$pane" '#{pane_start_command}' 2>/dev/null) =~ ghostty-hub\'?\ attach\ \'?([[:alnum:]_-]+) ]]; then
   job=${BASH_REMATCH[1]}
   if find_node; then
     dir=$("$NODE" --input-type=module -e '
@@ -159,6 +160,11 @@ new_session() {
   )
 }
 
+# One run at a time per terminal: a second Ctrl+Shift+T while the first is
+# still looking would fail to make the same session, and its clean-up would
+# kill the first's. Every window's runs share it, as the session is the
+# agent's, not the window's.
+window_lock all "$name"
 if tab_server has-session -t "=$name" 2>/dev/null; then
   how=reopened
   wid=$(tab_server display -p -t "=$name:" '#{window_id}' 2>/dev/null)
@@ -201,6 +207,9 @@ title=${title//#/##}
 layout set -su 'user-keys[0]'
 cmd=$(printf '%q ' "$GHOSTTY_CONF/bin/ghostty-term" --attach "$name")
 ah_log info term "terminal opened" id "$name" win "$WIN" pane "$pane" window "$wid" how "$how"
+# The session is made: another window's Ctrl+Shift+T needn't wait for this
+# popup to close.
+exec {WINDOW_LOCK_FD}>&-
 layout display-popup -c "$client" -E -w 80% -h 80% -b rounded -S "fg=$(layout show -gv @accent 2>/dev/null || echo default)" -T "$title" -d "$dir" "$cmd" || {
   status=$?
   ah_log error term "terminal popup failed" id "$name" exit "$status" client "$client"

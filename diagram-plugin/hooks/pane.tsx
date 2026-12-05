@@ -162,11 +162,21 @@ async function publish($: EngineInterface) {
 // requests taken go. One that comes meanwhile waits for the next change.
 const closesDir = (file: string) => `${file.replace(/\.json$/, '')}.closed`
 
+// A close request is named for a diagram id (newId), and only those are
+// taken: the folder is one a sandboxed agent can write, and one it made a
+// link to ~/.ssh would otherwise have every file there removed.
+const CLOSE_NAME = /^\d+-[a-z0-9]+$/
+
 async function takeCloses($: EngineInterface, file: string) {
   const dir = closesDir(file)
+  const here = await $.fs.stat(dir).catch(() => null)
+  if (here?.isLink) {
+    log($, 'warn', 'viewer closes refused', { path: dir, err: 'a link' })
+    return
+  }
   let names: string[]
   try {
-    names = (await $.fs.list(dir)).map(e => e.name)
+    names = (await $.fs.list(dir)).filter(e => !e.isLink).map(e => e.name).filter(n => CLOSE_NAME.test(n))
   } catch {
     // No folder: nothing asked.
     return
@@ -187,6 +197,8 @@ async function takeCloses($: EngineInterface, file: string) {
   const kept = showing ? list.indexOf(showing) : -1
   await update($, current, i => clamp(kept >= 0 ? kept : i, 0, Math.max(0, list.length - 1)))
   await publish($)
+  // Out of the list, nothing would ever prune its picture.
+  for (const d of before) if (gone.has(d.id)) await removeRender($, d)
   await $.process.run(['rm', '-f', ...names.map(n => `${dir}/${n}`)])
   log($, 'info', 'viewer closes taken', { count: names.length, closed: before.length - list.length })
 }
@@ -206,7 +218,9 @@ async function syncFromViewer($: EngineInterface) {
   }
   if (shown.session !== (await $.session.id()) || !Array.isArray(shown.diagrams)) return
   const kept = new Set((shown.diagrams as { id?: unknown }[]).map(d => d.id))
+  const had = await read($, diagrams)
   const list = await update($, diagrams, all => all.filter(d => kept.has(d.id)))
+  for (const d of had) if (!kept.has(d.id)) await removeRender($, d)
   await update($, current, () => clamp(Number(shown.current) || 0, 0, Math.max(0, list.length - 1)))
 }
 

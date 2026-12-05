@@ -214,7 +214,8 @@ class WatchLine(Cache):
         babysit.set_notes(babysit.notes_path(self.base, "s1"), ["lease_sha=abc", "worktree=/p/wt", "clone=/p"])
         _, lines = self.watch(Forge(snap(state="merged")), "--session", "s1")
         self.assertTrue(lines[0].startswith("[watch] resumed "))
-        self.assertTrue(lines[0].endswith("| saved: lease_sha abc, worktree /p/wt, clone /p, branch feat, remote origin"), lines[0])
+        self.assertTrue(lines[0].endswith("| saved: lease_sha abc, worktree /p/wt, clone /p, branch feat, remote origin, base main, "
+                                        "base_remote origin"), lines[0])
 
     def test_a_merged_pr_withdraws_its_waiting_proposals(self):
         key = f"{Forge().host}/{Forge().project}#91"
@@ -225,7 +226,10 @@ class WatchLine(Cache):
 
     def test_attaching_saves_the_branch_and_remote_for_a_push(self):
         self.watch(Forge(snap(state="merged")), "--session", "s1")
-        self.assertEqual(babysit.load_notes(babysit.notes_path(self.base, "s1")), {"branch": "feat", "remote": "origin"})
+        # The base it merges into too, on the PR repo's remote, so a push
+        # lists only the branch's own commits.
+        self.assertEqual(babysit.load_notes(babysit.notes_path(self.base, "s1")),
+                         {"branch": "feat", "remote": "origin", "base": "main", "base_remote": "origin"})
 
     def test_once_shows_no_saved_facts_and_saves_nothing(self):
         babysit.set_notes(babysit.notes_path(self.base, "s1"), ["lease_sha=abc"])

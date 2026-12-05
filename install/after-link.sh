@@ -53,6 +53,9 @@ if [ "$DEST" = "$HOME" ] && pid=$(cat "$AH_DOMINUSD_PID" 2>/dev/null) &&
   tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q 'daemon/dominusd\.ts'; then
   kill "$pid" && echo "  stopped dominusd ($pid): the next client starts the new one"
 fi
+# The record of starts that failed (core/api.ts's backoff) was for the old
+# code: the new one is tried at once rather than up to a minute later.
+[ "$DEST" = "$HOME" ] && rm -f "$AH_API.failed"
 
 [ "$DEST" = "$HOME" ] && pgrep -x ghostty >/dev/null || exit 0
 

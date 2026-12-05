@@ -336,7 +336,7 @@ class Docker(Watch):
                 raise StopIteration
 
         with mock.patch.object(watch_logs, "docker_state", side_effect=list(states)), \
-                mock.patch.object(watch_logs, "stream") as stream, \
+                mock.patch.object(watch_logs, "stream", return_value=0) as stream, \
                 mock.patch.object(watch_logs, "now_utc", return_value=NOW), \
                 mock.patch.object(watch_logs.time, "sleep", sleep), \
                 self.assertRaises(StopIteration):
@@ -416,8 +416,8 @@ class Kubernetes(Watch):
         gone = 'error: context "staging" does not exist'
         with mock.patch.object(watch_logs, "run", return_value=(1, "", gone)), self.assertRaises(SystemExit):
             watch_logs.resolve_selector(self.k8s)
-        self.assertEqual(self.lines(), ["[watch] cannot read deployment payments-api: not found",
-                                        f"[watch] cannot read deployment payments-api: {gone}"])
+        self.assertEqual(self.lines(), ["[setup] cannot read deployment payments-api: not found",
+                                        f"[setup] cannot read deployment payments-api: {gone}"])
 
     def test_an_unreachable_cluster_is_told_once_and_retried_until_it_answers(self):
         # Off the VPN, then an expired login, then back: each new reason is

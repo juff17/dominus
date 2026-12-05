@@ -147,6 +147,17 @@ test('a GitLab refresh keeps a finished or waiting pipeline it had, without read
   assert.deepEqual(shown(second.pipes), shown(first.pipes))
 })
 
+test('a waiting pipeline whose updated_at moved is read again: one played gate can stop at the next, manual again', async () => {
+  const q = { forge: 'gl' as const, host: 'gitlab.example.com', projects: ['platform/api'], refs: ['default branch', 'v*'], prs: [] }
+  const first = await client.fetch(q)
+  const manual = first.pipes.find(p => p.state === 'manual')
+  assert.ok(manual)
+  const from = calls().length
+  await client.fetch(q, { ...first, pipes: first.pipes.map(p => (p.id === manual.id ? { ...p, updated: '2026-11-20T09:00:00Z' } : p)) })
+  const asked = calls().slice(from).map(c => String(c.at(-1)).split('?')[0])
+  assert.ok(asked.includes(`projects/platform%2Fapi/pipelines/${manual.id}/jobs`), 'its jobs again')
+})
+
 test("a project that fails to read keeps the pipelines it had, so a gate waiting there doesn't vanish", async () => {
   const q = { forge: 'gl' as const, host: 'gitlab.example.com', projects: ['platform/api', 'gone/project'], refs: ['default branch', 'v*'], prs: [] }
   const first = await client.fetch(q)

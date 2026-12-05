@@ -43,7 +43,8 @@ export type World = {
   envFile: string
   settings: () => Settings
   setSetting: (key: 'jira.board' | 'jira.team' | 'jira.cloudId', value: string) => void
-  tracker: (config: JiraConfig) => JiraTracker
+  // `found`: told once a cloud id has been asked of the site and saved.
+  tracker: (config: JiraConfig, found?: (cloudId: string) => void) => JiraTracker
   run: Runner
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
   agents: () => Agent[] | null
@@ -61,7 +62,16 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   envFile: envFile(),
   settings: loadSettings,
   setSetting: (key, value) => setSetting(key, value),
-  tracker: config => jiraClient({ config, fetch: fetch as unknown as FetchLike, log, onCloudId: id => setSetting('jira.cloudId', id) }),
+  tracker: (config, found) =>
+    jiraClient({
+      config,
+      fetch: fetch as unknown as FetchLike,
+      log,
+      onCloudId: id => {
+        setSetting('jira.cloudId', id)
+        found?.(id)
+      },
+    }),
   run: runner,
   spawn,
   agents,
@@ -81,7 +91,9 @@ const readJson = (file: string): unknown => readJsonFile(file, log)
 
 // What's kept between dominusd's runs: the last board, for the board it was,
 // and when the MCP was last found.
-export type Cache = { boardId: string; board: Board | null; fetchedAt: number; me: Person | null; mcp: { ok: boolean; at: number } | null }
+// `cloudFor`: the site the saved cloud id was asked of; `meFor`: the site
+// and account `me` is.
+export type Cache = { boardId: string; board: Board | null; fetchedAt: number; me: Person | null; mcp: { ok: boolean; at: number } | null; cloudFor?: string; meFor?: string }
 
 export function readCache(file: string): Cache | null {
   const v = readJson(file)
@@ -89,7 +101,8 @@ export function readCache(file: string): Cache | null {
   const board = isBoard(v.board) ? v.board : null
   const me = isRecord(v.me) && typeof v.me.id === 'string' ? (v.me as Person) : null
   const mcp = isRecord(v.mcp) && typeof v.mcp.ok === 'boolean' && typeof v.mcp.at === 'number' ? { ok: v.mcp.ok, at: v.mcp.at } : null
-  return { boardId: v.boardId, board, fetchedAt: typeof v.fetchedAt === 'number' ? v.fetchedAt : 0, me, mcp }
+  const text = (x: unknown) => (typeof x === 'string' ? x : '')
+  return { boardId: v.boardId, board, fetchedAt: typeof v.fetchedAt === 'number' ? v.fetchedAt : 0, me, mcp, cloudFor: text(v.cloudFor), meFor: text(v.meFor) }
 }
 
 const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number'
@@ -184,18 +197,40 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   // One client while the config stays the same, so it keeps its cached
   // columns, sprint and cloud id between refreshes.
   let client: { key: string; tracker: JiraTracker } | null = null
+  // Whose the saved cloud id and `me` are (Cache). Empty, from a cache from
+  // before they were kept: taken as the site and account of now.
+  let cloudFor = ''
+  let meFor = ''
   function tracker(): JiraTracker {
     const config = configOf(io.env(), io.settings())
+    const who = `${config.site} ${config.email}`
+    cloudFor ||= config.site
+    meFor ||= who
+    // A cloud id asked of another site would send every call to that site:
+    // it's asked again of this one.
+    if (cloudFor !== config.site) config.cloudId = ''
+    // Another site or account: "me" (whom a hand-off assigns) is asked again.
+    if (meFor !== who) {
+      s.me = null
+      meFor = who
+    }
     // A digest, not the length: a fixed token is often as long as the old one.
     const key = JSON.stringify({ ...config, token: createHash('sha256').update(config.token).digest('hex') })
-    if (!client || client.key !== key) client = { key, tracker: io.tracker(config) }
+    if (!client || client.key !== key)
+      client = {
+        key,
+        tracker: io.tracker(config, () => {
+          cloudFor = config.site
+          saveCache()
+        }),
+      }
     return client.tracker
   }
   let mcp: Cache['mcp'] = null
 
   function saveCache(): void {
     try {
-      writeJson(io.cacheFile, { boardId: s.setup.board, board: s.board, fetchedAt: s.fetchedAt, me: s.me, mcp } satisfies Cache)
+      writeJson(io.cacheFile, { boardId: s.setup.board, board: s.board, fetchedAt: s.fetchedAt, me: s.me, mcp, cloudFor, meFor } satisfies Cache)
     } catch (err) {
       log.warn('cache not written', { path: io.cacheFile, err: errorMessage(err) })
     }
@@ -214,6 +249,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
 
   function load(): void {
     const c = readCache(io.cacheFile)
+    cloudFor = c?.cloudFor ?? ''
+    meFor = c?.meFor ?? ''
     s.links = readLinks(io.linksFile)
     s.agents = io.agents() ?? []
     if (c?.mcp && io.now() - c.mcp.at < DAY) {

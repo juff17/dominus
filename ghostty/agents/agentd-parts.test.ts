@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { claim, holds, release } from './lifetime.ts'
-import { moveOld, pruneReviews, pruneStopRequests, pruneStopped, review, reviews, stoppedTasks } from './marks.ts'
+import { MARK_STALE_MS, goneMarks, moveOld, pruneReviews, pruneStopRequests, pruneStopped, review, reviews, stoppedTasks } from './marks.ts'
 import { sessions } from './sessions.ts'
 import { hubUnlinkArgs, paneOf, parseHubShown, parsePanes, sessionRank, tabMarkArgs, type HubShown, type MarkedAgent, type Pane } from './panes.ts'
 import { findTranscript, readLines, transcriptReader } from './tail.ts'
@@ -506,6 +506,19 @@ test('stop marks go a day after their session, and stop requests after the hour 
   assert.equal(pruneStopRequests(requests, now), 1)
   assert.deepEqual(readdirSync(requests), ['b.t1'])
   assert.equal(pruneStopRequests(join(requests, 'missing'), now), 0)
+})
+
+test('a mark goes a day after this process saw its session gone, or at once if the mark is weeks old and its session not live', () => {
+  const dir = tmp()
+  const now = Date.now()
+  for (const name of ['live', 'gone', 'stale', 'staleLive']) writeFileSync(join(dir, name), '')
+  for (const name of ['stale', 'staleLive']) age(join(dir, name), MARK_STALE_MS + 60_000)
+  const prune = goneMarks(86400000)
+  const live = new Set(['live', 'staleLive'])
+  assert.equal(prune(dir, n => n, live, now), 1, 'a restarted dominusd needn’t run a day to prune it')
+  assert.deepEqual(readdirSync(dir).sort(), ['gone', 'live', 'staleLive'])
+  assert.equal(prune(dir, n => n, live, now + 86400000), 1)
+  assert.deepEqual(readdirSync(dir).sort(), ['live', 'staleLive'])
 })
 
 test('moveOld moves a folder of marks with their times, keeping what is already there, then a lone file', () => {
