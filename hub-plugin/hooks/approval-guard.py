@@ -80,6 +80,9 @@ REASON = ("Only the user approves a proposal, in the Agents tray or the Alt+A po
           "never approve.")
 API_REASON = ("dominusd's API socket and token are the user's: an agent doesn't call the API. Use the skill's own "
               "scripts, and leave approvals to the user in the Agents tray or the Alt+A popup.")
+JIRA_REASON = ("The Jira token in .env is the hub's, for posting what the user approves: an agent never reads it or "
+               "posts to Jira itself. Propose the comment with the skill's approval.py (propose jira), and the hub "
+               "posts it once the user approves.")
 SETTINGS_REASON = ("Settings are the user's, and say which proposals approve themselves: an agent doesn't change "
                    "them. Ask the user to change it in Settings or the desktop app.")
 # A word that names the socket or the token by their folder, or reads the
@@ -506,10 +509,18 @@ MAIN_CALL = re.compile(r"\bmain\s*\(\s*\[[^\]]*['\"]approve['\"]")
 RUN_PATH = re.compile(r"\brun_(?:path|module)\s*\([^)]*\bapproval\b[\s\S]*\bapprove\b")
 
 
+# The Jira poster imported and called: what approving a jira proposal runs.
+JIRA_IMPORT = re.compile(r"\bagent_hub\b[\s\S]*\bjira\b")
+JIRA_CALL = re.compile(r"\b(?:comment|posted|_call|_upload)\s*\(")
+
+
 def code_approves(code):
     """Python source that imports the approvals store and calls approve, or
-    runs approval.py approve as a subprocess, through its main or runpy."""
+    runs approval.py approve as a subprocess, through its main or runpy; or
+    that posts to Jira with the hub's poster, which only an approval runs."""
     if LOOSE.search(code) or LISTED.search(code) or RUN_PATH.search(code):
+        return True
+    if JIRA_IMPORT.search(code) and JIRA_CALL.search(code):
         return True
     return bool(STORE_IMPORT.search(code) and (APPROVE_CALL.search(code) or MAIN_CALL.search(code)))
 
@@ -1070,20 +1081,30 @@ def _find_reads(words, cwd, files):
         a in FIND_ACTIONS or a.startswith(("-fprint", "-fls")) for a in args[k:first]) or any(
         kind not in ("-name", "-iname") for kind, _ in tests)
     depth = next((int(args[j + 1]) for j in range(len(args) - 1) if args[j] == "-maxdepth" and args[j + 1].isdigit()), None)
+    # An action that names a path under what it found ({}/the file) reads
+    # below -maxdepth.
+    below = any("{}/" in a for a in args[k:])
     for f in files:
         root = next((r for r in roots if _under(r, [f])), None)
         if root is None:
             continue
-        if depth is not None and len(Path(f).relative_to(root).parts) > depth:
+        # find tests the start folder itself too (depth 0), then each folder
+        # on the way down. A test that matches a folder (-name agent-hub)
+        # finds it, and what it runs on that ({}/the file, grep -r) reads in.
+        rel = Path(f).relative_to(root).parts
+        chain = [n for n in (Path(root).name, *rel)] if rel else [Path(root).name or f.name]
+        reach = len(chain) - 1 if rel else 0
+        if loose or not tests:
+            if depth is None or reach <= depth or below:
+                return True
             continue
-        # -name as find matches it, case and all; -iname without case. A
-        # test that matches a folder on the way (-name agent-hub) finds the
-        # folder, and what it runs on that ({}/the file, grep -r) reads in.
-        parts = Path(f).relative_to(root).parts or (f.name,)
-        if loose or not tests or any(fnmatch.fnmatchcase(part, t) if kind == "-name"
-                                     else fnmatch.fnmatchcase(part.lower(), t.lower())
-                                     for kind, t in tests for part in parts):
-            return True
+        for i, part in enumerate(chain):
+            if depth is not None and i > depth:
+                break
+            # -name as find matches it, case and all; -iname without case.
+            if any(fnmatch.fnmatchcase(part, t) if kind == "-name" else fnmatch.fnmatchcase(part.lower(), t.lower())
+                   for kind, t in tests):
+                return True
     return False
 
 
@@ -1339,6 +1360,31 @@ def _protected(name, reads=False):
         return []
 
 
+def _jira_env():
+    """The .env with the hub's Jira token, as agent_hub.jira finds it."""
+    try:
+        from agent_hub import jira
+        return [Path(jira.env_file()).resolve()]
+    except (ImportError, OSError, ValueError) as e:
+        LOG.warning("jira env unknown", err=e)
+        return []
+
+
+def reads_jira_env(command, cwd=None):
+    """Whether a command names the .env that holds the hub's Jira token: as
+    a word or a redirection, however the path is spelled. A search of its
+    folder isn't counted: that's every grep -r of the checkout, and rg and
+    git grep leave the file out as git ignores it."""
+    env = _jira_env()
+    if not env:
+        return False
+    cwd = cwd or os.getcwd()
+    for c, at in _walk(command, cwd, []):
+        if any(_hits(t, at, env) for t in c.targets) or any(_hits(w, at, env) for w in c.words):
+            return True
+    return False
+
+
 def file_refusal(tool, tool_input):
     """Why a file tool may not touch the file it names, or None."""
     raw = (tool_input or {}).get(FILE_TOOLS[tool]) or ""
@@ -1368,6 +1414,8 @@ def file_refusal(tool, tool_input):
         return API_REASON
     if tool in WRITERS and (real in _protected("settings") or (hub_folder and path.name == "settings.json")):
         return SETTINGS_REASON
+    if path.name == ".env" and real in _jira_env():
+        return JIRA_REASON
     return None
 
 
@@ -1413,6 +1461,9 @@ def decide():
         elif writes_settings(command, cwd) or moves_state(command, cwd):
             LOG.info("settings change denied", command=command[:500])
             reason = SETTINGS_REASON
+        elif reads_jira_env(command, cwd):
+            LOG.info("jira token read denied", command=command[:500])
+            reason = JIRA_REASON
         else:
             return 0
     else:

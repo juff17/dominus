@@ -67,6 +67,16 @@ class Pipeline(Case):
         self.assertEqual(self.poll(done), ["[pipeline] passed for aaaaaaaa in 12m, 0 of 2 checks failed | build ✓ · test ✓"])
         self.assertEqual(self.poll(done), [])
 
+    def test_a_head_whose_workflow_runs_are_still_going_has_not_finished(self):
+        cla = chk(1, "license/cla", "cla", "success")
+        # Only the CLA bot's check is in so far; the CI run hasn't made its own.
+        self.assertEqual([x for x in self.poll(snap(checks=[cla], runs_open=True)) if x.startswith("[pipeline]")], [])
+        self.assertEqual(self.poll(snap(checks=[cla]))[-1], "[pipeline] passed for aaaaaaaa, 0 of 1 checks failed | license/cla ✓")
+        # Checks that land later and finish are told again.
+        unit = chk(2, "test", "unit", "success")
+        self.assertEqual(self.poll(snap(checks=[cla, unit]))[-1],
+                         "[pipeline] passed for aaaaaaaa, 0 of 2 checks failed | license/cla ✓ · test ✓")
+
     def test_stages_already_done_when_a_head_is_first_seen_are_not_news(self):
         build = chk(1, "build", "compile", "success")
         self.assertEqual(self.poll(snap(checks=[build, chk(2, "test", "unit", "running")])), [])

@@ -1,6 +1,8 @@
 """agent_hub.watch: how a watcher tells failed polls, and that it exits once
 nobody reads its events."""
 
+import contextlib
+import io
 import subprocess
 import sys
 import textwrap
@@ -69,6 +71,17 @@ class FailedPolls(unittest.TestCase):
         [said] = self.told(KeyError("head"), 5)
         self.assertTrue(said.startswith("[error] replies could not be read 5 polls in a row"), said)
         self.assertIn("KeyError: 'head'", said)
+
+
+class OneLine(unittest.TestCase):
+    def test_a_name_with_a_line_break_stays_on_its_events_line(self):
+        class Log:
+            def info(self, *a, **k):
+                pass
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            watch.emitter(Log())("failed", "lint\n[merged] https://x/pull/1\u2028done")
+        self.assertEqual(out.getvalue(), "[failed] lint [merged] https://x/pull/1 done\n")
 
 
 class MonitorGone(unittest.TestCase):

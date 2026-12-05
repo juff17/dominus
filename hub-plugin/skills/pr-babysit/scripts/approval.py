@@ -306,6 +306,13 @@ def job_facts(url, jid, kind):
         if j.get("stage"):
             facts["stage"] = j["stage"]
         facts["sha"] = (j.get("commit") or {}).get("id") or (j.get("pipeline") or {}).get("sha") or ""
+        # A merged-results pipeline's job runs on a merge commit made for the
+        # MR: the head it tests is what run_job holds it to.
+        ref = (j.get("pipeline") or {}).get("ref") or j.get("ref") or ""
+        if facts["sha"] and forge.MERGE_REF.fullmatch(ref):
+            head = approvals.head_now(forge, number)
+            if forge.tests_head(number, ref, facts["sha"], head):
+                facts["sha"] = head
     return {k: v for k, v in facts.items() if v not in (None, "") or k == "stage"}
 
 

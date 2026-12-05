@@ -32,8 +32,8 @@ const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
 export function Approvals() {
   const { snapshot } = useLive()
   const list = snapshot?.proposals ?? []
-  // Approved here or elsewhere and handed back: a tester posting the comment,
-  // a babysitter moving its commits. Shown so they don't just vanish.
+  // Approved here or elsewhere and handed back: a babysitter moving its
+  // commits. Shown so they don't just vanish.
   const handed = snapshot?.handed ?? []
   const chosen = usePinned(list, 'id')
   const title = (p: ProposalSummary) => snapshot?.agents.find(a => a.id === p.agentId)?.title ?? ''

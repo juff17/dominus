@@ -25,6 +25,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from agent_hub import contract
 from agent_hub.log import logger
 
 LOG = logger("jira")
@@ -79,12 +80,23 @@ def parse_env(text):
     return out
 
 
+JIRA_KEYS = ("JIRA_SITE", "JIRA_EMAIL", "JIRA_API_TOKEN", "JIRA_TOKEN_KIND")
+
+
 def config(env=None):
+    """The login, as Tickets reads it (env.ts readEnv): .env, with any JIRA_*
+    set in the environment over it."""
+    env = os.environ if env is None else env
     path = env_file(env)
     try:
         values = parse_env(path.read_text(encoding="utf-8"))
     except OSError as e:
-        raise JiraAuthError(f"No Jira login: {path} can't be read ({e.strerror})") from None
+        values, unread = {}, e.strerror
+    else:
+        unread = ""
+    values.update({k: env[k] for k in JIRA_KEYS if env.get(k)})
+    if unread and not values.get("JIRA_API_TOKEN"):
+        raise JiraAuthError(f"No Jira login: {path} can't be read ({unread})")
     site = values.get("JIRA_SITE", "").strip().rstrip("/")
     if site and not site.startswith("https://"):
         site = f"https://{site.removeprefix('http://')}"
@@ -103,14 +115,25 @@ def _auth(c):
     return "Basic " + base64.b64encode(raw).decode()
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect is a failure: urllib would send the token on to wherever it
+    points (an SSO host, plain http), and turn a POST into a GET that posts
+    nothing yet reads as done."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
+
+
 def _call(c, url, method="GET", data=None, headers=None, auth=True):
     path = urllib.parse.urlsplit(url).path
-    h = {"Accept": "application/json", **(headers or {})}
+    req = urllib.request.Request(url, data=data, method=method, headers={"Accept": "application/json", **(headers or {})})
     if auth:
-        h["Authorization"] = _auth(c)
-    req = urllib.request.Request(url, data=data, method=method, headers=h)
+        req.add_unredirected_header("Authorization", _auth(c))
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT_S) as r:
+        with _OPENER.open(req, timeout=TIMEOUT_S) as r:
             body = r.read()
     except urllib.error.HTTPError as e:
         e.close()
@@ -138,9 +161,21 @@ def base(c):
 
 # ------------------------------------------------------------ pictures
 
-def picture(path):
-    """The file's bytes, when it's a picture of a size Jira takes."""
+def picture_dirs(env=None):
+    """Where a screenshot may come from: the test runs' folders, and the
+    images pasted into the hub. A proposal's file is the agent's to write, so
+    a path elsewhere (your documents) isn't uploaded, whatever it holds."""
+    state = contract.directory("state", env)
+    return [Path(os.path.realpath(state / "runs")), Path(os.path.realpath(contract.file("images", env)))]
+
+
+def picture(path, env=None):
+    """The file's bytes, when it's a picture of a size Jira takes, in one of
+    picture_dirs."""
     p = Path(path)
+    real = Path(os.path.realpath(p))
+    if not any(real.is_relative_to(d) for d in picture_dirs(env)):
+        raise JiraError(f"Not in a test run's folder, so not uploaded: {path}")
     try:
         if not p.is_file():
             raise JiraError(f"No such screenshot: {path}")
@@ -188,6 +223,20 @@ IMAGE = re.compile(r"!\[([^\]]*)\]\(([^)\s]+)\)")
 LINK = re.compile(r"(?<!!)\[([^\]]+)\]\((https?://[^)\s]+)\)")
 
 
+# Wiki markup reads these as a macro, a link or a table cell: in plain text
+# they're escaped.
+WIKI_SPECIAL = re.compile(r"([{}\[\]|])")
+
+
+def _plain(text):
+    """Bold and italic of plain text, which is escaped first."""
+    text = WIKI_SPECIAL.sub(r"\\\1", text)
+    text = re.sub(r"\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*", "\x00_\\1_\x00", text)
+    text = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: "\x00" + (m.group(1) or m.group(2)) + "\x00", text)
+    text = re.sub(r"(?<![\w*\x00])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"_\1_", text)
+    return text.replace("\x00", "*")
+
+
 def _inline(text, shown):
     """One line's Markdown inline forms, with `code` kept as it is."""
     parts = re.split(r"(`[^`]+`)", text)
@@ -196,11 +245,16 @@ def _inline(text, shown):
         if part.startswith("`") and part.endswith("`") and len(part) > 1:
             out.append("{{" + part[1:-1] + "}}")
             continue
-        part = IMAGE.sub(lambda m: shown(m.group(2), m.group(1)), part)
-        part = LINK.sub(lambda m: f"[{m.group(1)}|{m.group(2)}]", part)
-        part = re.sub(r"\*\*(.+?)\*\*|__(.+?)__", lambda m: "\x00" + (m.group(1) or m.group(2)) + "\x00", part)
-        part = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"_\1_", part)
-        out.append(part.replace("\x00", "*"))
+        # Images and links are markup of ours; the text around them is plain.
+        at = 0
+        for m in re.finditer(f"{IMAGE.pattern}|{LINK.pattern}", part):
+            out.append(_plain(part[at:m.start()]))
+            if m.group(0).startswith("!"):
+                out.append(shown(m.group(2), m.group(1)))
+            else:
+                out.append(f"[{WIKI_SPECIAL.sub(r'\\\1', m.group(3))}|{m.group(4)}]")
+            at = m.end()
+        out.append(_plain(part[at:]))
     return "".join(out)
 
 
@@ -268,7 +322,9 @@ def comment(url, body, images=(), env=None):
     c = config(env)
     key = ticket_key(url, c)
     root = base(c)
-    pictures = [(path, picture(path)) for path in images]
+    from agent_hub import approvals
+
+    pictures = [(path, picture(path, env)) for path in images]
     attached = names([path for path, _ in pictures])
     if pictures:
         issue = _call(c, f"{root}/rest/api/2/issue/{key}?fields=attachment")
@@ -277,10 +333,17 @@ def comment(url, body, images=(), env=None):
         for path, data in pictures:
             name = attached[path]
             if (name, len(data)) not in have:
+                # Past the approval's time limit the next step isn't begun:
+                # a POST cut off part way could post twice on a retry.
+                approvals.in_time("attaching the screenshots")
                 _upload(c, root, key, name, data)
                 LOG.info("screenshot attached", id=key, path=str(path), bytes=len(data))
-    lookup = {**attached, **{os.path.basename(p): n for p, n in attached.items()}}
+    # By file name only where one screenshot has it: two that share it
+    # (screens/01.png, terminal/01.png) are placed by their paths.
+    names_of = [os.path.basename(p) for p in attached]
+    lookup = {**attached, **{os.path.basename(p): n for p, n in attached.items() if names_of.count(os.path.basename(p)) == 1}}
     text = wiki(body, lookup)
+    approvals.in_time("posting the comment")
     made = _call(c, f"{root}/rest/api/2/issue/{key}/comment", "POST", json.dumps({"body": text}).encode(),
                  {"Content-Type": "application/json"})
     cid = str((made or {}).get("id", "")) if isinstance(made, dict) else ""
@@ -323,7 +386,9 @@ def proposal(args, script):
     p["body"], p["images"] = args.body, images
     n = len(images)
     p["title"] = f"Comment on {pr['number']}" + (f" with {n} screenshot{'s' if n != 1 else ''}" if n else "")
-    p["key"] = "jira"
+    # One pending comment per session: a tester's evidence proposed again
+    # replaces its own, never a worker's comment on the same ticket.
+    p["key"] = f"jira:{args.session}"
     p["where"] = pr["repo"]
     return p
 

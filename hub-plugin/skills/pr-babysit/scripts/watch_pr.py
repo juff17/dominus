@@ -151,6 +151,7 @@ class GitHub(hub_forge.GitHub):
         snap["behind"] = cmp.get("behind_by", 0)
 
         snap["checks"] = self.checks(sha)
+        snap["runs_open"] = self.runs_open
         threads = self.thread_comments(number)
         conversation, snap["reviews"] = self.conversation(number)
         snap["comments"] = threads + conversation
@@ -184,6 +185,11 @@ class GitHub(hub_forge.GitHub):
         # A run waiting for first-time-contributor approval has no check runs
         # yet. Environment approvals are already a "waiting" check run.
         runs = self.api(f"{self.repo()}/actions/runs?head_sha={sha}&per_page=100")
+        # A workflow run still going whose jobs have no check runs yet (one
+        # queued behind another, a matrix not expanded) keeps the head from
+        # reading as finished on the checks seen so far.
+        self.runs_open = any(r.get("status") not in ("completed", "action_required")
+                             for r in runs.get("workflow_runs", []))
         for r in runs.get("workflow_runs", []):
             # GitHub says so in the conclusion, with the status completed.
             if r.get("conclusion") == "action_required" or r["status"] == "action_required":
@@ -328,7 +334,7 @@ class GitLab(hub_forge.GitLab):
         snap["behind"] = mr.get("diverged_commits_count") or 0
 
         pipeline = mr.get("head_pipeline")
-        if pipeline and pipeline.get("sha") == mr["sha"]:
+        if pipeline and self.tests_head(iid, pipeline.get("ref"), pipeline.get("sha"), mr["sha"]):
             snap["checks"] += self.pipeline_jobs(pipeline["id"])
 
         for d in self.pages(f"{self.proj()}/merge_requests/{iid}/discussions"):
@@ -376,12 +382,17 @@ def find_remote(forge, cwd):
     # A remote's port is its ssh or https port, not the web one, so only the
     # host name is compared.
     want = (forge.host.partition(":")[0].lower(), forge.project.lower())
+    by_path = set()
     for line in out.splitlines():
         name, url = line.split()[:2]
         host, project = parse_remote(url)
         if (host.lower(), project.lower()) == want:
             return name
-    return None
+        if project.lower() == want[1]:
+            by_path.add(name)
+    # An ssh host alias (git@github-work:org/repo, for a second identity)
+    # names no web host: the one remote with the project's path is it.
+    return by_path.pop() if len(by_path) == 1 else None
 
 
 # How long a re-arm waits for the same session's older watcher to let go.
@@ -537,7 +548,7 @@ def report(snap, state, me, stuck_after):
             emit("stuck", f"{c['name']} has waited {int(c['waited'])} min for a runner "
                           f"id={c['id']} {c['url']}{tail}")
 
-    finished = bool(blocking) and not any(c["status"] in UNFINISHED for c in blocking)
+    finished = bool(blocking) and not any(c["status"] in UNFINISHED for c in blocking) and not snap.get("runs_open")
     for g in groups:
         # The pipeline event carries the last stages, so they are not sent twice.
         if g["done"] and once(state, f"{sha}:stage:{g['name']}") and not (fresh or finished):
@@ -548,7 +559,9 @@ def report(snap, state, me, stuck_after):
         failed = [c["name"] for c in blocking if c["status"] == "failed"]
         canceled = [c["name"] for c in blocking if c["status"] == "canceled"]
         result, names = ("failed", failed) if failed else ("canceled", canceled) if canceled else ("passed", [])
-        if once(state, f"{sha}:pipeline:{result}"):
+        # Told again when more checks finish than were seen at first (an
+        # outside CI's status, a CLA bot's, landing before the rest).
+        if once(state, f"{sha}:pipeline:{result}:{len(blocking)}"):
             detail = f": {', '.join(names)}" if names else ""
             emit("pipeline", f"{result} for {short}{duration(blocking)}, {len(names)} of "
                              f"{len(blocking)} checks {result if names else 'failed'}{detail}{tail}")
@@ -674,7 +687,6 @@ class Watch:
             if self.log.enabled("debug"):
                 self.log.debug("poll done", ms=round((time.monotonic() - started) * 1000), sha=snap["sha"],
                                state=snap["state"])
-            self.failures = 0
             if not self.attached:
                 self.attach(snap)
             if not self.args.once and babysit_settings() != self.said:
@@ -683,6 +695,9 @@ class Watch:
             report(snap, self.state, self.me, self.args.stuck_after)
             if self.path:
                 save_state(self.path, self.state)
+            # Only a whole poll counts: one whose events or saved state keep
+            # failing (a full disk) reaches [error] like a failed call.
+            self.failures = 0
             if snap["state"] != "open":
                 return self.end(snap)
         except AuthError as e:

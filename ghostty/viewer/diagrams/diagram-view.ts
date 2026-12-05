@@ -10,7 +10,8 @@
 // This file wires the keys and the terminal; state.ts holds the state,
 // draw.ts draws it and effects.ts does what touches the world.
 
-import { existsSync, mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync, realpathSync, statSync } from 'node:fs'
+import { dirname, extname } from 'node:path'
 
 import { errorMessage, logger } from '../../core/log.ts'
 import { runSync } from '../../core/proc.ts'
@@ -39,10 +40,25 @@ const { panes: PANES, follows: FOLLOWS } = s.config
 
 const size = (): Size => ({ cols: process.stdout.columns, rows: process.stdout.rows })
 
+// The terminal opens the picture itself (kitty's t=f), and a pane file is
+// in ~/.cache, which a sandboxed agent can write: only a plain PNG in the
+// mod's own cache folder goes, as dominusd's isDrawn has it. A FIFO there
+// would hang the terminal's open; a path elsewhere would have the terminal
+// read a file the agent can't.
+function pictureThere(file: string): boolean {
+  if (extname(file) !== '.png') return false
+  try {
+    return dirname(realpathSync(file)) === realpathSync(dirname(PANES)) && statSync(file).isFile()
+  } catch {
+    // Gone, or the cache folder isn't there yet: nothing to show.
+    return false
+  }
+}
+
 // Each frame goes out in one write, inside synchronized output.
 function draw(): void {
   const d = diagram(s)
-  const there = Boolean(d && existsSync(d.file))
+  const there = Boolean(d && pictureThere(d.file))
   awaitPng(d && !there ? d.file : '')
   const f = frame(s, size(), there)
   s.chips = f.chips
@@ -96,7 +112,7 @@ function select(i: number): void {
 // would only show in the footer.
 function drawn(): { d: Diagram; view: View } | undefined {
   const d = diagram(s)
-  return d && s.view && existsSync(d.file) ? { d, view: s.view } : undefined
+  return d && s.view && pictureThere(d.file) ? { d, view: s.view } : undefined
 }
 
 function zoom(dir: 1 | -1, at: Point): void {

@@ -98,9 +98,10 @@ Monitor(
   after a newer one starts on the ref.
 - `[setup]` or `[auth]` means the script exited: relay its line and stop. Do
   not re-arm.
-- `[busy]` right after a re-arm is usually this session's own earlier watcher
-  still stopping: wait 10 seconds and re-arm once. A second `[busy]` means
-  another session watches it: relay the line and stop.
+- `[busy]` means this session's own earlier watcher of it is still running
+  (the lock is per session; another session never causes it): wait 10
+  seconds and re-arm once. A second `[busy]` means that watcher hasn't
+  stopped: relay the line, tell the user it's still being watched, and stop.
 - `watch_pipeline.py <target> --once` prints the current state without
   saving it or writing notes. Use it to answer "how is the pipeline doing?".
 

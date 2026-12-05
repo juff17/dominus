@@ -47,6 +47,7 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
    ```
 
    Pass `--image` once per screenshot, in the order the comment names them.
+   Only screenshots in the run folder go up; one elsewhere is refused.
 3. Ask one AskUserQuestion: header "Jira", question "The Jira comment for
    <KEY> is waiting in Alt+A. Done?", options "Done", "Stop". Then run
    `approval.py list` and find your proposal (`"kind": "jira"` and your

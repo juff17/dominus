@@ -32,9 +32,18 @@ const [w, h] = [Number(viewBox[3]), Number(viewBox[4])]
 if (!(w > 0 && h > 0)) fail('the viewBox needs a width and height above 0')
 const scale = Math.min(4, MAX_SIDE / Math.max(w, h))
 
+// The checks above read the source as text, which an entity, a space or a
+// CSS @import gets past, and an HTML iframe can ride in a <desc>. This
+// Chrome runs outside the agent's sandbox, so the page itself fetches
+// nothing and runs no script of the SVG's: a CSP says so, and every request
+// but the page's own is turned away.
+const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
+
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true })
 try {
   const page = await browser.newPage()
+  await page.setRequestInterception(true)
+  page.on('request', r => (/^(data|about):/.test(r.url()) ? r.continue() : r.abort()))
   await page.setViewport({ width: Math.ceil(w), height: Math.ceil(h), deviceScaleFactor: scale })
   const parseError = await page.evaluate(source => {
     const doc = new DOMParser().parseFromString(source, 'image/svg+xml')
@@ -43,9 +52,9 @@ try {
   if (parseError) fail(`the SVG doesn't parse: ${parseError.split('\n').slice(0, 2).join(' ')}`)
   // Drawn at the viewBox's own size, so page pixels are its units.
   const sized = svg.replace(/<svg(\s|>)/, `<svg style="display:block;width:${w}px;height:${h}px"$1`)
-  await page.setContent(`<!DOCTYPE html><html><body style="margin:0;background:transparent">${sized}</body></html>`)
+  await page.setContent(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${CSP}"></head><body style="margin:0;background:transparent">${sized}</body></html>`)
   await page.evaluate(() => document.fonts.ready)
-  const problems = await page.evaluate(measure, { w, h })
+  const problems = await page.evaluate(measure, { w, h, ox: Number(viewBox[1]), oy: Number(viewBox[2]) })
   await page.screenshot({ path: output, omitBackground: true })
   process.stdout.write(`${JSON.stringify({ width: Math.round(w * scale), height: Math.round(h * scale), problems: problems.slice(0, MAX_PROBLEMS) })}\n`)
 } finally {
@@ -53,7 +62,7 @@ try {
 }
 
 // Runs in the page. Every box is in viewBox units, rounded for the messages.
-function measure({ w, h }) {
+function measure({ w, h, ox, oy }) {
   const root = document.querySelector('svg')
   const inDefs = el => el.closest('defs, marker, symbol, clipPath, mask, pattern')
   const rect = el => {
@@ -62,7 +71,9 @@ function measure({ w, h }) {
   }
   const overlap = (a, b, pad = 1) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > pad && Math.min(a.b, b.b) - Math.max(a.y, b.y) > pad
   const inside = (a, b, pad = 1) => a.x >= b.x - pad && a.y >= b.y - pad && a.r <= b.r + pad && a.b <= b.b + pad
-  const at = b => `${Math.round(b.x)},${Math.round(b.y)}`
+  // Page pixels from the viewBox's corner: its own origin added back, so a
+  // position reads in the units the SVG was written in.
+  const at = b => `${Math.round(b.x + ox)},${Math.round(b.y + oy)}`
 
   const texts = [...root.querySelectorAll('text')]
     .filter(t => !inDefs(t) && t.textContent.trim())
@@ -138,7 +149,7 @@ function measure({ w, h }) {
       const core = { x: b.box.x + 3, y: b.box.y + 3, r: b.box.r - 3, b: b.box.b - 3 }
       const hit = pts.find(p => p.x > core.x && p.x < core.r && p.y > core.y && p.y < core.b)
       if (hit) {
-        problems.push(`a line runs through ${name(b.box)} near ${Math.round(hit.x)},${Math.round(hit.y)}: route it around`)
+        problems.push(`a line runs through ${name(b.box)} near ${at(hit)}: route it around`)
         break
       }
     }

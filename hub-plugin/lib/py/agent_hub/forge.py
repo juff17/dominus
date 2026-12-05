@@ -188,8 +188,12 @@ class GitHub(Forge):
 
     def latest_run(self, ref):
         filt = f"head_sha={ref}" if re.fullmatch(r"[0-9a-f]{40}", ref) else f"branch={urllib.parse.quote(ref, safe='')}"
-        runs = self.api(f"{self.repo()}/actions/runs?{filt}&per_page=1").get("workflow_runs") or []
-        return runs[0] if runs else None
+        runs = self.api(f"{self.repo()}/actions/runs?{filt}&per_page=20").get("workflow_runs") or []
+        # A pull_request run from a fork whose branch has the same name
+        # (main) matches too: only this repo's own commits are the ref's.
+        own = [r for r in runs if ((r.get("head_repository") or {}).get("full_name") or self.project).lower()
+               == self.project.lower()]
+        return own[0] if own else None
 
     def run_jobs(self, run_id):
         return [self.check(j) for j in self.pages(f"{self.repo()}/actions/runs/{run_id}/jobs?filter=latest", key="jobs")]
@@ -211,6 +215,24 @@ class GitLab(Forge):
 
     def proj(self):
         return f"projects/{urllib.parse.quote(self.project, safe='')}"
+
+    # A merged-results pipeline's or a merge train's ref: it tests a merge
+    # commit made for the MR, not the MR's head itself.
+    MERGE_REF = re.compile(r"refs/merge-requests/(\d+)/(?:merge|train)")
+
+    def tests_head(self, iid, ref, sha, head):
+        """Whether a pipeline on `ref` at `sha` tests MR `iid`'s head commit
+        `head`: its own sha, or for a merged-results pipeline or merge train,
+        a merge commit with the head among its parents (asked once each)."""
+        if sha == head:
+            return True
+        m = self.MERGE_REF.fullmatch(ref or "")
+        if not m or m.group(1) != str(iid) or not sha or not head:
+            return False
+        seen = self.__dict__.setdefault("_merge_parents", {})
+        if sha not in seen:
+            seen[sha] = (self.api(f"{self.proj()}/repository/commits/{sha}") or {}).get("parent_ids") or []
+        return head in seen[sha]
 
     def me(self):
         return self.api("user")["username"]
@@ -315,7 +337,10 @@ def stages(checks):
             "name": name,
             "status": status,
             "done": not seen & set(UNFINISHED),
-            "started": any(j["status"] in ("running", "success", "failed", "canceled") or j.get("started")
+            # GitHub sets started_at on a job still queued for a runner or
+            # waiting on an approval: that's not started.
+            "started": any(j["status"] in ("running", "success", "failed", "canceled")
+                           or (j.get("started") and j["status"] not in ("pending", "manual", "waiting"))
                            for j in counted),
             "jobs": [j["job"] for j in jobs if j["status"] != "skipped"],
         })

@@ -2,8 +2,10 @@
 sees half of one."""
 
 import contextlib
+import errno
 import fcntl
 import os
+import stat
 import tempfile
 from pathlib import Path
 
@@ -57,7 +59,22 @@ def try_lock(path):
     opened it before then and got the lock after finds the path no longer
     names its file, and locks the new one instead."""
     while True:
-        handle = open(path, "w")
+        # The lock folders are under ~/.cache, which a sandboxed agent can
+        # write: a link put at the path is never opened through (open(path,
+        # "w") would empty whatever it names), nor a FIFO (the open would
+        # wait), and nothing is truncated. Either is taken away instead.
+        try:
+            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK, 0o600)
+        except OSError as e:
+            if e.errno not in (errno.ELOOP, errno.ENXIO):
+                raise
+            os.unlink(path)
+            continue
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            os.close(fd)
+            os.unlink(path)
+            continue
+        handle = os.fdopen(fd, "w")
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:

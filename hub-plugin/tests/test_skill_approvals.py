@@ -1,7 +1,7 @@
 """review's and test's own approval.py, on agent_hub.approvals: a reviewer's
 PR comment posts on its line only once approved, and a tester's Jira comment
 is posted by the hub itself, exactly as approved, with its screenshots.
-GitHub is a fake `gh` on PATH that logs its calls; Jira is a fake urlopen."""
+GitHub is a fake `gh` on PATH that logs its calls; Jira is a fake opener."""
 
 import contextlib
 import importlib.util
@@ -12,6 +12,7 @@ import tempfile
 import unittest
 import urllib.error
 import urllib.parse
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -158,7 +159,7 @@ PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
 
 class FakeJira:
-    """urlopen for agent_hub.jira: records each request and answers by path."""
+    """The opener agent_hub.jira calls through: records each request and answers by path."""
 
     def __init__(self, answers=None):
         self.calls = []
@@ -184,15 +185,24 @@ class JiraComment(Store):
         self.env = self.tmp / ".env"
         self.env.write_text("JIRA_SITE=https://acme.atlassian.net\nJIRA_EMAIL=me@example.com\n"
                             "JIRA_API_TOKEN='not-a-real-token'  # fake\nJIRA_TOKEN_KIND=classic\n")
-        env = mock.patch.dict(os.environ, {"DOMINUS_ENV_FILE": str(self.env)})
+        env = mock.patch.dict(os.environ, {"DOMINUS_ENV_FILE": str(self.env), "XDG_STATE_HOME": str(self.tmp / "state")})
         env.start()
         self.addCleanup(env.stop)
-        self.shot = self.tmp / "01-upload.png"
+        # Nothing here ever reaches a real Jira: a test that forgot its fake fails.
+        def offline(req, timeout=None):
+            raise AssertionError(f"a real request: {req.full_url}")
+        net = mock.patch.object(jira._OPENER, "open", offline)
+        net.start()
+        self.addCleanup(net.stop)
+        # Screenshots come from a test run's folder.
+        self.runs = self.tmp / "state" / "agent-hub" / "runs" / "ENG-412" / "test-1"
+        self.runs.mkdir(parents=True)
+        self.shot = self.runs / "01-upload.png"
         self.shot.write_bytes(PNG)
 
     def jira(self, answers=None):
         fake = FakeJira({"/rest/api/2/issue/ENG-412/comment": {"id": "10001"}, **(answers or {})})
-        patch = mock.patch.object(jira.urllib.request, "urlopen", fake)
+        patch = mock.patch.object(jira._OPENER, "open", fake)
         patch.start()
         self.addCleanup(patch.stop)
         return fake
@@ -224,6 +234,33 @@ class JiraComment(Store):
         p = approvals.load(pid)
         self.assertEqual((p["status"], p["result"]["url"]), ("done", "https://acme.atlassian.net/browse/ENG-412?focusedCommentId=10001"))
 
+    def test_a_redirect_fails_rather_than_carry_the_token_elsewhere(self):
+        def redirected(req, timeout=None):
+            raise urllib.error.HTTPError(req.full_url, 302, "Found", {"Location": "http://sso.example/login"}, None)
+        patch = mock.patch.object(jira._OPENER, "open", redirected)
+        patch.start()
+        self.addCleanup(patch.stop)
+        pid = self.propose()
+        self.cli(tester, "approve", pid)
+        self.assertEqual(approvals.load(pid)["result"]["message"], "HTTP 302 on /rest/api/2/issue/ENG-412/comment")
+        self.assertTrue(any(isinstance(h, jira._NoRedirect) for h in jira._OPENER.handlers), "redirects are refused")
+        req = urllib.request.Request("https://acme.atlassian.net/x")
+        self.assertIsNone(jira._NoRedirect().redirect_request(req, None, 302, "Found", {}, "http://sso.example/"))
+
+    def test_the_environment_wins_over_env_as_tickets_has_it(self):
+        with mock.patch.dict(os.environ, {"JIRA_SITE": "https://other.atlassian.net"}):
+            self.assertEqual(jira.config()["site"], "https://other.atlassian.net")
+        self.env.unlink()
+        with mock.patch.dict(os.environ, {"JIRA_SITE": "https://x.atlassian.net", "JIRA_EMAIL": "me@example.com",
+                                          "JIRA_API_TOKEN": "fake"}):
+            self.assertEqual(jira.config()["email"], "me@example.com", "no .env needed")
+
+    def test_two_sessions_comments_on_one_ticket_both_wait(self):
+        self.propose("Evidence.")
+        code, out = self.cli(worker, "propose", "jira", TICKET, "--session", "work-ENG-412", "--body", "Blocked.")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(sorted(p["body"] for p in approvals.every()), ["Blocked.", "Evidence."])
+
     def test_a_scoped_token_goes_through_the_gateway(self):
         self.env.write_text("JIRA_SITE=acme.atlassian.net\nJIRA_EMAIL=me@example.com\nJIRA_API_TOKEN=fake\n")
         fake = self.jira({"/_edge/tenant_info": {"cloudId": "c-123"}, "/ex/jira/c-123/rest/api/2/issue/ENG-412/comment": {"id": "7"}})
@@ -251,7 +288,11 @@ class JiraComment(Store):
                          "one the text doesn't place goes at the end")
 
     def test_only_pictures_go_up_and_only_to_the_hubs_own_site(self):
-        key = self.tmp / "id_ed25519"
+        elsewhere = self.tmp / "passport.png"
+        elsewhere.write_bytes(PNG)
+        with self.assertRaises(SystemExit):
+            self.propose("x", elsewhere)
+        key = self.runs / "id_ed25519"
         key.write_text("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5 a key of yours, as text")
         with self.assertRaises(SystemExit):
             self.propose("x", key)
@@ -263,6 +304,12 @@ class JiraComment(Store):
         self.cli(tester, "approve", pid)
         self.assertEqual(approvals.load(pid)["status"], "failed")
         self.assertIn("Not a picture", approvals.load(pid)["result"]["message"])
+        # A picture named in the file after it was proposed, from outside a run.
+        p = approvals.load(pid)
+        p["images"], p["status"] = [str(elsewhere)], "pending"
+        approvals.save(p)
+        self.cli(tester, "approve", pid)
+        self.assertIn("Not in a test run's folder", approvals.load(pid)["result"]["message"])
         p = approvals.load(pid)
         p["images"], p["status"], p["pr"]["url"] = [], "pending", "https://evil.example/browse/ENG-412"
         approvals.save(p)
@@ -297,6 +344,10 @@ class JiraWiki(unittest.TestCase):
             "* one", "** nested _note_", "# first", "{code:python}", "x = **1**", "{code}",
             "!02-login.png|thumbnail! _Login_", "", "!03-more.png|thumbnail!",
         ])
+
+    def test_plain_text_is_not_read_as_markup(self):
+        out = jira.wiki('returned {"ok": true} - [x] done, ***both***, a|b, [run](https://x/1)', {})
+        self.assertEqual(out, 'returned \\{"ok": true\\} - \\[x\\] done, *_both_*, a\\|b, [run|https://x/1]')
 
     def test_screenshots_with_one_name_are_told_apart(self):
         self.assertEqual(list(jira.names(["/a/screens/01.png", "/a/terminal/01.png"]).values()), ["01.png", "01-2.png"])

@@ -291,10 +291,11 @@ const ENV_TEMPLATE = [
   '# in .env (install copied it from .env.example):',
   'JIRA_SITE=https://<site>.atlassian.net',
   'JIRA_EMAIL=you@company.com',
-  'JIRA_API_TOKEN=          # a scoped, read-only token with:',
+  'JIRA_API_TOKEN=          # a scoped token with:',
   '#   read:jira-work  read:jira-user  read:project:jira',
   '#   read:board-scope:jira-software  read:board-scope.admin:jira-software',
   '#   read:sprint:jira-software  read:issue-details:jira  read:jql:jira',
+  '#   write:comment:jira  write:attachment:jira   (the comments you approve)',
   'JIRA_TOKEN_KIND=scoped   # scoped | classic',
 ]
 

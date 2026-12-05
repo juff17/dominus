@@ -134,7 +134,7 @@
           },
           "JIRA_API_TOKEN": {
             "label": "API token",
-            "sub": "JIRA_API_TOKEN, a scoped read-only token (README › Tokens lists its 8 scopes)"
+            "sub": "JIRA_API_TOKEN, a scoped token (README › Tokens lists its 10 scopes)"
           },
           "JIRA_TOKEN_KIND": {
             "label": "Token kind",

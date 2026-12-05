@@ -121,11 +121,17 @@ class Calls(unittest.TestCase):
     def test_latest_run_filters_by_branch_or_by_a_full_sha(self):
         sha = "a" * 40
         self.box.routes({
-            "repos/o/app/actions/runs?branch=feat%2Fx&per_page=1": {"workflow_runs": [{"id": 7002}]},
-            f"repos/o/app/actions/runs?head_sha={sha}&per_page=1": {"workflow_runs": []},
+            "repos/o/app/actions/runs?branch=feat%2Fx&per_page=20": {"workflow_runs": [{"id": 7002}]},
+            f"repos/o/app/actions/runs?head_sha={sha}&per_page=20": {"workflow_runs": []},
         })
         self.assertEqual(self.gh.latest_run("feat/x"), {"id": 7002})
         self.assertIsNone(self.gh.latest_run(sha))
+        # A fork's pull_request run from its own main isn't this repo's main.
+        self.box.routes({"repos/o/app/actions/runs?branch=main&per_page=20": {"workflow_runs": [
+            {"id": 7101, "head_repository": {"full_name": "someone/app"}},
+            {"id": 7100, "head_repository": {"full_name": "o/app"}},
+        ]}})
+        self.assertEqual(self.gh.latest_run("main")["id"], 7100)
 
     def test_gitlab_calls_carry_the_port_and_list_bridges_after_jobs(self):
         self.box.routes({
@@ -162,6 +168,12 @@ class Stages(unittest.TestCase):
             ("build", "passed", True, True), ("test", "running", True, False),
             ("deploy", "manual", False, False), ("post", "waiting", False, False)])
         self.assertEqual(forge.progress(groups, "test"), "build ✓ · test ⏳ (j2, j3) · deploy ⏸ · post")
+
+    def test_a_job_queued_or_waiting_with_a_start_time_has_not_started(self):
+        # GitHub sets started_at while a job waits for a runner or an approval.
+        groups = forge.stages([job(1, "deploy", "pending", started="2026-11-09T10:00:00Z"),
+                               job(2, "gate", "waiting", started="2026-11-09T10:00:00Z")])
+        self.assertEqual([g["started"] for g in groups], [False, False])
 
     def test_a_job_allowed_to_fail_does_not_decide_its_stage(self):
         groups = forge.stages([job(1, "test", "failed", allow_failure=True), job(2, "test", "success")])

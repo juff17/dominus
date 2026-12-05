@@ -434,6 +434,25 @@ test('when the session exits its pane file goes', async ($, on) => {
   expect(ran).toContainEqual(['rm', '-rf', PANE_FILE, PANE_FILE.replace(/\.json$/, '.closed')])
 })
 
+test('another session in the same pane with no tabs leaves the agent’s pane file alone', async ($, on) => {
+  const agent = JSON.stringify({ session: 'agent-1', diagrams: [{ id: '1-a', title: 'Flow', file: `${CACHE}/1-a.png` }], current: 0, closes: 1 })
+  const { ran, written } = fakeRenders(on, { tmux: true, files: { [PANE_FILE]: agent } })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.end({ reason: 'prompt_input_exit' } as never)
+  expect(written[PANE_FILE]).toBeUndefined()
+  expect(ran).not.toContainEqual(['rm', '-rf', PANE_FILE, PANE_FILE.replace(/\.json$/, '.closed')])
+})
+
+test('a session that drew nothing keeps no record to crowd out those that did', async ($, on) => {
+  const store: Record<string, unknown> = {}
+  fakeRenders(on, { store })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.end({ reason: 'prompt_input_exit' } as never)
+  expect(Object.keys(store).filter(k => k.startsWith('session:'))).toEqual([])
+})
+
 const JOB_FILE = '/home/test/.cache/claude-diagram-pane/panes/job-ab12cd34.json'
 
 test('a background job writes its tabs to a file named for the job', async ($, on) => {

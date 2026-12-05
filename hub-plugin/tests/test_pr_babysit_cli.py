@@ -293,6 +293,16 @@ class ParseUrl(unittest.TestCase):
         with mock.patch.object(watch_pr, "run", return_value="origin\tgit@gitlab.internal:x/y.git (fetch)\n"):
             self.assertEqual(watch_pr.find_remote(forge, "."), "origin")
 
+    def test_a_remote_through_an_ssh_host_alias_is_found_by_its_path(self):
+        forge, _ = watch_pr.parse_url("https://github.com/org/repo/pull/7")
+        alias = "origin\tgit@github-work:org/repo.git (fetch)\n"
+        with mock.patch.object(watch_pr, "run", return_value=alias):
+            self.assertEqual(watch_pr.find_remote(forge, "."), "origin")
+        # Two with that path and neither on the host: which one can't be told.
+        two = alias + "work\tgit@github-other:org/repo.git (fetch)\n"
+        with mock.patch.object(watch_pr, "run", return_value=two):
+            self.assertIsNone(watch_pr.find_remote(forge, "."))
+
     def test_a_bad_port_is_not_a_pr_url(self):
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(SystemExit):
             watch_pr.parse_url("https://gitlab.internal:99999/x/y/-/merge_requests/3")

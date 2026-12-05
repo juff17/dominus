@@ -64,6 +64,8 @@ class GitHubSnapshot(ForgeCase):
             "state": "open", "url": "https://github.com/u/gad/pull/91", "title": "Add pagination to the list endpoint",
             "branch": "feat/pagination", "base": "main", "sha": GH_SHA, "fork": False,
             "conflict": False, "needs_rebase": True, "behind": 3,
+            # Its workflow runs list one still going.
+            "runs_open": True,
         })
         self.assertEqual(snap["checks"], [
             gh_check(101, "CI / lint", "success", f"{run}/1/job/101", "2026-11-09T10:00:00Z", "2026-11-09T10:03:00Z"),
@@ -347,6 +349,19 @@ class GitLabSnapshot(ForgeCase):
             snap = self.gl.snapshot(91)
             self.assertEqual(snap["checks"], [])
             self.assertEqual(len(self.box.calls()), 3, pipeline)
+
+    def test_a_merged_results_pipeline_for_the_head_lists_its_jobs(self):
+        head = self.routes[MR]["sha"]
+        merge = "m" * 40
+        self.routes[f"{GL_PROJ}/repository/commits/{merge}"] = {"id": merge, "parent_ids": ["t" * 40, head]}
+        self.mr(head_pipeline={"id": 555, "sha": merge, "ref": "refs/merge-requests/91/merge"})
+        self.assertTrue(self.gl.snapshot(91)["checks"], "the merge commit's parents hold the head")
+        # One for another MR, or a merge of an older head, isn't this head's.
+        for ref, parents in (("refs/merge-requests/92/merge", [head]), ("refs/merge-requests/91/train", ["o" * 40])):
+            self.gl = watch_pr.GitLab("gitlab.com", "grp/sub/gad")
+            self.routes[f"{GL_PROJ}/repository/commits/{merge}"] = {"id": merge, "parent_ids": parents}
+            self.mr(head_pipeline={"id": 555, "sha": merge, "ref": ref})
+            self.assertEqual(self.gl.snapshot(91)["checks"], [], ref)
 
     def test_detailed_merge_status_sets_conflict_and_needs_rebase(self):
         for dms, conflicts, want in (("mergeable", False, (False, False)), ("conflict", False, (True, False)),

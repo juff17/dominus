@@ -47,7 +47,7 @@ def gh_routes(status="in_progress", conclusion=None, jobs=None):
             gh_job(3, "e2e", "in_progress", None, "2026-11-09T10:00:30Z"),
             gh_job(4, "deploy-staging", "waiting"),
         ]},
-        "repos/o/app/actions/runs?branch=main&per_page=1": {"workflow_runs": [{"id": 7001}]},
+        "repos/o/app/actions/runs?branch=main&per_page=20": {"workflow_runs": [{"id": 7001}]},
     }
 
 

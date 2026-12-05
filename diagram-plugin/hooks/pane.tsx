@@ -96,13 +96,39 @@ async function migrateSessions($: EngineInterface) {
   await $.store.delete('sessions')
 }
 
-// Past MAX_SESSIONS, the least recently used go, with their PNGs.
+// The pictures some pane file lists now: a live session's, or a job's the hub
+// still shows. An unreadable file names none.
+async function listedNow($: EngineInterface): Promise<Set<string>> {
+  const panes = `${await cacheDir($)}/panes`
+  const out = new Set<string>()
+  let entries: { name: string; isLink?: boolean }[] = []
+  try {
+    entries = await $.fs.list(panes)
+  } catch {
+    return out
+  }
+  for (const { name, isLink } of entries) {
+    if (isLink || !name.endsWith('.json')) continue
+    try {
+      const shown = JSON.parse(await $.fs.read(`${panes}/${name}`)) as { diagrams?: { file?: unknown }[] }
+      for (const d of Array.isArray(shown.diagrams) ? shown.diagrams : []) if (typeof d?.file === 'string') out.add(d.file)
+    } catch {
+      // Half written, or not a pane file: it names nothing.
+    }
+  }
+  return out
+}
+
+// Past MAX_SESSIONS, the least recently used go, with their PNGs; one whose
+// pictures a pane file still lists is in use, and stays.
 async function pruneSessions($: EngineInterface) {
   const keys = (await $.store.keys()).filter(k => k.startsWith(SESSION))
   if (keys.length <= MAX_SESSIONS) return
   const saved = await Promise.all(keys.map(async key => ({ key, saved: await savedSession($, key.slice(SESSION.length)) })))
   saved.sort((a, b) => (b.saved?.used ?? 0) - (a.saved?.used ?? 0))
+  const listed = await listedNow($)
   for (const { key, saved: old } of saved.slice(MAX_SESSIONS)) {
+    if ((old?.diagrams ?? []).some(d => listed.has(d.file))) continue
     for (const diagram of old?.diagrams ?? []) await removeRender($, diagram)
     await $.store.delete(key)
   }
@@ -118,10 +144,15 @@ function persist($: EngineInterface) {
   return saving
 }
 
+// A session with no diagrams has nothing to resume: its record goes rather
+// than crowd out the ones that do (pruneSessions keeps MAX_SESSIONS).
 async function save($: EngineInterface) {
   const entry: Saved = { diagrams: await read($, diagrams), current: await read($, current), used: Date.now() }
-  await $.store.set(`${SESSION}${await $.session.id()}`, entry)
-  await pruneSessions($)
+  const key = `${SESSION}${await $.session.id()}`
+  if (entry.diagrams.length) {
+    await $.store.set(key, entry)
+    await pruneSessions($)
+  } else await $.store.delete(key)
   await publish($)
 }
 
@@ -146,22 +177,49 @@ async function paneFile($: EngineInterface) {
   return `${await cacheDir($)}/panes/${socket}-${pane.replace('%', '')}.json`
 }
 
-async function publish($: EngineInterface) {
+// The session a pane file is written for; '' for none or one unreadable.
+async function fileSession($: EngineInterface, file: string): Promise<string> {
+  try {
+    const shown = JSON.parse(await $.fs.read(file)) as { session?: unknown }
+    return typeof shown.session === 'string' ? shown.session : ''
+  } catch {
+    return ''
+  }
+}
+
+// Whether the pane file now says this session's tabs. A session with no
+// tabs leaves a file another session wrote as it is: one in the same pane
+// (claude -p run from the agent's shell inherits TMUX_PANE) would otherwise
+// empty the agent's. A /clear or resume empties it whoever wrote it
+// (`force`), as the session that goes on there has no tabs yet.
+async function publish($: EngineInterface, force = false): Promise<boolean> {
   const file = await paneFile($)
-  if (!file) return
+  if (!file) return false
   const list = (await read($, diagrams)).map(({ id, title, file, width, height }) => ({ id, title, file, width, height }))
+  const session = await $.session.id()
+  if (!force && !list.length) {
+    const owner = await fileSession($, file)
+    if (owner && owner !== session) return false
+  }
   // closes: 1 tells dv this mod takes close requests (takeCloses).
-  const state = { session: await $.session.id(), diagrams: list, current: await read($, current), closes: 1 }
+  const state = { session, diagrams: list, current: await read($, current), closes: 1 }
   // Written in a folder of its own, then moved in: the panes folder is one a
   // sandboxed agent can write, and a pane file it swapped for a link would
   // have this write through it (mermaid.ts scratch).
   const tmp = await scratch($)
-  if (!tmp) return log($, 'warn', 'pane file not written', { path: file, err: "couldn't make a folder to write in" })
+  if (!tmp) {
+    log($, 'warn', 'pane file not written', { path: file, err: "couldn't make a folder to write in" })
+    return false
+  }
   try {
     await $.fs.write(`${tmp}/pane.json`, JSON.stringify(state))
     await $.process.run(['mkdir', '-p', file.slice(0, file.lastIndexOf('/'))])
     const why = await keep($, `${tmp}/pane.json`, file)
     if (why) log($, 'warn', 'pane file not written', { path: file, err: why })
+    return !why
+  } catch (error) {
+    log($, 'warn', 'pane file not written', { path: file, err: describe(error) })
+    return false
   } finally {
     await $.process.run(['rm', '-rf', tmp])
   }
@@ -214,7 +272,9 @@ async function takeCloses($: EngineInterface, file: string) {
   const list = await update($, diagrams, all => all.filter(d => !gone.has(d.id)))
   const kept = showing ? list.indexOf(showing) : -1
   await update($, current, i => clamp(kept >= 0 ? kept : i, 0, Math.max(0, list.length - 1)))
-  await publish($)
+  // A pane file not written still lists those tabs: their requests stay, to
+  // be taken by the next change that writes it.
+  if (!(await publish($))) return
   // Only the listing goes: a closed diagram's picture stays on disk, as
   // dominusd's DELETE and the desktop's × promise.
   if (id) await $.process.run(['sh', '-c', REMOVE_IN, 'sh', dir, id, ...names])
@@ -280,8 +340,9 @@ export async function endSession($: EngineInterface, reason: string) {
   if (reason === 'clear' || reason === 'resume') {
     await update($, diagrams, () => [])
     await update($, current, () => 0)
-    await publish($)
-  } else if (!(await jobId($))) {
+    await publish($, true)
+  } else if (!(await jobId($)) && [await $.session.id(), ''].includes(await fileSession($, file))) {
+    // Only this session's own: another in the same pane wrote it.
     await $.process.run(['rm', '-rf', file, closesDir(file)])
   }
 }
@@ -313,11 +374,14 @@ export async function addDiagram($: EngineInterface, diagram: Diagram) {
   return list.length
 }
 
-async function open($: EngineInterface, index: number) {
+async function open($: EngineInterface, id: string | undefined) {
   await prepare($)
   const now = Date.now()
-  const list = await update($, diagrams, all => all.map((d, i) => (i === index ? { ...d, opened: now } : d)))
-  await update($, current, () => clamp(index, 0, list.length - 1))
+  const at = (await read($, diagrams)).findIndex(d => d.id === id)
+  // Closed meanwhile: nothing to open.
+  if (at < 0) return
+  const list = await update($, diagrams, all => all.map((d, i) => (i === at ? { ...d, opened: now } : d)))
+  await update($, current, () => clamp(at, 0, list.length - 1))
   await update($, view, () => HOME)
   await persist($)
 }
@@ -552,7 +616,7 @@ function diagramView(
 ) {
   const { Box, Text, Button, Image, Link } = $.ui.resolve(e)
   const { list, index, diagram, view: v } = data
-  const select = (to: (n: number) => number) => () => open($, to(index))
+  const select = (to: (n: number) => number) => () => open($, list[clamp(to(index), 0, list.length - 1)]?.id)
   const image = <Image key={data.imageKey} source={{ png: data.png }} columns={at.columns} rows={at.rows} alt={diagram.title} />
   const tabs = tabWindow(
     list.map(d => d.title),

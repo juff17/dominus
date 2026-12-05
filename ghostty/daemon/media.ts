@@ -43,9 +43,16 @@ const TYPES: Record<string, string> = { 'image/png': 'png', 'image/jpeg': 'jpg',
 // diagrams, and the closes dv asked for that it hasn't taken yet.
 const paneVersions = (): string[] => {
   const dir = panesDir()
+  // The panes folder is one a sandboxed agent can write: a .closed that is
+  // a file, a dangling link or a folder it can't read names no closes,
+  // rather than stop every agent's diagrams from changing.
   const closes = filesVersion(dir, name => name.endsWith('.closed')).flatMap(entry => {
     const name = entry.slice(0, entry.indexOf('@'))
-    return filesVersion(join(dir, name)).map(f => `${name}/${f}`)
+    try {
+      return filesVersion(join(dir, name)).map(f => `${name}/${f}`)
+    } catch {
+      return [`${name}/?`]
+    }
   })
   return [...filesVersion(dir, name => name.endsWith('.json')), ...closes]
 }

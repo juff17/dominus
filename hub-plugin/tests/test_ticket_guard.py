@@ -188,6 +188,10 @@ class Guard(unittest.TestCase):
         self.assertIsNone(self.run_hook("{not json"))
         self.assertIn("WARN ticket_guard: check failed", (self.logs / "ticket_guard.log").read_text())
 
+    def test_a_move_that_carries_a_comment_is_denied(self):
+        move = {**MOVE, "update": {"comment": [{"add": {"body": "Started."}}]}}
+        self.assertDenied(self.hook("mcp__atlassian__transitionJiraIssue", move), "propose the comment")
+
     def test_a_worker_proposes_a_comment_rather_than_posting_it(self):
         self.assertDenied(self.hook("mcp__atlassian__addCommentToJiraIssue", COMMENT), "propose the comment")
 

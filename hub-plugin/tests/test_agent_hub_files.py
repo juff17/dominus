@@ -3,6 +3,7 @@ place never shows half of itself, two writers never share a temporary file,
 and two --set calls at once both land."""
 
 import json
+import os
 import sys
 import tempfile
 import threading
@@ -73,6 +74,25 @@ class LockHeld(unittest.TestCase):
             held.close()
             self.assertFalse(files.lock_held(path), "let go")
             self.assertTrue(path.exists(), "and never removed")
+
+
+class TryLock(unittest.TestCase):
+    def test_a_link_or_fifo_at_the_lock_is_taken_away_never_opened_through(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mine = Path(tmp) / "zshrc"
+            mine.write_text("keep me")
+            path = Path(tmp) / "w.lock"
+            path.symlink_to(mine)
+            held = files.try_lock(path)
+            self.addCleanup(held.close)
+            self.assertEqual(mine.read_text(), "keep me")
+            self.assertFalse(path.is_symlink())
+            held.close()
+            path.unlink()
+            os.mkfifo(path)
+            held = files.try_lock(path)
+            self.addCleanup(held.close)
+            self.assertTrue(path.is_file())
 
 
 class SetNotes(unittest.TestCase):

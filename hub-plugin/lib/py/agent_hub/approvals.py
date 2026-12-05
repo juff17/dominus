@@ -393,7 +393,17 @@ def cli(argv, doc, kinds, propose_args, propose, approve_one, approve_args=None)
     args = ap.parse_args(argv)
 
     if args.cmd == "propose":
-        return propose(args)
+        # What's proposed is read from the forge first (a comment, a job): a
+        # call that fails says so in a line, not a traceback.
+        try:
+            return propose(args)
+        except hub_forge.AuthError as e:
+            hint = ""
+            with contextlib.suppress(SystemExit, ValueError):
+                hint = f"{parse_url(args.url)[0].login_hint()} "
+            raise SystemExit(f"Not proposed: {hint}({e})") from None
+        except (hub_forge.ApiError, subprocess.TimeoutExpired, RuntimeError) as e:
+            raise SystemExit(f"Not proposed: {e}") from None
     if args.cmd == "approve":
         body = Path(args.body_file).read_text().rstrip("\n") if args.body_file else None
         result = approve_one(args.id, body, args)

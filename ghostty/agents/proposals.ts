@@ -25,10 +25,9 @@ export const APPROVALS = file('approvals')
 
 // Which fields a proposal has depends on its kind; id, kind and status are
 // all readProposals checks. `handed` is approved and handed back to its
-// session to do (a tester posts the Jira comment it was approved with, a
-// babysitter moves or drops its commits): its file stays until the session
-// takes it, and until then every client shows it as waiting on that
-// session, never as something to approve.
+// session to do (a babysitter moves or drops its commits): its file stays
+// until the session takes it, and until then every client shows it as
+// waiting on that session, never as something to approve.
 export type ProposalStatus = 'pending' | 'failed' | 'handed'
 // `number` is the PR's, or a Jira ticket's key where a tester's comment goes.
 export type ProposalPr = { url?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number }

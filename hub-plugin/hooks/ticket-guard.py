@@ -213,6 +213,11 @@ def check_move(event, args, started):
         or args.get("transitionName")
     named = any(args.get(k) is not None for k in MOVE_ARGS)
     others = sorted(set_fields({k: v for k, v in args.items() if k not in MOVE_ARGS}) - {"assignee"})
+    # A move can carry a comment (update.comment): that's a comment, which
+    # only the hub posts, once the user approves it.
+    if "comment" in others:
+        LOG.info("comment in a move denied", id=issue, ms=round((time.monotonic() - started) * 1000))
+        return COMMENT_REASON.format(skill="ticket-work")
     # A call that names no transition moves nothing: what it sets (a
     # sprint, the backlog) is an edit, and held to an edit's rule.
     if not named:

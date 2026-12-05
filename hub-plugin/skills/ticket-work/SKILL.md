@@ -221,6 +221,7 @@ Then:
   the hub posts exactly the text they approve:
   `python3 ${CLAUDE_PLUGIN_ROOT}/skills/ticket-work/scripts/approval.py propose jira <ticket link> --session work-<KEY> --body <the comment in Markdown>`.
   It shows in Alt+A and the Agents tray; tell the user it's waiting there.
+  One waits at a time: proposing another replaces the one still waiting.
 - Tracker writes only through its MCP server; never call its API with
   `curl` or a script.
 - Never work in more than one repo, or outside the worktree from step 5.

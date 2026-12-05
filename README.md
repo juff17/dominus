@@ -116,8 +116,8 @@ write:comment:jira                     # the comments you approve
 write:attachment:jira                  # their screenshots
 ```
 
-A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch reads
-`.env`; Settings → Tickets and Alt+J's setup screen show whether each value is set, never the
+A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch and
+posting an approved comment read `.env`; Settings → Tickets and Alt+J's setup screen show whether each value is set, never the
 value, and nothing logs it. Tokens expire within a year, and Alt+J says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
 started column) go through the Atlassian MCP server, which holds its own login, and the hub denies

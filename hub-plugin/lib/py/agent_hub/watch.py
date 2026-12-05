@@ -54,6 +54,9 @@ def emitter(log):
     more (the Monitor gone), the watcher exits, so it stops holding the
     lock."""
     def emit(tag, msg):
+        # A check, job or workflow name is anyone's to write: a line break in
+        # one would put a made-up event on the next line of the stream.
+        msg = re.sub(r"[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+", " ", str(msg))
         log.info("event", tag=tag, text=msg)
         try:
             print(f"[{tag}] {msg}", flush=True)
