@@ -148,7 +148,7 @@
         }
       },
       "hub": {
-        "name": "Hub & monitors",
+        "name": "Hub",
         "where": "the agent hub’s board and its Monitors tray",
         "heads": {
           "lanes": "Lanes",

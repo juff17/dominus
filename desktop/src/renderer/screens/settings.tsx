@@ -34,6 +34,7 @@ export function Settings() {
   const { route } = useNav()
   const { data, reload } = useApi<View>('/v1/settings')
   const [q, setQ] = useState('')
+  const [closed, setClosed] = useState<Record<string, boolean>>({})
   if (!data) return <Empty>Reading settings…</Empty>
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
@@ -59,17 +60,29 @@ export function Settings() {
         <div style={{ height: 6 }} />
         {data.sections.map((s, i) => {
           const on = !ql && s.id === sec.id
-          const showGroup = s.group && s.group !== data.sections[i - 1]?.group
+          const g = s.group ?? ''
+          const showGroup = g && g !== data.sections[i - 1]?.group
+          const isClosed = g ? !!closed[g] : false
           return (
             <>
               {showGroup && (
-                <span key={`g:${s.group}`} style={{ padding: `${i ? 12 : 2}px 10px 3px`, fontSize: 10.5, fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--overlay1)' }}>
-                  {s.group}
-                </span>
+                <button
+                  type="button"
+                  key={`g:${g}`}
+                  class="link"
+                  aria-expanded={!isClosed}
+                  onClick={() => setClosed(c => ({ ...c, [g]: !c[g] }))}
+                  style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginTop: i ? 8 : 0, padding: `${i ? 10 : 4}px 8px 4px`, borderTop: i ? '1px solid #1d2120' : undefined, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--patina)' }}
+                >
+                  <span style={{ fontSize: 10, width: 10 }}>{isClosed ? '▸' : '▾'}</span>
+                  {g}
+                </button>
               )}
-              <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: 'settings', id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
-                {s.name}
-              </button>
+              {!isClosed && (
+                <button type="button" key={s.id} class="link sec" aria-current={on ? 'page' : undefined} data-section={s.id} onClick={() => (setQ(''), go({ screen: 'settings', id: s.id }))} style={{ display: 'flex', alignItems: 'center', height: 30, padding: '0 10px 0 20px', borderRadius: 8, background: on ? '#1f2625' : 'transparent', color: on ? 'var(--text)' : 'var(--subtext0)', fontWeight: on ? 600 : 500 }}>
+                  {s.name}
+                </button>
+              )}
             </>
           )
         })}
