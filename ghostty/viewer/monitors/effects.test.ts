@@ -154,6 +154,9 @@ function world(dir: string, more: Partial<World> = {}, answer: Record<string, An
     agents: () => [AGENT],
     agentsFirst: async () => {},
     proposals: () => [],
+    proposalsFirst: async () => {},
+    proposalsFetch: async () => {},
+    proposalsError: () => '',
     approvals: {
       api: proposalApi((verb, id) => (calls.push(['approval', verb, id]), { isOk: true, message: 'Retried' })),
       spawn: (() => ({})) as unknown as ApprovalsWorld['spawn'],

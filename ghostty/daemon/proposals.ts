@@ -5,7 +5,7 @@
 
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { type Proposal, readApprovals } from '../agents/proposals.ts'
+import { type Proposal, readApprovals, readProposals, runningNow } from '../agents/proposals.ts'
 import { file } from '../core/contract.ts'
 import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
@@ -36,6 +36,11 @@ export function fullProposal(p: Proposal, ctx: Context) {
     images: p.images ?? [],
   }
 }
+
+// A proposal as its approval.py stored it, every field, and whether an
+// approval of it runs now: what Alt+A reviews (viewer/monitors/world.ts),
+// which needs the whole record rather than the summary.
+export const proposalRecord = (p: Proposal & { running?: unknown }) => ({ ...p, isRunning: runningNow(p.running) })
 
 // Every proposal file, whatever its status, for one that has just settled.
 function readOne(id: string): Proposal | null {
@@ -74,16 +79,22 @@ export function proposalRoutes(ctx: Context): Route[] {
   // running, failed.
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
   return [
-    route('GET', '/v1/proposals', 'read', () => ok({ proposals: ctx.snapshot({ revs: false }).proposals })),
+    route('GET', '/v1/proposals', 'read', () => {
+      const { proposals, handed } = ctx.snapshot({ revs: false })
+      return ok({ proposals, handed })
+    }),
+
+    // Every field of each, for a client that reviews them whole (Alt+A).
+    route('GET', '/v1/proposal-records', 'read', () => ok({ proposals: readProposals().map(proposalRecord) })),
 
     route('GET', '/v1/proposals/{proposalId}', 'read', req => {
-      const p = readApprovals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
+      const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       return ok(fullProposal(p, ctx))
     }),
 
     route('GET', '/v1/proposals/{proposalId}/diff', 'read', req => {
-      const p = readApprovals().find(x => x.id === req.params.proposalId)
+      const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
       const sha = req.query.get('commit')
@@ -111,8 +122,9 @@ export function proposalRoutes(ctx: Context): Route[] {
       return ok(body(await svc.reject(p)))
     }),
 
+    // A hand-back can be dismissed too: its session then never hears of it.
     route('DELETE', '/v1/proposals/{proposalId}', 'approve', async req => {
-      const p = waiting(req.params.proposalId)
+      const p = readProposals().find(x => x.id === req.params.proposalId) ?? waiting(req.params.proposalId)
       const r = await svc.dismiss(p)
       if (!r.isOk) throw conflict('running', r.message)
       return none()

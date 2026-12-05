@@ -2,17 +2,18 @@
 // larger.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, ago, call, enc, go, openAgent, revOf, useLive, useNav } from '../api.ts'
+import { type Agent, call, enc, go, messageOf, openAgent, revOf, useLive, useNav } from '../api.ts'
 import { Empty } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
-type Diagram = { id: string; title: string; width?: number; height?: number; at?: number }
+type Diagram = { id: string; title: string; width?: number; height?: number }
 type ByAgent = { agent: Agent; diagrams: Diagram[] }
 
 export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const [all, setAll] = useState<ByAgent[] | null>(null)
+  const [failed, setFailed] = useState('')
   // Read again when an agent comes or goes, or dominusd sees a diagram
   // drawn or closed.
   const ids = `${(snapshot?.agents ?? []).map(a => a.id).join(',')}|${revOf('/v1/agents/any/diagrams', snapshot?.revs)}`
@@ -22,14 +23,21 @@ export function Diagrams() {
     void Promise.all(
       snapshot.agents.map(async agent => {
         const r = await call<{ diagrams: Diagram[] }>('GET', `/v1/agents/${enc(agent.id)}/diagrams`)
-        return { agent, diagrams: r.status === 200 ? r.body.diagrams : [] }
+        // An agent that ended since the list was read is no failure.
+        if (r.status !== 200 && r.status !== 404) return { agent, diagrams: [], err: messageOf(r).message || 'dominusd isn’t answering' }
+        return { agent, diagrams: r.status === 200 ? r.body.diagrams : [], err: '' }
       }),
-    ).then(list => !gone && setAll(list.filter(x => x.diagrams.length)))
+    ).then(list => {
+      if (gone) return
+      setFailed(list.find(x => x.err)?.err ?? '')
+      setAll(list.filter(x => x.diagrams.length))
+    })
     return () => {
       gone = true
     }
   }, [ids])
   if (!all) return <Empty>Reading diagrams…</Empty>
+  if (failed && !all.length) return <Empty>{`Couldn’t read the diagrams: ${failed}`}</Empty>
   const flat = all.flatMap(g => g.diagrams.map(d => ({ agent: g.agent, d })))
   const inAgent = route.agentId ? flat.filter(x => x.agent.id === route.agentId) : flat
   const cur = flat.find(x => x.d.id === route.id && (!route.agentId || x.agent.id === route.agentId)) ?? inAgent[inAgent.length - 1] ?? flat[0]
@@ -50,11 +58,6 @@ export function Diagrams() {
                   <span class="ellipsis" style={{ fontWeight: 600 }}>
                     {d.title}
                   </span>
-                  {d.at ? (
-                    <span class="sub" style={{ fontSize: 11.5 }}>
-                      {ago(d.at)} ago
-                    </span>
-                  ) : null}
                 </button>
               )
             })}

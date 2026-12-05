@@ -2,7 +2,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { type Proposal, type ProposalCommit, editable } from '../../agents/proposals.ts'
 import { t } from '../../core/text.ts'
 import { proposalLink } from './links.ts'
-import { type Action, type ApprovalRow, agentOf, row } from './rows.ts'
+import { type Action, type ApprovalRow, type Row, agentOf, row } from './rows.ts'
 
 export const APPROVE = { reply: 'post', comment: 'post', jira: 'post', push: 'push', manual: 'run', deploy: 'approve', retry: 'retry', move: 'move' } as const satisfies Record<string, Action>
 // approval.py may write a kind the tray doesn't know yet.
@@ -53,6 +53,19 @@ function ownActions(p: Proposal, buttons: boolean): Action[] {
 }
 
 const actionsOf = (p: Proposal, hasSession: boolean, buttons: boolean): Action[] => ownActions(p, buttons).filter(x => hasSession || x !== 'go')
+
+// Approved and handed back: its session does it now, so it waits on the
+// session, not on you. A Working row with nothing to settle (no `approval`),
+// which a dismiss only hides while its session lives, as other agents' rows.
+export function handedRow(p: Proposal, agents: readonly Agent[]): Row {
+  const a = sessionOf(p, agents)
+  const where = `${p.pr?.repo ?? ''} ${p.pr?.ref ?? ''}`.trim()
+  // With no session known a dismiss would hide nothing: it goes with the
+  // orphan sweep.
+  const actions: Action[] = a ? ['go', 'dismiss'] : []
+  const meta = [where, p.result?.message ?? t('tray.approval.handedMeta')].filter(Boolean).join(' · ')
+  return row('work', '↩', `ah:${a?.id ?? ''}:${p.id}`, a, t('tray.approval.handed', { title: p.title ?? p.kind }), meta, p.result?.at ?? p.at ?? 0, actions)
+}
 
 export function approvalRow(p: Proposal, agents: readonly Agent[], buttons = true): ApprovalRow {
   const a = sessionOf(p, agents)

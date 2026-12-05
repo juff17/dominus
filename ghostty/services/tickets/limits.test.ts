@@ -9,9 +9,9 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Settings } from '../../settings/catalog.ts'
-import { type JiraTracker, type World, readCache, ticketsEffects } from './effects.ts'
+import { type JiraTracker, type World, readCache, ticketsService } from './service.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
-import { mergeLinks, setBoard, start, waitLeft } from './board.ts'
+import { mergeLinks, startModel, takeBoard, waitLeft } from './board.ts'
 import { isBoard } from './tracker.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
@@ -60,18 +60,20 @@ test('a 429 holds every fetch, polled or asked for with R, until its Retry-After
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const clock = { now: 1_000_000 }
   const { w, calls } = world(dir, clock)
-  const s = start(setup, prefsAt('/work'))
-  const fx = ticketsEffects(s, { ...w, draw: () => {} })
-  await fx.refresh()
+  const s = startModel(setup, prefsAt('/work'))
+  const svc = ticketsService(s, w)
+  const first = await svc.refresh()
+  assert.deepEqual([first.isOk, first.code], [false, 'limited'])
   assert.deepEqual([s.fetch.why, s.fetch.retryAfter], ['limited', 60])
   clock.now += 20_000
-  await fx.refresh()
+  await svc.refresh()
   assert.equal(calls.board, 1, 'the poll waits')
-  await fx.run({ do: 'refresh' })
+  const asked = await svc.refresh({ fresh: true })
   assert.equal(calls.board, 1, 'so does R')
-  assert.match(s.note?.text ?? '', /40 s more/)
+  assert.equal(asked.tone, 'warn')
+  assert.match(asked.message, /40 s more/)
   clock.now += 41_000
-  await fx.refresh()
+  await svc.refresh()
   assert.equal(calls.board, 2)
   assert.equal(s.fetch.state, 'idle')
 })
@@ -100,15 +102,15 @@ test('links another popup wrote since this one read them are kept, and the newer
     setImmediate(() => child.emit('close', 0))
     return child as unknown as ChildProcess
   }
-  const s = start(setup, prefsAt('/work'))
-  const fx = ticketsEffects(s, { ...w, spawn: started, draw: () => {} })
-  fx.load()
-  setBoard(s, structuredClone(BOARD), now)
+  const s = startModel(setup, prefsAt('/work'))
+  const svc = ticketsService(s, { ...w, spawn: started })
+  svc.load()
+  takeBoard(s, structuredClone(BOARD), now)
   s.me = { id: 'me-1', name: 'Me' }
   assert.deepEqual(Object.keys(s.links), ['PAY-9'])
   writeFileSync(file, JSON.stringify({ 'PAY-9': { review: { name: 'theirs', at: now } }, 'PAY-7': { work: { name: 'later', at: now } } }))
   const ticket = BOARD.unassigned[0]
-  await fx.run({ do: 'start', ticket, role: 'test', fix: false })
+  assert.equal((await svc.start(ticket, 'test', false)).isOk, true)
   const saved = JSON.parse(readFileSync(file, 'utf8'))
   assert.deepEqual(Object.keys(saved).sort(), ['PAY-7', 'PAY-9', ticket.key].sort(), 'what the other popup wrote is still there')
   assert.ok(s.links['PAY-7'], 'and this popup knows it now')

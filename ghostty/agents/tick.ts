@@ -5,12 +5,13 @@
 import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger, warnOnce } from '../core/log.ts'
-import { CLAUDE_DIR, LAYOUT_SOCKET, RUN, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { CLAUDE_DIR, LAYOUT_SOCKET, RUN, STATE, TABS_SOCKET, claudeBin } from '../core/paths.ts'
+import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Agent, type Alive, type Paired, classify, pairParked } from './classify.ts'
-import { pruneReviews, review, reviews, stoppedTasks } from './marks.ts'
+import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { sessions } from './sessions.ts'
 import { HUB_SHOWN_FORMAT, PANE_FORMAT, type Pane, hubUnlinkArgs, paneOf, parseHubShown, parsePanes, tabMarkArgs } from './panes.ts'
@@ -30,7 +31,9 @@ const RESPAWN_TIMEOUT_MS = 60_000
 const log = logger('watch')
 
 // What the watch saw on its latest tick, which dominusd serves.
-export type AgentdState = { at: number; agents: Agent[] }
+// `tabServer` is the tab server's start time ('' unknown), which a recorded
+// pane id is only good for (services/todos/agent.ts).
+export type AgentdState = { at: number; agents: Agent[]; tabServer?: string }
 
 // A pane list of every tab can be long. A tmux server that hangs mustn't
 // hang the watch, and every client's board with it: a call cut off reads as
@@ -65,7 +68,10 @@ export type AgentdOptions = {
   runner?: Runner
   now?: () => number
   claudeDir?: string
+  // The runtime folder (stop marks, approvals) and the state folder (review
+  // marks).
   run?: string
+  state?: string
   tabsSocket?: string
   layoutSocket?: string
   scanProcs?: () => string[] | null
@@ -115,6 +121,7 @@ export function createAgentd({
   now = Date.now,
   claudeDir = CLAUDE_DIR,
   run = RUN,
+  state = STATE,
   tabsSocket = TABS_SOCKET,
   layoutSocket = LAYOUT_SOCKET,
   scanProcs = scanAllProcs,
@@ -126,8 +133,9 @@ export function createAgentd({
   onStep,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
-  const REVIEWED = join(run, 'reviewed')
+  const REVIEWED = join(state, 'reviewed')
   const STOPPED = join(run, 'stopped')
+  const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
   // One file per stopped agent the watch has restarted on its own: the runtime
   // folder lasts a login, so each is tried once per login, and one that
   // stops again stays stopped for you to look at.
@@ -141,11 +149,15 @@ export function createAgentd({
   }
 
   let marks = new Map<string, string>()
+  // Kept from the last list that said, so a tmux call that failed doesn't
+  // make every recorded pane look like this server's.
+  let tabServer = ''
   // A monitor that started after the last scan isn't in it, so the scan
   // can't tell rather than calling it gone.
   let procs: string[] | null = null
   let procsAt = 0
   let prunedAt = Number.NEGATIVE_INFINITY
+  const pruneGone = goneMarks()
   const alive: Alive = (cmd, since) => (since > procsAt ? null : aliveIn(procs, cmd))
   let last = ''
   let stopped: Agent[] = []
@@ -155,6 +167,7 @@ export function createAgentd({
   const stoppedCache = new Map<string, Agent>()
   let jobsAt = Number.NEGATIVE_INFINITY
   let listing: Promise<void> | null = null
+  let jobsKnown = false
   let unlinked = false
   let stopping = false
 
@@ -162,7 +175,11 @@ export function createAgentd({
 
   async function panes() {
     const [text, hub] = await Promise.all([listPanes(), out(servers.layout, ['list-panes', '-a', '-F', HUB_SHOWN_FORMAT])])
-    return parsePanes(text, parseHubShown(hub))
+    const listed = parsePanes(text, parseHubShown(hub))
+    // With the layout's panes unknown, a tab behind the hub would count as
+    // looked at and its reply as read: nothing is, this tick.
+    if (hub === null) for (const p of listed.panes.values()) p.looked = false
+    return listed
   }
 
   // One tmux call per command: tabMarkArgs says why.
@@ -172,10 +189,17 @@ export function createAgentd({
 
   function reviewed(live: Set<string>, at: number): Map<string, number> {
     const seen = reviews(REVIEWED, live)
-    if (!readOnly && at - prunedAt >= PRUNE_MS) {
+    // None live may be a sessions folder that couldn't be read. A stopped
+    // job's session keeps its marks: it can be restarted.
+    if (!readOnly && live.size && at - prunedAt >= PRUNE_MS) {
       prunedAt = at
-      const removed = pruneReviews(REVIEWED, live, at)
-      if (removed) log.info('review marks pruned', { path: REVIEWED, removed })
+      const kept = new Set([...live, ...stopped.map(a => a.id)])
+      for (const [path, removed] of [
+        [REVIEWED, pruneGone(REVIEWED, name => name, kept, at)],
+        [STOPPED, pruneGone(STOPPED, name => name.split('.')[0] ?? '', kept, at)],
+        [STOP_REQUESTS, pruneStopRequests(STOP_REQUESTS, at)],
+      ] as const)
+        if (removed) log.info('marks pruned', { path, removed })
     }
     return seen
   }
@@ -217,6 +241,7 @@ export function createAgentd({
       warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, 'agents', '--json'] })
       return
     }
+    jobsKnown = true
     const keys = new Set<string>()
     stopped = stoppedJobs(jobs, live).map(j => {
       const key = `${j.id}\0${j.sessionId}`
@@ -269,9 +294,12 @@ export function createAgentd({
     const list = sessions(SESSIONS)
     // A stopped background job has no session file but can be restarted,
     // and its proposals heard again then: its session counts as live.
-    if (!readOnly) orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at).catch(err => log.error('orphan sweep failed', { err }))
+    // Not before the jobs were listed once: an empty list then is unknown,
+    // and a stopped job's proposals would go with it.
+    if (!readOnly && jobsKnown) orphans.sweep(new Set([...list.map(s => s.sessionId), ...stopped.map(a => a.id)]), at).catch(err => log.error('orphan sweep failed', { err }))
     const listed = await panes()
     marks = listed.marks
+    if (listed.server) tabServer = listed.server
     const pairs = pairParked(list)
     const live = new Set(pairs.map(p => p.session.sessionId))
     const seen = reviewed(live, at)
@@ -295,10 +323,10 @@ export function createAgentd({
 
   // Only a state that changed goes on: dominusd publishes what it's given.
   function hand(agents: Agent[]) {
-    const body = JSON.stringify(agents)
+    const body = JSON.stringify([tabServer, agents])
     if (body === last) return
     last = body
-    onState?.({ at: now(), agents })
+    onState?.({ at: now(), agents, tabServer })
   }
 
   async function markTabs(agents: Agent[], marked = marks) {

@@ -17,8 +17,8 @@ const START_MS = 8000
 
 // A click's action waits for its result (?wait=true): an approval can take
 // minutes, and is given them.
-export const call = (method: string, path: string, body?: unknown, raw?: { bytes: Uint8Array; type: string }): Promise<Reply> =>
-  apiCall(method, path, body, socketPath(), { raw, timeoutMs: waits(path) ? WAIT_MS : 60_000 })
+export const call = (method: string, path: string, body?: unknown, raw?: { bytes: Uint8Array; type: string }, key?: string): Promise<Reply> =>
+  apiCall(method, path, body, socketPath(), { raw, timeoutMs: waits(path) ? WAIT_MS : 60_000, ...(key ? { key } : {}) })
 
 // Follows /v1/events for as long as the app runs, starting dominusd when it
 // went away.

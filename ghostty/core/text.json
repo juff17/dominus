@@ -1787,6 +1787,8 @@
       "scriptUntrusted": "Not run: its approval.py isn't one of the hub plugin's skills",
       "scriptSlow": "The approval script took too long and was stopped",
       "scriptFailed": "The approval script failed",
+      "handed": "{title}: approved, its session does it now",
+      "handedMeta": "handed back to its session",
       "comment": "review · comment",
       "jira": {
         "one": "test · Jira comment · {n} screenshot",
@@ -2586,9 +2588,11 @@
       "settledLast": "{said} · nothing left on {target}",
       "gone": "That proposal was settled or replaced",
       "noneWaiting": "Nothing is waiting for you",
+      "handed": "Approved, handed back to its session · {n}",
       "standIn": {
-        "left": "its monitor ended; its session is still there",
-        "gone": "the session that proposed these is gone"
+        "left": "no monitor watches it; its session is still there",
+        "gone": "the session that proposed these is gone",
+        "handed": "approved; its session does the rest"
       }
     },
     "until": {
@@ -2972,6 +2976,11 @@
       "prGone": "Not in your PRs and MRs: {url}",
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
       "ticketGone": "That ticket isn't on your board.",
+      "ticketsSetup": "Tickets isn't set up yet: {missing} missing",
+      "todoHandingOff": {
+        "one": "That todo is being handed off already",
+        "other": "{n} of those todos are being handed off already"
+      },
       "ticketStarting": "That ticket's {role} was just started: it shows here in a few seconds.",
       "ticketHasAgent": "This ticket has a {role} agent already.",
       "todoGone": "That todo is gone.",

@@ -194,8 +194,10 @@ async function dontAsk(ctx: Ctx, key: AskSetting): Promise<void> {
 async function askForm(ctx: Ctx): Promise<LaunchSpec | null> {
   const result = ctx.resultFile
   drop(result, ctx.log)
-  const [under, recents] = await Promise.all([windowOf(ctx), recentFolders(ctx)])
-  const opts = JSON.stringify({ folder: ctx.focusedFolder(), recents })
+  // A dominusd that's down or slow mustn't hold the form back.
+  const recents = Promise.race([recentFolders(ctx), new Promise<string[]>(r => setTimeout(() => r([]), RECENTS_MS).unref())])
+  const [under, folders] = await Promise.all([windowOf(ctx), recents])
+  const opts = JSON.stringify({ folder: ctx.focusedFolder(), recents: folders })
   // ghostty-backdrop draws the window dimmed while Node loads the form, and
   // the popup's own background is the dimmed window's until it does.
   const cmd = [conf('bin/ghostty-backdrop'), process.execPath, conf('hub/newagent/newagent.ts'), result, opts].map(shq).join(' ')
@@ -217,6 +219,7 @@ async function askForm(ctx: Ctx): Promise<LaunchSpec | null> {
 
 // The folders agents started in lately, which dominusd keeps; none when it
 // won't say, and the form then offers only the focused one.
+const RECENTS_MS = 400
 async function recentFolders(ctx: Ctx): Promise<string[]> {
   const r = await request<{ folders: { path: string }[] }>(ctx.api, 'GET', '/v1/folders?limit=12')
   if (!r.isOk || !r.data) {

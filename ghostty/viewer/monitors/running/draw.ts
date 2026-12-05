@@ -55,7 +55,7 @@ function stateLook(r: RunRow): [text: string, color: string] {
 // A stand-in has no events, so it shows its first proposal.
 function latestSpans(r: RunRow): Line {
   const ev = r.m.event
-  if (r.standIn) return [[clean(r.waits[0]?.title ?? ''), fg(P.peach)]]
+  if (r.standIn) return [[clean((r.waits[0] ?? r.handed[0])?.title ?? ''), fg(r.waits.length ? P.peach : P.blue)]]
   return ev ? [[clean(ev.line), fg(tagColor(ev))]] : [[t('hub.firstEvent'), DIM]]
 }
 
@@ -139,6 +139,17 @@ function waitingBox(r: RunRow, w: number, now: number): string[] {
   return lines
 }
 
+// What its session was handed back to do, after you approved it.
+function handedBox(r: RunRow, w: number, now: number): string[] {
+  const lines = [render([[' '], [t('monitors.approvals.handed', { n: r.handed.length }), BOLD + fg(P.blue)]], w, BASE)]
+  for (const p of r.handed.slice(0, WAITING_MOST)) {
+    const said = p.result?.message ? ` · ${p.result.message}` : ''
+    lines.push(split([[' '], ['↩ ', fg(P.blue)], [clean(`${p.title ?? p.kind}${said}`), fg(P.text)]], [[` ${ago(p.result?.at ?? p.at ?? 0, now)} `, DIM]], w, BASE))
+  }
+  if (r.handed.length > WAITING_MOST) lines.push(render([['  '], [t('monitors.approvals.more', { n: r.handed.length - WAITING_MOST }), DIM]], w, BASE))
+  return lines
+}
+
 function sidePanel(s: MonitorsState, r: RunRow | null, w: number, h: number, now: number): string[] {
   const lines: string[] = []
   const add = (spans: Line, fill = BASE) => lines.push(render([[' '], ...spans], w, fill))
@@ -165,6 +176,7 @@ function sidePanel(s: MonitorsState, r: RunRow | null, w: number, h: number, now
     if (record.brief) add([[t('monitors.side.brief', { text: clean(record.brief) }), SUB]])
   }
   if (r.waits.length) lines.push(blank(w), ...waitingBox(r, w, now))
+  if (r.handed.length) lines.push(blank(w), ...handedBox(r, w, now))
   if (!r.standIn) {
     lines.push(blank(w))
     add([[t('monitors.side.latest'), DIM]])

@@ -345,9 +345,10 @@ class Settings(unittest.TestCase):
         self.assertEqual(self.read('{"prBabysit.interval": true}'), 60)
         self.assertEqual(self.read('{"prBabysit.interval": NaN}'), 60)
 
-    def test_a_fraction_is_read_as_settings_shows_it(self):
-        # Settings (valid() in ghostty/settings/settings.ts) takes any finite number in range, so the watcher does too.
-        self.assertEqual(self.read('{"prBabysit.interval": 60.5}'), 60.5)
+    def test_a_fraction_reads_as_the_default_as_settings_refuses_it(self):
+        # Settings (valid() in ghostty/settings/settings.ts) takes whole numbers only, so the watcher does too.
+        self.assertEqual(self.read('{"prBabysit.interval": 60.5}'), 60)
+        self.assertEqual(self.read('{"prBabysit.interval": 90.0}'), 90)
         self.assertEqual(self.read('{"prBabysit.interval": 600.5}'), 60)
 
     def choice(self, key, value, default, allowed):
@@ -367,14 +368,15 @@ class Settings(unittest.TestCase):
 
 
 class FractionalSettings(Cache):
-    def test_the_watch_runs_with_fractions_and_errors_at_the_next_whole_poll(self):
+    def test_fractions_in_settings_read_as_the_defaults(self):
         self.settings.write_text('{"prBabysit.interval": 30.5, "prBabysit.stuckAfter": 5.5, "prBabysit.errorAfter": 1.5}')
-        down = [watch_pr.ApiError("down"), watch_pr.ApiError("down")]
+        down = [watch_pr.ApiError("down")] * 5
         code, lines = self.watch(Flaky(*down, snap(state="merged")), "--session", "s1")
         self.assertEqual(code, 0)
+        # errorAfter falls back to 5: the first error line comes after five failed polls.
         self.assertEqual([l for l in lines if l.startswith("[error]")],
-                         ["[error] API calls failed 2 polls in a row, still retrying: down"])
-        self.assertIn("polling every 30.5s", lines[-3])
+                         ["[error] API calls failed 5 polls in a row, still retrying: down"])
+        self.assertIn("polling every 60s", lines[-3])
 
 
 if __name__ == "__main__":

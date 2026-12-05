@@ -25,6 +25,7 @@ function fake(over: Partial<ApprovalsIo> & { settle?: Settle; diff?: (q: URLSear
   const io: ApprovalsIo = {
     api: proposalApi(settle, diff),
     proposals: () => [],
+    fetch: async () => {},
     agents: () => [],
     go: async () => ({ ok: true, message: '' }),
     spawn: (() => ({}) as ChildProcess) as unknown as ApprovalsIo['spawn'],

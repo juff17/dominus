@@ -5,7 +5,7 @@
 
 import { createHash, randomBytes } from 'node:crypto'
 import type { Agent } from '../agents/classify.ts'
-import { type Proposal, readApprovals } from '../agents/proposals.ts'
+import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { Result, Tone } from '../services/result.ts'
@@ -17,6 +17,21 @@ import { type Reply, type Request, type Stream, ok } from './http.ts'
 export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
+
+// A version of the part of the agents a view shows (`pick`), worked out once
+// per state the watch hands on: a resource versioned by the state's time
+// would move on every agent's every tool call.
+export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unknown): () => string {
+  let was: AgentdState | null | undefined
+  let key = ''
+  return () => {
+    const st = ctx.state()
+    if (st === was) return key
+    was = st
+    key = createHash('sha1').update(JSON.stringify((st?.agents ?? []).map(pick))).digest('hex').slice(0, 16)
+    return key
+  }
+}
 
 // A popup's footer note as a result: a warning or a failure is not a
 // success; done, under way, or plain news is.
@@ -47,6 +62,8 @@ export type Context = {
   publish: () => void
   subscribe: (s: Stream) => () => void
   streams: () => number
+  // Ends every event stream, for a planned stop.
+  closeStreams: () => void
   // Runs `work` past the request: 202 with its id now, its result on the
   // stream later; `?wait=true` answers with the result instead.
   act: (req: Request, name: string, fields: Record<string, unknown>, work: () => Promise<ActionResult>) => Promise<Reply>
@@ -54,7 +71,8 @@ export type Context = {
   settled: () => Promise<void>
 }
 
-export function createContext(log: Logger, readProposals: () => Proposal[] = readApprovals): Context {
+// `readAll` is every proposal on file, hand-backs included.
+export function createContext(log: Logger, readAll: () => Proposal[] = readProposals): Context {
   let state: AgentdState | null = null
   // From the start, so a watch that never steps shows as behind.
   let steppedAt = Date.now()
@@ -84,7 +102,7 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
         return [path, `${run}.${v}`]
       }),
     )
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readProposals, steppedAt, withRevs ? revs : undefined)
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined)
   const publish = () => {
     if (!streams.size) return
     const snap = snapshot()
@@ -141,6 +159,9 @@ export function createContext(log: Logger, readProposals: () => Proposal[] = rea
       return () => streams.delete(s)
     },
     streams: () => streams.size,
+    closeStreams: () => {
+      for (const s of [...streams]) s.close()
+    },
     act,
     settled: async () => {
       while (running.size) await Promise.all([...running])

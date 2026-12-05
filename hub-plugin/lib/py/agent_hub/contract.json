@@ -17,6 +17,7 @@
     "stopRequests": { "dir": "run", "path": "stop-requests" },
     "api": { "dir": "run", "path": "api.sock", "override": "DOMINUS_API_SOCKET" },
     "apiToken": { "dir": "run", "path": "api.token", "override": "DOMINUS_API_TOKEN_FILE" },
+    "apiTokens": { "dir": "state", "path": "api-tokens.json" },
     "dominusdPid": { "dir": "run", "path": "dominusd.pid" },
     "tabChanged": { "dir": "layoutRun", "path": "tab-changed" },
     "claude": { "dir": "layoutCache", "path": "claude" }

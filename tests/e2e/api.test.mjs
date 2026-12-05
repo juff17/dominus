@@ -70,6 +70,8 @@ test('health and the snapshot: every agent in its state, the proposals and the n
   assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail'])
   assert.equal(s.notes[0].title, 'Pipeline passed')
   assert.equal(s.counts.proposals, 4)
+  // Handed back: shown apart, not counted.
+  assert.deepEqual(s.handed.map(p => [p.id, p.status, p.agentId]), [['1005-jira-handed', 'handed', 's-mon']])
   assert.equal((await get('/v1/agents')).body.agents.length, s.agents.length)
 })
 
@@ -173,6 +175,18 @@ test('diagrams: listed and served as the image the pane drew', async () => {
   assert.equal(img.raw.subarray(1, 4).toString(), 'PNG')
   assert.equal((await get('/v1/agents/s-done/diagrams/9/image')).status, 404)
   assert.deepEqual((await get('/v1/agents/s-work/diagrams')).body.diagrams, [])
+  // A pane file an agent wrote can name any file; only the mod's own
+  // pictures are served.
+  const panes = join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
+  const elsewhere = join(w.box.home, 'secret.png')
+  writeFileSync(elsewhere, readFileSync(join(panes, '..', 'login.png')))
+  const was = readFileSync(join(panes, 'job-job-done.json'), 'utf8')
+  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Sly', file: elsewhere, width: 1, height: 1 }] }))
+  try {
+    assert.equal((await get('/v1/agents/s-done/diagrams/secret/image')).status, 404)
+  } finally {
+    writeFileSync(join(panes, 'job-job-done.json'), was)
+  }
 })
 
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
@@ -269,6 +283,24 @@ test('approve a push without a commit, and always: the commit is dropped and the
   assert.deepEqual(c.drop, [w.shas.head])
   const settings = JSON.parse(readFileSync(w.env.AGENT_HUB_SETTINGS, 'utf8'))
   assert.ok(before in settings, `${before} not saved`)
+})
+
+test('a hand-back: listed apart, whole among the records, never approved, and dismissable', async () => {
+  const list = (await get('/v1/proposals')).body
+  assert.ok(!list.proposals.some(p => p.id === '1005-jira-handed'))
+  assert.deepEqual(list.handed.map(p => p.id), ['1005-jira-handed'])
+  const records = (await get('/v1/proposal-records')).body.proposals
+  const rec = records.find(p => p.id === '1005-jira-handed')
+  assert.equal(rec.body, 'Tested: it works.')
+  assert.equal(rec.isRunning, false)
+  assert.ok(records.some(p => p.id === '1003-retry' && p.job?.name === 'test:unit'), 'a pending one whole too')
+  assert.equal((await get('/v1/proposals/1005-jira-handed')).body.status, 'handed')
+  const again = await post('/v1/proposals/1005-jira-handed/approve')
+  assert.equal(again.status, 409)
+  assert.equal(again.body.type, 'already-settled')
+  assert.equal((await post('/v1/proposals/1005-jira-handed/reject')).status, 409)
+  assert.equal((await del('/v1/proposals/1005-jira-handed')).status, 204)
+  assert.equal((await snapshot()).handed.length, 0)
 })
 
 test('reject turns one down; a failing approval says why; dismiss clears it', async () => {
@@ -434,6 +466,21 @@ test('todos: list, add, change, finish, delete', async () => {
   assert.equal((await patch('/v1/todos/zzz', { note: 'x' })).status, 404)
 })
 
+test('an Idempotency-Key sent again gets the first reply, not a second todo; with another body it is refused', async () => {
+  const folder = join(w.root, 'projects', 'web')
+  const key = { 'idempotency-key': 'e2e-once-1' }
+  const first = await call('POST', '/v1/todos', { title: 'Only once', folder }, key)
+  assert.equal(first.status, 201)
+  const again = await call('POST', '/v1/todos', { title: 'Only once', folder }, key)
+  assert.equal(again.status, 201)
+  assert.equal(again.body.id, first.body.id)
+  assert.equal((await get('/v1/todos')).body.todos.filter(t => t.title === 'Only once').length, 1)
+  const other = await call('POST', '/v1/todos', { title: 'Something else', folder }, key)
+  assert.equal(other.status, 422)
+  assert.equal(other.body.type, 'idempotency-mismatch')
+  assert.equal((await del(`/v1/todos/${first.body.id}`)).status, 204)
+})
+
 test('todos: hand one to an agent, file a message, retry', async () => {
   const folder = join(w.root, 'projects', 'api')
   const r = await call('POST', '/v1/todos/handoff?wait=true', { todoIds: ['a1'], folder, inWorktree: false })
@@ -524,7 +571,7 @@ test('prompts and the keymap', async () => {
 // ------------------------------------------------------------ media and tray
 
 test('images: saved where prompts name them; anything else refused', async () => {
-  const png = readFileSync(join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes', 'login.png'))
+  const png = readFileSync(join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'login.png'))
   const r = await call('POST', '/v1/images', png, { 'content-type': 'image/png' })
   assert.equal(r.status, 201)
   assert.ok(existsSync(r.body.path))
@@ -624,6 +671,13 @@ test('tokens: a minted one reads and acts, and is refused what goes out under yo
   assert.equal((await post('/v1/tokens', { name: 'x', scopes: ['approve'] })).status, 422)
   assert.equal((await post('/v1/tokens', { name: 'x', scopes: [] })).status, 422)
   assert.equal((await refused(operationOf('POST', '/v1/tokens'), agent)).status, 403)
+  // Listed without its secret, and revoked at once.
+  const listed = (await get('/v1/tokens')).body.tokens
+  assert.deepEqual(listed.map(t => [t.name, t.scopes]), [['mcp', ['read', 'act']]])
+  assert.ok(!JSON.stringify(listed).includes(minted.body.token))
+  assert.equal((await del('/v1/tokens/mcp')).status, 204)
+  assert.equal((await d.call('GET', '/v1/snapshot', undefined, agent)).status, 401)
+  assert.equal((await del('/v1/tokens/mcp')).status, 404)
 })
 
 test('tokens: every operation names the scope its route declares', () => {

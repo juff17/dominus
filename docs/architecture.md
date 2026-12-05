@@ -23,28 +23,50 @@ points up.
 
 `daemon/` is dominusd: the agent watch (once agentd, a process of its own) and the HTTP API every client uses: the hub, the rails, the popups, the Todo pane, Settings, the KDE tray and the desktop app (below). Like
 `bin/`, it sits above every layer, and runs `services/` and below only
-(`layers.test.mjs` refuses an import of app code). The files under
-`$XDG_RUNTIME_DIR/agent-hub/` (`tray.json`, the seen and
-stopped marks) are dominusd's own: a client asks the API, and while
-dominusd isn't answering it keeps what it last had and says so. Settings,
-the todo list and the approvals stay files, which dominusd writes for the
-clients and the agents' skills and hooks read. Two readers stay local on
-purpose: Diagrams (dv) reads the diagram-pane mod's files for the tmux pane
-it follows and draws their PNGs itself, and a client reads settings.json
-for its own layout and colours.
+(`layers.test.mjs` refuses an import of app code). Its marks are its own: a
+client asks the API, and while dominusd isn't answering it keeps what it
+last had and says so. What outlasts a login is in `$XDG_STATE_HOME/agent-hub/`
+(the review marks in `reviewed/`, the tray's seen, dismissed and notified
+lists in `tray.json`, the minted tokens in `api-tokens.json`); what goes with
+it in `$XDG_RUNTIME_DIR/agent-hub/` (the stopped monitors in `stopped/`, the
+stop requests the watchers take, pruned after an hour, and the socket and
+your token). A dominusd that finds the review marks or `tray.json` where an
+older version kept them moves them once. Settings, the todo list and the
+approvals stay files, which dominusd writes for the clients and the agents'
+skills and hooks read. Every client reads proposals through dominusd, Alt+A
+whole (`GET /v1/proposal-records`); one approved and handed back to its
+session (status `handed`) shows as waiting on that session, never as
+something to approve. Two readers stay local on purpose: Diagrams (dv) reads
+the diagram-pane mod's files for the tmux pane it follows and draws their
+PNGs itself (it closes a tab by leaving a request the mod takes, never by
+writing the mod's file), and a client reads settings.json for its own layout
+and colours.
 
 Every call but `GET /v1/health` carries a token (`daemon/auth.ts`). dominusd
 makes a new one each time it starts and writes it beside the socket, to
 `$XDG_RUNTIME_DIR/agent-hub/api.token` (0600, gone on reboot); every client
 reads it there for each call (`core/token.ts`) and holds every scope. Each
-route names the one scope it needs: `read`, `act`, `approve` (answering a
-prompt, settling a proposal, running a gate), `admin` (settings and prompt
-files), `local` (going to an agent, the layout, a terminal's command line) or
+route names the one scope it needs: `read`, `act`, `spawn` (starting an
+agent, a monitor or a todo filer, each of which runs Claude, a monitor
+unsandboxed with your forge login), `approve` (answering a prompt, settling a
+proposal, running a gate), `admin` (settings, prompt files and tokens),
+`local` (going to an agent, the layout, a terminal's command line) or
 `terminal`. No token is 401; one without the scope is 403. `POST /v1/tokens`
-mints a token with read and act at most, never more than its caller's, for as
-long as dominusd runs. Agents never get yours: the sandbox denies reading
-`api.token` and keeps Unix sockets closed, and the hub plugin's
-`approval-guard.py` denies a command that names the socket or the token.
+mints a token with read and act at most, never more than its caller's; it's
+kept by its hash in `api-tokens.json` (0600) until it's revoked
+(`DELETE /v1/tokens/{name}`) or its name minted again, and an entry written
+into that file by hand is held to read and act. Agents never get yours: the
+sandbox denies reading `api.token` and writing `api-tokens.json`, and keeps
+Unix sockets closed, and the hub plugin's `approval-guard.py` denies a
+command that names the socket, the token or the token store.
+
+A change may carry an `Idempotency-Key` (`daemon/idempotency.ts`): sent again
+within an hour with the same body, by the same token, it gets the first reply
+rather than a second agent or monitor. The desktop app sends one with each
+start, so a Start pressed again after a call that timed out can't start a
+second. When dominusd won't start, clients wait longer between tries (10 s,
+then 20, 40, then each minute), recorded beside the socket so the tray, a new
+process each poll, waits too (`core/api.ts`).
 
 `bin/` holds the entry scripts tmux, Ghostty and KDE run. Their shared shell
 lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whose work is TypeScript is a shim over a module there (`bin/ghostty-todo` over `todo-cli.ts`), which sits above every layer and may import any of them.

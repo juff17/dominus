@@ -1,12 +1,12 @@
 // The marks dominusd's services leave for the agent watch (reviewed,
-// stopped), which it reads back on its next tick.
+// stopped), which it reads back on its next tick (marks.ts).
 
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
-import { RUN } from '../core/paths.ts'
+import { REVIEWED, STOPPED } from '../core/paths.ts'
 
 const log = logger('client')
 
@@ -19,7 +19,7 @@ export function markStopped(sessionId: string, task: string, command: string): v
   const name = `${sessionId}.${task}`
   // stop-requests/ is the contract's (stops.py reads it); stopped/ is the
   // watch's own.
-  for (const [dir, text] of [[join(RUN, 'stopped'), ''], [file('stopRequests'), command]]) {
+  for (const [dir, text] of [[STOPPED, ''], [file('stopRequests'), command]]) {
     const path = join(dir, name)
     try {
       writeAtomic(path, text)
@@ -30,9 +30,9 @@ export function markStopped(sessionId: string, task: string, command: string): v
 }
 
 export function markReviewed(id: string): void {
-  const path = join(RUN, 'reviewed', id)
+  const path = join(REVIEWED, id)
   try {
-    mkdirSync(join(RUN, 'reviewed'), { recursive: true })
+    mkdirSync(REVIEWED, { recursive: true })
     writeFileSync(path, '')
   } catch (err) {
     warnOnce(log, 'review mark not written', err, { path })

@@ -7,7 +7,7 @@
 import { type ChildProcess, type SpawnOptions, type SpawnSyncReturns, spawn } from 'node:child_process'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type Proposal, readApprovals } from '../../agents/proposals.ts'
+import { type Proposal, readProposals } from '../../agents/proposals.ts'
 import { logger } from '../../core/log.ts'
 import { TABS_SOCKET } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
@@ -20,12 +20,14 @@ import { agentsFeed } from '../../services/feed.ts'
 import { attachedFile } from '../../services/monitors/attach.ts'
 import { type Reachable, type Shown, go } from '../../services/navigate.ts'
 import { type Caller, apiCaller } from '../../services/remote.ts'
+import { proposalRecords } from '../../services/proposals.ts'
 import type { State as ApprovalsState } from '../approvals/state.ts'
 import { type ApprovalsEffects, type ApprovalsWorld, world as approvalsWorld } from '../approvals/effects.ts'
 import { tabFolder, tabSessionOf } from '../shared/tab-folder.ts'
 import type { MonitorsState } from './state.ts'
 
 export const log = logger('monitors')
+const PROPOSALS_FIRST_MS = 8000
 
 export type World = {
   api: Caller
@@ -38,7 +40,13 @@ export type World = {
   // Waits for dominusd's first list of agents (or gives up), so a panel
   // opened on a proposal finds its monitor rather than a stand-in row.
   agentsFirst: () => Promise<unknown>
+  // Every proposal whole, hand-backs too, as dominusd last read them;
+  // proposalsFirst waits for its first answer, proposalsFetch asks again now.
   proposals: () => Proposal[]
+  proposalsFirst: () => Promise<unknown>
+  proposalsFetch: () => Promise<void>
+  // Why there's no list of proposals yet, '' once there is.
+  proposalsError: () => string
   approvals: ApprovalsWorld
   go: (a: Reachable, layout: string) => Promise<Shown>
   settings: () => Settings
@@ -51,7 +59,7 @@ export type ViewIo = { draw: () => void; quit: () => void; outside: (cmd: string
 
 export type Io = World & ViewIo
 
-export const world = (runner: Runner = run, api: Caller = apiCaller(), feed = agentsFeed()): World => ({
+export const world = (runner: Runner = run, api: Caller = apiCaller(), feed = agentsFeed(), records = proposalRecords(api, () => feed.rev('/v1/proposals'), readProposals)): World => ({
   api,
   tabFolder: layout =>
     tabFolder({
@@ -66,7 +74,12 @@ export const world = (runner: Runner = run, api: Caller = apiCaller(), feed = ag
   spawn,
   agents: feed,
   agentsFirst: () => feed.first(),
-  proposals: () => readApprovals(),
+  proposals: records.list,
+  // As long as a client waits for dominusd to start (core/api.ts), and the
+  // read after.
+  proposalsFirst: () => records.first(PROPOSALS_FIRST_MS),
+  proposalsFetch: records.fetch,
+  proposalsError: records.error,
   approvals: approvalsWorld(),
   go,
   settings: loadSettings,

@@ -5,17 +5,15 @@ import { useState } from 'preact/hooks'
 import { type Agent, act, ago, call, enc, home, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Seg, pastedImages } from '../ui.tsx'
 
-type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null } | null; images?: { n: number; path: string }[] }
+type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
 const CAT_COLOR: Record<string, string> = { bug: 'var(--red)', feature: 'var(--patina)', 'follow-up': 'var(--yellow)', docs: 'var(--blue)', question: 'var(--mauve)', other: 'var(--subtext0)' }
-// The agent a todo was handed to, as Todo's g finds it (viewer/todo/tabs.ts
-// hubAgent): a tab's by its pane, a background one by the exact name it was
-// started under. Never a guess from the prompt, which a short title would
-// find in some other agent's.
+// The agent a todo was handed to: dominusd finds it as Todo's g does
+// (services/todos/agent.ts), with the tab server's start time this window
+// doesn't have, so a pane id a restarted server reused isn't taken for it.
 const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Agent | undefined => {
-  const h = t.handoff
-  if (!h) return undefined
-  return agents.find(a => (h.pane ? a.pane?.pane === h.pane : a.kind === 'bg' && a.title === h.name))
+  const id = t.handoff?.agentId
+  return id ? agents.find(a => a.id === id) : undefined
 }
 // Done today is since midnight, as the TUI's list counts it (todos/store.ts arrange).
 const startOfDay = (now = Date.now()) => new Date(now).setHours(0, 0, 0, 0)

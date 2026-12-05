@@ -22,6 +22,7 @@ import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
+import { agentsPart } from './context.ts'
 import { type Route, bool, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 
@@ -145,10 +146,15 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   // fetched (a refresh from any client), what was skipped or dismissed, the
   // agents and their monitors, the proposals waiting under them, the attach
   // records, and the Settings the attach drawer starts from.
-  const agentsAt = () => ctx.state()?.at ?? 0
+  // Only what these views show of the agents: their monitors, and whose
+  // they are. Any agent's tool call moves the state's time, and taking that
+  // would have every client fetch all three on every call.
+  const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
-  ctx.resource('/v1/monitors', () => [agentsAt(), proposals(), fileVersion(attachedFile())])
-  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, agentsAt(), proposals(), fileVersion(settingsFile())])
+  ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile())])
+  // The log form's environments and their protection come from Settings.
+  ctx.resource('/v1/logs/sources', () => fileVersion(settingsFile()))
+  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, watched(), proposals(), fileVersion(settingsFile())])
   // The minute too: a finished pipeline ages out as time passes.
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
@@ -170,7 +176,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       }),
     ),
 
-    route('POST', '/v1/monitors/pr', 'act', async req => {
+    route('POST', '/v1/monitors/pr', 'spawn', async req => {
       const o = objectBody(await req.body())
       const urls = strings(o, 'prUrls')
       if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR or MR')
@@ -190,7 +196,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       return ok(pipesView(m))
     }),
 
-    route('POST', '/v1/monitors/pipeline', 'act', async req => {
+    route('POST', '/v1/monitors/pipeline', 'spawn', async req => {
       const target = str(objectBody(await req.body()), 'target', { required: true }) ?? ''
       return ctx.act(req, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
     }),
@@ -234,7 +240,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       })
     }),
 
-    route('POST', '/v1/monitors/logs', 'act', async req => {
+    route('POST', '/v1/monitors/logs', 'spawn', async req => {
       const o = objectBody(await req.body())
       const d = logsDefaults(settings())
       const spec = {
@@ -246,7 +252,10 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         watchFor: str(o, 'watchFor', { empty: true }) ?? '',
         model: str(o, 'model') || d.model,
         effort: str(o, 'effort') || d.effort,
-        protected: bool(o, 'isProtected') ?? false,
+        // From Settings as they are now, whatever the form was drawn from:
+        // a client's stale or wrong word can't start a protected watch as
+        // an ordinary one.
+        protected: (bool(o, 'isProtected') ?? false) || matchesAny(str(o, 'env', { required: true }) ?? '', d.protect),
         images: images(o),
       }
       // The watcher starts in this folder: a missing one fails the spawn

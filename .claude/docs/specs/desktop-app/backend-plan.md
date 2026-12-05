@@ -63,6 +63,9 @@ remote clients.
   3. The inbox (the tray's rows and their actions) and navigation.
   4. Diagram files, the keymap data and the snapshot helpers.
   5. Monitors, tickets and todos, each moving with its stage-8 screen.
+     Tickets finished in the state audit: `services/tickets/service.ts`
+     answers every action with a Result and keeps only the board's model;
+     each client keeps its own screen.
 - **Tests:**
   - `api.test.mjs` passes unchanged.
   - `layers.test.mjs` gains `services: 5` and "services never import `tui/`".
@@ -103,7 +106,8 @@ remote clients.
   backoff, and the board's keys call the API. When the API is down the board
   keeps its last snapshot and says so.
 - **8b, Alt+A approvals:** acts through `?wait=true` and reads diffs from the
-  API.
+  API, and since the state audit the proposals themselves, whole, from
+  `GET /v1/proposal-records`.
 - **8c, Alt+M:** PRs, pipelines and log sources come from the API, so one forge
   cache serves every client. The forge code moves into `services/monitors/`.
 - **8d, Alt+J:** Jira code moves into `services/tickets/`.
@@ -125,7 +129,8 @@ remote clients.
   | Scope | Covers |
   |---|---|
   | `read` | everything that only reads |
-  | `act` | starting, stopping and changing things, except below |
+  | `act` | stopping and changing things, except below |
+  | `spawn` | starting or restarting an agent, a monitor or a todo filer (added in the state audit: each runs Claude, a monitor unsandboxed) |
   | `approve` | approve, reject and dismiss a proposal; answer a prompt; tray act's approve verbs; running a gate |
   | `admin` | settings, prompts, the keymap |
   | `local` | terminal argv, `go`, layout |

@@ -33,6 +33,8 @@ export type ApprovalsWorld = {
 // settled here; outside runs a program on the whole terminal.
 export type ApprovalsIo = ApprovalsWorld & {
   proposals: () => Proposal[]
+  // Reads them again now, from dominusd, before `proposals` is asked.
+  fetch: () => Promise<void>
   agents: () => readonly Agent[]
   go: (a: Agent) => Promise<Shown>
   draw: () => void
@@ -84,8 +86,11 @@ async function settle(c: Ctx, p: Proposal, doing: string, act: (svc: ProposalSer
   s.busy = doing
   io.draw()
   let r: Result
+  // Busy until the list is read again too: a key meanwhile would act on the
+  // one just settled, and a reload by the timer would call it replaced.
   try {
     r = await act(proposalsOverApi(io.api))
+    if (!c.closeAfter) await io.fetch()
   } finally {
     s.busy = ''
   }

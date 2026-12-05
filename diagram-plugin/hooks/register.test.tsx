@@ -43,7 +43,8 @@ const ok = (stdout = '') => ({
 
 // Every render succeeds as a 720x860 PNG unless `exitCode` says otherwise.
 // `tmux` runs the session in pane %5 of the ghostty socket, `job` as background
-// job ab12cd34; `listed` is the panes folder and `jobs` the job folders there.
+// job ab12cd34; `listed` is the panes folder and `jobs` the job folders there;
+// `closes` is each folder of close requests dv left, by its path.
 const fakeRenders = (
   on: On,
   {
@@ -54,6 +55,7 @@ const fakeRenders = (
     job = false,
     files = {},
     listed = [],
+    closes = {},
     jobs = [],
     png = [720, 860],
     svgOut = '{"width":1600,"height":900,"problems":[]}',
@@ -65,6 +67,7 @@ const fakeRenders = (
     job?: boolean
     files?: Record<string, string>
     listed?: string[]
+    closes?: Record<string, string[]>
     jobs?: string[]
     png?: [number, number]
     svgOut?: string
@@ -82,7 +85,11 @@ const fakeRenders = (
     ...(tmux ? { TMUX: '/tmp/tmux-1000/ghostty,123,0', TMUX_PANE: '%5' } : {}),
     ...(job ? { CLAUDE_JOB_DIR: '/home/test/.claude/jobs/ab12cd34' } : {}),
   })
-  on('fs.list', () => ({ value: listed.map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })) }))
+  on('fs.list', (_, e) => {
+    if (e.path.endsWith('.closed') && !(e.path in closes)) return { deny: 'ENOENT: no such file' }
+    const names = e.path.endsWith('.closed') ? closes[e.path]! : listed
+    return { value: names.map(name => ({ name, kind: 'file', size: 1, mtimeMs: 0, isLink: false })) }
+  })
   on('fs.exists', (_, e) => ({ value: jobs.some(j => e.path === `/home/test/.claude/jobs/${j}`) }))
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
@@ -339,7 +346,7 @@ test('in tmux the tabs go to a file for the pane, named for its session', async 
   const { written } = fakeRenders(on, { tmux: true })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  expect(JSON.parse(written[PANE_FILE]!)).toEqual({ session: 'sess-1', diagrams: [], current: 0 })
+  expect(JSON.parse(written[PANE_FILE]!)).toEqual({ session: 'sess-1', diagrams: [], current: 0, closes: 1 })
   await show($, 'Loop')
   const state = JSON.parse(written[PANE_FILE]!)
   expect(state.session).toBe('sess-1')
@@ -358,6 +365,23 @@ test('a tab the viewer closed stays closed', async ($, on) => {
   await show($, 'Third')
   const titles = JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)
   expect(titles).toEqual(['Second', 'Third'])
+})
+
+test('a tab dv asked to close goes on the next change, and the request with it', async ($, on) => {
+  const closes: Record<string, string[]> = {}
+  const { written, ran } = fakeRenders(on, { tmux: true, closes })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'First')
+  await show($, 'Second')
+  const first = JSON.parse(written[PANE_FILE]!).diagrams[0].id as string
+  const dir = PANE_FILE.replace(/\.json$/, '.closed')
+  const name = encodeURIComponent(first).replace(/\./g, '%2E')
+  closes[dir] = [name]
+  await show($, 'Third')
+  const titles = JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)
+  expect(titles).toEqual(['Second', 'Third'])
+  expect(ran).toContainEqual(['rm', '-f', `${dir}/${name}`])
 })
 
 test('after a /clear the tabs start over, and the old session keeps its own', async ($, on) => {
@@ -382,7 +406,7 @@ test('when the session exits its pane file goes', async ($, on) => {
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await $.session.end({ reason: 'prompt_input_exit' } as never)
-  expect(ran).toContainEqual(['rm', '-f', PANE_FILE])
+  expect(ran).toContainEqual(['rm', '-rf', PANE_FILE, PANE_FILE.replace(/\.json$/, '.closed')])
 })
 
 const JOB_FILE = '/home/test/.cache/claude-diagram-pane/panes/job-ab12cd34.json'

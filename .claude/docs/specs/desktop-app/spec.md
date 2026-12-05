@@ -40,6 +40,7 @@ The tray and then the TUI move onto the same API, so that all three clients show
 - **The other stores**, all named in `ghostty/core/contract.json`:
   - `settings.json`, `todos.json` and `images/` in the state directory;
   - `approvals/`, `notes/` and `stop-requests/` in the run directory.
+  - Since the state audit, dominusd's own marks that should outlast a login (`reviewed/`, `tray.json`, the minted tokens' `api-tokens.json`) are in the state directory.
 - **Proposals** are JSON files. The `approval.py` script that wrote a proposal is the one that settles it (`hub-plugin/lib/py/agent_hub/approvals.py`). The tray runs `approve`, `reject` and `dismiss` through that script.
 - **Scale:**
   - one user on one machine;
@@ -165,7 +166,7 @@ Choices a reader might question:
   - Events resend the whole snapshot instead of patches, because a resend is small at this scale and a reconnect needs no replay.
 - **What returns 202.** Actions that run a script or start a process (start, restart, approve, start a monitor) return `202` with an `actionId`. The `actionResult` event and the next snapshot then report the outcome. Quick actions answer `200` with `{ isOk, message }`.
 - **Ticket roles** start through `POST /v1/agents` with a `ticket` field, not through an endpoint of their own.
-- **Retries.** Not built: `Idempotency-Key` was planned for `POST /v1/agents` and the monitor starts. Clients wait for an action's result (`?wait=true`, up to 10 minutes) rather than retrying, a restart of one job runs once however many ask, and approving can't run twice: the approval script's lock and its `running` marker prevent it.
+- **Retries.** Any change may send an `Idempotency-Key`: the same key and body within an hour, from the same token, gets the first reply (`daemon/idempotency.ts`); another body with that key is `422 idempotency-mismatch`. The desktop sends one with each start (an agent, a monitor). Clients still wait for an action's result (`?wait=true`, up to 10 minutes) rather than retrying, a restart of one job runs once however many ask, and approving can't run twice: the approval script's lock and its `running` marker prevent it.
 - **Times** are epoch milliseconds, as in `state.json`. Fields are camelCase. Proposal files stay snake_case on disk and are translated at the API.
 - **Versioning.** Additive changes keep `/v1`. A client must ignore fields it doesn't know and draw unknown enum values with the fallback the schema names.
 
@@ -192,6 +193,7 @@ stateDiagram-v2
 ```
 
 - **What `409` means.** Approving or rejecting a proposal that is done, rejected or handed returns `409 already-settled`. Any call while another client's approval is running returns `409 running`.
+- **Handed back.** A `handed` proposal stays on file until its session takes it (the tester posts the comment and dismisses it; the babysitter reads it and removes it). Until then the snapshot lists it under `handed`, not `proposals`, uncounted, and every client shows it as waiting on that session; it can be dismissed, never approved.
 - **A crash mid-approval.** If dominusd or the script dies during an approval, the file keeps its `running` marker. The next approval then fails the proposal with "cut off part way; check the PR", as the script already does. It is not retried blind, so nothing posts twice.
 
 The agent lanes don't change: `needs`, `working`, `done` and `idle`, plus `isStopped` for a stopped background agent, which shows in Idle.

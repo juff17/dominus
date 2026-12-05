@@ -10,8 +10,10 @@ import type { Session } from './sessions.ts'
 
 const log = logger('watch')
 
+// The last field is the server's start time, which tells its pane ids from
+// an earlier server's.
 export const PANE_FORMAT =
-  '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{window_active}\t#{session_attached}\t#{@agent} #{@agent_fg}\t#{pane_pid}'
+  '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{window_active}\t#{session_attached}\t#{@agent} #{@agent_fg}\t#{pane_pid}\t#{start_time}'
 // For list-panes -a on the layout server.
 export const HUB_SHOWN_FORMAT = '#{session_name} #{window_name} #{window_active} #{pane_id}'
 
@@ -54,7 +56,8 @@ export type Pane = {
 }
 
 // marks: each window's `<glyph> <color>` as tmux has them now.
-export type PaneList = { panes: Map<string, Pane>; marks: Map<string, string> }
+// `server` is the tab server's start time, '' when tmux didn't say.
+export type PaneList = { panes: Map<string, Pane>; marks: Map<string, string>; server: string }
 
 // A workspace session is in sight in a window not showing its hub, a peek in
 // a hub that shows. Other sessions count as in sight.
@@ -67,9 +70,11 @@ function inSight(rank: number, session: string, win: number, hub: HubShown): boo
 export function parsePanes(text: string | null, hub: HubShown): PaneList {
   const panes = new Map<string, Pane>()
   const marks = new Map<string, string>()
+  let server = ''
   for (const line of (text ?? '').split('\n')) {
-    const [pane, session, window, index, active, attached, mark, pid] = line.split('\t')
+    const [pane, session, window, index, active, attached, mark, pid, started] = line.split('\t')
     if (!pane) continue
+    server ||= started?.trim() ?? ''
     if (mark?.trim()) marks.set(window, mark)
     const seen = panes.get(pane)
     // A tab shows in up to three sessions: the workspace's (ghostty-N), the
@@ -91,7 +96,7 @@ export function parsePanes(text: string | null, hub: HubShown): PaneList {
       })
     else if (looked) seen.looked = true
   }
-  return { panes, marks }
+  return { panes, marks, server }
 }
 
 // Each window's command goes to tmux on its own: the windows come from a pane

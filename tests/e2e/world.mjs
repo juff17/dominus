@@ -307,8 +307,9 @@ export async function world() {
   // ---- a diagram the finished agent drew
   const panes = join(box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
   mkdirSync(panes, { recursive: true })
-  writeFileSync(join(panes, 'login.png'), PNG)
-  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, 'login.png'), width: 1, height: 1 }] }))
+  // As the mod draws them: the pictures in its cache folder, the pane files beside.
+  writeFileSync(join(panes, '..', 'login.png'), PNG)
+  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, '..', 'login.png'), width: 1, height: 1 }] }))
 
   // ---- proposals, for approval.py to settle
   const gad = join(root, 'projects', 'gad')
@@ -348,6 +349,18 @@ export async function world() {
   })
   proposal({ id: '1003-retry', kind: 'retry', at: min(3), title: 'Retry test:unit on !128', claude_session: 's-mon', job: { name: 'test:unit', url: 'https://gitlab.example.com/g/r/-/jobs/9' } })
   proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jl/broken', claude_session: 's-mon', worktree: gad, lease: shas.lease, head: shas.head, commits: [] })
+  // Approved, and handed back for its session to post.
+  proposal({
+    id: '1005-jira-handed',
+    kind: 'jira',
+    status: 'handed',
+    at: min(2),
+    title: 'Comment on ENG-1',
+    claude_session: 's-mon',
+    pr: { key: 'jira:ENG-1', url: 'https://example.atlassian.net/browse/ENG-1', number: 'ENG-1', forge: 'jira', repo: 'ENG-1', ref: '' },
+    body: 'Tested: it works.',
+    result: { ok: true, message: 'Approved: the tester posts it to ENG-1', at: min(1), auto: false },
+  })
 
   // ---- a note from an agent
   const notes = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'notes')

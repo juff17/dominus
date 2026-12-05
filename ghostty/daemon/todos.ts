@@ -13,13 +13,16 @@ import { t } from '../core/text.ts'
 import { defaultFolder, defaultFolderSetting, load as settings } from '../settings/settings.ts'
 import { CATEGORIES, STORE, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
 import { fileVersion } from '../core/versions.ts'
+import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
 import { type ActionResult, type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
 const log = logger('todo')
 
-export function todoView(i: Item, now = Date.now()) {
+// `agentId` is the agent it was handed to, as the watch sees it now
+// (handedAgent), so no client works it out from pane ids of its own.
+export function todoView(i: Item, now = Date.now(), agentId: string | null = null) {
   return {
     id: i.id,
     title: i.title,
@@ -35,7 +38,7 @@ export function todoView(i: Item, now = Date.now()) {
     filing: filingState(i, now, filingTimeoutMs(settings())) || null,
     filingError: i.filing?.error ?? null,
     filingStartedAt: i.filing?.started ?? null,
-    handoff: i.handoff ? { name: i.handoff.name, where: i.handoff.where, at: i.handoff.at, pane: i.handoff.pane || null, server: i.handoff.server ?? null } : null,
+    handoff: i.handoff ? { name: i.handoff.name, where: i.handoff.where, at: i.handoff.at, pane: i.handoff.pane || null, server: i.handoff.server ?? null, agentId } : null,
     images: i.images ?? [],
     // Where it was added from: the folder, and the tab and Claude session
     // when it came from one, which the Todo pane's g goes back to.
@@ -109,18 +112,29 @@ function need(id: string): Item {
 // from New agent does.
 const folderOf = (given: string | undefined): string => expandHome(given?.trim() || defaultFolder(settings()))
 
+// Each handed todo's agent id, by the watch's state now.
+const handedIds = (ctx: Context) => {
+  const st = ctx.state()
+  return (i: Pick<Item, 'handoff'>): string | null => (i.handoff ? (handedAgent(i, st?.agents ?? [], st?.tabServer ?? '')?.id ?? null) : null)
+}
+
 // The store's version, and while a filing is open the 5 s it's in: a
 // filer that dies quietly turns its filing failed by the clock, which the
-// file doesn't show. The store is read again only when it changed.
-function todosVersion(): () => unknown {
-  let seen = { file: '\0', bucket: -1, filing: false }
+// file doesn't show. The store is read again only when it changed. The
+// handed todos' agents are in it too: an agent that starts, or ends, after
+// the hand-off changes what the list says without the file changing.
+function todosVersion(ctx: Context): () => unknown {
+  let seen: { file: string; bucket: number; filing: boolean; handed: Pick<Item, 'handoff'>[] } = { file: '\0', bucket: -1, filing: false, handed: [] }
   return () => {
     const file = fileVersion(STORE)
     const bucket = Math.floor(Date.now() / 5000)
     // Read again when the file changed, and while a filing is open each 5 s,
     // so one that failed by the clock stops ticking once it has.
-    if (file !== seen.file || (seen.filing && bucket !== seen.bucket)) seen = { file, bucket, filing: load().some(i => filingState(i) === 'filing') }
-    return [file, seen.filing ? bucket : 0]
+    if (file !== seen.file || (seen.filing && bucket !== seen.bucket)) {
+      const items = load()
+      seen = { file, bucket, filing: items.some(i => filingState(i) === 'filing'), handed: items.filter(i => i.handoff).map(i => ({ handoff: i.handoff })) }
+    }
+    return [file, seen.filing ? bucket : 0, seen.handed.map(handedIds(ctx))]
   }
 }
 
@@ -129,12 +143,15 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
   // The store's old home, before it moved under state, carries over.
   moveOldStoreOnce()
   // Changed here, by /todo and the filer (todo-cli.ts), or by an agent's hand-off.
-  ctx.resource('/v1/todos', todosVersion())
+  ctx.resource('/v1/todos', todosVersion(ctx))
+  // The todos being handed off now.
+  const handing = new Set<string>()
   return [
     route('GET', '/v1/todos', 'read', req => {
       const showDone = req.query.get('done') !== 'false'
       const items = load().filter(i => showDone || !i.done)
-      return ok({ todos: items.map(i => todoView(i)), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
+      const agentOf = handedIds(ctx)
+      return ok({ todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
     }),
 
     // One that `replaces` a failed filing takes its place, and its repo: the
@@ -178,7 +195,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       }
       const item = change(req.params.todoId, fields)
       if (!item) throw notFound(t('desktop.api.todoGone'))
-      return ok(todoView(item))
+      return ok(todoView(item, Date.now(), handedIds(ctx)(item)))
     }),
 
     // ifFiling drops it only while it's still a filing: a filer that filed it
@@ -195,7 +212,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
     }),
 
     // Claude files a message as items, as the Todo pane's "f" does.
-    route('POST', '/v1/todos/file', 'act', async req => {
+    route('POST', '/v1/todos/file', 'spawn', async req => {
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
       const folder = folderOf(str(o, 'folder', { empty: true }))
@@ -203,19 +220,30 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return ok(body(todoSvc.file(folder, text, images)))
     }),
 
-    route('POST', '/v1/todos/{todoId}/retry', 'act', async req => {
+    route('POST', '/v1/todos/{todoId}/retry', 'spawn', async req => {
       return ok(body(todoSvc.retry(need(req.params.todoId))))
     }),
 
-    route('POST', '/v1/todos/handoff', 'act', async req => {
+    // A todo already being handed off (the Todo pane and the desktop at
+    // once, or a second press) isn't started twice.
+    route('POST', '/v1/todos/handoff', 'spawn', async req => {
       const o = objectBody(await req.body())
       const ids = strings(o, 'todoIds')
       if (!ids?.length) throw invalid('todoIds', 'todoIds must name at least one todo')
       for (const id of ids) need(id)
+      const busy = ids.filter(id => handing.has(id))
+      if (busy.length) throw conflict('handing-off', t('desktop.api.todoHandingOff', { n: busy.length }))
       const folder = folderOf(str(o, 'folder', { empty: true }))
       const v = settings()
       const how = { worktree: bool(o, 'inWorktree') ?? v['todo.handoff.branch'] === 'worktree', model: str(o, 'model') || v['todo.handoff.model'] }
-      return ctx.act(req, 'hand off todos', { n: ids.length }, () => handOff(todoSvc, ids.map(need), folder, how))
+      for (const id of ids) handing.add(id)
+      return ctx.act(req, 'hand off todos', { n: ids.length }, async () => {
+        try {
+          return await handOff(todoSvc, ids.map(need), folder, how)
+        } finally {
+          for (const id of ids) handing.delete(id)
+        }
+      })
     }),
   ]
 }

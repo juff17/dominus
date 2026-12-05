@@ -6,7 +6,7 @@ import { render } from 'preact'
 // dropped; compat's hook adds the px, as the screens' styles expect.
 import 'preact/compat'
 import { useEffect } from 'preact/hooks'
-import { currentNav, openDialog, startLive, useLive, useNav, useQuestion, useToast } from './api.ts'
+import { currentNav, openDialog, startLive, useFailures, useLive, useNav, useQuestion, useToast } from './api.ts'
 import { Approvals } from './screens/approvals.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
@@ -24,7 +24,8 @@ const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals:
 
 function App() {
   const { route, dialog } = useNav()
-  const { isUp, snapshot } = useLive()
+  const { isUp, isDown, snapshot } = useLive()
+  const failed = useFailures()
   const toast = useToast()
   const question = useQuestion()
   // Ctrl+K searches, Ctrl+N starts an agent, from anywhere but a terminal.
@@ -52,7 +53,21 @@ function App() {
     <div class="shell">
       <Nav />
       <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {!isUp && snapshot && <div class="banner" style={{ borderRadius: 0 }}>Lost dominusd; reconnecting. What you see may be out of date.</div>}
+        {!isUp && snapshot && (
+          <div class="banner" role="alert" style={{ borderRadius: 0 }}>
+            Lost dominusd; reconnecting. What you see may be out of date.
+          </div>
+        )}
+        {isDown && !snapshot && (
+          <div class="banner" role="alert" style={{ borderRadius: 0 }}>
+            Can’t reach dominusd; still trying. Nothing here is live yet, and empty lists may not be empty.
+          </div>
+        )}
+        {isUp && failed.length > 0 && (
+          <div class="banner" role="alert" data-testid="read-failed" style={{ borderRadius: 0 }}>
+            Couldn’t read {failed.map(f => `${f.path} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
+          </div>
+        )}
         {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
           <Screen />

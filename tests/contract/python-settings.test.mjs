@@ -100,13 +100,13 @@ test('Python and Node read the same file differently where their checks differ',
     assert.deepEqual(both('prBabysit.interval', 900, interval), { node: 60, python: 60 })
     assert.deepEqual(both('prBabysit.interval', true, interval), { node: 60, python: 60 })
     assert.deepEqual(both('prBabysit.interval', '90', interval), { node: 60, python: 60 })
-    // watch_pr takes what Settings shows: any finite number in range.
-    assert.deepEqual(both('prBabysit.interval', 60.5, interval), { node: 60.5, python: 60.5 })
+    // Whole numbers only, on both sides: a fraction reads as the default.
+    assert.deepEqual(both('prBabysit.interval', 60.5, interval), { node: 60, python: 60 })
     // Neither checks the step (15 s in Settings), so 61 reads as 61 in both.
     assert.deepEqual(both('prBabysit.interval', 61, interval), { node: 61, python: 61 })
-    // watch_logs takes what Settings shows: any finite number in range, never a bool.
+    // watch_logs takes what Settings shows: a whole number in range, never a bool.
     const dedup = 'm.setting("logger.dedup", 120, 0, 3600)'
-    assert.deepEqual(both('logger.dedup', 45.5, dedup, 'watch_logs'), { node: 45.5, python: 45.5 })
+    assert.deepEqual(both('logger.dedup', 45.5, dedup, 'watch_logs'), { node: 120, python: 120 })
     assert.deepEqual(both('logger.dedup', 1, dedup, 'watch_logs'), { node: 1, python: 1 })
     assert.deepEqual(both('logger.dedup', true, dedup, 'watch_logs'), { node: 120, python: 120 })
     assert.deepEqual(both('logger.dedup', false, dedup, 'watch_logs'), { node: 120, python: 120 })

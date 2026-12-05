@@ -5,6 +5,7 @@ import { t } from '../../core/text.ts'
 import type { Agent } from '../../agents/classify.ts'
 import type { Panes, TabPane } from './state.ts'
 import type { Item } from '../../services/todos/store.ts'
+import { handedAgent } from '../../services/todos/agent.ts'
 
 // The running tab server's start time; '' when tmux didn't say or no tab is open.
 export const serverOf = (panes: Panes): string => panes?.values().next().value?.server ?? ''
@@ -27,15 +28,8 @@ export function tabOf(pane: string | undefined, panes: Panes, win: number, serve
   return at.win === win || !win ? tab : t('todo.tabs.otherWindow', { win: at.win, tab })
 }
 
-// A tab agent is found by its pane, a background one by the name it was
-// started with (launch in agents/launch.ts). A pane recorded under another
-// tab server than `server` is some other tab's.
-export function hubAgent(item: Pick<Item, 'handoff'>, agents: readonly Agent[], server = ''): Agent | null {
-  const { pane, name, server: was } = item.handoff ?? {}
-  if (!pane && !name) return null
-  if (pane && was && server && was !== server) return null
-  return agents.find(a => (pane ? a.pane?.pane === pane : a.kind === 'bg' && a.title === name)) ?? null
-}
+// services/todos/agent.ts, which dominusd resolves for the desktop app too.
+export const hubAgent = (item: Pick<Item, 'handoff'>, agents: readonly Agent[], server = ''): Agent | null => handedAgent(item, agents, server)
 
 export const agentPane = (item: Pick<Item, 'handoff'>, panes: Panes): string =>
   item.handoff?.pane && paneAt(panes, item.handoff.pane, item.handoff.server) ? item.handoff.pane : ''

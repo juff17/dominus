@@ -552,8 +552,8 @@ class Settings(unittest.TestCase):
             with mock.patch.dict(os.environ, {"AGENT_HUB_SETTINGS": str(path)}):
                 self.assertEqual(watch_logs.setting("logger.dedup", 120, 0, 3600), 300)
 
-    def test_any_finite_number_in_range_counts_as_settings_shows_it_but_bools_do_not(self):
-        cases = ((45.5, 45.5), (0, 0), (0.0, 0.0), (True, 120), (False, 120), ("60", 120), (None, 120), (-0.5, 120))
+    def test_a_whole_number_in_range_counts_as_settings_shows_it_but_fractions_and_bools_do_not(self):
+        cases = ((45.5, 120), (45, 45), (0, 0), (0.0, 0.0), (True, 120), (False, 120), ("60", 120), (None, 120), (-0.5, 120))
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / "settings.json"
             with mock.patch.dict(os.environ, {"AGENT_HUB_SETTINGS": str(path)}):
@@ -564,9 +564,9 @@ class Settings(unittest.TestCase):
                 path.write_text('{"logger.dedup": 1e400}')
                 self.assertEqual(watch_logs.setting("logger.dedup", 120, 0, 3600), 120)
 
-    def test_fractional_counts_are_rounded_down(self):
+    def test_fractional_counts_read_as_the_defaults(self):
         m = self.load_with(json.dumps({"logger.traceLines": 2.9, "logger.lineChars": 100.5, "logger.floodLimit": 7.5}))
-        self.assertEqual((m.MAX_CONTINUATION, m.MAX_LINE, m.FLOOD_LIMIT), (2, 100, 7.5))
+        self.assertEqual((m.MAX_CONTINUATION, m.MAX_LINE, m.FLOOD_LIMIT), (15, 400, 25))
 
 
 if __name__ == "__main__":

@@ -3,7 +3,7 @@
 
 import type { Agent, MonitorState } from '../../agents/classify.ts'
 import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
-import type { Proposal } from '../../agents/proposals.ts'
+import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
 import { sessionOf } from '../inbox/approvals.ts'
 import type { ForgeId } from '../../core/forge.ts'
 import type { HostResult, Pr } from './forge.ts'
@@ -71,7 +71,8 @@ export type MonitorKind = 'pr' | 'pipe' | 'logs' | 'other'
 // monitor ended and left Running, the session still there. gone: their
 // session isn't known at all; the watch drops them a minute after it ended
 // (agents/orphans.ts).
-export type StandIn = 'left' | 'gone'
+// `handed`: only hand-backs, from a session with no monitor (a tester).
+export type StandIn = 'left' | 'gone' | 'handed'
 
 // `match` holds the names a just-started monitor is found by (matchUrl,
 // matchTarget, matchName). A stand-in's monitor is made up from its
@@ -89,6 +90,9 @@ export type RunRow = {
   match: string[]
   hit: number[]
   waits: Proposal[]
+  // Approved and handed back to the session, which does them now: shown,
+  // never counted as waiting on you.
+  handed: Proposal[]
   standIn?: StandIn
 }
 
@@ -135,11 +139,13 @@ type Alone = { standIn: StandIn; agent: Agent | null; ps: Proposal[] }
 
 function placeProposals(proposals: readonly Proposal[], agents: readonly Agent[], monitors: readonly StripMonitor<Agent>[]) {
   const waits = new Map<string, Proposal[]>()
+  const handed = new Map<string, Proposal[]>()
   const alone = new Map<string, Alone>()
   for (const p of proposals) {
     const m = monitorFor(p, agents, monitors)
     if (m) {
-      waits.set(m.key, [...(waits.get(m.key) ?? []), p])
+      const to = waitsOnYou(p) ? waits : handed
+      to.set(m.key, [...(to.get(m.key) ?? []), p])
       continue
     }
     const agent = sessionOf(p, agents) ?? null
@@ -148,7 +154,7 @@ function placeProposals(proposals: readonly Proposal[], agents: readonly Agent[]
     if (had) had.ps.push(p)
     else alone.set(key, { standIn: agent ? 'left' : 'gone', agent, ps: [p] })
   }
-  return { waits, alone }
+  return { waits, handed, alone }
 }
 
 function unknownSession(p: Proposal, at: number): Agent {
@@ -185,8 +191,11 @@ function prName(ref: PrRef, url: string, index: PrIndex): { target: string; pr: 
   return { target: refLabel(ref.forge, ref.repo.split('/').at(-1) ?? ref.repo, ref.number), pr: null }
 }
 
-function standInRow(key: string, { standIn, agent, ps }: Alone, index: PrIndex): RunRow {
+function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIndex): RunRow {
   const first = ps[0]
+  const waits = ps.filter(waitsOnYou)
+  // Its session does the rest, so it's under way, not ended or waiting.
+  const standIn: StandIn = waits.length || was === 'gone' ? was : 'handed'
   const at = Math.max(0, ...ps.map(p => p.at ?? 0))
   const url = first.pr?.url ?? ''
   const ref = url ? parsePrUrl(url) : null
@@ -199,7 +208,7 @@ function standInRow(key: string, { standIn, agent, ps }: Alone, index: PrIndex):
     description: first.title ?? '',
     kind: 'pr-babysit',
     command: '',
-    state: left ? 'ended' : 'action',
+    state: waits.length ? 'action' : left ? 'ended' : 'watching',
     busy: false,
     event: null,
     startedAt: at,
@@ -209,7 +218,10 @@ function standInRow(key: string, { standIn, agent, ps }: Alone, index: PrIndex):
   return {
     key,
     m,
-    group: left ? 'ended' : 'needs',
+    // What waits on you is under Needs you, whether its session's monitor
+    // ended or it never had one (a tester); what was handed back is under
+    // way, even with its session gone.
+    group: waits.length ? 'needs' : left ? 'ended' : 'watching',
     kind: 'pr',
     url,
     forge: ref?.forge ?? '',
@@ -218,7 +230,8 @@ function standInRow(key: string, { standIn, agent, ps }: Alone, index: PrIndex):
     pipeTarget: '',
     match: [],
     hit: [],
-    waits: ps,
+    waits,
+    handed: ps.filter(p => !waitsOnYou(p)),
     standIn,
   }
 }
@@ -231,7 +244,7 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
   const index = prIndex(hosts)
   const ws = words(query)
   const monitors = monitorsOf(agents)
-  const { waits, alone } = placeProposals(proposals, agents, monitors)
+  const { waits, handed, alone } = placeProposals(proposals, agents, monitors)
   const rows: RunRow[] = []
   for (const m of monitors) {
     const kind = kindOf(m)
@@ -260,6 +273,7 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
         match,
         hit: hitsIn(target, ws),
         waits: own,
+        handed: handed.get(m.key) ?? [],
       },
     )
   }
@@ -271,7 +285,7 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
   // Waiting on you ranks with needing you.
   const rank = (r: RunRow): number => (r.waits.length && r.group !== 'ended' ? RANK.action : RANK[r.m.state])
   const order = (r: RunRow): number => RUN_GROUPS.indexOf(r.group) * 10 + rank(r)
-  const latest = (r: RunRow): number => Math.max(r.m.event?.at ?? r.m.startedAt, ...r.waits.map(p => p.at ?? 0))
+  const latest = (r: RunRow): number => Math.max(r.m.event?.at ?? r.m.startedAt, ...[...r.waits, ...r.handed].map(p => p.at ?? 0))
   return rows.sort((a, b) => order(a) - order(b) || latest(b) - latest(a))
 }
 

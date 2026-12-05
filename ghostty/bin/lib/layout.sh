@@ -129,7 +129,10 @@ add_hub() {
     done
   fi
   tabs=$(layout show -t "$session" -v @tabs 2>/dev/null) || return
-  local bin="$GHOSTTY_CONF/bin/ghostty-hub"
+  # Quoted for the sh -c tmux runs a command through: a checkout whose path
+  # has a space still starts.
+  local bin
+  bin=$(printf '%q' "$GHOSTTY_CONF/bin/ghostty-hub")
   layout rename-window -t "$tabs" work
   rail=$(layout split-window -d -h -b -f -l "$cols" -t "$tabs" -P -F '#{pane_id}' \
     "$bin rail $win work") || { pane_failed "$?" rail "$win"; return; }

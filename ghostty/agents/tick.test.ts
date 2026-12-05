@@ -109,6 +109,7 @@ function agentd(opts: Fake = {}) {
     now: () => clock,
     claudeDir: box.claude,
     run,
+    state: run,
     tabsSocket: 'tabs-sock',
     layoutSocket: 'layout-sock',
     scanProcs: () => procs.slice(),
@@ -165,6 +166,11 @@ test("a tick drops a babysit proposal once its session has been gone a minute, a
   ])
     writeFileSync(join(run, 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'retry', status: 'pending', claude_session: session, script }))
   await d.tick()
+  // No sweep until the stopped jobs were listed once: an empty list before
+  // that is unknown.
+  await d.jobsListed()
+  assert.deepEqual(dismissed, [])
+  await d.tick()
   tick(61_000)
   await d.tick()
   // The sweep isn't waited for; the fake answers at once.
@@ -199,7 +205,7 @@ test('workspace tabs an earlier version linked into the hub are looked for only 
   assert.equal(lists() - first, 1, 'the second step lists the panes once, for the tick alone')
 })
 
-test('a tick reads only the live sessions’ review marks, and prunes the long-gone ones every ten minutes', async () => {
+test('a tick reads only the live sessions’ review marks, and prunes a mark a day after its session was seen gone', async () => {
   const { d, run, tick } = agentd()
   const dir = join(run, 'reviewed')
   const old = (BASE - 2 * 86400000) / 1000
@@ -208,17 +214,16 @@ test('a tick reads only the live sessions’ review marks, and prunes the long-g
     utimesSync(join(dir, id), old, old)
   }
   const first = await d.tick()
-  assert.deepEqual(readdirSync(dir).sort(), ['done', 'tabperm'])
+  // Looked at two days ago, but only seen gone now: kept for a day.
+  assert.deepEqual(readdirSync(dir).sort(), ['done', 'gone1', 'gone2', 'tabperm'])
   // done's mark, two days old, is older than its turn: still Done.
   assert.equal(first.find(a => a.id === 'done')!.state, 'done')
-  writeFileSync(join(dir, 'gone3'), '')
-  utimesSync(join(dir, 'gone3'), old, old)
-  tick(60_000)
+  tick(86_400_000 - 60_000)
   await d.tick()
-  assert.ok(readdirSync(dir).includes('gone3'), 'not pruned again within ten minutes')
+  assert.ok(readdirSync(dir).includes('gone1'), 'not yet a day gone')
   tick(10 * 60_000)
   await d.tick()
-  assert.ok(!readdirSync(dir).includes('gone3'))
+  assert.deepEqual(readdirSync(dir).sort(), ['done', 'tabperm'])
 })
 
 test('monitors: unknown until the first process scan, then stale when their command is gone', async () => {

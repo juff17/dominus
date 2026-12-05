@@ -11,7 +11,7 @@ import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
 import { KEY_ROWS, apply as applyKeys, clash } from '../settings/keybinds.ts'
 import { AGENTS as PROMPT_IDS, type PromptId, fileOf } from '../settings/prompts.ts'
-import { load, parseHosts, parseList, reset, set, settingsFile, valid } from '../settings/settings.ts'
+import { load, parseHosts, parseList, reset, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
 import { keySections, rebound } from '../services/keymap.ts'
 import type { Context } from './context.ts'
@@ -92,7 +92,8 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       const o = objectBody(await req.body())
       if (!Object.keys(o).length) throw invalid('body', 'name at least one setting')
       const rows = check(o)
-      for (const r of rows) set(r.key as SettingKey, o[r.key] as never)
+      // One write: a failure saves none of it.
+      setMany(Object.fromEntries(rows.map(r => [r.key, o[r.key]])) as Partial<Record<SettingKey, never>>)
       const warning = rows.some(r => r.type === 'key') ? applied(ctx, keys) : ''
       ctx.log.info('settings changed', { keys: Object.keys(o) })
       return ok({ ...settingsView(), warning: warning ? t('settings.ui.notApplied', { err: warning.slice(0, 120) }) : null })
@@ -102,6 +103,12 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       const key = req.params.key
       const r = BY_KEY.get(key)
       if (!r) throw notFound(t('desktop.api.noSetting', { key }))
+      // A keybind back to its default may land on a key another row took
+      // meanwhile, as a change can.
+      if (r.type === 'key') {
+        const why = clash(r, String(r.default), { ...load(), [key]: r.default } as Parameters<typeof clash>[2])
+        if (why) throw new Problem(409, 'key-taken', why)
+      }
       reset(key as SettingKey)
       const warning = r.type === 'key' ? applied(ctx, keys) : ''
       ctx.log.info('setting reset', { key })

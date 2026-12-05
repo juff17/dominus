@@ -71,7 +71,9 @@ function current(saved: Answers, desktop: boolean): Current {
   return {
     header: s['layout.header'],
     sidePanel: s['layout.sidePanel'],
-    widget: desktop && (saved.widget ?? true),
+    // Plasma not seen (over SSH, from a text console, plasmashell can't
+    // answer) keeps the answer given before, rather than unlinking it.
+    widget: saved.widget ?? desktop,
     editor: s['editor.app'],
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
     restartStopped: s['hub.restartStopped'],

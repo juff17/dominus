@@ -61,7 +61,9 @@ array. Yours have `"kind": "comment"` and your `--session`, each with an
 | `failed` | GitHub or GitLab refused it, often for a line outside the diff. `result.message` says why |
 
 A failed comment stays in the tray. Move it to a changed line and propose it
-again, or leave it for the user to dismiss.
+again, then run `approval.py dismiss <id>` on the failed one: a comment on
+another line is a new proposal, which doesn't replace it. Or leave it for the
+user to dismiss.
 
 In the report, say how many you proposed, how many were posted or rejected,
 which are still waiting, and any that failed.

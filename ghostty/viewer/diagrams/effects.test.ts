@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -11,7 +11,8 @@ process.env.AGENT_HUB_LOG_DIR = logs
 process.env.AGENT_HUB_SETTINGS = join(logs, 'settings.json')
 
 const { diagramEffects } = await import('./effects.ts')
-const { config, createState } = await import('./state.ts')
+const { config, createState, diagram: shownOf } = await import('./state.ts')
+const diagramShown = (s: Parameters<typeof shownOf>[0]) => shownOf(s)?.title
 
 const logged = () => {
   try {
@@ -61,7 +62,7 @@ test('DV_TABS asks tmux for the active tab and shows its pane file, titled by it
   const { s, fx, runs, write } = setup(t, { DV_TABS: 'sock:ghostty-1' }, () => ok('%5\tdotfiles\t2\tzsh\n'))
   write('sock-5.json', { diagrams: [diagram('one')], current: 0 })
   fx.readState()
-  assert.deepEqual(runs, [['tmux', '-L', 'sock', 'display', '-p', '-t', 'ghostty-1:', '#{pane_id}\t#{b:pane_current_path}\t#{window_index}\t#{window_name}']])
+  assert.deepEqual(runs, [['tmux', '-L', 'sock', 'display', '-p', '-t', 'ghostty-1:', '#{pane_id}\t#{b:pane_current_path}\t#{window_index}\t#{window_name}\t#{start_time}']])
   assert.equal(s.paneFile, join(s.config.panes, 'sock-5.json'))
   assert.equal(s.tabTitle, 'dotfiles · 2:zsh')
   assert.equal(s.list.diagrams.length, 1)
@@ -103,45 +104,81 @@ test('a pane file that isn’t JSON, or isn’t a pane file, keeps the list it h
   assert.match(logged(), /WARN diagrams: pane file unreadable .*not a pane file/)
 })
 
-test('closing a tab rewrites the pane file, keeping what dv doesn’t read', t => {
+test('closing a tab asks the mod with a request named for its id, and leaves the pane file to it', t => {
   const { s, fx, write } = setup(t)
-  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two')], current: 0 })
+  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two')], current: 0, closes: 1 })
+  const before = readFileSync(join(s.config.panes, 'a-1.json'), 'utf8')
   fx.readState()
   fx.closeTab(0)
-  const saved = JSON.parse(readFileSync(s.paneFile, 'utf8'))
-  assert.deepEqual(saved, { session: 's', diagrams: [diagram('two')], current: 0 })
-  assert.equal(s.list.diagrams.length, 1)
+  assert.equal(readFileSync(s.paneFile, 'utf8'), before)
+  assert.deepEqual(readdirSync(join(s.config.panes, 'a-1.closed')), ['one'])
+  assert.deepEqual(s.list.diagrams.map(d => d.title), ['two'])
+  // Read again before the mod takes it, it stays closed.
+  fx.readState()
+  assert.deepEqual(s.list.diagrams.map(d => d.title), ['two'])
 })
 
-test('a pane file it can’t write keeps the diagram and says why', t => {
+test('a close it can’t ask for keeps the diagram and says why', t => {
   const { s, fx, write, said } = setup(t)
-  write('a-1.json', { diagrams: [diagram('one')], current: 0 })
+  write('a-1.json', { diagrams: [diagram('one')], current: 0, closes: 1 })
   fx.readState()
-  // A folder it may not write in: the new file can't be made.
+  // A folder it may not write in: the request can't be made.
   chmodSync(s.config.panes, 0o500)
   fx.closeTab(0)
   chmodSync(s.config.panes, 0o700)
   assert.equal(s.list.diagrams.length, 1)
   assert.equal(said.length, 1)
   assert.match(said[0] ?? '', /EACCES/)
-  assert.match(logged(), /ERROR diagrams: pane file not written/)
+  assert.match(logged(), /ERROR diagrams: close not asked/)
 })
 
-test('a close keeps a diagram the mod added since dv last read the file', t => {
+test('a diagram the mod adds while a close waits stays, and the one closed stays closed', t => {
   const { s, fx, write } = setup(t)
-  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two')], current: 1 })
+  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two')], current: 1, closes: 1 })
   fx.readState()
-  // The mod's write, whose change event hasn't reached dv yet.
-  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two'), diagram('three')], current: 2 })
   fx.closeTab(0)
-  const saved = JSON.parse(readFileSync(s.paneFile, 'utf8'))
-  assert.deepEqual(
-    saved.diagrams.map((d: { title: string }) => d.title),
-    ['two', 'three'],
-  )
-  // The one showing stays showing.
-  assert.equal(saved.current, 0)
-  assert.equal(s.list.diagrams.length, 2)
+  // The mod's write, which hasn't taken the close yet.
+  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two'), diagram('three')], current: 2, closes: 1 })
+  fx.readState()
+  assert.deepEqual(s.list.diagrams.map(d => d.title), ['two', 'three'])
+  assert.equal(diagramShown(s), 'three')
+})
+
+test('an older mod’s file, which says nothing of taking closes, is closed by rewriting it', t => {
+  const { s, fx, write } = setup(t)
+  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two')], current: 0 })
+  fx.readState()
+  fx.closeTab(0)
+  assert.deepEqual(JSON.parse(readFileSync(s.paneFile, 'utf8')), { session: 's', diagrams: [diagram('two')], current: 0 })
+  assert.equal(existsSync(join(s.config.panes, 'a-1.closed')), false)
+})
+
+test('a close moves the pane file’s time, so another viewer reads it, and keeps the mod’s current from jumping the selection', t => {
+  const { s, fx, write } = setup(t)
+  write('a-1.json', { session: 's', diagrams: [diagram('one'), diagram('two'), diagram('three')], current: 0, closes: 1 })
+  const hourAgo = (Date.now() - 3_600_000) / 1000
+  utimesSync(join(s.config.panes, 'a-1.json'), hourAgo, hourAgo)
+  fx.readState()
+  fx.closeTab(1)
+  assert.ok(Date.now() - statSync(s.paneFile).mtimeMs < 60_000)
+  const shown = s.index
+  fx.readState()
+  assert.equal(s.index, shown, 'the read after the close keeps the selection')
+})
+
+test('a pane file from before the tab server started is an ended session’s, and shows nothing', t => {
+  const { s, fx, write } = setup(t, { DV_TABS: 'sock:ghostty-1' }, () => ok(`%5\tdir\t1\tzsh\t${Math.floor(Date.now() / 1000)}\n`))
+  write('sock-5.json', { session: 'gone', diagrams: [diagram('old')], current: 0 })
+  const hourAgo = (Date.now() - 3_600_000) / 1000
+  utimesSync(join(s.config.panes, 'sock-5.json'), hourAgo, hourAgo)
+  fx.readState()
+  assert.equal(s.list.diagrams.length, 0)
+  // Written again since, by a session on this server: it shows.
+  write('sock-5.json', { session: 'new', diagrams: [diagram('fresh')], current: 0 })
+  const later = Date.now() / 1000 + 5
+  utimesSync(join(s.config.panes, 'sock-5.json'), later, later)
+  fx.readState()
+  assert.deepEqual(s.list.diagrams.map(d => d.title), ['fresh'])
 })
 
 test('a close doesn’t bring back a pane file the mod removed as its session ended', t => {

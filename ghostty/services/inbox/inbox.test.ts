@@ -18,6 +18,8 @@ import type { LinkedMonitor } from './links.ts'
 const TMP = mkdtempSync(join(tmpdir(), 'tray-test-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
 process.env.XDG_RUNTIME_DIR = TMP
+// The tray's lists are in the state folder.
+process.env.XDG_STATE_HOME = TMP
 // No settings file, so every setting reads as its default.
 const SETTINGS = join(TMP, 'settings.json')
 process.env.AGENT_HUB_SETTINGS = SETTINGS
@@ -83,6 +85,19 @@ function monitor(key: string, state: MonitorState, tag: string | null, extra: ob
   }
   return { ...fake, ...extra } as Monitor
 }
+
+test('a proposal handed back is a Working row to go to, not one to approve, and counts as nothing new', () => {
+  const p: Proposal = { id: '1-jira-x', kind: 'jira', status: 'handed', title: 'Comment on ENG-1', claude_session: 'a', pr: { repo: 'ENG-1' }, result: { message: 'Approved: the tester posts it to ENG-1', at: 3000 } }
+  const t = trayItems([agent('a', 'working')], new Set(), new Set(), [], [p])
+  const row = t.items.find(it => it.id === 'ah:a:1-jira-x')
+  assert.deepEqual([row?.section, row?.glyph, row?.actions, row?.approval, row?.new], ['work', '↩', ['go', 'dismiss'], undefined, false])
+  assert.match(row?.meta ?? '', /the tester posts it/)
+  assert.equal(t.counts.you, 0)
+  assert.equal(t.alert, false)
+  // With no session to go to there's nothing to do with it here.
+  const lone = trayItems([], new Set(), new Set(), [], [p]).items.find(it => it.id === 'ah::1-jira-x')
+  assert.deepEqual(lone?.actions, [])
+})
 
 test('needs-you agents become ▲ rows, with allow and deny only for a permission prompt', () => {
   const t = trayItems([

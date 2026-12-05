@@ -120,7 +120,10 @@ async function pullPipes(c: Ctx, f: Fetching, refresh: boolean): Promise<void> {
 async function load(c: Ctx, f: Fetching): Promise<void> {
   readAttachedInto(c)
   agents(c)
-  proposals(c)
+  void c.io.proposalsFirst().then(() => {
+    proposals(c)
+    c.io.draw()
+  })
   if (await pullPrs(c, f, false)) await pullPipes(c, f, false)
   c.io.draw()
 }
@@ -146,6 +149,7 @@ function approvals(c: Ctx): ApprovalsEffects | null {
       s.proposals = io.proposals()
       return panelRow(s)?.waits ?? []
     },
+    fetch: io.proposalsFetch,
     agents: () => s.agents,
     go: a => io.go(a, c.layout),
     draw: io.draw,
@@ -322,7 +326,7 @@ export function monitorsEffects(s: MonitorsState, io: Io, { layout = '' }: Effec
   return {
     load: () => load(c, f),
     ready: async () => {
-      await io.agentsFirst()
+      await Promise.all([io.agentsFirst(), io.proposalsFirst()])
       agents(c)
       proposals(c)
     },

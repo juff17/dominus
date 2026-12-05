@@ -17,16 +17,18 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claim, holds, release } from '../agents/lifetime.ts'
 import { createAgentd } from '../agents/tick.ts'
+import { moveOld } from '../agents/marks.ts'
 import { onNewBuild } from '../core/build.ts'
 import { file } from '../core/contract.ts'
 import { errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
-import { RUN } from '../core/paths.ts'
+import { REVIEWED, RUN, STOPPED, TRAY_LISTS } from '../core/paths.ts'
 import { alivePid } from '../core/procfs.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { type Context, createContext } from './context.ts'
 import { MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
-import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
+import { type Once, idempotency } from './idempotency.ts'
+import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
 import { mediaRoutes } from './media.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
@@ -54,7 +56,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
   const agents = servicesOf(ctx)
   return [
     // A token for another client, with read and act at most and never
-    // more than the caller's own.
+    // more than the caller's own. Minting a name again replaces its token.
     route('POST', '/v1/tokens', 'admin', async req => {
       const o = objectBody(await req.body())
       const name = str(o, 'name', { required: true }) ?? ''
@@ -67,6 +69,13 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
       const token = tok.mint(asked as Scope[], name.slice(0, 80))
       ctx.log.info('token minted', { id: name.slice(0, 80), scopes: asked })
       return ok({ token, scopes: asked }, 201)
+    }),
+    route('GET', '/v1/tokens', 'admin', () => ok({ tokens: tok.list() })),
+    // Revoked at once: the next call with it is a 401.
+    route('DELETE', '/v1/tokens/{tokenName}', 'admin', req => {
+      if (!tok.revoke(req.params.tokenName)) throw new Problem(404, 'not-found', 'No token has that name')
+      ctx.log.info('token revoked', { id: req.params.tokenName })
+      return none()
     }),
     // Cheap: clients ask it whenever they haven't heard from dominusd lately.
     route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
@@ -91,11 +100,29 @@ function unauthorized(): Reply {
   return { ...r, headers: { 'www-authenticate': 'Bearer' } } as Reply
 }
 
+// The requests being answered, so a planned stop sends every reply under
+// way (an approval a client waits on) before it closes the connections.
+export type Inflight = { start: () => void; end: () => void; idle: () => Promise<void> }
+export function inflight(): Inflight {
+  let n = 0
+  let waiting: (() => void)[] = []
+  return {
+    start: () => void n++,
+    end: () => {
+      n = Math.max(0, n - 1)
+      if (n) return
+      for (const w of waiting) w()
+      waiting = []
+    },
+    idle: () => (n ? new Promise<void>(r => void waiting.push(r)) : Promise.resolve()),
+  }
+}
+
 // The handler for one request: 401 without a token it knows, 403 when the
 // token lacks the route's scope, else the route's reply, a problem for
 // anything it threw, 404 for no such path, 405 for a path without that
 // method.
-export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens) {
+export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight()) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
     const started = performance.now()
@@ -112,10 +139,18 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
         touch()
         log.debug('stream closed', { streams: ctx.streams() })
       })
-      const drop = ctx.subscribe(stream)
+      // The token is asked again before each send: one revoked (or minted
+      // anew) since the stream opened hears no more.
+      const header = req.headers.authorization
+      const drop = ctx.subscribe({
+        send: (event, data) => (tok.scopesOf(header)?.has('read') ? stream.send(event, data) : stream.close()),
+        close: stream.close,
+      })
       log.debug('stream opened', { streams: ctx.streams() })
       return
     }
+    requests.start()
+    res.once('close', requests.end)
     let status = 500
     try {
       const { route: r, params } = matchRoute(table, method, url.pathname)
@@ -125,7 +160,9 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
         return send(res, reply)
       }
       if (r.scope !== 'public' && !scopes?.has(r.scope)) throw forbidden(r.scope)
-      const reply = await r.handler(requestOf(req, params, url, scopes ?? new Set()))
+      const request = requestOf(req, params, url, scopes ?? new Set())
+      const call = { who: req.headers.authorization ?? '', method, path: `${url.pathname}${url.search}`, body: request.raw }
+      const reply = await once(req.headers['idempotency-key'], call, async () => r.handler(request))
       status = reply.status
       send(res, reply)
     } catch (err) {
@@ -193,7 +230,7 @@ async function main(): Promise<void> {
   const stay = process.argv.includes('--stay')
   const sock = file('api')
   const pidFile = file('dominusdPid')
-  for (const dir of [join(RUN, 'reviewed'), join(RUN, 'stopped')]) mkdirSync(dir, { recursive: true })
+  for (const dir of [REVIEWED, STOPPED]) mkdirSync(dir, { recursive: true })
   // Every client that sees dominusd gone starts one, at once: after a crash
   // they all find the same stale pid file, and two could both claim it and
   // each write a token and bind the socket. One starts at a time, so the
@@ -206,8 +243,15 @@ async function main(): Promise<void> {
     log.debug('another copy starting', { pid: process.pid })
     return
   }
+  // Before 2026-12 the review marks and the tray's lists were in the runtime
+  // folder, which logout clears. Moved by the one copy starting.
+  for (const [from, to] of [[join(RUN, 'reviewed'), REVIEWED], [join(RUN, 'tray.json'), TRAY_LISTS]]) {
+    const moved = moveOld(from, to)
+    if (moved) log.info('old marks moved', { from, to, moved })
+  }
   let ctx: Context
   let tok: Tokens
+  const requests = inflight()
   let server: Server
   let lastUsed = Date.now()
   const touch = () => {
@@ -227,7 +271,7 @@ async function main(): Promise<void> {
     ctx = createContext(log)
     // A new token for this run, written beside the socket before it listens.
     tok = tokens()
-    server = createServer(handler(ctx, routes(ctx, tok), touch, tok))
+    server = createServer(handler(ctx, routes(ctx, tok), touch, tok, idempotency(), requests))
     await listen(server, sock)
   } finally {
     starting()
@@ -251,22 +295,37 @@ async function main(): Promise<void> {
     clearInterval(idle)
     ticks.stop()
     server.close()
-    server.closeAllConnections()
-    await ticks.ended
-    agentd.stop()
-    // The copy that holds the pid file keeps the glyphs; clearing them
-    // would only make them blink.
-    if (reason !== 'replaced') await agentd.clearTabs()
-    // The socket and the pid file go before the actions still running end
-    // (an approval can take minutes), so a client can start the next
-    // dominusd at once. Replaced, both are the copy that holds the pid file's.
-    if (reason !== 'replaced') {
+    // Replaced, the socket and the pid file are the copy that holds the pid
+    // file's. Otherwise they go before the replies and actions still under
+    // way end (an approval can take minutes), so a client can start the
+    // next dominusd at once: for new code at once, as the next copy draws
+    // the same glyphs; else once this one has cleared its glyphs, which
+    // would clear the next one's too.
+    const letGo = () => {
       try {
         unlinkSync(sock)
       } catch (err) {
         if (errCode(err) !== 'ENOENT') log.warn('socket not removed', { path: sock, err })
       }
       release(pidFile, process.pid)
+    }
+    if (reason === 'new code') letGo()
+    // A planned stop sends the replies under way first: a client waiting on
+    // an approval hears how it went. The streams close now, so clients go
+    // to the next copy.
+    if (reason === 'new code' || reason === 'idle') {
+      ctx.closeStreams()
+      server.closeIdleConnections()
+      await requests.idle()
+    }
+    server.closeAllConnections()
+    await ticks.ended
+    agentd.stop()
+    // The next copy draws the glyphs again: clearing them would only make
+    // them blink.
+    if (reason !== 'replaced' && reason !== 'new code') {
+      await agentd.clearTabs()
+      letGo()
     }
     await ctx.settled()
     log.info('stopped', { pid: process.pid, reason })
@@ -276,7 +335,7 @@ async function main(): Promise<void> {
     if (!holds(pidFile, process.pid, alivePid)) return void stop('replaced')
     // The hub, the rails and the popups each hold a stream open.
     if (stay || ctx.streams()) return touch()
-    if (Date.now() - lastUsed > IDLE_EXIT_MS) void stop('idle')
+    if (Date.now() - lastUsed > IDLE_EXIT_MS) void ctx.settled().then(() => stop('idle'))
   }, 5000)
   for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.on(sig, () => void stop(sig))
   // A pull or a merge moved the checkout on: the next client starts a
@@ -286,7 +345,7 @@ async function main(): Promise<void> {
   if (!stay)
     stopFollowing = onNewBuild((from, to) => {
       log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
-      void ctx.settled().then(() => stop('new code'))
+      void Promise.all([ctx.settled(), requests.idle()]).then(() => stop('new code'))
     })
 }
 

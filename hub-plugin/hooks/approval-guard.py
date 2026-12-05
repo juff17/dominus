@@ -29,6 +29,8 @@ The API socket ($XDG_RUNTIME_DIR/agent-hub/api.sock) and the token beside it
 (api.token) answer approve as well, so a command any of whose words names
 either, or the variables that override them, is denied too, unless the
 command is a text search (grep, rg, ag, git grep), which only reads code.
+So is the store of tokens minted for other clients (api-tokens.json in the
+state folder): one written into it would let an agent call the API.
 The sandbox closes the socket and hides the token besides; this is for an
 agent that runs outside it, as every monitor does.
 
@@ -43,7 +45,9 @@ The file tools are judged too (PreToolUse on Read, Grep, Write, Edit,
 MultiEdit and NotebookEdit): none may read or write the token or the
 socket, and none may write the settings file. Reading settings is fine."""
 
+import fnmatch
 import json
+import os
 import re
 import shlex
 import sys
@@ -62,7 +66,7 @@ SETTINGS_REASON = ("Settings are the user's, and say which proposals approve the
                    "them. Ask the user to change it in Settings or the desktop app.")
 # A word that names the socket or the token: as a file, inside a script
 # given to a shell, or by the variables that point elsewhere.
-API_WORD = re.compile(r"(?:^|[/\s'\"=:])api\.(?:sock|token)\b|\bDOMINUS_API_(?:SOCKET|TOKEN_FILE)\b")
+API_WORD = re.compile(r"(?:^|[/\s'\"=:])api\.(?:sock|token)\b|\bapi-tokens\.json\b|\bDOMINUS_API_(?:SOCKET|TOKEN_FILE)\b")
 # The settings file, by its place under the state folder or the variable
 # that moves it.
 SETTINGS_WORD = re.compile(r"agent-hub/settings\.json\b|\bAGENT_HUB_SETTINGS\b")
@@ -107,6 +111,8 @@ WRAPPERS = {
 }
 # Deeper than this is no command a skill writes, so it's denied rather than followed.
 MAX_DEPTH = 8
+# A word the shell would expand to the names of files that match it.
+GLOB = re.compile(r"[*?\[]")
 
 
 class Command:
@@ -395,6 +401,14 @@ def python_approves(args, stdin, whole):
                 if flag == "c":
                     return code_approves(value)
                 if flag == "m":
+                    # Run as a module, from its folder or PYTHONPATH: the
+                    # same script under another name.
+                    rest = args[i + step:]
+                    last = value.rsplit(".", 1)[-1]
+                    if last == "approval":
+                        return subcommand(rest) == "approve"
+                    if last == "runpy":
+                        return bool(rest) and Path(rest[0]).name == "approval.py" and subcommand(rest[1:]) == "approve"
                     return False
                 break
         i += step
@@ -465,6 +479,71 @@ def runs_approve(command, depth=0):
     return any(approves(c.words, c.stdin, command, depth) for c in commands)
 
 
+def _path_of(word, cwd):
+    """The file a word names, as the shell finds it: ~ and $VARS expanded from
+    the environment the hook runs in (the session's), joined to the folder the
+    command runs in. A --flag=value names its value. One holding glob
+    characters stays a pattern."""
+    if word.startswith("-") and "=" in word:
+        word = word.split("=", 1)[1]
+    w = os.path.expanduser(os.path.expandvars(word))
+    if not w or "\n" in w or "\0" in w:
+        return None
+    return os.path.normpath(os.path.join(cwd, w))
+
+
+def _hits(word, cwd, files):
+    """Whether a word names one of `files`, a glob that matches one, or a
+    link to one, however it spells the path (relative, //, ./, a variable)."""
+    p = _path_of(word, cwd)
+    if not p:
+        return False
+    if GLOB.search(p):
+        return any(fnmatch.fnmatchcase(str(f), p) for f in files)
+    if any(p == str(f) for f in files):
+        return True
+    try:
+        return any(os.path.realpath(p) == str(f) for f in files)
+    except (OSError, ValueError):
+        return False
+
+
+def _walk(commands, cwd):
+    """Each simple command with the folder it runs in: a cd moves it for the
+    commands after it, as near as a flat list can say."""
+    for c in commands:
+        yield c, cwd
+        words = unwrap(c.words)
+        if words and words[0] == "cd":
+            arg = next((a for a in words[1:] if not a.startswith("-")), None)
+            cwd = (_path_of(arg, cwd) if arg else os.path.expanduser("~")) or cwd
+
+
+def names_file(command, files, cwd):
+    """Whether a simple command, past its wrappers, names one of `files` by
+    any spelling: a redirection whatever the command, else any word unless
+    it's a search of text."""
+    if not files:
+        return False
+    try:
+        commands = Lexer(command).run()
+    except ValueError as e:
+        LOG.debug("command unparsable", err=e)
+        return False
+    for c, at in _walk(commands, cwd):
+        if any(_hits(t, at, files) for t in c.targets):
+            return True
+        words = unwrap(c.words)
+        if not words:
+            continue
+        name = Path(words[0]).name
+        if name in SEARCHERS or (name == "git" and "grep" in words[1:2]):
+            continue
+        if any(_hits(w, at, files) for w in c.words):
+            return True
+    return False
+
+
 def names(command, word):
     """Whether a simple command, past its wrappers, has a word `word` finds.
     A search of text is let through."""
@@ -489,23 +568,26 @@ def names(command, word):
     return False
 
 
-def writes_settings(command):
+def writes_settings(command, cwd=None):
     """Whether a command could write the settings file: a redirection to it,
     a program that writes the files it's given (sed -i too) naming it, or an
     assignment that points settings elsewhere for what it runs. Reading them
-    (cat, jq, grep) and naming them in text (a commit message) go through."""
+    (cat, jq, grep) and naming them in text (a commit message) go through.
+    The file is found however it's spelled: relative after a cd, through a
+    variable, //, ./ or a glob."""
     try:
         commands = Lexer(command).run()
     except ValueError as e:
         LOG.debug("command unparsable", err=e)
         return bool(SETTINGS_WORD.search(command))
-    for c in commands:
-        if any(SETTINGS_WORD.search(t) for t in c.targets):
+    settings = [f for f in (_contract_file("settings"),) if f]
+    for c, at in _walk(commands, cwd or os.getcwd()):
+        if any(SETTINGS_WORD.search(t) or _hits(t, at, settings) for t in c.targets):
             return True
         if any(w.startswith("AGENT_HUB_SETTINGS=") for w in c.words):
             return True
         words = unwrap(c.words)
-        if not words or not any(SETTINGS_WORD.search(w) for w in words[1:] + c.stdin):
+        if not words or not any(SETTINGS_WORD.search(w) or _hits(w, at, settings) for w in words[1:] + c.stdin):
             continue
         name = Path(words[0]).name
         if name in FILE_WRITERS:
@@ -524,13 +606,23 @@ def moves_state(command):
     except ValueError as e:
         LOG.debug("command unparsable", err=e)
         return False
-    runs = any(any(Path(w).name == "approval.py" for w in unwrap(c.words)[:2]) for c in commands)
+    # approval.py anywhere in what runs (python3 -u approval.py, a wrapper's
+    # options), or run as a module.
+    def runs_it(words):
+        w = unwrap(words)
+        return any(Path(x).name == "approval.py" for x in w) or any(
+            x.startswith("-m") and (x[2:] or (w[k + 1] if k + 1 < len(w) else "")).rsplit(".", 1)[-1] == "approval"
+            for k, x in enumerate(w))
+    runs = any(runs_it(c.words) for c in commands)
     return runs and any(MOVES_STATE.match(w) for c in commands for w in c.words)
 
 
-def touches_api(command):
-    """Whether a command names the API socket or token."""
-    return names(command, API_WORD)
+def touches_api(command, cwd=None):
+    """Whether a command names the API socket, the token or the store of
+    minted tokens, by name or by any path that reaches them (a glob, a
+    variable, relative after a cd)."""
+    secrets = [f for f in (_contract_file("api"), _contract_file("apiToken"), _contract_file("apiTokens")) if f]
+    return names(command, API_WORD) or names_file(command, secrets, cwd or os.getcwd())
 
 
 def _contract_file(name):
@@ -561,6 +653,11 @@ def file_refusal(tool, tool_input):
     # A search of the folder they're in reads them as much as naming them.
     if tool == "Grep" and any(str(f).startswith(f"{real}/") for f in secrets):
         return API_REASON
+    # The minted tokens' store holds only hashes: reading it is harmless,
+    # writing it would let an agent in.
+    store = _contract_file("apiTokens")
+    if tool in WRITERS and (path.name == "api-tokens.json" or (store and real == store)):
+        return API_REASON
     if tool in WRITERS and (SETTINGS_WORD.search(str(path)) or real == _contract_file("settings")):
         return SETTINGS_REASON
     return None
@@ -584,13 +681,15 @@ def main():
         command = (payload.get("tool_input") or {}).get("command") or ""
         if not isinstance(command, str):
             return 0
+        # The folder the command starts in, for the paths it spells relative.
+        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
         if runs_approve(command):
             LOG.info("approve denied", command=command[:500])
             reason = REASON
-        elif touches_api(command):
+        elif touches_api(command, cwd):
             LOG.info("api use denied", command=command[:500])
             reason = API_REASON
-        elif writes_settings(command) or moves_state(command):
+        elif writes_settings(command, cwd) or moves_state(command):
             LOG.info("settings change denied", command=command[:500])
             reason = SETTINGS_REASON
         else:

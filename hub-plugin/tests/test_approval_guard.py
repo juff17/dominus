@@ -45,6 +45,37 @@ class Guard(unittest.TestCase):
         log = (self.logs / "approval_guard.log").read_text()
         self.assertIn("INFO approval_guard: approve denied", log)
 
+    def test_run_as_a_module_or_with_options_before_it_is_still_seen(self):
+        scripts = "hub-plugin/skills/pr-babysit/scripts"
+        for command in (
+            f"cd {scripts} && python3 -m approval approve 123-push-abc",
+            f"PYTHONPATH={scripts} python3 -m approval approve 123-push-abc",
+            f"python3 -m runpy {scripts}/approval.py approve 1-x",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+        self.assertEqual(self.hook(f"cd {scripts} && python3 -m approval list"), "allow")
+        # The state folder moved for a run with options before the script.
+        self.assertEqual(self.hook(f"XDG_STATE_HOME=/tmp/f python3 -u {SCRIPT} propose push https://x/pull/1 --session s"), "deny")
+
+    def test_paths_to_the_api_or_settings_spelled_any_way_are_seen(self):
+        run = os.environ.get("XDG_RUNTIME_DIR") or "/tmp"
+        state = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+        for command in (
+            f"cat {run}/agent-hub/api.tok?n",
+            f"curl --unix-socket {run}/agent-hub/api.so* http://x/v1/health",
+            f"cd {run}/agent-hub && cat ./api.t*",
+            f"cd {state}/agent-hub && printf x > settings.json",
+            f"printf x > {state}/agent-hub//settings.json",
+            f"cp mine.json {state}/agent-hub/./setting?.json",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+        for command in (
+            "rm -f *.json",
+            f"ls {state}/agent-hub/",
+            f"cat {state}/agent-hub/settings.json",
+        ):
+            self.assertEqual(self.hook(command), "allow", command)
+
     def test_everything_else_an_agent_does_with_approvals_goes_through(self):
         for command in (
             f'python3 {SCRIPT} propose reply https://github.com/u/r/pull/1 --session s --comment rc:5 --body "please approve"',
@@ -139,6 +170,8 @@ class Guard(unittest.TestCase):
             "bash -c 'curl --unix-socket ~/x/agent-hub/api.sock http://x/v1/health'",
             "DOMINUS_API_SOCKET=/tmp/s node client.js",
             "sudo cat /tmp/agent-hub/api.token",
+            "echo x >> ~/.local/state/agent-hub/api-tokens.json",
+            "cp mine.json $XDG_STATE_HOME/agent-hub/api-tokens.json",
         ):
             self.assertEqual(self.hook(command), "deny", command)
         log = (self.logs / "approval_guard.log").read_text()
@@ -189,6 +222,9 @@ class Guard(unittest.TestCase):
     def test_the_file_tools_cannot_read_or_write_the_api_token_or_socket(self):
         for tool, field in (("Read", "file_path"), ("Grep", "path"), ("Write", "file_path"), ("Edit", "file_path")):
             self.assertEqual(self.hook("", tool, {field: "/run/user/1000/agent-hub/api.token"}), "deny", tool)
+            store = "/home/u/.local/state/agent-hub/api-tokens.json"
+            want = "deny" if tool in ("Write", "Edit", "MultiEdit", "NotebookEdit") else "allow"
+            self.assertEqual(self.hook("", tool, {field: store}), want, tool)
             self.assertEqual(self.hook("", tool, {field: "/run/user/1000/agent-hub/api.sock"}), "deny", tool)
         self.assertEqual(self.hook("", "Read", {"file_path": "/home/u/projects/dominus/ghostty/core/token.ts"}), "allow")
         self.assertEqual(self.hook("", "Grep", {"pattern": "x"}), "allow", "no path, the working folder")

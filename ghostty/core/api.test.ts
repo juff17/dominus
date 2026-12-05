@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { type ApiEvent, call, ensureApi, events } from './api.ts'
+import { type ApiEvent, call, ensureApi, events, failedFile, retryAfter } from './api.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'api-client-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
@@ -121,6 +121,40 @@ test('a dominusd that is missing is not started, and says so at once', async () 
   const started = Date.now()
   assert.equal(await ensureApi(join(TMP, 'nobody.sock'), 5000, join(TMP, 'no-such-dominusd')), false)
   assert.ok(Date.now() - started < 1000)
+})
+
+// The tray is a new process each poll, so the wait between starts lives in a
+// file beside the socket, which a fresh process reads too.
+test('a failed start waits longer each time in a row, from a record every process shares, cleared once it answers', async () => {
+  assert.deepEqual([1, 2, 3, 4, 9].map(retryAfter), [10_000, 20_000, 40_000, 60_000, 60_000])
+  const sock = join(TMP, 'backoff.sock')
+  const record = () => JSON.parse(readFileSync(failedFile(sock), 'utf8'))
+  assert.equal(await ensureApi(sock, 200, join(TMP, 'no-such-dominusd')), false)
+  assert.equal(record().n, 1)
+  // Two in a row, the last 15 s ago: the next waits 20 s, so nothing starts.
+  writeFileSync(failedFile(sock), JSON.stringify({ n: 2, at: Date.now() - 15_000 }))
+  const started = Date.now()
+  assert.equal(await ensureApi(sock, 2000, '/bin/true'), false)
+  assert.ok(Date.now() - started < 1000, 'no wait for a start that was never made')
+  assert.equal(record().n, 2)
+  // 25 s ago: it starts one (that never answers) and counts it.
+  writeFileSync(failedFile(sock), JSON.stringify({ n: 2, at: Date.now() - 25_000 }))
+  assert.equal(await ensureApi(sock, 200, '/bin/true'), false)
+  assert.equal(record().n, 3)
+  // A record from the future (the clock stepped back) holds nothing back.
+  writeFileSync(failedFile(sock), JSON.stringify({ n: 3, at: Date.now() + 600_000 }))
+  const blocked = Date.now()
+  assert.equal(await ensureApi(sock, 200, '/bin/true'), false)
+  assert.ok(Date.now() - blocked >= 150, 'it tried')
+  assert.equal(record().n, 4)
+  const f = fake(sock)
+  await f.ready
+  try {
+    assert.equal(await ensureApi(sock), true)
+    assert.equal(existsSync(failedFile(sock)), false)
+  } finally {
+    await f.stop()
+  }
 })
 
 test('events: up, each event whole even split across writes, then down when it drops, and up again', async () => {

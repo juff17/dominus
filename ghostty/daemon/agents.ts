@@ -14,7 +14,7 @@ import { type TaskSpec, launch } from '../agents/launch.ts'
 import { monitorsOf } from '../agents/board.ts'
 import { type Image, imageList } from '../core/images.ts'
 import { CLAUDE_DIR, CONF, TABS_SOCKET, claudeBin, expandHome } from '../core/paths.ts'
-import { run as runProc } from '../core/proc.ts'
+import { type Runner, run as runProc } from '../core/proc.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
@@ -30,9 +30,14 @@ import { transcriptPage } from './transcript.ts'
 
 // The agent services (services/agents.ts) over dominusd's world. A result
 // says what the hub's footer would; the API's body carries it as is.
+// claude stop and tmux each get this long: one that hangs mustn't hold a
+// close or an answer, and its client, for good.
+const RUN_MS = 30_000
+const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
+
 export function servicesOf(ctx: Context): AgentServices {
-  const { tabs } = tmuxOf({ log: ctx.log })
-  return agentServices({ run: runProc, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), CONF, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
+  const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
+  return agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), CONF, claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
 }
 
 
@@ -85,7 +90,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
   const store = storePaths()
 
   return [
-    route('POST', '/v1/agents', 'act', async req => {
+    route('POST', '/v1/agents', 'spawn', async req => {
       const spec = taskSpec(await req.body())
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
@@ -135,13 +140,13 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok(body(r))
     }),
 
-    route('POST', '/v1/agents/{agentId}/restart', 'act', async req => {
+    route('POST', '/v1/agents/{agentId}/restart', 'spawn', async req => {
       const a = need(ctx, req.params.agentId)
       if (!a.stopped || !a.jobId) throw conflict('not-stopped', t('hub.notes.notStopped', { title: a.title }))
       return ctx.act(req, 'restart agent', { id: a.id }, async () => body(await svc.restart(a)))
     }),
 
-    route('POST', '/v1/agents/restart-stopped', 'act', async req => {
+    route('POST', '/v1/agents/restart-stopped', 'spawn', async req => {
       const c = svc.restartAllCheck()
       if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
       const asked = strings(objectBody(await req.body()), 'agentIds')

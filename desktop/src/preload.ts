@@ -6,7 +6,8 @@ type Reply = { status: number; type: string; body: unknown }
 type Event = { type: string; data: unknown }
 
 const dominus = {
-  call: (method: string, path: string, body?: unknown): Promise<Reply> => ipcRenderer.invoke('api:call', method, path, body),
+  // `key` is an Idempotency-Key (ghostty/daemon/idempotency.ts).
+  call: (method: string, path: string, body?: unknown, key?: string): Promise<Reply> => ipcRenderer.invoke('api:call', method, path, body, key),
   upload: (path: string, bytes: Uint8Array, type: string): Promise<Reply> => ipcRenderer.invoke('api:upload', path, bytes, type),
   onEvent: (cb: (e: Event) => void): (() => void) => {
     const fn = (_: unknown, e: Event) => cb(e)

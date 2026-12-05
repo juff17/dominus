@@ -1,6 +1,7 @@
-// A Tickets board's state, for the Alt+J popup and dominusd alike: the
-// setup, the sprint, the links to each ticket's agents and the card focused.
-// What the popup's keys do to it is viewer/tickets/keys.ts.
+// A Tickets board: its model, which dominusd keeps (the setup, the sprint,
+// the links to each ticket's agents), and a popup's state, which is the model
+// as the API gave it plus the popup's own screen, cursor and notes. What the
+// popup's keys do to it is viewer/tickets/keys.ts.
 
 import type { Agent } from '../../agents/classify.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
@@ -65,15 +66,23 @@ export type Prefs = { showDone: boolean; folder: string; roles: Record<Role, Rol
 // reviewer or tester whether it may fix what it finds, then for a worker y/n.
 export type Confirm = { key: string; step: 'role' } | { key: string; step: 'mode'; role: Role } | { key: string; step: 'start'; role: Role }
 
-export type TicketsState = {
-  screen: Screen
+// The board's data: what dominusd keeps and serves (GET /v1/tickets).
+export type TicketsModel = {
   setup: Setup
-  picker: Picker | null
   board: Board | null
   me: Person | null
-  // When the board shown was fetched, ms; 0 for never.
+  // When the board was fetched, ms; 0 for never.
   fetchedAt: number
   fetch: Fetch
+  links: Record<string, Links>
+  agents: Agent[]
+  prefs: Prefs
+}
+
+// A popup's: the model and its own screen.
+export type TicketsState = TicketsModel & {
+  screen: Screen
+  picker: Picker | null
   // The lane (0 Unassigned, 1 Mine), the column and the card focused.
   lane: number
   col: number
@@ -82,9 +91,6 @@ export type TicketsState = {
   firstCol: number
   confirm: Confirm | null
   note: Note | null
-  links: Record<string, Links>
-  agents: Agent[]
-  prefs: Prefs
 }
 
 export type Act =
@@ -101,24 +107,28 @@ export type Act =
 
 export const LANES = ['unassigned', 'mine'] as const
 
+export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
+  setup,
+  board: null,
+  me: null,
+  fetchedAt: 0,
+  fetch: { state: 'idle', at: 0 },
+  links: {},
+  agents: [],
+  prefs,
+})
+
 export function start(setup: Setup, prefs: Prefs): TicketsState {
   return {
+    ...startModel(setup, prefs),
     screen: 'setup',
-    setup,
     picker: null,
-    board: null,
-    me: null,
-    fetchedAt: 0,
-    fetch: { state: 'idle', at: 0 },
     lane: 0,
     col: 0,
     row: 0,
     firstCol: 0,
     confirm: null,
     note: null,
-    links: {},
-    agents: [],
-    prefs,
   }
 }
 
@@ -131,7 +141,7 @@ export function missing(setup: Setup): string[] {
 
 // The board shows once nothing's missing and the check passed or a board was
 // shown before (the cache).
-export function screenFor(s: TicketsState): Screen {
+export function screenFor(s: Pick<TicketsState, 'picker' | 'setup' | 'board'>): Screen {
   if (s.picker) return 'picker'
   if (missing(s.setup).length) return 'setup'
   if (s.board || s.setup.check.state === 'ok') return 'board'
@@ -209,12 +219,18 @@ export function firstCard(s: TicketsState): void {
       }
 }
 
+// The model's: a board read.
+export function takeBoard(m: TicketsModel, board: Board, at: number): void {
+  m.board = board
+  m.fetchedAt = at
+  m.fetch = { state: 'idle', at }
+}
+
+// A popup's: the board read, the cursor kept on its card.
 export function setBoard(s: TicketsState, board: Board, at: number): void {
   const keep = selected(s)?.key
   const first = !s.board
-  s.board = board
-  s.fetchedAt = at
-  s.fetch = { state: 'idle', at }
+  takeBoard(s, board, at)
   if (first && !keep) firstCard(s)
   else clampFocus(s, keep)
   s.screen = screenFor(s)

@@ -35,7 +35,9 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
     case 'bool':
       return typeof v === 'boolean'
     case 'number':
-      return typeof v === 'number' && Number.isFinite(v) && v >= r.min && v <= r.max
+      // Whole numbers only: they're sizes tmux takes (split-window -l 32.5%
+      // fails) and counts.
+      return typeof v === 'number' && Number.isInteger(v) && v >= r.min && v <= r.max
     case 'flags':
       return Array.isArray(v) && v.every((x: unknown) => r.choices.some(c => c.value === x))
     case 'key':
@@ -200,17 +202,24 @@ const STALE_LOCK_MS = 5000
 // for good. The hub and the Settings popup are separate processes that both
 // write it, so each change holds a lock from its read to its write: two at
 // once would otherwise both read the old file and the second lose the first.
-export function set<K extends SettingKey>(key: K, value: RowOf<K>['default'], file = settingsFile()): Settings {
-  const r = BY_KEY.get(key)
-  if (!r || !valid(r, value)) throw new Error(`Not a value for ${key}: ${JSON.stringify(value)}`)
-  withLockSync(`${file}.lock`, { staleMs: STALE_LOCK_MS, log }, () => change(r, key, value, file))
+export const set = <K extends SettingKey>(key: K, value: RowOf<K>['default'], file = settingsFile()): Settings => setMany({ [key]: value }, file)
+
+// Several keys in one write, under one lock: every one is checked first, and
+// the file has all of them or none.
+export function setMany(values: Partial<Record<SettingKey, SettingValue>>, file = settingsFile()): Settings {
+  const rows = Object.entries(values).map(([key, value]) => {
+    const r = BY_KEY.get(key)
+    if (!r || !valid(r, value)) throw new Error(`Not a value for ${key}: ${JSON.stringify(value)}`)
+    return [r, key as SettingKey, value as SettingValue] as const
+  })
+  withLockSync(`${file}.lock`, { staleMs: STALE_LOCK_MS, log }, () => change(rows, file))
   // The new file can take the old one's freed inode, at the same size in the
   // same tick, which versionOf can't tell apart.
   cache = undefined
   return load(file)
 }
 
-function change(r: SettingRow, key: SettingKey, value: SettingValue, file: string): void {
+function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])[], file: string): void {
   let saved: Record<string, unknown>
   try {
     const strict = readObjectStrict(file)
@@ -219,8 +228,10 @@ function change(r: SettingRow, key: SettingKey, value: SettingValue, file: strin
   } catch (e) {
     throw new Error(`${basename(file)} is broken, fix it by hand first: ${errorMessage(e)}`, { cause: e })
   }
-  if (same(value, r.default)) delete saved[key]
-  else saved[key] = value
+  for (const [r, key, value] of rows) {
+    if (same(value, r.default)) delete saved[key]
+    else saved[key] = value
+  }
   writeJson(file, saved)
 }
 

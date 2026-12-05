@@ -4,6 +4,7 @@
 
 import { spawn } from 'node:child_process'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, ipcMain, shell } from 'electron'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
 import { call, follow } from './api.ts'
@@ -34,11 +35,13 @@ function createWindow(): void {
     if (/^https?:/.test(url)) void shell.openExternal(url)
     return { action: 'deny' }
   })
+  // Only the app's own page loads in the window, with the preload: any other
+  // file is refused, and a web link opens in the browser.
+  const own = pathToFileURL(join(HERE, 'index.html')).href
   win.webContents.on('will-navigate', (e, url) => {
-    if (!url.startsWith('file:')) {
-      e.preventDefault()
-      if (/^https?:/.test(url)) void shell.openExternal(url)
-    }
+    if (url.split('#')[0] === own) return
+    e.preventDefault()
+    if (/^https?:/.test(url)) void shell.openExternal(url)
   })
   // A reload (the View menu's, or a renderer that crashed) starts the page
   // afresh: the terminals the old page opened would run on unseen.
@@ -51,10 +54,10 @@ const send = (channel: string, ...args: unknown[]) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
 
-ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unknown) => {
+ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unknown, key?: string) => {
   const t0 = Date.now()
   try {
-    const r = await call(method, path, body)
+    const r = await call(method, path, body, undefined, typeof key === 'string' ? key : undefined)
     log.debug('api called', { cmd: [method, path], status: r.status, ms: Date.now() - t0 })
     return r
   } catch (e) {

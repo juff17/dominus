@@ -62,6 +62,8 @@ export type Snapshot = {
   agents: Agent[]
   counts: { needs: number; working: number; done: number; idle: number; watching: number; monitors: number; proposals: number; notes: number }
   proposals: ProposalSummary[]
+  // Approved and handed back to their sessions, which do them now.
+  handed?: ProposalSummary[]
   notes: Note[]
   stale: string
   // Each resource's version, by its path (services/snapshot.ts): useApi
@@ -73,8 +75,10 @@ export type Reply<T = unknown> = { status: number; type: string; body: T }
 
 // The latest snapshot, whether the stream is up, and the last action result
 // (any client's: an actionResult event carries its id and its result).
-type Live = { snapshot: Snapshot | null; isUp: boolean; result: (Result & { actionId: string }) | null; tick: number }
-let live: Live = { snapshot: null, isUp: false, result: null, tick: 0 }
+// `isDown` is set once a try to connect has failed, so the window can tell
+// "not up yet" (starting) from "can't reach it".
+type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; result: (Result & { actionId: string }) | null; tick: number }
+let live: Live = { snapshot: null, isUp: false, isDown: false, result: null, tick: 0 }
 const listeners = new Set<() => void>()
 const emit = (next: Partial<Live>) => {
   live = { ...live, ...next, tick: live.tick + 1 }
@@ -83,18 +87,27 @@ const emit = (next: Partial<Live>) => {
 
 export function startLive(): void {
   D().onEvent(e => {
-    if (e.type === 'snapshot') emit({ snapshot: e.data as Snapshot, isUp: true })
+    if (e.type === 'snapshot') {
+      const snap = e.data as Snapshot
+      // One from before a restarted dominusd's first look has no agents yet,
+      // not none: the last one stays until it looks.
+      if (snap.at === 0 && live.snapshot) emit({ isUp: true, isDown: false })
+      else emit({ snapshot: snap, isUp: true, isDown: false })
+    }
     else if (e.type === 'actionResult') {
       const { actionId, result } = e.data as { actionId: string; result: Result }
       emit({ result: { ...result, actionId } })
     }
-    else if (e.type === 'connection') emit({ isUp: (e.data as { isUp: boolean }).isUp })
+    else if (e.type === 'connection') {
+      const { isUp } = e.data as { isUp: boolean }
+      emit({ isUp, isDown: !isUp })
+    }
   })
   // The stream's first snapshot can come before the window listens.
   void D()
     .call('GET', '/v1/snapshot')
     .then(r => {
-      if (r.status === 200 && !live.snapshot) emit({ snapshot: r.body as Snapshot, isUp: true })
+      if (r.status === 200 && !live.snapshot) emit({ snapshot: r.body as Snapshot, isUp: true, isDown: false })
     })
 }
 
@@ -110,7 +123,30 @@ export function useLive(): Live {
   return live
 }
 
-export const call = <T = unknown>(method: string, path: string, body?: unknown): Promise<Reply<T>> => D().call(method, path, body) as Promise<Reply<T>>
+export const call = <T = unknown>(method: string, path: string, body?: unknown, key?: string): Promise<Reply<T>> => D().call(method, path, body, key) as Promise<Reply<T>>
+
+// An Idempotency-Key for a start a screen sends: pressed again after a call
+// that got no answer (it timed out, but dominusd may have started it), the
+// same body goes with the same key and gets the first start's answer rather
+// than a second agent. Once dominusd has answered, whatever it said, the
+// next press is a new start with a new key: a failure fixed meanwhile, or the
+// same PR watched again later, must run again.
+export type IdempotencyKey = { key: string; heard: (status: number) => void }
+export function useIdempotencyKey(): (body: unknown) => IdempotencyKey {
+  const last = useRef<{ body: string; key: string } | null>(null)
+  return body => {
+    const text = JSON.stringify(body)
+    if (last.current?.body !== text) last.current = { body: text, key: crypto.randomUUID() }
+    const mine = last.current
+    return {
+      key: mine.key,
+      heard: status => {
+        // Status 0: the main process got no answer.
+        if (status !== 0 && last.current === mine) last.current = null
+      },
+    }
+  }
+}
 
 // A problem's title, or a result's message, as one line for the toast.
 export function messageOf(r: Reply): Result {
@@ -170,10 +206,11 @@ function useActs(): number {
 
 // `body` is dominusd's answer as it came, for what it says besides how it
 // went (the name a start gave its agent).
-export async function act(method: string, path: string, body?: unknown): Promise<Result & { body: unknown }> {
+export async function act(method: string, path: string, body?: unknown, once?: IdempotencyKey): Promise<Result & { body: unknown }> {
   const sep = path.includes('?') ? '&' : '?'
   const waits = method !== 'GET' && !path.includes('wait=')
-  const r = await call(method, waits ? `${path}${sep}wait=true` : path, body)
+  const r = await call(method, waits ? `${path}${sep}wait=true` : path, body, once?.key)
+  once?.heard(r.status)
   const res = messageOf(r)
   say(res)
   acts++
@@ -263,9 +300,37 @@ export function revOf(path: string | null, revs: Record<string, string> | undefi
     .join(',')
 }
 
+// What the open screens couldn't read, one entry per useApi that failed, so
+// the window says so in one place (main.tsx) rather than each screen reading
+// as empty or still loading.
+export type Failure = { path: string; message: string }
+const failures = new Map<symbol, Failure>()
+const failureListeners = new Set<() => void>()
+function setFailure(owner: symbol, f: Failure | null): void {
+  const was = failures.get(owner)
+  if (f ? was?.path === f.path && was.message === f.message : !was) return
+  if (f) failures.set(owner, f)
+  else failures.delete(owner)
+  for (const l of failureListeners) l()
+}
+export function useFailures(): Failure[] {
+  const [, set] = useState(0)
+  useEffect(() => {
+    const l = () => set(n => n + 1)
+    failureListeners.add(l)
+    return () => {
+      failureListeners.delete(l)
+    }
+  }, [])
+  // The same path read by two screens is said once.
+  return [...new Map([...failures.values()].map(f => [f.path, f])).values()]
+}
+
 // Data a screen fetches, fetched again when dominusd says it changed (the
-// snapshot's revs), after any action, and when asked.
+// snapshot's revs), after any action, and when asked. A read that fails
+// keeps what was read before and is listed in useFailures until one works.
 export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: string | null; reload: () => void; isLoading: boolean } {
+  const owner = useRef(Symbol('useApi')).current
   // What was read is kept with the path it came from. Read again for the
   // same path, the old data stays up until the new arrives; for another path
   // (another agent) it is not that path's data, so there is none meanwhile.
@@ -275,18 +340,29 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
   const rev = revOf(path, snapshot?.revs)
   const acted = useActs()
   useEffect(() => {
-    if (!path) return
+    if (!path) {
+      setFailure(owner, null)
+      return
+    }
     let gone = false
     setState(s => ({ ...s, isLoading: true }))
     void call<T>('GET', path).then(r => {
       if (gone) return
-      if (r.status === 200) setState({ path, data: r.body, error: null, isLoading: false })
-      else setState(s => ({ path, data: s.path === path ? s.data : null, error: messageOf(r).message, isLoading: false }))
+      if (r.status === 200) {
+        setState({ path, data: r.body, error: null, isLoading: false })
+        setFailure(owner, null)
+        return
+      }
+      // Status 0: the main process couldn't reach dominusd at all.
+      const message = r.status === 0 ? 'dominusd isn’t answering' : messageOf(r).message
+      setState(s => ({ path, data: s.path === path ? s.data : null, error: message, isLoading: false }))
+      setFailure(owner, { path: path.split('?')[0] ?? path, message })
     })
     return () => {
       gone = true
     }
   }, [path, n, result, acted, rev, ...deps])
+  useEffect(() => () => setFailure(owner, null), [])
   const isThis = state.path === path
   return { data: isThis ? state.data : null, error: isThis ? state.error : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
 }

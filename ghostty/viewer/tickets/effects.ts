@@ -1,5 +1,5 @@
 // Everything the Tickets popup does to the world. The board, its setup and
-// each ticket's agents are dominusd's (services/tickets/effects.ts), read and
+// each ticket's agents are dominusd's (services/tickets/service.ts), read and
 // acted on through its API (services/tickets/client.ts), and each answer
 // becomes the footer's note. Opening a ticket, going to its agent, opening
 // Settings and editing .env are this terminal's, so they're done here.

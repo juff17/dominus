@@ -4,11 +4,11 @@
 // dominusd to start itself (desktop/src/main/api.ts).
 
 import { spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { file } from './contract.ts'
-import { errorMessage, logger } from './log.ts'
+import { errCode, errorMessage, logger } from './log.ts'
 import { bin } from './paths.ts'
 import { authHeader } from './token.ts'
 
@@ -18,7 +18,9 @@ const log = logger('client')
 // image, or else the text.
 export type ApiReply = { status: number; body: unknown; type?: string }
 // `raw` sends bytes of a type of their own (a picture) in place of a JSON body.
-export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs?: number }
+// `key` is an Idempotency-Key: sent again with the same body, the call gets
+// the first one's reply rather than doing it twice (daemon/idempotency.ts).
+export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs?: number; key?: string }
 
 // When each socket last answered. A client asks before every call whether
 // dominusd is up (ensureApi); one that answered moments ago is taken as up,
@@ -36,12 +38,12 @@ export const WAIT_MS = 10 * 60_000
 export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)
 export const CALL_MS = 30_000
 
-export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = waits(path) ? WAIT_MS : CALL_MS }: CallOptions = {}): Promise<ApiReply> {
+export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = waits(path) ? WAIT_MS : CALL_MS, key }: CallOptions = {}): Promise<ApiReply> {
   return new Promise((resolve, reject) => {
     const data = raw ? Buffer.from(raw.bytes) : body === undefined ? null : Buffer.from(JSON.stringify(body))
     const sent = raw ? raw.type : 'application/json'
     const req = request(
-      { socketPath, path, method, timeout: timeoutMs, headers: { ...authHeader(), ...(data ? { 'content-type': sent, 'content-length': data.length } : {}) } },
+      { socketPath, path, method, timeout: timeoutMs, headers: { ...authHeader(), ...(key ? { 'idempotency-key': key } : {}), ...(data ? { 'content-type': sent, 'content-length': data.length } : {}) } },
       res => {
         const parts: Buffer[] = []
         res.on('data', (d: Buffer) => parts.push(d))
@@ -83,10 +85,57 @@ const answers = async (socketPath: string): Promise<boolean> => {
 
 // Starts `dominusd` (bin/dominusd unless the caller names another) when
 // nothing answers, and waits up to `waitMs` for it. After a start that didn't
-// answer, clients only ask for a while: every poll of every open screen would
-// start another and wait for it.
-const RETRY_START_MS = 10_000
-const failedAt = new Map<string, number>()
+// answer, clients only ask for a while, longer after each one that failed in
+// a row (10 s, 20 s, 40 s, then each minute): every poll of every open screen
+// would start another and wait for it. The tray is a new process each poll,
+// so the record is a file beside the socket, which every client shares, not
+// memory.
+export const RETRY_START_MS = 10_000
+const MAX_RETRY_MS = 60_000
+type Failed = { n: number; at: number }
+export const failedFile = (socketPath: string): string => `${socketPath}.failed`
+export const retryAfter = (n: number): number => Math.min(RETRY_START_MS * 2 ** Math.max(0, n - 1), MAX_RETRY_MS)
+
+function lastFailed(socketPath: string): Failed | null {
+  try {
+    const v: unknown = JSON.parse(readFileSync(failedFile(socketPath), 'utf8'))
+    if (typeof v === 'object' && v && 'n' in v && 'at' in v && typeof v.n === 'number' && typeof v.at === 'number') return { n: v.n, at: v.at }
+    log.warn('start record unreadable', { path: failedFile(socketPath), err: 'not a record' })
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log.warn('start record unreadable', { path: failedFile(socketPath), err })
+  }
+  return null
+}
+
+// `since` is when this try began: a failure another client recorded since
+// is the same outage (the hub, the tray and the desktop all try at once), so
+// it's counted once.
+function noteFailed(socketPath: string, since: number): void {
+  const was = lastFailed(socketPath)
+  if (was && was.at >= since && was.at <= Date.now()) return
+  const n = (was?.n ?? 0) + 1
+  try {
+    writeFileSync(failedFile(socketPath), JSON.stringify({ n, at: Date.now() }))
+  } catch (err) {
+    log.warn('start record not written', { path: failedFile(socketPath), err })
+  }
+}
+
+function clearFailed(socketPath: string): void {
+  try {
+    unlinkSync(failedFile(socketPath))
+    log.info('dominusd answering again', { path: socketPath })
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log.warn('start record not removed', { path: failedFile(socketPath), err })
+  }
+}
+
+// One from the future (the clock stepped back) is stale.
+const tooSoon = (socketPath: string): boolean => {
+  const f = lastFailed(socketPath)
+  const now = Date.now()
+  return !!f && f.at <= now && now - f.at < retryAfter(f.n)
+}
 
 // One start at a time per socket: the hub's stream, its polls and a
 // popup's all notice an outage at once, and each would start a dominusd and
@@ -103,10 +152,14 @@ export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bi
 }
 
 async function startApi(socketPath: string, waitMs: number, dominusd: string): Promise<boolean> {
-  if (await answers(socketPath)) return true
-  if (Date.now() - (failedAt.get(socketPath) ?? -RETRY_START_MS) < RETRY_START_MS) return false
+  if (await answers(socketPath)) {
+    if (existsSync(failedFile(socketPath))) clearFailed(socketPath)
+    return true
+  }
+  if (tooSoon(socketPath)) return false
+  const since = Date.now()
   if (!existsSync(dominusd)) {
-    failedAt.set(socketPath, Date.now())
+    noteFailed(socketPath, since)
     log.error('dominusd missing', { path: dominusd })
     return false
   }
@@ -116,15 +169,19 @@ async function startApi(socketPath: string, waitMs: number, dominusd: string): P
   child.unref()
   const end = Date.now() + waitMs
   while (Date.now() < end) {
-    if (await answers(socketPath)) return true
+    if (await answers(socketPath)) {
+      if (existsSync(failedFile(socketPath))) clearFailed(socketPath)
+      return true
+    }
     await sleep(100)
   }
-  failedAt.set(socketPath, Date.now())
+  noteFailed(socketPath, since)
   log.error('dominusd not answering', { path: socketPath, ms: waitMs })
   return false
 }
 
 export type ApiEvent = { type: string; data: unknown }
+const SILENT_MS = 60_000
 
 // Follows /v1/events until stopped. `connection` events say when the stream
 // is up ({ isUp: true }) and when it dropped ({ isUp: false, err }): then it
@@ -155,8 +212,14 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
             log.debug('events connected', { path: socketPath })
             wait = 500
             let buf = ''
+            // dominusd beats every 15 s: silence past this is a dominusd
+            // that's wedged, which keeps the stream open but sends nothing.
+            let silent = setTimeout(() => req.destroy(new Error('no word from dominusd')), SILENT_MS)
+            res.on('close', () => clearTimeout(silent))
             res.setEncoding('utf8')
             res.on('data', (chunk: string) => {
+              clearTimeout(silent)
+              silent = setTimeout(() => req.destroy(new Error('no word from dominusd')), SILENT_MS)
               buf += chunk
               for (let i = buf.indexOf('\n\n'); i >= 0; i = buf.indexOf('\n\n')) {
                 const block = buf.slice(0, i)

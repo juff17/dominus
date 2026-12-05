@@ -24,6 +24,7 @@ import { frame } from './draw.ts'
 import { diagramEffects } from './effects.ts'
 import { type Size, config, createState, diagram, middle, mouseAction, panPixels, panStep, region, select as selectIn, zoomStep } from './state.ts'
 import { onTabChanged, watchFolder } from '../tab.ts'
+import { closesDir } from '../../services/diagrams.ts'
 import { FOCUS_IN, FOCUS_OFF, FOCUS_ON } from '../../tui/input.ts'
 import { expireNotes } from '../shared/note.ts'
 
@@ -227,7 +228,9 @@ startPane({
 watchFolder(
   PANES,
   name => {
-    if (!FOLLOWS || !name || `${PANES}/${name}` === s.paneFile) setTimeout(fx.readState, 30)
+    // The followed file, or the folder of closes beside it (made by the
+    // first close).
+    if (!FOLLOWS || !name || `${PANES}/${name}` === s.paneFile || `${PANES}/${name}` === closesDir(s.paneFile)) setTimeout(fx.readState, 30)
   },
   log,
 )

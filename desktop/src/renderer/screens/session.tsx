@@ -64,6 +64,11 @@ export function Session() {
 
 function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
   const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
+  // Leaving the shell closes it, and whatever runs there with it.
+  const toTerminal = async () => {
+    if (tab === 'shell' && !(await ask('Close the shell? Anything running in it stops.', 'Close shell', true))) return
+    setTab('terminal')
+  }
   const diagrams = useApi<{ diagrams: unknown[] }>(`/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
@@ -116,13 +121,19 @@ function Agentview({ a, tab: first }: { a: Agent; tab?: string }) {
           ) : (
             // Like x in the hub, only a Done or Idle agent closes: a busy one
             // would lose what it's doing.
-            <button type="button" class="b b-danger" disabled={a.state === 'working' || a.state === 'needs'} title={a.state === 'working' || a.state === 'needs' ? 'Only Done and Idle agents close from here' : undefined} onClick={() => void stop()}>
+            <button
+              type="button"
+              class="b b-danger"
+              disabled={a.state === 'working' || a.state === 'needs' || (!a.pane && !a.jobId)}
+              title={a.state === 'working' || a.state === 'needs' ? 'Only Done and Idle agents close from here' : !a.pane && !a.jobId ? 'It runs outside the hub: close it where it runs' : undefined}
+              onClick={() => void stop()}
+            >
               Stop
             </button>
           )}
         </header>
         <div role="tablist" aria-label="Session views" class="tabs" style={{ padding: '0 18px' }}>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => void toTerminal()}>
             Terminal
           </button>
           {tab === 'shell' && (
@@ -207,7 +218,7 @@ function Inspector({ a }: { a: Agent }) {
         <dt class="sub">Model</dt>
         <dd style={{ margin: 0 }}>{a.model || 'default'}</dd>
         <dt class="sub">Runs</dt>
-        <dd style={{ margin: 0 }}>{a.jobId ? 'in the background' : a.pane ? `in tab ${a.pane.win}` : a.kind}</dd>
+        <dd style={{ margin: 0 }}>{a.where || a.kind}</dd>
         <dt class="sub">Folder</dt>
         <dd class="mono" style={{ margin: 0, fontSize: 11.5, wordBreak: 'break-all' }}>
           {home(a.cwd)}

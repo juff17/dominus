@@ -57,17 +57,27 @@ is written.
   "diagrams": [
     { "id": "1729800000000-ab12", "title": "Diagram pane flow", "file": "/home/you/.cache/claude-diagram-pane/1729800000000-ab12.png", "width": 1200, "height": 2000 }
   ],
-  "current": 0
+  "current": 0,
+  "closes": 1
 }
 ```
 
 - `session`: the id of the session that wrote it.
 - `diagrams`: the tabs in order. `file` is the PNG's absolute path; `width` and `height` are its size in pixels.
 - `current`: the index of the tab Claude last drew or showed.
+- `closes`: 1 when the mod takes close requests (below); a file without it is an older mod's.
 
-dv closes a tab by writing the file back without it. The mod can't watch the
-file, so before each change it keeps only the tabs the file still lists, when
-`session` is its own.
+dv closes a tab by leaving a request beside the file: an empty file named
+for the diagram's `id` (URL-encoded, dots too) in `<socket>-<pane>.closed/`.
+It never writes the pane file, which the mod writes too, so neither can undo
+the other. The mod can't watch either, so before each change it takes the
+requests: it drops those tabs, writes the pane file again, then deletes the
+requests it took. Until then dv and dominusd leave those tabs out. A file
+written before the tab server started (an earlier server's, its pane number
+reused) is an ended session's, and dv shows none of it.
+
+An older dv wrote the file back without the tab; the mod still keeps only the
+tabs the file lists, when `session` is its own.
 
 Changing these fields breaks dv; change `ghostty/viewer/diagrams/state.ts` and
 `diagram.ts` with them. `tests/contract/diagram-panes.test.mjs` checks that

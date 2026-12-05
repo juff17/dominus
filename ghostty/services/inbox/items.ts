@@ -8,12 +8,12 @@ import type { Agent, Monitor } from '../../agents/classify.ts'
 import { logger, onceLogger, warnOnce } from '../../core/log.ts'
 import { withLockSync } from '../../core/lock.ts'
 import { file } from '../../core/contract.ts'
-import { RUN } from '../../core/paths.ts'
+import { TRAY_LISTS } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { ago } from '../../core/plain.ts'
-import type { Proposal } from '../../agents/proposals.ts'
-import { approvalRow } from './approvals.ts'
+import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
+import { approvalRow, handedRow } from './approvals.ts'
 import { monitorLink } from './links.ts'
 import { type ApprovalRow, type MonitorRow, type Row, type Section, agentOf, asker, place, row, where } from './rows.ts'
 import { type JsonRecord, isRecord, readJsonFile, str, writeAtomic } from '../../core/json.ts'
@@ -21,7 +21,7 @@ import { type JsonRecord, isRecord, readJsonFile, str, writeAtomic } from '../..
 // The tray's memory of its rows, one list of ids each: seen (no longer new),
 // dismissed (hidden while their session lives) and notified (a widget has
 // already popped it up).
-export const TRAY = join(RUN, 'tray.json')
+export const TRAY = TRAY_LISTS
 export type TrayList = 'seen' | 'dismissed' | 'notified'
 const NOTES = file('notes')
 
@@ -100,15 +100,17 @@ export function trayItems(
   const buttons = settings()['approvals.trayButtons']
   // A job a proposal is about shows once, as the proposal: the watcher's
   // own line about it (`id=<job>`) would only repeat it without buttons.
-  const proposed = new Set(approvals.map(p => String(p.job?.id ?? '')).filter(Boolean))
+  const waiting = approvals.filter(waitsOnYou)
+  const proposed = new Set(waiting.map(p => String(p.job?.id ?? '')).filter(Boolean))
   const repeats = (m: Monitor) => proposed.has(m.event?.line?.match(/\bid=(\S+)/)?.[1] ?? '')
   const watched = monitorsOf(agents).filter(m => m.state !== 'action' && m.state !== 'ended')
   const rows: (Row | MonitorRow | ApprovalRow)[] = [
-    ...approvals.map(p => approvalRow(p, agents, buttons)),
+    ...waiting.map(p => approvalRow(p, agents, buttons)),
     ...byLane.needs.flatMap(a => needsRows(a, brokeSet, repeats)),
     ...notes.map(n => noteRow(n, agents)),
     // By its working spell, so dismissing it lasts only until the next one.
     ...byLane.working.map(a => row('work', '✻', `w:${a.id}:${a.stateSince}`, a, a.title, `${place(a)} · ${a.cmd}`, a.stateSince, ['go'])),
+    ...approvals.filter(p => !waitsOnYou(p)).map(p => handedRow(p, agents)),
     ...watched.map(m => {
       const stale = m.state === 'stale'
       const meta = `${place(m.agent)} · ${m.description}${stale ? ` · ${t('tray.where.goneQuiet')}` : ''}`

@@ -24,8 +24,12 @@ const log = logger('tray')
 export const APPROVALS = file('approvals')
 
 // Which fields a proposal has depends on its kind; id, kind and status are
-// all readApprovals checks.
-export type ProposalStatus = 'pending' | 'failed'
+// all readProposals checks. `handed` is approved and handed back to its
+// session to do (a tester posts the Jira comment it was approved with, a
+// babysitter moves or drops its commits): its file stays until the session
+// takes it, and until then every client shows it as waiting on that
+// session, never as something to approve.
+export type ProposalStatus = 'pending' | 'failed' | 'handed'
 // `number` is the PR's, or a Jira ticket's key where a tester's comment goes.
 export type ProposalPr = { url?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number }
 // GitHub's job ids are numbers in some places and strings in others, and a
@@ -90,9 +94,17 @@ const isProposal = (v: unknown): v is Proposal =>
   'kind' in v &&
   typeof v.kind === 'string' &&
   'status' in v &&
-  (v.status === 'pending' || v.status === 'failed')
+  (v.status === 'pending' || v.status === 'failed' || v.status === 'handed')
 
-export function readApprovals(dir = APPROVALS): Proposal[] {
+// What waits on you: everything but a hand-back.
+export const waitsOnYou = (p: Pick<Proposal, 'status'>): boolean => p.status !== 'handed'
+
+// The proposals that wait on you, pending or failed: what can be approved,
+// rejected or tried again.
+export const readApprovals = (dir = APPROVALS): Proposal[] => readProposals(dir).filter(waitsOnYou)
+
+// Every proposal still on file, hand-backs included.
+export function readProposals(dir = APPROVALS): Proposal[] {
   let files: string[] = []
   try {
     files = readdirSync(dir).filter(f => f.endsWith('.json'))

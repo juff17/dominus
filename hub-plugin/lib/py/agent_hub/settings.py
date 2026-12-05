@@ -30,11 +30,11 @@ def _value(path, key):
 
 
 def setting(key, default, low, high, path=None):
-    """Any finite number in [low, high], fractions included, as Node takes
-    them; a bool doesn't count. A caller that needs a whole number rounds it."""
+    """A whole number in [low, high], as Node takes them (30.0 is one); a
+    bool doesn't count."""
     value = _value(path, key)
     if (isinstance(value, (int, float)) and not isinstance(value, bool)
-            and math.isfinite(value) and low <= value <= high):
+            and math.isfinite(value) and float(value).is_integer() and low <= value <= high):
         return value
     return default
 

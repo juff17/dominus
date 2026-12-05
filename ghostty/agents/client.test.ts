@@ -1,4 +1,4 @@
-// Safety: the runtime folder is a temp one, and nothing here starts dominusd.
+// Safety: the runtime and state folders are temp ones, and nothing here starts dominusd.
 //   node --test ghostty/agents/client.test.ts
 import assert from 'node:assert/strict'
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -9,8 +9,9 @@ import { after, test } from 'node:test'
 // client.ts reads its runtime folder once, as it loads.
 const TMP = mkdtempSync(join(tmpdir(), 'hub-client-'))
 process.env.XDG_RUNTIME_DIR = TMP
+process.env.XDG_STATE_HOME = join(TMP, 'state')
 after(() => rmSync(TMP, { recursive: true, force: true }))
-const { RUN } = await import('../core/paths.ts')
+const { REVIEWED, RUN } = await import('../core/paths.ts')
 const { alivePid } = await import('../core/procfs.ts')
 const { markReviewed, markStopped } = await import('./client.ts')
 
@@ -22,7 +23,9 @@ test('markReviewed and markStopped leave a file agentd reads, making their folde
   rmSync(RUN, { recursive: true, force: true })
   markReviewed('s1')
   markStopped('s1', 'b5sky', 'python3 watch_pr.py 7')
-  assert.ok(existsSync(join(RUN, 'reviewed', 's1')))
+  // A review mark outlasts the login; a stop mark doesn't.
+  assert.equal(REVIEWED, join(TMP, 'state', 'agent-hub', 'reviewed'))
+  assert.ok(existsSync(join(REVIEWED, 's1')))
   assert.ok(existsSync(join(RUN, 'stopped', 's1.b5sky')))
   // The watcher the session re-arms reads the command it was stopped with.
   assert.equal(readFileSync(join(RUN, 'stop-requests', 's1.b5sky'), 'utf8'), 'python3 watch_pr.py 7')

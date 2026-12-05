@@ -2,7 +2,7 @@
 // background, and opens in Session once dominusd sees it.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, call, currentNav, home, openAgent, openDialog, useApi, useLive, useNav } from '../api.ts'
+import { type Agent, act, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
 
 type Choice = { value: string; label: string }
@@ -39,6 +39,7 @@ export function NewAgent() {
   const [chrome, setChrome] = useState(false)
   const [sandbox, setSandbox] = useState(false)
   const [busy, setBusy] = useState(false)
+  const keyOf = useIdempotencyKey()
   const [defaultFolder, setDefaultFolder] = useState('')
 
   // The form starts from the New agent settings, as the TUI's does: once.
@@ -84,7 +85,7 @@ export function NewAgent() {
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
     const mine = currentNav().opened
-    const res = await act('POST', '/v1/agents', body)
+    const res = await act('POST', '/v1/agents', body, keyOf(body))
     sending.current = false
     setBusy(false)
     if (!res.isOk) return

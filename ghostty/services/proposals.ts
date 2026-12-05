@@ -163,6 +163,70 @@ export function proposalsOverApi(c: Caller = apiCaller()): ProposalServices {
   }
 }
 
+// Proposals whole, as dominusd reads them (GET /v1/proposal-records),
+// for a popup that reviews them (Alt+A): `list` gives the last answer at once,
+// none before the first, and asks again whenever `rev` (the snapshot's
+// version of /v1/proposals) has moved since, so the popup reads the list
+// every client does rather than the files. `fetch` asks now, as after the
+// popup settled one; `first` waits for the first answer, or `ms`.
+// `error` is why there's no list yet ('' once one came). A dominusd from
+// before the records route (it answers 404 until it restarts on new code)
+// is read around through `older`, the files themselves.
+export type ProposalRecords = { list: () => Proposal[]; fetch: () => Promise<void>; first: (ms?: number) => Promise<void>; error: () => string }
+
+export function proposalRecords(c: Caller, rev: () => string | undefined, older?: () => Proposal[]): ProposalRecords {
+  let list: Proposal[] = []
+  let failed = ''
+  // The version the last answer was asked at; null before one came.
+  let had: string | undefined | null = null
+  let asking: Promise<void> | null = null
+  let firstDone: Promise<void> | null = null
+  const ask = (): Promise<void> => {
+    const at = rev()
+    const p = request<{ proposals: Proposal[] }>(c, 'GET', '/v1/proposal-records')
+      .then(r => {
+        if (!r.isOk && r.code === 'not-found' && older) {
+          log.debug('proposal records read from files', { err: r.message })
+          list = older()
+          had = at
+          failed = ''
+          return
+        }
+        if (!r.isOk) {
+          if (had === null) failed = r.message
+          return
+        }
+        if (!Array.isArray(r.data?.proposals)) {
+          log.warn('proposals unreadable', { err: 'no list' })
+          return
+        }
+        list = r.data.proposals
+        had = at
+        failed = ''
+      })
+      .finally(() => {
+        if (asking === p) asking = null
+      })
+    asking = p
+    return p
+  }
+  // One asked before a change landed may answer with the old list, so a
+  // fetch made meanwhile asks again after it.
+  const fetch = (): Promise<void> => (asking ? asking.then(ask) : ask())
+  return {
+    list: () => {
+      if (!asking && (had === null || rev() !== had)) void ask()
+      return list
+    },
+    fetch,
+    first: (ms = 3000) => {
+      firstDone ??= had === null ? (asking ?? ask()) : Promise.resolve()
+      return Promise.race([firstDone, new Promise<void>(r => setTimeout(r, ms).unref())])
+    },
+    error: () => failed,
+  }
+}
+
 // A push's diff through dominusd: every file, and `path`'s text alone, of
 // one commit or ('') the whole push.
 export type Change = { files: DiffFile[]; diff: string; isCut: boolean }

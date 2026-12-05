@@ -1,7 +1,9 @@
 // dominusd's Tickets board and what it does to the world: reading .env and
 // Settings, fetching the board, the cache, the links and starting a ticket's
-// agent. The Alt+J popup asks for all of it through the API
-// (services/tickets/client.ts). ticketsEffects() takes the world, so tests
+// agent. Each action answers with a Result; the board's data (the model) is
+// all it keeps, and no screen: the Alt+J popup and the desktop app each keep
+// their own cursor, picker and notes, and ask for all of it through the API
+// (services/tickets/client.ts). ticketsService() takes the world, so tests
 // hand it fakes.
 
 import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
@@ -23,8 +25,9 @@ import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } 
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, jiraClient, trimSite } from './jira.ts'
-import { type Act, type Link, type Links, type Note, type Prefs, type Setup, type TicketsState, mergeLinks, missing, screenFor, setBoard, waitLeft } from './board.ts'
-import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { type Link, type Links, type Prefs, type Setup, type TicketsModel, mergeLinks, missing, takeBoard, waitLeft } from './board.ts'
+import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 
@@ -52,9 +55,6 @@ export type World = {
   later: (fn: () => void, ms: number) => void
 }
 
-// draw is told whenever the state changed.
-export type ViewIo = { draw: () => void }
-
 export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
   env: () => readEnv(),
   envSet: () => envSet(),
@@ -79,7 +79,7 @@ const writeJson = (file: string, value: unknown): void => writeStateFile(file, v
 // None yet, or broken: start without it.
 const readJson = (file: string): unknown => readJsonFile(file, log)
 
-// What the popup keeps between openings: the last board, for the board it was,
+// What's kept between dominusd's runs: the last board, for the board it was,
 // and when the MCP was last found.
 export type Cache = { boardId: string; board: Board | null; fetchedAt: number; me: Person | null; mcp: { ok: boolean; at: number } | null }
 
@@ -151,19 +151,36 @@ const DAY = 24 * 3600 * 1000
 // (README › Tokens), or installed as Claude Code's Atlassian plugin.
 const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const
 
-// ------------------------------------------------------------ the effects
+// ------------------------------------------------------------ the service
 
-// Hears an act's own notes (run's `tell`).
-export type Tell = (n: Note) => void
-const noTell: Tell = () => {}
+export type TicketsService = {
+  // The cache and the links, at start.
+  load: () => void
+  // The agents as the watch lists them now, for each ticket's links.
+  agents: () => void
+  // .env and Settings read again, then Jira asked who you are; a check that
+  // passes goes on to read the board.
+  check: () => Promise<Result>
+  // The board read again; `fresh` asks for its columns and sprint too, and
+  // `reconcile` names tickets Jira should look at again (a worker's write).
+  // One asked for while a read runs joins it, or the one after it when it
+  // asks for more.
+  refresh: (o?: { fresh?: boolean; reconcile?: string[] }) => Promise<Result>
+  // Boards whose name matches, for one caller alone.
+  boards: (query: string) => Promise<TrackerResult<BoardChoice[]>>
+  // Saves the board and reads it.
+  pick: (board: BoardChoice, query: string) => Promise<Result>
+  // Starts a role's agent on a ticket and links it.
+  start: (ticket: Ticket, role: Role, fix: boolean) => Promise<Result>
+  // Whether the Atlassian MCP is set up; asked of claude once a day unless
+  // `force`.
+  checkMcp: (force?: boolean) => Promise<void>
+  // Agents being started, which a caller closing may wait for.
+  busy: () => boolean
+  settled: () => Promise<void>
+}
 
-export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
-  // A note goes on the shared state, which the popup draws, and to the act
-  // that set it.
-  const say = (tell: Tell, n: Note): void => {
-    s.note = n
-    tell(n)
-  }
+export function ticketsService(s: TicketsModel, io: World): TicketsService {
   // One client while the config stays the same, so it keeps its cached
   // columns, sprint and cloud id between refreshes.
   let client: { key: string; tracker: JiraTracker } | null = null
@@ -184,8 +201,8 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
     }
   }
 
-  // Read again and merged under the file's lock: another Tickets popup may
-  // have linked an agent since this one opened.
+  // Read again and merged under the file's lock: another process may have
+  // linked an agent since this one read it.
   function saveLinks(): void {
     const keep = io.now() - LINK_DAYS * DAY
     try {
@@ -205,9 +222,8 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
     }
     if (c && c.boardId === s.setup.board && c.board) {
       s.me = c.me
-      setBoard(s, c.board, c.fetchedAt)
+      takeBoard(s, c.board, c.fetchedAt)
     }
-    s.screen = screenFor(s)
   }
 
   // claude mcp get answers slowly, so the answer is kept a day.
@@ -226,11 +242,9 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
     s.setup.mcp = r.ok
     log.debug('mcp checked', { ok: r.ok, exit: r.exit, id: found })
     saveCache()
-    io.draw()
   }
 
-  // Settings or .env may have changed while the popup was closed or $EDITOR
-  // was open.
+  // Settings or .env may have changed since they were last read.
   function reread(): void {
     const fresh = setupOf(io, s.setup.mcp)
     const boardChanged = fresh.board !== s.setup.board
@@ -242,57 +256,64 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
     }
   }
 
-  // The setup screen's r: .env and Settings read again, then one /myself call
-  // once the three .env values are there.
-  async function check(): Promise<void> {
+  async function check(): Promise<Result> {
     reread()
     void checkMcp()
-    const e = s.setup.env
-    if (JIRA_NEEDED.some(k => !e[k])) {
-      s.screen = screenFor(s)
-      return io.draw()
-    }
+    const lacking = missing(s.setup)
+    if (JIRA_NEEDED.some(k => !s.setup.env[k])) return warn(t('desktop.api.ticketsSetup', { missing: lacking.join(', ') }))
     s.setup.check = { state: 'running' }
-    s.screen = screenFor(s)
-    io.draw()
     const r = await tracker().me()
-    if (r.ok) {
-      s.me = r.value
-      s.setup.check = { state: 'ok', name: r.value.name }
-      log.info('setup checked', { ok: true })
-    } else {
+    if (!r.ok) {
       s.setup.check = { state: 'failed', why: r.why, err: r.err }
       log.warn('setup check failed', { why: r.why, err: r.err })
+      return bad(r.err, r.why)
     }
-    s.screen = screenFor(s)
-    io.draw()
+    s.me = r.value
+    s.setup.check = { state: 'ok', name: r.value.name }
+    log.info('setup checked', { ok: true })
     // A passed check opens the board, which would otherwise wait for the
     // next timed refresh.
-    if (s.screen === 'board') await refresh()
+    if (!missing(s.setup).length) return refresh()
+    return ok('')
   }
 
-  let busy = false
-  // Tickets to reconcile that were asked for while Jira said to wait or a
-  // fetch ran. Dropped, a worker's own write could stay unseen until the
-  // next one.
+  // Tickets to reconcile, asked for while Jira said to wait or a read ran.
+  // Dropped, a worker's own write could stay unseen until the next read.
   const owed = new Set<string>()
   let owedLater = false
-  // A fresh read asked for while one ran (a board picked meanwhile): it goes
-  // once that one ends, as that one may be the old board's.
-  let freshOwed = false
-  async function refresh({ fresh = false, reconcile = [] as string[] } = {}, tell: Tell = noTell): Promise<void> {
+  let current: Promise<Result> | null = null
+  // The read after the one under way, which callers asking for more (a
+  // fresh read, tickets to reconcile) share.
+  let queued: { fresh: boolean; done: Promise<Result> } | null = null
+
+  function refresh({ fresh = false, reconcile = [] as string[] } = {}): Promise<Result> {
     for (const key of reconcile) owed.add(key)
-    if (busy) {
-      freshOwed ||= fresh
-      return
+    if (!current) {
+      current = readBoard(fresh).finally(() => {
+        current = null
+      })
+      return current
     }
+    if (!fresh && !reconcile.length) return current
+    if (queued) {
+      queued.fresh ||= fresh
+      return queued.done
+    }
+    const next: { fresh: boolean; done: Promise<Result> } = { fresh, done: Promise.resolve(ok('')) }
+    const after = () => {
+      queued = null
+      return refresh({ fresh: next.fresh })
+    }
+    next.done = current.then(after, after)
+    queued = next
+    return next.done
+  }
+
+  async function readBoard(fresh: boolean): Promise<Result> {
     // Jira said how long to wait: nothing is asked of it until then, polled
-    // or pressed for. The screen is set even so: a board just picked leaves
-    // the picker for it.
+    // or pressed for. What's owed is asked for once the wait is over.
     const wait = waitLeft(s.fetch, io.now())
     if (wait) {
-      if (fresh) say(tell, { text: t('tickets.notes.waiting', { secs: Math.ceil(wait / 1000) }), tone: 'warn' })
-      s.screen = screenFor(s)
       if (owed.size && !owedLater) {
         owedLater = true
         io.later(() => {
@@ -300,15 +321,11 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
           void refresh()
         }, wait)
       }
-      return io.draw()
+      return warn(t('tickets.notes.waiting', { secs: Math.ceil(wait / 1000) }))
     }
     reread()
-    if (missing(s.setup).length && !s.board) {
-      s.screen = 'setup'
-      return
-    }
-    busy = true
-    // With no board yet and no check passed, this fetch is the check: the
+    if (missing(s.setup).length && !s.board) return warn(t('desktop.api.ticketsSetup', { missing: missing(s.setup).join(', ') }))
+    // With no board yet and no check passed, this read is the check: the
     // board call asks who you are too, so it saves a round trip to Jira.
     const checking = !s.board && s.setup.check.state !== 'ok'
     if (checking) {
@@ -316,72 +333,64 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
       void checkMcp()
     }
     s.fetch = { ...s.fetch, state: 'loading' }
-    s.screen = screenFor(s)
-    io.draw()
     const keys = [...owed]
     owed.clear()
-    let failed = false
-    try {
+    // A board picked while a read was on its way: that read is the old
+    // board's, so it's dropped and the new one read, a few times at most.
+    for (let tries = 0; ; tries++) {
       const tr = tracker()
-      const [me, r] = await Promise.all([s.me ? null : tr.me(), tr.board({ fresh, reconcile: keys })])
+      let me: Awaited<ReturnType<JiraTracker['me']>> | null
+      let r: Awaited<ReturnType<JiraTracker['board']>>
+      try {
+        ;[me, r] = await Promise.all([s.me ? null : tr.me(), tr.board({ fresh: fresh || tries > 0, reconcile: keys })])
+      } catch (err) {
+        // The tracker answers its failures; one that threw is said as one.
+        log.error('board not read', { err: errorMessage(err) })
+        r = { ok: false, why: 'failed', err: errorMessage(err) }
+        me = null
+      }
       if (me?.ok) s.me = me.value
-      // The board picked while this was on its way isn't the one it read:
-      // kept, it would be cached under the new board's id.
-      if (r.ok && s.setup.board && r.value.id !== s.setup.board) {
+      if (r.ok && s.setup.board && r.value.id !== s.setup.board && tries < 3) {
         log.info('board read dropped', { id: r.value.id, board: s.setup.board })
-        freshOwed = true
-      } else if (r.ok) {
-        setBoard(s, r.value, io.now())
+        continue
+      }
+      if (r.ok) {
+        takeBoard(s, r.value, io.now())
         if (s.setup.check.state !== 'ok') s.setup.check = { state: 'ok', name: s.me?.name ?? '' }
         saveCache()
-      } else {
-        failed = true
-        s.fetch = { state: 'failed', why: r.why, err: r.err, retryAfter: r.retryAfter, at: io.now() }
-        if (!s.board && (checking || r.why === 'auth')) s.setup.check = { state: 'failed', why: r.why, err: r.err }
+        return ok('')
       }
-    } finally {
-      busy = false
-      s.screen = screenFor(s)
-      io.draw()
+      s.fetch = { state: 'failed', why: r.why, err: r.err, retryAfter: r.retryAfter, at: io.now() }
+      if (!s.board && (checking || r.why === 'auth')) s.setup.check = { state: 'failed', why: r.why, err: r.err }
+      // Asked for again with the next read, rather than at once.
+      for (const key of keys) owed.add(key)
+      return bad(r.err, r.why)
     }
-    // Asked for during the fetch: one more goes now. A failed fetch's keys
-    // wait for the next one, rather than asking again at once.
-    const again = owed.size > 0
-    if (failed) for (const key of keys) owed.add(key)
-    if (freshOwed) {
-      freshOwed = false
-      await refresh({ fresh: true })
-    } else if (again) await refresh()
   }
 
-  async function search(query: string): Promise<void> {
-    const r = await tracker().boards(query)
-    const p = s.picker
-    if (!p || p.searched !== query) return
-    if (r.ok) Object.assign(p, { state: 'ok', boards: r.value, sel: 0, err: undefined, why: undefined })
-    else Object.assign(p, { state: 'failed', boards: [], err: r.err, why: r.why })
-    io.draw()
-  }
-
-  function pick(board: BoardChoice, query: string, tell: Tell = noTell): void {
+  async function pick(board: BoardChoice, query: string): Promise<Result> {
     try {
       io.setSetting('jira.board', board.id)
       if (!s.setup.team) io.setSetting('jira.team', query || board.name)
     } catch (err) {
       log.error('board not saved', { id: board.id, err: errorMessage(err) })
-      say(tell, { text: t('tickets.notes.notSaved', { err: errorMessage(err) }), tone: 'bad' })
-      return
+      return bad(t('tickets.notes.notSaved', { err: errorMessage(err) }))
     }
     log.info('board picked', { id: board.id, project: board.project })
-    // Taken in now, so refresh doesn't read the pick as a board changed
-    // behind its back, reset the check and leave the board unfetched.
+    // Taken in now, so the read doesn't take the pick for a board changed
+    // behind its back, reset the check and leave the board unread.
     s.setup = { ...setupOf(io, s.setup.mcp), check: s.setup.check }
-    s.picker = null
     s.board = null
     s.fetchedAt = 0
-    s.firstCol = 0
-    say(tell, { text: t('tickets.notes.boardPicked', { name: board.name }), tone: 'ok' })
-    void refresh({ fresh: true })
+    // A read under way is the old board's: one that succeeds sees the pick,
+    // drops what it read and reads this one (readBoard), so it's joined
+    // rather than followed by another. One that failed (the old board was
+    // the broken one) read nothing of this board, so it's read now.
+    const joined = current
+    let read = await (joined ?? refresh({ fresh: true }))
+    if (joined && (s.board as Board | null)?.id !== board.id && read.tone === 'bad') read = await refresh({ fresh: true })
+    // Jira saying to wait doesn't undo the pick.
+    return read.tone === 'bad' ? read : ok(t('tickets.notes.boardPicked', { name: board.name }))
   }
 
   // '' once the agent runs, or what went wrong.
@@ -393,9 +402,8 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
   // The repo the ticket belongs in, so its agent's sandbox covers that repo
   // alone. null when the finder isn't sure: the agent then starts in the
   // folder and looks itself.
-  async function findRepo(tr: Tracker, ticket: Ticket, folder: string, v: Settings, tell: Tell): Promise<string | null> {
-    say(tell, { text: t('tickets.notes.findingRepo', { key: ticket.key }), tone: 'working' })
-    io.draw()
+  async function findRepo(tr: Tracker, ticket: Ticket, folder: string, v: Settings): Promise<string | null> {
+    log.info('finding repo', { id: ticket.key })
     const more = await tr.details(ticket.key)
     const opts = { model: v['locate.model'], effort: v['locate.effort'], timeoutSecs: v['locate.timeoutSecs'], depth: v['locate.depth'] }
     const found = await locate({ id: ticket.key, work: scoutText(ticket, more.ok ? more.value : null), root: folder }, opts, io.claude(), io.run, io.now)
@@ -403,45 +411,33 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
   }
 
   // A role on a ticket being started: finding its repo and starting Claude
-  // take a while, and pressing its key again meanwhile must not start another.
-  const starting = new Set<string>()
-  // Starting agents, which closing the popup waits for.
+  // take a while, and asking again meanwhile must not start another.
+  const starting = new Map<string, Promise<Result>>()
   const work = workSet()
 
-  async function startAgent(ticket: Ticket, role: Role, fix: boolean, tell: Tell = noTell): Promise<void> {
+  function start(ticket: Ticket, role: Role, fix: boolean): Promise<Result> {
     const id = `${ticket.key}:${role}`
-    if (starting.has(id)) {
-      say(tell, { text: t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), tone: 'working' })
-      return io.draw()
-    }
-    starting.add(id)
-    try {
-      await work.track(startOnce(ticket, role, fix, tell))
-    } finally {
-      starting.delete(id)
-    }
+    const under = starting.get(id)
+    if (under) return Promise.resolve({ ...warn(t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), true), code: 'starting' })
+    const p = work.track(startOnce(ticket, role, fix)).finally(() => starting.delete(id))
+    starting.set(id, p)
+    return p
   }
 
-  async function startOnce(ticket: Ticket, role: Role, fix: boolean, tell: Tell): Promise<void> {
-    if (!io.plugin()) {
-      say(tell, { text: pluginMissing(), tone: 'bad' })
-      return
-    }
+  async function startOnce(ticket: Ticket, role: Role, fix: boolean): Promise<Result> {
+    if (!io.plugin()) return bad(pluginMissing())
     const b = s.board
-    if (!b) return
+    if (!b) return bad(t('desktop.api.ticketGone'), 'not-found')
     const tr = tracker()
     if (!s.me) {
       const me = await tr.me()
-      if (!me.ok) {
-        say(tell, { text: t('tickets.notes.noMe', { err: me.err }), tone: 'bad' })
-        return io.draw()
-      }
+      if (!me.ok) return bad(t('tickets.notes.noMe', { err: me.err }))
       s.me = me.value
     }
     const v = io.settings()
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
     const facts = handoffFacts(tr.id, configOf(io.env(), v).site, ticket, s.me, b)
-    const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v, tell) : null
+    const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
     const cwd = repo ?? folder
     const run = roleSettings(v, role)
     const lines = factLines(facts, role !== Role.Work)
@@ -459,61 +455,35 @@ export function ticketsEffects(s: TicketsState, io: World & ViewIo) {
       // The worker keeps the name it always had, so its card finds it.
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }
-    say(tell, { text: t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), tone: 'working' })
-    io.draw()
     const { err, name } = await spawnBg(spec, ticket.key)
     if (err) {
       // Trusting a folder doesn't cover the git repos inside it, so the
       // first agent in a repo the finder picked can meet this.
       const untrusted = /Workspace not trusted/i.test(err)
-      const why = untrusted ? t('tickets.notes.untrusted', { key: ticket.key, dir: tilde(cwd) }) : t('tickets.notes.startFailed', { key: ticket.key, err })
-      say(tell, { text: why, tone: 'bad' })
-      return io.draw()
+      return bad(untrusted ? t('tickets.notes.untrusted', { key: ticket.key, dir: tilde(cwd) }) : t('tickets.notes.startFailed', { key: ticket.key, err }))
     }
     s.links[ticket.key] = { ...s.links[ticket.key], [role]: { name, at: io.now() } }
     saveLinks()
     s.agents = io.agents() ?? s.agents
-    say(tell, { text: t('tickets.notes.started', { key: ticket.key, role: t(`tickets.roles.${role}`) }), tone: 'working' })
-    io.draw()
     // A worker assigns and moves the ticket through the MCP; search lags a
     // write, so these ask Jira to reconcile it. The others write nothing.
-    if (role !== Role.Work) return
-    const key = ticket.key
-    for (const ms of [30_000, 120_000]) io.later(() => void refresh({ reconcile: [key] }), ms)
+    if (role === Role.Work) for (const ms of [30_000, 120_000]) io.later(() => void refresh({ reconcile: [ticket.key] }), ms)
+    return { ...ok(t('tickets.notes.started', { key: ticket.key, role: t(`tickets.roles.${role}`) })), data: { name } }
   }
 
   return {
     load,
-    check,
-    refresh,
-    checkMcp,
-    busy: work.busy,
-    settled: work.settled,
     agents(): void {
       const a = io.agents()
       if (a) s.agents = a
     },
-    // `tell` hears the notes this act alone sets, as they're set: two acts
-    // at once (two clients) each answer with their own, whichever note
-    // the shared state shows last.
-    async run(act: Act | null, tell: Tell = noTell): Promise<void> {
-      if (!act) return
-      // Opening a ticket, going to its agent, Settings and .env are the
-      // popup's own (viewer/tickets/effects.ts).
-      switch (act.do) {
-        case 'start':
-          return startAgent(act.ticket, act.role, act.fix, tell)
-        case 'refresh':
-          return refresh({ fresh: act.fresh ?? true }, tell)
-        case 'check':
-          return check()
-        case 'search':
-          return search(act.query)
-        case 'pick':
-          return pick(act.board, act.query, tell)
-      }
-    },
-    // Boards whose name matches `query`, for one caller alone.
+    check,
+    refresh,
     boards: (query: string) => tracker().boards(query),
+    pick,
+    start,
+    checkMcp,
+    busy: work.busy,
+    settled: work.settled,
   }
 }

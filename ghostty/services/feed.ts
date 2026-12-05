@@ -23,8 +23,13 @@ export type Feed = {
 export function follow(feed: Feed, follow: (on: (e: ApiEvent) => void) => () => void = events): () => void {
   let isDown = false
   return follow(e => {
-    if (e.type === 'snapshot') feed.snapshot?.(e.data as Snapshot)
-    else if (e.type === 'connection') {
+    // One sent before the watch's first look (at 0, as a dominusd just
+    // started sends) has no agents yet, not none: taken, it would empty the
+    // board and spend an open the tray asked for.
+    if (e.type === 'snapshot') {
+      const s = e.data as Snapshot
+      if (s.at > 0) feed.snapshot?.(s)
+    } else if (e.type === 'connection') {
       const c = e.data as { isUp: boolean; err?: string }
       if (c.isUp && isDown) {
         isDown = false
@@ -47,6 +52,8 @@ export function follow(feed: Feed, follow: (on: (e: ApiEvent) => void) => () => 
 export type AgentsFeed = (() => Agent[] | null) & {
   first: (ms?: number) => Promise<Agent[] | null>
   isDown: () => boolean
+  // The last snapshot's version of the resource at `path` (Snapshot.revs).
+  rev: (path: string) => string | undefined
 }
 
 // How long `first` waits for dominusd before the popup goes on without it.
@@ -54,6 +61,7 @@ export const FIRST_MS = 3000
 
 export function agentsFeed(start: typeof follow = follow): AgentsFeed {
   let agents: Agent[] | null = null
+  let revs: Record<string, string> = {}
   let started = false
   let isDown = false
   let seenAt = 0
@@ -64,6 +72,7 @@ export function agentsFeed(start: typeof follow = follow): AgentsFeed {
     start({
       snapshot: s => {
         agents = s.agents
+        revs = s.revs ?? {}
         seenAt = s.at
         isDown = false
         // One from before the watch's first look (at 0) has no agents to go
@@ -92,5 +101,9 @@ export function agentsFeed(start: typeof follow = follow): AgentsFeed {
     })
   }
   feed.isDown = () => isDown
+  feed.rev = path => {
+    begin()
+    return revs[path]
+  }
   return feed
 }

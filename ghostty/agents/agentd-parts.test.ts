@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { claim, holds, release } from './lifetime.ts'
-import { pruneReviews, review, reviews, stoppedTasks } from './marks.ts'
+import { moveOld, pruneReviews, pruneStopRequests, pruneStopped, review, reviews, stoppedTasks } from './marks.ts'
 import { sessions } from './sessions.ts'
 import { hubUnlinkArgs, paneOf, parseHubShown, parsePanes, sessionRank, tabMarkArgs, type HubShown, type MarkedAgent, type Pane } from './panes.ts'
 import { findTranscript, readLines, transcriptReader } from './tail.ts'
@@ -178,14 +178,17 @@ test('a transcript that shrank (rewritten) is read again from the start', () => 
   assert.equal(t.reply, null)
 })
 
-test('a session with no transcript yet reads as empty and is found once the file appears', () => {
+test('a session with no transcript yet reads as empty, is looked for again after a few seconds, and found once the file appears', () => {
   const projects = tmp()
   const s = { cwd: '/r', sessionId: 's' }
-  const r = transcriptReader(projects)
+  let clock = 0
+  const r = transcriptReader(projects, undefined, () => clock)
   assert.deepEqual(r.read(s), emptyTranscript())
   assert.deepEqual(r.cached(), [])
   mkdirSync(join(projects, '-r'))
   writeFileSync(join(projects, '-r', 's.jsonl'), userLine('hi'))
+  assert.deepEqual(r.read(s), emptyTranscript(), 'not looked for again at once')
+  clock += 5000
   assert.equal(r.read(s).prompt!.text, 'hi')
 })
 
@@ -327,6 +330,13 @@ test("parsePanes collects the marks tmux has now and ignores blank lines and fai
   const none = parsePanes(null, hubShown())
   assert.equal(none.panes.size, 0)
   assert.equal(none.marks.size, 0)
+  assert.equal(none.server, '')
+})
+
+test('parsePanes reads the tab server start time from the last column, for telling its pane ids from an old server’s', () => {
+  const line = `${paneLine('%1', 'ghostty-1', '@1')}\t1733300000`
+  assert.equal(parsePanes(line, hubShown()).server, '1733300000')
+  assert.equal(parsePanes(paneLine('%1', 'ghostty-1', '@1'), hubShown()).server, '', 'an older format says nothing')
 })
 
 const mark = (look: Look) => `${look.glyph} ${look.color}`
@@ -481,6 +491,41 @@ test('pruneReviews removes the marks of sessions gone a day, and keeps live and 
   assert.equal(pruneReviews(dir, new Set(['live']), now), 1)
   assert.deepEqual(readdirSync(dir).sort(), ['live', 'recent'])
   assert.equal(pruneReviews(join(dir, 'missing'), new Set(), now), 0)
+})
+
+test('stop marks go a day after their session, and stop requests after the hour stops.py honours', () => {
+  const dir = tmp()
+  const now = Date.now()
+  for (const name of ['live.t1', 'gone.t1', 'gone.t2', 'fresh.t1']) writeFileSync(join(dir, name), '')
+  for (const name of ['live.t1', 'gone.t1', 'gone.t2']) age(join(dir, name), 2 * 86400000)
+  assert.equal(pruneStopped(dir, new Set(['live']), now), 2)
+  assert.deepEqual(readdirSync(dir).sort(), ['fresh.t1', 'live.t1'])
+  const requests = tmp()
+  for (const name of ['a.t1', 'b.t1']) writeFileSync(join(requests, name), 'cmd')
+  age(join(requests, 'a.t1'), 2 * 3600000)
+  assert.equal(pruneStopRequests(requests, now), 1)
+  assert.deepEqual(readdirSync(requests), ['b.t1'])
+  assert.equal(pruneStopRequests(join(requests, 'missing'), now), 0)
+})
+
+test('moveOld moves a folder of marks with their times, keeping what is already there, then a lone file', () => {
+  const from = tmp()
+  const to = join(tmp(), 'state', 'reviewed')
+  for (const id of ['s1', 's2']) review(from, id)
+  age(join(from, 's1'), 3600000)
+  mkdirSync(to, { recursive: true })
+  writeFileSync(join(to, 's2'), '')
+  const before = Date.now() - 3600000
+  assert.equal(moveOld(from, to), 1)
+  assert.equal(existsSync(from), false)
+  assert.deepEqual(readdirSync(to).sort(), ['s1', 's2'])
+  assert.ok(Math.abs(reviews(to, ['s1']).get('s1')! - before) < 5000, 'the mark keeps its time')
+  const lists = join(tmp(), 'tray.json')
+  writeFileSync(lists, '{"seen":["a"]}')
+  const dest = join(tmp(), 'state', 'tray.json')
+  assert.equal(moveOld(lists, dest), 1)
+  assert.equal(readFileSync(dest, 'utf8'), '{"seen":["a"]}')
+  assert.equal(moveOld(lists, dest), 0, 'nothing left to move')
 })
 
 test('stoppedTasks groups <session>.<task> files by session and ignores others', () => {

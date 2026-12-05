@@ -2,7 +2,7 @@
 // actions, found by what you type.
 
 import { useState } from 'preact/hooks'
-import { act, go, openAgent, openDialog, useApi, useLive } from '../api.ts'
+import { act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
 import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
 import { nameOf, whereOf } from './board.tsx'
 
@@ -11,6 +11,15 @@ type Prs = { prs: { forge: string; repo: string; number: number; title: string; 
 type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
 type Tickets = { tickets: { key: string; title: string }[] }
 type SettingsView = { sections: { id: string; name: string; rows: { key?: string; label?: string; head?: string }[] }[] }
+
+// As the hub does (services/agents.ts restartAllCheck): asks first, and
+// restarts only those it named, not one stopped since.
+async function restartStopped(agents: readonly { id: string; isStopped: boolean; jobId: string | null; isWatcher: boolean }[]): Promise<void> {
+  const ids = agents.filter(a => a.isStopped && a.jobId && !a.isWatcher).map(a => a.id)
+  if (!ids.length) return say({ isOk: false, message: 'No background agent is stopped' })
+  const text = ids.length === 1 ? 'Restart the stopped background agent?' : `Restart all ${ids.length} stopped background agents?`
+  if (await ask(text, 'Restart')) await act('POST', '/v1/agents/restart-stopped', { agentIds: ids })
+}
 
 export function Palette() {
   const { snapshot } = useLive()
@@ -51,7 +60,7 @@ export function Palette() {
         { glyph: '◉', color: 'var(--rose)', text: 'Watch logs', sub: 'Monitors › Log watcher', run: () => go({ screen: 'monitors', tab: 'logs' }) },
         { glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: 'monitors', tab: 'pipelines' }) },
         { glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: 'approvals' }) },
-        { glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void act('POST', '/v1/agents/restart-stopped') },
+        { glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
       ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
     ],
     [

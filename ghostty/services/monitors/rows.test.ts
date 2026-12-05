@@ -158,8 +158,24 @@ test('Running with proposals: what waits moves a monitor to Needs you, an ended 
   )
 })
 
+test('a hand-back shows under its monitor and is never counted; one from a session with no monitor gets a row of its own, under way', () => {
+  const handed: Proposal = { ...byId('push-gad'), id: '1009-move-gad', kind: 'move', status: 'handed', result: { message: 'Approved: the session moves its commits' } }
+  const rows = runRows(agents, hosts, '', [...proposals, handed])
+  const gad = rows.find(r => r.target === 'gad #77')
+  assert.deepEqual([gad?.waits.map(p => p.id), gad?.handed.map(p => p.id)], [['1001-push-gad'], ['1009-move-gad']])
+  assert.deepEqual(groupCounts(rows), groupCounts(runRows(agents, hosts, '', proposals)))
+  // A tester: a session with no monitor at all.
+  const tester = agents.map(a => (a.id === 's-dot' ? { ...a, monitors: [] } : a))
+  const only = runRows(tester, hosts, '', [{ ...handed, claude_session: 's-dot', pr: {} }]).find(r => r.standIn)
+  // With only a hand-back it is under way, not waiting or ended.
+  assert.equal(only?.group, 'watching')
+  assert.equal(only?.standIn, 'handed')
+  assert.equal(only?.waits.length, 0)
+})
+
 test('an ended monitor that left keeps its proposals in reach while its session is there', () => {
   const left = agents.map(a => (a.id === 's-dot' ? { ...a, monitors: [] } : a))
   const row = runRows(left, hosts, '', proposals).find(r => r.key === 'left:s-dot')
-  assert.deepEqual([row?.group, row?.standIn, row?.target, row?.m.agent.id, row?.m.state], ['ended', 'left', 'dotfiles #41', 's-dot', 'ended'])
+  // What waits on you is under Needs you, monitor or none.
+  assert.deepEqual([row?.group, row?.standIn, row?.target, row?.m.agent.id, row?.m.state], ['needs', 'left', 'dotfiles #41', 's-dot', 'action'])
 })

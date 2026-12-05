@@ -11,7 +11,7 @@ import { expandHome } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { type Settings, row as settingRow } from '../../settings/catalog.ts'
-import { readApprovals } from '../../agents/proposals.ts'
+import { readApprovals, readProposals } from '../../agents/proposals.ts'
 import type { Result } from '../result.ts'
 import { APPROVE_ACTIONS } from './approvals.ts'
 import { type TrayItem, type TrayItems, dropNote, notified, readNotes, readSet, seenIds, trayItems, updateSet } from './items.ts'
@@ -106,7 +106,7 @@ export function staleness(steppedAt: number, now = Date.now()): string {
 // `notify` claims each new row for this caller (items.ts notified): a
 // cache that hands one snapshot to several widgets claims for each itself.
 export function snapshot(state: AgentdState | null, steppedAt: number, notify = true): Snapshot {
-  const { items, ...rest } = trayItems(state?.agents ?? [], readSet('seen'), readSet('dismissed'), readNotes(), readApprovals())
+  const { items, ...rest } = trayItems(state?.agents ?? [], readSet('seen'), readSet('dismissed'), readNotes(), readProposals())
   const stale = staleness(steppedAt)
   return { at: state?.at ?? 0, ...rest, items: notify ? notified(items) : items, ...(stale ? { stale } : {}), settings: widgetSettings() }
 }
@@ -180,7 +180,7 @@ const ACTS: Record<string, (x: Acting) => Promise<ActResult> | ActResult> = {
 export function approves(action: string, id: string, agents: readonly Agent[]): boolean {
   if (action === 'allow' || action === 'deny') return true
   if (action === 'go' || action === 'edit' || action === 'review') return false
-  const it = trayItems(agents, new Set(), new Set(), readNotes(), readApprovals()).items.find(i => i.id === id)
+  const it = trayItems(agents, new Set(), new Set(), readNotes(), readProposals()).items.find(i => i.id === id)
   return Boolean(it?.approval)
 }
 
@@ -198,7 +198,7 @@ export async function act(action: string, id: string, agents: readonly Agent[], 
 
 async function actOn(action: string, id: string, agents: readonly Agent[], answering?: Answer): Promise<ActResult> {
   const dismissed = readSet('dismissed')
-  const items = trayItems(agents, new Set(), dismissed, readNotes(), readApprovals()).items
+  const items = trayItems(agents, new Set(), dismissed, readNotes(), readProposals()).items
   const it = items.find(i => i.id === id)
   if (!it) return fail(dismissed.has(id) ? t('tray.act.itemGone') : gone(id, items, agents))
   if (it.approval && action !== 'go') return actOnApproval(action, it, it.approval)
@@ -207,7 +207,9 @@ async function actOn(action: string, id: string, agents: readonly Agent[], answe
     return dismissedOk()
   }
   const a = agents.find(x => x.id === it.agent)
-  if (!a) return action === 'dismiss' ? dismissedOk() : fail(t('tray.act.sessionGone'))
+  // Nothing to record it against: it goes with its session, so say that
+  // rather than "Dismissed" with the row still there.
+  if (!a) return fail(t('tray.act.sessionGone'))
   return Object.hasOwn(ACTS, action) ? ACTS[action]({ it, a, agents, items, answer: answering }) : unknownAction(action)
 }
 
@@ -226,7 +228,7 @@ function gone(id: string, items: readonly TrayItem[], agents: readonly Agent[]):
 // Worked out under the lock, so another widget's seen written meanwhile
 // isn't lost.
 export function markSeen(shown: readonly string[], agents: readonly Agent[]): number {
-  const listed = trayItems(agents, new Set(), readSet('dismissed'), readNotes(), readApprovals()).items.map(it => it.id)
+  const listed = trayItems(agents, new Set(), readSet('dismissed'), readNotes(), readProposals()).items.map(it => it.id)
   let count = 0
   updateSet('seen', before => {
     const ids = seenIds(listed, before, shown.length ? new Set(shown) : undefined)

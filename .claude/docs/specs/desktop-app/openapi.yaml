@@ -22,10 +22,18 @@ info:
       token. Yours is in `$XDG_RUNTIME_DIR/agent-hub/api.token` (mode 0600),
       which dominusd writes anew each time it starts, and holds every scope.
       Each operation names the one scope it needs in `x-scope`: `read`,
-      `act`, `approve` (what goes out under your name), `admin` (settings and
-      prompt files), `local` (what acts on this desktop) or `terminal`. No
-      token, or one dominusd doesn't know, is `401`; one without the scope is
-      `403`. `POST /v1/tokens` gives another client a token with less.
+      `act`, `spawn` (starting an agent, a monitor or a todo filer, each of
+      which runs Claude), `approve` (what goes out under your name), `admin`
+      (settings, prompt files and tokens), `local` (what acts on this
+      desktop) or `terminal`. No token, or one dominusd doesn't know, is
+      `401`; one without the scope is `403`. `POST /v1/tokens` gives another
+      client a token with less, kept across restarts until it's revoked.
+    - Any `POST`, `PATCH` or `DELETE` may send an `Idempotency-Key` (1 to 200
+      printable characters, such as a UUID). Sent again within an hour with
+      the same key and body, by the same token, it gets the first reply
+      rather than doing it twice; with another body it's refused (`422`,
+      `idempotency-mismatch`). A call that failed (a problem, a crash) isn't
+      kept, so sending it again tries again.
     - `tests/e2e/api.test.mjs` checks every response dominusd gives against
       this file, and fails when a route is missing from it.
 servers:
@@ -86,8 +94,9 @@ paths:
       x-scope: admin
       summary: A token for another client, with read and act at most
       description: |
-        It holds no scope its caller lacks, and never approve, admin, local
-        or terminal. It lasts until dominusd stops.
+        It holds no scope its caller lacks, and never spawn, approve, admin,
+        local or terminal. It's kept, by its hash, until it's revoked, across
+        restarts of dominusd; minting the same name again replaces it.
       tags: [State]
       requestBody:
         required: true
@@ -116,6 +125,45 @@ paths:
                   token: { type: string }
                   scopes: { type: array, items: { type: string, enum: [read, act] } }
         '422': { $ref: '#/components/responses/Problem' }
+    get:
+      operationId: listTokens
+      x-scope: admin
+      summary: The tokens minted for other clients, never their secrets
+      tags: [State]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Each minted token's name and scopes
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tokens]
+                properties:
+                  tokens:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, scopes, createdAt]
+                      properties:
+                        name: { type: string }
+                        scopes: { type: array, items: { type: string, enum: [read, act] } }
+                        createdAt: { type: number }
+
+  /v1/tokens/{tokenName}:
+    delete:
+      operationId: revokeToken
+      x-scope: admin
+      summary: Revoke a minted token; its next call is a 401
+      tags: [State]
+      parameters:
+        - { name: tokenName, in: path, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Revoked }
+        '404': { $ref: '#/components/responses/Problem' }
 
   /v1/events:
     get:
@@ -159,7 +207,7 @@ paths:
                   agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
     post:
       operationId: startAgent
-      x-scope: act
+      x-scope: spawn
       summary: Start a background agent on a task, as New agent does
       description: Left-out options take New agent's defaults from Settings.
       tags: [Agents]
@@ -180,7 +228,7 @@ paths:
   /v1/agents/restart-stopped:
     post:
       operationId: restartStoppedAgents
-      x-scope: act
+      x-scope: spawn
       summary: Restart every stopped background agent
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -292,7 +340,7 @@ paths:
   /v1/agents/{agentId}/restart:
     post:
       operationId: restartAgent
-      x-scope: act
+      x-scope: spawn
       summary: Restart a stopped background agent
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }, { $ref: '#/components/parameters/Wait' }]
@@ -426,7 +474,7 @@ paths:
     get:
       operationId: listProposals
       x-scope: read
-      summary: Proposals waiting for you, and those that failed
+      summary: Proposals waiting for you, those that failed, and those handed back
       tags: [Proposals]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -437,9 +485,32 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [proposals]
+                required: [proposals, handed]
                 properties:
                   proposals: { type: array, items: { $ref: '#/components/schemas/ProposalSummary' } }
+                  handed:
+                    type: array
+                    items: { $ref: '#/components/schemas/ProposalSummary' }
+                    description: Approved and handed back to their sessions, which do them now (status handed). They wait on the session, not on you, and can only be dismissed.
+
+  /v1/proposal-records:
+    get:
+      operationId: listProposalRecords
+      x-scope: read
+      summary: Every proposal on file as its approval.py stored it, for a client that reviews them whole
+      tags: [Proposals]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Pending, failed and handed back, in file order
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [proposals]
+                properties:
+                  proposals: { type: array, items: { $ref: '#/components/schemas/ProposalRecord' } }
 
   /v1/proposals/{proposalId}:
     get:
@@ -460,7 +531,7 @@ paths:
     delete:
       operationId: dismissProposal
       x-scope: approve
-      summary: Dismiss a proposal; a pending one is turned down first, so its agent hears
+      summary: Dismiss a proposal, pending, failed or handed back, without telling its agent (the tray turns a pending one down instead)
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }]
       responses:
@@ -571,7 +642,7 @@ paths:
   /v1/monitors/pr:
     post:
       operationId: startPrMonitors
-      x-scope: act
+      x-scope: spawn
       summary: Babysit one or more PRs and MRs from the list
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -591,7 +662,7 @@ paths:
   /v1/monitors/pipeline:
     post:
       operationId: watchPipeline
-      x-scope: act
+      x-scope: spawn
       summary: Watch a pipeline by its link, or host/project@ref
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -614,7 +685,7 @@ paths:
   /v1/monitors/logs:
     post:
       operationId: startLogWatcher
-      x-scope: act
+      x-scope: spawn
       summary: Watch a service's logs
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -841,7 +912,7 @@ paths:
   /v1/tickets/{ticketKey}/agents:
     post:
       operationId: startTicketAgent
-      x-scope: act
+      x-scope: spawn
       summary: Start a worker, reviewer or tester on a ticket
       description: A ticket has at most one agent of each role (409).
       tags: [Tickets]
@@ -967,7 +1038,7 @@ paths:
   /v1/todos/file:
     post:
       operationId: fileTodos
-      x-scope: act
+      x-scope: spawn
       summary: Have Claude file a message as todos, as the Todo pane's f does
       tags: [Todos]
       requestBody:
@@ -990,7 +1061,7 @@ paths:
   /v1/todos/{todoId}/retry:
     post:
       operationId: retryTodoFiling
-      x-scope: act
+      x-scope: spawn
       summary: File a todo whose filing failed again
       tags: [Todos]
       parameters: [{ $ref: '#/components/parameters/TodoId' }]
@@ -1003,7 +1074,7 @@ paths:
   /v1/todos/handoff:
     post:
       operationId: handOffTodos
-      x-scope: act
+      x-scope: spawn
       summary: Start an agent on each of these todos
       tags: [Todos]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
@@ -1417,9 +1488,20 @@ components:
         agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
         streams: { type: integer, description: Event streams open now }
 
+    ProposalRecord:
+      type: object
+      description: A proposal file as a skill's approval.py wrote it. Which fields it has depends on its kind; these are always there.
+      required: [id, kind, status, isRunning]
+      additionalProperties: true
+      properties:
+        id: { type: string }
+        kind: { type: string }
+        status: { type: string, enum: [pending, failed, handed] }
+        isRunning: { type: boolean, description: An approval of it runs now }
+
     Snapshot:
       type: object
-      required: [at, agents, counts, proposals, notes, stale, revs]
+      required: [at, agents, counts, proposals, handed, notes, stale, revs]
       properties:
         at: { type: number }
         agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
@@ -1436,6 +1518,10 @@ components:
             proposals: { type: integer }
             notes: { type: integer }
         proposals: { type: array, items: { $ref: '#/components/schemas/ProposalSummary' } }
+        handed:
+          type: array
+          items: { $ref: '#/components/schemas/ProposalSummary' }
+          description: Approved and handed back to their sessions, which do them now; not counted
         notes: { type: array, items: { $ref: '#/components/schemas/Note' } }
         stale: { type: string, description: Why the agents may be out of date; empty when they aren't }
         revs:
@@ -1978,6 +2064,9 @@ components:
             at: { type: number }
             pane: { type: [string, 'null'] }
             server: { type: [string, 'null'] }
+            agentId:
+              type: [string, 'null']
+              description: The agent it was handed to as the watch sees it now, null when none is (yet, or any longer). A pane is only matched on the tab server it was recorded on.
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
         origin:
           type: object

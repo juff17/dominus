@@ -2,7 +2,7 @@
 // and their manual gates, and a new log watcher.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, act, ago, ask, currentNav, enc, go, home, openAgent, stopMonitor, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { D, act, ago, ask, currentNav, enc, go, home, openAgent, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, pastedImages, useEscape } from '../ui.tsx'
 
@@ -63,7 +63,13 @@ export function Monitors() {
 
 function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const { snapshot } = useLive()
-  const chosen = list.find(m => m.key === sel) ?? list.find(m => m.group === 'needs') ?? list[0]
+  // Pinned once shown, as Approvals and Session are: a monitor coming into
+  // Needs you, or the one shown ending, never swaps what Stop or Open act on.
+  const first = list.find(m => m.group === 'needs') ?? list[0]
+  const chosen = sel ? list.find(m => m.key === sel) : first
+  useEffect(() => {
+    if (!sel && first) go({ screen: 'monitors', tab: 'running', id: first.key })
+  }, [sel, first?.key])
   if (!list.length) return <Empty>No monitors running. Attach one to a PR, watch a pipeline, or start a log watcher.</Empty>
   const groups = [
     ['needs', '▲ NEEDS YOU', 'var(--peach)'],
@@ -108,6 +114,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
           )
         })}
       </section>
+      {!chosen && sel && <Empty>That monitor has gone. Pick another on the left.</Empty>}
       {chosen && (
         <aside class="stack" aria-label="Selected monitor" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 16, padding: 16, borderRadius: 12, background: 'var(--mantle)', overflow: 'auto' }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, flexWrap: 'wrap' }}>
@@ -210,6 +217,7 @@ const branchText = (b: Pr['branch']) => (b.state === 'conflict' ? '⚠ conflicts
 function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) {
   const { snapshot } = useLive()
   const [busy, once] = useOnce()
+  const keyOf = useIdempotencyKey()
   const [whose, setWhose] = useState<'mine' | 'reviewer'>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
@@ -245,7 +253,8 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
     reload()
   }
   const start = async () => {
-    const res = await once(() => act('POST', '/v1/monitors/pr', { prUrls: chosen.map(p => p.url), watch, until, model, effort, brief }))
+    const start = { prUrls: chosen.map(p => p.url), watch, until, model, effort, brief }
+    const res = await once(() => act('POST', '/v1/monitors/pr', start, keyOf(start)))
     if (res?.isOk) {
       setMarked(new Set())
       setBrief('')
@@ -411,8 +420,13 @@ const stageOf = (s: string) => STAGE[s] ?? ['·', 'var(--subtext0)', '#1d2120']
 
 function PipelinesView({ data }: { data: PipeList | null }) {
   const [busy, once] = useOnce()
+  const keyOf = useIdempotencyKey()
   const [q, setQ] = useState('')
-  const [fromPrs, setFromPrs] = useState(true)
+  // Settings › Monitors' "pipelines from PR monitors", which says whether
+  // dominusd reads those at all, as Alt+M's box does: not this window's own.
+  const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
+  const fromPrs = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.pipelines.fromPrs')?.value !== false
+  const setFromPrs = (on: boolean) => void act('PATCH', '/v1/settings', { 'monitors.pipelines.fromPrs': on })
   // What this window hid, newest last, for Undo: hiding is dominusd's
   // dismiss, so Alt+M hides it too.
   const [hidden, setHidden] = useState<string[]>([])
@@ -436,7 +450,8 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   ]
   const fetched = Math.max(0, ...data.hosts.map(h => h.at))
   const watchStart = async () => {
-    const res = await once(() => act('POST', '/v1/monitors/pipeline', { target: link.trim() }))
+    const start = { target: link.trim() }
+    const res = await once(() => act('POST', '/v1/monitors/pipeline', start, keyOf(start)))
     if (res?.isOk) setLink('')
   }
   return (
@@ -555,6 +570,7 @@ const fitsEnv = (env: string, source: string) => !env || (env === 'local' ? sour
 function LogsView() {
   const { snapshot } = useLive()
   const [busy, once] = useOnce()
+  const keyOf = useIdempotencyKey()
   const folders = useApi<{ folders: { path: string }[] }>('/v1/folders?limit=8')
   const [folder, setFolder] = useState('')
   useEffect(() => {
@@ -590,7 +606,8 @@ function LogsView() {
   const start = async () => {
     const isProtected = d.protectedEnvs.includes(env)
     if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
-    const res = await once(() => act('POST', '/v1/monitors/logs', { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map((path, i) => ({ n: i + 1, path })) }))
+    const start = { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map((path, i) => ({ n: i + 1, path })) }
+    const res = await once(() => act('POST', '/v1/monitors/logs', start, keyOf(start)))
     // To Running only if you're still on Logs: the start can take a while.
     if (res?.isOk && currentNav().route.screen === 'monitors' && currentNav().route.tab === 'logs') go({ screen: 'monitors', tab: 'running' })
   }

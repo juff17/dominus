@@ -7,10 +7,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import type { Settings } from '../../settings/catalog.ts'
-import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsEffects } from './effects.ts'
+import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsService } from './service.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
-import { start } from './board.ts'
+import { startModel as start } from './board.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
@@ -82,9 +82,8 @@ test('a refresh fetches the board and caches it for the next opening', async t =
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
   const s = start(setup, prefs)
-  const fx = ticketsEffects(s, { ...w, draw: () => {} })
+  const fx = ticketsService(s, w)
   await fx.refresh()
-  assert.equal(s.screen, 'board')
   assert.equal(s.board?.unassigned.length, 4)
   const cache = readCache(w.cacheFile)
   assert.equal(cache?.boardId, '42')
@@ -92,16 +91,15 @@ test('a refresh fetches the board and caches it for the next opening', async t =
   assert.ok(!readFileSync(w.cacheFile, 'utf8').includes('secret-token'))
 })
 
-const io = (w: World) => ({ ...w, draw: () => {} })
+const io = (w: World): World => w
 
 test('a first opening fetches the board at once, the fetch standing in for the check', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
   const s = start({ ...setup, check: { state: 'idle' } }, prefs)
-  const fx = ticketsEffects(s, io(w))
+  const fx = ticketsService(s, io(w))
   await fx.refresh()
-  assert.equal(s.screen, 'board')
   assert.equal(s.board?.unassigned.length, 4)
   assert.deepEqual(s.setup.check, { state: 'ok', name: 'Me' })
 })
@@ -113,9 +111,9 @@ test('a first fetch that fails shows on the setup screen as the check failing', 
   const tr = w.tracker(configOf(ENV, SETTINGS))
   tr.board = async () => ({ ok: false, why: 'failed', err: 'HTTP 500' })
   const s = start({ ...setup, check: { state: 'idle' } }, prefs)
-  const fx = ticketsEffects(s, io(w))
+  const fx = ticketsService(s, io(w))
   await fx.refresh()
-  assert.equal(s.screen, 'setup')
+  assert.equal(s.board, null)
   assert.deepEqual(s.setup.check, { state: 'failed', why: 'failed', err: 'HTTP 500' })
 })
 
@@ -126,17 +124,16 @@ test('picking a board fetches it straight away', async t => {
   let board = ''
   const settings = () => ({ ...SETTINGS, 'jira.board': board }) as Settings
   const s = start({ ...setup, board: '' }, prefs)
-  const fx = ticketsEffects(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
-  await fx.run({ do: 'pick', board: { id: '42', name: 'Payments', project: 'ENG' }, query: 'Payments' })
+  const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
+  await fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
   await new Promise(r => setImmediate(r))
-  assert.equal(s.screen, 'board')
   assert.equal(s.board?.unassigned.length, 4)
 })
 
 // Jira answered 429 with Retry-After: 60 at this world's now.
 const limited = { state: 'failed' as const, why: 'limited' as const, err: 'HTTP 429', retryAfter: 60, at: 1_000_000 }
 
-test('a board picked while Jira says to wait leaves the picker', async t => {
+test('a board picked while Jira says to wait is saved and said, the read waiting', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
@@ -145,13 +142,12 @@ test('a board picked while Jira says to wait leaves the picker', async t => {
   const s = start({ ...setup, board: '7' }, prefs)
   s.board = structuredClone(BOARD)
   s.fetch = limited
-  const fx = ticketsEffects(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
-  await fx.run({ do: 'search', query: 'Payments' })
-  s.screen = 'picker'
-  await fx.run({ do: 'pick', board: { id: '42', name: 'Payments', project: 'ENG' }, query: 'Payments' })
-  await new Promise(r => setImmediate(r))
-  assert.equal(s.picker, null)
-  assert.notEqual(s.screen, 'picker')
+  const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
+  const r = await fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
+  // The pick is saved and said; the wait only holds the read.
+  assert.equal(board, '42')
+  assert.equal(s.setup.board, '42')
+  assert.deepEqual([r.isOk, r.message], [true, 'Board set to Payments'])
 })
 
 test('a reconcile asked for while Jira says to wait runs once the wait is over', async t => {
@@ -166,7 +162,7 @@ test('a reconcile asked for while Jira says to wait runs once the wait is over',
   const s = start(setup, prefs)
   s.board = structuredClone(BOARD)
   s.fetch = limited
-  const fx = ticketsEffects(s, { ...io(w), now: () => now, later: (fn, ms) => void later.push([fn, ms]) })
+  const fx = ticketsService(s, { ...io(w), now: () => now, later: (fn, ms) => void later.push([fn, ms]) })
   await fx.refresh({ reconcile: ['ENG-1'] })
   await fx.refresh({ reconcile: ['ENG-2'] })
   assert.deepEqual(asked, [])
@@ -182,9 +178,8 @@ test('a passed check on the setup screen goes on to fetch the board', async t =>
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
   const s = start({ ...setup, check: { state: 'failed', why: 'auth', err: 'HTTP 401' } }, prefs)
-  const fx = ticketsEffects(s, io(w))
-  await fx.run({ do: 'check' })
-  assert.equal(s.screen, 'board')
+  const fx = ticketsService(s, io(w))
+  await fx.check()
   assert.equal(s.board?.unassigned.length, 4)
 })
 
@@ -193,9 +188,9 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned, timers } = fakeWorld(dir)
   const s = start(setup, prefs)
-  const fx = ticketsEffects(s, { ...w, draw: () => {} })
+  const fx = ticketsService(s, w)
   await fx.refresh()
-  await fx.run({ do: 'start', ticket: BOARD.unassigned[0], role: 'work', fix: true })
+  await fx.start(BOARD.unassigned[0], 'work', true)
   const bg = spawned.find(x => x.cmd === 'claude')
   assert.ok(bg)
   assert.ok(!bg.args.includes('--settings'), 'the sandbox is off by default')
@@ -225,9 +220,9 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned, timers } = fakeWorld(dir)
   const s = start(setup, prefs)
-  const fx = ticketsEffects(s, { ...w, draw: () => {} })
+  const fx = ticketsService(s, w)
   await fx.refresh()
-  await fx.run({ do: 'start', ticket: BOARD.unassigned[0], role: 'review', fix: false })
+  await fx.start(BOARD.unassigned[0], 'review', false)
   const review = spawned.at(-1)
   assert.ok(review)
   assert.deepEqual(review.args.slice(0, 3), ['--bg', '--name', 'ENG-1-review-eng-1-title'])
@@ -241,7 +236,7 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
     'Board: Payments, Sprint 42',
     'Folder: /work',
   ])
-  await fx.run({ do: 'start', ticket: BOARD.unassigned[0], role: 'test', fix: true })
+  await fx.start(BOARD.unassigned[0], 'test', true)
   const tester = spawned.at(-1)
   assert.ok(tester?.args.includes('--chrome'), 'a tester always starts with Chrome')
   assert.match(tester?.args.at(-1) ?? '', /^\/dominus:test https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --fix\n/)
@@ -273,16 +268,16 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
     return { ok: true, out: JSON.stringify({ structured_output: { repo: payouts, sure, candidates: [payouts] } }), err: '', exit: 0 }
   }
   const s = start(setup, prefs)
-  const fx = ticketsEffects(s, { ...w, draw: () => {} })
+  const fx = ticketsService(s, w)
   await fx.refresh()
-  await fx.run({ do: 'start', ticket: BOARD.unassigned[0], role: 'work', fix: true })
+  await fx.start(BOARD.unassigned[0], 'work', true)
   assert.match(scouted[0].at(-1) ?? '', /The work:\nENG-1: ENG-1 title\nComponents: payouts\n\nRetry payouts that failed/)
   assert.equal(spawned.at(-1)?.cwd, payouts)
   assert.ok(spawned.at(-1)?.args.includes('--settings'), 'Run in the sandbox is on')
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Repo: ${payouts}`))
   assert.match(spawned.at(-1)?.args.at(-1) ?? '', /\nFrom the hub: Your shell commands run in a sandbox\./)
   sure = false
-  await fx.run({ do: 'start', ticket: BOARD.unassigned[1], role: 'work', fix: true })
+  await fx.start(BOARD.unassigned[1], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, folder)
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Folder: ${folder}`))
 })
@@ -302,11 +297,11 @@ test('an agent refused for an untrusted folder says how to trust it', async t =>
     return child
   }
   const s = start(setup, prefs)
-  const fx = ticketsEffects(s, { ...w, draw: () => {} })
+  const fx = ticketsService(s, w)
   await fx.refresh()
-  await fx.run({ do: 'start', ticket: BOARD.unassigned[0], role: 'work', fix: true })
-  assert.equal(s.note?.tone, 'bad')
-  assert.equal(s.note?.text, "ENG-1: Claude Code doesn't trust /work yet. Run claude there once and accept, then press a again")
+  const r = await fx.start(BOARD.unassigned[0], 'work', true)
+  assert.equal(r.tone, 'bad')
+  assert.equal(r.message, "ENG-1: Claude Code doesn't trust /work yet. Run claude there once and accept, then press a again")
 })
 
 test('the Atlassian MCP counts as set up under its own name or as the Atlassian plugin', async t => {
@@ -321,7 +316,7 @@ test('the Atlassian MCP counts as set up under its own name or as the Atlassian 
       return name === found ? { ok: true, out: '', err: '', exit: 0 } : { ok: false, out: '', err: 'No MCP server', exit: 1 }
     }
     const s = start({ ...setup, mcp: null }, prefs)
-    const fx = ticketsEffects(s, { ...w, draw: () => {} })
+    const fx = ticketsService(s, w)
     await fx.checkMcp(true)
     assert.equal(s.setup.mcp, ok, found || 'neither')
     assert.deepEqual(asked, found === 'atlassian' ? ['atlassian'] : ['atlassian', 'plugin:atlassian:atlassian'])
@@ -345,8 +340,8 @@ test('a new token of the same length makes a new Jira client', async t => {
     made.push(c.token)
     return tracker(c)
   }
-  const io = { ...w, env: () => env, tracker: counted, draw: () => {}, quit: () => {}, outside: () => ({}) as never }
-  const fx = ticketsEffects(start(setup, prefs), io)
+  const io = { ...w, env: () => env, tracker: counted }
+  const fx = ticketsService(start(setup, prefs), io)
   await fx.refresh()
   await fx.refresh()
   env = { ...ENV, JIRA_API_TOKEN: 'fresh-token!' }
@@ -358,12 +353,14 @@ test('pressing start again while an agent is starting starts no second one', asy
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned } = fakeWorld(dir)
-  const fx = ticketsEffects(start(setup, prefs), { ...w, draw: () => {} })
+  const fx = ticketsService(start(setup, prefs), w)
   await fx.refresh()
-  const act = { do: 'start', ticket: BOARD.unassigned[0], role: 'work', fix: true } as const
-  await Promise.all([fx.run(act), fx.run(act)])
+  const act = () => fx.start(BOARD.unassigned[0], 'work', true)
+  const [first, second] = await Promise.all([act(), act()])
+  assert.equal(first.isOk, true)
+  assert.equal(second.code, 'starting')
   assert.equal(spawned.filter(x => x.cmd === 'claude').length, 1)
-  await fx.run(act)
+  await act()
   assert.equal(spawned.filter(x => x.cmd === 'claude').length, 2, 'once started, the key works again')
 })
 
@@ -371,15 +368,45 @@ test('the popup is busy while an agent starts, and settles once it is linked', a
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
-  const fx = ticketsEffects(start(setup, prefs), { ...w, draw: () => {} })
+  const fx = ticketsService(start(setup, prefs), w)
   await fx.refresh()
   assert.equal(fx.busy(), false)
-  const started = fx.run({ do: 'start', ticket: BOARD.unassigned[0], role: 'work', fix: true })
+  const started = fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(fx.busy(), true)
   await fx.settled()
   assert.equal(fx.busy(), false)
   assert.ok(readLinks(w.linksFile)['ENG-1']?.work)
   await started
+})
+
+test('a board picked while the old board’s read fails is read itself', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  let board = '7'
+  const settings = () => ({ ...SETTINGS, 'jira.board': board }) as Settings
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  let release: () => void = () => {}
+  const reads: string[] = []
+  tr.board = async () => {
+    const id = board
+    reads.push(id)
+    if (reads.length === 1) {
+      await new Promise<void>(r => void (release = r))
+      return { ok: false, why: 'failed', err: 'HTTP 500' }
+    }
+    return { ok: true, value: { ...structuredClone(BOARD), id } }
+  }
+  const s = start({ ...setup, board: '7' }, prefs)
+  const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
+  const first = fx.refresh()
+  await new Promise(r => setImmediate(r))
+  const picked = fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
+  release()
+  await first
+  assert.equal((await picked).isOk, true)
+  assert.deepEqual(reads, ['7', '42'])
+  assert.equal(s.board?.id, '42')
 })
 
 test("a board picked while a read is on its way isn't cached under its id: the read is dropped and the new board read", async t => {
@@ -399,12 +426,13 @@ test("a board picked while a read is on its way isn't cached under its id: the r
     return { ok: true, value: { ...structuredClone(BOARD), id } }
   }
   const s = start({ ...setup, board: '7' }, prefs)
-  const fx = ticketsEffects(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
+  const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
   const first = fx.refresh()
   await new Promise(r => setImmediate(r))
-  await fx.run({ do: 'pick', board: { id: '42', name: 'Payments', project: 'ENG' }, query: 'Payments' })
+  const picked = fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
   release()
   await first
+  assert.equal((await picked).message, 'Board set to Payments')
   assert.deepEqual(reads, ['7', '42'])
   assert.equal(s.board?.id, '42')
   assert.equal(readCache(w.cacheFile)?.board?.id, '42')

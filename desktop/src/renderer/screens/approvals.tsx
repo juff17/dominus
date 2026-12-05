@@ -1,7 +1,7 @@
 // Approvals: what agents propose to do under your name, read in full
 // before it runs. A push's diff must all have been on screen first.
 
-import { useEffect, useMemo, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, openAgent, useApi, useLive, usePinned } from '../api.ts'
 import { Empty } from '../ui.tsx'
 
@@ -32,6 +32,9 @@ const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
 export function Approvals() {
   const { snapshot } = useLive()
   const list = snapshot?.proposals ?? []
+  // Approved here or elsewhere and handed back: a tester posting the comment,
+  // a babysitter moving its commits. Shown so they don't just vanish.
+  const handed = snapshot?.handed ?? []
   const chosen = usePinned(list, 'id')
   const title = (p: ProposalSummary) => snapshot?.agents.find(a => a.id === p.agentId)?.title ?? ''
   const groups = new Map<string, ProposalSummary[]>()
@@ -76,6 +79,36 @@ export function Approvals() {
           </div>
         ))}
         {!list.length && <Empty>Nothing is waiting for you.</Empty>}
+        {handed.length > 0 && (
+          <div data-testid="handed" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 12 }}>
+            <span class="sub" style={{ padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+              HANDED BACK · ITS SESSION DOES IT NOW
+            </span>
+            {handed.map(p => {
+              const agent = snapshot?.agents.find(a => a.id === p.agentId)
+              return (
+                <div key={p.id} data-handed={p.id} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8, alignItems: 'center' }}>
+                  <span class="glyph-box" style={{ background: 'rgba(137, 180, 250, 0.14)', color: 'var(--blue)' }}>
+                    ↩
+                  </span>
+                  <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+                    <span class="ellipsis" style={{ fontWeight: 600 }}>
+                      {p.title}
+                    </span>
+                    <span class="ellipsis sub" style={{ fontSize: 11.5 }} title={p.result?.message}>
+                      {p.result?.message || 'approved, waiting on its session'}
+                    </span>
+                  </span>
+                  {agent && (
+                    <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() => openAgent(agent)}>
+                      Go
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        )}
       </aside>
       {chosen ? (
         <Detail key={chosen.id} id={chosen.id} list={list} />
@@ -141,20 +174,26 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   // on screen. While the diff loads, or when it can't, nothing has been seen.
   const allSeen = !p.push || (!!diff.data && !diff.error && files.every(f => seen.has(f.path)))
   const failed = p.status === 'failed'
+  // One request at a time, however fast the clicks: state alone lets a
+  // second through before it re-renders.
+  const sending = useRef(false)
+  const settle = async (send: () => Promise<{ isOk: boolean }>) => {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    try {
+      if ((await send()).isOk) next()
+    } finally {
+      sending.current = false
+      setBusy(false)
+    }
+  }
   const approve = async (always: boolean) => {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysSetting ? ` (Settings: ${p.alwaysSetting})` : ''}`, 'Approve always'))) return
-    setBusy(true)
-    const res = await act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size ? { drop: [...drop] } : {}), always })
-    setBusy(false)
-    if (res.isOk) next()
+    await settle(() => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size ? { drop: [...drop] } : {}), always }))
   }
-  // Reject and Dismiss, busy while they run so a second click sends nothing.
-  const decide = async (method: string, path: string) => {
-    setBusy(true)
-    const res = await act(method, path)
-    setBusy(false)
-    if (res.isOk) next()
-  }
+  // Reject and Dismiss.
+  const decide = (method: string, path: string) => settle(() => act(method, path))
   // On to the next one, only if you're still here: an approval can take
   // minutes, and you may have gone to a terminal meanwhile.
   const next = () => {

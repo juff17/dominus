@@ -113,13 +113,15 @@ def outcomes(key, session, tell=None):
 
 
 def expire(key, why):
-    """Removes the PR's pending and failed proposals, from every babysit
-    session, once the PR merged or closed and none of them can still apply.
+    """Removes the PR's pending, failed and handed-back proposals, from every
+    babysit session, once the PR merged or closed and none of them can still
+    apply (a move or drop handed back would otherwise wait on a watcher that
+    has ended).
     One being approved right now is left to finish. Returns the ids removed."""
     gone = []
     for p in approvals.every():
         if not isinstance(p, dict) or not isinstance(p.get("pr"), dict) \
-                or p["pr"].get("key") != key or p.get("status") not in ("pending", "failed"):
+                or p["pr"].get("key") != key or p.get("status") not in ("pending", "failed", "handed"):
             continue
         pid = str(p.get("id"))
         try:

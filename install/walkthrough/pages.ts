@@ -12,7 +12,7 @@ export type Prompts = {
   checkbox: <V>(c: { message: string; choices: (CheckChoice<V> | Separator)[] }) => Promise<V[]>
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
   confirm: (c: { message: string; default: boolean }) => Promise<boolean>
-  input: (c: { message: string; default: string }) => Promise<string>
+  input: (c: { message: string; default: string; validate?: (v: string) => true | string }) => Promise<string>
   separator: (text: string) => Separator
 }
 
@@ -76,7 +76,13 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   const restartStopped = await ask.confirm({ message: 'Restart stopped background agents after a reboot?', default: now.restartStopped })
 
   screen.page(4, PAGES, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
-  const typed = (await ask.input({ message: 'Default folder for new agents', default: now.folder || DEFAULT_FOLDER })).trim()
+  // Settings takes a folder from / or ~/: anything else would fail only once
+  // every page was answered.
+  const folderOk = (v: string): true | string => {
+    const f = v.trim()
+    return !f || /^(\/|~\/)/.test(f) ? true : 'A folder from / or ~/, such as ~/projects'
+  }
+  const typed = (await ask.input({ message: 'Default folder for new agents', default: now.folder || DEFAULT_FOLDER, validate: folderOk })).trim()
 
   screen.page(5, PAGES, [
     'Agents from New agent, todo hand-offs and tickets work without asking you, so they can run in',

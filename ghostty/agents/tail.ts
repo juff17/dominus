@@ -115,14 +115,24 @@ function readSubagents(tr: SessionTail, chunk: number): Subagent[] {
 }
 
 // `chunk` is the read size, a parameter so tests can make lines straddle reads.
-export function transcriptReader(projects: string, chunk = 1 << 20): TranscriptReader {
+// A session with no transcript yet (a fresh tab at its prompt) is looked for
+// again after this, not every tick: the search lists every project folder.
+const MISS_MS = 5000
+
+export function transcriptReader(projects: string, chunk = 1 << 20, now: () => number = Date.now): TranscriptReader {
   const transcripts = new Map<string, SessionTail>()
+  const missed = new Map<string, number>()
   return {
     read(s) {
       let tr = transcripts.get(s.sessionId)
       if (!tr) {
+        if (now() - (missed.get(s.sessionId) ?? Number.NEGATIVE_INFINITY) < MISS_MS) return emptyTranscript()
         const path = findTranscript(projects, s)
-        if (!path) return emptyTranscript()
+        if (!path) {
+          missed.set(s.sessionId, now())
+          return emptyTranscript()
+        }
+        missed.delete(s.sessionId)
         tr = { ...newTail(path), subs: new Map() }
         transcripts.set(s.sessionId, tr)
       }
@@ -136,6 +146,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20): TranscriptR
     // Forgets the sessions that are gone, so a new one with a reused id starts over.
     keep(live) {
       for (const id of transcripts.keys()) if (!live.has(id)) transcripts.delete(id)
+      for (const id of missed.keys()) if (!live.has(id)) missed.delete(id)
     },
     cached: () => [...transcripts.keys()],
   }

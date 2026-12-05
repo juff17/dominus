@@ -11,8 +11,14 @@ import { errCode, errorMessage, logger } from './log.ts'
 
 const env = process.env
 
-// Approvals, notes and the tray's files.
+// Approvals, notes and the stop marks: what lasts one login.
 export const RUN = dir('run')
+// What outlasts a login: settings, logs, the todo list, the review marks and
+// the tray's lists (seen, dismissed, notified).
+export const STATE = dir('state')
+export const REVIEWED = join(STATE, 'reviewed')
+export const TRAY_LISTS = join(STATE, 'tray.json')
+export const STOPPED = join(RUN, 'stopped')
 export const LAYOUT_RUN = dir('layoutRun')
 // Touched by tmux.conf when the active tab changes; the viewer modes watch it.
 export const TAB_CHANGED = file('tabChanged')

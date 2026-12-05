@@ -9,7 +9,7 @@ import { existsSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errorMessage, logger } from '../core/log.ts'
-import { type ApprovalResult, type Proposal, readApprovals, runningNow } from './proposals.ts'
+import { type ApprovalResult, type Proposal, readProposals, runningNow } from './proposals.ts'
 import { t } from '../core/text.ts'
 
 const log = logger('watch')
@@ -69,7 +69,8 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
   }
 
   async function dropOrphans(live: ReadonlySet<string>, at: number): Promise<void> {
-    const orphans = readApprovals(dir).filter(p => p.claude_session && !live.has(p.claude_session))
+    // A hand-back too: with its session gone nothing would ever take it.
+    const orphans = readProposals(dir).filter(p => p.claude_session && !live.has(p.claude_session))
     const ids = new Set(orphans.map(p => p.id))
     for (const id of goneSince.keys()) if (!ids.has(id)) goneSince.delete(id)
     for (const p of orphans) {

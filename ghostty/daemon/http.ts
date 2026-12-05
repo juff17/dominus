@@ -5,6 +5,9 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { RouteScope, Scope } from './auth.ts'
+import { logger } from '../core/log.ts'
+
+const log = logger('dominusd')
 
 export type Params = Record<string, string>
 export type Request = {
@@ -87,11 +90,18 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
   return new Promise((resolve, reject) => {
     const parts: Buffer[] = []
     let size = 0
+    let over = false
     req.on('data', (chunk: Buffer) => {
       size += chunk.length
+      // Past the limit the rest is read and dropped, so the client hears
+      // 413 rather than a reset; far past it, the connection goes.
       if (size > limit) {
-        reject(new Problem(413, 'too-large', 'Too large', `At most ${limit} bytes`))
-        req.destroy()
+        if (!over) {
+          over = true
+          parts.length = 0
+          reject(new Problem(413, 'too-large', 'Too large', `At most ${limit} bytes`))
+        }
+        if (size > limit * 4) req.destroy()
         return
       }
       parts.push(chunk)
@@ -114,6 +124,9 @@ export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes
     raw: () => bytes(MAX_BYTES),
     body: async () => {
       const b = await bytes(MAX_JSON)
+      // Read before as raw bytes (an Idempotency-Key's check), under the
+      // larger limit.
+      if (b.length > MAX_JSON) throw new Problem(413, 'too-large', 'Too large', `At most ${MAX_JSON} bytes`)
       if (!b.length) return {}
       try {
         return JSON.parse(b.toString('utf8'))
@@ -193,6 +206,8 @@ export function strings(o: Obj, key: string): string[] | undefined {
 // One open text/event-stream. `send` writes an event; a client gone is
 // dropped on its next write.
 export type Stream = { send: (event: string, data: unknown) => void; close: () => void }
+// What a stream may hold unsent before its client counts as gone.
+const MAX_BUFFERED = 8 << 20
 
 export function eventStream(res: ServerResponse, onClose: () => void): Stream {
   res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' })
@@ -209,7 +224,16 @@ export function eventStream(res: ServerResponse, onClose: () => void): Stream {
   res.on('close', close)
   return {
     send: (event, data) => {
-      if (!closed) res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      if (closed) return
+      // A client that stopped reading (asleep, wedged) would have every
+      // snapshot buffered here: it's dropped, and reconnects when it wakes.
+      if (res.writableLength > MAX_BUFFERED) {
+        log.warn('stream dropped', { err: 'client not reading', bytes: res.writableLength })
+        res.destroy()
+        close()
+        return
+      }
+      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     },
     close: () => {
       res.end()

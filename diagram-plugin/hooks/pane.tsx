@@ -150,15 +150,54 @@ async function publish($: EngineInterface) {
   const file = await paneFile($)
   if (!file) return
   const list = (await read($, diagrams)).map(({ id, title, file, width, height }) => ({ id, title, file, width, height }))
-  const state = { session: await $.session.id(), diagrams: list, current: await read($, current) }
+  // closes: 1 tells dv this mod takes close requests (takeCloses).
+  const state = { session: await $.session.id(), diagrams: list, current: await read($, current), closes: 1 }
   await $.fs.write(file, JSON.stringify(state))
 }
 
-// dv closes tabs by rewriting the pane file, which the mod can't watch, so a
-// change starts from the tabs the file says this session still has.
+// dv closes a tab by leaving a request in <pane file>.closed/, an empty file
+// named for the diagram's id (ghostty/services/diagrams.ts askClose), never by
+// writing the pane file this writes too, so neither undoes the other. Taken
+// before a change: those tabs go, the pane file is written again, then the
+// requests taken go. One that comes meanwhile waits for the next change.
+const closesDir = (file: string) => `${file.replace(/\.json$/, '')}.closed`
+
+async function takeCloses($: EngineInterface, file: string) {
+  const dir = closesDir(file)
+  let names: string[]
+  try {
+    names = (await $.fs.list(dir)).map(e => e.name)
+  } catch {
+    // No folder: nothing asked.
+    return
+  }
+  if (!names.length) return
+  const gone = new Set(
+    names.flatMap(n => {
+      try {
+        return [decodeURIComponent(n)]
+      } catch {
+        return []
+      }
+    }),
+  )
+  const before = await read($, diagrams)
+  const showing = before[Math.min(await read($, current), before.length - 1)]
+  const list = await update($, diagrams, all => all.filter(d => !gone.has(d.id)))
+  const kept = showing ? list.indexOf(showing) : -1
+  await update($, current, i => clamp(kept >= 0 ? kept : i, 0, Math.max(0, list.length - 1)))
+  await publish($)
+  await $.process.run(['rm', '-f', ...names.map(n => `${dir}/${n}`)])
+  log($, 'info', 'viewer closes taken', { count: names.length, closed: before.length - list.length })
+}
+
+// An older dv closed tabs by rewriting the pane file, which the mod can't
+// watch, so a change starts from the tabs the file says this session still
+// has, after the closes dv asked for.
 async function syncFromViewer($: EngineInterface) {
   const file = await paneFile($)
   if (!file) return
+  await takeCloses($, file)
   let shown: { session?: unknown; diagrams?: unknown; current?: unknown }
   try {
     shown = JSON.parse(await $.fs.read(file))
@@ -213,7 +252,7 @@ export async function endSession($: EngineInterface, reason: string) {
     await update($, current, () => 0)
     await publish($)
   } else if (!(await jobId($))) {
-    await $.process.run(['rm', '-f', file])
+    await $.process.run(['rm', '-rf', file, closesDir(file)])
   }
 }
 
@@ -225,7 +264,7 @@ async function pruneJobFiles($: EngineInterface) {
   const panes = `${await cacheDir($)}/panes`
   for (const { name } of await $.fs.list(panes)) {
     const job = name.match(/^job-(.+)\.json$/)?.[1]
-    if (job && !(await $.fs.exists(`${jobs}/${job}`))) await $.process.run(['rm', '-f', `${panes}/${name}`])
+    if (job && !(await $.fs.exists(`${jobs}/${job}`))) await $.process.run(['rm', '-rf', `${panes}/${name}`, closesDir(`${panes}/${name}`)])
   }
 }
 

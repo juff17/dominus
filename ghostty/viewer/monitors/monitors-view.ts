@@ -65,13 +65,19 @@ const expireNote = expireNotes(s, draw)
 // The agents as dominusd sends them, which also says when it stopped
 // answering: Running is then its last list, and the footer says so.
 const feed = agentsFeed()
-const fx = monitorsEffects(s, { ...world(undefined, undefined, feed), draw, quit: () => ov.quit(), outside }, { layout })
+const w = world(undefined, undefined, feed)
+const fx = monitorsEffects(s, { ...w, draw, quit: () => ov.quit(), outside }, { layout })
 const loaded = fx.load()
 // The panel opens once dominusd has said which agents there are: before
 // that every proposal would sit on a stand-in row, and the panel empty
 // itself when the agents came.
 void fx.ready().then(() => {
-  if (how === '--approval') openOn(s, id)
+  // With dominusd down there's no list to open on: saying none waits would
+  // be wrong.
+  if (how && feed.isDown()) s.note = { text: t('monitors.notes.apiDown'), tone: 'warn' }
+  // No list came: why, rather than "nothing is waiting".
+  else if (how && w.proposalsError()) s.note = { text: w.proposalsError(), tone: 'bad' }
+  else if (how === '--approval') openOn(s, id)
   else if (how === '--approvals') openOldest(s)
   log.info('monitors opened', { hosts: s.hosts.length, agents: s.agents.length, proposals: s.proposals.length, approval: how ? id || 'oldest' : undefined })
   draw()

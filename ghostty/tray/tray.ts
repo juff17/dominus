@@ -60,13 +60,18 @@ export function commands(d: Deps): Record<string, (args: string[]) => Promise<un
   return {
     snapshot: () => log.span('snapshot', {}, () => snapshot(d), { level: 'debug' }),
     // The widget names the rows it drew; the CLI names none, for all of them.
-    seen: async ids => body(await d.call('POST', '/v1/tray/seen', { itemIds: ids })),
+    seen: async ids => {
+      if (!(await d.ensure())) throw new Error(t('api.down'))
+      return body(await d.call('POST', '/v1/tray/seen', { itemIds: ids }))
+    },
     act: async ([action = '', id = '']) => {
+      if (!(await d.ensure())) throw new Error(t('api.down'))
       const r = shown(body(await d.call('POST', '/v1/tray/act', { action, itemId: id }, true)))
       log.info('action ran', { action, id, ok: r.ok, message: r.message })
       d.print(r)
     },
     hub: async () => {
+      if (!(await d.ensure())) throw new Error(t('api.down'))
       const r = shown(body(await d.call('POST', '/v1/layout/hub')))
       log.info('hub shown', { ok: r.ok, message: r.message })
       d.print(r)

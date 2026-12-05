@@ -2,8 +2,10 @@
 // background job, listing that session's diagrams as PNGs. The diagram
 // viewer and dominusd both read them here.
 
-import { readdirSync, statSync } from 'node:fs'
+import { mkdirSync, readdirSync, statSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { errCode } from '../core/log.ts'
 
 // Where the mod keeps those files.
 export const panesDir = (env: NodeJS.ProcessEnv = process.env): string => `${env.XDG_CACHE_HOME || `${homedir()}/.cache`}/claude-diagram-pane/panes`
@@ -53,4 +55,86 @@ export function paneState(json: unknown): PaneState | undefined {
   if (!Array.isArray(diagrams) || !diagrams.every(isDiagram)) return undefined
   const current = 'current' in json && typeof json.current === 'number' ? json.current : undefined
   return { ...json, diagrams, current }
+}
+
+// ------------------------------------------------------------ closing
+
+// dv closes a diagram by leaving a request in <pane file>.closed/, one empty
+// file named for the diagram's id, which the mod takes on its next change
+// (diagram-plugin/hooks/pane.tsx): it drops those tabs, writes the pane file
+// again, then removes the requests it took. dv never writes the pane file,
+// which the mod writes too, so neither can undo the other: a diagram the mod
+// adds meanwhile stays, and a close it hasn't taken yet is only waiting.
+// Every reader leaves out what waits to close.
+export const closesDir = (paneFile: string): string => `${paneFile.replace(/\.json$/, '')}.closed`
+
+// The id as a file name: no slash, and no dots, so never . or ..
+export const closeName = (id: string): string => encodeURIComponent(id).replace(/\./g, '%2E')
+
+export const idOf = (d: Diagram): string | undefined => {
+  const id: unknown = (d as { id?: unknown }).id
+  return typeof id === 'string' && id ? id : undefined
+}
+
+// The ids waiting to close; none when there's no folder.
+export function closing(paneFile: string): Set<string> {
+  let names: string[]
+  try {
+    names = readdirSync(closesDir(paneFile))
+  } catch (err) {
+    if (errCode(err) === 'ENOENT' || errCode(err) === 'ENOTDIR') return new Set()
+    throw err
+  }
+  return new Set(
+    names.flatMap(n => {
+      try {
+        return [decodeURIComponent(n)]
+      } catch {
+        // Not one dv wrote.
+        return []
+      }
+    }),
+  )
+}
+
+// Whether the mod that writes this file takes close requests (0.5 on): it
+// says so in the file. An older one's tabs are closed by rewriting the file.
+export const takesCloses = (s: PaneState): boolean => s.closes === 1
+
+// Throws when the request can't be written. The pane file's time is moved
+// too, so every viewer watching the folder (dv in the pane and in the Alt+D
+// window) reads it again; its contents stay the mod's.
+export function askClose(paneFile: string, id: string): void {
+  const dir = closesDir(paneFile)
+  mkdirSync(dir, { recursive: true })
+  writeFileSync(join(dir, closeName(id)), '')
+  const now = new Date()
+  try {
+    utimesSync(paneFile, now, now)
+  } catch (err) {
+    // Gone meanwhile (its session ended): the request waits for nothing.
+    if (errCode(err) !== 'ENOENT') throw err
+  }
+}
+
+// The list less what waits to close, the same diagram current where it
+// stays.
+export function withoutClosing<S extends PaneState>(state: S, waiting: ReadonlySet<string>): S {
+  if (!waiting.size) return state
+  const at = state.diagrams[state.current ?? 0]
+  const diagrams = state.diagrams.filter(d => !waiting.has(idOf(d) ?? '\0'))
+  const kept = at ? diagrams.indexOf(at) : -1
+  const current = Math.max(0, kept >= 0 ? kept : Math.min(state.current ?? 0, diagrams.length - 1))
+  return { ...state, diagrams, current }
+}
+
+// A pane file last written before its tab server started (`started`, tmux's
+// #{start_time} in seconds) is an earlier server's: a reboot or a restarted
+// server reused the pane's number, and the session that drew those is gone.
+// A session that goes on there writes its file afresh as it starts.
+export function fromEarlierServer(paneFile: string, started: string): boolean {
+  const at = Number(started)
+  if (!started || !Number.isFinite(at) || at <= 0) return false
+  const st = statSync(paneFile, { throwIfNoEntry: false })
+  return !!st && st.mtimeMs < at * 1000
 }
