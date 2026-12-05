@@ -179,6 +179,11 @@ const closesDir = (file: string) => `${file.replace(/\.json$/, '')}.closed`
 // link to ~/.ssh would otherwise have every file there removed.
 const CLOSE_NAME = /^\d+-[a-z0-9]+$/
 
+// Removes the requests taken from the folder they were listed in, by its
+// device and inode: one swapped for a link meanwhile (writing the pane file
+// takes a moment) is another folder, and nothing there goes.
+const REMOVE_IN = 'cd -P -- "$1" && [ "$(stat -c %d:%i .)" = "$2" ] && shift 2 && rm -f -- "$@"'
+
 async function takeCloses($: EngineInterface, file: string) {
   const dir = closesDir(file)
   const here = await $.fs.stat(dir).catch(() => null)
@@ -186,6 +191,7 @@ async function takeCloses($: EngineInterface, file: string) {
     log($, 'warn', 'viewer closes refused', { path: dir, err: 'a link' })
     return
   }
+  const id = (await $.process.run(['stat', '-c', '%d:%i', '--', dir])).stdout.trim()
   let names: string[]
   try {
     names = (await $.fs.list(dir)).filter(e => !e.isLink).map(e => e.name).filter(n => CLOSE_NAME.test(n))
@@ -211,7 +217,7 @@ async function takeCloses($: EngineInterface, file: string) {
   await publish($)
   // Only the listing goes: a closed diagram's picture stays on disk, as
   // dominusd's DELETE and the desktop's × promise.
-  await $.process.run(['rm', '-f', ...names.map(n => `${dir}/${n}`)])
+  if (id) await $.process.run(['sh', '-c', REMOVE_IN, 'sh', dir, id, ...names])
   log($, 'info', 'viewer closes taken', { count: names.length, closed: before.length - list.length })
 }
 

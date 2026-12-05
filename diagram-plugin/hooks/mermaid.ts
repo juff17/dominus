@@ -56,8 +56,14 @@ async function resize($: EngineInterface, file: string, geometry: string) {
 // agent can write, and a file there named in advance (the browser's config
 // mmdc reads, the source, the picture ImageMagick rewrites) could be a link
 // it planted or swapped in. Only the finished files go there, by rename,
-// which replaces a link rather than follow it.
+// which replaces a link rather than follow it. It's made in the data
+// folder, in home as the cache is, so that rename is one: from /tmp (its own
+// file system here) mv would delete the pane file, then write it anew, and
+// dv would see it gone in between. Where that can't be made, /tmp will do.
 export async function scratch($: EngineInterface): Promise<string | null> {
+  const data = (await $.env.get('XDG_DATA_HOME')) || `${await $.env.get('HOME')}/.local/share`
+  const near = await $.process.run(['sh', '-c', 'mkdir -p -- "$1" && mktemp -d -p "$1" render.XXXXXXXX', 'sh', `${data}/claude-diagram-pane/tmp`])
+  if (near.exitCode === 0 && near.stdout.trim()) return near.stdout.trim()
   const made = await $.process.run(['mktemp', '-d', '-t', 'diagram-pane.XXXXXXXX'])
   return made.exitCode === 0 ? made.stdout.trim() || null : null
 }

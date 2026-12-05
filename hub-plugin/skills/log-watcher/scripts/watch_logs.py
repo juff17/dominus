@@ -34,6 +34,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter, deque
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -491,6 +492,7 @@ def run_k8s(args, filt):
     # kubectl logs -l never picks up pods created after it starts, so restart
     # the stream whenever the pod set changes.
     failures = 0  # streams in a row that ended before STREAM_OK
+    replays = Replays()
     while True:
         where = f"{len(pods)} pod(s) {selector} in {args.context}/{args.namespace}"
         if not failures:
@@ -500,13 +502,13 @@ def run_k8s(args, filt):
         # reconnect or a new pod's start (a crash's first line before its
         # trace) would lose the rest. A restart for a new pod set reads back
         # the few seconds the old pods were streamed through already, which
-        # --dedup takes as repeats.
+        # Replays drops.
         cmd = kubectl(args, "logs", "-f", "-l", selector, "--all-containers", "--prefix",
                       "--max-log-requests", "50", "--since-time", rfc3339(since), "--tail=-1")
         started = time.monotonic()
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
-        reader = threading.Thread(target=feed_prefixed, args=(proc, filt), daemon=True)
+        reader = threading.Thread(target=feed_prefixed, args=(proc, filt, replays), daemon=True)
         reader.start()
         while proc.poll() is None:
             time.sleep(POD_POLL)
@@ -521,6 +523,7 @@ def run_k8s(args, filt):
             if new.keys() != pods.keys():
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
+                replays.restart(time.monotonic() - POD_POLL)
                 failures = 0
                 proc.terminate()
                 break
@@ -539,11 +542,46 @@ def run_k8s(args, filt):
         reader.join(timeout=5)
 
 
-def feed_prefixed(proc, filt):
+class Replays:
+    """What each pod's container sent lately, so the stretch a restart for a
+    new pod set reads back is dropped, rather than told again as repeats of
+    errors that happened once. A container's replay comes before anything
+    new from it, so the first line it doesn't owe ends its replay."""
+
+    def __init__(self, keep=2 * POD_POLL):
+        self.keep = keep
+        self.recent = {}  # (pod, container) -> deque of (monotonic time, line)
+        self.owed = {}  # (pod, container) -> Counter of lines the restart sends again
+        self.lock = threading.Lock()
+
+    def replayed(self, key, line):
+        with self.lock:
+            owed = self.owed.get(key)
+            if owed:
+                if owed[line]:
+                    owed[line] -= 1
+                    return True
+                del self.owed[key]
+            t = time.monotonic()
+            q = self.recent.setdefault(key, deque())
+            q.append((t, line))
+            while q and t - q[0][0] > self.keep:
+                q.popleft()
+            return False
+
+    def restart(self, since):
+        """The stream starts again from `since`, a time.monotonic()."""
+        with self.lock:
+            self.owed = {k: Counter(line for t, line in q if t >= since) for k, q in self.recent.items()}
+
+
+def feed_prefixed(proc, filt, replays=None):
     for line in proc.stdout:
         # --prefix lines look like "[pod/NAME/CONTAINER] message"
         m = re.match(r"\[pod/([^/\]]+)/([^\]]+)\] ?(.*)", line)
         if m:
+            if replays and replays.replayed((m.group(1), m.group(2)), m.group(3)):
+                continue
             filt.feed(m.group(1), m.group(3))
         else:
             filt.feed("kubectl", line)

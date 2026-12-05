@@ -483,6 +483,19 @@ class Kubernetes(Watch):
                                         "[error] kubectl: error: You must be logged in to the server"])
 
 
+    def test_a_restart_for_a_new_pod_set_drops_what_it_reads_back_once(self):
+        # The pod set changed: the new stream reads back the old pod's last
+        # seconds, then goes on. Only what's new reaches the filter.
+        replays, fed = watch_logs.Replays(), []
+        filt = SimpleNamespace(feed=lambda source, text: fed.append((source, text)))
+        old = ["[pod/api-1/app] ERROR charge failed\n", "[pod/api-1/app] INFO fine\n"]
+        watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(old)), filt, replays)
+        replays.restart(0)
+        again = [*old, "[pod/api-2/app] ERROR charge failed\n", "[pod/api-1/app] ERROR charge failed\n"]
+        watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(again)), filt, replays)
+        self.assertEqual(fed, [("api-1", "ERROR charge failed"), ("api-1", "INFO fine"),
+                               ("api-2", "ERROR charge failed"), ("api-1", "ERROR charge failed")])
+
 class WatchCommandLine(unittest.TestCase):
     def test_bad_arguments_exit_2(self):
         for argv, why in ((["docker", "api", "--only-match"], "--only-match needs"),

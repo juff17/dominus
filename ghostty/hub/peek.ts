@@ -110,18 +110,28 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     return outer('set', '-wu', '-t', hub, '@peek_pane', ';', 'set', '-wu', '-t', hub, 'pane-border-status')
   }
 
-  // One open at a time: `run` waits for none in flight, then holds it.
+  // One open at a time: `run` waits for none in flight, then holds it. One
+  // asked for meanwhile (the tray's Go during a preview) opens after it, the
+  // last asked winning, rather than being lost.
+  let next: Agent | null = null
   async function exclusively(run: () => Promise<void>) {
     opening = true
     try {
       await run()
     } finally {
       opening = false
+      const a = next
+      next = null
+      if (a) void openSession(a)
     }
   }
 
   async function openSession(a: Agent | null) {
-    if (!a || opening) return
+    if (!a) return
+    if (opening) {
+      next = a
+      return
+    }
     cancelPreview()
     await exclusively(() => open(a))
   }

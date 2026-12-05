@@ -105,7 +105,14 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined)
   const publish = () => {
     if (!streams.size) return
-    const snap = snapshot()
+    let snap: Snapshot
+    try {
+      snap = snapshot()
+    } catch (err) {
+      // Called every second and from callbacks: thrown, it would end dominusd.
+      warnOnce(log, 'snapshot failed', err)
+      return
+    }
     // Whole, stale text and all: "behind 12 s" must not stay at 11.
     const key = JSON.stringify(snap)
     if (key === last) return
@@ -155,7 +162,11 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     publish,
     subscribe: s => {
       streams.add(s)
-      s.send('snapshot', snapshot())
+      try {
+        s.send('snapshot', snapshot())
+      } catch (err) {
+        warnOnce(log, 'snapshot failed', err)
+      }
       return () => streams.delete(s)
     },
     streams: () => streams.size,

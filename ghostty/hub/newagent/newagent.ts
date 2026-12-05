@@ -349,7 +349,8 @@ function startWith() {
 // `f` is null for a note or a gap; `input` is the text field that fills the
 // rest of the row, `part` the code points of it this row shows, all of them
 // when left off.
-type Row = { f: Field | null; spans: Span[]; input?: TextField; ghost?: string; part?: [number, number] }
+// `part` is the prompt's slice a row shows; `last`, that it's the prompt's last row.
+type Row = { f: Field | null; spans: Span[]; input?: TextField; ghost?: string; part?: [number, number]; last?: boolean }
 
 function body(w: number): Row[] {
   const rows: Row[] = []
@@ -405,7 +406,7 @@ function promptBody(w: number): Row[] {
     const mark = i === 0 && r > 0 ? '↑' : i === room - 1 && r < n - 1 ? '↓' : ''
     const name = i === 0 ? t('newAgent.fields.prompt') : ''
     const spans: Span[] = [...fieldLabel(name, entry.field === 'prompt', LABEL_COLS - 2), [mark.padEnd(2), fg(P.overlay1)]]
-    return { f: 'prompt', spans, input: 'prompt', part: [starts[r], starts[r + 1] ?? length(text)] }
+    return { f: 'prompt', spans, input: 'prompt', part: [starts[r], starts[r + 1] ?? length(text)], last: r === n - 1 }
   })
 }
 
@@ -415,8 +416,9 @@ function drawRow(r: Row, w: number): string {
   const { text, at } = entry[r.input]
   const chars = [...text]
   const [from, to] = r.part ?? [0, chars.length]
-  // A caret on the next row's start is that row's, but for the end.
-  const here = entry.field === r.f && at >= from && (at < to || to === chars.length)
+  // A caret on the next row's start is that row's, but at the end it's the
+  // last row's: a row a trailing space wrapped is followed by an empty one.
+  const here = entry.field === r.f && at >= from && (at < to || (at === to && (r.last ?? true)))
   const input = field({ text: chars.slice(from, to).join(''), at: at - from, w: w - lw, focused: here, ghost: here ? (r.ghost ?? '') : '' })
   return render(r.spans, lw, BOX) + render(input, w - lw, BOX)
 }

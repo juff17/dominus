@@ -380,9 +380,12 @@ export function startedOne(s: MonitorsState, want: string): void {
 // The drawer keeps the PRs it opened for while a refresh moves the list
 // under it; a mark made in it changes them, as its hint says.
 function remark(s: MonitorsState, d: Drawer, mark: () => void): void {
+  // Space moves the cursor on: with no marks left, the PR it was on, not the
+  // next one.
+  const was = selectedPr(s)
   mark()
-  const now = targets(s)
-  if (now.length) d.prs = now
+  if (s.prs.marked.size) d.prs = targets(s)
+  else if (was) d.prs = [was.pr]
 }
 
 function drawerKey(s: MonitorsState, d: Drawer, key: string): Act {

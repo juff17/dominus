@@ -24,14 +24,15 @@
         "~/.config/glab-cli",
         "~/.docker/config.json",
         "~/**/.env",
-        "~/**/.env.*",
+        "~/**/.env.local",
+        "~/**/.env.*.local",
         "/run/user/*/agent-hub/api.token",
         "/tmp/agent-hub/api.token"
       ],
       "allowWrite": [
         "~/.npm",
         "~/.cache",
-        "~/.local/share/pnpm",
+        "~/.local/share/pnpm/store",
         "~/.local/state/agent-hub"
       ],
       "denyWrite": [

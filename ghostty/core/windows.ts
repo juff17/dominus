@@ -181,9 +181,10 @@ export function editorTarget(path: string): Target {
     is: w => {
       const e = app(w)
       if (!e || !name) return false
+      // The folder comes after the file, before a profile's name if any.
       const ws = words(w.title.slice(0, -e.length).replace(/^● /, ''))
-      const root = ws.at(-1)
-      return root === name || (ws.length > 1 && ws[0] === name && root === parent)
+      const roots = ws.length > 1 ? ws.slice(1) : ws
+      return roots.includes(name) || (ws.length > 1 && ws[0] === name && roots.includes(parent))
     },
     owner: w => !!app(w),
     terms: [name],
@@ -239,9 +240,10 @@ export function pageTarget(url: string, browser: string): Target {
   return { is: w => hints.length > 0 && owner(w) && hints.every(h => hasToken(w.title, h)), owner, terms: hints.slice(0, 1) }
 }
 
-// Each hint whole: ENG-41 isn't ENG-412's tab, nor #12 #123's.
+// Each hint whole: ENG-41 isn't ENG-412's tab, nor #12 #123's, nor acme/gad
+// acme/gad.js's.
 const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-const hasToken = (title: string, hint: string): boolean => new RegExp(`(?<![\\w-])${escaped(hint)}(?![\\w-])`).test(title)
+const hasToken = (title: string, hint: string): boolean => new RegExp(`(?<![\\w-])${escaped(hint)}(?![\\w.-])`).test(title)
 
 // ------------------------------------------------------------ the default apps
 

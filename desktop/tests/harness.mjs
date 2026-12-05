@@ -74,7 +74,13 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
       if (process.env.DESKTOP_TEST_LOG) {
         for (const f of readdirSync(w.root, { recursive: true })) if (String(f).endsWith('desktop.log')) console.error(readFileSync(join(w.root, String(f)), 'utf8').slice(-6000))
       }
-      await app.close()
+      // One that won't close (a test that failed half way) is killed, so
+      // the run goes on rather than waiting out its timeout.
+      const shut = await Promise.race([app.close().then(() => true), sleep(15000).then(() => false)])
+      if (!shut) {
+        console.error('electron would not close: killed')
+        app.process().kill('SIGKILL')
+      }
       await w.close()
     },
   }

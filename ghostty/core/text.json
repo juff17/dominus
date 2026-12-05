@@ -1796,6 +1796,10 @@
       "expired": "expired",
       "restarted": "restarted",
       "ended": "ended"
+    },
+    "sandbox": {
+      "holdsHome": "A sandboxed agent can't start in {path}: it holds your home folder, which the sandbox can't keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
+      "holdsCheckout": "A sandboxed agent can't start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder."
     }
   },
   "hub": {
@@ -1885,6 +1889,7 @@
     "notes": {
       "answerKeys": "a and d answer permission prompts",
       "promptMoved": "The prompt under the cursor just changed. Look it over, then press the key again.",
+      "selectionMoved": "The agent under the cursor just left, and the cursor moved on. Look it over, then press the key again.",
       "apiDown": "dominusd isn't answering ({err}): the board is as it last was",
       "apiUp": "dominusd is answering again",
       "openToAnswer": "Open a background session{key} to answer it",

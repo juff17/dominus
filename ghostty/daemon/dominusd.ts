@@ -20,10 +20,11 @@ import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
 import { onNewBuild } from '../core/build.ts'
 import { file } from '../core/contract.ts'
+import { logCrashes } from '../core/crash.ts'
 import { errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
 import { REVIEWED, RUN, STOPPED, TRAY_LISTS } from '../core/paths.ts'
-import { alivePid } from '../core/procfs.ts'
+import { alivePid, readCmdline } from '../core/procfs.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { type Context, createContext } from './context.ts'
 import { MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
@@ -60,14 +61,15 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
     route('POST', '/v1/tokens', 'admin', async req => {
       const o = objectBody(await req.body())
       const name = str(o, 'name', { required: true }) ?? ''
+      if (name.length > 80) throw invalid('name', 'a name of 80 characters at most')
       const asked = strings(o, 'scopes') ?? []
       if (!asked.length) throw invalid('scopes', 'name at least one scope')
       for (const s of asked) {
         if (!isScope(s) || !MINTABLE.includes(s)) throw invalid('scopes', `a token can't be given ${s}`)
         if (!req.scopes.has(s)) throw forbidden(s)
       }
-      const token = tok.mint(asked as Scope[], name.slice(0, 80))
-      ctx.log.info('token minted', { id: name.slice(0, 80), scopes: asked })
+      const token = tok.mint(asked as Scope[], name)
+      ctx.log.info('token minted', { id: name, scopes: asked })
       return ok({ token, scopes: asked }, 201)
     }),
     route('GET', '/v1/tokens', 'admin', () => ok({ tokens: tok.list() })),
@@ -126,7 +128,14 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
     const started = performance.now()
-    const url = new URL(req.url ?? '/', 'http://dominusd')
+    let url: URL
+    try {
+      url = new URL(req.url ?? '/', 'http://dominusd')
+    } catch {
+      // //[ and the like: Node's parser takes them, URL doesn't.
+      send(res, problemReply(new Problem(400, 'bad-path', 'That path cannot be read')))
+      return
+    }
     const method = req.method ?? 'GET'
     const scopes = tok.scopesOf(req.headers.authorization)
     if (url.pathname === '/v1/events' && method === 'GET' && !scopes?.has('read')) {
@@ -222,7 +231,21 @@ async function once(): Promise<void> {
   process.stdout.write(`${JSON.stringify(await look.tick(), null, 2)}\n`)
 }
 
+// A copy of dominusd at `pid`: one killed hard leaves its pid file, and the
+// pid may since be another program's, which mustn't keep dominusd out.
+function isDominusd(pid: number): boolean {
+  if (!alivePid(pid)) return false
+  try {
+    return readCmdline(pid).includes('daemon/dominusd.ts')
+  } catch {
+    // Not ours to read (another user's): not ours at all.
+    return false
+  }
+}
+
 async function main(): Promise<void> {
+  // Clients start it with no stderr: a crash is said in its log or nowhere.
+  logCrashes(log)
   if (process.argv.includes('--once')) return once()
   // Out of the folder the client that started it was in: a worktree that's
   // removed later would leave every program dominusd runs without one.
@@ -258,7 +281,7 @@ async function main(): Promise<void> {
     lastUsed = Date.now()
   }
   try {
-    if (!claim(pidFile, process.pid, alivePid)) {
+    if (!claim(pidFile, process.pid, isDominusd)) {
       log.debug('already running', { pid: process.pid })
       return
     }

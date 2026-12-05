@@ -79,6 +79,22 @@ class Guard(unittest.TestCase):
         out = self.hook("mcp__jira__transitionJiraIssue", {**MOVE, "transition": {"id": "31"}}, tool_use_id="toolu_2")
         self.assertDenied(out, "allows one move")
 
+    def test_the_role_is_the_command_the_prompt_runs_not_one_it_mentions(self):
+        # A tester whose instructions mention the reviewer's command is still a tester.
+        self.start("/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nFrom the hub: unlike /dominus:review, comment once.")
+        self.assertIsNone(self.hook("addCommentToJiraIssue", COMMENT), "a tester's one comment")
+        self.start("From the hub: Ask first. Unlike /dominus:ticket-work, read only.\n\nMy prompt:\n/dominus:review https://x/pull/1")
+        self.assertDenied(self.hook("transitionJiraIssue", MOVE), "review skill only reads")
+        self.start("<command-message>dominus:ticket-work</command-message>\n<command-name>/dominus:ticket-work</command-name>")
+        self.assertIsNone(self.hook("transitionJiraIssue", MOVE), "typed as a slash command")
+
+    def test_the_one_move_sets_no_field_and_a_call_naming_no_move_isnt_it(self):
+        sprint = {"cloudId": "https://acme.atlassian.net", "issueIdOrKey": "ENG-412", "sprintId": 42}
+        self.assertDenied(self.hook("transitionJiraIssue", sprint), "also sets sprintId")
+        labels = {**MOVE, "fields": {"labels": ["x"]}}
+        self.assertDenied(self.hook("transitionJiraIssue", labels), "also sets labels")
+        self.assertIsNone(self.hook("transitionJiraIssue", {**MOVE, "fields": {"assignee": ASSIGN}}), "the move, assigning")
+
     def test_moves_are_counted_per_session(self):
         self.assertIsNone(self.hook("mcp__atlassian__transitionJiraIssue", MOVE))
         self.assertIsNone(self.hook("mcp__atlassian__transitionJiraIssue", MOVE, session="s2", tool_use_id="toolu_2"))

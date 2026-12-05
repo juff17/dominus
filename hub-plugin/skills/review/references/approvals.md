@@ -31,7 +31,8 @@ python3 ${CLAUDE_PLUGIN_ROOT}/skills/review/scripts/approval.py propose comment 
 - `--path` is the file's path in the repo, as the diff names it.
 - `--line` is a line inside the PR's diff. `RIGHT`, the default, counts lines
   in the new file (added or kept lines). `LEFT` counts lines in the old file
-  (removed lines). A line outside the diff can't take a comment, so put it on
+  (removed lines). On GitLab the script finds a kept line's place in the old
+  file itself, which GitLab needs too. A line outside the diff can't take a comment, so put it on
   the nearest changed line.
 - `--body` is the comment exactly as `peer-comments.md` writes it, passed as
   one quoted argument.

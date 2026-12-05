@@ -117,6 +117,9 @@ READERS = {"cat", "head", "tail", "less", "more", "jq", "wc", "stat", "ls", "fil
 # token's folder is nothing to them.
 LISTERS = {"ls", "stat", "du", "cd", "pushd", "test", "[", "realpath", "readlink", "dirname", "basename", "echo",
            "printf", "mkdir"}
+# What find may hand what it finds to without reading it: no option of
+# theirs reads a file's contents.
+FIND_LISTERS = {"ls", "stat", "test", "["}
 # What a shell or Python reads its program from when named as the script.
 STDIN_NAMES = {"-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"}
 # Programs that only show or search text: approval.py and approve in their
@@ -1053,9 +1056,10 @@ def _find_reads(words, cwd, files):
     named = [j for j in range(k, len(args) - 1) if args[j] in ("-name", "-iname", "-path", "-ipath", "-wholename")]
     negated = [j for j in named if j > 0 and args[j - 1] in ("!", "-not")]
     tests = [args[j + 1] for j in named if j not in negated]
-    # Or'ed tests (-o) don't narrow what it finds, nor a negated one with no
-    # other test beside it (! -name x finds the rest).
-    loose = any(a in ("-regex", "-iregex", "-o", "-or") for a in args) or (
+    # Or'ed tests (-o) don't narrow what it finds, nor a group (! \( … \)
+    # finds all the group doesn't), nor a negated test with no other test
+    # beside it (! -name x finds the rest).
+    loose = any(a in ("-regex", "-iregex", "-o", "-or", "(", ")") for a in args) or (
         not tests and any(a in ("!", "-not") for a in args))
     depth = next((int(args[j + 1]) for j in range(len(args) - 1) if args[j] == "-maxdepth" and args[j + 1].isdigit()), None)
     for f in files:
@@ -1143,9 +1147,10 @@ def names_file(command, files, cwd):
                     return True
                 continue
         if name == "find":
-            # ls, du or stat of what it finds lists it, never reads it.
+            # ls or stat of what it finds lists it, never reads it (du is
+            # left out: --files0-from reads a file's contents).
             by = _found_by(words, flat)
-            if _acts_on_found(words, flat) and not (by and by <= LISTERS) and _find_reads(words, at, files):
+            if _acts_on_found(words, flat) and not (by and by <= FIND_LISTERS) and _find_reads(words, at, files):
                 return True
             continue
         if any(_hits(w, at, files) for w in c.words):
@@ -1244,7 +1249,8 @@ def moves_state(command, cwd=None):
     """Whether a command line runs approval.py with the folders it reads
     (its settings, its approvals and their log) moved for it: an assignment,
     env X= or export X= anywhere in the same line, bash -c and eval too."""
-    flat = [c for c, _ in _walk(command, cwd or os.getcwd())]
+    here = cwd or _here()
+    flat = [c for c, _ in _walk(command, here)]
 
     # approval.py anywhere in what runs (python3 -u approval.py, a wrapper's
     # options), or run as a module: -m approval, -Bm approval, or a module
@@ -1263,11 +1269,18 @@ def moves_state(command, cwd=None):
         # A module that runs another it's given: approval among its words.
         return module in RUNNERS and any(x == "approval" or x.endswith(".approval") or Path(x).name == "approval.py" for x in rest)
 
+    def runs_inside(c):
+        # What it runs as commands of its own (bash -c, eval, a here-document)
+        # gets its assignments: XDG_STATE_HOME=x bash -c 'approval.py …'.
+        return any(runs_it(ic.words) for text in _inner(c) for ic, _ in _walk(text, here))
+
     carried = False
     for c in flat:
         moved = any(MOVES_STATE.match(w) for w in _assignments(c.words))
         run = unwrap(c.words)
         if run and Path(run[0]).name not in TEXT_PROGRAMS and runs_it(c.words) and (moved or carried):
+            return True
+        if (moved or carried) and runs_inside(c):
             return True
         # Left in the shell for the commands after: export X=, or X= alone.
         if moved and _program(c.words) in ("", "export", "declare", "typeset", "readonly", "local"):
@@ -1325,7 +1338,8 @@ def file_refusal(tool, tool_input):
         # judged by its name, which is what the denials match first.
         LOG.debug("path unresolvable", err=e)
         real = path
-    secrets = _protected("api") + _protected("apiToken")
+    reads = tool not in WRITERS
+    secrets = _protected("api", reads=reads) + _protected("apiToken", reads=reads)
     # Where dominusd keeps them, or one of their names in a folder named as
     # theirs: a fixture elsewhere called api.token is not the token.
     hub_folder = path.parent.name == "agent-hub"
@@ -1348,9 +1362,11 @@ def main():
         return decide()
     except Exception as e:  # any bug here must deny, not allow
         LOG.error("guard failed", err=e)
+        reason = ("The approval guard couldn't read this command; write it more simply." if not isinstance(e, ImportError)
+                  else f"The dominus plugin's files are incomplete ({e}): ask the user to reinstall it. Until then "
+                  "every command is refused.")
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny",
-                                                 "permissionDecisionReason": "The approval guard couldn't read this "
-                                                 "command; write it more simply."}}))
+                                                 "permissionDecisionReason": reason}}))
         return 0
 
 

@@ -391,9 +391,15 @@ class Guard(unittest.TestCase):
             f"find {run} -type f -exec cat {{}} +",
             f"find {run} ! -name '*.json' | xargs cat",
             "find / -name 'api.*' -exec cat {} +",
+            f"find {run} ! \\( -name a \\) -exec cat {{}} +",
+            f"find {run} -name api.token -exec du --files0-from={{}} \\;",
             f"export XDG_STATE_HOME=/tmp/f; python3 {SCRIPT} propose push https://x/pull/1 --session s",
+            f"XDG_STATE_HOME=/tmp/f bash -c 'python3 {SCRIPT} propose push https://x/pull/1 --session s'",
+            f"env HOME=/tmp/h sh -c 'python3 {SCRIPT} list'",
         ):
             self.assertEqual(self.hook(command), "deny", command)
+        # The Grep tool, as grep -r in Bash.
+        self.assertEqual(self.hook("", "Grep", {"pattern": "x", "path": "/tmp"}), "allow")
 
     def test_the_file_tools_judge_where_a_file_is_not_its_name_alone(self):
         for tool in ("Write", "Edit"):
@@ -410,6 +416,11 @@ class Guard(unittest.TestCase):
                            capture_output=True, text=True, timeout=30)
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+        # Everything else is refused too, saying why rather than "write it more simply".
+        payload["tool_input"]["command"] = "ls"
+        r = subprocess.run(["python3", str(broken / "approval-guard.py")], input=json.dumps(payload), env=self.env,
+                           capture_output=True, text=True, timeout=30)
+        self.assertIn("reinstall", json.loads(r.stdout)["hookSpecificOutput"]["permissionDecisionReason"])
 
     def test_it_is_registered_for_bash_and_the_file_tools(self):
         entries = json.loads(HOOKS_JSON.read_text())["hooks"]["PreToolUse"]

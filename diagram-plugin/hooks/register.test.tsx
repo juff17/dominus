@@ -100,8 +100,10 @@ const fakeRenders = (
     // A file written in the scratch folder lands where keep() moves it.
     if (e.argv[0] === 'mv' && e.argv[2]! in written) written[e.argv[3]!] = written[e.argv[2]!]!
     const out =
-      e.argv[0] === 'mktemp'
+      e.argv[0] === 'mktemp' || (e.argv[0] === 'sh' && e.argv[2]?.includes('mktemp'))
         ? `${SCRATCH}\n`
+        : e.argv[0] === 'stat'
+          ? '64769:1234\n'
         : e.argv[1] === '+show-config'
           ? 'background = #282c34\nforeground = #ffffff\n'
           : e.argv[1]?.endsWith('/svg-render.mjs')
@@ -174,6 +176,8 @@ test('a rendered diagram shows as an image sized to its aspect ratio', async ($,
   expect(drawn).toBe(`${SCRATCH}/diagram.png`)
   expect(keptAs(ran, drawn!)).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.png$/)
   expect(ran).toContainEqual(['rm', '-rf', SCRATCH])
+  // Made beside the cache, in home, so the move into it is a rename.
+  expect(ran.find(argv => argv[0] === 'sh' && argv[2]?.includes('mktemp'))?.[4]).toBe('/home/test/.local/share/claude-diagram-pane/tmp')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const image = await ui.find({ type: 'Image' })
@@ -400,7 +404,9 @@ test('a tab dv asked to close goes on the next change, and the request with it',
   await show($, 'Third')
   const titles = JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)
   expect(titles).toEqual(['Second', 'Third'])
-  expect(ran).toContainEqual(['rm', '-f', `${dir}/${name}`])
+  // Removed in the folder it was listed in, by its device and inode.
+  const removed = ran.find(argv => argv[0] === 'sh' && argv[4] === dir)
+  expect(removed?.slice(5)).toEqual(['64769:1234', name])
 })
 
 test('after a /clear the tabs start over, and the old session keeps its own', async ($, on) => {

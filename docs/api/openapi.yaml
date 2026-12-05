@@ -107,7 +107,7 @@ paths:
               type: object
               required: [name, scopes]
               properties:
-                name: { type: string, description: What the token is for, for the log }
+                name: { type: string, maxLength: 80, description: 'What the token is for, for the log, and the name it is revoked by' }
                 scopes:
                   type: array
                   minItems: 1

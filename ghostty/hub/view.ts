@@ -186,13 +186,15 @@ export function footer(
   // question breaks only between answers.
   if (confirm) {
     const skip: Hint[] = confirm.skip ? [['a', t('hub.dontAskAgain')]] : []
-    const [ask, ...answers] = question(confirm.text, [...pressAgain(confirm.key), ...skip])
+    // An agent's title in it is the agent's text: no tab or terminal code of
+    // its own reaches the pane (term.ts clean).
+    const [ask, ...answers] = question(clean(confirm.text), [...pressAgain(confirm.key), ...skip])
     // The gap before an answer stays a break; a key of two words (other keys) holds together.
     const hold = (s: string): string => s.replaceAll(' ', ' ')
     const held = answers.map(([s, style]): Span => [s.startsWith('  ') ? `  ${hold(s.slice(2))}` : hold(s), style])
     return wrapped([ask, ...held], w)
   }
-  if (note && note.until > now) return wrapped([[note.text, fg(note.color)]], w)
+  if (note && note.until > now) return wrapped([[clean(note.text), fg(note.color)]], w)
   return keys.length ? wrapped(hint(keys), w) : []
 }
 
@@ -315,7 +317,7 @@ function monitorRow(m: Monitored, on: boolean, w: number, ui: HubUi, prefs: HubP
     fill,
   )
   const target = render([[clean(m.description), BOLD + fg(P.text)]], cols.target, fill)
-  const owner = render([[` ${m.agent.repo} · ${m.kind}`, fg(P.sub)]], cols.owner, fill)
+  const owner = render([[` ${clean(m.agent.repo)} · ${m.kind}`, fg(P.sub)]], cols.owner, fill)
   const when = m.ended ? endedWhy(m.ended.reason) : ago(ev ? ev.at : m.startedAt, ui.now)
   const busy: Span[] = m.busy ? [['✻ ', fg(P.blue)]] : []
   const last: Span = ev ? [clean(ev.line), fg(tagColor(ev, prefs))] : [t('hub.firstEvent'), fg(P.overlay1)]

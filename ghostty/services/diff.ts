@@ -107,8 +107,11 @@ export type Git = (cwd: string, args: string[]) => string
 
 // The folder is a proposal's worktree, which an agent names: its git config
 // must not run anything here, so no fsmonitor hook and (below) no textconv.
+// It runs in dominusd's own loop, so not for long: past 20 s it's given up,
+// and a diff past 16 MB is cut there (changeOf cuts it at 1 MB anyway).
 export const gitOrThrow: Git = (cwd, args) => {
-  const r = runSync(['git', '-c', 'core.fsmonitor=', '-C', cwd, ...args], { maxBuffer: 1 << 26 })
+  const r = runSync(['git', '-c', 'core.fsmonitor=', '-C', cwd, ...args], { maxBuffer: 1 << 24, timeout: 20_000 })
+  if (!r.ok && /ENOBUFS/.test(r.err) && r.out.length > 1 << 20) return r.out
   if (!r.ok) throw new Error(r.err.split('\n')[0] || 'git failed')
   return r.out
 }

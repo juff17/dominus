@@ -418,14 +418,15 @@ test('moving through the list shows each agent in the open session once the sele
   assert.equal(w.peek.current?.id, 'a2')
 })
 
-test('opening a session while the preview checks its pane leaves the preview to finish, never two opens in one pane', async () => {
+test('opening a session while the preview checks its pane waits for the preview, then opens: never two opens in one pane, and none lost', async () => {
   const other = { ...tabAgent, id: 'a2', pane: { ...tabPane, window: '@13' } }
   const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }, alive('%5')], agents: [tabAgent, other, bgAgent], focused: () => other })
   await w.peek.openSession(tabAgent)
   w.calls.length = 0
   await Promise.all([w.peek.showSelected(), w.peek.openSession(bgAgent)])
-  assert.equal(w.calls.filter(c => c.includes('respawn-pane')).length, 0, 'the background agent did not restart the pane')
-  assert.equal(w.peek.current?.id, 'a2')
+  for (let i = 0; i < 20 && w.peek.current?.id !== 'b1'; i++) await new Promise(r => setTimeout(r, 5))
+  assert.equal(w.peek.current?.id, 'b1', 'then it opened, as the tray asked')
+  assert.equal(w.calls.filter(c => c.includes('respawn-pane')).length, 1)
 })
 
 test('the open session moves to another agent with focus kept in the list, and only when one is open', async () => {

@@ -219,6 +219,24 @@ test('a or d just after a snapshot put another prompt under the cursor answers n
   assert.deepEqual(w.calls.at(-1), ['answer', 'p2', false])
 })
 
+test('x just after the agent under the cursor left closes nothing, once: the cursor moved on by itself', async () => {
+  const question: Question = { text: 'Close tab 2 (d2)?', yes: () => {} }
+  const s = initialState()
+  const done = (id: string, tab: number) => agent(id, { state: 'done', pane: { tab, win: 1 } })
+  s.agents = [done('d1', 1), done('d2', 2)]
+  s.focus = 2
+  s.selected.done = 'd1'
+  const w = world(question)
+  // d1's session ended: the next snapshot leaves d2 under the cursor.
+  takeAgents(s, [done('d2', 2)], w.fx)
+  onKey(s, 'x', BOARD, w.fx)
+  await w.settled()
+  assert.equal(w.calls.at(-1)?.[0], 'tell')
+  assert.ok(!w.calls.some(c => c[0] === 'closeAgent'))
+  onKey(s, 'x', BOARD, w.fx)
+  assert.deepEqual(w.calls.at(-1), ['closeAgent', 'd2', 'tab 2'])
+})
+
 test('a click, a wheel step or the tray opening an agent drops the question, so the next x asks again', async () => {
   let closed = 0
   const question: Question = { text: 'Close tab 1 (d1)?', yes: () => closed++ }

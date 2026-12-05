@@ -36,6 +36,10 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const said = MESSAGES[what.kind]
   const started = now()
   const cmd = ['claude', ...plan.argv.slice(1, -1)]
+  if (plan.refused) {
+    w.log.error(said.failed, { id: what.id, cmd, err: plan.refused })
+    return { err: plan.refused, ran: false, out: '', name: plan.name }
+  }
   const { exit, out, error } = await startBg(w.spawn, w.claude, plan, cwd)
   if (error) {
     w.log.error(said.failed, { id: what.id, cmd, err: error.message })

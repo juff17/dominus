@@ -102,6 +102,24 @@ class ReviewComments(Store):
         for field in ("position[base_sha]=b1", "position[start_sha]=s1", "position[head_sha]=h1", "position[new_line]=7"):
             self.assertIn(field, post)
 
+    def test_a_gitlab_comment_on_a_kept_line_names_both_its_lines_and_a_renamed_files_old_path(self):
+        mr = "projects/g%2Fgad/merge_requests/5"
+        read = {"base_sha": "b1", "start_sha": "s1", "head_sha": "h1"}
+        diff = "@@ -10,4 +12,5 @@ def f():\n ctx = 1\n-old = 2\n+new = 2\n+more = 3\n keep = 4\n"
+        self.reply({mr: {"sha": "h1", "diff_refs": read},
+                    f"{mr}/diffs?per_page=100&page=1": [{"old_path": "old.py", "new_path": "a.py", "diff": diff}]})
+        _, out = self.cli(review, "propose", "comment", GL_URL, "--session", "r", "--path", "a.py", "--line", "15",
+                          "--body", "Why keep this?")
+        pid = out.split()[1]
+        self.assertEqual(approvals.load(pid)["comment"]["lines"], [12, 15], "keep = 4: old line 12, new line 15")
+        self.assertEqual(self.cli(review, "approve", pid)[0], 0)
+        post = self.posts()[0]
+        for field in ("position[old_path]=old.py", "position[new_path]=a.py", "position[old_line]=12", "position[new_line]=15"):
+            self.assertIn(field, post)
+        # An added line is on the new side alone.
+        self.assertIsNone(review.kept_line(diff, 13, "RIGHT"))
+        self.assertEqual(review.kept_line(diff, 10, "LEFT"), [10, 12])
+
     def test_two_comments_on_one_line_are_two_proposals(self):
         self.reply({"repos/u/gad/pulls/91": {"head": {"sha": "abc"}}})
         propose = lambda body: self.cli(review, "propose", "comment", URL, "--session", "r", "--path", "a.py",

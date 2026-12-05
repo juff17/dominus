@@ -79,7 +79,13 @@ export function commands(d: Deps): Record<string, (args: string[]) => Promise<un
     text: async () => d.print(text('widget')),
     watch: async () =>
       d.follow(async e => {
-        if (e.type === 'snapshot') d.print(body(await d.call('GET', '/v1/tray')))
+        if (e.type !== 'snapshot') return
+        try {
+          d.print(body(await d.call('GET', '/v1/tray')))
+        } catch (err) {
+          // dominusd still starting (503) or gone: the next snapshot asks again.
+          log.warn('tray read failed', { err })
+        }
       }),
   }
 }

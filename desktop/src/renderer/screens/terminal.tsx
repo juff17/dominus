@@ -4,6 +4,7 @@ import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef } from 'preact/hooks'
 import { D } from '../api.ts'
+import { mouseSteadier } from '../mouse.ts'
 
 const THEME = {
   background: '#0a0b0b',
@@ -28,16 +29,6 @@ const THEME = {
   brightCyan: '#5fcca9',
   brightWhite: '#a2bdb5',
 }
-
-// tmux changes the mouse mode by turning every mode off, then on again up to
-// the one it wants (tty.c). xterm.js drops a drag in progress as soon as a
-// mode without drags passes, and takes drags up again only on the next
-// press. A drag on Claude Code (which asks for every motion) that tmux's
-// copy mode takes over (drags only) would stop after its first cell, and
-// the release never reach tmux, leaving it in copy mode. The burst becomes
-// the one mode it ends in, which keeps the drag going.
-const MOUSE_BURST = /\x1b\[\?1006l\x1b\[\?1000l\x1b\[\?1002l\x1b\[\?1003l(\x1b\[\?1006h)?((?:\x1b\[\?100[023]h)+)/g
-export const steadyMouse = (text: string): string => text.replace(MOUSE_BURST, (_, sgr: string | undefined, modes: string) => `${sgr ?? '\x1b[?1006l'}${modes.slice(-8)}`)
 
 // Unique to this page, and to any page before it a reload replaced, so a
 // late word from an old terminal never lands in a new one.
@@ -77,9 +68,12 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
     })
     term.open(el)
     fit.fit()
-    const offData = D().pty.onData((tid, text) => tid === id && term.write(steadyMouse(text)))
+    // tmux's mouse-mode changes go to xterm.js whole (mouse.ts).
+    const steady = mouseSteadier(text => term.write(text))
+    const offData = D().pty.onData((tid, text) => tid === id && steady.push(text))
     const offExit = D().pty.onExit((tid, code) => {
       if (tid !== id) return
+      steady.flush()
       term.write(`\r\n\x1b[2m[ended${code ? ` with ${code}` : ''}]\x1b[0m\r\n`)
       onExit?.(code)
     })
@@ -97,6 +91,7 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
       input.dispose()
       offData()
       offExit()
+      steady.flush()
       D().pty.close(id)
       term.dispose()
     }

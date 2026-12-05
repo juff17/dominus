@@ -14,6 +14,7 @@ agent_hub.approvals', shared with pr-babysit's and test's approval.py.
 """
 
 import hashlib
+import re
 import sys
 from pathlib import Path
 
@@ -36,6 +37,8 @@ def build(args):
     p = approvals.new(args.kind, args.session, pr, Path(__file__).resolve())
     forge, number = approvals.parse_url(args.url)
     p["comment"] = {"path": args.path, "line": args.line, "side": side, **pinned(forge, number)}
+    if not isinstance(forge, hub_forge.GitHub):
+        p["comment"].update(gitlab_place(forge, number, args.path, args.line, side))
     p["body"] = args.body
     p["title"] = f"Comment on {args.path}:{args.line}"
     # Two different comments on one line are two proposals; the same one
@@ -58,6 +61,51 @@ def pinned(forge, number):
     return {"sha": refs["head_sha"], "refs": {k: refs[k] for k in ("base_sha", "start_sha", "head_sha")}}
 
 
+HUNK = re.compile(r"^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@")
+
+
+def gitlab_place(forge, number, path, line, side):
+    """Where GitLab places the comment in the MR's diff: the file's old and
+    new paths (a renamed file's differ), and both lines for one the change
+    kept, without which GitLab refuses it ("line_code can't be blank").
+    Nothing more when the file or line isn't in the diff: the post says why."""
+    for page in range(1, 11):
+        files = forge.api(f"{forge.proj()}/merge_requests/{number}/diffs?per_page=100&page={page}")
+        if not isinstance(files, list):
+            return {}
+        for f in files:
+            if not isinstance(f, dict) or (f.get("new_path") if side == "RIGHT" else f.get("old_path")) != path:
+                continue
+            kept = kept_line(str(f.get("diff") or ""), line, side)
+            return {"old_path": f.get("old_path") or path, "new_path": f.get("new_path") or path,
+                    **({"lines": kept} if kept else {})}
+        if len(files) < 100:
+            return {}
+    return {}
+
+
+def kept_line(diff, line, side):
+    """[old, new] for a line the change kept, from one file's unified diff;
+    None for one it added or removed, or one outside it."""
+    old = new = 0
+    for text in diff.splitlines():
+        m = HUNK.match(text)
+        if m:
+            old, new = int(m.group(1)), int(m.group(2))
+            continue
+        if not (old or new) or text.startswith("\\"):
+            continue
+        if text.startswith("+"):
+            new += 1
+        elif text.startswith("-"):
+            old += 1
+        else:
+            if (new if side == "RIGHT" else old) == line:
+                return [old, new]
+            old, new = old + 1, new + 1
+    return None
+
+
 def propose(args):
     approvals.submit(build(args))
     return 0
@@ -75,11 +123,14 @@ def run_comment(p):
         if not refs.get("head_sha"):
             raise RuntimeError("The proposal names no version of the MR's diff; propose the comment again")
         line = "new_line" if c["side"] == "RIGHT" else "old_line"
+        kept = c.get("lines")
         approvals.api(forge, f"{forge.proj()}/merge_requests/{number}/discussions", "POST",
                       {"body": body, "position[position_type]": "text", "position[base_sha]": refs["base_sha"],
                        "position[start_sha]": refs["start_sha"], "position[head_sha]": refs["head_sha"],
-                       "position[new_path]": c["path"], "position[old_path]": c["path"]},
-                      {f"position[{line}]": c["line"]})
+                       "position[new_path]": c.get("new_path") or c["path"],
+                       "position[old_path]": c.get("old_path") or c["path"]},
+                      {"position[old_line]": kept[0], "position[new_line]": kept[1]} if kept
+                      else {f"position[{line}]": c["line"]})
     return f"Posted the comment on {c['path']}:{c['line']}"
 
 

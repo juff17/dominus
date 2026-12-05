@@ -56,6 +56,7 @@ test('a folder is its file manager window, an editor its folder’s window', () 
   assert.ok(env.is(win('● .env - dominus - Visual Studio Code')))
   assert.ok(!env.is(win('.env - otherproj - Visual Studio Code')), "another project's .env")
   assert.ok(!editorTarget('').is(win('a - b - Visual Studio Code')), 'no path is no window')
+  assert.ok(e.is(win('README.md - desktop-app-design - Work - Visual Studio Code')), 'with a profile named after the folder')
   assert.ok(!folderTarget('', 'Dolphin', '/home/u').is(win('')))
 })
 
@@ -75,6 +76,7 @@ test("a page is the browser's window showing its ticket, MR or PR", () => {
   assert.ok(pr.is({ id: '6', title: 'Fix by jl · Pull Request #12 · acme/gad · GitHub — Zen Browser' }))
   assert.ok(!pr.is({ id: '7', title: 'Fix by jl · Pull Request #123 · acme/gad · GitHub — Zen Browser' }), '#12 is not #123')
   assert.ok(!pr.is({ id: '8', title: 'Fix by jl · Pull Request #12 · acme/gad-tools · GitHub — Zen Browser' }), 'nor another repo')
+  assert.ok(!pr.is({ id: '9', title: 'Fix by jl · Pull Request #12 · acme/gad.js · GitHub — Zen Browser' }), 'nor one with a dot in its name')
   assert.ok(!pageTarget('https://gitlab.com/x/-/pipelines/1', 'Zen Browser').is({ id: '3', title: 'Pipeline — Zen Browser' }), 'no hint, never already open')
 })
 

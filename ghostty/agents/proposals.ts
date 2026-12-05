@@ -116,9 +116,20 @@ export function readProposals(dir = APPROVALS): Proposal[] {
   for (const f of files.sort()) {
     // One gone since the listing was answered meanwhile: no news.
     const p = readJsonFile(join(dir, f), onceLogger(log), 'approval skipped')
-    if (isProposal(p)) out.push(p)
+    if (isProposal(p)) out.push(textFields(p))
   }
   return out
+}
+
+// The fields read as text everywhere (a pane, $TMUX, a session id) dropped
+// when they aren't: one file with "tmux": 1 would otherwise throw in every
+// snapshot dominusd builds, and take it down with it.
+const TEXT_FIELDS = ['title', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
+function textFields(p: Proposal): Proposal {
+  const out: Record<string, unknown> = { ...p }
+  for (const k of TEXT_FIELDS) if (k in out && typeof out[k] !== 'string') delete out[k]
+  if ('at' in out && typeof out.at !== 'number') delete out.at
+  return out as Proposal
 }
 
 // Longer than approval.py's own slowest step (a git push it gives two

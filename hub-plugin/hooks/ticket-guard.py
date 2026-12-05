@@ -28,6 +28,11 @@ LOG = logger("ticket_guard")
 MARKS = {"/dominus:ticket-work": "work", "/dominus:review": "review", "/dominus:test": "test"}
 SKILLS = {skill: mark.removeprefix("/dominus:") for mark, skill in MARKS.items()}
 MOVE, EDIT = "transitionJiraIssue", "editJiraIssue"
+COMMAND_NAME = re.compile(r"<command-name>\s*(\S+?)\s*</command-name>")
+# The label the hub puts over what was typed: My prompt:, My todo:, My ticket:.
+LABEL_LINE = re.compile(r"^My [a-z]+:$")
+# transitionJiraIssue arguments that say which move, not a field it sets.
+MOVE_ARGS = {"transition", "transitionId", "transitionName"}
 # The comment tool's name before the v2 server, and on it (which also edits a comment).
 COMMENTS = {"addCommentToJiraIssue", "addOrEditJiraIssueComment"}
 # editJiraIssue arguments that name the issue or shape the call, not a field it sets.
@@ -78,7 +83,7 @@ def unwrap(tool, args):
 
 
 def entries(path):
-    with open(path, encoding="utf-8") as f:
+    with open(path, encoding="utf-8", errors="replace") as f:
         for line in f:
             try:
                 entry = json.loads(line)
@@ -96,8 +101,26 @@ def blocks(entry):
     return [b for b in content if isinstance(b, dict)] if isinstance(content, list) else []
 
 
+def skill_of(text):
+    """Which of MARKS a first prompt runs: as a slash command typed
+    (<command-name>), as the hub sends one with claude --bg (its first word),
+    or as typed under the hub's paragraph (the line after "My prompt:", the
+    hub's settings/prompts.ts compose). A mention anywhere else, such as the
+    user's own instructions for the role, says nothing."""
+    typed = COMMAND_NAME.search(text)
+    if typed:
+        return MARKS.get(typed.group(1))
+    lines = text.lstrip().splitlines()
+    starts = lines[:1] + [lines[i + 1] for i, line in enumerate(lines[:-1]) if LABEL_LINE.match(line)]
+    for line in starts:
+        words = line.split(None, 1)
+        if words and words[0] in MARKS:
+            return MARKS[words[0]]
+    return None
+
+
 def session_skill(transcript):
-    """Which of MARKS the first prompt the user (or the hub) sent holds:
+    """Which of MARKS the first prompt the user (or the hub) sent runs:
     work, review, test, or None. Meta entries and tool results are user
     entries too, so they're skipped."""
     if not transcript:
@@ -107,7 +130,7 @@ def session_skill(transcript):
             continue
         texts = [b.get("text", "") for b in blocks(entry) if b.get("type") == "text"]
         if texts:
-            return next((skill for mark, skill in MARKS.items() if any(mark in t for t in texts)), None)
+            return skill_of(texts[0])
     return None
 
 
@@ -198,6 +221,14 @@ def check_move(event, args, started):
     move = parsed(args.get("transition"))
     transition = (move.get("id") if isinstance(move, dict) else move) or args.get("transitionId") \
         or args.get("transitionName")
+    others = sorted(set_fields({k: v for k, v in args.items() if k not in MOVE_ARGS}) - {"assignee"})
+    if others:
+        LOG.info("move with fields denied", id=issue, transition=transition, fields=others,
+                 ms=round((time.monotonic() - started) * 1000))
+        return EDIT_REASON.format(fields=", ".join(others))
+    if not transition:
+        LOG.info("move without a transition", id=issue)
+        return None
     before = claim_once(event, "moves", {"id": issue, "transition": transition})
     ms = round((time.monotonic() - started) * 1000)
     if before:

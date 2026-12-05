@@ -31,8 +31,9 @@ export AGENT_HUB_LOG_DIR
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
 # Node expands the quoted glob itself, through every folder.
-# The install walkthrough's unit tests run with them: same runner, same Node.
-suite_ghostty() { node --test "$GHOSTTY/**/*.test.ts" "install/**/*.test.ts"; }
+# The install walkthrough's unit tests run with them, and the desktop app's
+# own (its end-to-end tests are the desktop suite): same runner, same Node.
+suite_ghostty() { node --test "$GHOSTTY/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }
 # The files different parts (Node, Python, shell, QML) must agree on.
 suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
 # dominusd end to end, in a fake world, every response checked against

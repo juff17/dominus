@@ -5,7 +5,7 @@
 // names one nobody called.
 
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -682,6 +682,8 @@ test('tokens: a minted one reads and acts, and is refused what goes out under yo
   // No token with more than read and act, nor more than its caller's.
   assert.equal((await post('/v1/tokens', { name: 'x', scopes: ['approve'] })).status, 422)
   assert.equal((await post('/v1/tokens', { name: 'x', scopes: [] })).status, 422)
+  // A name it would have to cut couldn't revoke it: refused whole.
+  assert.equal((await post('/v1/tokens', { name: 'x'.repeat(81), scopes: ['read'] })).status, 422)
   assert.equal((await refused(operationOf('POST', '/v1/tokens'), agent)).status, 403)
   // Listed without its secret, and revoked at once.
   const listed = (await get('/v1/tokens')).body.tokens
@@ -700,6 +702,29 @@ test('tokens: every operation names the scope its route declares', () => {
   declared.set('GET /v1/events', 'read')
   for (const o of operations) assert.equal(o.op['x-scope'], declared.get(`${o.method} ${o.path}`), `${o.method} ${o.path}`)
   assert.equal(declared.size, operations.length)
+})
+
+test('a request it cannot read, or a proposal with a field of the wrong type, never takes dominusd down', async () => {
+  // A target URL refuses (Node's parser takes it): 400, without a token.
+  const status = await new Promise((resolve, reject) => {
+    const req = request({ socketPath: w.sock, path: '//[' }, res => {
+      res.resume()
+      resolve(res.statusCode)
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  assert.equal(status, 400)
+  // $TMUX, read as text, given as a number: dropped, and the snapshot built.
+  const odd = join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', 'odd-1.json')
+  writeFileSync(odd, JSON.stringify({ id: 'odd-1', kind: 'push', status: 'pending', tmux: 1, pane: 5, claude_session: 'nobody' }))
+  try {
+    assert.equal((await get('/v1/snapshot')).status, 200)
+    assert.equal((await get('/v1/proposals')).status, 200)
+  } finally {
+    rmSync(odd, { force: true })
+  }
+  assert.equal((await get('/v1/health')).status, 200)
 })
 
 test('every operation in the spec was called', () => {

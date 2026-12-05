@@ -99,8 +99,10 @@ const peek = peekOf({
   say,
   draw,
   agents: () => state.agents,
+  // The row under the cursor stays when it's already this agent's: a
+  // monitor's row (m:<key>), or its card in a lane, which x would act on.
   select: id => {
-    state.listSel = id
+    if (focusedAgent(state, place())?.id !== id) state.listSel = id
   },
   focused: () => focusedAgent(state, place()),
   cols,
@@ -216,7 +218,12 @@ const SENT: Record<string, () => void> = {
     interrupt(state)
     background('new agent', () => act.newAgent())
   },
-  [OPEN_AGENT_KEY]: () => requestOpen(state, readRequest(), fx),
+  [OPEN_AGENT_KEY]: () => {
+    // A question or the filter's typing ends, as for the keys above: the
+    // session takes focus, and back in the list j/k are moves again.
+    interrupt(state)
+    requestOpen(state, readRequest(), fx)
+  },
   [DIAGRAMS_KEY]: () => background('diagrams', () => peek.showDiagrams()),
   [EDITOR_KEY]: () => background('editor', () => peek.openEditor()),
   [AGENT_VIEW_KEY]: () => {

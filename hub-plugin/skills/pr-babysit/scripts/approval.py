@@ -377,13 +377,14 @@ def lfs_first(wt, p):
     approve turns off (approvals.SAFE_GIT): in a repo that tracks files with
     LFS they go first, else the branch would point at files the forge
     doesn't have. Without git-lfs installed this fails, and nothing is
-    pushed."""
+    pushed. Any .gitattributes in the tree may name them, not only the top
+    one's."""
     try:
-        attrs = git(wt, "show", f"{p['head']}:.gitattributes")
+        git(wt, "grep", "-q", "filter=lfs", p["head"], "--", ":(glob)**/.gitattributes")
     except RuntimeError:
-        return
-    if "filter=lfs" in attrs:
-        git(wt, "lfs", "push", p["remote"], p["head"])
+        return  # none names LFS (git grep exits 1)
+    in_time("the large files")
+    git(wt, "lfs", "push", p["remote"], p["head"])
 
 
 def run_push(p):
@@ -397,8 +398,9 @@ def run_push(p):
     removes = git(wt, "rev-list", f"{p['head']}..{p['lease']}").split()
     if removes != [c["sha"] for c in p.get("removes", [])]:
         raise RuntimeError("The commits this push would take off the branch changed; propose it again")
-    in_time("the push")
     lfs_first(wt, p)
+    # After the large files, which may have taken most of the time.
+    in_time("the push")
     git(wt, *push_args(p))
     n = len(p["commits"])
     return f"Pushed {n} commit{'s' if n != 1 else ''} to {p['branch']}, now at {p['head'][:7]}", {"head": p["head"]}

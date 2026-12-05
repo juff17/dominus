@@ -49,7 +49,7 @@ export const asker = (a: Pick<Agent, 'repo' | 'worktree' | 'pane' | 'kind' | 'vi
 
 // Whether $TMUX (the socket's path first) names the tab server. An unknown
 // one counts as it: writers from before `tmux` was recorded didn't say.
-const onTabs = (tmux: string): boolean => !tmux || basename(tmux.split(',')[0] ?? '') === TABS_SOCKET
+const onTabs = (tmux: unknown): boolean => typeof tmux !== 'string' || !tmux || basename(tmux.split(',')[0] ?? '') === TABS_SOCKET
 
 // Pane ids are only unique on one tmux server, so a writer that recorded its
 // $TMUX is matched by pane only when that is the tab server: a %N from the

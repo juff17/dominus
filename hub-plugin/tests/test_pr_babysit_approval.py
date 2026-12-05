@@ -294,8 +294,10 @@ class Approvals(unittest.TestCase):
     def test_a_push_in_an_lfs_repo_sends_its_large_files_first(self):
         # Approve turns hooks off (SAFE_GIT), git-lfs's pre-push among them.
         remote, clone, lease = self.repo()
-        (clone / ".gitattributes").write_text("*.png filter=lfs diff=lfs merge=lfs -text\n")
-        git(clone, "add", ".gitattributes")
+        # In a folder's own .gitattributes, not the top one.
+        (clone / "assets").mkdir()
+        (clone / "assets" / ".gitattributes").write_text("*.png filter=lfs diff=lfs merge=lfs -text\n")
+        git(clone, "add", "assets/.gitattributes")
         git(clone, "commit", "-qm", "track pictures")
         _, _, pid = self.propose("push")
         real, calls = babysit_approval.git, []

@@ -60,6 +60,8 @@ export type HubState = {
   // (the card read was answered elsewhere and the next took its place),
   // 0 for none: a and d pressed just after don't answer it unseen.
   promptMoved: number
+  // When the agent under the cursor last changed by itself (takeAgents).
+  selMoved: number
 }
 
 export const initialState = (): HubState => ({
@@ -76,6 +78,7 @@ export const initialState = (): HubState => ({
   hits: [],
   wanted: null,
   promptMoved: 0,
+  selMoved: 0,
 })
 
 // What the state reads of the world. `idleLane` and `boardCols` are
@@ -189,6 +192,7 @@ const moveLane = (s: HubState, n: number, p: Place) => {
 // x on a monitor stops it, on an agent closes it; either may ask first, and
 // the question waits in the footer for the next key: `key` once more is yes.
 function close(s: HubState, key: string, p: Place, fx: HubEffects): void {
+  if (moved(s, fx)) return
   const m = focusedMonitor(s, p)
   const a = m ? null : focusedAgent(s, p)
   const question = m ? fx.act.stopMonitor(m) : fx.act.closeAgent(a, a && where(a, p.win), () => a && showNext(s, a, fx.place(), fx))
@@ -219,10 +223,21 @@ const promptOf = (a: Agent | null): string | null => (a?.need === 'permission' ?
 function answerSeen(s: HubState, a: Agent | null, allow: boolean, fx: HubEffects): unknown {
   if (s.promptMoved && fx.now() - s.promptMoved < PROMPT_LOOK_MS) {
     s.promptMoved = 0
+    s.selMoved = 0
     fx.tell(t('hub.notes.promptMoved'))
     return
   }
+  if (moved(s, fx)) return
   return fx.act.answer(a, allow)
+}
+
+// Whether the selection just moved by itself, under a key meant for the one
+// before: said, and the key not taken.
+function moved(s: HubState, fx: HubEffects): boolean {
+  if (!s.selMoved || fx.now() - s.selMoved >= PROMPT_LOOK_MS) return false
+  s.selMoved = 0
+  fx.tell(t('hub.notes.selectionMoved'))
+  return true
 }
 
 // ------------------------------------------------------------ keys
@@ -314,6 +329,7 @@ export function clicks(s: HubState, fx: HubEffects): ClickActs {
     pickMonitor: key => pickMonitor(s, key),
     closePeek: () => fx.peek.closePeek(),
     openItem: it => {
+      interrupt(s)
       s.listSel = it.id
       return fx.peek.openSession(it.agent)
     },
@@ -345,10 +361,16 @@ export function requestOpen(s: HubState, id: string, fx: HubEffects): void {
 // in it, once.
 export function takeAgents(s: HubState, agents: Agent[], fx: HubEffects): void {
   const p = fx.place()
-  const was = promptOf(focusedAgent(s, p))
+  const before = focusedAgent(s, p)
+  const was = promptOf(before)
   s.agents = agents
-  const is = promptOf(focusedAgent(s, p))
+  const now = focusedAgent(s, p)
+  const is = promptOf(now)
+  // One that left (its session ended, its lane emptied) leaves the next
+  // frame to put the cursor on another: a, d, x and ctrl+x wait for it to be
+  // seen, as for a prompt that moved (which says so itself).
   if (is && is !== was) s.promptMoved = fx.now()
+  else if (before && now?.id !== before.id) s.selMoved = fx.now()
   if (!s.wanted) return
   const id = s.wanted
   s.wanted = null
