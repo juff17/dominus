@@ -26,10 +26,12 @@ export function findTranscript(projects: string, s: SessionRef): string | null {
   return null
 }
 
-// `rest` is the bytes of a line not yet whole.
-type Tail = { path: string; offset: number; rest: Buffer; t: Transcript }
-// subs by file name
-type SessionTail = Tail & { subs: Map<string, Tail> }
+// `rest` is the bytes of a line not yet whole. `file` is the inode and
+// device read from, so one put in its place is read from its start.
+type Tail = { path: string; offset: number; rest: Buffer; t: Transcript; file: string }
+// subs by file name; `finished` the subagents whose meta said so, whose
+// files aren't looked at again.
+type SessionTail = Tail & { subs: Map<string, Tail>; finished: Set<string> }
 
 export type Subagent = { description: string; t: Transcript }
 
@@ -40,19 +42,23 @@ export type TranscriptReader = {
   cached(): string[]
 }
 
-const newTail = (path: string): Tail => ({ path, offset: 0, rest: Buffer.alloc(0), t: emptyTranscript() })
+const newTail = (path: string): Tail => ({ path, offset: 0, rest: Buffer.alloc(0), t: emptyTranscript(), file: '' })
 
 // A chunk at a time, decoding only whole lines: a long session's file can be
 // bigger than one string may be, and a character can straddle two reads.
 function tail(tr: Tail, chunk: number): Transcript {
   let size: number
+  let file: string
   try {
-    size = statSync(tr.path).size
+    const st = statSync(tr.path)
+    size = st.size
+    file = `${st.dev}:${st.ino}`
   } catch (err) {
     warnOnce(log, 'transcript unreadable', err, { path: tr.path })
     return tr.t
   }
-  if (size < tr.offset) Object.assign(tr, { offset: 0, rest: Buffer.alloc(0), t: emptyTranscript() })
+  if (size < tr.offset || (tr.file && file !== tr.file)) Object.assign(tr, { offset: 0, rest: Buffer.alloc(0), t: emptyTranscript() })
+  tr.file = file
   if (size === tr.offset) return tr.t
   // A file that stats but can't be read (its mode, or out of descriptors)
   // keeps what was read so far, rather than failing every session's tick.
@@ -97,11 +103,13 @@ function readSubagents(tr: SessionTail, chunk: number): Subagent[] {
   }
   const out: Subagent[] = []
   for (const f of files) {
+    if (tr.finished.has(f)) continue
     const path = join(dir, f)
     // Read every tick, so a broken one is said once.
     const meta = readJsonFile(path.replace(/\.jsonl$/, '.meta.json'), onceLogger(log), 'subagent meta unreadable')
     if (isRecord(meta) && meta.finished) {
       tr.subs.delete(f)
+      tr.finished.add(f)
       continue
     }
     let sub = tr.subs.get(f)
@@ -133,7 +141,7 @@ export function transcriptReader(projects: string, chunk = 1 << 20, now: () => n
           return emptyTranscript()
         }
         missed.delete(s.sessionId)
-        tr = { ...newTail(path), subs: new Map() }
+        tr = { ...newTail(path), subs: new Map(), finished: new Set() }
         transcripts.set(s.sessionId, tr)
       }
       return tail(tr, chunk)

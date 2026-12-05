@@ -67,7 +67,9 @@ await log.span('approval run', { id: p.id, kind: p.kind }, () => runApproval(p, 
 
 On paths that run every second or more often (the watch's tick, the tray's
 snapshot, the hub's redraw, a watcher's poll), use `level: 'debug'` so the
-span costs one comparison when debug is off.
+span costs one comparison when debug is off. A caller that logs the failure
+itself, at the level it deserves (a poll that's retried is a `warn`), passes
+`failLevel: 'debug'` so it isn't also logged as an error.
 
 ## Where logs go
 

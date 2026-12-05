@@ -7,6 +7,7 @@ import { basename, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
 import { envFromExample } from '../../../ghostty/core/editor.ts'
+import { envFile } from '../../../ghostty/settings/env.ts'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../ghostty/core/windows.ts'
 import { call, follow } from './api.ts'
@@ -132,10 +133,11 @@ ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(
 const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'ghostty', 'bin', 'ghostty-editor')
 ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor('--dir', path)))
 // The hub checkout's .env, for Tickets' setup: made from .env.example when
-// there's none, then opened in the same editor. Only a file named .env: the
-// page is no place to say which files open.
+// there's none, then opened in the same editor. Only a file named .env, or
+// the one DOMINUS_ENV_FILE names: the page is no place to say which files
+// open.
 ipcMain.handle('open:env', (_e, path: unknown) => {
-  if (!isPath(path) || basename(path) !== '.env') return 'not a .env'
+  if (!isPath(path) || (basename(path) !== '.env' && path !== envFile())) return 'not a .env'
   const why = envFromExample(path)
   if (why) log.warn('env not copied', { path, err: why })
   return inEditor('--file', path)

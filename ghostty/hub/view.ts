@@ -123,7 +123,7 @@ function cmdColor(name: Lane, a: Agent, broke: Set<string>) {
 // the other lanes its context size.
 function cardNote(name: Lane, a: Agent, raised: Monitor | null): Span[] {
   if (name !== 'needs') return a.ctx ? [[t('hub.card.ctx', { n: kilo(a.ctx) }), fg(P.overlay1)]] : []
-  if (a.need === 'monitor') return [[`◉ ${raised?.kind ?? t('hub.card.monitor')}`, fg(P.rose)]]
+  if (a.need === 'monitor') return [[`◉ ${raised ? clean(raised.kind) : t('hub.card.monitor')}`, fg(P.rose)]]
   // A background session's prompt is answered in the session: a and d need
   // a pane to send the keys to (services/agents.ts answer).
   if (a.need === 'permission' && a.pane)
@@ -317,8 +317,8 @@ function monitorRow(m: Monitored, on: boolean, w: number, ui: HubUi, prefs: HubP
     fill,
   )
   const target = render([[clean(m.description), BOLD + fg(P.text)]], cols.target, fill)
-  const owner = render([[` ${clean(m.agent.repo)} · ${m.kind}`, fg(P.sub)]], cols.owner, fill)
-  const when = m.ended ? endedWhy(m.ended.reason) : ago(ev ? ev.at : m.startedAt, ui.now)
+  const owner = render([[` ${clean(m.agent.repo)} · ${clean(m.kind)}`, fg(P.sub)]], cols.owner, fill)
+  const when = m.ended ? clean(endedWhy(m.ended.reason)) : ago(ev ? ev.at : m.startedAt, ui.now)
   const busy: Span[] = m.busy ? [['✻ ', fg(P.blue)]] : []
   const last: Span = ev ? [clean(ev.line), fg(tagColor(ev, prefs))] : [t('hub.firstEvent'), fg(P.overlay1)]
   const event = split([...busy, last], [[` ${when} `, fg(m.state === 'stale' ? P.peach : P.sub)]], cols.event, fill)

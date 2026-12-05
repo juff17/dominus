@@ -236,9 +236,11 @@ function waiting(session: Session, t: Transcript, subs: Subagent[], since: numbe
 }
 
 // Calls made together that change things run one at a time, in order, so
-// the oldest still pending is the one running.
+// the oldest still pending is the one running. One made before this process
+// started went with the last process, its result never written.
 function working(session: Session, t: Transcript, since: number): Activity {
-  const tool = t.tools[0]
+  const started = session.startedAt ?? 0
+  const tool = t.tools.find(c => c.at >= started)
   if (!tool) return { state: 'working', need: null, via: '', cmd: text.t('agents.cmd.thinking'), since }
   return { state: 'working', need: null, via: '', cmd: describeTool(tool, session.cwd), since: tool.at }
 }
@@ -279,13 +281,14 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
   // process started went with the last one, even when no notification said
   // so.
   const started = context.session.startedAt ?? 0
+  const endedFor = settings()['hub.endedFor'] * 60 * 1000
   // One you stopped leaves at once; one that ended on its own stays for
   // hub.endedFor minutes, so you see it went. Those that left are dropped
   // before one of each description is picked, so they can't hide another.
   const shown = Object.values(t.monitors).flatMap((m): Shown[] => {
     const ended = m.ended ?? (m.at < started ? { reason: 'restarted', at: started } : null)
     if (context.stopped.has(m.task) || ended?.reason === 'stopped') return []
-    if (ended && context.now - ended.at > settings()['hub.endedFor'] * 60 * 1000) return []
+    if (ended && context.now - ended.at > endedFor) return []
     return [{ m, ended }]
   })
   const out: Monitor[] = []

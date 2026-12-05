@@ -95,6 +95,15 @@ test('calls made together stay pending until each one’s own result, and a prom
   assert.deepEqual(t.tools.map(c => c.id), ['a'], 'the later call finishing leaves the earlier one pending')
   addEntry(t, user(4, '[Request interrupted by user]'))
   assert.deepEqual(t.tools, [])
+  // As a block too.
+  addEntry(t, assistant(5, [tool('c', 'Bash', { command: 'make' })]))
+  addEntry(t, user(6, [{ type: 'text', text: '[Request interrupted by user for tool use]' }]))
+  assert.deepEqual(t.tools, [])
+})
+
+test('a turn that leads with a wrapper block is still the person’s prompt', () => {
+  const t = feed([user(1, [{ type: 'text', text: '<ide_selection>lines 3-9</ide_selection>' }, { type: 'text', text: 'fix this' }])])
+  assert.equal(t.prompt?.text, 'fix this')
 })
 
 test('slash commands count as prompts, tool results that carry text do not', () => {

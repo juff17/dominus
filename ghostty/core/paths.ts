@@ -17,6 +17,9 @@ export const RUN = dir('run')
 // the tray's lists (seen, dismissed, notified).
 export const STATE = dir('state')
 export const REVIEWED = join(STATE, 'reviewed')
+// Where a hub's New agent form leaves what you chose for the hub to start: a
+// folder sandbox.json denies writes to, so no sandboxed agent can plant one.
+export const FORMS = join(STATE, 'forms')
 export const TRAY_LISTS = join(STATE, 'tray.json')
 export const STOPPED = join(RUN, 'stopped')
 export const LAYOUT_RUN = dir('layoutRun')

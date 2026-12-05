@@ -65,6 +65,8 @@ export function emptyTranscript(): Transcript {
 }
 
 const time = (e: JsonRecord): number => isoTime(e.timestamp)
+const textBlocks = (content: unknown[]): string[] =>
+  content.flatMap((b: unknown) => (isRecord(b) && b.type === 'text' && typeof b.text === 'string' ? [b.text] : []))
 const HTML: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', '#39': "'" }
 const unescapeHtml = (s: string): string => s.replace(/&(lt|gt|amp|quot|#39);/g, (_, n: string) => HTML[n])
 
@@ -72,8 +74,11 @@ const unescapeHtml = (s: string): string => s.replace(/&(lt|gt|amp|quot|#39);/g,
 // user's turn: command output, reminders, task notifications.
 function typed(content: unknown): string | null {
   if (Array.isArray(content)) {
-    const block: unknown = content.find((b: unknown) => isRecord(b) && b.type === 'text')
-    return isRecord(block) && typeof block.text === 'string' ? typed(block.text) : null
+    for (const text of textBlocks(content)) {
+      const said = typed(text)
+      if (said !== null) return said
+    }
+    return null
   }
   if (typeof content !== 'string') return null
   const command = content.match(/<command-name>([^<]*)<\/command-name>/)
@@ -215,8 +220,14 @@ function addToolResult(t: Transcript, b: JsonRecord, at: number): void {
   // started as task bx7": only a start names its task, never your words
   // back to a refused one ("finish the task first").
   const task = text.match(/^\s*Monitor started\b[^\n]*?\btask (\w+)/)?.[1]
-  if (task) t.monitors[task] = { task, ...armed, runningAt: at, events: [], ended: null }
+  if (!task) return
+  for (const [k, m] of Object.entries(t.monitors)) if (m.ended && at - m.ended.at > ENDED_KEPT_MS) delete t.monitors[k]
+  t.monitors[task] = { task, ...armed, runningAt: at, events: [], ended: null }
 }
+
+// Longer than any card shows an ended monitor (Settings' hub.endedFor is an
+// hour at most).
+const ENDED_KEPT_MS = 2 * 3600_000
 
 function addUser(t: Transcript, content: unknown, at: number): void {
   if (typeof content === 'string' && content.startsWith('<task-notification>')) {
@@ -236,7 +247,7 @@ function addUser(t: Transcript, content: unknown, at: number): void {
     t.startPrompt ??= t.prompt
   }
   // A prompt, or an interrupt, ends every call in flight.
-  const interrupted = typeof content === 'string' && content.startsWith('[Request interrupted')
+  const interrupted = (typeof content === 'string' ? [content] : Array.isArray(content) ? textBlocks(content) : []).some(s => s.startsWith('[Request interrupted'))
   if (prompt !== null || interrupted) t.tools = []
 }
 

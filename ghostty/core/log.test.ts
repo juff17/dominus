@@ -89,6 +89,14 @@ test('a span logs its end with ms, and a failure with err, then rethrows', async
   ])
 })
 
+test('a span whose caller logs the failure itself writes it at the level it gives', async () => {
+  delete process.env.AGENT_HUB_DEBUG
+  await assert.rejects(logger('poll').span('snapshot', {}, async () => {
+    throw new Error('down')
+  }, { level: 'debug', failLevel: 'debug' }), /down/)
+  assert.equal(existsSync(join(dir, 'poll.log')), false, 'no error line beside the caller’s warn')
+})
+
 test('a span on a hot path can end at debug, writing nothing when debug is off', () => {
   logger('watch').span('tick', {}, () => 1, { level: 'debug' })
   assert.equal(existsSync(join(dir, 'watch.log')), false)

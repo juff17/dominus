@@ -1904,6 +1904,8 @@
       "openToAnswer": "Open a background session{key} to answer it",
       "noPrompt": "{title} isn't showing a permission prompt right now",
       "severalLines": "{title} asks to run a command of several lines: open its session to read it all and answer there",
+      "tooLong": "{title} asks to run a command too long to show here: open its session to read it all and answer there",
+      "allowWhole": "Allow {title}: {cmd}?",
       "allowFailed": "Couldn't allow {what}: {err}",
       "denyFailed": "Couldn't deny {what}: {err}",
       "allowed": "Allowed {what}",

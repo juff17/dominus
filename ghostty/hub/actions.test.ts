@@ -1,9 +1,9 @@
 // node --test ghostty/hub/actions.test.ts
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { type ActionsDeps, type ActionsWorld, actionsOf, pruneResults, resultPath } from './actions.ts'
 import type { Monitored } from './board.ts'
@@ -14,6 +14,7 @@ import { type AgentServices, type AgentWorld, agentServices } from '../services/
 import type { Caller } from '../services/remote.ts'
 import type { Result } from '../services/result.ts'
 import type { Pane } from '../agents/panes.ts'
+import { FORMS } from '../core/paths.ts'
 import type { Proc } from '../core/procfs.ts'
 import { SANDBOX_SETTINGS } from '../agents/sandbox.ts'
 import type { Level } from '../core/log.ts'
@@ -533,6 +534,19 @@ test('a result file never opens the sandbox’s sockets: only Settings do', asyn
   await w.act.adoptResult()
   const argv = w.calls.find(c => c[0] === 'spawn') as string[]
   assert.equal(argv[argv.indexOf('--settings') + 1], SANDBOX_SETTINGS)
+})
+
+test('a form result lives in a folder no sandboxed agent writes, and keeps only what the form sets', async () => {
+  assert.equal(dirname(resultPath({ TMUX_PANE: '%3' })), FORMS)
+  assert.equal(basename(resultPath({ TMUX_PANE: '%3' })), 'new-agent-3.json')
+  const sandbox = JSON.parse(readFileSync(join(import.meta.dirname, '../agents/sandbox.json'), 'utf8'))
+  assert.ok(FORMS.endsWith('/agent-hub/forms'))
+  assert.ok(sandbox.sandbox.filesystem.denyWrite.includes('~/.local/state/agent-hub/forms'), 'sandbox.json denies writes there')
+  const w = world({ sandbox: () => true })
+  writeFileSync(w.deps.resultFile, JSON.stringify({ ...spec, name: 'planted', hub: ['x'] }))
+  await w.act.adoptResult()
+  const argv = (w.calls.find(c => c[0] === 'spawn') ?? []) as string[]
+  assert.ok(!argv.join(' ').includes('planted'), 'a name the form never sets isn’t used')
 })
 
 test('a popup tmux won’t show says why', async () => {

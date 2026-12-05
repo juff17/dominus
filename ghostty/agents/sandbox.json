@@ -49,6 +49,7 @@
         "~/.local/state/agent-hub/tray.json",
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
+        "~/.local/state/agent-hub/forms",
         "~/.cache/ghostty-layout"
       ]
     },

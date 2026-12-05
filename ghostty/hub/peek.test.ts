@@ -392,7 +392,7 @@ const tick = (ms: number) => new Promise(resolve => setTimeout(resolve, ms))
 test('moving through the list shows each agent in the open session once the selection rests, focus staying in the list', async () => {
   const other = { ...tabAgent, id: 'a2', pane: { ...tabPane, window: '@13' } }
   let sel: Agent | null = tabAgent
-  const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }, alive('%5')], agents: [tabAgent, other, bgAgent, workAgent], focused: () => sel, previewMs: 5 })
+  const w = world({ rules: [{ has: ['split-window'], r: { out: '%5\n' } }, alive('%5')], agents: [tabAgent, other, bgAgent, workAgent], focused: () => sel, previewMs: 5, lookedMs: 30 })
   await w.peek.openSession(tabAgent)
   w.calls.length = 0
   // A run of moves opens only the one it ends on.
@@ -405,8 +405,12 @@ test('moving through the list shows each agent in the open session once the sele
     ['outer', 'display', '-p', '-t', '%5', '#{pane_id}'],
     ['outer', 'display', '-p', '-t', '%5', '#{pane_id}'],
     ['tabs', 'select-window', '-t', '=peek-5:@13'],
-    ['reviewed', 'a2'],
   ])
+  // Read once it has been on screen a while: a Done row passed on the way
+  // stays in Done, where the cursor walks.
+  await tick(40)
+  assert.deepEqual(w.calls.at(-1), ['reviewed', 'a2'])
+  w.calls.length = 0
   assert.deepEqual(w.peek.current, { pane: '%5', id: 'a2', window: '@13' })
   // The preview follows the cursor, and never moves it: a key pressed while
   // tmux opened it stays where it put the cursor.

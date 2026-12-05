@@ -1141,7 +1141,8 @@ def _find_top(args, k):
                 top.append(j)
             j += 1
             # Its command runs to ; or to the + after {}.
-            while j < len(args) and not (args[j] == ";" or (args[j] == "+" and args[j - 1] == "{}")):
+            batches = a in ("-exec", "-execdir")
+            while j < len(args) and not (args[j] == ";" or (batches and args[j] == "+" and args[j - 1] == "{}")):
                 j += 1
             j += 1
             continue
@@ -1152,8 +1153,14 @@ def _find_top(args, k):
             top.append(j)
         if a == "(":
             level += 1
-        j += 1 + FIND_VALUED.get(a, 2 if a.startswith("-newer") and len(a) == 8 else 0)
+        j += 1 + FIND_VALUED.get(a, 1 if a.startswith("-newer") and len(a) == 8 else 0)
     return top, balanced and level == 0
+
+
+def _find_lists(words):
+    """The files find reads its start points from (-files0-from), whose
+    contents its errors print."""
+    return [words[j + 1] for j in range(1, len(words) - 1) if words[j] == "-files0-from"]
 
 
 def _du_lists(words):
@@ -1263,6 +1270,8 @@ def names_file(command, files, cwd):
                     return True
                 continue
         if name == "find":
+            if any(_hits(w, at, files) for w in _find_lists(words)):
+                return True
             # ls or stat of what it finds lists it, never reads it (du is
             # left out: --files0-from reads a file's contents).
             by = _found_by(words, flat)
@@ -1479,6 +1488,8 @@ def reads_jira_env(command, cwd=None):
             continue
         name = Path(words[0]).name
         if name == "find":
+            if any(_hits(w, at, env) for w in _find_lists(words)):
+                return True
             # Only a find that names it (-name .env) and reads what it finds:
             # a walk of the whole checkout is a search, as grep -r is.
             by = _found_by(words, flat)

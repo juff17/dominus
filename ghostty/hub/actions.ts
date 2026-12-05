@@ -5,15 +5,15 @@
 // answers. Everything they touch comes in as deps, so tests can run them
 // with a fake tmux and dominusd (actions.test.ts).
 
-import { readdirSync, statSync, unlinkSync } from 'node:fs'
-import { join } from 'node:path'
+import { mkdirSync, readdirSync, statSync, unlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import type { HubLog, Say } from './peek.ts'
 import type { Tmux } from '../core/tmux.ts'
 import type { Agent } from '../agents/classify.ts'
 import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { readJsonFile } from '../core/json.ts'
 import { errCode } from '../core/log.ts'
-import { RUN, conf } from '../core/paths.ts'
+import { FORMS, conf } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { shq } from '../core/proc.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -140,6 +140,20 @@ async function answer(ctx: Ctx, a: Agent | null, allow: boolean): Promise<void> 
 // gone. `before` runs once y is sure to close, ahead of the close itself.
 // Settings can turn the question off for a background agent only: a tab
 // that closes takes its scrollback with it, so that one always asks.
+// One close or stop of an agent or a monitor at a time: x twice before the
+// next snapshot would stop it twice, and the second's "already gone" would
+// replace the first's answer.
+const underWay = new Set<string>()
+async function onlyOnce(key: string, f: () => Promise<unknown>): Promise<void> {
+  if (underWay.has(key)) return
+  underWay.add(key)
+  try {
+    await f()
+  } finally {
+    underWay.delete(key)
+  }
+}
+
 function closeAgent(ctx: Ctx, a: Agent | null, place: string | null, before?: () => unknown): Question | null {
   if (!a) return null
   const q = closeQuestion(a, place ?? '')
@@ -147,7 +161,7 @@ function closeAgent(ctx: Ctx, a: Agent | null, place: string | null, before?: ()
     ctx.say(q.refuse, P.sub)
     return null
   }
-  const yes = async () => tell(ctx, await ctx.services.close(a, place ?? '', before), true)
+  const yes = () => onlyOnce(`close:${a.id}`, async () => tell(ctx, await ctx.services.close(a, place ?? '', before), true))
   if (q.how !== 'job') return { text: q.text, yes }
   if (!ctx.askStopAgent()) {
     void yes()
@@ -178,7 +192,7 @@ function stopMonitor(ctx: Ctx, m: Monitored): Question | null {
     ctx.say(c.refuse, P.sub)
     return null
   }
-  const stop = async () => tell(ctx, await ctx.services.stopMonitor(m))
+  const stop = () => onlyOnce(`stop:${m.key}`, async () => tell(ctx, await ctx.services.stopMonitor(m)))
   if (!ctx.askStopMonitor()) {
     void stop()
     return null
@@ -203,6 +217,11 @@ async function dontAsk(ctx: Ctx, key: AskSetting): Promise<void> {
 // that.
 async function askForm(ctx: Ctx): Promise<LaunchSpec | null> {
   const result = ctx.resultFile
+  try {
+    mkdirSync(dirname(result), { recursive: true, mode: 0o700 })
+  } catch (err) {
+    ctx.log.warn('forms folder not made', { path: dirname(result), err })
+  }
   drop(result, ctx.log)
   // A dominusd that's down or slow mustn't hold the form back.
   const recents = Promise.race([recentFolders(ctx), new Promise<string[]>(r => setTimeout(() => r([]), RECENTS_MS).unref())])
@@ -246,16 +265,16 @@ async function windowOf(ctx: Ctx): Promise<string> {
   return r.ok ? r.out.trim() : ''
 }
 
-// No file is Esc: nothing chosen. The runtime folder is one a sandboxed
-// agent may write, so what the form never sets is dropped: a file planted
-// there mustn't open the sandbox's Unix sockets (localSockets), which only
-// in-process callers and Settings decide.
+// No file is Esc: nothing chosen. Only what the form sets is kept (no name,
+// no Unix sockets for the sandbox), so a result is never more than a choice
+// the form could have made.
+const FORM_FIELDS = ['kind', 'cwd', 'prompt', 'images', 'worktree', 'model', 'mode', 'effort', 'chrome'] as const
 function readResult(ctx: Ctx, path: string): LaunchSpec | null {
   const spec = readJsonFile(path, ctx.log, 'new agent result unreadable')
   if (spec === undefined) return null
   if (isLaunchSpec(spec)) {
-    const { localSockets: _, ...rest } = spec
-    return rest
+    const kept = Object.fromEntries(FORM_FIELDS.filter(k => k in spec).map(k => [k, (spec as Record<string, unknown>)[k]]))
+    return kept as LaunchSpec
   }
   ctx.log.warn('new agent result unreadable', { path, err: 'not a launch spec' })
   return null
@@ -283,7 +302,7 @@ async function newAgent(ctx: Ctx): Promise<void> {
 // popup belongs to tmux and outlives a hub that crashes while it's up, and
 // the hub the restart loop starts in the same pane is then the one to read
 // it.
-export const resultPath = (env: Record<string, string | undefined>, dir = RUN): string =>
+export const resultPath = (env: Record<string, string | undefined>, dir = FORMS): string =>
   join(dir, `new-agent-${env.TMUX_PANE?.replace(/\D/g, '') || process.pid}.json`)
 
 // On the hub's tick: a result no form of this hub is waiting on was written

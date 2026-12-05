@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -176,6 +176,22 @@ test('a transcript that shrank (rewritten) is read again from the start', () => 
   const t = r.read(s)
   assert.equal(t.prompt!.text, 'new')
   assert.equal(t.reply, null)
+})
+
+test('a transcript replaced by another file, as long or longer, is read again from the start', () => {
+  const projects = tmp()
+  mkdirSync(join(projects, '-r'))
+  const file = join(projects, '-r', 's.jsonl')
+  writeFileSync(file, userLine('first') + replyLine('old reply'))
+  const s = { cwd: '/r', sessionId: 's' }
+  const r = transcriptReader(projects)
+  assert.equal(r.read(s).reply!.text, 'old reply')
+  const next = `${file}.new`
+  writeFileSync(next, userLine('a different and much longer prompt than before, so the file grew') + replyLine('new reply'))
+  renameSync(next, file)
+  const t = r.read(s)
+  assert.equal(t.prompt!.text, 'a different and much longer prompt than before, so the file grew')
+  assert.equal(t.reply!.text, 'new reply')
 })
 
 test('a session with no transcript yet reads as empty, is looked for again after a few seconds, and found once the file appears', () => {

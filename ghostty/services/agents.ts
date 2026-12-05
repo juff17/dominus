@@ -159,7 +159,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     const { screen, why } = await promptShown(w.tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log))
     if (why) {
       said({ ok: false, reason: why })
-      return warn(t(why === 'several lines' ? 'hub.notes.severalLines' : 'hub.notes.noPrompt', { title: a.title }))
+      return warn(t(why === 'several lines' ? 'hub.notes.severalLines' : why === 'cut' ? 'hub.notes.tooLong' : 'hub.notes.noPrompt', { title: a.title }))
     }
     // The prompt just answered, not yet redrawn away; the session file
     // lags the screen too, so it can't tell.

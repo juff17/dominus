@@ -6,7 +6,9 @@
 // afresh by the caller each time.
 
 import type { Agent } from '../agents/classify.ts'
+import { clean, oneLine } from '../core/plain.ts'
 import { t } from '../core/text.ts'
+import { pasteField } from '../tui/line.ts'
 import { lanes, monitorsOf } from '../agents/board.ts'
 import type { Actions, Asked } from './actions.ts'
 import {
@@ -238,6 +240,10 @@ function answerSeen(s: HubState, a: Agent | null, allow: boolean, fx: HubEffects
     return
   }
   if (moved(s, fx)) return
+  if (allow && a?.need === 'permission') {
+    s.confirm = { text: t('hub.notes.allowWhole', { title: a.title, cmd: a.cmd }), yes: () => fx.act.answer(a, true), key: 'a' }
+    return
+  }
   return fx.act.answer(a, allow)
 }
 
@@ -266,6 +272,7 @@ function actionsOf(s: HubState, p: Place, fx: HubEffects): Record<Action, (key: 
     allow: () => answerSeen(s, focused(), true, fx),
     deny: () => answerSeen(s, focused(), false, fx),
     reviewed: () => {
+      if (moved(s, fx)) return
       const a = focused()
       if (a?.state === 'done') fx.markReviewed(a.id)
     },
@@ -274,7 +281,10 @@ function actionsOf(s: HubState, p: Place, fx: HubEffects): Record<Action, (key: 
     },
     goToTab: () => fx.peek.goToTab(focused()),
     close: key => close(s, key, p, fx),
-    restart: () => fx.act.restart(focused()),
+    restart: () => {
+      if (moved(s, fx)) return
+      return fx.act.restart(focused())
+    },
     restartAll: key => {
       const question = fx.act.restartAll()
       if (question) s.confirm = { ...question, key }
@@ -288,6 +298,14 @@ function actionsOf(s: HubState, p: Place, fx: HubEffects): Record<Action, (key: 
     back: () => (p.peek ? fx.peek.closePeek() : fx.workspace()),
     workspace: () => fx.workspace(),
   }
+}
+
+export function onPaste(s: HubState, text: string): void {
+  if (!s.filtering || s.confirm) return
+  const state = { filter: s.filter, ...(s.filterAt === undefined ? {} : { at: s.filterAt }) }
+  pasteField(state, 'filter', oneLine(clean(text)))
+  s.filter = state.filter
+  s.filterAt = state.at
 }
 
 export function onKey(s: HubState, key: string, p: Place, fx: HubEffects): void {

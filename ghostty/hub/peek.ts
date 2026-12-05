@@ -22,6 +22,9 @@ export type HubLog = Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error
 // `window` is the tab's window id; null for `claude attach`.
 export type Peek = { pane: string; id: string | null; window: string | null }
 
+// How long a preview stays on screen, still shown, before it counts as read.
+export const LOOKED_MS = 3000
+
 export type PeekDeps = {
   outer: Tmux
   tabs: Tmux
@@ -44,6 +47,8 @@ export type PeekDeps = {
   env?: Record<string, string | undefined>
   // How long the list's selection rests before the open session follows it.
   previewMs?: number
+  // How long a preview is on screen, still shown, before it counts as read.
+  lookedMs?: number
 }
 
 export type PeekController = Navigation & {
@@ -83,13 +88,14 @@ function attachCmd(bin: string, a: Agent): string | null {
 type Elsewhere = Pick<Navigation, 'toWorkspace'>
 
 function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekController, keyof Navigation> {
-  const { outer, tabs, probeTabs, say, draw, agents, select, focused, cols, listCols, CONF, markReviewed, log, env = process.env, previewMs = 150 } = deps
+  const { outer, tabs, probeTabs, say, draw, agents, select, focused, cols, listCols, CONF, markReviewed, log, env = process.env, previewMs = 150, lookedMs = LOOKED_MS } = deps
   let peek: Peek | null = null
   // An open in flight, which a second waits out rather than opening into the
   // same pane; and a follow in flight, which the 400 ms tick waits for.
   let opening = false
   let watching = false
   let previewTimer: ReturnType<typeof setTimeout> | null = null
+  let lookedTimer: ReturnType<typeof setTimeout> | null = null
   // The agent of the session last open, for Ctrl+Shift+A to open again.
   let lastId: string | null = null
   // Fields are built only when debug is on: several of these run every tick.
@@ -220,7 +226,17 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
     if (!peek) await findPeek()
     const shown = peek && (await paneAlive(peek.pane)) ? await reuse(peek, a, cmd, focusPane) : await split(a, cmd, focusPane)
     if (!shown) return
-    if (a.id) markReviewed(a.id)
+    if (lookedTimer) clearTimeout(lookedTimer)
+    lookedTimer = null
+    if (a.id && focusPane) markReviewed(a.id)
+    else if (a.id) {
+      const id = a.id
+      lookedTimer = setTimeout(() => {
+        lookedTimer = null
+        if (peek?.id === id) markReviewed(id)
+      }, lookedMs)
+      lookedTimer.unref?.()
+    }
     // An open you asked for takes the cursor to it. A preview follows the
     // cursor, which may have moved on while tmux opened it: moving it back
     // would undo that key, and the next one would act on this agent.
@@ -369,8 +385,10 @@ function sessionPaneOf(deps: PeekDeps, elsewhere: Elsewhere): Omit<PeekControlle
       }
     }
     const name = peekSession(p.pane)
+    const was = p.window
     const [shownSession, win] = (await tabs('display', '-p', '-t', `=${name}:`, '#{session_name} #{window_id}')).out.trim().split(' ')
-    if (peek !== p || shownSession !== name || !win || win === p.window) return
+    // A tab switch (reuse) while tmux answered: what it read is older.
+    if (peek !== p || p.window !== was || shownSession !== name || !win || win === p.window) return
     p.window = win
     const a = agentIn(win)
     p.id = a?.id ?? null

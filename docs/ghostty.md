@@ -150,7 +150,7 @@ Diagrams come from the diagram-pane mod (`diagram-plugin/`, the `diagram-pane@do
 | `h` / `l`, `j` / `k` in the hub | Move between lanes and agents (`tab`: the monitors strip) |
 | `enter` in the hub (a click only selects) | Open that agent's live session beside the list, with focus in it |
 | `ctrl+shift+b` (or `ctrl+]` in the session) | Close the session the hub opened and go back to the board; in the workspace, go to the board |
-| `a` / `d` in the hub | Allow or deny the selected permission prompt |
+| `a` / `d` in the hub | Allow or deny the selected permission prompt; `a` shows the whole command in the footer first, and `a` again allows it |
 | `e` / `E` in the hub | Mark the selected done agent, or all of them, as seen |
 | `o` in the hub | Go to the selected agent's tab in the workspace; a hub tab opens beside the list, since the workspace doesn't have it |
 | `r` / `R` in the hub | Restart the selected stopped background agent / every stopped one (asks first: `R` again restarts them), with `claude respawn` |

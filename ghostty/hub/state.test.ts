@@ -6,7 +6,7 @@ import type { Agent, Monitor } from '../agents/classify.ts'
 import type { Question } from './actions.ts'
 import { STRIP } from './board.ts'
 import type { Peek } from './peek.ts'
-import { type HubEffects, PROMPT_LOOK_MS, type Place, focusedAgent, initialState, onKey, onMouse, requestOpen, takeAgents } from './state.ts'
+import { type HubEffects, PROMPT_LOOK_MS, type Place, focusedAgent, initialState, onKey, onMouse, onPaste, requestOpen, takeAgents } from './state.ts'
 
 const agent = (id: string, extra: object = {}) =>
   ({ id, title: id, repo: 'dotfiles', cmd: 'Thinking…', state: 'working', since: 0, stateSince: 0, monitors: [], kind: 'tab', pane: null, ...extra }) as unknown as Agent
@@ -196,6 +196,17 @@ test('a request for an agent the hub has opens it, clearing a filter that hides 
   assert.deepEqual(w.calls.at(-1), ['warn', 'agent to open not found', { id: 'gone' }])
 })
 
+test('a paste goes in the open filter as one line, at the caret; with none open it does nothing', () => {
+  const s = initialState()
+  onPaste(s, 'ignored')
+  assert.equal(s.filter, '')
+  s.filtering = true
+  s.filter = 'ab'
+  s.filterAt = 1
+  onPaste(s, 'x\ny\x1b[2J')
+  assert.equal(s.filter, 'ax y [2Jb')
+})
+
 test('a or d just after a snapshot put another prompt under the cursor answers nothing, once', async () => {
   const ask = (id: string, cmd: string) => agent(id, { state: 'needs', need: 'permission', cmd, since: 5 })
   const s = initialState()
@@ -208,6 +219,8 @@ test('a or d just after a snapshot put another prompt under the cursor answers n
   onKey(s, 'a', BOARD, w.fx)
   await w.settled()
   assert.equal(w.calls.at(-1)?.[0], 'tell')
+  onKey(s, 'a', BOARD, w.fx)
+  assert.match(s.confirm?.text ?? '', /Bash\(git push\)\?$/, 'a shows the whole command first')
   onKey(s, 'a', BOARD, w.fx)
   await w.settled()
   assert.deepEqual(w.calls.at(-1), ['answer', 'p2', true])

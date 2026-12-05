@@ -149,13 +149,14 @@ Rectangle {
     }
 
     readonly property var fills: ["allow", "post", "push", "run", "retry", "approve", "move", "again"]
-    // The rows whose preview came out cut, by id.
+    // The rows whose preview (or, for a permission, its command) came out
+    // cut, by id.
     property var cut: ({})
     readonly property var approves: ["post", "push", "run", "retry", "approve", "move", "again"]
     function actionsOf(item) {
         const all = item.actions || []
         if (!cut[item.id]) return all
-        const out = all.map(a => approves.indexOf(a) >= 0 ? "review" : a)
+        const out = all.map(a => approves.indexOf(a) >= 0 ? "review" : a === "allow" ? "go" : a)
         return out.filter((a, i) => out.indexOf(a) === i)
     }
     function setCut(id, isCut) {
@@ -229,6 +230,9 @@ Rectangle {
             font.pixelSize: 13
             font.weight: ls.loud ? Font.DemiBold : Font.Normal
             elide: Text.ElideRight
+            // A permission's title is its command.
+            onTruncatedChanged: if ((ls.item.actions || []).indexOf("allow") >= 0) inbox.setCut(ls.item.id, truncated)
+            Component.onCompleted: if ((ls.item.actions || []).indexOf("allow") >= 0) inbox.setCut(ls.item.id, truncated)
         }
         Text {
             Layout.fillWidth: true

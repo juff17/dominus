@@ -457,6 +457,9 @@ class Kubernetes(Watch):
         watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(lines)), filt, replays)
         replays.restart(0, {"api-1"}, {("api-1", "app")})
         self.assertEqual(set(replays.owed), {("api-1", "sidecar")})
+        # A stream that read nothing leaves what the others owe in place.
+        replays.forget({"api-1"}, {("api-1", "app")})
+        self.assertEqual(replays.owed[("api-1", "sidecar")]["tick"], 1)
 
     def test_pod_states_sum_restarts_and_skip_completed(self):
         with mock.patch.object(watch_logs, "run", return_value=(0, json.dumps(POD_JSON), "")):

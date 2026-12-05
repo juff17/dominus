@@ -58,7 +58,8 @@ async function snapshot(d: Deps): Promise<void> {
 
 export function commands(d: Deps): Record<string, (args: string[]) => Promise<unknown>> {
   return {
-    snapshot: () => log.span('snapshot', {}, () => snapshot(d), { level: 'debug' }),
+    // main() logs a failed poll as the warn it is: it's tried again soon.
+    snapshot: () => log.span('snapshot', {}, () => snapshot(d), { level: 'debug', failLevel: 'debug' }),
     // The widget names the rows it drew; the CLI names none, for all of them.
     seen: async ids => {
       if (!(await d.ensure())) throw new Error(t('api.down'))

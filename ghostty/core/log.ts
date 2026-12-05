@@ -132,7 +132,7 @@ export type Logger = {
   warn(message: string, fields?: Fields): void
   error(message: string, fields?: Fields): void
   child(fields: Fields): Logger
-  span<T>(name: string, fields: Fields, fn: () => T, opts?: { level?: Level }): T
+  span<T>(name: string, fields: Fields, fn: () => T, opts?: { level?: Level; failLevel?: Level }): T
 }
 
 // The Claude session a line was written under, so it leads back to the
@@ -157,14 +157,15 @@ export function logger(component: string, base: Fields = {}): Logger {
     error: (message, fields) => at('error', message, fields),
     child: fields => logger(component, { ...base, ...fields }),
     // fn may be sync or async. `level` is the end's level; the start is always
-    // debug, a failure always error.
-    span(name, fields, fn, { level = 'info' } = {}) {
+    // debug, a failure error unless `failLevel` says otherwise (a caller that
+    // logs the failure its own way).
+    span(name, fields, fn, { level = 'info', failLevel = 'error' } = {}) {
       const started = performance.now()
       const ms = () => Math.round(performance.now() - started)
       at('debug', `${name} start`, fields)
       const done = () => at(level, `${name} done`, { ...fields, ms: ms() })
       const failed = (e: unknown): never => {
-        at('error', `${name} failed`, { ...fields, ms: ms(), err: errorMessage(e), stack: e instanceof Error ? e.stack : undefined })
+        at(failLevel, `${name} failed`, { ...fields, ms: ms(), err: errorMessage(e), stack: e instanceof Error ? e.stack : undefined })
         throw e
       }
       let out: ReturnType<typeof fn>

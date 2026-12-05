@@ -14,7 +14,7 @@ import { logCrashes } from '../core/crash.ts'
 import { peekOf } from './peek.ts'
 import { CELL_ARGS, parseCell, tmuxOf } from '../core/tmux.ts'
 import { type HubPrefs, type HubUi, boardFrame, listFrame, quiet } from './view.ts'
-import { type HubEffects, type HubState, type Place, applyFrame, clicks, focusedAgent, inList, initialState, interrupt, lanesShown, onKey, onMouse, requestOpen, shownAgents, takeAgents } from './state.ts'
+import { type HubEffects, type HubState, type Place, applyFrame, clicks, focusedAgent, inList, initialState, interrupt, lanesShown, onKey, onMouse, onPaste, requestOpen, shownAgents, takeAgents } from './state.ts'
 import { seenOverApi } from '../services/agents-client.ts'
 import { apiCaller } from '../services/remote.ts'
 import { follow } from '../services/feed.ts'
@@ -22,7 +22,7 @@ import { attentionTags, brokeTags } from '../agents/classify.ts'
 import { onNewBuild } from '../core/build.ts'
 import { errCode, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { CONF, RUN, claudeBin, hubOpen } from '../core/paths.ts'
+import { CONF, FORMS, RUN, claudeBin, hubOpen } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import { load as settings } from '../settings/settings.ts'
 import { BOARD } from '../tui/gear-art.ts'
@@ -244,6 +244,7 @@ function onData(data: Buffer) {
     } else if (t.key === FOCUS_OUT) continue
     else if (t.key && Object.hasOwn(SENT, t.key)) SENT[t.key]()
     else if (t.mouse) onMouse(state, t.mouse, place(), fx)
+    else if (t.paste !== undefined) onPaste(state, t.paste)
     else if (t.key) onKey(state, t.key, place(), fx)
   }
   draw()
@@ -272,7 +273,7 @@ onNewBuild((from, to) => {
   log.info('new code', { from: from.slice(0, 12), to: to.slice(0, 12) })
   bye('SIGHUP')
 })
-pruneResults(RUN, Date.now(), log)
+pruneResults(FORMS, Date.now(), log)
 startPane({ onData, onResize: () => background('resize', onResize), quit: bye, onEnter: FOCUS_ON })
 background('cell size', readCell)
 // The board follows dominusd's snapshot. While dominusd is down the board

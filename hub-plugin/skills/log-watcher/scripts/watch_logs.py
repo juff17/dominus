@@ -558,6 +558,7 @@ def run_k8s(args, filt):
     replays = Replays()
     while True:
         restart = None  # (monotonic since, pods) once the pod set changed
+        forget = None  # (pods, renewed) when only what renewed containers owe goes
         where = f"{len(pods)} pod(s) {selector} in {args.context}/{args.namespace}"
         if not failures:
             emit(f"[watch] attached to {where} (since {rfc3339(since)})")
@@ -634,12 +635,14 @@ def run_k8s(args, filt):
                 since = last[0] - timedelta(seconds=1)
                 restart = (last[1] - 2, set(pods), renewed)
             elif renewed:
-                restart = (time.monotonic(), set(pods), renewed)
+                forget = (set(pods), renewed)
             time.sleep(wait)
         reader.join(timeout=5)
         # Once the old stream's last lines are in, so they count as seen.
         if restart:
             replays.restart(*restart)
+        elif forget:
+            replays.forget(*forget)
 
 
 class Replays:
@@ -670,6 +673,16 @@ class Replays:
             while q and t - q[0][0] > self.keep:
                 q.popleft()
             return False
+
+    def forget(self, pods, renewed):
+        """What pods gone from the set and `renewed` containers sent goes,
+        and what they owe: the rest still owe what the next stream reads
+        again."""
+        with self.lock:
+            def kept(k):
+                return k[0] in pods and k not in renewed and (k[0], None) not in renewed
+            self.recent = {k: q for k, q in self.recent.items() if kept(k)}
+            self.owed = {k: c for k, c in self.owed.items() if kept(k)}
 
     def restart(self, since, pods=None, renewed=()):
         """The stream starts again from `since`, a time.monotonic(), with

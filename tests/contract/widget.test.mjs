@@ -78,6 +78,10 @@ test('a cut preview turns the tray’s approve buttons into Review; agent text i
   assert.deepEqual([...listIn(inbox, 'approves')].sort(), approve, 'the widget swaps every approve action, as APPROVE_ACTIONS lists them')
   assert.doesNotMatch(inbox, /current\.actions\[|model: bs\.item\.actions/, 'keys and buttons both go through actionsOf')
   assert.match(inbox, /text: inbox\.message\n\s+textFormat: Text\.PlainText/)
+  // A permission whose command the row cut opens its session rather than
+  // allowing what wasn't read.
+  assert.match(inbox, /a === "allow" \? "go"/)
+  assert.match(inbox, /text: inbox\.oneLine\(ls\.item\.title\)[\s\S]*?onTruncatedChanged: if \(\(ls\.item\.actions \|\| \[\]\)\.indexOf\("allow"\) >= 0\) inbox\.setCut/)
   assert.match(qml('main.qml'), /notify-send [^\n]*\n[^\n]*" -- " \+ quote\(/, 'a summary or body starting with - is no option')
 })
 

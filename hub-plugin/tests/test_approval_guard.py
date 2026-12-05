@@ -417,6 +417,10 @@ class Guard(unittest.TestCase):
             f"find {run} -maxdepth 1 -type f -name '(' -o -exec grep -r . {{}} +",
             f"find {run} -maxdepth 1 -type f -exec echo ')' \\; -o -exec grep -r . {{}} +",
             f"find {run} -maxdepth 1 -type f \\( -name a -o -exec grep -r . {{}} +",
+            # -newerXY takes one value, and -ok runs to ; whatever + it holds.
+            f"find {run}/agent-hub -maxdepth 0 -type f -newermt 2000-01-01 -o -exec grep -r . {{}} +",
+            f"find {run}/agent-hub -maxdepth 0 -type f -ok true {{}} + \\( \\; -o -exec grep -r . {{}} + -ok true {{}} + \\) \\;",
+            f"find -files0-from {run}/agent-hub/api.tok*",
             f"export XDG_STATE_HOME=/tmp/f; python3 {SCRIPT} propose push https://x/pull/1 --session s",
             f"XDG_STATE_HOME=/tmp/f bash -c 'python3 {SCRIPT} propose push https://x/pull/1 --session s'",
             f"env HOME=/tmp/h sh -c 'python3 {SCRIPT} list'",
@@ -489,6 +493,7 @@ class JiraToken(unittest.TestCase):
             "git show :.env",
             "du --files0-from=.env",
             "du --files0=.env", "du --f=.env", "du --files0 .env", "du -shX .env", "du -X.env",
+            "find -files0-from .env",
             "python3 - <<'EOF'\nprint(open('.env').read())\nEOF",
         ):
             self.assertEqual(self.hook(command), "deny", command)
