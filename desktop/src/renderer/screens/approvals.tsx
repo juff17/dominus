@@ -13,7 +13,7 @@ type Proposal = ProposalSummary & {
   thread: { author?: string; body?: string; where?: string; url?: string } | null
   comment: { path: string; line: number } | null
   alwaysSetting: string | null
-  push: { local?: string; branch: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes?: Commit[]; checks?: { ok: boolean; name: string }[] } | null
+  push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes?: Commit[]; checks?: { ok: boolean; name: string }[] } | null
   job: { name?: string; stage?: string; reason?: string } | null
   onto: string | null
 }
@@ -173,6 +173,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     setSeen(new Set())
     setFile(null)
   }, [fetched?.push?.head])
+  // Only a pending push drops commits: Approve on a failed one tries it
+  // again, so what was unticked before it failed goes.
+  useEffect(() => {
+    setDrop(new Set())
+  }, [fetched?.status])
   if (error) return <Empty>{error}</Empty>
   if (!fetched) return <Empty>Reading the proposal…</Empty>
   // Running and status as the snapshot has them now: a killed approval stops
@@ -202,7 +207,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   }
   const approve = async (always: boolean) => {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysSetting ? ` (Settings: ${p.alwaysSetting})` : ''}`, 'Approve always'))) return
-    await settle(() => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size ? { drop: [...drop] } : {}), always }))
+    await settle(() => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), always }))
   }
   // Reject and Dismiss.
   const decide = (method: string, path: string) => settle(() => act(method, path))
@@ -285,7 +290,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                 </h3>
                 {p.push.commits.map(c => (
                   <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
-                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
+                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending'} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
                     <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
                       {c.sha.slice(0, 7)}
                     </span>
@@ -312,7 +317,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   {p.push.removes?.length ? `Takes ${p.push.removes.length} commit${p.push.removes.length > 1 ? 's' : ''} off the remote` : 'Takes nothing off the remote'}
                 </span>
                 <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
-                  git push --force-with-lease={p.push.branch}:{p.push.lease.slice(0, 7)} origin HEAD:{p.push.branch}
+                  {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
                 </code>
               </section>
             </div>
@@ -375,7 +380,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             Approve always
           </button>
         )}
-        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allSeen || (p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
+        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allSeen || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
           {p.isRunning || busy ? 'Running…' : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
         </button>
       </footer>

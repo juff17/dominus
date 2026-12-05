@@ -169,9 +169,12 @@ async function refresh(c: Ctx): Promise<void> {
   // The list alongside tmux and git, and shown on its own while a refresh
   // is under way: a slow tmux or git mustn't hold back what the CLI and
   // agents write.
-  const read = pull(c)
+  // Drawn as soon as it's read: draw keeps the cursor on its todo (or the
+  // next), which a key pressed while tmux or git answer would otherwise not
+  // find, and act on the first.
+  const read = pull(c).then(() => io.draw())
   const started = performance.now()
-  if (c.refreshing && started - c.refreshing < REFRESH_STUCK_MS) return read.then(() => io.draw())
+  if (c.refreshing && started - c.refreshing < REFRESH_STUCK_MS) return read
   if (c.refreshing) log.warn('refresh given up', { ms: Math.round(started - c.refreshing) })
   const mine = ++c.refreshRun
   c.refreshing = started
@@ -228,8 +231,9 @@ async function setDone(c: Ctx, item: Item): Promise<void> {
     return
   }
   log.info(item.done ? 'todo reopened' : 'todo done', { id: item.id })
-  // Done leaves the list, so the cursor moves on instead of following it.
-  if (!item.done && !s.showDone && next) s.cursorId = next.id
+  // Done leaves the list, so the cursor moves on instead of following it,
+  // if it's still there: moved on meanwhile (j, j), it stays put.
+  if (!item.done && !s.showDone && next && s.cursorId === item.id) s.cursorId = next.id
   io.say(t(item.done ? 'todo.say.reopened' : 'todo.say.done', { title: item.title }), item.done ? 'working' : 'ok')
 }
 
@@ -354,7 +358,11 @@ export type { HandoffHow } from '../../services/todos/work.ts'
 // second agent on it. A todo whose agent started loses its mark.
 async function handOff(c: Ctx, ids: readonly string[], at: Here, how: HandoffHow): Promise<void> {
   const { s, io } = c
-  const todo = ids.filter(id => !s.handingOff.has(id))
+  const there = new Set(s.items.map(i => i.id))
+  const gone = ids.filter(id => !there.has(id))
+  if (gone.length) log.info('hand-off skips todos gone', { ids: gone })
+  const todo = ids.filter(id => there.has(id) && !s.handingOff.has(id))
+  if (!todo.length && gone.length === ids.length) return io.say(t('todo.say.gone'), 'warn')
   if (!todo.length) return io.say(t('todo.handOff.starting', { n: s.handingOff.size }), 'warn')
   for (const id of todo) s.handingOff.add(id)
   io.say(t('todo.handOff.starting', { n: todo.length }), 'warn')

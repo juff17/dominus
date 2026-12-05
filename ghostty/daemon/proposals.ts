@@ -29,7 +29,18 @@ export function fullProposal(p: Proposal, ctx: Context) {
     alwaysSetting: alwaysSetting(p)?.[0] ?? null,
     push:
       p.kind === 'push'
-        ? { local: p.local ?? '', branch: p.branch ?? '', worktree: p.worktree ?? '', lease: p.lease ?? '', head: p.head ?? '', commits: p.commits ?? [], removes: p.removes ?? [], checks: p.checks ?? [] }
+        ? {
+            local: p.local ?? '',
+            branch: p.branch ?? '',
+            remote: p.remote ?? '',
+            command: p.command ?? '',
+            worktree: p.worktree ?? '',
+            lease: p.lease ?? '',
+            head: p.head ?? '',
+            commits: p.commits ?? [],
+            removes: p.removes ?? [],
+            checks: p.checks ?? [],
+          }
         : null,
     job: p.job ?? null,
     onto: p.onto ?? null,

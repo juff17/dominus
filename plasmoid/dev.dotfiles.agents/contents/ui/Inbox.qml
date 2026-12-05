@@ -135,9 +135,9 @@ Rectangle {
         if (k === Qt.Key_J || k === Qt.Key_Down) select(Math.min(rows.length - 1, at + 1))
         else if (k === Qt.Key_K || k === Qt.Key_Up) select(Math.max(0, at - 1))
         else if (k === Qt.Key_Return || k === Qt.Key_Enter) {
-            if (ready()) act(current.actions[0] || "go", current.id)
+            if (ready()) act(actionsOf(current)[0] || "go", current.id)
         } else if (k === Qt.Key_1 || k === Qt.Key_2 || k === Qt.Key_3) {
-            const a = ready() ? current.actions[k - Qt.Key_1] : ""
+            const a = ready() ? actionsOf(current)[k - Qt.Key_1] : ""
             if (a) act(a, current.id)
         } else if (k === Qt.Key_O && current && current.link) openLink(current.link.url)
         else if (k === Qt.Key_X) {
@@ -149,6 +149,22 @@ Rectangle {
     }
 
     readonly property var fills: ["allow", "post", "push", "run", "retry", "approve", "move", "again"]
+    // The rows whose preview came out cut, by id.
+    property var cut: ({})
+    readonly property var approves: ["post", "push", "run", "retry", "approve", "move", "again"]
+    function actionsOf(item) {
+        const all = item.actions || []
+        if (!cut[item.id]) return all
+        const out = all.map(a => approves.indexOf(a) >= 0 ? "review" : a)
+        return out.filter((a, i) => out.indexOf(a) === i)
+    }
+    function setCut(id, isCut) {
+        if (!!cut[id] === isCut) return
+        const next = Object.assign({}, cut)
+        if (isCut) next[id] = true
+        else delete next[id]
+        cut = next
+    }
     readonly property var accents: ["go", "edit", "review"]
     function lookOf(action) {
         return fills.indexOf(action) >= 0 ? "fill" : accents.indexOf(action) >= 0 ? "accent" : "plain"
@@ -159,7 +175,7 @@ Rectangle {
         required property var item
         spacing: 5
         Repeater {
-            model: bs.item.actions
+            model: inbox.actionsOf(bs.item)
             ActButton {
                 required property string modelData
                 required property int index
@@ -250,6 +266,8 @@ Rectangle {
             wrapMode: Text.Wrap
             maximumLineCount: 3
             elide: Text.ElideRight
+            onTruncatedChanged: inbox.setCut(pr.item.id, truncated)
+            Component.onCompleted: inbox.setCut(pr.item.id, truncated)
         }
     }
 
@@ -463,6 +481,7 @@ Rectangle {
                 Text {
                     Layout.fillWidth: true
                     text: inbox.message
+                    textFormat: Text.PlainText
                     visible: text !== ""
                     color: inbox.messageOk ? M.green : M.red
                     font.pixelSize: 12

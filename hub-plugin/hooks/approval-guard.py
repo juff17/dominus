@@ -1085,8 +1085,18 @@ def _find_reads(words, cwd, files):
     # below -maxdepth.
     below = any("{}/" in a for a in args[k:])
     acts = next((j for j in range(k, len(args)) if args[j] in FIND_ACTIONS), len(args))
-    files_only = any(args[j] == "-type" and args[j + 1] == "f" and args[j - 1] not in ("!", "-not")
-                     for j in range(k, min(acts, len(args) - 1)))
+    level, top = 0, []
+    for j in range(k, len(args)):
+        if args[j] == ")":
+            level -= 1
+        if level == 0:
+            top.append(j)
+        if args[j] == "(":
+            level += 1
+    files_only = any(args[j] == "-type" and j + 1 < len(args) and args[j + 1] == "f" and args[j - 1] not in ("!", "-not")
+                     for j in top if j < acts)
+    # An or at the top finds what -type f's side doesn't, the folder too.
+    ored = any(args[j] in ("-o", "-or", ",") for j in top)
     for f in files:
         root = next((r for r in roots if _under(r, [f])), None)
         if root is None:
@@ -1101,9 +1111,6 @@ def _find_reads(words, cwd, files):
             # The start folder itself is found at depth 0, and an action on
             # it (grep -r, {}/the file) reads below any -maxdepth: only a
             # find of files alone (-type f) stops at its depth.
-            # An or'ed or grouped expression (-type f -o -type d) finds the
-            # folder too, whatever -type f says.
-            ored = any(a in ("-o", "-or", "(", ")", ",") for a in args)
             if ored or depth is None or reach <= depth or below or not files_only:
                 return True
             continue
@@ -1384,7 +1391,7 @@ def _jira_env():
 
 ENV_WORD = re.compile(r"(?<![\w.-])\.env(?![\w.-])")
 # git subcommands that look at a file's name or state, never print it.
-GIT_LOOKS = {"status", "check-ignore", "ls-files", "log", "add", "rm", "mv", "restore", "diff-files"}
+GIT_LOOKS = {"status", "check-ignore", "ls-files", "log", "add", "rm", "mv", "restore", "diff-files", "clean", "update-index"}
 
 
 def reads_jira_env(command, cwd=None):
@@ -1418,7 +1425,13 @@ def reads_jira_env(command, cwd=None):
             sub = next((w for w in words[1:] if not w.startswith("-")), "")
             if sub in GIT_LOOKS or (sub == "grep" and "--no-index" not in words):
                 continue
-        elif name in LISTERS and name != "du":
+        elif name == "du":
+            lists = [w.split("=", 1)[1] for w in words if w.startswith(("--files0-from=", "--exclude-from="))]
+            lists += [words[i + 1] for i, w in enumerate(words[:-1]) if w in ("-X", "--files0-from", "--exclude-from")]
+            if any(_hits(w, at, env) for w in lists):
+                return True
+            continue
+        elif name in LISTERS:
             continue
         if name in SEARCHERS:
             if any(_hits(p, at, env) for p in _searched(words)[0]):

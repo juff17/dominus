@@ -607,7 +607,9 @@ function LogsView() {
     setFor(f => f || d.defaults.for)
     setModel(m => m || d.defaults.model)
     setEffort(e => e || d.defaults.effort)
-    setSource(s => (s && d.sources.find(x => x.id === s)?.isAvailable ? s : (d.sources.find(x => x.isAvailable)?.id ?? '')))
+    // Only one that can read the environment chosen: docker is never
+    // blocked, and would win for staging otherwise.
+    setSource(s => (s && d.sources.find(x => x.id === s)?.isAvailable && fitsEnv(env, s) ? s : (d.sources.find(x => x.isAvailable && fitsEnv(env, x.id))?.id ?? '')))
   }, [d])
   const preview = useMemo(() => ['/log-watcher watch', `Environment: ${env || '—'}`, `Source: ${source ? SOURCE_NAME[source] : '—'}`, `Folder: ${home(folder)}`, `Level: ${level}`, `For: ${forTime}`, '', 'Watch for:', watchFor || '—'].join('\n'), [env, source, folder, level, forTime, watchFor])
   if (!d) return <Empty>Reading where logs can come from…</Empty>

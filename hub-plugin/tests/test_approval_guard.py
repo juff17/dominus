@@ -379,6 +379,7 @@ class Guard(unittest.TestCase):
             "find / -type f -size +1G -exec ls -lh {} +",
             "find ~ -type f -size +500M -exec du -h {} +",
             "find ~ -name '*.json' -mtime -1 | xargs ls -l",
+            "find ~ -maxdepth 1 -type f \\( -name '*.log' -o -name '*.tmp' \\) -delete",
             "find . -name '*.log' ! -name 'keep.log' -delete",
             "grep -rn Traceback /tmp",
             "rg foo /tmp",
@@ -490,6 +491,7 @@ class JiraToken(unittest.TestCase):
         for command in ("grep -rn TODO .", "cat .env.example", "git status", "grep -rn .env docs/", "rg .env",
                         "git grep .env", "find . -name '.env*'", "ls -la .env*", "[ -f .env ] && echo set",
                         "git check-ignore .env", f"sed -n 1,40p {self.envfile}.example", "cat .envrc",
+                        "git clean -fdX -e .env", "du -sh .env", "du -sh .[!.]*",
                         "python3 -c 'print(1)'"):
             self.assertEqual(self.hook(command), "allow", command)
 

@@ -246,6 +246,26 @@ test('when what you read is replaced, the first a only says so, and the next wai
   assert.equal(effect(onKey(s, 'a')).do, 'approve', 'any other key counts as a look')
 })
 
+test('a list empty for a tick doesn’t lose the one you read: what shows when it’s back is guarded', () => {
+  const s = start([push(), retry()], 'p1')
+  seen(s, 30, 30)
+  reload(s, [])
+  assert.equal(current(s), null)
+  reload(s, [retry()])
+  assert.notEqual(current(s)?.id, 'p1', 'the one you read is gone, so another shows')
+  seen(s, 30, 30)
+  assert.equal(onKey(s, 'a'), undefined)
+  assert.match(noteOf(s), /replaced what you were reading/)
+  const back = start([push(), retry()], 'p1')
+  seen(back, 30, 30)
+  reload(back, [])
+  reload(back, [push(), retry()])
+  assert.equal(current(back)?.id, 'p1')
+  assert.equal(onKey(back, 'a'), undefined, 'back after a blank tick, it waits for a draw')
+  seen(back, 30, 30)
+  assert.equal(effect(onKey(back, 'a')).do, 'approve')
+})
+
 test('a step and an a read together approve nothing until the one stepped to is drawn', () => {
   const s = start([reply(), reply({ id: 'r2' })])
   onKey(s, RIGHT)

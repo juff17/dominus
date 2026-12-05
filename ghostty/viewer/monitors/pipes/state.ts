@@ -73,6 +73,10 @@ export const itemsOf = (p: PipesState, watched: ReadonlySet<string>, query = '')
 type Pick = Exclude<PipeItem, { kind: 'group' }>
 const picks = (items: readonly PipeItem[]): Pick[] => items.filter((i): i is Pick => i.kind !== 'group')
 
+// The row the cursor was on left the list (a newer run took its place): the
+// first row the cursor falls back to isn't what the key was meant for.
+const gone = (p: PipesState, items: readonly PipeItem[]): boolean => p.sel !== null && !picks(items).some(i => i.key === p.sel)
+
 export function selectedItem(p: PipesState, items: readonly PipeItem[]): Pick | null {
   const list = picks(items)
   return list.find(i => i.key === p.sel) ?? list[0] ?? null
@@ -175,10 +179,18 @@ export function pipesKey(p: PipesState, key: string, watched: ReadonlySet<string
       say(t('monitors.pipes.notes.onPrompt'), 'sub')
       return null
     case 'x':
+      if (gone(p, items)) {
+        say(t('monitors.pipes.notes.moved'), 'warn')
+        return null
+      }
       return it ? dismiss(p, items, it, say) : null
     case 'u':
       return undismiss(p, say)
     case 'm':
+      if (gone(p, items)) {
+        say(t('monitors.pipes.notes.moved'), 'warn')
+        return null
+      }
       return it ? { do: 'watchPipe', target: watchTarget(it.pipe) } : null
     case 'o': {
       const url = it?.kind === 'gate' ? it.gate.url || it.pipe.url : it?.pipe.url

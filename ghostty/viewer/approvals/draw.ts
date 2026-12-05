@@ -23,10 +23,15 @@ const SEL = bg(P.surface0)
 // ------------------------------------------------------------ pieces
 
 const blank = (w: number) => render([], w, BASE)
-const label = (text: string, w: number, color = P.sub) => render([[` ${text}`, BOLD + fg(color)]], w, BASE)
-const short = (sha: unknown) => String(sha ?? '').slice(0, 7)
-const stat = (c: Pick<ProposalCommit, 'added' | 'removed'>) => `+${c.added ?? 0} −${c.removed ?? 0}`
-const said = (text: string, w: number, color: string) => render([[` ${text}`, fg(color)]], w, BASE)
+// Every piece of a proposal is an agent's or a PR's to write (a file's name
+// in a thread, a stage, a branch, a sha): what's drawn has its control
+// characters taken out, so none of it can move the cursor and paint over what
+// the panel says will be posted.
+const label = (text: string, w: number, color = P.sub) => render([[` ${clean(text)}`, BOLD + fg(color)]], w, BASE)
+const short = (sha: unknown) => clean(String(sha ?? '')).slice(0, 7)
+const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) ? n : 0)
+const stat = (c: Pick<ProposalCommit, 'added' | 'removed'>) => `+${count(c.added)} −${count(c.removed)}`
+const said = (text: string, w: number, color: string) => render([[` ${clean(text)}`, fg(color)]], w, BASE)
 const failure = (text: string, w: number) => wrap(text, w - 2).map(l => render([[` ${l}`, BOLD + fg(P.red)]], w, BASE))
 
 const boxLines = (text: string, w: number, caret?: number): string[] =>

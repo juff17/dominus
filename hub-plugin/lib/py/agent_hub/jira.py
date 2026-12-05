@@ -243,6 +243,11 @@ def _cells(row):
     return [c.strip() for c in re.split(r"(?<!\\)\|", TABLE_ROW.match(row).group(1))]
 
 
+def _first_row(lines, i):
+    """Whether line i starts a table: a row with no row above it."""
+    return bool(TABLE_ROW.match(lines[i])) and not (i and TABLE_ROW.match(lines[i - 1]))
+
+
 def _cell(text):
     # An empty cell would leave || behind, which wiki markup reads as a
     # header cell's edge.
@@ -280,11 +285,11 @@ def wiki(markdown, attached):
             continue
         # A table: its header (the row above a |---| rule) as ||h||, its
         # rows as |a|, the rule itself gone.
-        if TABLE_RULE.match(line) and at and TABLE_ROW.match(lines[at - 1]):
+        if TABLE_RULE.match(line) and at and _first_row(lines, at - 1):
             continue
         if TABLE_ROW.match(line):
             cells = [_cell(_inline(c, shown)) for c in _cells(line)]
-            header = at + 1 < len(lines) and TABLE_RULE.match(lines[at + 1])
+            header = _first_row(lines, at) and at + 1 < len(lines) and TABLE_RULE.match(lines[at + 1])
             out.append(("||" + "||".join(cells) + "||") if header else ("|" + "|".join(cells) + "|"))
             continue
         if h := HEADING.match(line):

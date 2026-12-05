@@ -31,12 +31,12 @@ const ENV_NAME = /^[\w.-]+$/
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
-import { SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
+import { LOCAL, SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
-import { type Route, bool, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 
 export function openMonitors(ctx: Context): Monitors {
@@ -223,8 +223,12 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         if (!pr) throw notFound(t('desktop.api.prGone', { url: u }))
         return pr
       })
-      // One PR named twice, or by two spellings of its link, is one babysitter.
-      const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i)
+      // One PR named twice, or by two spellings of its link, is one babysitter;
+      // one a babysitter still watches gets no second, which would rebase and
+      // push against it.
+      const watching = new Set(prsView(m).prs.filter(p => p.monitorKey).map(p => sameUrl(p.url)))
+      const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i && !watching.has(sameUrl(pr.url)))
+      if (!prs.length) throw conflict('watched', t('monitors.notes.watchedAlready'))
       const options = attachOptions(o)
       m.findClones()
       return ctx.act(req, 'start pr monitors', { n: prs.length }, async () => actionBody(await m.startPrs(prs, options, images(o))))
@@ -289,9 +293,13 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       // It names the watch and goes in its prompt: one word, as Settings'
       // environments are.
       if (!ENV_NAME.test(env)) throw invalid('env', 'env is one word: letters, digits, dots, dashes')
+      const source = oneOf(o, 'source', SOURCES, true) as Source
+      // Docker reads this computer's containers only: local is docker's, and
+      // any other environment one of the remote sources'.
+      if ((env === LOCAL) !== (source === 'docker')) throw invalid('source', `${source} can't read the ${env} environment`)
       const spec = {
         env,
-        source: oneOf(o, 'source', SOURCES, true) as Source,
+        source,
         folder: expandHome(str(o, 'folder', { required: true }) ?? ''),
         level: picked(o, 'level', choicesOf('monitors.logs.level')) ?? d.level,
         for: picked(o, 'for', choicesOf('monitors.logs.for')) ?? d.for,

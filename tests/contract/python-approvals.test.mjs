@@ -93,7 +93,7 @@ test('approval.py’s proposals of each kind are the tray rows tray.ts makes of 
     )
     assert.deepEqual(
       [row(ids.push).title, row(ids.push).meta, row(ids.push).actions, row(ids.push).link, row(ids.push).glyph],
-      ['Push 2 commits to feat', 'gad #91 · babysit/91 → feat · +2 −1', ['push', 'review', 'go'], { url: URL, label: 'PR' }, '↑'],
+      ['Push 2 commits to feat', 'gad #91 · babysit/91 → origin/feat · +2 −1', ['push', 'review', 'go'], { url: URL, label: 'PR' }, '↑'],
     )
     const f = items.find(it => it.id === `af:${ids.failed}`)
     assert.deepEqual([f.section, f.glyph, f.title, f.meta, f.actions], ['broke', '✗', 'Retry lint failed', 'gad #91 · HTTP 422: Unprocessable', ['again', 'go', 'dismiss']])

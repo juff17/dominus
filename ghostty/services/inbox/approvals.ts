@@ -23,7 +23,7 @@ const DETAIL: Record<ProposalKind, (p: Proposal) => string[]> = {
   reply: () => [t('tray.approval.reply')],
   comment: () => [t('tray.approval.comment')],
   jira: p => [t('tray.approval.jira', { n: p.images?.length ?? 0 })],
-  push: p => [`${p.local} → ${p.branch}`, `+${lines(p.commits, 'added')} −${lines(p.commits, 'removed')}`],
+  push: p => [`${p.local} → ${p.remote ? `${p.remote}/` : ''}${p.branch}`, `+${lines(p.commits, 'added')} −${lines(p.commits, 'removed')}`],
   manual: p => [p.job?.stage ? t('tray.approval.stage', { stage: p.job.stage }) : t('tray.approval.manualJob')],
   deploy: () => [t('tray.approval.deployment')],
   retry: p => [p.job?.reason || t('tray.approval.flaky')],

@@ -69,6 +69,18 @@ test('every action the widget names is one the tray offers, and each has its wor
   assert.deepEqual(Object.keys(words).sort(), ACTIONS, 'text.json’s widget.actions labels each action')
 })
 
+test('a cut preview turns the tray’s approve buttons into Review; agent text is shown as text', () => {
+  const inbox = qml('Inbox.qml')
+  const approvals = read(join(CONF, 'services', 'inbox', 'approvals.ts'))
+  const kinds = /export const APPROVE = \{([^}]*)\}/.exec(approvals)
+  assert.ok(kinds, 'APPROVE in approvals.ts')
+  const approve = [...new Set([...kinds[1].matchAll(/: '(\w+)'/g)].map(m => m[1])), 'again'].sort()
+  assert.deepEqual([...listIn(inbox, 'approves')].sort(), approve, 'the widget swaps every approve action, as APPROVE_ACTIONS lists them')
+  assert.doesNotMatch(inbox, /current\.actions\[|model: bs\.item\.actions/, 'keys and buttons both go through actionsOf')
+  assert.match(inbox, /text: inbox\.message\n\s+textFormat: Text\.PlainText/)
+  assert.match(qml('main.qml'), /notify-send [^\n]*\n[^\n]*" -- " \+ quote\(/, 'a summary or body starting with - is no option')
+})
+
 test('reply.js reads a snapshot, a crash and a stopped command apart', () => {
   // JSON: the vm context's objects have its own Object prototype.
   const data = R.parse({ stdout: '{"items":[],"counts":{}}\n', stderr: '', 'exit code': 0 }, {}).data

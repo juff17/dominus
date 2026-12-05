@@ -443,7 +443,9 @@ test('refresh asks the tab session for its folder and panes; a failing poll warn
     ['tmux', '-L', TABS, 'list-panes', '-a', '-F', '#{pane_id}\t#{session_name}\t#{window_id}\t#{window_index}\t#{start_time}'],
   ])
   assert.deepEqual([...s.panes!.keys()], ['%1', '%5'])
-  assert.equal(seen.draws, 1)
+  // Once as the list is read, so the cursor is kept before a key acts, and
+  // once tmux and git have answered.
+  assert.equal(seen.draws, 2)
 
   const down = fakeTmux({ display: { ok: false, out: '', err: 'no server running', exit: 1 } })
   const broken = await setup({ tmux: down })

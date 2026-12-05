@@ -507,6 +507,15 @@ class Kubernetes(Watch):
         self.assertNotIn(("api-1", "app"), replays.recent)
         self.assertEqual(set(replays.owed), {("api-2", "app")})
 
+    def test_a_restarted_container_owes_nothing_its_new_instance_sends_again(self):
+        replays, fed = watch_logs.Replays(), []
+        filt = SimpleNamespace(feed=lambda source, text: fed.append((source, text)))
+        boot = ["[pod/api-1/app] starting\n", "[pod/api-1/app] ERROR no db\n"]
+        watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(boot)), filt, replays)
+        replays.restart(0, {"api-1"}, {"api-1"})
+        watch_logs.feed_prefixed(SimpleNamespace(stdout=iter(boot)), filt, replays)
+        self.assertEqual(fed, [("api-1", "starting"), ("api-1", "ERROR no db")] * 2, "the second run's lines are its own")
+
 class WatchCommandLine(unittest.TestCase):
     def test_bad_arguments_exit_2(self):
         for argv, why in ((["docker", "api", "--only-match"], "--only-match needs"),

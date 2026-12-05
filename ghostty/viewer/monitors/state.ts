@@ -188,6 +188,9 @@ export function selectedPr(s: MonitorsState): PrRow | null {
 
 // The marked PRs, else the one under the cursor. Marked ones the filter
 // hides still count.
+// A PR a babysitter still watches is left out of the start by dominusd,
+// which says so when no other is left: a second would rebase and push
+// against it.
 export function targets(s: MonitorsState): Pr[] {
   const all = prRows(s.hosts, s.role, s.drafts, '', new Map()).rows.map(r => r.pr)
   const marked = all.filter(pr => s.prs.marked.has(sameUrl(pr.url)))
@@ -203,8 +206,11 @@ export const watchedSet = (s: Pick<MonitorsState, 'agents' | 'hosts' | 'proposal
 // A monitor just started is selected once it shows (rows.ts match).
 export function setAgents(s: MonitorsState, agents: Agent[]): void {
   s.agents = agents
+  followPanel(s)
   if (!s.run.want.length) return
-  const hit = allRunning(s).find(r => r.match.some(k => s.run.want.includes(k)))
+  // Not an ended row of the same PR, pipeline or environment, listed for a
+  // while yet: the new one may not be in this tick's list.
+  const hit = allRunning(s).find(r => r.m.state !== 'ended' && !r.standIn && r.match.some(k => s.run.want.includes(k)))
   if (!hit) return
   s.run.sel = hit.key
   s.run.want = []
@@ -218,6 +224,7 @@ export const setHosts = (s: MonitorsState, hosts: HostResult[]): void => {
 // so what you're doing stays as it is.
 export function setProposals(s: MonitorsState, list: Proposal[]): void {
   s.proposals = list
+  followPanel(s)
   const ap = s.panel?.ap
   if (!ap || ap.busy || ap.editing) return
   reloadApprovals(ap, panelRow(s)?.waits ?? [])
@@ -364,9 +371,16 @@ export const startAct = (_s: MonitorsState, d: Drawer): Act => ({
 })
 
 export function started(s: MonitorsState, urls: readonly string[]): void {
+  const keys = new Set(urls.map(sameUrl))
+  s.run.want = urls.map(matchUrl)
+  // A drawer opened for other PRs while it started, its marks and its brief
+  // stay: only what this start was for goes.
+  if (s.drawer && !s.drawer.prs.some(p => keys.has(sameUrl(p.url)))) {
+    for (const k of keys) s.prs.marked.delete(k)
+    return
+  }
   s.drawer = null
   s.prs.marked.clear()
-  s.run.want = urls.map(matchUrl)
   setView(s, 'running')
 }
 
@@ -437,6 +451,18 @@ function drawerKey(s: MonitorsState, d: Drawer, key: string): Act {
 // ------------------------------------------------------------ the approvals panel
 
 export const panelRow = (s: MonitorsState): RunRow | null => (s.panel ? (allRunning(s).find(r => r.key === s.panel?.key) ?? null) : null)
+
+// The panel's row gone (its session left the list), the row its proposals
+// moved to is the panel's now.
+function followPanel(s: MonitorsState): void {
+  const panel = s.panel
+  if (!panel || panelRow(s)) return
+  const ids = new Set(panel.ap.list.map(p => p.id))
+  const r = allRunning(s).find(x => x.waits.some(p => ids.has(p.id)))
+  if (!r) return
+  panel.key = r.key
+  panel.target = r.target
+}
 
 // Hidden until drawn, so an `a` read with the key that opened it approves
 // nothing.

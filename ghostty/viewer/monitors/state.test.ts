@@ -5,7 +5,7 @@ import { test } from 'node:test'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 
-const { attachImage, onKey, openOldest, openOn, panelEmptied, paste, prList, runningRows, selectedPr, selectedRun, setAgents, setProposals, start, started, targets } = await import('./state.ts')
+const { attachImage, onKey, openOldest, openOn, panelEmptied, panelRow, paste, prList, runningRows, selectedPr, selectedRun, setAgents, setProposals, start, started, targets } = await import('./state.ts')
 const { parseGithub } = await import('../../services/monitors/forge.ts')
 const { takesImages } = await import('./state.ts')
 type Agent = import('../../agents/classify.ts').Agent
@@ -320,6 +320,17 @@ test('a on a monitor opens the panel on its proposals, oldest first; esc and q c
   keys(s, 'a', 'q')
   assert.equal(s.panel, null)
   assert.equal(s.view, 'running', 'q closed the panel, not the popup')
+})
+
+test('the panel follows its proposals to the row they move to when the session leaves the list', () => {
+  const s = waiting()
+  onKey(s, 'a')
+  const ids = s.panel?.ap.list.map(p => p.id)
+  setAgents(s, s.agents.filter(a => a.id !== 's-ci'))
+  assert.notEqual(s.panel?.key, 's-ci:t1', 'a stand-in row has them now')
+  assert.deepEqual(panelRow(s)?.waits.map(p => p.id), ids)
+  setProposals(s, s.proposals)
+  assert.deepEqual(s.panel?.ap.list.map(p => p.id), ids, 'not emptied')
 })
 
 test('the panel reads Settings’ editing rows at each key, so a change made while it’s open counts', () => {

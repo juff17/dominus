@@ -60,6 +60,8 @@ export type State = {
   // held: a settling key was just refused for it, until a draw shows why.
   changed: boolean
   held: boolean
+  // The one shown when the list went empty, not settled here.
+  lost: string
 }
 
 // `always` is A: approve and always run this kind from now on.
@@ -104,6 +106,7 @@ export const start = (list: Proposal[], focus = '', prefs: EditPrefs = DEFAULT_E
   hidden: false,
   changed: false,
   held: false,
+  lost: '',
 })
 
 export const current = (s: State): Proposal | null => s.list[Math.min(s.i, s.list.length - 1)] ?? null
@@ -113,7 +116,7 @@ export const current = (s: State): Proposal | null => s.list[Math.min(s.i, s.lis
 // even right after a settle that failed because it had gone.
 export function reload(s: State, list: Proposal[], settled = ''): void {
   const was = current(s)
-  const id = was?.id
+  const id = was?.id ?? s.lost
   const at = list.findIndex(p => p.id === id)
   s.list = list
   if (at >= 0) {
@@ -122,14 +125,20 @@ export function reload(s: State, list: Proposal[], settled = ''): void {
     // hand a failed one back with them instead of trying it again.
     if (list[at].status !== was?.status) s.drop = new Set()
     s.i = at
+    if (!was) s.hidden = true
+    s.lost = ''
     return
   }
   s.i = Math.min(s.i, Math.max(0, list.length - 1))
   reset(s)
-  if (id && list.length && id !== settled) {
-    s.changed = true
-    s.note = { text: t('approvals.notes.replaced'), tone: 'warn' }
+  s.lost = ''
+  if (!id || id === settled) return
+  if (!list.length) {
+    s.lost = id
+    return
   }
+  s.changed = true
+  s.note = { text: t('approvals.notes.replaced'), tone: 'warn' }
 }
 
 function reset(s: State): void {

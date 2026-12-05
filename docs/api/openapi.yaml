@@ -1709,6 +1709,8 @@ components:
               properties:
                 local: { type: string }
                 branch: { type: string }
+                remote: { type: string, description: 'The remote it pushes to (a fork''s, for a fork PR); empty when the proposal names none' }
+                command: { type: string, description: 'The git push approval.py runs, word for word; empty when the proposal names none' }
                 worktree: { type: string }
                 lease: { type: string }
                 head: { type: string }

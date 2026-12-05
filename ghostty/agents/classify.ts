@@ -78,6 +78,8 @@ export type Alive = (command: string, since: number) => boolean | null
 
 // What a Bash command of several lines ends in: "Bash(cd x ⏎+2)".
 export const MORE_LINES = '⏎+'
+// The most of a tool call's argument a card shows.
+const ARG_MOST = 120
 
 // A tool call as one line, the way Claude Code prints it: Bash(npm test).
 const ARGS: Record<string, (i: ToolInput, path: (p: unknown) => string) => unknown> = {
@@ -85,7 +87,9 @@ const ARGS: Record<string, (i: ToolInput, path: (p: unknown) => string) => unkno
   // first, and a and d won't answer what it doesn't show (permission.ts).
   Bash: i => {
     const lines = String(i.command ?? '').split('\n').filter(l => l.trim()).length
-    return lines > 1 ? `${firstLine(i.command)} ${MORE_LINES}${lines - 1}` : firstLine(i.command)
+    if (lines < 2) return firstLine(i.command)
+    const more = ` ${MORE_LINES}${lines - 1}`
+    return `${short(firstLine(i.command), ARG_MOST - more.length)}${more}`
   },
   Read: (i, path) => path(i.file_path),
   Write: (i, path) => path(i.file_path),
@@ -115,7 +119,7 @@ export function describeTool(tool: Pick<ToolCall, 'name' | 'input'> | null, cwd 
   }
   const name = tool.name.startsWith('mcp__') ? `${tool.name.split('__').pop()} (MCP)` : tool.name
   const arg = Object.hasOwn(ARGS, tool.name) ? ARGS[tool.name](i, path) : ''
-  return arg ? `${name}(${short(firstLine(arg), 120)})` : name
+  return arg ? `${name}(${short(firstLine(arg), ARG_MOST)})` : name
 }
 
 // conflicts, GitLab's word, goes with conflict.

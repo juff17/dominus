@@ -23,13 +23,23 @@ function jobLink(p: LinkedProposal, base: string): Link | null {
   return digits(run) ? { url: `${base}/actions/runs/${run}`, label: t('tray.links.run') } : null
 }
 
+// A link that passes web() but not the URL parser (a proposal's, an agent
+// wrote it) gives no job link, rather than throwing in every tray read.
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin
+  } catch {
+    return ''
+  }
+}
+
 // A push's commits aren't on the host until it runs, so it opens the PR.
 export function proposalLink(p: LinkedProposal): Link | null {
   const pr = web(p.pr?.url)
   const thread = web(p.thread?.url)
   if (p.kind === 'reply' && thread) return { url: thread, label: t('tray.links.comment') }
-  const base = pr && p.pr?.project ? `${new URL(pr).origin}/${p.pr.project}` : ''
-  const job = base && JOB_KINDS.has(p.kind) ? jobLink(p, base) : null
+  const base = pr && p.pr?.project ? `${originOf(pr)}/${p.pr.project}` : ''
+  const job = base && !base.startsWith('/') && JOB_KINDS.has(p.kind) ? jobLink(p, base) : null
   return job ?? (pr ? { url: pr, label: prLabel(pr) } : null)
 }
 

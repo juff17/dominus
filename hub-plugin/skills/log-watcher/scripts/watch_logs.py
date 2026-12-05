@@ -560,14 +560,14 @@ def run_k8s(args, filt):
             if new is None:
                 continue
             report_pod_changes(pods, new)
-            again = any(new[n]["restarts"] > pods[n]["restarts"] or new[n].get("uid") != pods[n].get("uid")
-                        for n in new.keys() & pods.keys())
-            if new.keys() != pods.keys() or again:
+            renewed = {n for n in new.keys() & pods.keys()
+                       if new[n]["restarts"] > pods[n]["restarts"] or new[n].get("uid") != pods[n].get("uid")}
+            if new.keys() != pods.keys() or renewed:
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
                 # --since-time goes in whole seconds, rounded down: what's
                 # owed reaches a second further back.
-                restart = (time.monotonic() - POD_POLL - 1, set(pods))
+                restart = (time.monotonic() - POD_POLL - 1, set(pods), renewed)
                 failures = 0
                 proc.terminate()
                 break
@@ -588,7 +588,7 @@ def run_k8s(args, filt):
             last = replays.last
             if last and last[1] >= started:
                 since = last[0] - timedelta(seconds=1)
-                restart = (last[1] - 1, None)
+                restart = (last[1] - 2, None)
             time.sleep(wait)
         reader.join(timeout=5)
         # Once the old stream's last lines are in, so they count as seen.
@@ -625,12 +625,15 @@ class Replays:
                 q.popleft()
             return False
 
-    def restart(self, since, pods=None):
+    def restart(self, since, pods=None, renewed=()):
         """The stream starts again from `since`, a time.monotonic(), with
-        `pods` (all, when None): a pod gone from the set is forgotten."""
+        `pods` (all, when None): a pod gone from the set is forgotten, and so
+        is what a `renewed` one sent (a container restarted, or the pod made
+        again): its new instance's lines replay nothing."""
         with self.lock:
             if pods is not None:
                 self.recent = {k: q for k, q in self.recent.items() if k[0] in pods}
+            self.recent = {k: q for k, q in self.recent.items() if k[0] not in renewed}
             self.owed = {k: Counter(line for t, line in q if t >= since) for k, q in self.recent.items()}
 
 

@@ -2580,6 +2580,7 @@
       "startFailed": "Couldn't start {what}",
       "closing": "Closing once the monitors being started have started… (press again to close now)",
       "apiDown": "dominusd isn't answering: these are the monitors it last listed",
+      "watchedAlready": "A babysitter already watches that PR: open it in Running",
       "noCheckout": "no clone of {repo} on this machine"
     },
     "pipes": {
@@ -2650,6 +2651,7 @@
         "changed": "{job} changed since it was shown ({why}), so it didn't run; r refreshes",
         "failed": "Couldn't run {job}: {err}",
         "watching": "Started a pipeline monitor on {target}; it shows here once it's watching",
+        "moved": "That pipeline was replaced by a newer run as you pressed the key: look it over, then press it again",
         "watchFailed": "Couldn't start a monitor on {target}: {err}"
       }
     },

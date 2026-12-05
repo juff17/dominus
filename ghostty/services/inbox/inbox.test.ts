@@ -439,6 +439,21 @@ test('readApprovals lists pending and failed proposals, skipping settled and bro
   assert.deepEqual(readApprovals(join(dir, 'missing')), [])
 })
 
+test('a proposal with parts of the wrong shape is read without them, and its row builds', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tray-shapes-'))
+  const odd = { ...proposal('push', { id: 'o1' }), commits: null, removes: [null, { sha: 'a', subject: 'x' }], images: ['/a.png', 3], pr: { url: 'https://git^hub.com/o/r/pull/1', project: 'o/r', repo: 5 }, thread: 'not a record' }
+  writeFileSync(join(dir, 'o1.json'), JSON.stringify(odd))
+  const [p] = readApprovals(dir)
+  assert.deepEqual([p.commits, p.removes?.length, p.images, p.pr?.repo, p.thread], [[], 1, ['/a.png'], undefined, undefined])
+  assert.doesNotThrow(() => approvalRow(p, []))
+  assert.doesNotThrow(() => proposalLink({ ...proposal('retry', {}), pr: { url: 'https://git^hub.com/o/r/pull/1', project: 'o/r' }, job: { id: '7' } } as never))
+})
+
+test('a push row names the remote it goes to', () => {
+  const r = approvalRow(proposal('push', { local: 'fix', branch: 'fix', remote: 'fork' }), [])
+  assert.match(String(r.meta ?? '') + JSON.stringify(r), /fix → fork\/fix/)
+})
+
 test('runApproval runs the proposal’s own approval.py under zsh and reads its JSON answer', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'tray-run-'))
   const script = join(dir, 'approval.py')

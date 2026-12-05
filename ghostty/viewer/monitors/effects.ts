@@ -304,6 +304,8 @@ async function setFromPrs({ s, io }: Ctx, on: boolean): Promise<void> {
   const r = await io.setFromPrs(on)
   if (r.isOk) return log.info('setting changed', { key: 'monitors.pipelines.fromPrs', value: on })
   log.warn('setting not saved', { key: 'monitors.pipelines.fromPrs', err: r.message })
+  // As it was: the list would hide PR pipelines dominusd still fetches.
+  s.pipes.fromPrs = !on
   s.note = { text: t('settings.ui.cantSave', { err: r.message }), tone: 'bad' }
   io.draw()
 }

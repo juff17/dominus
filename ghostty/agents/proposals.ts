@@ -131,10 +131,23 @@ export function readProposals(dir = APPROVALS): Proposal[] {
 // when they aren't: one file with "tmux": 1 would otherwise throw in every
 // snapshot dominusd builds, and take it down with it.
 const TEXT_FIELDS = ['title', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
+// Lists of records (a push's commits, a reply's checks), records (the PR, a
+// thread, a job) and lists of text (screenshots): one of another shape is
+// dropped, as is a list's item that isn't a record.
+const RECORD_LISTS = ['commits', 'removes', 'checks'] as const
+const RECORDS = ['pr', 'thread', 'job', 'comment', 'result', 'commit'] as const
+const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 function textFields(p: Proposal): Proposal {
   const out: Record<string, unknown> = { ...p }
   for (const k of TEXT_FIELDS) if (k in out && typeof out[k] !== 'string') delete out[k]
   if ('at' in out && typeof out.at !== 'number') delete out.at
+  for (const k of RECORD_LISTS) if (k in out) out[k] = Array.isArray(out[k]) ? (out[k] as unknown[]).filter(isRecordValue) : []
+  for (const k of RECORDS) if (k in out && !isRecordValue(out[k])) delete out[k]
+  if ('images' in out) out.images = Array.isArray(out.images) ? out.images.filter((i): i is string => typeof i === 'string') : []
+  for (const [record, keys] of [['pr', ['url', 'repo', 'ref', 'project', 'forge', 'key']], ['thread', ['url', 'body', 'where', 'author']]] as const) {
+    const r = out[record]
+    if (isRecordValue(r)) out[record] = Object.fromEntries(Object.entries(r).filter(([k, v]) => !(keys as readonly string[]).includes(k) || typeof v === 'string'))
+  }
   return out as Proposal
 }
 
@@ -205,7 +218,7 @@ export type ApprovalScript = Partial<Pick<Proposal, 'id' | 'kind' | 'script'>>
 // or as this repo holds it. A proposal file names its script, and the folder
 // it's in is one an agent can write, so one naming its own approval.py
 // elsewhere (another plugin's folder included) is never run. Not a worktree's:
-// a sandboxed agent may write those (launch.ts keeps it off the checkout's
+// a sandboxed agent may write those (sandbox.ts keeps it off the checkout's
 // own hub-plugin), and approving would run what it wrote outside the
 // sandbox. Judged by where a link points.
 const SCRIPT_UNDER: readonly RegExp[] = [/^plugins\/cache\/[^/]+\/dominus\/[^/]+\/skills\/[^/]+\/scripts\/approval\.py$/, /^hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/]

@@ -373,6 +373,10 @@ class JiraWiki(unittest.TestCase):
             "\\# 12 fixed",
         ])
 
+    def test_a_row_of_dashes_further_down_a_table_is_a_row(self):
+        self.assertEqual(jira.wiki("| case | result |\n|---|---|\n| a | pass |\n| - | - |", {}).split("\n"),
+                         ["||case||result||", "|a|pass|", "|-|-|"])
+
     def test_screenshots_with_one_name_are_told_apart(self):
         self.assertEqual(list(jira.names(["/a/screens/01.png", "/a/terminal/01.png"]).values()), ["01.png", "01-2.png"])
 

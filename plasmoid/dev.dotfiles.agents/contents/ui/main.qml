@@ -275,8 +275,9 @@ PlasmoidItem {
 
     function notify(item) {
         const broke = item.section === "broke"
+        const plain = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
         fire("notify-send -a " + quote(say("title")) + " -i " + (broke ? "dialog-error" : "dialog-information")
-             + " " + quote((broke ? "✗ " : "▲ ") + item.title) + " " + quote(item.meta || ""))
+             + " -- " + quote((broke ? "✗ " : "▲ ") + item.title) + " " + quote(plain(item.meta || "")))
     }
 
     function chime() {
