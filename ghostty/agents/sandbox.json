@@ -50,7 +50,8 @@
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
         "~/.local/state/agent-hub/forms",
-        "~/.cache/ghostty-layout"
+        "~/.cache/ghostty-layout",
+        "~/.cache/pr-babysit"
       ]
     },
     "credentials": {

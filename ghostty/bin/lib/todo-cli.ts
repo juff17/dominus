@@ -10,6 +10,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { parentPid, readStat } from '../../core/procfs.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
+import { attachFiles } from '../../core/images.ts'
 import { isRecord, readJsonFile, str } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR, TABS_SOCKET, claudeBin } from '../../core/paths.ts'
@@ -91,7 +92,7 @@ function pickType(input: string | undefined): todo.TypeName | null | undefined {
   return type
 }
 
-const existing = (dir: string): string => (existsSync(dir) ? dir : fail(`--dir ${dir} doesn't exist`))
+const existing = (dir: string): string => (existsSync(dir) ? resolve(dir) : fail(`--dir ${dir} doesn't exist`))
 
 // ------------------------------------------------------------ where it runs
 
@@ -255,7 +256,8 @@ async function fillFiled(id: string, title: string, opts: Opts<typeof ADD_FLAGS>
     const sent = todo.load().find(i => i.id === id && i.filing)
     moved = { repo: 'none', worktree: '', branch: '', ...(sent?.repo !== 'none' && { root: homedir() }) }
   } else if (opts.dir) {
-    moved = { cwd: existing(opts.dir), ...(await todo.repoOf(opts.dir)) }
+    const dir = existing(opts.dir)
+    moved = { cwd: dir, ...(await todo.repoOf(dir)) }
     if (moved.repo === 'none') fail(`--dir ${opts.dir} isn't in a git repo; use --dir none for no repo`)
   }
   const item = todo.fill(id, {
@@ -312,10 +314,10 @@ async function file(args: string[], cli: string): Promise<string> {
   } else {
     const message = rest.join(' ').trim()
     if (!message) fail('file needs a message')
-    const dir = opts.dir || process.cwd()
+    const dir = existing(opts.dir || process.cwd())
     const missing = (opts.image ?? []).find(p => !existsSync(p))
     if (missing) fail(`--image ${missing} doesn't exist`)
-    const images = (opts.image ?? []).map((path, i) => ({ n: i + 1, path: resolve(path) }))
+    const images = attachFiles((opts.image ?? []).map(p => resolve(p)), todo.IMAGES_DIR).map((c, i) => ({ n: i + 1, path: 'image' in c ? c.image : fail(c.error) }))
     item = todo.add({ title: message, by: 'claude', cwd: dir, ...(await todo.repoOf(dir)), filing, ...(images.length ? { images } : {}) })
     if (!item) return fail("the todo list couldn't be written; see the todo log")
   }
@@ -354,11 +356,25 @@ async function list(args: string[]): Promise<string> {
 
 const MARKED = { done: 'Done', undo: 'Reopened', rm: 'Removed' } as const
 
+// A filer runs in a process group of its own: its Claude goes with it.
+function stopFiler(pid: number): void {
+  try {
+    process.kill(-pid)
+  } catch {
+    try {
+      process.kill(pid)
+    } catch (err) {
+      log.warn('filer not stopped', { pid, err: errorMessage(err) })
+    }
+  }
+}
+
 function mark(command: keyof typeof MARKED, ids: string[]): string {
   if (!ids.length) fail(`${command} needs an id`)
   const said: string[] = []
   for (const id of ids) {
     const item = command === 'rm' ? todo.remove(id) : todo.change(id, { done: command === 'done' ? Date.now() : null })
+    if (command === 'rm' && item?.filing?.pid && todo.filerAlive(item.filing.pid)) stopFiler(item.filing.pid)
     if (!item) {
       // The ones before it are done: say so before failing on this one.
       if (said.length) process.stdout.write(`${said.join('\n')}\n`)
@@ -372,7 +388,7 @@ async function edit(args: string[]): Promise<string> {
   const { opts, rest } = parse(args, { title: 'value', cat: 'value', type: 'value', note: 'value', dir: 'value' })
   if (rest.length !== 1) fail('edit needs one id')
   const fields: todo.Fields = {}
-  if (opts.title !== undefined) fields.title = opts.title
+  if (opts.title !== undefined) fields.title = opts.title.trim() || fail('a todo needs a title')
   if (opts.cat !== undefined) fields.cat = pickCategory(opts.cat)
   if (opts.type !== undefined) fields.type = pickType(opts.type)
   if (opts.note !== undefined) fields.note = opts.note

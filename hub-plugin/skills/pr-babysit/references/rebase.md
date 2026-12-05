@@ -14,15 +14,20 @@ reviews and pushes.
 
 ## Steps
 
-1. `git fetch <remote> <base>` (retry on lock errors, as in SKILL.md step 3).
+The base is on the PR repo's own remote, `base_remote` in the `[watch]`
+line's `saved:` part (`<base-remote>` below). On a fork PR that isn't
+`remote`, which is the fork's: its own `<base>` may be stale or hold the
+fork's own commits.
+
+1. `git fetch <base-remote> <base>` (retry on lock errors, as in SKILL.md step 3).
 2. Check the PR head is still `lease_sha` (the worktree may have fix commits
    on top). If the PR moved, handle the `[push]` first.
 3. Record the starting point: `old_head=$(git rev-parse HEAD)` and
-   `old_base=$(git merge-base HEAD <remote>/<base>)`.
-4. `git rebase <remote>/<base>`.
+   `old_base=$(git merge-base HEAD <base-remote>/<base>)`.
+4. `git rebase <base-remote>/<base>`.
 5. For each conflict:
    - Read both sides and the base commits that caused it:
-     `git log --oneline $old_base..<remote>/<base> -- <file>`.
+     `git log --oneline $old_base..<base-remote>/<base> -- <file>`.
    - Keep the intent of both sides. The branch's change applies on top of
      what the base now does. Never drop one side to make it compile.
    - `git add <file>`, then `git rebase --continue`.
@@ -38,5 +43,5 @@ reviews and pushes.
 7. Propose the push (SKILL.md step 6), then brief with the rebase item format in [briefing.md](briefing.md):
    the new base, each conflict and how both sides were kept, and lint and
    test results. Keep `$old_base` and `$old_head` so you can give
-   `git range-diff $old_base..$old_head <remote>/<base>..HEAD` or an undo
+   `git range-diff $old_base..$old_head <base-remote>/<base>..HEAD` or an undo
    (`git reset --hard $old_head`) if the user asks.

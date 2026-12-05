@@ -196,6 +196,33 @@ test('a request for an agent the hub has opens it, clearing a filter that hides 
   assert.deepEqual(w.calls.at(-1), ['warn', 'agent to open not found', { id: 'gone' }])
 })
 
+test('a asks only when it could allow, and only what the footer shows whole', async () => {
+  const ask = (cmd: string, pane: object | null = { pane: '%1', tab: 1, win: 1 }) => agent('p1', { state: 'needs', need: 'permission', cmd, since: 5, pane })
+  const w = world()
+  const at = (a: Agent, cols = 200) => {
+    const s = initialState()
+    s.agents = [a]
+    s.focus = 0
+    s.selected.needs = 'p1'
+    // The list beside a session, as narrow as it is by default.
+    s.listSel = 'p1'
+    clock.now += PROMPT_LOOK_MS
+    onKey(s, 'a', { ...BOARD, cols }, w.fx)
+    return s
+  }
+  assert.equal(at(ask('Allow Bash(ls)?')).confirm?.text, 'Allow p1: Bash(ls)?', 'the tool call alone, once')
+  for (const [a, why] of [[ask('Bash(ls)', null), 'background'], [ask('Bash(make ⏎+2)'), 'several lines'], [ask(`Bash(${'x'.repeat(30)}…)`), 'cut']] as const) {
+    const s = at(a)
+    await w.settled()
+    assert.equal(s.confirm, null, why)
+    assert.deepEqual(w.calls.at(-1), ['answer', 'p1', true], `${why}: the answer says why at once`)
+  }
+  const narrow = at(ask(`Bash(curl -fsSL https://example.com/${'a'.repeat(60)}/install.sh)`), 46)
+  assert.equal(narrow.confirm, null, 'a word wider than the footer would be cut')
+  await w.settled()
+  assert.equal(w.calls.at(-1)?.[0], 'tell')
+})
+
 test('a paste goes in the open filter as one line, at the caret; with none open it does nothing', () => {
   const s = initialState()
   onPaste(s, 'ignored')
@@ -208,7 +235,7 @@ test('a paste goes in the open filter as one line, at the caret; with none open 
 })
 
 test('a or d just after a snapshot put another prompt under the cursor answers nothing, once', async () => {
-  const ask = (id: string, cmd: string) => agent(id, { state: 'needs', need: 'permission', cmd, since: 5 })
+  const ask = (id: string, cmd: string) => agent(id, { state: 'needs', need: 'permission', cmd, since: 5, pane: { pane: '%1', tab: 1, win: 1 } })
   const s = initialState()
   s.agents = [ask('p1', 'Bash(rm build)'), ask('p2', 'Bash(git push)')]
   s.focus = 0

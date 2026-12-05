@@ -252,7 +252,11 @@ class Approvals(unittest.TestCase):
         self.run_cli("reject", settled)
         other = {**approvals.load(waiting), "id": "other-1", "pr": {**approvals.load(waiting)["pr"], "key": "github.com/u/gad#92"}}
         approvals.save(other)
+        # The review skill's comment on this PR is the review's to settle.
+        review = {**approvals.load(waiting), "id": "review-1", "script": "/x/skills/review/scripts/approval.py"}
+        approvals.save(review)
         self.assertEqual(babysit.expire(KEY, "closed"), [waiting])
+        self.assertIsNotNone(approvals.load("review-1"), "another skill's proposal stays")
         self.assertIsNone(approvals.load(waiting))
         self.assertEqual(approvals.load(settled)["status"], "rejected", "an outcome the session hasn't heard stays")
         self.assertIsNotNone(approvals.load("other-1"), "another PR's proposal stays")
@@ -285,7 +289,10 @@ class Approvals(unittest.TestCase):
         self.assertEqual(p["checks"], [{"name": "lint", "ok": True}, {"name": "unit tests 214", "ok": True}])
         self.assertEqual(p["remote_head"], lease)
         # What runs, not a shorthand for it: the proposed head by its sha.
-        self.assertEqual(p["command"], f"git push --force-with-lease=feat:{lease} origin {p['head']}:refs/heads/feat")
+        # What the user's git config could add (tags, submodules) is pinned
+        # off, and the remote can't read as an option.
+        self.assertEqual(p["command"], "git push --no-follow-tags --no-recurse-submodules "
+                         f"--force-with-lease=feat:{lease} --end-of-options origin {p['head']}:refs/heads/feat")
 
         self.assertEqual(self.run_cli("approve", pid)[0], 0)
         self.assertEqual(git(remote, "rev-parse", "feat"), head)
@@ -309,7 +316,17 @@ class Approvals(unittest.TestCase):
         with mock.patch.object(babysit_approval, "git", side_effect=recorded):
             self.assertEqual(self.run_cli("approve", pid)[0], 0)
         lfs = calls.index(("lfs", "push"))
-        self.assertLess(lfs, calls.index(("push", "--force-with-lease=feat:" + lease)), "its files go before the branch")
+        self.assertLess(lfs, calls.index(("push", "--no-follow-tags")), "its files go before the branch")
+
+    def test_notes_that_name_no_remote_of_the_worktree_or_no_sha_are_refused(self):
+        # The notes file is the babysit's: a value in it never reaches git's
+        # argv as an option (git ls-remote --upload-pack=… runs a command).
+        _, clone, lease = self.repo()
+        notes = babysit.notes_path(babysit.pr_base(approvals.parse_url(URL)[0], 91), "s1")
+        for bad in ("remote=--upload-pack=touch /tmp/x #", "remote=fork", "lease_sha=--output=/tmp/x", f"worktree={clone}/nope"):
+            babysit.set_notes(notes, [f"lease_sha={lease}", f"worktree={clone}", "remote=origin", bad])
+            with self.assertRaisesRegex(SystemExit, "save it again|needs a commit sha", msg=bad):
+                self.propose("push")
 
     def test_a_push_is_refused_when_someone_pushed_since_the_lease(self):
         remote, clone, lease = self.repo()

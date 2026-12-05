@@ -176,6 +176,25 @@ export function agentCard(name: Lane, a: Agent, hgt: number, w: number, on: bool
 const FOOTER_ROWS = 4
 const wrapped = (spans: Line, w: number) => wrap(spans, w - 1, FOOTER_ROWS).map(l => render([[' '], ...l], w))
 
+// A question's words and answers, as the footer draws them.
+function questionSpans(confirm: Pick<Asked, 'text' | 'skip' | 'key'>): Span[] {
+  const skip: Hint[] = confirm.skip ? [['a', t('hub.dontAskAgain')]] : []
+  // An agent's title in it is the agent's text: no tab or terminal code of
+  // its own reaches the pane (term.ts clean).
+  const [ask, ...answers] = question(clean(confirm.text), [...pressAgain(confirm.key), ...skip])
+  // The gap before an answer stays a break; a key of two words (other keys) holds together.
+  const hold = (s: string): string => s.replaceAll(' ', ' ')
+  const held = answers.map(([s, style]): Span => [s.startsWith('  ') ? `  ${hold(s.slice(2))}` : hold(s), style])
+  return [ask, ...held]
+}
+
+// Whether a question shows whole in a footer `w` wide: in its rows, with no
+// word wider than a row (one is cut, not broken).
+export function fitsFooter(confirm: Pick<Asked, 'text' | 'skip' | 'key'>, w: number): boolean {
+  const rows = wrap(questionSpans(confirm), w - 1)
+  return rows.length <= FOOTER_ROWS && rows.every(r => spanWidth(r) <= w - 1)
+}
+
 export function footer(
   { confirm, note, now }: { confirm: Pick<Asked, 'text' | 'skip' | 'key'> | null; note: Note | null; now: number },
   keys: readonly Hint[],
@@ -184,16 +203,7 @@ export function footer(
   // A question comes first: it's what the next key answers. Each answer's
   // key and word are held together with no-break spaces, so a wrapped
   // question breaks only between answers.
-  if (confirm) {
-    const skip: Hint[] = confirm.skip ? [['a', t('hub.dontAskAgain')]] : []
-    // An agent's title in it is the agent's text: no tab or terminal code of
-    // its own reaches the pane (term.ts clean).
-    const [ask, ...answers] = question(clean(confirm.text), [...pressAgain(confirm.key), ...skip])
-    // The gap before an answer stays a break; a key of two words (other keys) holds together.
-    const hold = (s: string): string => s.replaceAll(' ', ' ')
-    const held = answers.map(([s, style]): Span => [s.startsWith('  ') ? `  ${hold(s.slice(2))}` : hold(s), style])
-    return wrapped([ask, ...held], w)
-  }
+  if (confirm) return wrapped(questionSpans(confirm), w)
   if (note && note.until > now) return wrapped([[clean(note.text), fg(note.color)]], w)
   return keys.length ? wrapped(hint(keys), w) : []
 }

@@ -78,12 +78,12 @@ class GitHubSnapshot(ForgeCase):
             gh_check(106, "docs", "skipped", f"{run}/4/job/106", "2026-11-09T10:00:00Z", "2026-11-09T10:00:00Z"),
             gh_check(107, "CI / build", "canceled", f"{run}/1/job/107", "2026-11-09T10:00:00Z", "2026-11-09T10:01:00Z"),
             # Commit statuses: "error" is failed; a pending one has no finish time.
-            {"id": "status:ci/jenkins", "name": "ci/jenkins", "group": "ci/jenkins", "job": "ci/jenkins",
+            {"id": "status:ci/jenkins", "run": "", "name": "ci/jenkins", "group": "ci/jenkins", "job": "ci/jenkins",
              "status": "failed", "url": "https://jenkins.example.com/job/9", "waited": 0,
              "started": "2026-11-09T10:01:00Z", "finished": "2026-11-09T10:05:00Z", "allow_failure": False},
-            {"id": "status:coverage", "name": "coverage", "group": "coverage", "job": "coverage",
+            {"id": "status:coverage", "run": "", "name": "coverage", "group": "coverage", "job": "coverage",
              "status": "pending", "url": "", "waited": 0, "started": None, "finished": None, "allow_failure": False},
-            {"id": "status:license/cla", "name": "license/cla", "group": "license/cla", "job": "license/cla",
+            {"id": "status:license/cla", "run": "", "name": "license/cla", "group": "license/cla", "job": "license/cla",
              "status": "success", "url": "https://cla.example.com/u/gad/91", "waited": 0,
              "started": "2026-11-09T09:59:00Z", "finished": "2026-11-09T09:59:30Z", "allow_failure": False},
             # A workflow run waiting for approval: no group, job, started or

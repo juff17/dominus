@@ -33,6 +33,6 @@ def parse_env(text):
         if value[:1] in ("'", '"') and value.find(value[0], 1) > 0:
             value = value[1:value.find(value[0], 1)]
         else:
-            value = re.sub(r"\s+#.*$", "", value).strip()
+            value = re.sub(r"(^|\s+)#.*$", "", value).strip()
         out[key] = value
     return out

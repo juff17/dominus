@@ -33,7 +33,7 @@ class ApiError(Exception):
 
 
 # A token that was refused, or none at all: gh and glab then ask you to log in.
-REFUSED = re.compile(r"\b401\b|Bad credentials|Unauthorized|(gh|glab) auth login"
+REFUSED = re.compile(r"HTTP 401\b|Bad credentials|Unauthorized|(gh|glab) auth login"
                      r"|(GH|GITHUB|GITLAB)_TOKEN environment variable", re.IGNORECASE)
 
 

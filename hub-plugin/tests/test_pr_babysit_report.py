@@ -112,6 +112,18 @@ class Pipeline(Case):
         lines = self.poll(snap(checks=[chk(1, "build", "compile", "canceled"), chk(2, "test", "unit", "failed")]))
         self.assertEqual(lines[-1], "[pipeline] failed for aaaaaaaa, 1 of 2 checks failed: unit (stage test) | build ⊘ · test ✗")
 
+    def test_a_status_run_again_on_the_same_head_is_told_again_ending_as_before(self):
+        # An outside CI run again on this head posts a new status (its own
+        # id): its failure, and the pipeline's end, are told again.
+        def jenkins(run):
+            return {**chk(1, "ci/jenkins", "ci/jenkins", "failed"), "run": run}
+        first = self.poll(snap(checks=[jenkins("11")]))
+        self.assertTrue(any(x.startswith("[failed]") for x in first))
+        self.assertEqual(self.poll(snap(checks=[jenkins("11")])), [], "the same run is told once")
+        again = self.poll(snap(checks=[jenkins("12")]))
+        self.assertTrue(any(x.startswith("[failed]") for x in again), again)
+        self.assertTrue(any(x.startswith("[pipeline]") for x in again), again)
+
     def test_only_allowed_failures_never_finish_a_pipeline(self):
         lines = self.poll(snap(checks=[chk(1, "lint", "lint", "success", allow_failure=True)]))
         self.assertEqual(lines, [])

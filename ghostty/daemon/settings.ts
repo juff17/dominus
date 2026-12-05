@@ -4,9 +4,9 @@
 // keybind is checked for a clash and handed to tmux and Ghostty, as the
 // Settings panel does.
 
-import { mkdirSync, writeFileSync } from 'node:fs'
+import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { readTextFile } from '../core/json.ts'
+import { readTextFile, writeAtomic } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
 import { KEY_ROWS, apply as applyKeys, clash } from '../settings/keybinds.ts'
@@ -138,7 +138,7 @@ export function settingsRoutes(ctx: Context, keys: () => string = applyKeys): Ro
       const body = str(objectBody(await req.body()), 'body', { required: true, empty: true }) ?? ''
       const path = fileOf(id)
       mkdirSync(dirname(path), { recursive: true })
-      writeFileSync(path, body)
+      writeAtomic(path, body)
       ctx.log.info('prompt saved', { id, chars: body.length })
       return ok({ id, path, body })
     }),

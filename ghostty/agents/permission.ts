@@ -18,6 +18,16 @@ export function permissionTool(cmd: string | null | undefined): string {
   return s.startsWith(before) && s.endsWith(after) && s.length >= before.length + after.length ? s.slice(before.length, s.length - after.length) : s
 }
 
+// A Bash call a card shows only part of: the first line of several, or its
+// start, cut to the card. Allowing it from there would allow what was never
+// seen: it's allowed in its session. Denying it is harmless.
+export function unseenCommand(cmd: string): '' | 'several lines' | 'cut' {
+  const tool = permissionTool(cmd)
+  if (/^Bash\(.*⏎\+\d+\)$/s.test(tool)) return 'several lines'
+  if (/^Bash\(.*…\)$/s.test(tool)) return 'cut'
+  return ''
+}
+
 // The dialog may print a file relative, whole or by its name alone ("make
 // this edit to board.ts?"), so only the name counts.
 const FILE_TOOLS = new Set(['Read', 'Write', 'Edit', 'NotebookEdit'])
@@ -105,13 +115,15 @@ type Tabs = (...args: string[]) => Promise<RunResult>
 
 // The pane's screen, and whether the agent's prompt is on it: why not when
 // it isn't.
-export async function promptShown(tabs: Tabs, pane: string, cmd: string, waiting: boolean): Promise<{ screen: string; why: '' | 'not waiting' | 'no prompt on screen' | 'several lines' | 'cut' }> {
-  // A command of several lines shows only its first on the card, and one
-  // too long for it only its start: allowing either from there would allow
-  // what was never seen. It's answered in its session.
-  const tool = permissionTool(cmd)
-  if (/^Bash\(.*⏎\+\d+\)$/s.test(tool)) return { screen: '', why: 'several lines' }
-  if (/^Bash\(.*…\)$/s.test(tool)) return { screen: '', why: 'cut' }
+export async function promptShown(
+  tabs: Tabs,
+  pane: string,
+  cmd: string,
+  waiting: boolean,
+  allow = true,
+): Promise<{ screen: string; why: '' | 'not waiting' | 'no prompt on screen' | 'several lines' | 'cut' }> {
+  const unseen = allow ? unseenCommand(cmd) : ''
+  if (unseen) return { screen: '', why: unseen }
   const screen = await tabs('capture-pane', '-p', '-t', pane)
   if (!waiting) return { screen: screen.out, why: 'not waiting' }
   return { screen: screen.out, why: showsPermission(screen.out, cmd) ? '' : 'no prompt on screen' }

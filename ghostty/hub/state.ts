@@ -6,6 +6,8 @@
 // afresh by the caller each time.
 
 import type { Agent } from '../agents/classify.ts'
+import { permissionTool, unseenCommand } from '../agents/permission.ts'
+import { answerRefused } from '../services/agents.ts'
 import { clean, oneLine } from '../core/plain.ts'
 import { t } from '../core/text.ts'
 import { pasteField } from '../tui/line.ts'
@@ -35,7 +37,7 @@ import {
 } from './board.ts'
 import { type Action, answerConfirm, filterKey, hitAt, keyAction, mouseAction, splashAction } from './keys.ts'
 import type { HubLog, Peek, PeekController } from './peek.ts'
-import { type ClickActs, type Hit, type HubFrame, type Note, type Scroll, quiet } from './view.ts'
+import { type ClickActs, type Hit, type HubFrame, type Note, type Scroll, fitsFooter, quiet } from './view.ts'
 import type { Mouse } from '../tui/input.ts'
 
 export type HubState = {
@@ -232,7 +234,7 @@ export const PROMPT_LOOK_MS = 1500
 // What a and d would answer: the agent and the prompt it shows.
 const promptOf = (a: Agent | null): string | null => (a?.need === 'permission' ? `${a.id}\0${a.cmd}\0${a.since}` : null)
 
-function answerSeen(s: HubState, a: Agent | null, allow: boolean, fx: HubEffects): unknown {
+function answerSeen(s: HubState, a: Agent | null, allow: boolean, p: Place, fx: HubEffects): unknown {
   if (s.promptMoved && fx.now() - s.promptMoved < PROMPT_LOOK_MS) {
     s.promptMoved = 0
     s.selMoved = 0
@@ -241,7 +243,15 @@ function answerSeen(s: HubState, a: Agent | null, allow: boolean, fx: HubEffects
   }
   if (moved(s, fx)) return
   if (allow && a?.need === 'permission') {
-    s.confirm = { text: t('hub.notes.allowWhole', { title: a.title, cmd: a.cmd }), yes: () => fx.act.answer(a, true), key: 'a' }
+    // One these keys can't allow (a background session, a command a card
+    // shows only part of) is refused at once, by the answer itself.
+    if (answerRefused(a) || unseenCommand(a.cmd)) return fx.act.answer(a, true)
+    const asked = { text: t('hub.notes.allowWhole', { title: a.title, cmd: permissionTool(a.cmd) }), yes: () => fx.act.answer(a, true), key: 'a' }
+    if (!fitsFooter(asked, p.cols)) {
+      fx.tell(t('hub.notes.tooLong', { title: a.title }))
+      return
+    }
+    s.confirm = asked
     return
   }
   return fx.act.answer(a, allow)
@@ -269,8 +279,8 @@ function actionsOf(s: HubState, p: Place, fx: HubEffects): Record<Action, (key: 
       s.focus = tabFocus(s.focus, filled(s, p))
     },
     open: () => fx.peek.openSession(focused()),
-    allow: () => answerSeen(s, focused(), true, fx),
-    deny: () => answerSeen(s, focused(), false, fx),
+    allow: () => answerSeen(s, focused(), true, p, fx),
+    deny: () => answerSeen(s, focused(), false, p, fx),
     reviewed: () => {
       if (moved(s, fx)) return
       const a = focused()

@@ -24,6 +24,7 @@ if ! command -v python3 >/dev/null; then
   echo "notify.sh: the tray note wasn't written: python3 is not on PATH" >&2
   exit 1
 fi
-# -P: python3 -m puts the working folder first on sys.path, and that's the
-# babysat repo, whose own json.py or agent_hub/ would be imported instead.
-PYTHONPATH=$lib exec python3 -P -m agent_hub.notes "$@"
+# -I: no working folder on sys.path (the babysat repo, whose own json.py or
+# agent_hub/ would be imported instead), and Python 3.10 has it, as it
+# hasn't -P. The library goes on the path by hand.
+exec python3 -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from agent_hub.notes import main; sys.exit(main(sys.argv[1:]))' "$lib" "$@"

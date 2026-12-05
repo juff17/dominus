@@ -25,6 +25,7 @@ the part of the check name before " / " (a reusable workflow call).
 """
 
 import argparse
+import hashlib
 import itertools
 import json
 import math
@@ -69,6 +70,12 @@ from agent_hub.settings import choice, setting
 from agent_hub.watch import flat
 
 LOG = logger("watch_pr")
+
+
+def run_of(c):
+    """What tells one run of a check from another of the same id (a commit
+    status posted again), or ''."""
+    return f"#{c['run']}" if c.get("run") else ""
 
 
 def babysit_settings():
@@ -173,6 +180,9 @@ class GitHub(hub_forge.GitHub):
             state = {"success": "success", "pending": "pending"}.get(s["state"], "failed")
             checks.append({
                 "id": f"status:{s['context']}",
+                # Each status posted has its own id: a run again on this head
+                # is told again.
+                "run": str(s.get("id") or ""),
                 "name": s["context"],
                 "group": s["context"],
                 "job": s["context"],
@@ -542,7 +552,7 @@ def report(snap, state, me, stuck_after):
             tag = "failed"
         elif c["status"] == "manual" and not c["allow_failure"]:
             tag = "manual"
-        if tag and once(state, f"{sha}:{c['id']}:{c['status']}"):
+        if tag and once(state, f"{sha}:{c['id']}{run_of(c)}:{c['status']}"):
             note = " (allowed to fail)" if c["allow_failure"] else ""
             emit(tag, f"{c['name']}{note} id={c['id']} {c['url']}{tail}")
         if (c["status"] == "pending" and c["waited"] >= stuck_after
@@ -563,7 +573,10 @@ def report(snap, state, me, stuck_after):
         result, names = ("failed", failed) if failed else ("canceled", canceled) if canceled else ("passed", [])
         # Told again when more checks finish than were seen at first (an
         # outside CI's status, a CLA bot's, landing before the rest).
-        if once(state, f"{sha}:pipeline:{result}:{len(blocking)}"):
+        # Which runs ended how: a retried job (a new id) or a status posted
+        # again is another ending, told even when it ends as before.
+        runs = hashlib.sha1("\n".join(sorted(f"{c['id']}{run_of(c)}={c['status']}" for c in blocking)).encode()).hexdigest()[:12]
+        if once(state, f"{sha}:pipeline:{result}:{len(blocking)}:{runs}"):
             detail = f": {', '.join(names)}" if names else ""
             emit("pipeline", f"{result} for {short}{duration(blocking)}, {len(names)} of "
                              f"{len(blocking)} checks {result if names else 'failed'}{detail}{tail}")

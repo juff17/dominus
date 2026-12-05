@@ -128,6 +128,13 @@ def outcomes(key, session, tell=None):
     return events
 
 
+def _babysits(p):
+    """Whether pr-babysit's approval.py proposed it (another skill's, such
+    as the review's comments, is that skill's to settle)."""
+    script = p.get("script")
+    return not isinstance(script, str) or Path(script).parent.parent.name == "pr-babysit"
+
+
 def expire(key, why):
     """Removes the PR's pending, failed and handed-back proposals, from every
     babysit session, once the PR merged or closed and none of them can still
@@ -138,6 +145,8 @@ def expire(key, why):
     for p in approvals.every():
         if not isinstance(p, dict) or not isinstance(p.get("pr"), dict) \
                 or p["pr"].get("key") != key or p.get("status") not in ("pending", "failed", "handed"):
+            continue
+        if not _babysits(p):
             continue
         pid = str(p.get("id"))
         try:

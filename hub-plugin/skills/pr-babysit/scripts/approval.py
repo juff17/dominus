@@ -27,6 +27,7 @@ The session's notes and the events the watcher tells are agent_hub.babysit's,
 so this script never loads the watcher.
 """
 
+import os
 import re
 import shlex
 import sys
@@ -71,6 +72,10 @@ def saved(url, session):
 SHA = re.compile(r"[0-9a-fA-F]{4,40}")
 
 
+# A remote by its name: never an option, a path or a URL.
+REMOTE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
+
+
 def sha_of(value, flag):
     """A commit the agent named, as a sha: anything else (an option such as
     --output=FILE) never reaches git's argv."""
@@ -94,7 +99,7 @@ def commit_info(cwd, sha):
 
 
 def remote_head(cwd, remote, branch):
-    out = git(cwd, "ls-remote", remote, f"refs/heads/{branch}")
+    out = git(cwd, "ls-remote", "--end-of-options", remote, f"refs/heads/{branch}")
     return out.split()[0] if out else ""
 
 
@@ -170,7 +175,13 @@ def branch_facts(p, notes):
     if need:
         raise SystemExit(f"Save {', '.join(need)} first: watch_pr.py <url> --session <id> --set KEY=VALUE")
     wt = notes["worktree"]
-    p.update(worktree=wt, remote=notes["remote"], branch=notes["branch"], lease=notes["lease_sha"],
+    if not (os.path.isabs(wt) and os.path.isdir(wt)):
+        raise SystemExit(f"The saved worktree {wt!r} isn't a folder: save it again with --set worktree=<path>")
+    remote = notes["remote"]
+    if not REMOTE_NAME.fullmatch(remote) or remote not in git(wt, "remote").split():
+        raise SystemExit(f"The saved remote {remote!r} isn't one of the worktree's remotes (git remote): save it again")
+    lease = sha_of(notes["lease_sha"], "lease_sha")
+    p.update(worktree=wt, remote=remote, branch=notes["branch"], lease=lease,
              base=notes.get("base", ""), base_remote=notes.get("base_remote", ""),
              local=git(wt, "branch", "--show-current"))
 
@@ -212,7 +223,8 @@ def build_push(p, args, notes):
     if not p["local"] or mid_rebase(wt):
         raise SystemExit("The worktree is in the middle of a rebase, or on no branch: finish it (git rebase --continue) "
                          "or abort it first")
-    every = git(wt, "rev-list", "--reverse", f"{lease}..HEAD").split()
+    head = git(wt, "rev-parse", "HEAD")
+    every = git(wt, "rev-list", "--reverse", f"{lease}..{head}").split()
     if not every:
         raise SystemExit(f"Nothing to push: {p['local']} has no commits past {lease[:7]}")
     if git(wt, "status", "--porcelain", "--untracked-files=no"):
@@ -221,7 +233,7 @@ def build_push(p, args, notes):
     # new commits too, which aren't this push's to list, or to drop. Only the
     # PR's base branch is left out (on the PR repo's remote, a fork's being
     # elsewhere): another branch merged in by mistake is listed, as pushed.
-    shas = git(wt, "rev-list", "--reverse", "HEAD", "--not", lease, *base_refs(wt, p)).split()
+    shas = git(wt, "rev-list", "--reverse", head, "--not", lease, *base_refs(wt, p)).split()
     base = len(every) - len(shas)
     notes_for = dict(pair.split("=", 1) for pair in args.for_ or [] if "=" in pair)
     p["commits"] = []
@@ -229,7 +241,7 @@ def build_push(p, args, notes):
         info = commit_info(wt, sha)
         info["note"] = next((v for k, v in notes_for.items() if sha.startswith(k)), "")
         p["commits"].append(info)
-    p["head"] = git(wt, "rev-parse", "HEAD")
+    p["head"] = head
     p["checks"] = []
     for pair in args.check or []:
         name, _, state = pair.rpartition("=")
@@ -239,7 +251,7 @@ def build_push(p, args, notes):
     except RuntimeError:
         p["remote_head"] = ""
     # None for a plain push, the old commits after a rebase.
-    p["removes"] = [commit_info(wt, sha) for sha in git(wt, "rev-list", f"HEAD..{lease}").split()]
+    p["removes"] = [commit_info(wt, sha) for sha in git(wt, "rev-list", f"{head}..{lease}").split()]
     n = len(shas)
     p["title"] = f"Push {n} commit{'s' if n != 1 else ''} to {p['branch']}" + (
         f", rebased onto {base} newer commit{'s' if base != 1 else ''} of its base" if base else "")
@@ -319,7 +331,8 @@ def job_facts(url, jid, kind):
 def push_args(p):
     """The push approving runs: the proposed head, by its sha, onto the
     branch, only while the branch is still at the lease."""
-    return ["push", f"--force-with-lease={p['branch']}:{p['lease']}", p["remote"], f"{p['head']}:refs/heads/{p['branch']}"]
+    return ["push", "--no-follow-tags", "--no-recurse-submodules", f"--force-with-lease={p['branch']}:{p['lease']}",
+            "--end-of-options", p["remote"], f"{p['head']}:refs/heads/{p['branch']}"]
 
 
 def push_command(p):
@@ -388,14 +401,18 @@ def lfs_first(wt, p):
     one's."""
     try:
         git(wt, "grep", "-q", "filter=lfs", p["head"], "--", ":(glob)**/.gitattributes")
-    except RuntimeError:
-        return  # none names LFS (git grep exits 1)
+    except approvals.GitError as e:
+        if e.code == 1:
+            return  # none names LFS
+        raise
     in_time("the large files")
-    git(wt, "lfs", "push", p["remote"], p["head"])
+    git(wt, "lfs", "push", "--end-of-options", p["remote"], p["head"])
 
 
 def run_push(p):
     wt = p["worktree"]
+    if p.get("command") and p["command"] != push_command(p):
+        raise RuntimeError("The push to run isn't the one shown; propose it again")
     head = git(wt, "rev-parse", "HEAD")
     if head != p["head"]:
         raise RuntimeError(f"{p['local']} moved since the proposal ({p['head'][:7]} → {head[:7]}); propose it again")

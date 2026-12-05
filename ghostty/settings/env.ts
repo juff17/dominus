@@ -33,7 +33,7 @@ export function parseEnv(text: string): Record<string, string> {
     let value = line.slice(eq + 1).trim()
     const q = value[0]
     if ((q === '"' || q === "'") && value.indexOf(q, 1) > 0) value = value.slice(1, value.indexOf(q, 1))
-    else value = value.replace(/\s+#.*$/, '').trim()
+    else value = value.replace(/(^|\s+)#.*$/, '').trim()
     out[key] = value
   }
   return out

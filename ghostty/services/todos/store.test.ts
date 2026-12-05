@@ -122,6 +122,10 @@ test('groups follow category order, this repo first, then newest', () => {
   assert.equal(open, 5)
   const mine = arrange(items, { here: '/a', only: true, now })
   assert.deepEqual(mine.groups.map(g => g.items.map(i => i.id)), [['b-here'], ['q1']])
+  // A category this version doesn't know is listed under Other, not lost.
+  const odd = arrange([...items, { ...item('s1', 'other', '/a', now - 5), cat: 'someday' as Item['cat'] }], { here: '/a', now })
+  assert.deepEqual(odd.groups.find(g => g.name === 'other')?.items.map(i => i.id), ['s1'])
+  assert.equal(odd.open, 6)
 })
 
 test('the store adds, changes and removes under its lock', () => {
@@ -180,6 +184,8 @@ test('a filing fails on an error, or once it has run too long', () => {
   const late = { filing: { started: now - FILING_TIMEOUT_MS - 1, pid: 4321 } }
   assert.equal(filingState(late, now, FILING_TIMEOUT_MS, () => true), 'filing')
   assert.equal(filingState(late, now, FILING_TIMEOUT_MS, () => false), 'failed')
+  // A filer that died early has failed at once, not once the timeout passes.
+  assert.equal(filingState({ filing: { started: now - 1000, pid: 4321 } }, now, FILING_TIMEOUT_MS, () => false), 'failed')
   assert.equal(filingState({ filing: { ...late.filing, error: 'no' } }, now, FILING_TIMEOUT_MS, () => true), 'failed')
 })
 

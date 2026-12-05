@@ -4,7 +4,7 @@
 // these; each returns a Result.
 
 import type { ChildProcess, SpawnOptions } from 'node:child_process'
-import type { Image } from '../../core/images.ts'
+import { type Image, renumber } from '../../core/images.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
@@ -78,7 +78,10 @@ export function todoServices(w: TodoWorld): TodoServices {
     return why
   }
 
-  function file(folder: string, text: string, images: readonly Image[] = [], later?: (r: Result) => void): Result {
+  function file(folder: string, given: string, shown: readonly Image[] = [], later?: (r: Result) => void): Result {
+    // The filer numbers its images by their order: the text's [Image #n]
+    // are renumbered to match.
+    const { text, images } = renumber(given, shown)
     const why = runFiler(['--dir', folder, ...images.flatMap(i => ['--image', i.path]), '--', text], undefined, later)
     if (why) return bad(why)
     log.info('todo sent to Claude', { path: folder, chars: text.length, images: images.length })

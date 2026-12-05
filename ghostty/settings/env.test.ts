@@ -12,6 +12,8 @@ test('.env lines: comments, quotes, export and a trailing comment', () => {
       'JIRA_API_TOKEN="abc # not a comment"',
       'JIRA_TOKEN_KIND=scoped   # scoped | classic',
       'EMPTY=',
+      'HINTED=   # e.g. https://acme.atlassian.net',
+      'HASHED=abc#def',
       'not a line',
     ].join('\n'),
   )
@@ -21,6 +23,8 @@ test('.env lines: comments, quotes, export and a trailing comment', () => {
     JIRA_API_TOKEN: 'abc # not a comment',
     JIRA_TOKEN_KIND: 'scoped',
     EMPTY: '',
+    HINTED: '',
+    HASHED: 'abc#def',
   })
 })
 

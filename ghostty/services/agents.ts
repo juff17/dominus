@@ -156,7 +156,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   async function press(a: Agent, pane: string, allow: boolean, said: (fields: Fields) => void): Promise<Result> {
-    const { screen, why } = await promptShown(w.tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log))
+    const { screen, why } = await promptShown(w.tabs, pane, a.cmd, sessionWaiting(w.claudeDir, a, w.log), allow)
     if (why) {
       said({ ok: false, reason: why })
       return warn(t(why === 'several lines' ? 'hub.notes.severalLines' : why === 'cut' ? 'hub.notes.tooLong' : 'hub.notes.noPrompt', { title: a.title }))

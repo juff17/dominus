@@ -218,12 +218,26 @@ def history():
 SAFE_GIT = ["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"]
 
 
+class GitError(RuntimeError):
+    """A git command that failed: `code` is its exit status."""
+
+    def __init__(self, message, code):
+        super().__init__(message)
+        self.code = code
+
+
 def git(cwd, *args):
     p = subprocess.run(["git", *SAFE_GIT, "-C", cwd, *args], capture_output=True, text=True,
                        timeout=min(120, max(1, time_left())))
     if p.returncode != 0:
         err = (p.stderr or p.stdout).strip()
-        raise RuntimeError(err.splitlines()[-1] if err else f"git {args[0]} failed")
+        lines = err.splitlines()
+        # A push's "failed to push some refs" comes last: why is in the
+        # remote's words or the rejected ref's line before it.
+        why = next((ln.strip() for ln in lines if ln.lstrip().startswith(("remote:", "!"))), lines[-1] if lines else "")
+        # Exit 1 is often an answer (no match, no such ref) its caller expects.
+        (LOGGER.debug if p.returncode == 1 else LOGGER.warning)("git failed", cmd=["git", args[0]], exit=p.returncode, err=err[-2000:])
+        raise GitError(why or f"git {args[0]} failed", p.returncode)
     return p.stdout.strip()
 
 
@@ -402,8 +416,11 @@ def cli(argv, doc, kinds, propose_args, propose, approve_one, approve_args=None)
             with contextlib.suppress(SystemExit, ValueError):
                 hint = f"{parse_url(args.url)[0].login_hint()} "
             raise SystemExit(f"Not proposed: {hint}({e})") from None
-        except (hub_forge.ApiError, subprocess.TimeoutExpired, RuntimeError) as e:
+        except (hub_forge.ApiError, subprocess.TimeoutExpired, RuntimeError, OSError, ValueError) as e:
             raise SystemExit(f"Not proposed: {e}") from None
+        except (KeyError, TypeError, AttributeError) as e:
+            LOGGER.error("propose failed", err=f"{type(e).__name__}: {e}")
+            raise SystemExit(f"Not proposed: the forge answered in a shape this doesn't read ({type(e).__name__}: {e})") from None
     if args.cmd == "approve":
         body = Path(args.body_file).read_text().rstrip("\n") if args.body_file else None
         result = approve_one(args.id, body, args)

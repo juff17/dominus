@@ -14,7 +14,7 @@ import { type Image, imageList, imagesDir, imagesLine, withoutImages } from '../
 import { dir, file } from '../../core/contract.ts'
 import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
 import { LockHeld, lockSync } from '../../core/lock.ts'
-import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { errCode, errorMessage, logger, warnOnce } from '../../core/log.ts'
 import { t, text } from '../../core/text.ts'
 import { type TaskSpec, slug } from '../../agents/launch.ts'
 import { readCmdline } from '../../core/procfs.ts'
@@ -144,16 +144,19 @@ export function filerAlive(pid: number | undefined, read = (pid: number): string
   return argv.some(arg => basename(arg) === 'ghostty-todo') && argv.includes('file')
 }
 
-// Past the timeout a filer still running counts as filing: the limit may have been lowered since it
+// The pid recorded is the filer's own: one no longer running died (killed,
+// out of memory) and failed, whatever its age. Past the timeout a filer
+// still running counts as filing: the limit may have been lowered since it
 // started, or the clock jumped while the machine slept, and the filer stops
-// on its own limit and says so.
+// on its own limit and says so. A record with no pid fails at the timeout.
 // `timeout` is filingTimeoutMs of Settings, which the caller reads.
 export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeout = FILING_TIMEOUT_MS, alive = filerAlive): FilingState {
   if (!item.filing) return ''
   const { error, started, pid, state } = item.filing
   if (state) return state
   if (error) return 'failed'
-  return now - started > timeout && !alive(pid) ? 'failed' : 'filing'
+  if (pid) return alive(pid) ? 'filing' : 'failed'
+  return now - started > timeout ? 'failed' : 'filing'
 }
 
 // What someone typed, as one of `names`: an alias or a unique prefix.
@@ -234,7 +237,9 @@ export function arrange(items: readonly Item[], { here = '', only = false, now =
   const filing = shown.filter(i => i.filing).sort((a, b) => a.created - b.created)
   const real = shown.filter(i => !i.filing)
   const order = (a: Item, b: Item): number => Number(b.root === here) - Number(a.root === here) || b.created - a.created
-  const groups = CATEGORIES.map(c => ({ ...c, items: real.filter(i => !i.done && i.cat === c.name).sort(order) })).filter(g => g.items.length)
+  const known = new Set<string>(CATEGORIES.map(c => c.name))
+  const groupOf = (i: Item): string => (known.has(i.cat) ? i.cat : 'other')
+  const groups = CATEGORIES.map(c => ({ ...c, items: real.filter(i => !i.done && groupOf(i) === c.name).sort(order) })).filter(g => g.items.length)
   const today = startOfDay(now)
   const doneToday = real.filter(i => i.done && i.done >= today).sort((a, b) => (b.done ?? 0) - (a.done ?? 0))
   return { groups, filing, doneToday, open: groups.reduce((n, g) => n + g.items.length, 0) }
@@ -265,7 +270,7 @@ function read(file: string): { items: Item[]; other: unknown[] } {
   const entries: unknown[] = data.items
   const items = entries.filter(isItem)
   const other = entries.filter(e => !isItem(e))
-  if (other.length) log.warn('store entries skipped', { path: file, n: other.length })
+  if (other.length) warnOnce(log, 'store entries skipped', new Error('not todo entries'), { path: file, n: other.length })
   return { items, other }
 }
 
