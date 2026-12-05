@@ -1808,7 +1808,8 @@
     },
     "sandbox": {
       "holdsHome": "A sandboxed agent can't start in {path}: it holds your home folder, which the sandbox can't keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
-      "holdsCheckout": "A sandboxed agent can't start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder."
+      "holdsCheckout": "A sandboxed agent can't start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder.",
+      "worktreeFailed": "Couldn't make a worktree for the agent in {path}: {err}"
     }
   },
   "hub": {

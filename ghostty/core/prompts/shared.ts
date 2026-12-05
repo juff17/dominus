@@ -6,6 +6,10 @@
 export const OWN_WORKTREE =
   'Before anything else, make your own worktree with the EnterWorktree tool and do all the work in it. Name it for the task in a few kebab-case words, starting with the ticket key (like ENG-123) when the task gives a ticket. If a skill you run makes its own worktree, let it do so instead.'
 
+// For an agent whose worktree the hub made before it started (a sandboxed
+// one asked for its own worktree in Dominus's checkout, services/agents.ts).
+export const MADE_WORKTREE = 'You start in your own worktree, made for this task: do all the work in it, and make no other.'
+
 // Excluded commands match only when nothing is chained to them, and the
 // sandbox's placeholders at the worktree root make git add -A fail.
 // Throwaway scripts stay out of what gets staged.

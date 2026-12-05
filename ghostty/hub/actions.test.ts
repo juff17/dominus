@@ -1,7 +1,7 @@
 // node --test ghostty/hub/actions.test.ts
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { test } from 'node:test'
@@ -14,7 +14,7 @@ import { type AgentServices, type AgentWorld, agentServices } from '../services/
 import type { Caller } from '../services/remote.ts'
 import type { Result } from '../services/result.ts'
 import type { Pane } from '../agents/panes.ts'
-import { FORMS } from '../core/paths.ts'
+import { CONF, FORMS } from '../core/paths.ts'
 import type { Proc } from '../core/procfs.ts'
 import { SANDBOX_SETTINGS } from '../agents/sandbox.ts'
 import type { Level } from '../core/log.ts'
@@ -23,6 +23,8 @@ import { P } from '../tui/term.ts'
 
 // No instruction files, so your own task.md never joins a launch.
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
+// Nor your Settings, such as Allow local sockets.
+process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'hub-actions-settings-')), 'settings.json')
 
 const PROMPT = ['  Bash command', '    npm test', '  Do you want to proceed?', '❯ 1. Yes', '  2. No', ''].join('\n')
 
@@ -562,6 +564,44 @@ test('with Run in the sandbox on, New agent starts its task with the sandbox set
   const argv = w.calls.find(c => c[0] === 'spawn') as string[]
   assert.equal(argv[argv.indexOf('--settings') + 1], SANDBOX_SETTINGS)
   assert.match(argv.at(-1) ?? '', /^From the hub: Your shell commands run in a sandbox\..*\n\nMy prompt:\ndo it$/s)
+})
+
+// The checkout's own refusal stands for Current branch, but Own worktree
+// gets its worktree made first, where EnterWorktree puts one, and starts in
+// it: the sandbox then lets it write only there.
+test('a sandboxed New agent asked for its own worktree in Dominus’s checkout starts in one made for it', async () => {
+  const checkout = realpathSync(dirname(CONF))
+  const cwds: unknown[] = []
+  const other = world()
+  const w = world({ sandbox: () => true, spawn: (cmd, args, opts) => (cwds.push(opts?.cwd), other.deps.spawn(cmd, args, opts)) })
+  await w.act.start({ kind: 'task', cwd: checkout, prompt: 'zz sandbox worktree check', worktree: true })
+  await settled()
+  const path = join(checkout, '.claude', 'worktrees', 'zz-sandbox-worktree-check')
+  assert.deepEqual(w.calls.find(c => c[0] === 'run'), ['run', 'git', '-C', checkout, 'worktree', 'add', '-b', 'worktree-zz-sandbox-worktree-check', path, 'HEAD'])
+  assert.deepEqual(cwds, [path])
+  const argv = other.calls.find(c => c[0] === 'spawn') as string[]
+  assert.ok(argv.includes('--settings'))
+  assert.match(argv.at(-1) ?? '', /You start in your own worktree, made for this task/)
+  assert.doesNotMatch(argv.at(-1) ?? '', /EnterWorktree/, 'not told to make another')
+  assert.deepEqual(info(w, 'agent worktree made').map(l => l.path), [path])
+})
+
+test('a worktree git won’t make keeps the agent from starting, and says why; Current branch stays refused', async () => {
+  const checkout = realpathSync(dirname(CONF))
+  const w = world({ sandbox: () => true, rules: [{ has: ['worktree', 'add'], r: { ok: false, err: 'fatal: not a valid object name' } }] })
+  await w.act.start({ kind: 'task', cwd: checkout, prompt: 'zz sandbox worktree check', worktree: true })
+  await settled()
+  assert.ok(!w.calls.some(c => c[0] === 'spawn'))
+  assert.match(w.notes.at(-1)?.text ?? '', /^Couldn't make a worktree for the agent in .*: fatal: not a valid object name$/)
+  const taken = world({ sandbox: () => true, rules: [{ has: ['worktree', 'add'], r: { ok: false, err: "fatal: a branch named 'x' already exists" } }] })
+  await taken.act.start({ kind: 'task', cwd: checkout, prompt: 'zz sandbox worktree check', worktree: true })
+  await settled()
+  assert.equal(taken.calls.filter(c => c[0] === 'run').length, 9, 'a taken name moves on to the next')
+  const current = world({ sandbox: () => true })
+  await current.act.start({ kind: 'task', cwd: checkout, prompt: 'zz sandbox worktree check', worktree: false })
+  await settled()
+  assert.ok(!current.calls.some(c => c[0] === 'spawn' || c[0] === 'run'))
+  assert.match(current.notes.at(-1)?.text ?? '', /Dominus itself/)
 })
 
 test('a background agent starts with claude --bg, and the footer says how that went', async () => {

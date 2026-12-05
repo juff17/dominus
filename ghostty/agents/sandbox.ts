@@ -59,6 +59,11 @@ export function sandboxRefusal(cwd: string, home = homedir(), checkout = real(di
   return null
 }
 
+// Whether cwd is this checkout itself, whose refusal an agent asked to work
+// in its own worktree gets past: services/agents.ts makes the worktree
+// first and starts it there.
+export const isCheckout = (cwd: string, checkout = real(dirname(CONF))): boolean => real(resolve(cwd)) === checkout
+
 // A deny on a path that isn't there has bubblewrap put an empty file in its
 // place while each sandboxed command runs: a writer then can't replace it
 // (settings are saved by a rename), and a lock taker takes it for held. So

@@ -13,7 +13,9 @@ import type { Agent } from '../agents/classify.ts'
 import { watches } from '../agents/board.ts'
 import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
-import { type BgSpawn, type LaunchSpec, launch } from '../agents/launch.ts'
+import { type BgSpawn, type LaunchSpec, type TaskSpec, launch } from '../agents/launch.ts'
+import { isCheckout } from '../agents/sandbox.ts'
+import { MADE_WORKTREE } from '../core/prompts/shared.ts'
 import { answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
 import type { StopWorld } from '../agents/stop.ts'
 import { type Monitored, stopMonitor as stopOneMonitor, stopMonitorCheck } from './monitors/stop.ts'
@@ -22,6 +24,7 @@ import { brief, clean } from '../core/plain.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
+import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { startInBackground } from './launch.ts'
 import { type Check, type Result, bad, info, ok, warn } from './result.ts'
@@ -247,9 +250,40 @@ export function agentServices(w: AgentWorld): AgentServices {
 
   const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, w)
 
+  // A sandboxed agent can't start in Dominus's own checkout (sandboxRefusal),
+  // but one asked to work in its own worktree needn't: its worktree is made
+  // first, where EnterWorktree puts one, from what the checkout has out, and
+  // it starts there. A name taken by a folder or branch gets -2, -3 and on.
+  async function madeWorktree(spec: TaskSpec, name: string): Promise<{ spec: TaskSpec } | { err: string }> {
+    const repo = realpathSync(spec.cwd)
+    let err = ''
+    for (let n = 1; n <= 9; n++) {
+      const dir = n === 1 ? name : `${name}-${n}`
+      const path = join(repo, '.claude', 'worktrees', dir)
+      if (existsSync(path)) continue
+      const branch = `worktree-${dir}`
+      const r = await w.run(['git', '-C', repo, 'worktree', 'add', '-b', branch, path, 'HEAD'])
+      if (r.ok) {
+        w.log.info('agent worktree made', { id: name, path, branch })
+        return { spec: { ...spec, cwd: path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] } }
+      }
+      err = (r.err || r.out).trim()
+      if (!/already exists/.test(err)) break
+    }
+    w.log.error('agent worktree not made', { id: name, err })
+    return { err: err || 'every name is taken' }
+  }
+
   // claude --bg prints the job's id and returns.
-  async function start(spec: LaunchSpec): Promise<Result<{ name: string }>> {
-    const plan = launch(spec)
+  async function start(asked: LaunchSpec): Promise<Result<{ name: string }>> {
+    let spec = asked
+    let plan = launch(spec)
+    if (plan.refused && spec.kind === 'task' && spec.worktree && isCheckout(spec.cwd)) {
+      const made = await madeWorktree(spec, plan.name)
+      if ('err' in made) return { ...bad(t('agents.sandbox.worktreeFailed', { path: spec.cwd, err: brief(made.err) })), data: { name: plan.name } }
+      spec = made.spec
+      plan = launch(spec)
+    }
     const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
     const data = { name: plan.name }
     // A sandbox refusal is said whole: its advice is its end.
