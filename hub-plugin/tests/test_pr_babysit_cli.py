@@ -298,6 +298,12 @@ class ParseUrl(unittest.TestCase):
         alias = "origin\tgit@github-work:org/repo.git (fetch)\n"
         with mock.patch.object(watch_pr, "run", return_value=alias):
             self.assertEqual(watch_pr.find_remote(forge, "."), "origin")
+        # An alias named after the host (github.com-work) is one too; a
+        # mirror on another server with the same path isn't the PR's remote.
+        with mock.patch.object(watch_pr, "run", return_value="origin\tgit@github.com-work:org/repo.git (fetch)\n"):
+            self.assertEqual(watch_pr.find_remote(forge, "."), "origin")
+        with mock.patch.object(watch_pr, "run", return_value="origin\tgit@git.corp.example:org/repo.git (fetch)\n"):
+            self.assertIsNone(watch_pr.find_remote(forge, "."))
         # Two with that path and neither on the host: which one can't be told.
         two = alias + "work\tgit@github-other:org/repo.git (fetch)\n"
         with mock.patch.object(watch_pr, "run", return_value=two):

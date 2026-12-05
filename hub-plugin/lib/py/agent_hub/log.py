@@ -11,7 +11,7 @@ import json
 import os
 import stat
 import traceback
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from agent_hub import contract
@@ -58,8 +58,8 @@ def with_session(fields):
 
 
 def format_line(level, component, message, fields=None, now=None):
-    now = now or datetime.now(UTC)
-    stamp = now.astimezone(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    now = now or datetime.now(timezone.utc)
+    stamp = now.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
     try:
         data = json.dumps(_fields(fields or {}), separators=(",", ":"), ensure_ascii=False, default=str)
     except (TypeError, ValueError) as e:

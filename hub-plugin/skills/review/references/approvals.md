@@ -13,7 +13,8 @@ Before drafting, read the PR's existing comments and review threads:
 - GitLab: `glab api projects/<id>/merge_requests/<iid>/discussions`
 
 Then run `approval.py list` and look for comments already proposed on this
-PR (`"kind": "comment"` with this PR's `pr.url`).
+PR (`"kind": "comment"` with this PR's `pr.key`, `<host>/<project>#<number>`,
+which is the same whichever form of the link started the review).
 
 Leave out any finding that someone already raised, whether another reviewer,
 the author, or an earlier review of yours. Never propose again a comment the

@@ -407,6 +407,10 @@ class Guard(unittest.TestCase):
             # With no name test, the start folder is found and a recursive
             # action reads below it.
             f"find {run}/agent-hub -maxdepth 0 -exec grep -r . {{}} +",
+            # -type f after the action, negated or or'ed doesn't keep it to files.
+            f"find {run}/agent-hub -maxdepth 0 -exec grep -r . {{}} + -type f",
+            f"find {run}/agent-hub -maxdepth 0 ! -type f -exec grep -r . {{}} +",
+            f"find {run}/agent-hub -maxdepth 0 -type f -o -type d -exec grep -r . {{}} +",
             f"export XDG_STATE_HOME=/tmp/f; python3 {SCRIPT} propose push https://x/pull/1 --session s",
             f"XDG_STATE_HOME=/tmp/f bash -c 'python3 {SCRIPT} propose push https://x/pull/1 --session s'",
             f"env HOME=/tmp/h sh -c 'python3 {SCRIPT} list'",
@@ -475,13 +479,18 @@ class JiraToken(unittest.TestCase):
             "python3 -c \"print(open('.env').read())\"",
             "node -e 'process.loadEnvFile(); console.log(process.env)'",
             "find . -name .env -exec cat {} \\;",
+            "git diff --no-index /dev/null .env",
+            "git show :.env",
+            "du --files0-from=.env",
+            "python3 - <<'EOF'\nprint(open('.env').read())\nEOF",
         ):
             self.assertEqual(self.hook(command), "deny", command)
         self.assertEqual(self.hook("", "Read", {"file_path": str(self.envfile)}), "deny")
         # A search of the checkout, and the example beside it, are fine.
         for command in ("grep -rn TODO .", "cat .env.example", "git status", "grep -rn .env docs/", "rg .env",
                         "git grep .env", "find . -name '.env*'", "ls -la .env*", "[ -f .env ] && echo set",
-                        "git check-ignore .env"):
+                        "git check-ignore .env", f"sed -n 1,40p {self.envfile}.example", "cat .envrc",
+                        "python3 -c 'print(1)'"):
             self.assertEqual(self.hook(command), "allow", command)
 
 

@@ -105,7 +105,10 @@ type Tabs = (...args: string[]) => Promise<RunResult>
 
 // The pane's screen, and whether the agent's prompt is on it: why not when
 // it isn't.
-export async function promptShown(tabs: Tabs, pane: string, cmd: string, waiting: boolean): Promise<{ screen: string; why: '' | 'not waiting' | 'no prompt on screen' }> {
+export async function promptShown(tabs: Tabs, pane: string, cmd: string, waiting: boolean): Promise<{ screen: string; why: '' | 'not waiting' | 'no prompt on screen' | 'several lines' }> {
+  // A command of several lines shows only its first on the card: allowing
+  // it from there would allow lines never seen. It's answered in its session.
+  if (/^Bash\(.*⏎\+\d+\)$/s.test(permissionTool(cmd))) return { screen: '', why: 'several lines' }
   const screen = await tabs('capture-pane', '-p', '-t', pane)
   if (!waiting) return { screen: screen.out, why: 'not waiting' }
   return { screen: screen.out, why: showsPermission(screen.out, cmd) ? '' : 'no prompt on screen' }

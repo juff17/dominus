@@ -5,7 +5,7 @@
 // gone for ORPHAN_GRACE_MS, which a session file caught half written, or a
 // quick `claude --resume`, gets through.
 
-import { existsSync, unlinkSync } from 'node:fs'
+import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { errorMessage, logger } from '../core/log.ts'
@@ -39,6 +39,18 @@ export const removeFile =
     return { ok: true, message: t('tray.act.dismissed') }
   }
 
+// Whether the folder can be listed: one there but unreadable (EACCES) lists
+// no sessions, which would read as every one of them gone.
+function listable(dir: string): boolean {
+  try {
+    readdirSync(dir)
+    return true
+  } catch {
+    // Missing or unreadable: no sweep (sessions.ts logs why).
+    return false
+  }
+}
+
 export type OrphanOptions = {
   // The approvals folder.
   dir: string
@@ -64,7 +76,7 @@ export function orphanSweeper({ dir, sessionsDir, dismiss = removeFile(dir) }: O
   const drop = async (p: Proposal): Promise<boolean> => (await dismiss(p)).ok
 
   async function sweep(live: ReadonlySet<string>, at: number, jobsListed = true): Promise<void> {
-    if (busy || at - sweptAt < SWEEP_MS || !existsSync(sessionsDir)) return
+    if (busy || at - sweptAt < SWEEP_MS || !listable(sessionsDir)) return
     sweptAt = at
     busy = true
     try {

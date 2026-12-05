@@ -81,9 +81,13 @@ function typed(content: unknown): string | null {
     const args = content.match(/<command-args>([^<]*)<\/command-args>/)?.[1] ?? ''
     return `${command[1]} ${args}`.trim()
   }
-  if (content.startsWith('<') || content.startsWith('[Request interrupted')) return null
+  if (WRAPPER.test(content) || content.startsWith('[Request interrupted')) return null
   return content
 }
+
+// What Claude Code wraps the text it puts in your turn in (a task's
+// notification, a command's output, a reminder): not a prompt you typed.
+const WRAPPER = /^<(task-notification|system-reminder|local-command-[\w-]+|command-[\w-]+|bash-[\w-]+|user-[\w-]+|tool-use-[\w-]+|ide_[\w-]+|user-prompt-submit-hook)\b/
 
 // A notification can name several tasks, such as the one a resumed session
 // gets for every task its last process left running; `id` is the first.
@@ -204,9 +208,13 @@ function addToolResult(t: Transcript, b: JsonRecord, at: number): void {
   const armed = t.armed[id]
   if (!armed) return
   delete t.armed[id]
+  if (b.is_error === true) return
   const c = b.content
   const text = typeof c === 'string' ? c : Array.isArray(c) ? c.map((x: unknown) => (isRecord(x) ? str(x.text) : '')).join('') : ''
-  const task = text.match(/task (\w+)/)?.[1]
+  // "Monitor started (task b5sky, expires in 30m …)", or older, "Monitor
+  // started as task bx7": only a start names its task, never your words
+  // back to a refused one ("finish the task first").
+  const task = text.match(/^\s*Monitor started\b[^\n]*?\btask (\w+)/)?.[1]
   if (task) t.monitors[task] = { task, ...armed, runningAt: at, events: [], ended: null }
 }
 

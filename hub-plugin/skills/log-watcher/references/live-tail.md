@@ -129,8 +129,9 @@ Follow steps 1 to 5 above with these changes, and ask nothing at any point.
    `2h`, `1h30m`; a bare number is minutes).
 2. **Source.**
    - `docker`: local Docker for the repo in `Folder` (step 1, Local).
-   - `kubernetes`: the context is the one in
-     `kubectl config get-contexts -o name` named `Environment` exactly, else
+   - `kubernetes`: with a `Kubeconfig:` line, pass `--kubeconfig <that file>`
+     to every kubectl command and to `watch_logs.py k8s`. The context is the
+     one in `kubectl config get-contexts -o name` named `Environment` exactly, else
      the one that has it as a whole `-`-separated part (`eu` matches
      `prod-eu` and `eu-west`, not `europe`). If none matches, or several do
      with no exact one, say so in one line, naming the ones that matched,

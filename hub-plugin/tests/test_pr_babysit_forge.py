@@ -6,7 +6,7 @@ JSON is hand-built from the API shapes the code reads
 import copy
 import sys
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -15,7 +15,7 @@ from babysit_harness import GH_SHA, GL_PROJ, GL_SHA, Sandbox, fixture, load_watc
 
 watch_pr = load_watch_pr()
 
-NOW = datetime(2026, 11, 9, 11, 0, 0, tzinfo=UTC)
+NOW = datetime(2026, 11, 9, 11, 0, 0, tzinfo=timezone.utc)
 
 
 class Frozen(datetime):

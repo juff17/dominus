@@ -29,6 +29,7 @@ import itertools
 import json
 import math
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -388,7 +389,8 @@ def find_remote(forge, cwd):
         host, project = parse_remote(url)
         if (host.lower(), project.lower()) == want:
             return name
-        if project.lower() == want[1] and "." not in host:
+        alias = "." not in host or re.match(rf"{re.escape(want[0])}[-_]", host.lower())
+        if project.lower() == want[1] and alias:
             by_path.add(name)
     # An ssh host alias (git@github-work:org/repo, for a second identity)
     # names no web host: the one remote with the project's path is it.

@@ -119,7 +119,7 @@ class ShortLinks(unittest.TestCase):
         if key:
             env["KIBANA_API_KEY"] = key
         with mock.patch.dict(os.environ, env, clear=True), \
-                mock.patch.object(discover_link.urllib.request, "urlopen", **urlopen) as opened:
+                mock.patch.object(discover_link._OPENER, "open", **urlopen) as opened:
             return discover_link.short_link(args, TIME), opened
 
     def test_posts_the_locator_and_returns_the_short_url(self):
@@ -139,6 +139,15 @@ class ShortLinks(unittest.TestCase):
         self.assertEqual(json.loads(opened.call_args.args[0].data)["params"],
                          {"timeRange": TIME, "dataViewId": "dv-1", "columns": ["message"],
                           "query": {"language": "kuery", "query": "level:error"}})
+
+    def test_the_key_never_follows_a_redirect_nor_goes_over_http(self):
+        handlers = discover_link._OPENER.handlers
+        self.assertTrue(any(isinstance(h, discover_link._NoRedirect) for h in handlers))
+        req = discover_link.urllib.request.Request("https://k.example.com/x")
+        self.assertIsNone(discover_link._NoRedirect().redirect_request(req, None, 302, "Found", {}, "http://sso/"))
+        (link, err), opened = self.short(link_args(esql="FROM logs-*", kibana="http://kibana.example.com"))
+        self.assertEqual((link, err), (None, "short link failed: the API key only goes to an https:// Kibana"))
+        opened.assert_not_called()
 
     def test_no_key_means_no_request(self):
         (link, err), opened = self.short(link_args(esql="FROM logs-*"), key=None)

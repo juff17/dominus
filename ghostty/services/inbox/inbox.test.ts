@@ -47,7 +47,7 @@ const { monitorLink, proposalLink } = await import('./links.ts')
 const { APPROVAL_MS, readApprovals, runApproval: runTrusted, runGroup, trustedScript } = await import('../../agents/proposals.ts')
 // These scripts are the tests' own, in a temp folder: trusted here, as the
 // plugin's are (trustedScript, tested on its own below).
-const runApproval = (p: Parameters<typeof runTrusted>[0], args: string[], exec?: Parameters<typeof runTrusted>[2], timeout = APPROVAL_MS) => runTrusted(p, args, exec, timeout, () => true)
+const runApproval = (p: Parameters<typeof runTrusted>[0], args: string[], exec?: Parameters<typeof runTrusted>[2], timeout = APPROVAL_MS) => runTrusted(p, args, exec, timeout, script => script)
 const { act, staleness, widgetSettings } = await import('./inbox.ts')
 const { approvalRow } = await import('./approvals.ts')
 const { go } = await import('../navigate.ts')
@@ -424,11 +424,14 @@ test('with tray buttons off, a proposal only opens in Monitors or goes to its se
 
 test('readApprovals lists pending and failed proposals, skipping settled and broken files', () => {
   const dir = mkdtempSync(join(tmpdir(), 'tray-approvals-'))
-  writeFileSync(join(dir, '1.json'), JSON.stringify(proposal('reply')))
+  writeFileSync(join(dir, '1.json'), JSON.stringify(proposal('reply', { id: '1' })))
   writeFileSync(join(dir, '2.json'), JSON.stringify(proposal('push', { id: '2', status: 'failed' })))
   writeFileSync(join(dir, '3.json'), JSON.stringify(proposal('retry', { id: '3', status: 'done' })))
   writeFileSync(join(dir, '4.json'), '{ broken')
   writeFileSync(join(dir, 'log.jsonl'), '')
+  // A file not named for its id is skipped: a dismiss through it would
+  // remove another proposal's file.
+  writeFileSync(join(dir, '5.json'), JSON.stringify(proposal('reply', { id: '1' })))
   assert.deepEqual(
     readApprovals(dir).map(p => p.status),
     ['pending', 'failed'],

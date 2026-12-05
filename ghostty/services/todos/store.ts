@@ -500,7 +500,11 @@ export function handoffSpec(
   const places = own ? [item.root, item.worktree, item.cwd] : [item.worktree, item.cwd, item.root]
   const cwd = places.find(d => d && exists(d))
   if (!cwd) return undefined
-  const name = slug(`${slug(withoutImages(item.title)).split('-').slice(0, 4).join(' ')} ${item.id}`)
+  // Its first words, cut to leave room for the id: slug's own cut at 40
+  // would take the id off a long title, and two todos would share a name.
+  const id = slug(item.id)
+  const words = slug(withoutImages(item.title)).split('-').slice(0, 4).join('-').slice(0, 40 - id.length - 1).replace(/-+$/, '')
+  const name = words ? `${words}-${id}` : id
   const images = imagesOf(item)
   return {
     kind: 'task',

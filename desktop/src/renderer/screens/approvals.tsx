@@ -163,10 +163,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   useEffect(() => {
     if (files.length && !file) setFile(files[0].path)
   }, [diff.data])
-  // Seen once its own diff is on screen, not when it's picked.
+  // Seen once its own diff, of this head, is on screen: not when it's
+  // picked, and not while the old head's diff is still up as it loads.
   useEffect(() => {
-    if (file && one.data && !one.error) setSeen(s => new Set([...s, file]))
-  }, [one.data])
+    if (file && one.data && !one.error && !one.isLoading) setSeen(s => new Set([...s, file]))
+  }, [one.data, one.isLoading])
   // A new head is a new diff: what was seen of the old one doesn't count.
   useEffect(() => {
     setSeen(new Set())

@@ -1,4 +1,6 @@
-target-version = "py314"
+# The hooks and the skills' scripts run on whatever python3 is first on PATH
+# (Ubuntu 22.04's is 3.10): code that needs a newer Python is a syntax error.
+target-version = "py310"
 
 [lint]
 # Ruff 0.17's default set, named rule by rule so a newer Ruff with another

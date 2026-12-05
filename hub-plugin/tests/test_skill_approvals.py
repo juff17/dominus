@@ -361,6 +361,18 @@ class JiraWiki(unittest.TestCase):
             "!\\[gone\\](elsewhere.png)",
         ])
 
+    def test_report_shaped_markdown_comes_out_whole(self):
+        md = ("- **`npm test`**: 42 passed\n"
+              "[test\\_login\\_flow](https://ci/run/42)\n"
+              "| a |  | c |\n|-|-|-|\n| 1 |  | 3 |\n"
+              "\\# 12 fixed")
+        self.assertEqual(jira.wiki(md, {}).split("\n"), [
+            "* *{{npm test}}*: 42 passed",
+            "[test\\_login\\_flow|https://ci/run/42]",
+            "||a|| ||c||", "|1| |3|",
+            "\\# 12 fixed",
+        ])
+
     def test_screenshots_with_one_name_are_told_apart(self):
         self.assertEqual(list(jira.names(["/a/screens/01.png", "/a/terminal/01.png"]).values()), ["01.png", "01-2.png"])
 

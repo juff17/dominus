@@ -296,6 +296,22 @@ test('a log-watcher starts in its folder with what to watch for last', async () 
   }
 })
 
+test('a kubernetes log-watcher is told the kubeconfig Settings name', async () => {
+  const { dir, done } = fresh()
+  try {
+    const { w, calls } = world(dir)
+    const v = w.settings()
+    w.settings = () => ({ ...v, 'monitors.logs.kubeconfig': '/k/config' }) as typeof v
+    const m = monitors(w, () => [], () => [])
+    await m.startLogs({ env: 'qa', source: 'kubernetes', folder: dir, level: 'warn', for: '2h', watchFor: 'x', model: 'haiku', effort: 'low', protected: false })
+    const argv = (calls.filter(c => c[0] === 'spawn').at(-1)?.[2] ?? []) as string[]
+    const prompt = argv.at(-1) ?? ''
+    assert.match(prompt, /\nFor: 2h\nKubeconfig: \/k\/config\n/)
+  } finally {
+    done()
+  }
+})
+
 test('a pipeline-watch or log-watcher asked for again while it starts starts no second one', async () => {
   const { dir, done } = fresh()
   try {

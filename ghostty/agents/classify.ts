@@ -76,9 +76,17 @@ export type Agent = {
 // null when unknown: a process list from before `since` can't have seen it.
 export type Alive = (command: string, since: number) => boolean | null
 
+// What a Bash command of several lines ends in: "Bash(cd x ⏎+2)".
+export const MORE_LINES = '⏎+'
+
 // A tool call as one line, the way Claude Code prints it: Bash(npm test).
 const ARGS: Record<string, (i: ToolInput, path: (p: unknown) => string) => unknown> = {
-  Bash: i => firstLine(i.command),
+  // More lines than the first say so (MORE_LINES): the card shows the
+  // first, and a and d won't answer what it doesn't show (permission.ts).
+  Bash: i => {
+    const lines = String(i.command ?? '').split('\n').filter(l => l.trim()).length
+    return lines > 1 ? `${firstLine(i.command)} ${MORE_LINES}${lines - 1}` : firstLine(i.command)
+  },
   Read: (i, path) => path(i.file_path),
   Write: (i, path) => path(i.file_path),
   Edit: (i, path) => path(i.file_path),

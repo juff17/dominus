@@ -252,6 +252,10 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   const spec = handoffSpec(it, {}, all)!
   assert.equal(spec.cwd, '/r/dot', 'a worktree agent starts from the main checkout')
   assert.equal(spec.name, 'make-todo-edit-show-k2x')
+  // A long title leaves room for the id, so two such todos get two names.
+  const long = (id: string, where: string) => handoffSpec({ ...it, id, title: `Investigate authentication middleware timeouts on ${where}` }, {}, all)!.name
+  assert.equal(long('k2x', 'staging'), 'investigate-authentication-middlewar-k2x')
+  assert.notEqual(long('k2x', 'staging'), long('p7q', 'prod'))
   assert.equal(spec.prompt, 'Make todo edit show title and notes\n\nShow every\nfield.', 'the todo as written')
   assert.deepEqual(spec.hub, [
     'Work on todo k2x from my todo list, a feature in dot, added on wt.',

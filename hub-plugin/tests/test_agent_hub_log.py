@@ -6,7 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest import mock
 
@@ -41,7 +41,7 @@ class Log(unittest.TestCase):
                          [{"id": "p1", "claude_session": "claude-1"}, {"claude_session": "other"}])
 
     def test_a_line_matches_the_node_logger(self):
-        when = datetime(2026, 11, 9, 21, 14, 3, 120000, tzinfo=UTC)
+        when = datetime(2026, 11, 9, 21, 14, 3, 120000, tzinfo=timezone.utc)
         self.assertEqual(log.format_line("info", "tray", "approval ran", {"id": "p1", "ok": False, "ms": 312}, when),
                          '2026-11-09T21:14:03.120Z INFO tray: approval ran {"id":"p1","ok":false,"ms":312}')
         self.assertTrue(log.format_line("warn", "x", "m", None, when).endswith(" WARN x: m {}"))

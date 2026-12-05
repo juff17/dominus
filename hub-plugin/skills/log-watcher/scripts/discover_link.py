@@ -26,7 +26,7 @@ import re
 import sys
 import urllib.error
 import urllib.request
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 from urllib.parse import quote
 
 
@@ -52,8 +52,8 @@ def rison(value):
 def iso_utc(text):
     dt = datetime.fromisoformat(text.replace("Z", "+00:00"))
     if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=UTC)
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.000Z")
 
 
 def base_url(kibana, space):
@@ -96,17 +96,31 @@ def short_link(args, time_range):
     body = json.dumps({"locatorId": "DISCOVER_APP_LOCATOR", "params": params,
                        "humanReadableSlug": True}).encode()
     base = base_url(args.kibana, args.space)
+    if not base.startswith("https://"):
+        return None, "short link failed: the API key only goes to an https:// Kibana"
     req = urllib.request.Request(
         f"{base}/api/short_url", data=body, method="POST",
-        headers={"Content-Type": "application/json", "kbn-xsrf": "true",
-                 "Authorization": f"ApiKey {key}"},
+        headers={"Content-Type": "application/json", "kbn-xsrf": "true"},
     )
+    # Not sent on to where a redirect points (an SSO host): a redirect fails.
+    req.add_unredirected_header("Authorization", f"ApiKey {key}")
     try:
-        with urllib.request.urlopen(req, timeout=15) as resp:
+        with _OPENER.open(req, timeout=15) as resp:
             slug = json.load(resp)["slug"]
     except (urllib.error.URLError, KeyError, ValueError) as e:
         return None, f"short link failed: {e}"
     return f"{base}/r/s/{slug}", None
+
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """A redirect fails: urllib would send the key on to wherever it points,
+    and turn the POST into a GET."""
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_OPENER = urllib.request.build_opener(_NoRedirect)
 
 
 def main():

@@ -13,7 +13,7 @@ import type { Proposal } from '../../agents/proposals.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
-import { claudeBin } from '../../core/paths.ts'
+import { claudeBin, expandHome } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -335,7 +335,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           kind: 'monitor',
           skill: 'logs',
           target: '',
-          lines: logsLines(spec),
+          lines: logsLines({ ...spec, kubeconfig: expandHome(v['monitors.logs.kubeconfig'] ?? '') }),
           ...(spec.images?.length ? { images: spec.images } : {}),
           typed: { label: WATCH_FOR_LABEL, text: spec.watchFor },
           name: logsName(spec.env),

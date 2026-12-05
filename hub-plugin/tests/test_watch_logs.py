@@ -13,7 +13,7 @@ import sys
 import tempfile
 import threading
 import unittest
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
@@ -37,7 +37,7 @@ def run_script(name, *argv, env=None, cwd=None):
 # The limits are read from Settings as the module loads; none are set here.
 watch_logs = load("watch_logs")
 
-NOW = datetime(2026, 10, 8, 14, 0, 0, tzinfo=UTC)
+NOW = datetime(2026, 10, 8, 14, 0, 0, tzinfo=timezone.utc)
 
 
 # --- watch_logs ---------------------------------------------------------------
@@ -343,14 +343,21 @@ class Docker(Watch):
             watch_logs.watch_container("api", NOW - timedelta(minutes=5), watch_logs.Filter(filter_args()))
         return stream.call_args_list
 
+    def test_a_restart_by_the_restart_policy_is_said_though_it_runs_again(self):
+        running = {"status": "running", "exit": "0", "restarts": 0, "oom": False}
+        again = {"status": "running", "exit": "0", "restarts": 1, "oom": False}
+        self.watch_one(running, again, again)
+        self.assertIn("[status] api: restarted (1 total)", self.lines())
+
     def test_a_crash_reports_the_exit_code_and_oom(self):
         running = {"status": "running", "exit": "0", "restarts": 0, "oom": False}
         dead = {"status": "exited", "exit": "137", "restarts": 0, "oom": True}
         calls = self.watch_one(running, dead, running, dead)
-        self.assertEqual(calls[0].args[0], ["docker", "logs", "-f", "--since", "2026-10-08T13:55:00Z", "api"])
+        # To the microsecond: whole seconds would read the last one back.
+        self.assertEqual(calls[0].args[0], ["docker", "logs", "-f", "--since", "2026-10-08T13:55:00.000000Z", "api"])
         self.assertEqual(self.lines()[:2], ["[watch] attached to api (since 2026-10-08T13:55:00Z)",
                                             "[status] api: exited, exit code 137 (OOM killed)"])
-        self.assertEqual(calls[1].args[0][4], "2026-10-08T14:00:00Z", "reattaches from when the stream ended")
+        self.assertEqual(calls[1].args[0][4], "2026-10-08T14:00:00.000000Z", "reattaches from when the stream ended")
 
     def test_waits_for_a_missing_container_and_notices_its_removal(self):
         running = {"status": "running", "exit": "0", "restarts": 0, "oom": False}
@@ -437,8 +444,8 @@ class Kubernetes(Watch):
     def test_pod_states_sum_restarts_and_skip_completed(self):
         with mock.patch.object(watch_logs, "run", return_value=(0, json.dumps(POD_JSON), "")):
             self.assertEqual(watch_logs.pod_states(self.k8s, "app=x"), {
-                "api-1": {"restarts": 3, "reasons": {"CrashLoopBackOff"}, "phase": "Running"},
-                "api-2": {"restarts": 0, "reasons": set(), "phase": "Pending"},
+                "api-1": {"restarts": 3, "reasons": {"CrashLoopBackOff"}, "phase": "Running", "uid": None, "containers": 0},
+                "api-2": {"restarts": 0, "reasons": set(), "phase": "Pending", "uid": None, "containers": 0},
             })
         with mock.patch.object(watch_logs, "run", return_value=(1, "", "")):
             self.assertIsNone(watch_logs.pod_states(self.k8s, "app=x"))
@@ -540,7 +547,7 @@ esac
         self.assertRegex(lines[0], r"^\[watch\] attached to api \(since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ\)$")
         self.assertEqual(lines[1], "[error] api: ERROR db connection refused")
         calls = (bin_dir / "calls").read_text()
-        self.assertRegex(calls, r"logs -f --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ api")
+        self.assertRegex(calls, r"logs -f --since \d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z api")
 
 
 

@@ -6,7 +6,9 @@ import { act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../ap
 import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
 import { nameOf, whereOf } from './board.tsx'
 
-type Row = { glyph: string; color: string; text: string; sub: string; run: () => void }
+// `id` is what the row is (an agent's id, a monitor's key, a todo's id), which
+// stays while its text changes (an agent's current tool, a monitor's event).
+type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void }
 type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
 type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
 type Tickets = { tickets: { key: string; title: string }[] }
@@ -42,37 +44,37 @@ export function Palette() {
         .filter(a => !a.isWatcher && has(nameOf(a), a.repo, a.prompt))
         .map(a => {
           const s = a.isStopped ? STATE.stopped : STATE[a.state]
-          return { glyph: s.glyph, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a) }
+          return { id: a.id, glyph: s.glyph, color: s.color, text: nameOf(a), sub: `${whereOf(a)} · ${a.cmd || a.prompt.split('\n')[0]}`, run: () => openAgent(a) }
         }),
     ],
     [
       'MONITORS AND PRS',
       [
         ...(snapshot?.agents ?? []).flatMap(a =>
-          a.monitors.filter(m => m.state !== 'ended' && has(m.description, a.repo)).map(m => ({ glyph: '◉', color: 'var(--rose)', text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: 'monitors', id: m.key }) })),
+          a.monitors.filter(m => m.state !== 'ended' && has(m.description, a.repo)).map(m => ({ id: m.key, glyph: '◉', color: 'var(--rose)', text: m.description, sub: m.event?.line ?? '', run: () => go({ screen: 'monitors', id: m.key }) })),
         ),
-        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, `#${p.number}`)).map(p => ({ glyph: '⎇', color: 'var(--mauve)', text: `${p.repo} #${p.number} · ${p.title}`, sub: p.forge, run: () => go({ screen: 'monitors', tab: 'prs' }) })),
+        ...(prs.data?.prs ?? []).filter(p => has(p.title, p.repo, `#${p.number}`)).map(p => ({ id: p.url, glyph: '⎇', color: 'var(--mauve)', text: `${p.repo} #${p.number} · ${p.title}`, sub: p.forge, run: () => go({ screen: 'monitors', tab: 'prs' }) })),
       ],
     ],
-    ['TICKETS', (tickets.data?.tickets ?? []).filter(t => has(t.key, t.title)).map(t => ({ glyph: '◇', color: 'var(--sky)', text: `${t.key} · ${t.title}`, sub: '', run: () => go({ screen: 'tickets', id: t.key }) }))],
-    ['TODOS', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ glyph: '☐', color: 'var(--yellow)', text: t.title, sub: t.repo, run: () => go({ screen: 'todo', id: t.id }) }))],
+    ['TICKETS', (tickets.data?.tickets ?? []).filter(t => has(t.key, t.title)).map(t => ({ id: t.key, glyph: '◇', color: 'var(--sky)', text: `${t.key} · ${t.title}`, sub: '', run: () => go({ screen: 'tickets', id: t.key }) }))],
+    ['TODOS', (todos.data?.todos ?? []).filter(t => !t.doneAt && has(t.title, t.repo)).map(t => ({ id: t.id, glyph: '☐', color: 'var(--yellow)', text: t.title, sub: t.repo, run: () => go({ screen: 'todo', id: t.id }) }))],
     [
       'ACTIONS',
       [
-        { glyph: '+', color: 'var(--patina)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog('newAgent', { prompt: q.trim() }) },
-        { glyph: '◉', color: 'var(--rose)', text: 'Watch logs', sub: 'Monitors › Log watcher', run: () => go({ screen: 'monitors', tab: 'logs' }) },
-        { glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: 'monitors', tab: 'pipelines' }) },
-        { glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: 'approvals' }) },
-        { glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
+        { id: 'new-agent', glyph: '+', color: 'var(--patina)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog('newAgent', { prompt: q.trim() }) },
+        { id: 'logs', glyph: '◉', color: 'var(--rose)', text: 'Watch logs', sub: 'Monitors › Log watcher', run: () => go({ screen: 'monitors', tab: 'logs' }) },
+        { id: 'pipelines', glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: 'monitors', tab: 'pipelines' }) },
+        { id: 'approvals', glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: 'approvals' }) },
+        { id: 'restart', glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
       ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
     ],
     [
       'SETTINGS',
-      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ glyph: '⚙', color: 'var(--overlay2)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: 'settings', id: s.id }) }))),
+      (settings.data?.sections ?? []).flatMap(s => s.rows.filter(r => r.key && r.label && ql && has(r.label, s.name)).map(r => ({ id: `${s.id}:${r.key}`, glyph: '⚙', color: 'var(--overlay2)', text: `Settings › ${s.name} › ${r.label}`, sub: '', run: () => go({ screen: 'settings', id: s.id }) }))),
     ],
   ]
   const shown = groups.map(([name, rows]) => [name, rows.slice(0, 6)] as [string, Row[]]).filter(([, rows]) => rows.length)
-  const keyOf = (name: string, r: Row) => `${name}\0${r.text}\0${r.sub}`
+  const keyOf = (name: string, r: Row) => `${name}\0${r.id}`
   const keys = shown.flatMap(([name, rows]) => rows.map(r => keyOf(name, r)))
   const flat = shown.flatMap(([, rows]) => rows)
   const at = Math.max(0, sel === null ? 0 : keys.indexOf(sel))

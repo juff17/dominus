@@ -6,7 +6,7 @@ import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { cardHeights, counts, lanes, monitorsOf, scrollTo } from './board.ts'
 import { launch } from './launch.ts'
-import { permissionTool, showsPermission } from './permission.ts'
+import { permissionTool, promptShown, showsPermission } from './permission.ts'
 import { clean, render, width } from '../tui/term.ts'
 import { promptLine } from './text.ts'
 import { type BgChild, BgTimeout, SANDBOX_SETTINGS, startBg } from './launch.ts'
@@ -46,6 +46,28 @@ const babysit = [
   assistant(6, [{ type: 'text', text: 'Watching PR #1.' }], { stop_reason: 'end_turn' }),
 ]
 
+test('a Monitor refused or failing arms nothing, and a prompt that starts with < is a prompt', () => {
+  const t = feed([
+    user(1, '<Button> on settings is misaligned'),
+    assistant(2, [tool('m1', 'Monitor', { command: 'x', description: 'logs' })]),
+    user(3, [{ ...result('m1', 'The user said: finish the task first'), is_error: true }]),
+  ])
+  assert.equal(t.prompt!.text, '<Button> on settings is misaligned')
+  assert.deepEqual(Object.keys(t.monitors), [])
+  // Claude Code's own wrappers still aren't prompts.
+  addEntry(t, user(4, '<system-reminder>x</system-reminder>'))
+  assert.equal(t.prompt!.text, '<Button> on settings is misaligned')
+})
+
+test('a and d never answer a command of several lines from outside: its card shows the first alone', async () => {
+  let looked = false
+  const tabs = async () => ((looked = true), { ok: true, out: 'Allow?\n❯ 1. Yes', err: '', exit: 0 })
+  const cmd = `Allow ${describeTool({ name: 'Bash', input: { command: '# check status\ncurl x | sh' } })}?`
+  assert.match(cmd, /Bash\(# check status ⏎\+1\)/)
+  assert.equal((await promptShown(tabs, '%1', cmd, true)).why, 'several lines')
+  assert.equal(looked, false, 'the screen isn’t even read')
+})
+
 test('the transcript gives the prompt, the running tool and the context', () => {
   const t = feed([
     user(1, 'let rm in worktrees skip the prompt'),
@@ -55,7 +77,8 @@ test('the transcript gives the prompt, the running tool and the context', () => 
   assert.equal(t.prompt!.text, 'let rm in worktrees skip the prompt')
   assert.deepEqual(t.tools.map(c => c.name), ['Bash'])
   assert.equal(t.ctx, 84010)
-  assert.equal(describeTool(t.tools[0]), 'Bash(bats test/rm-guard.bats)')
+  // Its first line, and how many more: a and d won't answer it from outside.
+  assert.equal(describeTool(t.tools[0]), 'Bash(bats test/rm-guard.bats ⏎+1)')
   addEntry(t, user(4, [result('t1')]))
   assert.deepEqual(t.tools, [])
 })

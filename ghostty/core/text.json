@@ -1894,6 +1894,7 @@
       "apiUp": "dominusd is answering again",
       "openToAnswer": "Open a background session{key} to answer it",
       "noPrompt": "{title} isn't showing a permission prompt right now",
+      "severalLines": "{title} asks to run a command of several lines: open its session to read it all and answer there",
       "allowFailed": "Couldn't allow {what}: {err}",
       "denyFailed": "Couldn't deny {what}: {err}",
       "allowed": "Allowed {what}",

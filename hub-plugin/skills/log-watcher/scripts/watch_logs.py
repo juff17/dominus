@@ -35,7 +35,7 @@ import sys
 import threading
 import time
 from collections import Counter, deque
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 # The skills share the plugin's lib/py, found from this file's real path.
@@ -107,12 +107,18 @@ def emit(line):
 
 
 def now_utc():
-    return datetime.now(UTC)
+    return datetime.now(timezone.utc)
 
 
 def rfc3339(dt):
     # A timestamp with no offset is taken as local time, as astimezone() does.
-    return dt.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def rfc3339_nano(dt):
+    """For docker logs --since, which takes the fraction too: cut to whole
+    seconds, a re-attach would read the last second before it again."""
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
 
 
 def parse_since(value):
@@ -188,13 +194,15 @@ class Filter:
                 self.continuing[source] = (MAX_CONTINUATION, False)
                 return
             if entry and entry[1]:
-                self._send(f"[repeat] x{entry[1] + 1} in last {self.dedup}s: {text}")
-                self.remember(key, t)
+                if self._send(f"[repeat] x{entry[1] + 1} in last {self.dedup}s: {text}"):
+                    self.remember(key, t)
                 self.continuing[source] = (MAX_CONTINUATION, False)
                 return
-            self.remember(key, t)
             self.continuing[source] = (MAX_CONTINUATION, True) if tag == "error" else (0, False)
-            self._send(f"[{tag}] {source}: {text}")
+            # Only one told counts as seen: one the flood limit dropped is
+            # told fresh next time, not as a repeat of what was never seen.
+            if self._send(f"[{tag}] {source}: {text}"):
+                self.remember(key, t)
 
     def remember(self, key, t):
         """Starts key's window at t, newest last, so the oldest go first once
@@ -204,17 +212,22 @@ class Filter:
         while len(self.seen) > MAX_SEEN:
             del self.seen[next(iter(self.seen))]
 
-    def _send(self, line):
-        t = time.monotonic()
+    def _window(self, t):
+        """A new flood window once the last is over, telling what it dropped."""
         if t - self.window_start > FLOOD_WINDOW:
             if self.flood_dropped:
                 emit(f"[watch] flood: dropped {self.flood_dropped} lines in {FLOOD_WINDOW}s")
             self.window_start, self.window_count, self.flood_dropped = t, 0, 0
+
+    def _send(self, line):
+        """Whether the line went out: past FLOOD_LIMIT in a window it's dropped."""
+        self._window(time.monotonic())
         self.window_count += 1
         if self.window_count > FLOOD_LIMIT:
             self.flood_dropped += 1
-            return
+            return False
         emit(line)
+        return True
 
     def notice(self, line):
         """A [watch] line, counted against the flood limit like any other."""
@@ -227,6 +240,8 @@ class Filter:
         that is reported fresh either way."""
         with self.lock:
             t = time.monotonic()
+            # A burst followed by silence still says what it dropped.
+            self._window(t)
             for key, entry in list(self.seen.items()):
                 if t - entry[0] < self.dedup:
                     continue
@@ -331,7 +346,8 @@ def watch_container(container, since, filt):
         if not quick:
             emit(f"[watch] attached to {container} (since {rfc3339(since)})")
         started = time.monotonic()
-        code = stream(["docker", "logs", "-f", "--since", rfc3339(since), container], container, filt)
+        restarts = state["restarts"]
+        code = stream(["docker", "logs", "-f", "--since", rfc3339_nano(since), container], container, filt)
         since = now_utc()
         try:
             state = docker_state(container)
@@ -340,6 +356,8 @@ def watch_container(container, since, filt):
             state = {"status": "running"}
         if state is None:
             emit(f"[status] {container}: container removed")
+        elif state["status"] == "running" and state.get("restarts", restarts) > restarts:
+            emit(f"[status] {container}: restarted ({state['restarts']} total)")
         elif state["status"] != "running":
             oom = " (OOM killed)" if state["oom"] else ""
             emit(f"[status] {container}: {state['status']}, exit code {state['exit']}{oom}")
@@ -381,7 +399,8 @@ def run_docker(args, filt):
 
 
 def kubectl(args, *rest):
-    return ["kubectl", "--context", args.context, "-n", args.namespace, *rest]
+    config = ["--kubeconfig", args.kubeconfig] if getattr(args, "kubeconfig", None) else []
+    return ["kubectl", *config, "--context", args.context, "-n", args.namespace, *rest]
 
 
 # A deployment or context that doesn't exist won't appear by waiting; any
@@ -457,7 +476,10 @@ def pod_state(item):
             reason = cs.get("state", {}).get(key, {}).get("reason")
             if reason and reason != "Completed":
                 reasons.add(reason)
-    return name, {"restarts": restarts, "reasons": reasons, "phase": item.get("status", {}).get("phase")}
+    spec = item.get("spec", {})
+    containers = len(spec.get("containers", [])) + len(spec.get("initContainers", []))
+    return name, {"restarts": restarts, "reasons": reasons, "phase": item.get("status", {}).get("phase"),
+                  "uid": item["metadata"].get("uid"), "containers": containers}
 
 
 def report_pod_changes(old, new):
@@ -482,7 +504,14 @@ def run_k8s(args, filt):
         sys.exit(1)
     selector = resolve_selector(args)
     since = parse_since(args.since)
-    pods = pod_states(args, selector) or {}
+    pods = pod_states(args, selector)
+    wait = RECONNECT_FIRST
+    while pods is None:
+        if wait == RECONNECT_FIRST:
+            emit(f"[watch] cannot reach {args.context}: its pods can't be listed, retrying")
+        time.sleep(wait)
+        wait = min(wait * 2, RECONNECT_MOST)
+        pods = pod_states(args, selector)
     if not pods:
         emit(f"[status] no pods match {selector} in {args.context}/{args.namespace}")
     for name, p in sorted(pods.items()):
@@ -504,15 +533,25 @@ def run_k8s(args, filt):
         # trace) would lose the rest. A restart for a new pod set reads back
         # the few seconds the old pods were streamed through already, which
         # Replays drops.
+        # One request per container --all-containers streams, init and
+        # sidecars too: 17 pods of three would pass kubectl's 50.
+        streams = max(50, sum(p.get("containers", 1) for p in pods.values()) + 5)
         cmd = kubectl(args, "logs", "-f", "-l", selector, "--all-containers", "--prefix",
-                      "--max-log-requests", "50", "--since-time", rfc3339(since), "--tail=-1")
+                      "--max-log-requests", str(streams), "--since-time", rfc3339(since), "--tail=-1")
         started = time.monotonic()
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
         reader = threading.Thread(target=feed_prefixed, args=(proc, filt, replays), daemon=True)
         reader.start()
         while proc.poll() is None:
-            time.sleep(POD_POLL)
+            # After failures, the first look comes once the stream has
+            # lasted STREAM_OK, so its coming back is told then.
+            left = STREAM_OK - (time.monotonic() - started)
+            try:
+                proc.wait(timeout=min(POD_POLL, left + 0.05) if failures and left > 0 else POD_POLL)
+                continue
+            except subprocess.TimeoutExpired:
+                pass
             filt.flush_repeats()
             if failures and time.monotonic() - started >= STREAM_OK:
                 failures = 0
@@ -521,7 +560,9 @@ def run_k8s(args, filt):
             if new is None:
                 continue
             report_pod_changes(pods, new)
-            if new.keys() != pods.keys():
+            again = any(new[n]["restarts"] > pods[n]["restarts"] or new[n].get("uid") != pods[n].get("uid")
+                        for n in new.keys() & pods.keys())
+            if new.keys() != pods.keys() or again:
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
                 # --since-time goes in whole seconds, rounded down: what's
@@ -540,7 +581,14 @@ def run_k8s(args, filt):
                 filt.notice(f"[watch] log stream ended (exit {proc.returncode}), reconnecting")
             LOG.log("warn" if failures <= 1 else "debug", "log stream ended",
                     exit=proc.returncode, failures=failures, waitMs=wait * 1000)
-            since = now_utc()
+            # From the newest line read (a second back: --since-time rounds
+            # down), so what came between its end and the next stream is read
+            # back, and what's read twice dropped. A stream that read nothing
+            # moves nothing on.
+            last = replays.last
+            if last and last[1] >= started:
+                since = last[0] - timedelta(seconds=1)
+                restart = (last[1] - 1, None)
             time.sleep(wait)
         reader.join(timeout=5)
         # Once the old stream's last lines are in, so they count as seen.
@@ -558,10 +606,12 @@ class Replays:
         self.keep = keep
         self.recent = {}  # (pod, container) -> deque of (monotonic time, line)
         self.owed = {}  # (pod, container) -> Counter of lines the restart sends again
+        self.last = None  # (when, monotonic) the newest line came
         self.lock = threading.Lock()
 
     def replayed(self, key, line):
         with self.lock:
+            self.last = (now_utc(), time.monotonic())
             owed = self.owed.get(key)
             if owed:
                 if owed[line]:
@@ -614,6 +664,7 @@ def main():
     k = sub.add_parser("k8s", parents=[common])
     k.add_argument("--context", required=True)
     k.add_argument("-n", "--namespace", required=True)
+    k.add_argument("--kubeconfig", help="the kubeconfig file kubectl reads (Settings › Monitors › Logs)")
     target = k.add_mutually_exclusive_group(required=True)
     target.add_argument("--deployment")
     target.add_argument("-l", "--selector")

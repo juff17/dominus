@@ -115,7 +115,14 @@ export function readProposals(dir = APPROVALS): Proposal[] {
   for (const f of files.sort()) {
     // One gone since the listing was answered meanwhile: no news.
     const p = readJsonFile(join(dir, f), onceLogger(log), 'approval skipped')
-    if (isProposal(p)) out.push(textFields(p))
+    if (!isProposal(p)) continue
+    // approval.py names each file for its id (path_of): one that isn't
+    // would have a dismiss or a sweep remove another proposal's file.
+    if (f !== `${p.id}.json`) {
+      warnOnce(log, 'approval skipped', new Error('file not named for its id'), { path: join(dir, f), id: p.id })
+      continue
+    }
+    out.push(textFields(p))
   }
   return out
 }
@@ -205,11 +212,15 @@ const SCRIPT_UNDER: readonly RegExp[] = [/^plugins\/cache\/[^/]+\/dominus\/[^/]+
 export function trustedRoots(claudeDir = CLAUDE_DIR, repo = dirname(CONF)): string[] {
   return [claudeDir, repo].map(r => (existsSync(r) ? realpathSync(r) : r))
 }
-export function trustedScript(script: string, roots: readonly string[] = trustedRoots()): boolean {
-  if (!existsSync(script)) return false
+// The script's real path when it's one the hub may run, else null: the path
+// run is that one, not the one the proposal wrote, so a link swapped between
+// the check and the run can't point it at another file.
+export function trustedPath(script: string, roots: readonly string[] = trustedRoots()): string | null {
+  if (!existsSync(script)) return null
   const real = realpathSync(script)
-  return roots.some(r => real.startsWith(`${r}/`) && SCRIPT_UNDER.some(re => re.test(real.slice(r.length + 1))))
+  return roots.some(r => real.startsWith(`${r}/`) && SCRIPT_UNDER.some(re => re.test(real.slice(r.length + 1)))) ? real : null
 }
+export const trustedScript = (script: string, roots: readonly string[] = trustedRoots()): boolean => trustedPath(script, roots) !== null
 
 // An approval under way, by the marker approval.py writes as it starts and
 // clears as it ends: one whose process is gone was killed part way, and is
@@ -224,16 +235,17 @@ export function runningNow(running: unknown): boolean {
 // worktree's skill is approved by the same code. Under zsh, so what ~/.zshenv
 // sets (PATH, or a token exported in place of a gh/glab login) reaches it: the
 // panel that runs this didn't load it.
-export async function runApproval(p: ApprovalScript | null | undefined, args: string[], exec: Runner = runGroup, timeout = APPROVAL_MS, trusted: (script: string) => boolean = trustedScript): Promise<ApprovalResult> {
+export async function runApproval(p: ApprovalScript | null | undefined, args: string[], exec: Runner = runGroup, timeout = APPROVAL_MS, trusted: (script: string) => string | null = trustedPath): Promise<ApprovalResult> {
   if (!p?.script || !/\/approval\.py$/.test(p.script) || !existsSync(p.script)) {
     log.error('approval script gone', { id: p?.id, kind: p?.kind, path: p?.script, args })
     return { ok: false, message: t('tray.approval.scriptGone') }
   }
-  if (!trusted(p.script)) {
+  const real = trusted(p.script)
+  if (!real) {
     log.error('approval script refused', { id: p.id, kind: p.kind, path: p.script, args })
     return { ok: false, message: t('tray.approval.scriptUntrusted') }
   }
-  const cmd = ['python3', p.script, ...args]
+  const cmd = ['python3', real, ...args]
   const argv = existsSync('/bin/zsh') || existsSync('/usr/bin/zsh') ? ['zsh', '-c', 'exec "$@"', 'approval', ...cmd] : cmd
   const started = performance.now()
   const r = await exec(argv, { timeout })

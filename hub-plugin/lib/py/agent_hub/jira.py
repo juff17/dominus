@@ -200,9 +200,11 @@ WIKI_SPECIAL = re.compile(r"([{}\[\]|])")
 # What a Markdown backslash keeps literal; wiki markup's own backslash keeps
 # the same ones literal there.
 MD_ESCAPE = re.compile(r"\\([\\`*_{}\[\]()#+\-.!|>~^])")
-WIKI_ESCAPED = set("{}[]|*_!")
+# # - + start a list at a line's start in wiki markup: escaped, they stay text.
+WIKI_ESCAPED = set("{}[]|*_!#-+")
 TABLE_ROW = re.compile(r"^\s*\|(.*)\|\s*$")
-TABLE_RULE = re.compile(r"^\s*\|?(\s*:?-{3,}:?\s*\|)+\s*(:?-{3,}:?\s*)?\|?\s*$")
+TABLE_RULE = re.compile(r"^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$")
+KEPT = re.compile(r"\x01(\d+)\x01")
 
 
 def _escape(text):
@@ -219,34 +221,32 @@ def _plain(text):
     return text.replace("\x00", "*")
 
 
-def _inline_part(part, shown):
-    """Text outside `code`: links, images and Markdown's own escapes made and
-    kept aside first, so the bold or italic around them still reads as one."""
+def _inline(text, shown):
+    """One line's Markdown inline forms. `code`, Markdown's own escapes,
+    images and links are made first and kept aside as \x01n\x01, each with
+    what it holds already made, so the bold or italic around any of them
+    still reads as one, and nothing of theirs is escaped twice."""
     kept = []
 
     def keep(made):
-        kept.append(made)
+        kept.append(KEPT.sub(lambda m: kept[int(m.group(1))], made))
         return f"\x01{len(kept) - 1}\x01"
 
-    part = MD_ESCAPE.sub(lambda m: keep(("\\" + m.group(1)) if m.group(1) in WIKI_ESCAPED else m.group(1)), part)
-    part = IMAGE.sub(lambda m: keep(shown(m.group(2), m.group(1))), part)
-    part = LINK.sub(lambda m: keep("[" + _escape(m.group(1)) + "|" + m.group(2) + "]"), part)
-    return re.sub(r"\x01(\d+)\x01", lambda m: kept[int(m.group(1))], _plain(part))
-
-
-def _inline(text, shown):
-    """One line's Markdown inline forms, with `code` kept as it is."""
-    out = []
-    for part in re.split(r"(`[^`]+`)", text):
-        if part.startswith("`") and part.endswith("`") and len(part) > 1:
-            out.append("{{" + part[1:-1] + "}}")
-        else:
-            out.append(_inline_part(part, shown))
-    return "".join(out)
+    text = re.sub(r"`([^`]+)`", lambda m: keep("{{" + m.group(1) + "}}"), text)
+    text = MD_ESCAPE.sub(lambda m: keep(("\\" + m.group(1)) if m.group(1) in WIKI_ESCAPED else m.group(1)), text)
+    text = IMAGE.sub(lambda m: keep(shown(m.group(2), KEPT.sub(lambda k: kept[int(k.group(1))], m.group(1)))), text)
+    text = LINK.sub(lambda m: keep("[" + _escape(m.group(1)) + "|" + m.group(2) + "]"), text)
+    return KEPT.sub(lambda m: kept[int(m.group(1))], _plain(text))
 
 
 def _cells(row):
     return [c.strip() for c in re.split(r"(?<!\\)\|", TABLE_ROW.match(row).group(1))]
+
+
+def _cell(text):
+    # An empty cell would leave || behind, which wiki markup reads as a
+    # header cell's edge.
+    return text or " "
 
 
 def wiki(markdown, attached):
@@ -283,7 +283,7 @@ def wiki(markdown, attached):
         if TABLE_RULE.match(line) and at and TABLE_ROW.match(lines[at - 1]):
             continue
         if TABLE_ROW.match(line):
-            cells = [_inline(c, shown) for c in _cells(line)]
+            cells = [_cell(_inline(c, shown)) for c in _cells(line)]
             header = at + 1 < len(lines) and TABLE_RULE.match(lines[at + 1])
             out.append(("||" + "||".join(cells) + "||") if header else ("|" + "|".join(cells) + "|"))
             continue

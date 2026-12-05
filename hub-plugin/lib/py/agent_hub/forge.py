@@ -17,7 +17,7 @@ import shutil
 import subprocess
 import time
 import urllib.parse
-from datetime import UTC, datetime
+from datetime import datetime, timezone
 
 from agent_hub.log import logger
 
@@ -91,7 +91,7 @@ def when(iso):
 def age_minutes(iso):
     if not iso:
         return 0
-    return (datetime.now(UTC) - when(iso)).total_seconds() / 60
+    return (datetime.now(timezone.utc) - when(iso)).total_seconds() / 60
 
 
 class Forge:
