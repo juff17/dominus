@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'preact/hooks'
 import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
-import { Empty, ICON, Icon, Ring, STATE, Search } from '../ui.tsx'
+import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
 
@@ -99,6 +99,10 @@ function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFir
     if (tab === 'shell' && !(await ask('Close the shell? Anything running in it stops.', 'Close shell', true))) return
     setTab('terminal')
   }
+  // In a narrow window the Inspector is folded away (app.css .inspector)
+  // and shows over the terminal while this is on.
+  const [details, setDetails] = useState(false)
+  useEscape(() => setDetails(false))
   const diagrams = useApi<{ diagrams: unknown[] }>(`/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
@@ -130,6 +134,9 @@ function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFir
           </button>
           <button type="button" class="b b-line" onClick={() => setTab('shell')}>
             Shell here
+          </button>
+          <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
+            Details
           </button>
           {a.pane && (
             <button type="button" class="b b-line" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
@@ -170,7 +177,7 @@ function Agentview({ a, tab: first, askFirst }: { a: Agent; tab?: string; askFir
         {tab === 'terminal' && <AgentTerminal a={a} />}
         {tab === 'shell' && <Term argv={[]} cwd={a.cwd} />}
       </section>
-      <Inspector a={a} />
+      <Inspector a={a} open={details} close={() => setDetails(false)} />
     </>
   )
 }
@@ -218,14 +225,18 @@ function AgentTerminal({ a }: { a: Agent }) {
 
 type TicketView = { tickets: { key: string; title: string; agents: { work: string | null; review: string | null; test: string | null } }[] }
 
-function Inspector({ a }: { a: Agent }) {
+function Inspector({ a, open, close }: { a: Agent; open: boolean; close: () => void }) {
   const tickets = useApi<TicketView>('/v1/tickets')
   const ctx = Math.round(ctxPct(a))
   const ticket = tickets.data?.tickets.find(t => Object.values(t.agents).includes(a.id))
   const role = ticket ? (Object.entries(ticket.agents).find(([, id]) => id === a.id)?.[0] ?? '') : ''
   const ROLE: Record<string, string> = { work: 'worker', review: 'reviewer', test: 'tester' }
   return (
-    <aside class="stack" aria-label="Inspector" style={{ width: 290, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 16, padding: 16, borderLeft: '1px solid #1d2120', overflow: 'auto' }}>
+    <aside class={`stack inspector ${open ? 'open drawer' : ''}`} aria-label="Inspector">
+      {/* Over the terminal it hides the Details button that opened it. */}
+      <button type="button" class="icon-btn only-narrow" aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
+        <Icon d={ICON.close} size={14} width={2} />
+      </button>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <Ring pct={ctx} size={64} stroke={6} label />
         <span style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

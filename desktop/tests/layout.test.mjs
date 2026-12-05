@@ -15,8 +15,10 @@ let t
 let page
 
 // Smallest first: the window's minimum is 960×600 (src/main/main.ts).
+// 960×1080 is half of a 1920×1080 screen, a window snapped to one side.
 const SIZES = [
   [960, 600],
+  [960, 1080],
   [1100, 700],
   [1280, 800],
   [1440, 900],
@@ -159,6 +161,12 @@ function measure() {
   }
   if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   else document.activeElement?.blur()
+  // The work keeps its room: a terminal narrower than this is no use, so
+  // what's beside it has to give way first (app.css, the narrow window).
+  for (const term of document.querySelectorAll('.term')) {
+    const r = term.getBoundingClientRect()
+    if (shown(term) && r.width > 0 && r.width < 440) out.push(`${labelOf(term)} is only ${Math.round(r.width)}px wide`)
+  }
   return out
 }
 
@@ -216,6 +224,18 @@ const STATES = [
     async () => {
       await page.locator('aside[aria-label=Agents] button').filter({ hasText: 'investigate' }).first().click()
       await page.getByTestId('session-title').waitFor()
+    },
+  ],
+  [
+    // Where the window is too narrow for it beside the terminal, the
+    // Inspector shows over it from Details.
+    'session, details',
+    async () => {
+      const details = page.getByRole('button', { name: 'Details' })
+      if (await details.isVisible()) {
+        await details.click()
+        await page.locator('aside[aria-label=Inspector]').waitFor()
+      }
     },
   ],
   ['monitors, running', async () => (await t.nav('monitors'), page.locator('[data-monitor="s-mon:t1"]').first().click())],

@@ -69,7 +69,7 @@ function App() {
           </div>
         )}
         {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
-        <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        <div class="screen" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
           <Screen />
         </div>
       </div>

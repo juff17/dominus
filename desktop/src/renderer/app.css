@@ -22,7 +22,7 @@ input, textarea { font: inherit; color: var(--text); }
 .item:hover, .prow:hover { background: #1a1e1d; }
 
 .shell { height: 100vh; display: flex; background: var(--mantle); }
-.page { flex: 1; min-width: 0; height: 100vh; display: flex; background: var(--base); }
+.page { position: relative; flex: 1; min-width: 0; height: 100vh; display: flex; background: var(--base); }
 .main { flex: 1; min-width: 0; height: 100vh; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; background: var(--base); overflow: hidden; }
 .head { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 h1 { margin: 0; font-size: 20px; line-height: 28px; font-weight: 700; }
@@ -114,6 +114,29 @@ h2, h3 { margin: 0; }
 .stack > *, .side > *, .drawer > * { flex-shrink: 0; }
 .side { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #1d2120; overflow: auto; }
 .drawer { flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid #1d2120; background: var(--mantle); overflow: auto; }
+
+/* A narrow window (half a screen, or the smallest the app allows): what
+   matters least gives way first, so the work itself keeps its room. The
+   sizes are the screen's, the window less the sidebar, open or folded. */
+.screen { container: screen / inline-size; }
+.inspector { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid #1d2120; overflow: auto; }
+.only-narrow { display: none; }
+@container screen (max-width: 1149px) {
+  /* A session's details fold behind a Details button, over the terminal. */
+  .inspector { display: none; }
+  .inspector.open { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; background: var(--mantle); box-shadow: -14px 0 32px rgba(0, 0, 0, .35); }
+  .only-narrow { display: inline-flex; }
+}
+@container screen (max-width: 799px) {
+  /* Lists beside a screen's main part narrow to what their names need. */
+  .side { max-width: 220px; }
+}
+@media (min-height: 700px) {
+  /* Four lanes too thin to read become two rows of two. */
+  @container screen (max-width: 899px) {
+    .lanes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); }
+  }
+}
 .sel { background: #1f2625; outline: 1px solid var(--patina); outline-offset: -1px; }
 .scrim { position: fixed; inset: 0; border: 0; padding: 0; cursor: default; background: rgba(5, 6, 6, .6); backdrop-filter: blur(2px); z-index: 20; }
 .dialog { position: fixed; left: 50%; z-index: 21; display: flex; flex-direction: column; border-radius: 14px; background: var(--base); border: 1px solid var(--surface1); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); overflow: hidden; }
