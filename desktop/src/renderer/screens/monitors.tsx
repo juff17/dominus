@@ -2,7 +2,7 @@
 // and their manual gates, and a new log watcher.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, act, ago, ask, currentNav, enc, go, home, openAgent, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, pastedImages, useEscape } from '../ui.tsx'
 
@@ -139,7 +139,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               </button>
             )}
             {chosen.url && (
-              <button type="button" class="b b-line" onClick={() => void D().open.url(chosen.url as string)}>
+              <button type="button" class="b b-line" onClick={() => void D().open.url(chosen.url as string).then(opened)}>
                 {chosen.kind === 'pr' ? 'PR ↗' : 'Open ↗'}
               </button>
             )}
@@ -323,7 +323,7 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                     <td style={{ whiteSpace: 'normal', minWidth: 170 }}>
                       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <span class="kind">{p.forge}</span>
-                        <button type="button" class="link mono" style={{ fontSize: 12 }} onClick={() => void D().open.url(p.url)}>
+                        <button type="button" class="link mono" style={{ fontSize: 12 }} onClick={() => void D().open.url(p.url).then(opened)}>
                           {ref}
                         </button>
                       </span>
@@ -504,7 +504,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                   <div class="prow" style={{ display: 'grid', gridTemplateColumns: '28px minmax(0,1.2fr) 70px auto minmax(0,1.4fr) 50px 90px 24px', alignItems: 'center', gap: 12, padding: '9px 12px' }}>
                     <span class="kind">{p.forge}</span>
                     <span style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
-                      <button type="button" class="link ellipsis" style={{ fontWeight: 600 }} onClick={() => void D().open.url(p.url)}>
+                      <button type="button" class="link ellipsis" style={{ fontWeight: 600 }} onClick={() => void D().open.url(p.url).then(opened)}>
                         {p.project}
                       </button>
                       <span class="mono sub" style={{ fontSize: 11.5 }}>
@@ -550,7 +550,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                         Run
                       </button>
                       {g.url && (
-                        <button type="button" class="b b-line" onClick={() => void D().open.url(g.url as string)}>
+                        <button type="button" class="b b-line" onClick={() => void D().open.url(g.url as string).then(opened)}>
                           Job ↗
                         </button>
                       )}

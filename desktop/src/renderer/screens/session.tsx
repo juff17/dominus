@@ -2,7 +2,7 @@
 // what it runs with.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, go, guardLeaving, guarded, home, messageOf, openAgent, say, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, D, type State, act, ago, ask, call, enc, go, guardLeaving, guarded, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
@@ -20,19 +20,29 @@ const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
 const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
 
 // Stop in the header and × on a row: the hub's x (hub/board.ts
-// closeQuestion), monitors and all. Settings › Hub & monitors › Ask before
+// closeQuestion), monitors and all. Settings › App › Hub › Ask before
 // stopping a background agent turns the question off for a background
 // agent; a tab that closes takes its scrollback, so that always asks.
+// One stop at a time per agent: a double click would run claude stop twice,
+// and the second's failure would cover the first one's word. Once it's
+// done another may go: on a stopped agent it stops it for good.
+const stopping = new Set<string>()
 async function stopAgent(a: Agent, askFirst: boolean): Promise<void> {
-  const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
-  const live = a.monitors.filter(m => m.state !== 'ended').length
-  const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
-  if (how !== 'job' || askFirst) {
-    const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`
-    if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return
+  if (stopping.has(a.id)) return
+  stopping.add(a.id)
+  try {
+    const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
+    const live = a.monitors.filter(m => m.state !== 'ended').length
+    const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
+    if (how !== 'job' || askFirst) {
+      const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`
+      if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return
+    }
+    // The way the question said it would close: dominusd refuses another.
+    await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })
+  } finally {
+    stopping.delete(a.id)
   }
-  // The way the question said it would close: dominusd refuses another.
-  await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })
 }
 
 export function Session() {
@@ -124,7 +134,6 @@ function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?:
   const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
-  const opened = (why: string) => why && say({ isOk: false, message: why })
   return (
     <>
       <section aria-label="Session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>

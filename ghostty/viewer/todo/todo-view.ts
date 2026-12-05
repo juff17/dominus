@@ -57,7 +57,7 @@ const ov = POPUP
 const size = () => ov?.size() ?? { cols: process.stdout.columns, rows: process.stdout.rows }
 
 // Settings › Todo says how long a note shows, read for each one.
-// The exit code once q, Esc, Tab or the effects have asked to quit while
+// The exit code once q, Esc or the effects have asked to quit while
 // work was in flight; null until then. The view then quits once it has
 // settled, and takes no keys but another quit.
 let leaving: number | null = null
@@ -106,7 +106,7 @@ function quitWhenDone(code = 0): void {
   void fx.settled().then(() => quit(code))
 }
 
-// While it waits to quit, a second q, Esc, Tab or Ctrl+C quits at once: a
+// While it waits to quit, a second q, Esc or Ctrl+C quits at once: a
 // claude --bg that never returns mustn't keep the view open.
 function onLeavingKey(code: number, key: string | undefined): void {
   const action = key === undefined ? undefined : KEYS[key]

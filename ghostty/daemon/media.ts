@@ -2,11 +2,11 @@
 // prompt, a brief or a todo. A diagram's id is its picture's file name; its
 // image is served as the PNG (or SVG) the pane drew.
 
-import { readFileSync, realpathSync } from 'node:fs'
+import { realpathSync } from 'node:fs'
 import { basename, dirname, extname, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { imagesDir, saveImage } from '../core/images.ts'
-import { readTextFile, writeAtomic } from '../core/json.ts'
+import { readPlainBytes, readTextFile, writeAtomic } from '../core/json.ts'
 import { filesVersion } from '../core/versions.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 import { t } from '../core/text.ts'
@@ -89,7 +89,7 @@ export function mediaRoutes(ctx: Context): Route[] {
       }
       let bytes: Buffer
       try {
-        bytes = readFileSync(d.file)
+        bytes = readPlainBytes(d.file)
       } catch (err) {
         ctx.log.warn('diagram image unreadable', { path: d.file, err })
         throw notFound(t('desktop.api.diagramGone'))

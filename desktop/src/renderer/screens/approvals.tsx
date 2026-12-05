@@ -2,7 +2,7 @@
 // before it runs. A push's diff must all have been on screen first.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, openAgent, useApi, useLive, usePinned } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, openAgent, opened, useApi, useLive, usePinned } from '../api.ts'
 import { Empty } from '../ui.tsx'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
@@ -350,7 +350,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           </button>
         )}
         {p.pr?.url && (
-          <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string)}>
+          <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
             PR ↗
           </button>
         )}

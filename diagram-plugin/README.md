@@ -27,10 +27,9 @@ each under a key of its own (`session:<id>`), so sessions saving at once don't
 overwrite each other.
 `/diagram-pane` opens the in-chat pane in either mode.
 
-dv lives in this repo's `ghostty/viewer/`, not in the mod. The Ghostty pane is
-the viewer's Diagrams mode (`~/.config/ghostty/bin/ghostty-viewer`), which
-`Alt+V` shows or hides, and shows the window's active tab. Outside that
-layout, with `'ghostty'` set, nothing shows a diagram until you run
+dv lives in this repo's `ghostty/viewer/`, not in the mod. In the Ghostty
+layout `Alt+D` opens it in a window of its own (`~/.config/ghostty/bin/ghostty-diagrams`),
+showing the active tab's diagrams. Outside that layout, with `'ghostty'` set, nothing shows a diagram until you run
 `/diagram-pane` or start dv yourself; it then shows the tabs written last:
 
 ```sh

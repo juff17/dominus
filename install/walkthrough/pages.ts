@@ -70,10 +70,10 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
 
   screen.page(4, PAGES, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
   // Settings takes a folder from / or ~/: anything else would fail only once
-  // every page was answered.
+  // every page was answered. ~ alone is home, the hub's default (unset).
   const folderOk = (v: string): true | string => {
     const f = v.trim()
-    return !f || /^(\/|~\/)/.test(f) ? true : 'A folder from / or ~/, such as ~/projects'
+    return !f || f === DEFAULT_FOLDER || /^(\/|~\/)/.test(f) ? true : 'A folder from / or ~/, such as ~/projects'
   }
   const typed = (await ask.input({ message: 'Default folder for new agents', default: now.folder || DEFAULT_FOLDER, validate: folderOk })).trim()
 
@@ -91,7 +91,8 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
     editor,
     restartStopped,
     sandbox,
-    // The hub's own default stays unset, so a later change to it applies.
-    folder: !typed || (typed === DEFAULT_FOLDER && !now.folder) ? now.folder : typed,
+    // The hub's own default (home) stays unset, so a later change to it
+    // applies; Settings wouldn't take ~ alone.
+    folder: !typed ? now.folder : typed === DEFAULT_FOLDER ? '' : typed,
   }
 }

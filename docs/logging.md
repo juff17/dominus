@@ -72,7 +72,11 @@ span costs one comparison when debug is off.
 ## Where logs go
 
 `$XDG_STATE_HOME/agent-hub/logs/<component>.log` (`~/.local/state/…`), or
-`$AGENT_HUB_LOG_DIR` when set. A file past 1 MB is renamed to
+`$AGENT_HUB_LOG_DIR` when set. A sandboxed agent may not write that folder:
+its own scripts fall back to `$AGENT_HUB_SANDBOX_LOG_DIR` (`…/agent-hub/sandbox-logs`,
+set by `agents/launch.ts`) when it refuses them, so nothing outside the
+sandbox ever writes a folder an agent could fill with links. Only a plain
+file is appended to, never a link or a FIFO. A file past 1 MB is renamed to
 `<component>.log.1`, replacing the one before, so each component keeps at
 most about 2 MB.
 

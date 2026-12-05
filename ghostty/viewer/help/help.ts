@@ -12,8 +12,6 @@ export type HelpSection = KeySection & { color: string }
 const COLORS: Record<string, string> = {
   any: P.blue,
   tabs: P.green,
-  viewer: P.rose,
-  diff: P.yellow,
   dv: P.sky,
   todo: P.mauve,
   hub: P.peach,

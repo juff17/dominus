@@ -2136,6 +2136,7 @@ components:
               id: { type: string }
               name: { type: string }
               where: { type: string }
+              group: { type: string, description: 'The group the section is listed under (App, Agents, Monitors, TUI)' }
               rows:
                 type: array
                 description: |

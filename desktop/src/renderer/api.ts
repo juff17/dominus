@@ -172,6 +172,11 @@ export function messageOf(r: Reply): Result {
   return { isOk: false, message: [title, field].filter(Boolean).join(': ') || `dominusd answered ${r.status}` }
 }
 
+// What opening a folder, the editor or a link said: why it didn't, or ''.
+export const opened = (why: string): void => {
+  if (why) say({ isOk: false, message: why })
+}
+
 // Toasts: what an action did, for a few seconds.
 type Toast = Result & { id: number }
 let toast: Toast | null = null

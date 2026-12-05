@@ -30,7 +30,13 @@ function fake(answers: { parts: string[]; editor: string; restart: boolean; fold
       return answers.editor as never
     },
     confirm: async c => (/sandbox/.test(c.message) ? (answers.sandbox ?? false) : answers.restart),
-    input: async c => (answers.folder === 'enter' ? c.default : answers.folder),
+    // As @inquirer/input does: Enter is the default, and it must pass too.
+    input: async c => {
+      const v = answers.folder === 'enter' ? c.default : answers.folder
+      const ok = c.validate?.(v) ?? true
+      if (ok !== true) throw new Error(`refused: ${ok}`)
+      return v
+    },
     separator: text => ({ separator: text, type: 'separator' }),
   }
   const screen = { page: (n: number, of: number) => void shown.pages.push(`${n}/${of}`) }
@@ -48,6 +54,11 @@ test('the answers come back as picked; Enter on the folder keeps the hub’s def
   const f = fake({ parts: [], editor: 'code', restart: true, folder: 'enter', sandbox: true })
   const picked = await runPages(f.ask, f.screen, now, true)
   assert.deepEqual(picked, { header: false, widget: false, editor: 'code', restartStopped: true, folder: '', sandbox: true })
+})
+
+test('~ is home, the hub’s default: from a folder set before, it goes back to unset', async () => {
+  const f = fake({ parts: [], editor: 'code', restart: false, folder: '~' })
+  assert.equal((await runPages(f.ask, f.screen, { ...now, folder: '~/code' }, true)).folder, '')
 })
 
 test('a folder typed is kept, trimmed', async () => {

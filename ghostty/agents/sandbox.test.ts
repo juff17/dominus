@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -7,7 +7,7 @@ import { test } from 'node:test'
 // Settings are read from a file of the test's own, set before launch.ts
 // reads it.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-test-')), 'settings.json')
-const { SANDBOX_FILE, SANDBOX_SETTINGS, launch, sandboxSettings } = await import('./launch.ts')
+const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, homeDenies, launch, sandboxSettings } = await import('./launch.ts')
 
 const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
 const sandbox = file.sandbox
@@ -41,13 +41,41 @@ test('with local sockets allowed, an agent gets the same settings with sockets o
 test('a sandboxed agent may not write the checkout the hub runs from, nor the logs and caches unsandboxed processes trust', () => {
   const s = JSON.parse(SANDBOX_SETTINGS)
   const deny: string[] = s.sandbox.filesystem.denyWrite
-  for (const live of ['ghostty', 'hub-plugin']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
+  for (const live of ['ghostty', 'hub-plugin', 'plasmoid', 'diagram-plugin', '.pre-commit-config.yaml', 'package.json', '.git/hooks', '.git/config']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
   for (const p of ['~/.local/state/agent-hub/logs', '~/.local/state/agent-hub/images', '~/.cache/ghostty-layout']) assert.ok(deny.includes(p), p)
-  // Its own scripts log apart, where nothing unsandboxed appends.
-  assert.match(s.env.AGENT_HUB_LOG_DIR, /\/sandbox-logs$/)
+  // Its own scripts log apart, where nothing unsandboxed appends: only
+  // when the hub's logs folder refuses them (the loggers' fallback), so the
+  // mod and hooks in the agent's claude, which aren't sandboxed, never
+  // write a folder the agent could fill with links.
+  assert.match(s.env.AGENT_HUB_SANDBOX_LOG_DIR, /\/sandbox-logs$/)
+  assert.equal(s.env.AGENT_HUB_LOG_DIR, undefined)
 })
 
 const settingsOf = (argv: string[]) => argv[argv.indexOf('--settings') + 1]
+
+test('every entry of the checkout is closed but .claude, where worktrees are, and .git, less its hooks and config', () => {
+  const co = mkdtempSync(join(tmpdir(), 'sandbox-checkout-'))
+  for (const d of ['.claude/worktrees/x', '.git/objects', 'plasmoid', 'docs', 'newthing']) mkdirSync(join(co, d), { recursive: true })
+  const denied = checkoutDenies(co)
+  for (const p of ['plasmoid', 'docs', 'newthing', 'ghostty', '.git/hooks', '.git/config', '.claude/settings.json']) assert.ok(denied.includes(join(co, p)), p)
+  for (const p of ['.claude', '.git', '.claude/worktrees', '.git/objects']) assert.ok(!denied.includes(join(co, p)), `${p} stays open`)
+})
+
+// Home as the start folder (the Default folder when none is set) would let
+// the agent write what runs at your next shell, login or Claude start.
+test('an agent that starts in home, or above it, may not write its start files; one in a project folder is as before', () => {
+  const home = mkdtempSync(join(tmpdir(), 'sandbox-home-'))
+  for (const d of ['.config', '.cache', '.npm', '.mozilla', 'projects/api', '.local/lib/python3.14', '.local/share/pnpm', '.local/share/kwin', '.local/state/agent-hub']) mkdirSync(join(home, d), { recursive: true })
+  writeFileSync(join(home, '.bashrc'), '')
+  const denied = homeDenies(home, home)
+  for (const p of ['.bashrc', '.zshrc', '.profile', '.config', '.mozilla', '.claude', '.local/bin', '.local/lib', '.local/share/kwin', '.local/share/fnm', 'bin']) assert.ok(denied.includes(join(home, p)), p)
+  for (const p of ['.cache', '.npm', '.local', '.local/share', '.local/share/pnpm', '.local/state', '.local/state/agent-hub', 'projects']) assert.ok(!denied.includes(join(home, p)), `${p} stays open`)
+  assert.deepEqual(homeDenies(join(home, '..'), home), denied, 'a folder above home holds it too')
+  assert.deepEqual(homeDenies(join(home, 'projects', 'api'), home), [], 'a project folder needs none')
+  assert.deepEqual(homeDenies(`${home}-other`, home), [], 'a sibling with the same start is not above it')
+  const task = { kind: 'task', cwd: '/p', prompt: 'go', sandbox: true } as const
+  assert.equal(settingsOf(launch(task).argv), SANDBOX_SETTINGS, 'a project folder gets the settings as they were')
+})
 
 test('a sandboxed agent follows Settings › General › Allow local sockets, and a spec can say otherwise', () => {
   const task = { kind: 'task', cwd: '/p', prompt: 'go', sandbox: true } as const

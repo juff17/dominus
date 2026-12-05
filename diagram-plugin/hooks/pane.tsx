@@ -3,7 +3,7 @@ import type { EngineInterface, RenderInput, UiScrollInput } from 'claude-code'
 
 import type { Diagram, View } from '../types'
 import { describe, log, logLines } from './log'
-import { cacheDir, SCALE } from './mermaid'
+import { cacheDir, keep, SCALE, scratch } from './mermaid'
 import { ensureRendered, removeRender } from './render'
 import { type Cells, type Layout, clamp, fit, HOME, layout, pan, zoomAt } from './viewport'
 
@@ -152,7 +152,19 @@ async function publish($: EngineInterface) {
   const list = (await read($, diagrams)).map(({ id, title, file, width, height }) => ({ id, title, file, width, height }))
   // closes: 1 tells dv this mod takes close requests (takeCloses).
   const state = { session: await $.session.id(), diagrams: list, current: await read($, current), closes: 1 }
-  await $.fs.write(file, JSON.stringify(state))
+  // Written in a folder of its own, then moved in: the panes folder is one a
+  // sandboxed agent can write, and a pane file it swapped for a link would
+  // have this write through it (mermaid.ts scratch).
+  const tmp = await scratch($)
+  if (!tmp) return log($, 'warn', 'pane file not written', { path: file, err: "couldn't make a folder to write in" })
+  try {
+    await $.fs.write(`${tmp}/pane.json`, JSON.stringify(state))
+    await $.process.run(['mkdir', '-p', file.slice(0, file.lastIndexOf('/'))])
+    const why = await keep($, `${tmp}/pane.json`, file)
+    if (why) log($, 'warn', 'pane file not written', { path: file, err: why })
+  } finally {
+    await $.process.run(['rm', '-rf', tmp])
+  }
 }
 
 // dv closes a tab by leaving a request in <pane file>.closed/, an empty file
@@ -197,8 +209,8 @@ async function takeCloses($: EngineInterface, file: string) {
   const kept = showing ? list.indexOf(showing) : -1
   await update($, current, i => clamp(kept >= 0 ? kept : i, 0, Math.max(0, list.length - 1)))
   await publish($)
-  // Out of the list, nothing would ever prune its picture.
-  for (const d of before) if (gone.has(d.id)) await removeRender($, d)
+  // Only the listing goes: a closed diagram's picture stays on disk, as
+  // dominusd's DELETE and the desktop's × promise.
   await $.process.run(['rm', '-f', ...names.map(n => `${dir}/${n}`)])
   log($, 'info', 'viewer closes taken', { count: names.length, closed: before.length - list.length })
 }
@@ -218,9 +230,7 @@ async function syncFromViewer($: EngineInterface) {
   }
   if (shown.session !== (await $.session.id()) || !Array.isArray(shown.diagrams)) return
   const kept = new Set((shown.diagrams as { id?: unknown }[]).map(d => d.id))
-  const had = await read($, diagrams)
   const list = await update($, diagrams, all => all.filter(d => kept.has(d.id)))
-  for (const d of had) if (!kept.has(d.id)) await removeRender($, d)
   await update($, current, () => clamp(Number(shown.current) || 0, 0, Math.max(0, list.length - 1)))
 }
 

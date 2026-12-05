@@ -476,17 +476,23 @@ SETS = ("comments", "events")
 def load_state(path):
     state = hub_watch.load_state(path, SETS)
     # "resolved" came later: a state saved before it has none, which mustn't
-    # make the whole state unreadable (every comment told again).
+    # make the whole state unreadable (every comment told again). Such a
+    # watcher never kept a resolved thread's comments, so the replies made
+    # while it was resolved are taken as read on its first poll (UPGRADED).
     if state is not None:
+        if "resolved" not in state:
+            state[UPGRADED] = True
         state["resolved"] = set(state.get("resolved") or [])
     return state
 
 
+# Not saved: set on a state from before "resolved" until its first report.
+UPGRADED = "_upgraded"
+
+
 def save_state(path, state):
-    # Kept only while it holds something.
-    quiet = state.get("resolved")
-    rest = {k: v for k, v in state.items() if k != "resolved"}
-    hub_watch.save_state(path, {**rest, "resolved": quiet} if quiet else rest, (*SETS, "resolved") if quiet else SETS)
+    rest = {k: v for k, v in state.items() if k not in ("resolved", UPGRADED)}
+    hub_watch.save_state(path, {**rest, "resolved": state.get("resolved") or set()}, (*SETS, "resolved"))
 
 
 once = hub_watch.once
@@ -556,6 +562,8 @@ def report(snap, state, me, stuck_after):
     # seen before is news even while it's resolved, as a reply to a resolved
     # thread doesn't reopen it.
     quiet = state.setdefault("resolved", set())
+    if state.pop(UPGRADED, False):
+        quiet.update(c["id"] for c in snap["comments"] if c["resolved"] and c["id"] not in state["comments"])
     known = {c["thread"] for c in snap["comments"] if c.get("thread") and (c["id"] in state["comments"] or c["id"] in quiet)}
     for c in snap["comments"]:
         if c["id"] in state["comments"]:

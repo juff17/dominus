@@ -83,32 +83,44 @@ function append(file: string, text: string): void {
 
 function write(component: string, line: string): void {
   try {
-    const dir = logDir()
-    const w = writer(component)
-    const file = join(dir, `${component}.log`)
-    if (w.dir !== dir) {
-      mkdirSync(dir, { recursive: true })
-      w.dir = dir
-      w.count = 0
-    }
-    if (w.count++ % CHECK_EVERY === 0) {
-      try {
-        if (statSync(file).size > MAX_BYTES) renameSync(file, `${file}.1`)
-      } catch {
-        // No file yet: nothing to rotate.
-      }
-    }
-    try {
-      append(file, `${line}\n`)
-    } catch (e) {
-      if (errCode(e) !== 'ENOENT') throw e
-      // The logs were cleared after this writer made the folder: make it again,
-      // or every later line of a long-lived process is lost.
-      mkdirSync(dir, { recursive: true })
-      append(file, `${line}\n`)
-    }
+    writeIn(logDir(), component, line)
   } catch {
-    // A log that can't be written mustn't break what it describes.
+    // Inside an agent's sandbox the hub's logs folder is closed: its own
+    // scripts log to the folder it was given. Nothing outside the sandbox
+    // gets this far, so none of them writes a folder the agent can fill
+    // with links.
+    const alt = process.env.AGENT_HUB_SANDBOX_LOG_DIR
+    try {
+      if (alt) writeIn(alt, component, line)
+    } catch {
+      // A log that can't be written mustn't break what it describes.
+    }
+  }
+}
+
+function writeIn(dir: string, component: string, line: string): void {
+  const w = writer(component)
+  const file = join(dir, `${component}.log`)
+  if (w.dir !== dir) {
+    mkdirSync(dir, { recursive: true })
+    w.dir = dir
+    w.count = 0
+  }
+  if (w.count++ % CHECK_EVERY === 0) {
+    try {
+      if (statSync(file).size > MAX_BYTES) renameSync(file, `${file}.1`)
+    } catch {
+      // No file yet: nothing to rotate.
+    }
+  }
+  try {
+    append(file, `${line}\n`)
+  } catch (e) {
+    if (errCode(e) !== 'ENOENT') throw e
+    // The logs were cleared after this writer made the folder: make it again,
+    // or every later line of a long-lived process is lost.
+    mkdirSync(dir, { recursive: true })
+    append(file, `${line}\n`)
   }
 }
 

@@ -24,8 +24,7 @@
         "~/.config/glab-cli",
         "~/.docker/config.json",
         "~/**/.env",
-        "~/**/.env.local",
-        "~/**/.env.*.local",
+        "~/**/.env.*",
         "/run/user/*/agent-hub/api.token",
         "/tmp/agent-hub/api.token"
       ],

@@ -62,7 +62,16 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "lib" / "py"))
-from agent_hub.log import logger
+try:
+    from agent_hub.log import logger
+except Exception:
+    # A broken plugin copy still decides, unlogged, rather than fail open.
+    class _Unlogged:
+        def __getattr__(self, _name):
+            return lambda *_a, **_k: None
+
+    def logger(_component):
+        return _Unlogged()
 
 LOG = logger("approval_guard")
 
@@ -879,6 +888,20 @@ def _inner(c):
     return list(c.stdin)
 
 
+def _shell_script(args):
+    """The script word among a shell's arguments: the first after its
+    options, -o and -O taking a value (bash -o pipefail -c '…')."""
+    i = 0
+    while i < len(args) and args[i][:1] in "-+" and len(args[i]) > 1:
+        if args[i] == "--":
+            i += 1
+            break
+        if not args[i].startswith("--") and ("o" in args[i][1:] or "O" in args[i][1:]):
+            i += 1
+        i += 1
+    return args[i] if i < len(args) and args[i] not in STDIN_NAMES else None
+
+
 def _chdir_of(words, cwd):
     """The folder a command runs in when env -C or git -C moves it, else
     `cwd`."""
@@ -1027,9 +1050,13 @@ def _find_reads(words, cwd, files):
         i += 2 if args[i] == "-D" else 1
     k = next((j for j in range(i, len(args)) if args[j].startswith("-") or args[j] in ("(", "!")), len(args))
     roots = [_path_of(a, cwd) for a in args[i:k]] or [cwd]
-    tests = [args[j + 1] for j in range(k, len(args) - 1) if args[j] in ("-name", "-iname", "-path", "-ipath", "-wholename")]
-    # A test negated or or'ed (! -name x, -o) doesn't narrow what it finds.
-    loose = any(a in ("-regex", "-iregex", "!", "-not", "-o", "-or") for a in args)
+    named = [j for j in range(k, len(args) - 1) if args[j] in ("-name", "-iname", "-path", "-ipath", "-wholename")]
+    negated = [j for j in named if j > 0 and args[j - 1] in ("!", "-not")]
+    tests = [args[j + 1] for j in named if j not in negated]
+    # Or'ed tests (-o) don't narrow what it finds, nor a negated one with no
+    # other test beside it (! -name x finds the rest).
+    loose = any(a in ("-regex", "-iregex", "-o", "-or") for a in args) or (
+        not tests and any(a in ("!", "-not") for a in args))
     depth = next((int(args[j + 1]) for j in range(len(args) - 1) if args[j] == "-maxdepth" and args[j + 1].isdigit()), None)
     for f in files:
         root = next((r for r in roots if _under(r, [f])), None)
@@ -1042,12 +1069,43 @@ def _find_reads(words, cwd, files):
     return False
 
 
+def _found_by(words, flat):
+    """The programs find hands what it finds to (each -exec's, what xargs
+    runs on the line), with -delete and a file it prints to as themselves;
+    None when one can't be told."""
+    args = words[1:]
+    out = set()
+    for j, a in enumerate(args):
+        if a in FIND_RUNS:
+            if j + 1 >= len(args):
+                return None
+            out.add(Path(args[j + 1]).name)
+        elif a == "-delete" or a.startswith(("-fprint", "-fls")):
+            out.add(a)
+    for c in flat:
+        if _program(c.words) == "xargs":
+            run = unwrap(c.words)
+            if not run:
+                return None
+            out.add(Path(run[0]).name)
+    return out
+
+
 def _acts_on_found(words, flat):
     """Whether find does something with what it finds (-exec, -delete, a
     file it prints to), or the line hands it to xargs."""
     args = set(words[1:])
     return bool(FIND_RUNS & args or "-delete" in args or any(a.startswith(("-fprint", "-fls")) for a in args)
                 or any(_program(c.words) == "xargs" for c in flat))
+
+
+def _here():
+    """This process's folder; / when it was removed under it (a worktree
+    gone), which would otherwise deny every command as unreadable."""
+    try:
+        return os.getcwd()
+    except FileNotFoundError:
+        return "/"
 
 
 def _program(words):
@@ -1085,7 +1143,9 @@ def names_file(command, files, cwd):
                     return True
                 continue
         if name == "find":
-            if _acts_on_found(words, flat) and _find_reads(words, at, files):
+            # ls, du or stat of what it finds lists it, never reads it.
+            by = _found_by(words, flat)
+            if _acts_on_found(words, flat) and not (by and by <= LISTERS) and _find_reads(words, at, files):
                 return True
             continue
         if any(_hits(w, at, files) for w in c.words):
@@ -1095,13 +1155,13 @@ def names_file(command, files, cwd):
     return any(Path(f).name in text for f in files for text in unread)
 
 
-def names(command, word):
+def names(command, word, cwd=None):
     """Whether a command has a word, with no space in it, that `word` finds;
     or code a shell or Python reads on stdin that it finds. Inside bash -c
     and eval too. A search of text is let through, as is text with spaces
     (a commit message, a PR body)."""
     unread = []
-    for c, _ in _walk(command, os.getcwd(), unread):
+    for c, _ in _walk(command, cwd or _here(), unread):
         # A redirection reads or writes the file whatever the command is.
         if any(word.search(t) for t in c.targets):
             return True
@@ -1144,14 +1204,16 @@ def writes(command, cwd, files, word, path_word):
             continue
         args = words[1:]
         if name == "find":
-            # Only what's done with what it finds: -exec cp, -delete, xargs.
-            if _acts_on_found(words, flat) and _find_reads(words, at, files):
+            # Only what's done with what it finds: -exec cp, -delete, xargs,
+            # but not a program that only reads (du, ls, cat).
+            by = _found_by(words, flat)
+            if _acts_on_found(words, flat) and not (by and by <= READERS) and _find_reads(words, at, files):
                 return True
             continue
         if name in SHELLS or name == "eval":
             # The script is walked as commands of its own; its positional
             # arguments ($1, $2) are what it's given.
-            script = next((a for a in args if not a.startswith("-") and a not in STDIN_NAMES), None)
+            script = _shell_script(args)
             args = [a for a in args if a is not script]
         # Run in the folder of one, or the one above (tar -x there): it
         # writes there whatever it's given.
@@ -1201,7 +1263,16 @@ def moves_state(command, cwd=None):
         # A module that runs another it's given: approval among its words.
         return module in RUNNERS and any(x == "approval" or x.endswith(".approval") or Path(x).name == "approval.py" for x in rest)
 
-    return any(runs_it(c.words) for c in flat) and any(MOVES_STATE.match(w) for c in flat for w in _assignments(c.words))
+    carried = False
+    for c in flat:
+        moved = any(MOVES_STATE.match(w) for w in _assignments(c.words))
+        run = unwrap(c.words)
+        if run and Path(run[0]).name not in TEXT_PROGRAMS and runs_it(c.words) and (moved or carried):
+            return True
+        # Left in the shell for the commands after: export X=, or X= alone.
+        if moved and _program(c.words) in ("", "export", "declare", "typeset", "readonly", "local"):
+            carried = True
+    return False
 
 
 def touches_api(command, cwd=None):
@@ -1211,12 +1282,12 @@ def touches_api(command, cwd=None):
     the store of minted tokens. That store holds only hashes: reading it, or
     naming it in text, is fine."""
     cwd = cwd or os.getcwd()
-    secrets = _protected("api") + _protected("apiToken")
-    return names(command, API_WORD) or names_file(command, secrets, cwd) or \
+    secrets = _protected("api", reads=True) + _protected("apiToken", reads=True)
+    return names(command, API_WORD, cwd) or names_file(command, secrets, cwd) or \
         writes(command, cwd, _protected("apiTokens"), STORE_WORD, STORE_PATH)
 
 
-def _protected(name):
+def _protected(name, reads=False):
     """A protected file where this session's environment puts it, and where
     it is with no override of its own (AGENT_HUB_SETTINGS, DOMINUS_API_*):
     dominusd, started from elsewhere, may use that one."""
@@ -1227,23 +1298,18 @@ def _protected(name):
         override = contract.CONTRACT["files"][name].get("override")
         if override and env.pop(override, None):
             found.append(contract.file(name, env))
-        # With XDG folders unset (env -u), it's the default place.
+        # With XDG folders unset (env -u), it's the default place. For a
+        # read, only where it's there: else every search of /tmp would be
+        # one of the token's.
         for var in ("XDG_STATE_HOME", "XDG_RUNTIME_DIR"):
             env.pop(var, None)
-        found.append(contract.file(name, env))
+        fallback = contract.file(name, env)
+        if not reads or os.path.lexists(fallback):
+            found.append(fallback)
         return list(dict.fromkeys(Path(p).resolve() for p in found))
     except (OSError, KeyError, ValueError) as e:
         LOG.warning("contract unreadable", err=e)
         return []
-
-
-def _contract_file(name):
-    try:
-        from agent_hub import contract
-        return Path(contract.file(name)).resolve()
-    except (OSError, KeyError, ValueError) as e:
-        LOG.warning("contract unreadable", err=e)
-        return None
 
 
 def file_refusal(tool, tool_input):
@@ -1259,18 +1325,20 @@ def file_refusal(tool, tool_input):
         # judged by its name, which is what the denials match first.
         LOG.debug("path unresolvable", err=e)
         real = path
-    secrets = [f for f in (_contract_file("api"), _contract_file("apiToken")) if f]
-    if path.name in ("api.sock", "api.token") or real in secrets:
+    secrets = _protected("api") + _protected("apiToken")
+    # Where dominusd keeps them, or one of their names in a folder named as
+    # theirs: a fixture elsewhere called api.token is not the token.
+    hub_folder = path.parent.name == "agent-hub"
+    if real in secrets or (hub_folder and path.name in ("api.sock", "api.token")):
         return API_REASON
     # A search of the folder they're in reads them as much as naming them.
     if tool == "Grep" and _under(str(real), secrets):
         return API_REASON
     # The minted tokens' store holds only hashes: reading it is harmless,
     # writing it would let an agent in.
-    store = _contract_file("apiTokens")
-    if tool in WRITERS and (path.name == "api-tokens.json" or (store and real == store)):
+    if tool in WRITERS and (real in _protected("apiTokens") or (hub_folder and path.name == "api-tokens.json")):
         return API_REASON
-    if tool in WRITERS and (SETTINGS_WORD.search(str(path)) or real == _contract_file("settings")):
+    if tool in WRITERS and (real in _protected("settings") or (hub_folder and path.name == "settings.json")):
         return SETTINGS_REASON
     return None
 
@@ -1305,7 +1373,7 @@ def decide():
         if not isinstance(command, str):
             return 0
         # The folder the command starts in, for the paths it spells relative.
-        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else os.getcwd()
+        cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) and payload.get("cwd") else _here()
         if runs_approve(command):
             LOG.info("approve denied", command=command[:500])
             reason = REASON

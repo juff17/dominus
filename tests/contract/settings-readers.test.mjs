@@ -44,7 +44,7 @@ test('the scan finds the shell’s setting calls, and each reads its key through
   }
 })
 
-const ONOFF = new Set(['layout.header', 'layout.sidePanel'])
+const ONOFF = new Set(['layout.header'])
 
 test('each key a script reads exists, with the type it uses and its fallback as the default', () => {
   for (const [script, key, , fallback] of calls) {

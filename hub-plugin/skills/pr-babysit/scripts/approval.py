@@ -372,6 +372,20 @@ def run_reply(p, forge):
     return f"Posted the reply to @{t['author']}"
 
 
+def lfs_first(wt, p):
+    """git-lfs uploads a branch's large files from its pre-push hook, which
+    approve turns off (approvals.SAFE_GIT): in a repo that tracks files with
+    LFS they go first, else the branch would point at files the forge
+    doesn't have. Without git-lfs installed this fails, and nothing is
+    pushed."""
+    try:
+        attrs = git(wt, "show", f"{p['head']}:.gitattributes")
+    except RuntimeError:
+        return
+    if "filter=lfs" in attrs:
+        git(wt, "lfs", "push", p["remote"], p["head"])
+
+
 def run_push(p):
     wt = p["worktree"]
     head = git(wt, "rev-parse", "HEAD")
@@ -384,6 +398,7 @@ def run_push(p):
     if removes != [c["sha"] for c in p.get("removes", [])]:
         raise RuntimeError("The commits this push would take off the branch changed; propose it again")
     in_time("the push")
+    lfs_first(wt, p)
     git(wt, *push_args(p))
     n = len(p["commits"])
     return f"Pushed {n} commit{'s' if n != 1 else ''} to {p['branch']}, now at {p['head'][:7]}", {"head": p["head"]}

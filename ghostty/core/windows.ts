@@ -13,7 +13,7 @@
 
 import { readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { basename, join } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { Logger } from './log.ts'
 import { type Runner, run as realRun } from './proc.ts'
 
@@ -161,18 +161,29 @@ export async function backendOf(env: Env = process.env, run: Runner = realRun): 
 // the open is where it went.
 export type Target = { is: (w: Win) => boolean; owner?: (w: Win) => boolean; terms: string[] }
 
-const words = (title: string): string[] => title.split(/ [-—–·|] /).map(s => s.trim())
+const words = (title: string): string[] =>
+  title
+    .split(/ [-—–·|] /)
+    .map(s => s.trim())
+    .filter(Boolean)
 
 // VS Code and its kin title a window "<file> - <folder> - Visual Studio
-// Code", the folder being the one opened.
+// Code", the folder being the one opened, last; "● " marks a file not
+// saved. A folder is the window that has it open. A file is the one
+// showing it from its own folder: another project's .env, or a folder of
+// the same name somewhere else, is not it.
 const EDITORS = ['Visual Studio Code', 'VSCodium', 'Code - OSS', 'Cursor']
 export function editorTarget(path: string): Target {
   const name = basename(path)
+  const parent = basename(dirname(path))
   const app = (w: Win) => EDITORS.find(e => w.title.endsWith(e))
   return {
     is: w => {
       const e = app(w)
-      return !!e && words(w.title.slice(0, -e.length)).includes(name)
+      if (!e || !name) return false
+      const ws = words(w.title.slice(0, -e.length).replace(/^● /, ''))
+      const root = ws.at(-1)
+      return root === name || (ws.length > 1 && ws[0] === name && root === parent)
     },
     owner: w => !!app(w),
     terms: [name],
@@ -183,10 +194,10 @@ export function editorTarget(path: string): Target {
 // Nemo) or before its own (Dolphin's "api — Dolphin"); home is "Home" in
 // some.
 export function folderTarget(path: string, manager: string, home = homedir()): Target {
-  const names = [basename(path), ...(path === home ? ['Home'] : [])]
+  const names = [basename(path), ...(path === home ? ['Home'] : [])].filter(Boolean)
   return {
     is: w => {
-      const [first, ...rest] = words(w.title)
+      const [first = '', ...rest] = words(w.title)
       if (!names.includes(first)) return false
       return manager ? rest.some(r => r.includes(manager)) || rest.length === 0 : rest.length === 0
     },
@@ -206,8 +217,10 @@ export function pageHints(url: string): string[] {
     return []
   }
   const p = u.pathname
+  // Jira titles the page "[ENG-412] …": the brackets keep a PR titled for
+  // the ticket from passing for it.
   const jira = p.match(/\/browse\/([A-Z][A-Z0-9_]+-\d+)/)?.[1] ?? u.searchParams.get('selectedIssue')
-  if (jira) return [jira]
+  if (jira) return [`[${jira}]`]
   const mr = p.match(/\/-\/merge_requests\/(\d+)/)?.[1]
   if (mr) return [`!${mr}`]
   const gh = u.hostname.endsWith('github.com') ? p.match(/^\/([^/]+\/[^/]+)\/(pull|issues)\/(\d+)/) : null
@@ -223,8 +236,12 @@ export function pageTarget(url: string, browser: string): Target {
   const hints = pageHints(url)
   const names = browser ? [browser] : BROWSERS
   const owner = (w: Win) => names.some(n => w.title.endsWith(n) || w.title.includes(` ${n}`))
-  return { is: w => hints.length > 0 && owner(w) && hints.every(h => w.title.includes(h)), owner, terms: hints.slice(0, 1) }
+  return { is: w => hints.length > 0 && owner(w) && hints.every(h => hasToken(w.title, h)), owner, terms: hints.slice(0, 1) }
 }
+
+// Each hint whole: ENG-41 isn't ENG-412's tab, nor #12 #123's.
+const escaped = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+const hasToken = (title: string, hint: string): boolean => new RegExp(`(?<![\\w-])${escaped(hint)}(?![\\w-])`).test(title)
 
 // ------------------------------------------------------------ the default apps
 

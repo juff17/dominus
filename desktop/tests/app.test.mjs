@@ -6,7 +6,7 @@
 // Screenshots of each screen go to test-results/shots/ (not headless).
 
 import assert from 'node:assert/strict'
-import { execFileSync, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
@@ -124,22 +124,27 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
   writeFileSync(join(dir, 'tui.sh'), "printf '\\033[?1049h\\033[?1003h\\033[?1006h'\nfor i in 1 2 3 4 5 6 7 8; do echo \"line $i some words to select\"; done\nwhile read -r _; do :; done\n")
   const tmux = (...a) => spawnSync(TMUX, ['-S', sock, ...a], { encoding: 'utf8' }).stdout.trim()
   const term = page.getByTestId('terminal')
-  await term.click()
-  await page.keyboard.type(`${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
-  await until('the stand-in for Claude Code', async () => /line 8 some/.test(await term.innerText()))
-  assert.equal(tmux('display', '-p', '#{pane_current_command} #{mouse_any_flag}'), 'claude 1')
-  const row = async n => (await page.locator('.term .xterm-rows > div', { hasText: new RegExp(`^line ${n} some`) }).boundingBox()) ?? assert.fail(`line ${n} not drawn`)
-  const [from, to] = [await row(3), await row(5)]
-  await page.mouse.move(from.x + 2, from.y + from.height / 2)
-  await page.mouse.down()
-  await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 12 })
-  await page.mouse.up()
-  // The release reached tmux: copy mode copied and ended.
-  await until('tmux to copy', async () => tmux('display', '-p', '#{pane_in_mode}') === '0' && tmux('show-buffer').length > 0)
-  assert.match(tmux('show-buffer'), /^line 3 some words to select\nline 4 some words to select\nline 5 /)
-  // tmux sent it on with OSC 52, which the terminal puts on the clipboard.
-  if (!isHeadless) await until('the clipboard', async () => /^line 3 [\s\S]*\nline 5 /.test(await t.app.evaluate(({ clipboard }) => clipboard.readText())))
-  execFileSync(TMUX, ['-S', sock, 'kill-server'])
+  // Its tmux goes whatever happens: one left running would hold the shell,
+  // and the run with it.
+  try {
+    await term.click()
+    await page.keyboard.type(`${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
+    await until('the stand-in for Claude Code', async () => /line 8 some/.test(await term.innerText()))
+    assert.equal(tmux('display', '-p', '#{pane_current_command} #{mouse_any_flag}'), 'claude 1')
+    const row = async n => (await page.locator('.term .xterm-rows > div', { hasText: new RegExp(`^line ${n} some`) }).boundingBox()) ?? assert.fail(`line ${n} not drawn`)
+    const [from, to] = [await row(3), await row(5)]
+    await page.mouse.move(from.x + 2, from.y + from.height / 2)
+    await page.mouse.down()
+    await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 12 })
+    await page.mouse.up()
+    // The release reached tmux: copy mode copied and ended.
+    await until('tmux to copy', async () => tmux('display', '-p', '#{pane_in_mode}') === '0' && tmux('show-buffer').length > 0)
+    assert.match(tmux('show-buffer'), /^line 3 some words to select\nline 4 some words to select\nline 5 /)
+    // tmux sent it on with OSC 52, which the terminal puts on the clipboard.
+    if (!isHeadless) await until('the clipboard', async () => /^line 3 [\s\S]*\nline 5 /.test(await t.app.evaluate(({ clipboard }) => clipboard.readText())))
+  } finally {
+    spawnSync(TMUX, ['-S', sock, 'kill-server'])
+  }
   await until('the shell again', async () => /\[exited\]|server exited/.test(await term.innerText()))
 })
 

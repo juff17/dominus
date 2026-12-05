@@ -288,7 +288,11 @@ async function readLogsOnce({ s, io, layout }: Ctx): Promise<void> {
   const folder = (await io.tabFolder(layout)) || defaultFolder(io.settings())
   const r = await sourcesOverApi(io.api, folder)
   if (!r.isOk || !r.data) {
-    s.note = noteOf(r)
+    // Read again every few seconds until one works: said where it's needed,
+    // in Logs, rather than over every other view's note.
+    const note = noteOf(r)
+    if (s.view === 'logs') s.note = note
+    log.debug('logs world not read', { path: folder, err: note.text })
     return io.draw()
   }
   setWorld(s.logs, r.data, folder)

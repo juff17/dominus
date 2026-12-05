@@ -13,12 +13,12 @@
 #                                needs to start (sudo, once)
 #
 # The walkthrough (install/walkthrough, Node with @inquirer/prompts) has five
-# pages: the optional parts (the btop header, the side panel, the KDE widget),
+# pages: the optional parts (the btop header, the KDE widget),
 # the editor Alt+E opens, restarting stopped agents, the default folder, and
 # whether the agents the hub starts run in Claude Code's sandbox.
 # Agent Hub itself, and the skills and hooks it needs from Claude Code (the
-# dominus plugin in hub-plugin/), are always installed; the side panel adds
-# the diagram-pane plugin (diagram-plugin/) for its Diagrams. Answers go to the
+# dominus plugin in hub-plugin/), are always installed, with the diagram-pane
+# plugin (diagram-plugin/) for Alt+D's diagrams. Answers go to the
 # hub's Settings and to ~/.config/dominus/install.json, so a later run asks
 # nothing. Nothing is installed until you approve the review, and your own
 # Claude settings are never touched.

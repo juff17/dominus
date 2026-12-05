@@ -2,7 +2,7 @@
 // background job, listing that session's diagrams as PNGs. The diagram
 // viewer and dominusd both read them here.
 
-import { closeSync, constants, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, statSync } from 'node:fs'
+import { closeSync, constants, fstatSync, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, realpathSync, rmSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { errCode } from '../core/log.ts'
@@ -112,8 +112,20 @@ export function askClose(paneFile: string, id: string): void {
   if (lstatSync(dir).isSymbolicLink()) throw new Error(`${dir} is a link`)
   // Made empty if it isn't there, and never through a link: the folder is
   // one an agent can write, and a link there truncated would be any file of
-  // yours.
-  closeSync(openSync(join(dir, closeName(id)), constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o644))
+  // yours. One swapped for a link after the check above would have it made
+  // elsewhere: that's checked after, and the stray file taken back.
+  const want = realpathSync(dir)
+  const req = join(dir, closeName(id))
+  const fd = openSync(req, constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o644)
+  try {
+    if (realpathSync(dir) !== want || lstatSync(dir).isSymbolicLink()) {
+      const made = fstatSync(fd)
+      if (made.size === 0) rmSync(req, { force: true })
+      throw new Error(`${dir} was swapped for a link`)
+    }
+  } finally {
+    closeSync(fd)
+  }
   const now = new Date()
   try {
     lutimesSync(paneFile, now, now)

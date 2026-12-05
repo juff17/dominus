@@ -371,6 +371,46 @@ class Guard(unittest.TestCase):
         runtime = Path(self.env.get("XDG_RUNTIME_DIR") or "/tmp") / "agent-hub"
         self.assertEqual(self.hook("", "Grep", {"pattern": ".", "path": str(runtime)}), "deny")
 
+    def test_everyday_finds_searches_and_shells_go_through(self):
+        # The token where this test puts it (not under /tmp, where the test's
+        # own files are), and no copy in /tmp.
+        self.env["XDG_RUNTIME_DIR"] = "/run/user/0-guard-test"
+        for command in (
+            "find / -type f -size +1G -exec ls -lh {} +",
+            "find ~ -type f -size +500M -exec du -h {} +",
+            "find ~ -name '*.json' -mtime -1 | xargs ls -l",
+            "find . -name '*.log' ! -name 'keep.log' -delete",
+            "grep -rn Traceback /tmp",
+            "rg foo /tmp",
+            "bash -o pipefail -c 'jq . ~/.local/state/agent-hub/settings.json'",
+            "XDG_STATE_HOME=$(mktemp -d) python3 -m unittest tests/test_x.py && ruff check hub-plugin/skills/pr-babysit/scripts/approval.py",
+        ):
+            self.assertEqual(self.hook(command), "allow", command)
+        run = self.env["XDG_RUNTIME_DIR"]
+        for command in (
+            f"find {run} -type f -exec cat {{}} +",
+            f"find {run} ! -name '*.json' | xargs cat",
+            "find / -name 'api.*' -exec cat {} +",
+            f"export XDG_STATE_HOME=/tmp/f; python3 {SCRIPT} propose push https://x/pull/1 --session s",
+        ):
+            self.assertEqual(self.hook(command), "deny", command)
+
+    def test_the_file_tools_judge_where_a_file_is_not_its_name_alone(self):
+        for tool in ("Write", "Edit"):
+            self.assertEqual(self.hook("", tool, {"file_path": "/home/u/proj/tests/fixtures/api-tokens.json"}), "allow", tool)
+        self.assertEqual(self.hook("", "Read", {"file_path": "/home/u/proj/fixtures/api.token"}), "allow")
+        self.assertEqual(self.hook("", "Read", {"file_path": "/somewhere/agent-hub/api.token"}), "deny", "in a folder named as theirs")
+
+    def test_a_broken_copy_of_the_plugin_still_denies_an_approve(self):
+        broken = self.logs.parent / "broken" / "hooks"
+        broken.mkdir(parents=True)
+        (broken / "approval-guard.py").write_text(HOOK.read_text())
+        payload = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": f"python3 {SCRIPT} approve 1-x"}}
+        r = subprocess.run(["python3", str(broken / "approval-guard.py")], input=json.dumps(payload), env=self.env,
+                           capture_output=True, text=True, timeout=30)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        self.assertEqual(json.loads(r.stdout)["hookSpecificOutput"]["permissionDecision"], "deny")
+
     def test_it_is_registered_for_bash_and_the_file_tools(self):
         entries = json.loads(HOOKS_JSON.read_text())["hooks"]["PreToolUse"]
         for tool in ("Bash", "Read", "Grep", "Write", "Edit", "MultiEdit", "NotebookEdit"):

@@ -383,8 +383,7 @@ A few places spell a name themselves, as they can't load a reader:
   config can't source the shell libraries. `bin/ghostty-claude-ping` checks
   that socket too, before it finds the libraries.
 - `services/todos/store.ts`'s `OLD_STORE` is where the todo list lived before,
-  read once to move it. `bin/ghostty-viewer`'s own temp folder isn't a
-  shared path.
+  read once to move it.
 - `agents/sandbox.json`, which Claude Code reads, writes the state folder as
   `~/.local/state/agent-hub`.
 
@@ -415,7 +414,6 @@ Environment variables say whose they are by their prefix:
 | `DOMINUS_` | install, and the agent sandbox's marker | `DOMINUS_TARGET`, `DOMINUS_BACKUP`, `DOMINUS_ENV_FILE`, `DOMINUS_SANDBOX` |
 | `GHOSTTY_` | the layout | `GHOSTTY_CONF`, `GHOSTTY_LAYOUT_SOCKET`, `GHOSTTY_RAIL_COLS` |
 | `DV_` | the diagram viewer, the Diagrams mode | `DV_TABS`, `DV_PANE`, `DV_JOB` |
-| `GV_` | the viewer's modes (`bin/ghostty-viewer`, `viewer/modes.ts`, the yazi plugin) | `GV_MODES`, `GV_AT`, `GV_QUIT` |
 | `OV_` | an overlay popup (`tui/overlay.ts`) | `OV_UNDER` |
 
 New code uses `AGENT_HUB_` for hub state and `DOMINUS_` for install.

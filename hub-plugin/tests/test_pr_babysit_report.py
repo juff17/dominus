@@ -276,9 +276,23 @@ class State(Case):
         watch_pr.save_state(path, self.state)
         saved = json.loads(path.read_text())
         self.assertEqual(saved, {"comments": ["rc:1"], "conflict": True, "events": sorted([
-            f"{A}:3:failed", f"{A}:4:stuck", "review:rv:1"]), "lagging": [True, False], "sha": A})
+            f"{A}:3:failed", f"{A}:4:stuck", "review:rv:1"]), "lagging": [True, False], "resolved": [], "sha": A})
         self.state = watch_pr.load_state(path)
         self.assertEqual(self.poll(s), [])
+
+    def test_a_state_from_before_resolved_threads_were_kept_tells_no_old_reply(self):
+        # Such a watcher told rc:1, then skipped every comment in the thread
+        # once it was resolved, the reply rc:2 too.
+        path = self.box.cache / "old.json"
+        path.write_text(json.dumps({"comments": ["rc:1"], "events": []}))
+        self.state = watch_pr.load_state(path)
+        first = comment("rc:1", resolved=True, thread="t1")
+        old_reply = comment("rc:2", body="thanks, resolving", resolved=True, thread="t1")
+        self.assertEqual(self.poll(snap(comments=[first, old_reply])), [])
+        new_reply = comment("rc:3", body="one more thing", resolved=True, thread="t1")
+        self.assertEqual(self.poll(snap(comments=[first, old_reply, new_reply])), ['[comment] @alice: "one more thing" id=rc:3 https://x/rc:3'])
+        watch_pr.save_state(path, self.state)
+        self.assertNotIn(watch_pr.UPGRADED, json.loads(path.read_text()))
 
     def test_a_missing_or_broken_state_file_is_none(self):
         self.assertIsNone(watch_pr.load_state(self.box.cache / "nope.json"))

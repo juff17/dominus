@@ -105,7 +105,7 @@ test('the review lists each step and totals what apt fetches', () => {
     '  ghostty     1.3.0~us1-0ubuntu1.1        17.0 MB',
     '  tmux        3.6a-2ubuntu0.2             517 kB',
     '  jq          1.8.1-4ubuntu2              72 kB',
-    '  imagemagick 8:6.9.12.98+dfsg1-5.2build2 15 kB   for the Side panel’s Diagrams',
+    '  imagemagick 8:6.9.12.98+dfsg1-5.2build2 15 kB   for diagrams too big to show',
     '  bubblewrap  0.11.0-2                    46 kB   for the agent sandbox',
     '  socat       1.8.0.3-1                   400 kB   for the agent sandbox',
     '  btop        1.4.6-2                     604 kB   for the Header',

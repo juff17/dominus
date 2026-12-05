@@ -41,8 +41,12 @@ async function findTarget($: EngineInterface): Promise<Target> {
 let queue: string[] = []
 let flushed: Promise<void> = Promise.resolve()
 
+// Only a plain file or none, as the hub's loggers write: never through a
+// link nor into a FIFO. The hub's logs folder is one no sandboxed agent may
+// write; this mod never takes the sandbox's own folder (it isn't sandboxed).
 const APPEND =
   'mkdir -p "$1" && f="$1/$2" && if [ "$(stat -c %s "$f" 2>/dev/null || echo 0)" -gt "$3" ]; then mv -f "$f" "$f.1"; fi; ' +
+  'if [ -L "$f" ] || { [ -e "$f" ] && [ ! -f "$f" ]; }; then echo "not a plain file" >&2; exit 3; fi; ' +
   'shift 3; printf "%s\\n" "$@" >>"$f"'
 
 async function flush($: EngineInterface, dir: string) {

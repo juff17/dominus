@@ -291,6 +291,24 @@ class Approvals(unittest.TestCase):
         self.assertEqual(git(remote, "rev-parse", "feat"), head)
         self.assertIn("Pushed 2 commits to feat", outcome_texts(KEY, "s1")[0])
 
+    def test_a_push_in_an_lfs_repo_sends_its_large_files_first(self):
+        # Approve turns hooks off (SAFE_GIT), git-lfs's pre-push among them.
+        remote, clone, lease = self.repo()
+        (clone / ".gitattributes").write_text("*.png filter=lfs diff=lfs merge=lfs -text\n")
+        git(clone, "add", ".gitattributes")
+        git(clone, "commit", "-qm", "track pictures")
+        _, _, pid = self.propose("push")
+        real, calls = babysit_approval.git, []
+
+        def recorded(cwd, *args):
+            calls.append(args[:2])
+            return "" if args[:1] == ("lfs",) else real(cwd, *args)
+
+        with mock.patch.object(babysit_approval, "git", side_effect=recorded):
+            self.assertEqual(self.run_cli("approve", pid)[0], 0)
+        lfs = calls.index(("lfs", "push"))
+        self.assertLess(lfs, calls.index(("push", "--force-with-lease=feat:" + lease)), "its files go before the branch")
+
     def test_a_push_is_refused_when_someone_pushed_since_the_lease(self):
         remote, clone, lease = self.repo()
         _, _, pid = self.propose("push")

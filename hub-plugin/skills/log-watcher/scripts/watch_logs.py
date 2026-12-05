@@ -491,19 +491,18 @@ def run_k8s(args, filt):
     # kubectl logs -l never picks up pods created after it starts, so restart
     # the stream whenever the pod set changes.
     failures = 0  # streams in a row that ended before STREAM_OK
-    replay = True  # every line since `since`, not kubectl's last 10 a container
     while True:
         where = f"{len(pods)} pod(s) {selector} in {args.context}/{args.namespace}"
         if not failures:
             emit(f"[watch] attached to {where} (since {rfc3339(since)})")
         # --tail=-1: with -l kubectl shows only each container's last 10
-        # lines unless told, --since-time or not, and the first stream or a
-        # reconnect would lose the rest. A restart for a new pod set reads
-        # back a few seconds the old pods were streamed through already:
-        # there the 10-line cap keeps that overlap small.
+        # lines unless told, --since-time or not, and the first stream, a
+        # reconnect or a new pod's start (a crash's first line before its
+        # trace) would lose the rest. A restart for a new pod set reads back
+        # the few seconds the old pods were streamed through already, which
+        # --dedup takes as repeats.
         cmd = kubectl(args, "logs", "-f", "-l", selector, "--all-containers", "--prefix",
-                      "--max-log-requests", "50", "--since-time", rfc3339(since), *(["--tail=-1"] if replay else []))
-        replay = True
+                      "--max-log-requests", "50", "--since-time", rfc3339(since), "--tail=-1")
         started = time.monotonic()
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 text=True, errors="replace")
@@ -522,7 +521,6 @@ def run_k8s(args, filt):
             if new.keys() != pods.keys():
                 pods = new
                 since = now_utc() - timedelta(seconds=POD_POLL)
-                replay = False
                 failures = 0
                 proc.terminate()
                 break

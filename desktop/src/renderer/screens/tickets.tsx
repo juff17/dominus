@@ -2,11 +2,10 @@
 // worker, reviewer and tester to start on a ticket.
 
 import { useEffect, useState } from 'preact/hooks'
-import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, say, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
 
 // Why the main process couldn't open it (no editor, not a web link), said.
-const opened = (why: string) => why && say({ isOk: false, message: why })
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; agents: Record<Role, string | null> }

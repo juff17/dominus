@@ -43,12 +43,27 @@ export function writeAtomic(file: string, body: string | Uint8Array, mode = 0o60
   }
 }
 
+// A file's text, only from a plain file. Many of the hub's files sit where a
+// sandboxed agent can write (the state folder, the diagram cache), and a
+// FIFO put there would hold a plain read until a writer came, and dominusd
+// with it: O_NONBLOCK opens one at once, and it's refused as no file.
+export function readPlainBytes(file: string): Buffer {
+  const fd = openSync(file, constants.O_RDONLY | constants.O_NONBLOCK)
+  try {
+    if (!fstatSync(fd).isFile()) throw Object.assign(new Error(`${file} is not a plain file`), { code: 'EFTYPE' })
+    return readFileSync(fd)
+  } finally {
+    closeSync(fd)
+  }
+}
+export const readPlain = (file: string): string => readPlainBytes(file).toString('utf8')
+
 // A JSON file read, telling a missing file from one that's there but can't
 // be read or parsed, for a caller to whom the two mean different things.
 export type JsonRead = { found: true; value: unknown } | { found: false; missing: boolean; err: unknown }
 export function readJson(file: string): JsonRead {
   try {
-    return { found: true, value: JSON.parse(readFileSync(file, 'utf8')) }
+    return { found: true, value: JSON.parse(readPlain(file)) }
   } catch (err) {
     return { found: false, missing: errCode(err) === 'ENOENT', err }
   }
@@ -68,7 +83,7 @@ export function readJsonFile(file: string, log?: Pick<Logger, 'warn'>, message =
 // Only an unreadable one is told to `log`, as `message`.
 export function readTextFile(file: string, log?: Pick<Logger, 'warn'>, message = 'file unreadable'): string | undefined {
   try {
-    return readFileSync(file, 'utf8')
+    return readPlain(file)
   } catch (err) {
     if (errCode(err) !== 'ENOENT') log?.warn(message, { path: file, err: errorMessage(err) })
     return undefined

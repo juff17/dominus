@@ -38,7 +38,9 @@ def git(cwd, *args):
     # A git stuck on a lock, a credential prompt or a slow filesystem would
     # otherwise leave the skill waiting on this script for good.
     try:
-        r = subprocess.run(["git", "-C", cwd, *args], capture_output=True, text=True,
+        # The working tree may be an agent's: its config's fsmonitor doesn't
+        # run (the diff below turns off external diff and textconv itself).
+        r = subprocess.run(["git", "-c", "core.fsmonitor=", "-C", cwd, *args], capture_output=True, text=True,
                            timeout=GIT_TIMEOUT, stdin=subprocess.DEVNULL)
     except subprocess.TimeoutExpired:
         sys.exit(f"change_markers: git timed out after {GIT_TIMEOUT}s: git {' '.join(args)}")

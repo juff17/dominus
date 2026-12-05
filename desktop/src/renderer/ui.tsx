@@ -162,7 +162,7 @@ export function AskDialog({ q }: { q: Question }) {
         <p style={{ margin: 0, lineHeight: '21px' }}>{q.text}</p>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 8 }}>
           {q.skip && (
-            <label class="sub" title="Settings › Hub & monitors turns it back on" style={{ display: 'flex', alignItems: 'center', gap: 7, marginRight: 'auto', fontSize: 12, cursor: 'pointer' }}>
+            <label class="sub" title={`Settings › ${q.skip === 'hub.askStopMonitor' ? 'Monitors' : 'Hub'} turns it back on`} style={{ display: 'flex', alignItems: 'center', gap: 7, marginRight: 'auto', fontSize: 12, cursor: 'pointer' }}>
               <input type="checkbox" checked={remember} onChange={e => setRemember((e.target as HTMLInputElement).checked)} style={{ margin: 0, accentColor: 'var(--patina)' }} />
               Don't ask again
             </label>

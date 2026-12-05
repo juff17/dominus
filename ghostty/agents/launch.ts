@@ -1,8 +1,9 @@
 // Decides the command, and startBg runs it for the hub, Todo, Tickets and
 // Monitors.
 
-import { existsSync, realpathSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { file as contractFile } from '../core/contract.ts'
 import { skillCommand } from '../core/hub-skills.ts'
@@ -122,25 +123,70 @@ export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m
 // and can't work in the sandbox. Sessions you start yourself don't load it.
 export const SANDBOX_FILE = fileURLToPath(new URL('./sandbox.json', import.meta.url))
 
-// What sandbox.json, a fixed file, can't say: this checkout's live code (the
-// hub, the tray and the approval scripts run from it, unsandboxed, so an
-// agent that rewrote it would run outside), and where a sandboxed agent's own
-// scripts log, apart from the logs unsandboxed processes append to (one
-// linked by an agent would carry its text into a file of yours).
-const LIVE = ['ghostty', 'hub-plugin', 'install', 'install.sh', 'desktop']
+// What sandbox.json, a fixed file, can't say: this checkout, whose code runs
+// unsandboxed (the hub, the tray, the approval scripts, the Plasma widget,
+// the commit hooks, what install.sh and npm run), so an agent that rewrote
+// it would run outside; and where a sandboxed agent's own scripts log, apart
+// from the logs unsandboxed processes append to (one linked by an agent
+// would carry its text into a file of yours). Every entry of the checkout is
+// closed but .claude, where agents' worktrees are, and .git, which a commit
+// in a worktree writes; of those, what runs or is read as settings is closed
+// too. LIVE holds whether or not the folder can be read.
+const LIVE = ['ghostty', 'hub-plugin', 'diagram-plugin', 'plasmoid', 'install', 'install.sh', 'desktop', 'package.json', 'node_modules', '.pre-commit-config.yaml', 'test.sh', 'tests']
+const OPEN = ['.claude', '.git']
+const CLOSED_INSIDE = ['.git/hooks', '.git/config', '.claude/settings.json', '.claude/settings.local.json']
 const real = (p: string): string => (existsSync(p) ? realpathSync(p) : p)
+export function checkoutDenies(checkout: string): string[] {
+  let names: string[] = []
+  try {
+    names = readdirSync(checkout).filter(n => !OPEN.includes(n))
+  } catch {
+    // An unreadable checkout: LIVE still holds.
+  }
+  return [...new Set([...LIVE, ...names]), ...CLOSED_INSIDE].map(n => join(checkout, n))
+}
+
+// The sandbox lets an agent write the folder it starts in. One that holds
+// your home (home itself, the Default folder when none is set, or above it)
+// would let it write what your shell, desktop, editor and Claude Code run
+// at their next start, outside the sandbox. Those stay closed: every dot
+// file and folder home has, the start files that may not exist yet, and
+// all of ~/.local (what's on PATH, Python's user site, the node fnm runs,
+// desktop and D-Bus entries, widgets) but the caches sandbox.json opens:
+// ~/.npm, ~/.cache, pnpm's store, the hub's state.
+const STARTS = ['.bashrc', '.bash_profile', '.bash_login', '.bash_logout', '.profile', '.zshrc', '.zshenv', '.zprofile', '.zlogin', '.zlogout', '.xprofile', '.xinitrc', '.xsession', '.xsessionrc', '.pam_environment', '.gitconfig', '.npmrc', '.vimrc', '.vim', '.emacs', '.emacs.d', '.config', '.claude', '.ssh', '.gnupg', 'bin']
+const LOCAL = ['.local/bin', '.local/lib', '.local/share/applications', '.local/share/fnm', '.local/share/nvim', '.local/share/systemd', '.local/share/plasma', '.local/share/dbus-1', '.local/share/kio', '.local/share/kservices5', '.local/share/kservices6']
+// Within these, every entry is closed but the ones named.
+const OPENED: Record<string, string[]> = { '': ['.npm', '.cache', '.local'], '.local': ['share', 'state'], '.local/share': ['pnpm'] }
+export function homeDenies(cwd: string, home = homedir()): string[] {
+  const at = real(resolve(cwd))
+  const h = real(home)
+  if (at !== h && !h.startsWith(at.endsWith(sep) ? at : at + sep)) return []
+  const found = Object.entries(OPENED).flatMap(([dir, open]) => {
+    try {
+      return readdirSync(join(h, dir))
+        .filter(n => (dir || n.startsWith('.')) && !open.includes(n))
+        .map(n => (dir ? `${dir}/${n}` : n))
+    } catch {
+      // Not there, or unreadable: the fixed lists still hold.
+      return []
+    }
+  })
+  return [...new Set([...found, ...STARTS, ...LOCAL])].map(n => join(h, n))
+}
 
 // sandbox.json keeps Unix sockets closed: one open would reach the layout's
 // tmux servers, and through them run anything outside the sandbox. The
 // settings go as JSON on the command line rather than a file, so nothing a
 // sandboxed agent can write is read by the next one's claude. A second
-// --settings file wouldn't do: claude reads only one.
-export function sandboxSettings(localSockets: boolean): string {
+// --settings file wouldn't do: claude reads only one. `cwd`, the folder the
+// agent starts in, closes home's start files when it holds home.
+export function sandboxSettings(localSockets: boolean, cwd?: string): string {
   const s: typeof sandboxFile & { env: Record<string, string> } = structuredClone(sandboxFile)
   if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
   const checkout = real(dirname(CONF))
-  s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...LIVE.map(p => join(checkout, p))]
-  s.env = { ...s.env, AGENT_HUB_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
+  s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...checkoutDenies(checkout), ...(cwd === undefined ? [] : homeDenies(cwd))]
+  s.env = { ...s.env, AGENT_HUB_SANDBOX_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
   return JSON.stringify(s)
 }
 export const SANDBOX_SETTINGS = sandboxSettings(false)
@@ -154,7 +200,7 @@ function options(spec: LaunchSpec): string[] {
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
   if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')
-  if (spec.sandbox && spec.kind !== 'monitor') opts.push('--settings', sandboxSettings(spec.localSockets ?? settings()['sandbox.localSockets']))
+  if (spec.sandbox && spec.kind !== 'monitor') opts.push('--settings', sandboxSettings(spec.localSockets ?? settings()['sandbox.localSockets'], spec.cwd))
   return opts
 }
 

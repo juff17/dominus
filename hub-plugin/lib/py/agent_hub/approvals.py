@@ -210,9 +210,11 @@ def history():
 
 # ------------------------------------------------------------ git and the forge
 
-# The worktree is an agent's, and approve runs outside its sandbox: nothing
-# its config or tree names runs (an fsmonitor, hooks such as pre-push, an
-# ext:: transport). The agent ran its checks before proposing.
+# The worktree is an agent's, and approve runs outside its sandbox: what its
+# config or tree could name to run here doesn't (an fsmonitor, hooks such as
+# pre-push, an ext:: transport). Claude Code's sandbox keeps the repo's
+# config out of a sandboxed agent's reach, which covers the rest (an
+# sshCommand, a credential helper). The agent ran its checks before proposing.
 SAFE_GIT = ["-c", "core.fsmonitor=", "-c", "core.hooksPath=/dev/null", "-c", "protocol.ext.allow=never"]
 
 

@@ -73,7 +73,6 @@ ah_log() {
   ah_log_level_ok "$1" || return 0
   ah_log_dir
   local dir=$REPLY
-  local file=$dir/$2.log
   local -a args=("$@")
   if [[ -n ${CLAUDE_CODE_SESSION_ID:-} ]]; then
     local i named=''
@@ -83,8 +82,19 @@ ah_log() {
     if [[ -z $named ]]; then args+=(claude_session "$CLAUDE_CODE_SESSION_ID"); fi
   fi
   ah_log_line "${args[@]}"
+  # Inside an agent's sandbox the hub's logs folder is closed: its own
+  # scripts log to the folder it was given. Nothing outside the sandbox gets
+  # that far, so none of them writes a folder the agent can fill with links.
+  ah_log_append "$dir" "$2" ||
+    { [[ -n ${AGENT_HUB_SANDBOX_LOG_DIR:-} ]] && ah_log_append "$AGENT_HUB_SANDBOX_LOG_DIR" "$2"; } ||
+    true
+}
+
+# Appends $REPLY to <dir>/<component>.log; fails when it couldn't.
+ah_log_append() {
+  local dir=$1 file=$1/$2.log
   {
-    [[ -d $dir ]] || mkdir -p "$dir"
+    [[ -d $dir ]] || mkdir -p "$dir" || return 1
     # Bash can't read a file's size itself, so stat runs on about one write in
     # 64 rather than every one.
     if ((RANDOM % 64 == 0)) && [[ -f $file ]]; then
@@ -94,9 +104,11 @@ ah_log() {
     fi
     # Only a plain file or none: never through a link (an agent could link a
     # log to ~/.zshrc, and this runs outside its sandbox) nor into a FIFO,
-    # which would hold this until a reader came. Its logs folder is one no
-    # sandboxed agent may write (agents/sandbox.json), which closes the gap
-    # between the test and the write.
-    [[ ! -e $file && ! -L $file || -f $file && ! -L $file ]] && printf '%s\n' "$REPLY" >>"$file"
-  } 2>/dev/null || true
+    # which would hold this until a reader came. The hub's logs folder is one
+    # no sandboxed agent may write (agents/sandbox.json), which closes the
+    # gap between the test and the write.
+    if [[ ! -e $file && ! -L $file || -f $file && ! -L $file ]]; then
+      printf '%s\n' "$REPLY" >>"$file"
+    fi
+  } 2>/dev/null
 }

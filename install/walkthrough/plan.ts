@@ -64,8 +64,8 @@ export const ALWAYS = ['ghostty', 'tmux', 'jq']
 export const SANDBOX = ['bubblewrap', 'socat']
 // The Header runs btop.
 export const HEADER = ['btop']
-// The Side panel's Diagrams shrink a PNG too big to show with ImageMagick
-// (magick, or convert from 6).
+// The diagram viewer (Alt+D) and the diagram pane shrink a PNG too big to
+// show with ImageMagick (magick, or convert from 6).
 export const DIAGRAMS = ['imagemagick']
 
 // This repo's plugins, from its marketplace (.claude-plugin/marketplace.json).
@@ -140,7 +140,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptInfo'>): Lin
         : SANDBOX.includes(name)
           ? 'for the agent sandbox'
           : DIAGRAMS.includes(name)
-            ? 'for the Side panel’s Diagrams'
+            ? 'for diagrams too big to show'
             : ''
       lines.push({
         text: `  ${name.padEnd(width)}`,

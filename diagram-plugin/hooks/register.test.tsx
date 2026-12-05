@@ -97,6 +97,8 @@ const fakeRenders = (
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
+    // A file written in the scratch folder lands where keep() moves it.
+    if (e.argv[0] === 'mv' && e.argv[2]! in written) written[e.argv[3]!] = written[e.argv[2]!]!
     const out =
       e.argv[0] === 'mktemp'
         ? `${SCRATCH}\n`
@@ -438,6 +440,14 @@ test('a background job writes its tabs to a file named for the job', async ($, o
   expect(state.diagrams.map((d: { title: string }) => d.title)).toEqual(['Loop'])
 })
 
+test('the pane file is moved in whole, never written where it lies', async ($, on) => {
+  const { ran } = fakeRenders(on, { job: true })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Loop')
+  expect(ran).toContainEqual(['mv', '-fT', `${SCRATCH}/pane.json`, JOB_FILE])
+})
+
 test('a job keeps its file when its session ends', async ($, on) => {
   const { ran } = fakeRenders(on, { job: true })
 
@@ -451,7 +461,8 @@ test('a job drops the files of jobs that are gone, and no tab files', async ($, 
   const { ran } = fakeRenders(on, { job: true, listed, jobs: ['ab12cd34'] })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const removed = ran.filter(argv => argv[0] === 'rm').map(argv => argv[2])
+  // Not counting the scratch folder its pane file was written in.
+  const removed = ran.filter(argv => argv[0] === 'rm' && argv[2] !== SCRATCH).map(argv => argv[2])
   expect(removed).toEqual(['/home/test/.cache/claude-diagram-pane/panes/job-old.json'])
 })
 

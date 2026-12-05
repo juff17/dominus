@@ -172,10 +172,13 @@ export function selectedRun(s: MonitorsState): RunRow | null {
 }
 
 // The monitor the cursor was on, or null once it has left the list: what a
-// key acts on, rather than whichever row the cursor fell back to.
+// key acts on, rather than whichever row the cursor fell back to. One the
+// filter only hides hasn't left: the row the cursor shows is the one meant,
+// as Enter, a and o take it.
 function chosenRun(s: MonitorsState): RunRow | null {
   const r = selectedRun(s)
-  return r && (s.run.sel === null || r.key === s.run.sel) ? r : null
+  if (!r || s.run.sel === null || r.key === s.run.sel) return r
+  return allRunning(s).some(x => x.key === s.run.sel) ? r : null
 }
 
 export function selectedPr(s: MonitorsState): PrRow | null {
@@ -374,6 +377,14 @@ export function startedOne(s: MonitorsState, want: string): void {
 }
 
 
+// The drawer keeps the PRs it opened for while a refresh moves the list
+// under it; a mark made in it changes them, as its hint says.
+function remark(s: MonitorsState, d: Drawer, mark: () => void): void {
+  mark()
+  const now = targets(s)
+  if (now.length) d.prs = now
+}
+
 function drawerKey(s: MonitorsState, d: Drawer, key: string): Act {
   if (key === CTRL_S) return startAct(s, d)
   if (key === '\t' || key === '\x1b[Z') {
@@ -397,8 +408,8 @@ function drawerKey(s: MonitorsState, d: Drawer, key: string): Act {
     k: () => move(s, -1),
     '\x1b[B': () => move(s, 1),
     '\x1b[A': () => move(s, -1),
-    ' ': () => toggleMark(s),
-    '*': () => markAll(s),
+    ' ': () => remark(s, d, () => toggleMark(s)),
+    '*': () => remark(s, d, () => markAll(s)),
     '1': () => toggleWatch(d, 0),
     '2': () => toggleWatch(d, 1),
     '3': () => toggleWatch(d, 2),

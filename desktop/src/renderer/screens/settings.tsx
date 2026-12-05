@@ -51,7 +51,11 @@ export function Settings() {
   // One reset for everything, in General, in place of one on every row.
   const resetAll = async () => {
     if (!(await ask('Put every setting back to its default? The TUI, the tray and this app all change at once. Your instructions are kept.', 'Reset all', true))) return
-    await act('DELETE', '/v1/settings')
+    // Keybinds go back too: one tmux or Ghostty didn't take is said, as a
+    // change's is.
+    const r = await act('DELETE', '/v1/settings')
+    const warning = (r.body as { warning?: string | null } | null)?.warning
+    if (r.isOk && warning) say({ isOk: false, message: warning })
     reload()
   }
   return (

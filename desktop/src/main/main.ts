@@ -3,7 +3,7 @@
 // (terminals, opening folders, an editor, links).
 
 import { spawn } from 'node:child_process'
-import { join } from 'node:path'
+import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
 import { errorMessage, logger } from '../../../ghostty/core/log.ts'
@@ -103,7 +103,11 @@ const backend = (): Promise<Backend | null> => {
 }
 const shown = async (target: Target, open: () => Promise<string>): Promise<string> => openOrFocus(target, open, { backend: await backend(), log })
 
-ipcMain.handle('open:path', async (_e, path: string) => {
+// A folder or file to open comes from the window: an absolute path only,
+// so nothing reads as an option to code or as a path from elsewhere.
+const isPath = (p: unknown): p is string => typeof p === 'string' && isAbsolute(p)
+ipcMain.handle('open:path', async (_e, path: unknown) => {
+  if (!isPath(path)) return 'not a path'
   const why = await shown(folderTarget(path, await defaultAppName('inode/directory')), () => shell.openPath(path))
   if (why) log.warn('folder not opened', { path, err: why })
   return why
@@ -122,8 +126,8 @@ async function openUrl(url: string): Promise<string> {
 ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(url) : 'not a web link'))
 // The editor Alt+E opens: VS Code, in the agent's folder. VS Code itself
 // reuses a window that has the folder open; the front is ours to bring it to.
-ipcMain.handle('open:editor', (_e, path: string) =>
-  shown(
+ipcMain.handle('open:editor', (_e, path: unknown) =>
+  !isPath(path) ? 'not a path' : shown(
     editorTarget(path),
     () =>
       new Promise<string>(resolve => {

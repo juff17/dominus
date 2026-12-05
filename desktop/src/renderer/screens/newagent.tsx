@@ -29,7 +29,13 @@ export function NewAgent() {
   // As it shows in the field, ~ for home: what you type is kept as typed
   // (dominusd expands the ~), never rewritten under the caret.
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
-  const [branch, setBranch] = useState<'worktree' | 'current'>('worktree')
+  // A branch for each Runs in, as New agent in the hub keeps them
+  // (newagent.ts otherBranch): Default starts on Current branch, as the
+  // default folder may not be a repo (home, when none is set).
+  type Branch = 'worktree' | 'current'
+  const [branches, setBranches] = useState<Record<'select' | 'default', Branch>>({ select: 'worktree', default: 'current' })
+  const branch = branches[runsIn]
+  const setBranch = (b: Branch) => setBranches(x => ({ ...x, [runsIn]: b }))
   const [model, setModel] = useState('default')
   const [mode, setMode] = useState('auto')
   const [effort, setEffort] = useState('medium')
@@ -57,7 +63,7 @@ export function NewAgent() {
     setEffort(v('newAgent.task.effort', 'medium'))
     setChrome(v<string>('newAgent.task.chrome', 'off') === 'on')
     setSandbox(v('newAgent.task.sandbox', false))
-    setBranch(v('newAgent.task.branch', 'worktree'))
+    setBranches(x => ({ ...x, select: v('newAgent.task.branch', 'worktree') }))
     setDefaultFolder(v('general.folder', '') || '~')
   }, [settings.data])
   useEffect(() => {

@@ -199,6 +199,7 @@ test('the drawer: the list keeps j/k and space, 1–4 toggle what it watches', (
   assert.equal(s.view, 'prs')
   assert.deepEqual(s.drawer?.watch, { pipeline: true, comments: false, rebase: true, ping: true })
   assert.deepEqual(marked(s), ['https://github.com/jl/jstack/pull/9'])
+  assert.deepEqual(s.drawer?.prs.map(p => p.number), [9], 'a mark made in the drawer is what it starts')
   assert.equal(selRef(s), 'gad #77')
   keys(s, '\t')
   assert.equal(s.drawer?.focus, 'brief', 'tab goes to the brief, not the next view')
