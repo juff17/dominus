@@ -141,7 +141,7 @@ test('every section starts with a heading', () => {
 
 test('an alias row is its setting under another name, in another section', () => {
   const file = fresh()
-  const babysit = shownAs('prBabysit', 'Auto push changes')
+  const babysit = shownAs('prs', 'Auto push changes')
   assert.equal(babysit.key, 'approvals.push')
   assert.deepEqual(babysit.choices, row('approvals.push').choices)
   set(babysit.key, 'auto', file)
@@ -175,17 +175,24 @@ test('hosts: names typed comma or space apart, a scheme or path dropped; anythin
   assert.equal(show(row('monitors.githubHosts'), ['github.com', 'ghe.example']), 'github.com, ghe.example')
 })
 
-test('Settings › Monitors: PR, the key, Pipelines and Logs, each model and effort set there only', () => {
+test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its own settings', () => {
   const sec = SECTIONS.find(s => s.id === 'monitors')!
   assert.deepEqual(
     sec.rows.filter(r => 'head' in r).map(r => ('head' in r ? r.head : '')),
-    ['PR', 'Key', 'Pipelines', 'Logs'],
+    ['Running', 'Key'],
   )
-  const keys = sec.rows.filter(isSetting).map(r => r.key)
-  for (const k of ['newAgent.pr.model', 'newAgent.pr.effort', 'newAgent.logs.model', 'newAgent.logs.effort', 'monitors.pipelines.model', 'monitors.pipelines.effort']) {
-    assert.ok(keys.includes(k as never), k)
-    const elsewhere = SECTIONS.filter(x => x.id !== 'monitors' && x.rows.some(r => isSetting(r) && r.key === k))
-    assert.deepEqual(elsewhere.map(x => x.id), [], `${k} shows only in Monitors`)
+  const expected: Record<string, string[]> = {
+    prs: ['newAgent.pr.model', 'newAgent.pr.effort', 'newAgent.pr.mode', 'newAgent.pr.chrome'],
+    pipelines: ['monitors.pipelines.model', 'monitors.pipelines.effort'],
+    logs: ['newAgent.logs.model', 'newAgent.logs.effort', 'newAgent.logs.mode', 'newAgent.logs.chrome'],
+  }
+  for (const [id, list] of Object.entries(expected)) {
+    const keys = SECTIONS.find(s => s.id === id)!.rows.filter(isSetting).map(r => r.key)
+    for (const k of list) {
+      assert.ok(keys.includes(k as never), `${k} in ${id}`)
+      const elsewhere = SECTIONS.filter(x => x.id !== id && x.rows.some(r => isSetting(r) && r.key === k))
+      assert.deepEqual(elsewhere.map(x => x.id), [], `${k} shows only in ${id}`)
+    }
   }
   assert.equal(row('newAgent.logs.model').default, 'haiku')
   assert.equal(row('newAgent.logs.effort').default, 'low')

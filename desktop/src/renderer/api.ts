@@ -266,10 +266,13 @@ export function useQuestion(): Question | null {
   return question
 }
 
-// Stops a monitor once the user says yes, with the question x asks in the
-// hub. dominusd doesn't ask again: it takes the call as the answer.
+// Stops a monitor once the user says yes (unless hub.askStopMonitor is off),
+// with the question x asks in the hub. dominusd doesn't ask again: it takes
+// the call as the answer.
 export async function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: string): Promise<Result | null> {
-  if (!(await ask(`Stop monitor ${m.description}? ${owner} and its other monitors keep running.`, 'Stop monitor', true))) return null
+  const s = await call<SettingsRows>('GET', '/v1/settings')
+  const askFirst = s.status !== 200 || s.body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopMonitor')?.value !== false
+  if (askFirst && !(await ask(`Stop monitor ${m.description}? ${owner} and its other monitors keep running.`, 'Stop monitor', true, 'hub.askStopMonitor'))) return null
   return act('POST', `/v1/monitors/${enc(m.key)}/stop`)
 }
 

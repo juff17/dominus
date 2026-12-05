@@ -11,7 +11,6 @@ import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
-import { monitorsOf } from '../agents/board.ts'
 import { type Image, imageList } from '../core/images.ts'
 import { CLAUDE_DIR, CONF, TABS_SOCKET, claudeBin, expandHome } from '../core/paths.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
@@ -165,16 +164,6 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const a = need(ctx, req.params.agentId)
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
       return ok(transcriptPage(a, req.query.get('cursor'), limit))
-    }),
-
-    route('POST', '/v1/monitors/{monitorKey}/stop', 'act', async req => {
-      const key = req.params.monitorKey
-      const m = monitorsOf(ctx.agents()).find(x => x.key === key)
-      if (!m) throw notFound(t('desktop.api.monitorGone'))
-      // The API's caller has asked already: the question is its own.
-      const c = svc.stopMonitorCheck(m)
-      if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
-      return ok(body(await svc.stopMonitor(m)))
     }),
 
     route('GET', '/v1/folders', 'read', req => {

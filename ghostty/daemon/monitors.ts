@@ -4,7 +4,11 @@
 // (services/monitors/model.ts), so the forges are asked once for all.
 
 import { statSync } from 'node:fs'
+import { monitorsOf } from '../agents/board.ts'
+import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
+import { logger } from '../core/log.ts'
+import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { attachedFile } from '../services/monitors/attach.ts'
 import { readApprovals } from '../agents/proposals.ts'
@@ -20,6 +24,7 @@ import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, pipeKey, shownGates, 
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
 import { SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
+import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
@@ -162,6 +167,22 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   })
   return [
     route('GET', '/v1/monitors', 'read', () => ok(runningView(m))),
+    route('POST', '/v1/monitors/{monitorKey}/stop', 'act', async req => {
+      const key = req.params.monitorKey
+      const found = monitorsOf(ctx.agents()).find(x => x.key === key)
+      if (!found) throw notFound(t('desktop.api.monitorGone'))
+      // The API's caller has asked already: the question is its own.
+      const c = stopMonitorCheck(found)
+      if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
+      const w = {
+        agents: () => ctx.agents(),
+        log: logger('monitors'),
+        processes,
+        kill: (pid: number, sig: NodeJS.Signals) => process.kill(pid, sig),
+        markStopped,
+      }
+      return ok(actionBody(await stopMonitor(found, w)))
+    }),
 
     route('GET', '/v1/prs', 'read', async req => {
       if (req.query.get('refresh') === 'true') await m.refresh()

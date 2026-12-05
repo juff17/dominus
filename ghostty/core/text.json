@@ -34,12 +34,10 @@
       },
       "monitors": {
         "name": "Monitors",
-        "where": "what Alt+M lists, and how it starts monitors",
+        "where": "running monitors, attention and stop behaviour",
         "heads": {
-          "prs": "PR",
-          "key": "Key",
-          "pipelines": "Pipelines",
-          "logs": "Logs"
+          "running": "Running",
+          "key": "Key"
         },
         "aliases": {
           "keys.monitors": {
@@ -48,10 +46,11 @@
           }
         }
       },
-      "prBabysit": {
-        "name": "PR babysit",
-        "where": "pr-babysit monitors started from Alt+M, and the watcher every babysit runs",
+      "prs": {
+        "name": "PRs",
+        "where": "Alt+M’s PR list and pr-babysit monitors",
         "heads": {
+          "prs": "PRs",
           "agent": "Agent",
           "watcher": "Watcher",
           "actOnItsOwn": "Act on its own"
@@ -65,6 +64,14 @@
             "label": "Auto reply to reviewers",
             "sub": "after a fix is committed; posted under your name"
           }
+        }
+      },
+      "pipelines": {
+        "name": "Pipelines",
+        "where": "Alt+M’s Pipelines view and pipeline-watch monitors",
+        "heads": {
+          "pipelines": "Pipelines",
+          "agent": "Agent"
         }
       },
       "approvals": {
@@ -88,10 +95,11 @@
           }
         }
       },
-      "logger": {
-        "name": "Log watcher",
-        "where": "log-watcher monitors started from Alt+M › Logs, and what every watch_logs.py passes on",
+      "logs": {
+        "name": "Logs",
+        "where": "Alt+M’s Logs view and log-watcher monitors",
         "heads": {
+          "logs": "Sources & defaults",
           "agent": "Agent",
           "watcher": "Watcher"
         }
@@ -278,8 +286,7 @@
         "label": "Permission mode"
       },
       "newAgent.pr.effort": {
-        "label": "Effort",
-        "sub": "its mode and Chrome are PR babysit's"
+        "label": "Effort"
       },
       "newAgent.pr.chrome": {
         "label": "Chrome",
@@ -365,8 +372,7 @@
         "label": "Permission mode"
       },
       "newAgent.logs.effort": {
-        "label": "Effort",
-        "sub": "its mode and Chrome are Log watcher's"
+        "label": "Effort"
       },
       "newAgent.logs.chrome": {
         "label": "Chrome",

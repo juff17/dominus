@@ -10,12 +10,13 @@
 // can wait minutes for its answer, and the agent can move on meanwhile.
 
 import type { Agent } from '../agents/classify.ts'
-import { monitorsOf, watches } from '../agents/board.ts'
+import { watches } from '../agents/board.ts'
 import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
 import { type BgSpawn, type LaunchSpec, launch } from '../agents/launch.ts'
 import { answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
-import { type StopWorld, describeStop, stopMonitor as stopMonitorProcess } from '../agents/stop.ts'
+import type { StopWorld } from '../agents/stop.ts'
+import { type Monitored, stopMonitor as stopOneMonitor, stopMonitorCheck } from './monitors/stop.ts'
 import type { Fields, Logger } from '../core/log.ts'
 import { brief, clean } from '../core/plain.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
@@ -38,8 +39,6 @@ export type AgentWorld = StopWorld & {
   now: () => number
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
 }
-
-export type Monitored = ReturnType<typeof monitorsOf<Agent>>[number]
 
 // ------------------------------------------------------------ close
 
@@ -95,12 +94,7 @@ export function restartAllCheck(agents: readonly Agent[]): Check & { ids: string
   return { question: t('hub.notes.restartAllAsk', { n: stopped.length }), ids: stopped.map(a => a.id) }
 }
 
-const monitorWords = (m: Monitored) => ({ name: clean(m.description), title: m.agent.title })
-
-export function stopMonitorCheck(m: Monitored): Check {
-  if (m.state === 'ended') return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
-  return { question: t('hub.notes.stopMonitorAsk', monitorWords(m)) }
-}
+export { stopMonitorCheck, type Monitored }
 
 // ------------------------------------------------------------ the services
 
@@ -234,25 +228,7 @@ export function agentServices(w: AgentWorld): AgentServices {
     return n === still.length ? ok(message) : bad(message)
   }
 
-  // Stops only that monitor: it ends the monitor's own process group, which
-  // leaves the session and its other monitors running. The session sees
-  // only that its watcher died and re-arms it, so markStopped leaves word
-  // for the re-armed watcher to say the user stopped it. The monitor is
-  // read again as the watch has it now: it may have ended, or its session
-  // restarted under a new pid, which finding its process goes by.
-  async function stopMonitor(m: Monitored): Promise<Result> {
-    const words = monitorWords(m)
-    const now = monitorsOf(w.agents()).find(x => x.key === m.key) ?? m
-    if (now.state === 'ended') {
-      w.log.info('monitor stopped', { id: m.agent.id, task: m.task, ok: false, reason: 'ended' })
-      return info(t('hub.notes.monitorEnded', words), 'ended')
-    }
-    const r = stopMonitorProcess(now, w)
-    if (r.unreadable !== undefined) w.log.warn('processes unreadable', { err: r.unreadable })
-    const told = describeStop(r, now, words)
-    w.log[told.level](told.message, told.fields)
-    return told.tone === 'ok' ? ok(told.text) : told.tone === 'gone' ? warn(told.text) : bad(told.text)
-  }
+  const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, w)
 
   // claude --bg prints the job's id and returns.
   async function start(spec: LaunchSpec): Promise<Result<{ name: string }>> {

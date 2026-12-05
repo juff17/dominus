@@ -63,7 +63,7 @@ export type MonitorsState = {
   // Settings › Approvals' editing rows, read as a key reaches the panel, so
   // a change made while Monitors is open counts.
   edit: () => EditPrefs
-  // Settings' hub.endedFor: how many hours an ended monitor stays listed.
+  // Settings' hub.endedFor: how many minutes an ended monitor stays listed.
   endedFor: number
   agents: Agent[]
   proposals: Proposal[]
