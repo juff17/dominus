@@ -308,6 +308,18 @@ test('x on a background agent stops it with claude stop', async () => {
   assert.equal(w.notes[0].text, 'Stopped Run the suite; claude attach job2 resumes it')
 })
 
+test('x on a job that died mid-turn removes it with claude rm, as claude stop leaves it listed', async () => {
+  const failed = { ...doneTab, pane: null, jobId: 'job3', stopped: true, failed: true }
+  const w = world({ agents: () => [failed] })
+  await w.act.closeAgent(failed, 'bg')?.yes()
+  assert.deepEqual(w.calls, [['run', '/bin/claude', 'rm', 'job3'], ['tabs', 'kill-session', '-t', '=term-job3']])
+  assert.equal(w.notes[0].text, 'Removed Run the suite; claude --resume still lists its conversation')
+  const bad = world({ rules: [{ kind: 'run', has: ['rm'], r: { ok: false, err: 'has unpushed commits\n' } }], agents: () => [failed] })
+  await bad.act.closeAgent(failed, 'bg')?.yes()
+  assert.deepEqual(bad.calls, [['run', '/bin/claude', 'rm', 'job3']])
+  assert.equal(bad.notes[0].text, "Couldn't close Run the suite: has unpushed commits")
+})
+
 test('x on a background agent offers a to stop asking, and stops at once once that is off', async () => {
   const bg = { ...doneTab, pane: null, jobId: 'job2' }
   assert.equal(world({ agents: () => [bg] }).act.closeAgent(bg, 'bg')?.skip, 'hub.askStopAgent')

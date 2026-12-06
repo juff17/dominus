@@ -7,7 +7,8 @@
 // One that died mid-turn, as every working agent does in a reboot, Claude
 // Code marks failed, and only --all lists a failed job. It can be restarted
 // like the rest, but `claude stop` can't settle it, so it shows only for
-// FAILED_KEEP_MS after its last write rather than forever.
+// FAILED_KEEP_MS after its last write rather than forever, and closing it
+// removes it with `claude rm` instead.
 
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { isRecord } from '../core/json.ts'
@@ -138,5 +139,6 @@ export function stoppedAgent(projects: string, j: Job): Agent {
     monitor: false,
     monitors: [],
     stopped: true,
+    ...(j.state === 'failed' ? { failed: true } : {}),
   }
 }

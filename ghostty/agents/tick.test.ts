@@ -467,9 +467,9 @@ test('a job that died mid-turn shows stopped and is restarted; a finished, a sto
   setRestart(true)
   const { d, restarted } = agentd({ jobs: [...JOBS, ...REBOOT_JOBS] })
   const agents = await listedTick(d)
-  assert.deepEqual(agents.filter(a => a.stopped).map(a => [a.id, a.jobId, a.title]), [
-    ['stopped-session', 'stop1', 'nightly fix'],
-    ['mid-turn', 'mid1', 'rebasing onto main'],
+  assert.deepEqual(agents.filter(a => a.stopped).map(a => [a.id, a.jobId, a.title, Boolean(a.failed)]), [
+    ['stopped-session', 'stop1', 'nightly fix', false],
+    ['mid-turn', 'mid1', 'rebasing onto main', true],
   ])
   assert.deepEqual(restarted, ['stop1', 'mid1'])
   setRestart(false)

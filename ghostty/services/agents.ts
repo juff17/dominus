@@ -237,6 +237,13 @@ export function agentServices(w: AgentWorld): AgentServices {
       if (r.ok) await dropTerm()
       return done(r, t('hub.notes.closedTab', words))
     }
+    // `claude stop` says ok to a job that died mid-turn but leaves it failed,
+    // so it would stay on the board: `claude rm` takes it off the list.
+    if (a.failed) {
+      const rm = await w.run([w.claude, 'rm', a.jobId as string])
+      if (rm.ok) await dropTerm()
+      return done(rm, t('hub.notes.removedJob', words))
+    }
     const stop = await stopJob()
     if (stop.ok) await dropTerm()
     return done(stop, t('hub.notes.stoppedJob', words))

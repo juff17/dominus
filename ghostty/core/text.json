@@ -1928,6 +1928,7 @@
       "closedTabJob": "Closed {place} and stopped {title}; {resume} resumes it",
       "closedTab": "Closed {place} ({title})",
       "stoppedJob": "Stopped {title}; {resume} resumes it",
+      "removedJob": "Removed {title}; claude --resume still lists its conversation",
       "monitorEnded": "{name} has already ended",
       "monitorNoProcess": "Couldn't find the process for {name}; it may have just ended",
       "monitorStopped": "Stopped {name}; {title} keeps running",

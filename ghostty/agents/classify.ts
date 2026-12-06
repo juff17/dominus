@@ -71,6 +71,9 @@ export type Agent = {
   // A background agent with no process (agents/stopped.ts), in Idle until
   // it's restarted.
   stopped?: boolean
+  // Stopped because it died mid-turn: `claude stop` leaves such a job as it
+  // is, so closing it takes `claude rm` (services/agents.ts close).
+  failed?: boolean
 }
 
 // null when unknown: a process list from before `since` can't have seen it.

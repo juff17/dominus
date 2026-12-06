@@ -254,7 +254,7 @@ export function createAgentd({
     // An old failed one stays cached, so its transcript isn't looked for
     // again every scan only to be left off.
     stopped = stoppedJobs(jobs, live).flatMap(j => {
-      const key = `${j.id}\0${j.sessionId}`
+      const key = `${j.id}\0${j.sessionId}\0${j.state}`
       keys.add(key)
       let agent = stoppedCache.get(key)
       if (!agent) stoppedCache.set(key, (agent = stoppedAgent(join(claudeDir, 'projects'), j)))
