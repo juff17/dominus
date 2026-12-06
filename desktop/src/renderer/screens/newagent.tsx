@@ -22,9 +22,9 @@ export function NewAgent() {
   const settings = useApi<SettingsView>('/v1/settings')
   const folders = useApi<{ folders: { path: string; isGitRepo: boolean; branch: string | null }[] }>('/v1/folders?limit=8')
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
-  // Each pasted image keeps the number its [Image #n] in the task says, as
-  // the TUI's New agent keeps it: one removed leaves a gap, never renumbers
-  // the rest under their placeholders.
+  // Pasted images show as thumbnails under the task, never as [Image #n]
+  // typed into it: that placeholder is the TUI's, whose text box can't show
+  // a picture. Each is sent as long as its thumbnail stays.
   const { images, paste, remove } = usePasted('agent')
   const [runsIn, setRunsIn] = useState<'select' | 'default'>('select')
   // As it shows in the field, ~ for home: what you type is kept as typed
@@ -92,8 +92,8 @@ export function NewAgent() {
       hasChrome: chrome,
       isSandboxed: sandbox,
       inWorktree: branch === 'worktree',
-      // Only those whose placeholder is still in the task.
-      images: images.filter(im => prompt.includes(`[Image #${im.n}]`)).map(({ n, path }) => ({ n, path })),
+      // Numbered 1, 2… as sent: the agent is told [Image #1] is the first.
+      images: images.map(({ path }, i) => ({ n: i + 1, path })),
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
     const mine = currentNav().opened
@@ -120,15 +120,6 @@ export function NewAgent() {
       if (found && currentNav().route === from && !asking()) openAgent(found)
       if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
     }, 700)
-  }
-  const onPaste = async (e: ClipboardEvent) => {
-    const added = await paste(e)
-    if (added.length) setPrompt(p => `${p}${p && !p.endsWith(' ') ? ' ' : ''}${added.map(im => `[Image #${im.n}]`).join(' ')}`)
-  }
-  const removeImage = (n: number) => {
-    remove(n)
-    // Its placeholder and the one space before it, and nothing else of the task.
-    setPrompt(t => t.replace(` [Image #${n}]`, '').replace(`[Image #${n}]`, ''))
   }
   return (
     <>
@@ -158,9 +149,9 @@ export function NewAgent() {
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span class="lbl">Task</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--patina)' }}>
-              <textarea aria-label="Task" rows={4} ref={autoFocus} value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} onPaste={e => void onPaste(e)} style={{ border: 0, background: 'transparent', font: '13px/20px var(--font-ui)', resize: 'none', outline: 'none' }} />
+              <textarea aria-label="Task" rows={4} ref={autoFocus} value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} onPaste={e => void paste(e)} style={{ border: 0, background: 'transparent', font: '13px/20px var(--font-ui)', resize: 'none', outline: 'none' }} />
               <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
-                <Thumbs images={images} remove={removeImage} />
+                <Thumbs images={images} remove={remove} />
                 <span class="grow" />
                 <span class="sub" style={{ fontSize: 11.5 }}>
                   Paste images

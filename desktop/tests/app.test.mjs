@@ -193,7 +193,7 @@ test('New agent starts a background agent with what the form says', async () => 
 // Through the real clipboard and Ctrl+V: a paste made up in the page keeps
 // its items readable after the event, a real one doesn't (the image's type
 // was read too late, and every pasted screenshot was refused as not one).
-test('a pasted screenshot shows as a thumbnail: a click opens it, × takes it out', async () => {
+test('a pasted screenshot shows as a thumbnail, not text in the task: a click opens it, × takes it out', async () => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
   await t.app.evaluate(async ({ clipboard, nativeImage, ClipboardItem }, b64) => {
     await clipboard.write([new ClipboardItem({ 'image/png': nativeImage.createFromBuffer(Buffer.from(b64, 'base64')).toPNG() })])
@@ -206,7 +206,7 @@ test('a pasted screenshot shows as a thumbnail: a click opens it, × takes it ou
   await task.press('Control+V')
   const open = dialog.getByRole('button', { name: 'Open Image #1' })
   await open.waitFor()
-  assert.equal(await task.inputValue(), 'Fix this [Image #1]')
+  assert.equal(await task.inputValue(), 'Fix this')
   await until('the thumbnail to load', async () => (await open.locator('img').evaluate(i => i.naturalWidth)) > 0)
   assert.equal(await toast().filter({ hasText: "wasn't added" }).count(), 0)
 
@@ -222,6 +222,16 @@ test('a pasted screenshot shows as a thumbnail: a click opens it, × takes it ou
   await dialog.getByRole('button', { name: 'Remove Image #1' }).click()
   await open.waitFor({ state: 'detached' })
   assert.equal(await task.inputValue(), 'Fix this')
+
+  // Pasted again it's #2 on its thumbnail, and goes to the agent as #1.
+  await task.press('Control+V')
+  await dialog.getByRole('button', { name: 'Open Image #2' }).waitFor()
+  assert.equal(await task.inputValue(), 'Fix this')
+  const before = w.calls('claude-calls').length
+  await dialog.getByRole('button', { name: 'Start agent' }).click()
+  const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
+  assert.match(bg.args.at(-1), /\[Image #1\] is \/\S+\.png\b/)
+  assert.match(bg.args.at(-1), /My prompt:\nFix this$/)
 })
 
 test('the palette finds agents and runs actions', async () => {
