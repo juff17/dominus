@@ -330,7 +330,7 @@ test('with tmux failing, a tick still classifies, and no tab is linked or unlink
   assert.deepEqual(tmux.tmuxCalls(), [])
 })
 
-// As `claude agents --json` lists them: a background job with no process,
+// As `claude agents --json --all` lists them: a background job with no process,
 // one still running (bgjob's, live in the fixture), and an interactive session.
 const JOBS = [
   { id: 'stop1', sessionId: 'stopped-session', kind: 'background', name: 'nightly fix', cwd: '/p/dominus/.claude/worktrees/fix-it', startedAt: BASE - 3_600_000, state: 'blocked' },
@@ -384,7 +384,7 @@ test('a stopped job whose session is live again is not listed twice', async () =
 })
 
 // A session started as a monitor: its transcript begins with the command.
-const MONITOR_JOB = { id: 'mon1', sessionId: 'stopped-monitor', kind: 'background', name: 'pipeline ci', cwd: '/p/ci', startedAt: BASE, state: 'stopped' }
+const MONITOR_JOB = { id: 'mon1', sessionId: 'stopped-monitor', kind: 'background', name: 'pipeline ci', cwd: '/p/ci', startedAt: BASE, state: 'blocked' }
 mkdirSync(join(box.claude, 'projects', '-p-ci'), { recursive: true })
 writeFileSync(
   join(box.claude, 'projects', '-p-ci', 'stopped-monitor.jsonl'),
@@ -393,7 +393,7 @@ writeFileSync(
 
 // A task started with no --name: Claude Code lists it by its whole prompt,
 // and titles it after its first reply.
-const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE, state: 'stopped' }
+const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE, state: 'blocked' }
 mkdirSync(join(box.claude, 'projects', '-p-web'), { recursive: true })
 writeFileSync(
   join(box.claude, 'projects', '-p-web', 'stopped-unnamed.jsonl'),
@@ -450,6 +450,37 @@ test('with Restart stopped agents on, each stopped task agent is restarted once 
   assert.deepEqual(restarted, ['stop1'])
   assert.ok(existsSync(join(run, 'restarted', 'stop1')))
   setRestart(false)
+})
+
+// What a reboot leaves, as --all lists it: a job that died mid-turn (failed),
+// one from days ago that did too, one that finished and one you stopped.
+// None has a transcript, so each was last active when it started.
+const DAY = 24 * 3600_000
+const REBOOT_JOBS = [
+  { id: 'mid1', sessionId: 'mid-turn', kind: 'background', name: 'rebasing onto main', cwd: '/p/dominus', startedAt: BASE - 3_600_000, state: 'failed' },
+  { id: 'old1', sessionId: 'old-failed', kind: 'background', name: 'rail keys', cwd: '/p/dominus', startedAt: BASE - 4 * DAY, state: 'failed' },
+  { id: 'fin1', sessionId: 'finished', kind: 'background', name: 'merged', cwd: '/p/dominus', startedAt: BASE - 3_600_000, state: 'done' },
+  { id: 'off1', sessionId: 'stopped-by-you', kind: 'background', name: 'closed', cwd: '/p/dominus', startedAt: BASE - 3_600_000, state: 'stopped' },
+]
+
+test('a job that died mid-turn shows stopped and is restarted; a finished, a stopped and a days-old failed one are left off', async () => {
+  setRestart(true)
+  const { d, restarted } = agentd({ jobs: [...JOBS, ...REBOOT_JOBS] })
+  const agents = await listedTick(d)
+  assert.deepEqual(agents.filter(a => a.stopped).map(a => [a.id, a.jobId, a.title]), [
+    ['stopped-session', 'stop1', 'nightly fix'],
+    ['mid-turn', 'mid1', 'rebasing onto main'],
+  ])
+  assert.deepEqual(restarted, ['stop1', 'mid1'])
+  setRestart(false)
+})
+
+test('a failed job leaves the board three days after its last write', async () => {
+  setRestart(false)
+  const { d, tick } = agentd({ jobs: REBOOT_JOBS })
+  assert.ok((await listedTick(d)).some(a => a.id === 'mid-turn'))
+  tick(3 * DAY)
+  assert.ok(!(await listedTick(d)).some(a => a.id === 'mid-turn'))
 })
 
 test('two processes on one session make one agent, the one in a tab', async () => {

@@ -18,7 +18,7 @@ import { HUB_SHOWN_FORMAT, PANE_FORMAT, type Pane, hubUnlinkArgs, paneOf, parseH
 import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
-import { parseJobs, stoppedAgent, stoppedJobs } from './stopped.ts'
+import { parseJobs, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { respawnOnce } from './respawn.ts'
 
 export const TICK_MS = 1000
@@ -51,11 +51,12 @@ const CLAUDE = claudeBin()
 // Runs claude with a time limit, so one that hangs can't stop the ticks.
 const runClaude = (args: string[], timeout: number) => runBig([CLAUDE, ...args], { timeout })
 
-// `claude agents --json`, the background sessions Claude Code keeps; null
-// when it failed.
+// `claude agents --json --all`, the background sessions Claude Code keeps,
+// failed ones too (stopped.ts); null when it failed.
+const LIST_JOBS = ['agents', '--json', '--all']
 async function listJobsDefault(): Promise<string | null> {
-  const r = await runClaude(['agents', '--json'], LIST_TIMEOUT_MS)
-  if (!r.ok) warnOnce(log, 'command failed', new Error(r.err), { cmd: [CLAUDE, 'agents', '--json'] })
+  const r = await runClaude(LIST_JOBS, LIST_TIMEOUT_MS)
+  if (!r.ok) warnOnce(log, 'command failed', new Error(r.err), { cmd: [CLAUDE, ...LIST_JOBS] })
   return r.ok ? r.out : null
 }
 
@@ -228,7 +229,7 @@ export function createAgentd({
     jobsAt = at
     listing = listJobs()
       .then(text => readJobs(text, live))
-      .catch(err => warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, 'agents', '--json'] }))
+      .catch(err => warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] }))
       .finally(() => {
         listing = null
       })
@@ -240,21 +241,24 @@ export function createAgentd({
     try {
       jobs = parseJobs(JSON.parse(text))
     } catch (err) {
-      warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, 'agents', '--json'] })
+      warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
       return
     }
     if (!jobs) {
-      warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, 'agents', '--json'] })
+      warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, ...LIST_JOBS] })
       return
     }
     jobsKnown = true
     const keys = new Set<string>()
-    stopped = stoppedJobs(jobs, live).map(j => {
+    const at = now()
+    // An old failed one stays cached, so its transcript isn't looked for
+    // again every scan only to be left off.
+    stopped = stoppedJobs(jobs, live).flatMap(j => {
       const key = `${j.id}\0${j.sessionId}`
       keys.add(key)
       let agent = stoppedCache.get(key)
       if (!agent) stoppedCache.set(key, (agent = stoppedAgent(join(claudeDir, 'projects'), j)))
-      return agent
+      return shown(j, agent.since, at) ? [agent] : []
     })
     for (const key of stoppedCache.keys()) if (!keys.has(key)) stoppedCache.delete(key)
     if (!readOnly && !stopping && settings()['hub.restartStopped']) restartStopped(stopped)
