@@ -176,6 +176,33 @@ test('terminal and transcript', async () => {
   assert.equal((await get('/v1/agents/nobody/transcript')).status, 404)
 })
 
+test('changes: the files an agent changed, one file’s diff, and what is refused', async () => {
+  // s-done works in api, a repo with no commit yet: its new file is an
+  // uncommitted change, and there's no branch to compare.
+  const file = join(w.root, 'projects', 'api', 'login.js')
+  writeFileSync(file, 'export const path = "/"\n')
+  try {
+    const c = (await get('/v1/agents/s-done/changes')).body
+    assert.equal(c.base, 'work')
+    assert.equal(c.main, null)
+    assert.deepEqual(
+      c.files.map(f => [f.path, f.status, f.add]),
+      [['login.js', 'A', 1]],
+    )
+    assert.deepEqual(c.counts, { work: 1, branch: null })
+    const d = (await get('/v1/agents/s-done/changes/diff?path=login.js&space=true&full=true')).body
+    assert.match(d.diff, /^\+export const path = "\/"$/m)
+    // A path the base doesn't list reads nothing, wherever it points.
+    assert.equal((await get('/v1/agents/s-done/changes/diff?path=../web/x')).body.diff, '')
+    assert.equal((await get('/v1/agents/s-done/changes?base=branch')).status, 422)
+    assert.equal((await get('/v1/agents/s-done/changes?base=--output=/tmp/x')).status, 422)
+    assert.equal((await get('/v1/agents/s-done/changes/diff')).status, 422)
+    assert.equal((await get('/v1/agents/nobody/changes')).status, 404)
+  } finally {
+    rmSync(file)
+  }
+})
+
 test('diagrams: listed and served as the image the pane drew', async () => {
   const list = (await get('/v1/agents/s-done/diagrams')).body.diagrams
   assert.deepEqual(list.map(x => x.title), ['Login flow'])

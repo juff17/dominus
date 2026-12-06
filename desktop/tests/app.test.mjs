@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
 import { isHeadless, launch, until } from './harness.mjs'
@@ -180,6 +180,79 @@ test('opening a finished agent marks it read, and a stopped one restarts', async
   await page.locator('section[aria-label=Idle]').getByText('nightly').click()
   await page.getByRole('button', { name: 'Restart' }).first().click()
   await until('claude respawn', async () => w.calls('claude-calls').some(c => c.args[0] === 'respawn' && c.args[1] === 'job-stopped'))
+})
+
+// login-bug works in api: made a repo here with a branch off main, one
+// commit on it and uncommitted work, then put back as it was.
+test('Changes: the files against main, side by side or inline, another base, keys, a note typed into the agent', async () => {
+  const api = join(w.root, 'projects', 'api')
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+    return r.stdout.trim()
+  }
+  const lines = n => Array.from({ length: n }, (_, i) => `line ${i + 1}`)
+  git('checkout', '-qb', 'main')
+  writeFileSync(join(api, 'login.js'), `${lines(20).join('\n')}\n`)
+  git('add', '.')
+  git('commit', '-qm', 'Start')
+  git('checkout', '-qb', 'fix-login')
+  writeFileSync(join(api, 'login.js'), `${lines(20).map(l => (l === 'line 3' ? 'cookie path /' : l)).join('\n')}\n`)
+  git('commit', '-qam', 'Set the cookie path')
+  writeFileSync(join(api, 'login.js'), `${lines(20).map(l => (l === 'line 3' ? 'cookie path /' : l === 'line 18' ? 'line eighteen' : l)).join('\n')}\n`)
+  writeFileSync(join(api, 'notes.md'), 'Why the path\n')
+  try {
+    await nav('session')
+    await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+    await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
+    const tab = page.getByRole('tab', { name: /^Changes/ })
+    await until('the count on the tab', async () => /2/.test(await tab.innerText()))
+    await tab.click()
+    const ch = page.getByTestId('changes')
+    await ch.getByRole('button', { name: /Compare fix-login against main/ }).waitFor()
+    const files = ch.locator('nav[aria-label="Changed files"]')
+    assert.match(await files.innerText(), /login\.js[\s\S]*\+2[\s\S]*−2[\s\S]*M[\s\S]*notes\.md[\s\S]*\+1[\s\S]*A/)
+    // Side by side: the old line left, the new right, the stretch between folded.
+    const body = page.getByTestId('diff-body')
+    await until('the diff', async () => /cookie path \//.test(await body.innerText()))
+    assert.ok(await body.locator('.cd-pair .cd-del').filter({ hasText: 'line 3' }).count())
+    const gap = body.getByRole('button', { name: /Show \d+ unchanged lines/ })
+    assert.equal(await gap.count(), 1)
+    await gap.click()
+    await until('the gap opened', async () => /line 10/.test(await body.innerText()))
+    await shot('changes-split')
+    // Inline, and kept so.
+    await ch.getByRole('radio', { name: 'Inline' }).click()
+    await body.locator('.cd-line.cd-add').first().waitFor()
+    assert.equal(await page.evaluate(() => localStorage.getItem('dominus.changes.layout')), 'inline')
+    // j opens the next file, a new one, every line added.
+    await page.keyboard.press('j')
+    await until('notes.md open', async () => (await files.locator('[aria-current=true]').innerText()).includes('notes.md'))
+    await until('its lines', async () => /Why the path/.test(await body.innerText()))
+    // Uncommitted only, then the one commit.
+    await ch.getByRole('button', { name: /^Compare/ }).click()
+    const menu = page.getByRole('menu', { name: 'Compare against' })
+    assert.match(await menu.innerText(), /Uncommitted changes[\s\S]*2 files[\s\S]*fix-login against main[\s\S]*2 files[\s\S]*Set the cookie path/)
+    await menu.getByRole('menuitemradio', { name: /Set the cookie path/ }).click()
+    await until('the commit alone', async () => !/notes\.md/.test(await files.innerText()))
+    await ch.getByRole('button', { name: /^Compare/ }).click()
+    await page.getByRole('menuitemradio', { name: /Uncommitted changes/ }).click()
+    await until('the uncommitted line', async () => /line eighteen/.test(await body.innerText()) || (await files.innerText()).includes('notes.md'))
+    // A note on a line, typed into its terminal.
+    await files.getByRole('button', { name: /login\.js/ }).click()
+    await until('line eighteen', async () => /line eighteen/.test(await body.innerText()))
+    await body.locator('.cd-line.cd-add').filter({ hasText: 'line eighteen' }).hover()
+    await page.getByRole('button', { name: 'Note to login-bug on line 18' }).click()
+    await page.getByRole('form', { name: 'Note to login-bug on line 18' }).locator('textarea').fill('Why eighteen?')
+    await page.getByRole('button', { name: 'Send to login-bug' }).click()
+    await until('sent', async () => /Sent to login-bug/.test(await toast().innerText()))
+    await shot('changes-note')
+    await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+    await until('the note in its terminal', async () => /About login\.js:18 \(`line eighteen`\): Why eighteen\?/.test(await page.getByTestId('terminal').innerText()))
+  } finally {
+    for (const f of ['login.js', 'notes.md', '.git']) rmSync(join(api, f), { recursive: true, force: true })
+    spawnSync('git', ['init', '-q', api])
+  }
 })
 
 test('New agent starts a background agent with what the form says', async () => {

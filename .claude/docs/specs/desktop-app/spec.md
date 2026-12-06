@@ -272,6 +272,7 @@ What ships in which stage. The canvas is the reference for layout.
 | Sidebar | 4 | Collapses to icons, and Session opens it collapsed. Shows the counts and the gear. No key hints, no CPU meter |
 | Board | 4 | Four kanban lanes plus a monitors strip. A card only opens its agent. Hovering a working card shows its last reply. No buttons, diff bars or coloured times on cards |
 | Session | 4 | Live terminal, Transcript and Diagrams tabs, and an inspector (context, branch, worktree, monitors) |
+| Session › Changes | after 8 | The files the agent changed, by folder, and one file's diff side by side or inline (inline when the window is too narrow), as VS Code shows it. Compares against the uncommitted changes, the branch against main (committed or not), or one commit (`GET /v1/agents/{agentId}/changes`). n and p go between changes, j and k between files. Viewed folds a file until it changes. A note on a line is typed into the agent's terminal with the file and line, never while a prompt or question waits on it. The inspector gives way to the diff |
 | New agent | 4 | A dialog over the Board. Images drop in or paste. No command preview |
 | Approvals | 4 | The push review, with a commits checklist, a side-by-side diff and a gate until every file is seen. Reject, Push and Go to session |
 | Monitors | 5 | Running in a master-detail layout, plus PRs (with an attach sheet), Pipelines and Logs. Kinds, events, pipeline and branch states are not colour-coded |

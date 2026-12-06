@@ -35,9 +35,28 @@ const THEME = {
 const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
-// argv empty runs your shell. `onExit` hears the program end.
-export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void }) {
+// Types text into the program and presses Enter, as a paste: a note from
+// the Changes tab. Resolves once it's sent.
+export type Typer = (text: string) => Promise<void>
+
+// How long a program that just started gets to draw before it's typed into,
+// at most: text sent before it reads its keys would be lost.
+const SETTLE_MS = 400
+const START_MS = 8000
+
+// argv empty runs your shell. `onExit` hears the program end. `onTyper`
+// gets a Typer while the program runs, and null once it's gone. `isShown`
+// false keeps it running out of sight (the Changes tab types notes into the
+// agent's): it takes the keys only while shown.
+export function Term({ argv, cwd, onExit, onTyper, isShown = true }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; isShown?: boolean }) {
   const host = useRef<HTMLDivElement>(null)
+  const live = useRef<Terminal | null>(null)
+  const shown = useRef(isShown)
+  shown.current = isShown
+  useEffect(() => {
+    if (isShown && !document.querySelector('.scrim')) live.current?.focus()
+    else if (!isShown && host.current?.contains(document.activeElement)) live.current?.blur()
+  }, [isShown])
   useEffect(() => {
     const el = host.current
     if (!el) return
@@ -71,16 +90,36 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
       return true
     })
     term.open(el)
+    live.current = term
     fit.fit()
     // tmux's mouse-mode changes go to xterm.js whole (mouse.ts).
     const steady = mouseSteadier(text => term.write(text))
-    const offData = D().pty.onData((tid, text) => tid === id && steady.push(text))
+    // When the program last drew: it's typed into once it has, and gone quiet.
+    const born = Date.now()
+    let drew = 0
+    let ended = false
+    const offData = D().pty.onData((tid, text) => {
+      if (tid !== id) return
+      drew = Date.now()
+      steady.push(text)
+    })
     const offExit = D().pty.onExit((tid, code) => {
       if (tid !== id) return
+      ended = true
+      onTyper?.(null)
       steady.flush()
       term.write(`\r\n\x1b[2m[ended${code ? ` with ${code}` : ''}]\x1b[0m\r\n`)
       onExit?.(code)
     })
+    // A paste, bracketed when the program asked for that (xterm.js knows),
+    // so a note of several lines arrives whole, then Enter on its own.
+    const type: Typer = async text => {
+      while (!ended && Date.now() - born < START_MS && (!drew || Date.now() - drew < SETTLE_MS)) await new Promise(r => setTimeout(r, 100))
+      if (ended) throw new Error('its terminal ended')
+      term.paste(text)
+      D().pty.write(id, '\r')
+    }
+    onTyper?.(type)
     const input = term.onData(d => D().pty.write(id, d))
     void D().pty.open(id, argv, cwd, term.cols, term.rows)
     const ro = new ResizeObserver(() => {
@@ -90,8 +129,10 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
     ro.observe(el)
     // Not from under a dialog: a terminal that remounts (a restart, dominusd
     // back) would take the keys typed into it, Enter and all.
-    if (!document.querySelector('.scrim')) term.focus()
+    if (shown.current && !document.querySelector('.scrim')) term.focus()
     return () => {
+      live.current = null
+      onTyper?.(null)
       ro.disconnect()
       osc.dispose()
       input.dispose()
@@ -102,5 +143,5 @@ export function Term({ argv, cwd, onExit }: { argv: string[]; cwd: string; onExi
       term.dispose()
     }
   }, [argv.join('\0'), cwd])
-  return <div ref={host} class="term" data-testid="terminal" />
+  return <div ref={host} class="term" data-testid="terminal" hidden={!isShown} />
 }

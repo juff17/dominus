@@ -37,6 +37,7 @@ const dominus = {
     path: (p: string): Promise<string> => ipcRenderer.invoke('open:path', p),
     url: (u: string): Promise<string> => ipcRenderer.invoke('open:url', u),
     editor: (p: string): Promise<string> => ipcRenderer.invoke('open:editor', p),
+    file: (p: string, line: number): Promise<string> => ipcRenderer.invoke('open:file', p, line),
     env: (p: string): Promise<string> => ipcRenderer.invoke('open:env', p),
   },
 }

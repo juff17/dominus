@@ -118,14 +118,26 @@ export const gitOrThrow: Git = (cwd, args) => {
   return r.out
 }
 
+// A git that failed: its exit code (null when it was killed or never ran)
+// and what it said, so a caller can tell "no such ref" from a real failure.
+export type GitFailure = Error & { exit: number | null; stderr: string }
+export const isGitFailure = (e: unknown): e is GitFailure => e instanceof Error && 'stderr' in e
+
 // The same, without holding the loop it runs in: dominusd answers every
 // client from one, and a push's diff is three git calls of up to 20 s.
+// GIT_OPTIONAL_LOCKS=0: reading a working tree never takes the index lock,
+// which would fail an agent's own commit that runs meanwhile.
 export const gitAsync: Git = (cwd, args) =>
   new Promise((resolve, reject) => {
-    const child = execFile('git', ['-c', 'core.fsmonitor=', '-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 20_000 }, (err, out, errOut) => {
+    const env = { ...process.env, GIT_OPTIONAL_LOCKS: '0' }
+    const child = execFile('git', ['-c', 'core.fsmonitor=', '-C', cwd, ...args], { encoding: 'utf8', maxBuffer: 1 << 24, timeout: 20_000, env }, (err, out, errOut) => {
       if (!err) return resolve(out)
-      if ((err as NodeJS.ErrnoException).code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && out.length > 1 << 20) return resolve(out)
-      reject(new Error((errOut || err.message).trim().split('\n')[0] || 'git failed'))
+      const code = (err as NodeJS.ErrnoException).code as unknown
+      if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' && out.length > 1 << 20) return resolve(out)
+      const failure = new Error((errOut || err.message).trim().split('\n')[0] || 'git failed') as GitFailure
+      failure.exit = typeof code === 'number' ? code : null
+      failure.stderr = errOut
+      reject(failure)
     })
     child.stdin?.end()
   })

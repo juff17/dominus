@@ -433,6 +433,67 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/changes:
+    get:
+      operationId: getAgentChanges
+      x-scope: read
+      summary: The files the agent changed in its folder, against a base
+      description: |
+        What git says changed in the agent's repo, as VS Code's source
+        control and a PR's diff show it. `work` is the uncommitted changes
+        (the working tree against HEAD). `branch` is everything since the
+        branch left main or master, committed or not. A commit's id is that
+        one commit. New files git doesn't ignore count in both working-tree
+        bases. The desktop's Changes tab reads it.
+      tags: [Agents]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+        - { $ref: '#/components/parameters/ChangeBase' }
+        - { $ref: '#/components/parameters/IgnoreSpace' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The files
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Changes' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/changes/diff:
+    get:
+      operationId: getAgentChangeDiff
+      x-scope: read
+      summary: One changed file's diff, against the same base
+      description: |
+        Only a file the base lists: a path it doesn't (gone since, or never
+        changed) answers an empty diff. A new file's diff is written as git
+        would, every line added; a link's is its target.
+      tags: [Agents]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+        - { $ref: '#/components/parameters/ChangeBase' }
+        - { $ref: '#/components/parameters/IgnoreSpace' }
+        - { in: query, name: path, required: true, schema: { type: string }, description: The file, as the list names it }
+        - { in: query, name: full, schema: { type: boolean, default: false }, description: The whole file as context, for its unchanged lines }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The diff
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, diff, isCut]
+                properties:
+                  path: { type: string }
+                  diff: { type: string, description: Unified diff text }
+                  isCut: { type: boolean, description: The text stopped at 1 MB }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/transcript:
     get:
       operationId: getAgentTranscript
@@ -1588,6 +1649,16 @@ paths:
 
 components:
   parameters:
+    ChangeBase:
+      in: query
+      name: base
+      schema: { type: string }
+      description: "work, branch, or a commit's id. Left out, branch when the agent's branch left a main, else work"
+    IgnoreSpace:
+      in: query
+      name: space
+      schema: { type: boolean, default: false }
+      description: Ignore changes in whitespace, as git diff -w
     AgentId:
       in: path
       name: agentId
@@ -2087,6 +2158,45 @@ components:
               binary: { type: boolean }
         diff: { type: string, description: Unified diff text }
         isCut: { type: boolean, description: The text stopped at 1 MB }
+
+    Changes:
+      type: object
+      required: [root, branch, main, base, files, counts, commits]
+      properties:
+        root: { type: string, description: The repo's top folder; paths are under it }
+        branch: { type: [string, 'null'], description: HEAD's branch, null when detached }
+        main: { type: [string, 'null'], description: 'What the branch base compares with (main, master, origin/main), null when there is none or the branch is it' }
+        base: { type: string, description: The base the files are against }
+        files:
+          type: array
+          items:
+            type: object
+            required: [path, status]
+            properties:
+              path: { type: string }
+              old: { type: string, description: The path before a rename }
+              status: { type: string, description: 'git''s letter: A, M, D, R…' }
+              untracked: { type: boolean, description: New and not yet added }
+              add: { type: integer }
+              del: { type: integer }
+              binary: { type: boolean }
+        counts:
+          type: object
+          required: [work, branch]
+          description: How many files each working-tree base lists, for the picker
+          properties:
+            work: { type: integer }
+            branch: { type: [integer, 'null'] }
+        commits:
+          type: array
+          description: The branch's commits since main, newest first, at most 30; with no branch base, HEAD's last 30
+          items:
+            type: object
+            required: [sha, subject, at]
+            properties:
+              sha: { type: string }
+              subject: { type: string }
+              at: { type: integer, description: Commit time, ms since the epoch }
 
     Role:
       type: string

@@ -132,6 +132,8 @@ ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(
 // bring it to.
 const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'ghostty', 'bin', 'ghostty-editor')
 ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor('--dir', path)))
+// A changed file at a line, from a session's Changes tab.
+ipcMain.handle('open:file', (_e, path: unknown, line: unknown) => (!isPath(path) ? 'not a path' : inEditor('--file', path, Number.isInteger(line) && (line as number) > 0 ? (line as number) : 0)))
 // The hub checkout's .env, for Tickets' setup: made from .env.example when
 // there's none, then opened in the same editor. Only a file named .env, or
 // the one DOMINUS_ENV_FILE names: the page is no place to say which files
@@ -142,29 +144,34 @@ ipcMain.handle('open:env', (_e, path: unknown) => {
   if (why) log.warn('env not copied', { path, err: why })
   return inEditor('--file', path)
 })
-function inEditor(how: '--dir' | '--file', path: string): Promise<string> {
-  return shown(
-    editorTarget(path),
-    () =>
-      new Promise<string>(resolve => {
-        // What it says on stderr is why it didn't open (no such editor, the
-        // folder gone).
-        const child = spawn(EDITOR, [how, path], { stdio: ['ignore', 'ignore', 'pipe'] })
-        let said = ''
-        child.stderr.setEncoding('utf8')
-        child.stderr.on('data', (d: string) => (said += d))
-        child.on('error', err => {
-          log.warn('editor not opened', { path, err: errorMessage(err) })
-          resolve(errorMessage(err))
-        })
-        child.on('close', code => {
-          if (code === 0) return resolve('')
-          const why = said.trim().split('\n').at(-1) || `exit ${code}`
-          log.warn('editor not opened', { path, exit: code, err: why })
-          resolve(why)
-        })
-      }),
-  )
+// A window that shows the file already is brought forward and left as it
+// is, unless a line is asked for: then the editor goes there (VS Code reuses
+// the window), and the window comes forward after.
+async function inEditor(how: '--dir' | '--file', path: string, line = 0): Promise<string> {
+  const run = () => runEditor(how, path, line)
+  if (!line) return shown(editorTarget(path), run)
+  const why = await run()
+  return why || shown(editorTarget(path), async () => '')
+}
+function runEditor(how: '--dir' | '--file', path: string, line: number): Promise<string> {
+  return new Promise<string>(resolve => {
+    // What it says on stderr is why it didn't open (no such editor, the
+    // folder gone).
+    const child = spawn(EDITOR, [how, path, ...(line ? ['--line', String(line)] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
+    let said = ''
+    child.stderr.setEncoding('utf8')
+    child.stderr.on('data', (d: string) => (said += d))
+    child.on('error', err => {
+      log.warn('editor not opened', { path, err: errorMessage(err) })
+      resolve(errorMessage(err))
+    })
+    child.on('close', code => {
+      if (code === 0) return resolve('')
+      const why = said.trim().split('\n').at(-1) || `exit ${code}`
+      log.warn('editor not opened', { path, exit: code, err: why })
+      resolve(why)
+    })
+  })
 }
 
 // What a terminal copies (tmux's OSC 52, Ctrl+Shift+C): text only, and not

@@ -7,6 +7,8 @@
 // it runs headless too.
 
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { launch, until } from './harness.mjs'
@@ -220,6 +222,32 @@ const STATES = [
     },
   ],
   [
+    // flaky-test works in api, given a long branch and a deep, long path
+    // (before()): the Changes tab with its files and diff, inline where
+    // side by side has no room.
+    'session, changes',
+    async () => {
+      await page.getByRole('tab', { name: /^Changes/ }).click()
+      await page.getByTestId('diff-body').locator('.cd-pair, .cd-line').first().waitFor()
+    },
+  ],
+  [
+    'session, changes, compare against',
+    async () => {
+      await page.getByTestId('changes').getByRole('button', { name: /^Compare/ }).click()
+      await page.getByRole('menu', { name: 'Compare against' }).waitFor()
+    },
+  ],
+  [
+    'session, changes, a note',
+    async () => {
+      await page.keyboard.press('Escape')
+      await page.getByTestId('diff-body').locator('.cd-add').first().hover()
+      await page.getByRole('button', { name: /^Note to flaky-test on line/ }).first().click()
+      await page.locator('form[aria-label^="Note to flaky-test"]').waitFor()
+    },
+  ],
+  [
     'session of the long-named agent',
     async () => {
       await page.locator('aside[aria-label=Agents] button').filter({ hasText: 'investigate' }).first().click()
@@ -334,6 +362,26 @@ const reason = e => {
   return [lines[0], ...lines.slice(1).filter(l => /intercepts|not visible|not enabled|outside|waiting for/.test(l)).slice(-2)].join(' / ')
 }
 
+// api as a repo whose branch, long-named, changed a file deep in long
+// folders and added one, with a line too long for any window.
+function changedRepo(dir) {
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const deep = join(dir, 'services', 'payments-reconciliation', 'nightly-ledger-export')
+  mkdirSync(deep, { recursive: true })
+  const file = join(deep, 'retry-late-upstream-exports-twice-before-dropping.ts')
+  const lines = Array.from({ length: 40 }, (_, i) => `export const step${i} = ${i}`)
+  git('checkout', '-qb', 'main')
+  writeFileSync(file, `${lines.join('\n')}\n`)
+  git('add', '.')
+  git('commit', '-qm', 'Start')
+  git('checkout', '-qb', 'investigate-why-the-nightly-reconciliation-job-drops-rows')
+  writeFileSync(file, `${lines.map((l, i) => (i === 5 ? `${l} // ${LONG}` : i === 30 ? 'export const late = true' : l)).join('\n')}\n`)
+  writeFileSync(join(dir, 'README.md'), `${LONG}\n`)
+}
+
 // LAYOUT_SIZES=960x600,1920x1080 checks only those sizes.
 const only = process.env.LAYOUT_SIZES?.split(',').map(s => s.split('x').map(Number))
 const sizes = only ?? SIZES
@@ -348,6 +396,7 @@ before(async () => {
   assert.equal(r.body.isOk, true, r.body.message)
   assert.equal((await t.d.call('POST', '/v1/todos', { title: LONG, folder: join(t.w.root, 'projects', 'web') })).status, 201)
   await until('the long-named agent', async () => (await t.d.get('/v1/agents')).body.agents.some(a => a.prompt.startsWith('Investigate')))
+  changedRepo(join(t.w.root, 'projects', 'api'))
   // The first read of the sprint board takes longer than a step may wait.
   await t.d.call('POST', '/v1/tickets/refresh')
   await until('the sprint board', async () => (await t.d.get('/v1/tickets')).body.tickets?.length > 0, 30000)

@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
-import { Term } from './terminal.tsx'
+import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
+import { Term, type Typer } from './terminal.tsx'
 
 const GROUPS: [State, string][] = [
   ['needs', 'NEEDS YOU'],
@@ -111,8 +112,22 @@ export function Session() {
   )
 }
 
+// How often Changes reads git again while it shows, besides after each of
+// the agent's tool calls: an edit made elsewhere shows within this.
+const CHANGES_EVERY_MS = 8000
+
+// Why a note can't be typed into the agent now, or ''. A permission prompt
+// or a question on its screen would take the Enter as its answer.
+function noteBlockOf(a: Agent): string {
+  if (a.isStopped) return `${nameOf(a)} is stopped: restart it to send it a note`
+  // A dialog it couldn't pin to one tool call reads as input: Enter would
+  // answer that too.
+  if (a.need === 'permission' || a.need === 'question' || a.need === 'input') return `${nameOf(a)} is waiting on you: answer it in Terminal first`
+  return ''
+}
+
 function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
-  const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
+  const [tab, setTab] = useState(first === 'shell' || first === 'changes' ? first : 'terminal')
   // Leaving the shell only lets go of it: it's the agent's terminal on the
   // tab server (ShellTerminal), so the Shell tab again finds it as it was.
   useEffect(() => {
@@ -128,6 +143,22 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
+  // What the agent changed, read again after each of its tool calls and,
+  // while the tab shows, every few seconds. Its count is the tab's.
+  const [view, setView] = useState<ChangeView>({ space: false })
+  const [tick, setTick] = useState(0)
+  useEffect(() => {
+    if (tab !== 'changes') return
+    const t = setInterval(() => setTick(n => n + 1), CHANGES_EVERY_MS)
+    return () => clearInterval(t)
+  }, [tab])
+  const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
+  // Changes stays put once opened, so going back finds the same file; the
+  // agent's terminal runs on behind it, for notes to be typed into.
+  const [changesOpened, setChangesOpened] = useState(tab === 'changes')
+  if (tab === 'changes' && !changesOpened) setChangesOpened(true)
+  const typer = useRef<Typer | null>(null)
+  const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
   return (
     <>
       <section aria-label="Session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -158,9 +189,11 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" class="b b-line" onClick={() => void D().open.editor(a.cwd).then(opened)}>
             Editor
           </button>
-          <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
-            Details
-          </button>
+          {tab !== 'changes' && (
+            <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
+              Details
+            </button>
+          )}
           {ended ? null : a.pane && (
             <button type="button" class="b b-line" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
               Show in Ghostty
@@ -190,22 +223,29 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" role="tab" class="tab" aria-selected={tab === 'shell'} onClick={() => setTab('shell')}>
             Shell
           </button>
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'It has ended: its changes are in its folder' : undefined} onClick={() => setTab('changes')}>
+            Changes {changes.data && <span class="pill">{changes.data.files.length}</span>}
+          </button>
           {/* With none drawn there is nothing of this agent's to open. */}
           <button type="button" role="tab" class="tab" aria-selected="false" disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => go({ screen: 'diagrams', agentId: a.id })}>
             Diagrams <span class="pill">{ndiagrams}</span>
           </button>
         </div>
-        {tab === 'terminal' && <AgentTerminal a={a} />}
+        {(tab === 'terminal' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
+              typer.current = t
+            }} />}
+        {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
         {/* An exit typed there ends the shell, and the tab with it; one
             that failed stays up, to show why. */}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
       </section>
-      <Inspector a={a} open={details} close={() => setDetails(false)} />
+      {/* Changes takes the width the Inspector would: a diff needs it. */}
+      {tab !== 'changes' && <Inspector a={a} open={details} close={() => setDetails(false)} />}
     </>
   )
 }
 
-function AgentTerminal({ a }: { a: Agent }) {
+function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void }) {
   const { isUp } = useLive()
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
@@ -233,7 +273,7 @@ function AgentTerminal({ a }: { a: Agent }) {
   }, [isUp])
   if (why)
     return (
-      <div class="term" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10 }}>
+      <div class="term" hidden={!isShown} style={{ display: isShown ? 'flex' : 'none', alignItems: 'center', justifyContent: 'center', flexDirection: 'column', gap: 10 }}>
         <span class="sub">{why}</span>
         {a.isStopped && (
           <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/restart`).then(() => setN(x => x + 1))}>
@@ -242,8 +282,8 @@ function AgentTerminal({ a }: { a: Agent }) {
         )}
       </div>
     )
-  if (!argv) return <div class="term" />
-  return <Term argv={argv.argv} cwd={argv.cwd} />
+  if (!argv) return <div class="term" hidden={!isShown} />
+  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} onTyper={onTyper} />
 }
 
 // The Shell tab: the agent's own terminal on the tab server, the one the hub's

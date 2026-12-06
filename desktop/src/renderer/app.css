@@ -170,3 +170,65 @@ table.grid tbody tr:hover { background: #1f2625; }
 .diff .add { background: #242c1f; color: #c4ec92; }
 .term { flex: 1; min-height: 0; margin: 12px 18px 18px; border-radius: 10px; background: var(--crust); border: 1px solid var(--patina); padding: 10px 12px; overflow: hidden; }
 .term .xterm { height: 100%; }
+
+/* A session's Changes tab (screens/changes.tsx): the files the agent
+   changed down the side, the open one's diff beside, as VS Code shows it. */
+.cd { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* It stays mounted behind the other tabs, keeping its place. */
+.cd[hidden] { display: none; }
+.cd-bar { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 18px; }
+.cd-bar .b, .cd-head .b { border: 1px solid var(--surface1); background: transparent; color: var(--text); font-weight: 500; }
+.cd-bar .b:hover:not(:disabled), .cd-head .b:hover:not(:disabled) { background: #1f2625; }
+.cd-menu { position: absolute; z-index: 5; top: 46px; left: 18px; width: 380px; max-height: 70vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: #1b1f1e; border: 1px solid var(--surface1); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.cd-menu .cap { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--subtext0); }
+.cd-menu .rule { margin: 4px 0; height: 1px; background: var(--surface0); }
+.cd-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 0; border-radius: 8px; text-align: left; background: transparent; color: var(--text); font: 13px var(--font-ui); }
+.cd-opt:hover, .cd-opt[aria-checked=true] { background: var(--surface0); }
+.cd-opt .tick { width: 14px; flex-shrink: 0; color: var(--patina); font-weight: 700; }
+.cd-frame { flex: 1; min-height: 0; display: flex; margin: 0 18px 18px; border-radius: 10px; border: 1px solid var(--surface0); background: var(--crust); overflow: hidden; }
+.cd-files { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid #1d2120; overflow: auto; font: 12px/18px var(--font-mono); }
+.cd-dir { display: flex; align-items: center; gap: 6px; padding: 5px 8px 3px; color: var(--subtext0); }
+.cd-file { width: 100%; display: flex; align-items: center; gap: 8px; padding: 3px 8px; border: 0; border-radius: 6px; text-align: left; background: transparent; color: var(--subtext1); font: 12px/18px var(--font-mono); }
+.cd-file:hover { background: #1f2625; }
+.cd-file[aria-current=true] { background: #1f2625; color: var(--text); outline: 1px solid var(--patina); outline-offset: -1px; }
+.cd-file.viewed { opacity: .55; }
+.cd-file .st { width: 12px; text-align: right; font-weight: 700; }
+.cd-keys { margin-top: auto; padding: 8px; font: 11px var(--font-ui); color: var(--overlay1); }
+.cd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cd-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid #1d2120; background: var(--mantle); }
+.cd-head .b { height: 26px; }
+.cd-check { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--subtext0); }
+.cd-check input { accent-color: var(--patina); margin: 0; }
+.cd-scroll { flex: 1; min-width: 0; overflow: auto; font: 12px/20px var(--font-mono); }
+.cd-strip { position: relative; width: 12px; flex-shrink: 0; background: var(--mantle); border-left: 1px solid #1d2120; }
+.cd-strip span { position: absolute; left: 2px; right: 2px; min-height: 3px; border-radius: 1px; }
+.cd-hunk { padding: 2px 12px; background: rgba(187, 158, 226, .08); color: var(--mauve); white-space: pre; }
+.cd-gap { width: 100%; height: 26px; border: 0; border-top: 1px solid #1d2120; border-bottom: 1px solid #1d2120; background: var(--mantle); color: var(--blue); font: 12px var(--font-ui); }
+.cd-gap:hover { background: #1a1e1d; }
+.cd-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.cd-pair > .cd-side:first-child { border-right: 1px solid #1d2120; }
+.cd-side, .cd-line { position: relative; display: flex; min-width: 0; }
+.cd-n { width: 40px; flex-shrink: 0; padding-right: 8px; text-align: right; color: var(--overlay0); user-select: none; }
+.cd-line .cd-n:first-child { padding-right: 6px; }
+.cd-sign { width: 14px; flex-shrink: 0; user-select: none; }
+.cd-t { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.cd-del { background: rgba(242, 100, 126, .10); }
+.cd-del .cd-n { background: rgba(242, 100, 126, .18); color: var(--subtext0); }
+.cd-del .cd-sign { color: var(--red); }
+.cd-add { background: rgba(166, 227, 95, .09); }
+.cd-add .cd-n { background: rgba(166, 227, 95, .16); color: var(--subtext0); }
+.cd-add .cd-sign { color: var(--green); }
+.cd-fill { background: repeating-linear-gradient(135deg, var(--mantle) 0 4px, var(--crust) 4px 8px); }
+.cd-cur { box-shadow: inset 2px 0 var(--patina); }
+.cd-plus { position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; padding: 0; border: 0; border-radius: 4px; background: var(--patina); color: var(--crust); font: 700 12px/16px var(--font-ui); opacity: 0; }
+.cd-side:hover .cd-plus, .cd-line:hover .cd-plus, .cd-plus:focus-visible { opacity: 1; }
+.cd-note { border-top: 1px solid #1d2120; border-bottom: 1px solid #1d2120; background: var(--mantle); }
+.cd-note form { margin: 8px 10px 10px 54px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 8px; background: var(--base); border: 1px solid var(--patina); font: 12.5px/18px var(--font-ui); }
+.cd-note textarea { resize: none; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--surface1); background: var(--crust); font: 12.5px/18px var(--font-ui); outline: none; }
+.cd-note textarea:focus { border-color: var(--patina); }
+.cd-note .b { height: 26px; }
+/* A narrow window gives the diff the room: the file list narrows first. */
+@container screen (max-width: 999px) {
+  .cd-files { width: 180px; }
+  .cd-menu { width: min(380px, calc(100% - 36px)); }
+}

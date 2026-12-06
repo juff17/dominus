@@ -26,6 +26,7 @@ import { LockHeld, lock } from '../core/lock.ts'
 import { REVIEWED, RUN, STOPPED, TRAY_LISTS } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
+import { changeRoutes } from './changes.ts'
 import { type Context, createContext } from './context.ts'
 import { BOUND_ROUTES, MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
 import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
@@ -85,6 +86,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
     route('GET', '/v1/snapshot', 'read', req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
     route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),
+    ...changeRoutes(ctx),
     ...proposalRoutes(ctx),
     ...monitorRoutes(ctx, monitors),
     ...ticketRoutes(ctx, tickets),

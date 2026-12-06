@@ -6,8 +6,9 @@
 #                                the workspace (layout.conf)
 #   ghostty-editor --dir <dir>   that folder, from the hub (hub/peek.ts
 #                                openEditor): an agent's, background ones too
-#   ghostty-editor --file <file> that file, from the desktop app (Tickets'
-#                                Open .env)
+#   ghostty-editor --file <file> [--line <n>]
+#                                that file, from the desktop app (Tickets'
+#                                Open .env, a session's Changes at a line)
 
 source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
 
@@ -27,9 +28,11 @@ say() {
 
 from_hub=
 file=
+line=
 if [[ ${1:-} == --file ]]; then
   from_hub=1
   file=${2:-}
+  [[ ${3:-} == --line && ${4:-} =~ ^[0-9]+$ ]] && line=$4
   if [[ ! -f $file ]]; then
     ah_log warn editor "no file to open" file "$file"
     say "$(words shell.editor.noFile file="$file")"
@@ -66,5 +69,7 @@ case $window in
   new) args=(-n) ;;
   reuse) args=(-r) ;;
 esac
+# VS Code's way to open a file at a line.
+[[ -n $line ]] && args+=(-g) && target=$file:$line
 # Its own session, so the editor outlives the tmux job that started it.
 setsid -f "$editor" "${args[@]}" "$target" >/dev/null 2>&1
