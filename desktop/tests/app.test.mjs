@@ -190,6 +190,40 @@ test('New agent starts a background agent with what the form says', async () => 
   await page.getByTestId('session-title').filter({ hasText: 'Add a health check endpoint' }).waitFor()
 })
 
+// Through the real clipboard and Ctrl+V: a paste made up in the page keeps
+// its items readable after the event, a real one doesn't (the image's type
+// was read too late, and every pasted screenshot was refused as not one).
+test('a pasted screenshot shows as a thumbnail: a click opens it, × takes it out', async () => {
+  const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+  await t.app.evaluate(async ({ clipboard, nativeImage, ClipboardItem }, b64) => {
+    await clipboard.write([new ClipboardItem({ 'image/png': nativeImage.createFromBuffer(Buffer.from(b64, 'base64')).toPNG() })])
+  }, png)
+  await nav('board')
+  await page.getByRole('button', { name: 'New agent' }).click()
+  const dialog = page.getByRole('dialog', { name: 'New agent' })
+  const task = dialog.getByLabel('Task')
+  await task.fill('Fix this')
+  await task.press('Control+V')
+  const open = dialog.getByRole('button', { name: 'Open Image #1' })
+  await open.waitFor()
+  assert.equal(await task.inputValue(), 'Fix this [Image #1]')
+  await until('the thumbnail to load', async () => (await open.locator('img').evaluate(i => i.naturalWidth)) > 0)
+  assert.equal(await toast().filter({ hasText: "wasn't added" }).count(), 0)
+
+  await open.click()
+  const view = page.getByRole('dialog', { name: 'Image #1' })
+  await view.waitFor()
+  await shot('pasted-image')
+  // Escape closes the image, not New agent under it.
+  await page.keyboard.press('Escape')
+  await view.waitFor({ state: 'detached' })
+  assert.equal(await dialog.count(), 1)
+
+  await dialog.getByRole('button', { name: 'Remove Image #1' }).click()
+  await open.waitFor({ state: 'detached' })
+  assert.equal(await task.inputValue(), 'Fix this')
+})
+
 test('the palette finds agents and runs actions', async () => {
   await nav('board')
   await page.keyboard.press('Control+k')

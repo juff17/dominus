@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
-import { pastedImages, autoFocus, ICON, Icon, Scrim, Seg, Switch } from '../ui.tsx'
+import { autoFocus, ICON, Icon, Scrim, Seg, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { sandboxMode, sandboxed } from '../../../../ghostty/agents/sandbox-policy.ts'
 
 type Choice = { value: string; label: string }
@@ -25,8 +25,7 @@ export function NewAgent() {
   // Each pasted image keeps the number its [Image #n] in the task says, as
   // the TUI's New agent keeps it: one removed leaves a gap, never renumbers
   // the rest under their placeholders.
-  const [images, setImages] = useState<{ n: number; path: string }[]>([])
-  const lastImage = useRef(0)
+  const { images, paste, remove } = usePasted('agent')
   const [runsIn, setRunsIn] = useState<'select' | 'default'>('select')
   // As it shows in the field, ~ for home: what you type is kept as typed
   // (dominusd expands the ~), never rewritten under the caret.
@@ -94,7 +93,7 @@ export function NewAgent() {
       isSandboxed: sandbox,
       inWorktree: branch === 'worktree',
       // Only those whose placeholder is still in the task.
-      images: images.filter(im => prompt.includes(`[Image #${im.n}]`)),
+      images: images.filter(im => prompt.includes(`[Image #${im.n}]`)).map(({ n, path }) => ({ n, path })),
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
     const mine = currentNav().opened
@@ -123,14 +122,13 @@ export function NewAgent() {
     }, 700)
   }
   const onPaste = async (e: ClipboardEvent) => {
-    const paths = await pastedImages(e, 'agent')
-    if (!paths.length) return
-    // Numbered from a ref, not this render's images: a second paste whose
-    // upload ends meanwhile would take the same number.
-    const n0 = Math.max(lastImage.current, images.reduce((n, im) => Math.max(n, im.n), 0))
-    lastImage.current = n0 + paths.length
-    setImages(i => [...i, ...paths.map((path, k) => ({ n: n0 + k + 1, path }))])
-    setPrompt(p => `${p}${p && !p.endsWith(' ') ? ' ' : ''}${paths.map((_, k) => `[Image #${n0 + k + 1}]`).join(' ')}`)
+    const added = await paste(e)
+    if (added.length) setPrompt(p => `${p}${p && !p.endsWith(' ') ? ' ' : ''}${added.map(im => `[Image #${im.n}]`).join(' ')}`)
+  }
+  const removeImage = (n: number) => {
+    remove(n)
+    // Its placeholder and the one space before it, and nothing else of the task.
+    setPrompt(t => t.replace(` [Image #${n}]`, '').replace(`[Image #${n}]`, ''))
   }
   return (
     <>
@@ -161,30 +159,8 @@ export function NewAgent() {
             <span class="lbl">Task</span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--patina)' }}>
               <textarea aria-label="Task" rows={4} ref={autoFocus} value={prompt} onInput={e => setPrompt((e.target as HTMLTextAreaElement).value)} onPaste={e => void onPaste(e)} style={{ border: 0, background: 'transparent', font: '13px/20px var(--font-ui)', resize: 'none', outline: 'none' }} />
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                {images.map(({ n, path: p }) => (
-                  <span key={p} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '4px 8px 4px 4px', borderRadius: 8, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
-                    <span style={{ width: 36, height: 26, borderRadius: 5, background: 'var(--surface0)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                      <Icon d={ICON.image} size={16} color="var(--overlay2)" />
-                    </span>
-                    <span class="mono" style={{ fontSize: 11.5 }}>
-                      Image #{n} · {p.split('/').pop()}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`Remove Image #${n}`}
-                      class="sub"
-                      style={{ border: 0, background: 'transparent' }}
-                      onClick={() => {
-                        setImages(x => x.filter(y => y.path !== p))
-                        // Its placeholder and the one space before it, and nothing else of the task.
-                        setPrompt(t => t.replace(` [Image #${n}]`, '').replace(`[Image #${n}]`, ''))
-                      }}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
+              <div style={{ display: 'flex', alignItems: 'flex-end', gap: 8 }}>
+                <Thumbs images={images} remove={removeImage} />
                 <span class="grow" />
                 <span class="sub" style={{ fontSize: 11.5 }}>
                   Paste images

@@ -3,7 +3,7 @@
 
 import { useState } from 'preact/hooks'
 import { type Agent, act, ago, call, enc, home, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, Seg, pastedImages } from '../ui.tsx'
+import { Empty, Seg, Thumbs, usePasted } from '../ui.tsx'
 
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
@@ -26,7 +26,7 @@ export function TodoScreen() {
   const [scope, setScope] = useState<'all' | 'repo'>('all')
   const [by, setBy] = useState<'category' | 'repo'>('category')
   const [text, setText] = useState('')
-  const [images, setImages] = useState<string[]>([])
+  const { images, paste, remove, clear } = usePasted('todo')
   const [sel, setSel] = useState<Set<string>>(new Set())
   // Not chosen: dominusd starts it as Settings › Todo › Hand-off says.
   const [where, setWhere] = useState<'worktree' | 'branch' | null>(null)
@@ -61,20 +61,20 @@ export function TodoScreen() {
   // One at a time: a double click would start two filers.
   const fileIt = () =>
     addOnce(async () => {
-      const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map((path, i) => ({ n: i + 1, path })) })
+      const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map(({ path }, i) => ({ n: i + 1, path })) })
       if (res.isOk) {
         setText('')
-        setImages([])
+        clear()
       }
     })
   // The pictures pasted go with it, as with File it, rather than riding
   // along on the next one.
   const addByHand = () =>
     addOnce(async () => {
-      const res = await act('POST', '/v1/todos', { title: text.trim(), folder, ...(images.length ? { images: images.map((path, i) => ({ n: i + 1, path })) } : {}) })
+      const res = await act('POST', '/v1/todos', { title: text.trim(), folder, ...(images.length ? { images: images.map(({ path }, i) => ({ n: i + 1, path })) } : {}) })
       if (res.isOk) {
         setText('')
-        setImages([])
+        clear()
       }
     })
   const chosen = open.filter(t => sel.has(t.id))
@@ -173,15 +173,14 @@ export function TodoScreen() {
           placeholder="Describe the item and let Claude file it"
           value={text}
           onInput={e => setText((e.target as HTMLInputElement).value)}
-          onPaste={async e => {
-            const paths = await pastedImages(e, 'todo')
-            if (paths.length) setImages(i => [...i, ...paths])
-          }}
+          onPaste={e => void paste(e)}
           style={{ border: 0, background: 'transparent', outline: 'none' }}
         />
-        <span class="sub" style={{ fontSize: 11.5 }}>
-          {images.length ? `${images.length} image${images.length > 1 ? 's' : ''}` : 'images paste in'}
-        </span>
+        {!images.length && (
+          <span class="sub" style={{ fontSize: 11.5 }}>
+            images paste in
+          </span>
+        )}
         <button type="button" class="b b-line" disabled={!text.trim()} onClick={() => void addByHand()}>
           Add by hand
         </button>
@@ -189,6 +188,7 @@ export function TodoScreen() {
           File it
         </button>
       </form>
+      <Thumbs images={images} remove={remove} />
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {order.map(g => (
           <section key={g} aria-label={g} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
