@@ -19,8 +19,12 @@ export type Armed = { description: string; command: string; at: number }
 // before then can't have seen it.
 export type TranscriptMonitor = Armed & { task: string; runningAt: number; events: MonitorEvent[]; ended: Ended | null }
 // custom is set with /rename, agent at launch (--name), and ai is the title
-// Claude Code makes up itself.
-export type Names = { custom: string; agent: string; ai: string }
+// Claude Code makes up itself. A background session started with no name is
+// renamed later with a slug made from the start of its prompt, written as
+// both its ai title and its agent name. The hub's prompts start with the
+// hub's own paragraph, so that slug names the sandbox rules, not the task:
+// it is kept as `auto` and the title before it (`prev`) stays the ai title.
+export type Names = { custom: string; agent: string; ai: string; auto: string; prev: string }
 
 export type Transcript = {
   // The latest prompt, and the one that started the session, which says
@@ -60,7 +64,7 @@ export function emptyTranscript(): Transcript {
     monitors: {},
     armed: {},
     queued: [],
-    names: { custom: '', agent: '', ai: '' },
+    names: { custom: '', agent: '', ai: '', auto: '', prev: '' },
   }
 }
 
@@ -175,7 +179,23 @@ function addName(t: Transcript, e: JsonRecord): void {
   if (typeof e.type !== 'string' || !Object.hasOwn(NAMES, e.type)) return
   const [which, field] = NAMES[e.type]
   const name = str(e[field])
-  if (name) t.names[which] = name
+  const n = t.names
+  if (!name || (which !== 'custom' && name === n.auto)) return
+  if (which === 'ai') {
+    if (name !== n.ai) {
+      n.prev = n.ai
+      n.ai = name
+    }
+    return
+  }
+  // The slug lands as an ai title, then the same agent name. One with no
+  // readable title before it is still the best name there is.
+  if (which === 'agent' && name === n.ai && n.prev) {
+    n.auto = name
+    n.ai = n.prev
+    return
+  }
+  n[which] = name
 }
 
 function addToolUse(t: Transcript, b: JsonRecord, at: number): void {

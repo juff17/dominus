@@ -7,7 +7,7 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { isRecord } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { type Agent, repoOf, titleOf } from './classify.ts'
+import { type Agent, namedBy, repoOf, titleOf } from './classify.ts'
 import { findTranscript } from './tail.ts'
 import { promptLine } from './text.ts'
 import { type Names, addEntry, emptyTranscript } from './transcript.ts'
@@ -17,7 +17,8 @@ const log = logger('watch')
 const HEAD_BYTES = 256 * 1024
 
 // One background session as `claude agents --json` lists it.
-export type Job = { id: string; sessionId: string; name: string; cwd: string; startedAt: number; live: boolean }
+// nameSource as the session file has it, '' when the listing leaves it out.
+export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; startedAt: number; live: boolean }
 
 // What isn't a background job, or lacks an id, is left out.
 export function parseJobs(json: unknown): Job[] | null {
@@ -31,6 +32,7 @@ export function parseJobs(json: unknown): Job[] | null {
         id,
         sessionId,
         name: typeof v.name === 'string' ? v.name : '',
+        nameSource: typeof v.nameSource === 'string' ? v.nameSource : '',
         cwd: typeof v.cwd === 'string' ? v.cwd : '',
         startedAt: typeof v.startedAt === 'number' ? v.startedAt : 0,
         live: typeof v.pid === 'number' && v.pid > 0,
@@ -93,8 +95,10 @@ export function stoppedAgent(projects: string, j: Job): Agent {
   const since = at || j.startedAt
   // Named as a live one is (classify.ts nameOf). The listing's name counts
   // only when something gave it: Claude Code lists a session started with
-  // no --name by its whole prompt.
-  const given = head && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
+  // no --name by its whole prompt, and later by a slug of it (nameSource
+  // auto, Names.auto when the head reaches it).
+  const named = j.nameSource ? namedBy(j.nameSource) : j.name !== head?.names.auto
+  const given = head && named && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
   return {
     id: j.sessionId,
     pid: 0,

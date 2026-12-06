@@ -499,6 +499,18 @@ test('an agent is named by /rename, then --name, then Claude\'s title, then its 
   assert.equal(name([user(1, 'go'), ai, agent, custom]), 'Sprite exporter')
 })
 
+test('Claude Code\'s later slug for an unnamed background session doesn\'t replace its title', () => {
+  const name = (entries: unknown[], extra?: Partial<Session>) => classify({ session: session('idle', extra), t: feed(entries) }).title
+  const ai = { type: 'ai-title', aiTitle: 'Show session name instead of worktree' }
+  const slugAi = { type: 'ai-title', aiTitle: 'sandbox-cli-command-constraints' }
+  const slugAgent = { type: 'agent-name', agentName: 'sandbox-cli-command-constraints' }
+  const auto = { kind: 'bg', name: 'sandbox-cli-command-constraints', nameSource: 'auto' }
+  assert.equal(name([user(1, 'go'), ai, slugAi, slugAgent], auto), 'Show session name instead of worktree')
+  assert.equal(name([user(1, 'go'), ai, slugAi, slugAgent, slugAi, slugAgent, slugAi, slugAgent], auto), 'Show session name instead of worktree', 'written again on every turn')
+  assert.equal(name([user(1, 'go'), slugAi, slugAgent], auto), 'sandbox-cli-command-constraints', 'with no title before it, the slug is the best there is')
+  assert.equal(name([user(1, 'go'), ai, slugAi, slugAgent, { type: 'custom-title', customTitle: 'Names' }], auto), 'Names', '/rename still wins')
+})
+
 test('lanes: needs and idle oldest first, working and done newest first', () => {
   const mk = (id: string, state: AgentState, since: number) => ({ id, state, since, monitor: false, monitors: [], prompt: 'go' })
   const l = lanes([mk('a', 'needs', 5), mk('b', 'needs', 1), mk('c', 'working', 1), mk('d', 'working', 5), mk('e', 'idle', 9), mk('f', 'idle', 2)])

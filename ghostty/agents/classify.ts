@@ -184,10 +184,13 @@ export const titleOf = (names: Names, prompt: string, given = ''): string =>
   names.custom || names.agent || given || names.ai || short(prompt, 60) || text.t('agents.cmd.newSession')
 
 // The session file's name counts only when something named it: Claude Code
-// derives one from the folder (nameSource derived), and gives a background
-// session started with no --name its whole prompt, with no nameSource.
+// derives one from the folder (nameSource derived), gives a background
+// session started with no --name its whole prompt, with no nameSource, and
+// later a slug of that prompt (nameSource auto, Names.auto).
+export const namedBy = (source: string | undefined): boolean => !!source && source !== 'derived' && source !== 'auto'
+
 function nameOf(session: Session, t: Transcript): string {
-  const given = session.nameSource && session.nameSource !== 'derived' ? session.name : ''
+  const given = namedBy(session.nameSource) ? session.name : ''
   return titleOf(t.names, promptLine(t.prompt?.text), given)
 }
 

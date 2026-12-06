@@ -139,6 +139,11 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
             <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
               {a.title}
             </h1>
+            {a.worktree && (
+              <span class="sub" style={{ fontSize: 13 }} data-testid="session-worktree">
+                ⑂ {a.worktree}
+              </span>
+            )}
             <span class="sub" style={{ fontSize: 12 }}>
               {/* How long it's been as it is, counted as its card counts it (ageOf). */}
               {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}

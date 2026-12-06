@@ -12,20 +12,21 @@ export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
   return branch ? `${a.title} ⑂ ${branch}` : a.title
 }
-// The agent in a row or card: its title, then its worktree dimmed, as ⑂
-// alone when the branch is only the folder's (ownBranch). The session's
-// header names the branch whatever it is.
+// The agent in a row or card: its title, and under it, smaller and dimmed,
+// the worktree it works in, with its branch when that is its own
+// (ownBranch). The session's header names the branch whatever it is.
 export function AgentName({ a }: { a: Agent }) {
   const branch = ownBranch(a)
   return (
-    <>
-      {a.title}
+    <span class="agent-name">
+      <span class="ellipsis">{a.title}</span>
       {a.worktree && (
-        <span class="sub" style={{ fontWeight: 400 }} title={a.branch ? `⑂ ${a.branch}` : undefined}>
-          {branch ? ` ⑂ ${branch}` : ' ⑂'}
+        <span class="ellipsis sub agent-worktree" title={a.branch ? `⑂ ${a.branch}` : undefined}>
+          ⑂ {a.worktree}
+          {branch && ` · ${branch}`}
         </span>
       )}
-    </>
+    </span>
   )
 }
 // ctx is the tokens the agent's last turn read; this is its share of the
