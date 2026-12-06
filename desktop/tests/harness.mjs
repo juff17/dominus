@@ -31,7 +31,9 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   const w = await world()
   prepare(w)
   const d = await w.dominusd()
-  const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu'] : []
+  // Headless, the screen is 1×1 and the window shrinks to its minimum, too
+  // narrow for side-by-side views; give it Xvfb's screen (tests/xvfb.sh).
+  const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
   const app = await _electron.launch({
     executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
     args: ['--no-sandbox', ...display, ...args, `--user-data-dir=${join(w.root, 'electron')}`, APP],

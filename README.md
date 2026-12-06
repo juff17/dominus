@@ -176,11 +176,11 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `typecheck (tsc)` | the types in `ghostty/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
-| `tests (ghostty / contract / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged | |
+| `tests (ghostty / contract / api / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged; `desktop` takes minutes, so only CI runs it | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
-runs the lint hooks in its `lint` job, and the type check and the `ghostty`, `contract`, `hub` and
-`mods` suites in their own jobs. On CI a contract test that needs jq or tmux fails rather
+runs the lint hooks in its `lint` job, and the type check and the `ghostty`, `contract`, `api`,
+`desktop`, `hub` and `mods` suites in their own jobs. On CI a contract test that needs jq or tmux fails rather
 than skip when one is missing. The diagram-pane mod's types come from Claude Code when a session
 loads it (`claude --plugin-dir diagram-plugin`), so `npm run typecheck:diagrams` runs only
 locally, after that.

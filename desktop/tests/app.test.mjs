@@ -2,7 +2,7 @@
 // on a private X display (tests/xvfb.sh), against the real dominusd in the
 // fake world of tests/e2e/world.mjs. Each screen is used the way a person
 // would, and what it did is checked where it lands: the fake claude's and
-// approval.py's call logs, the settings and todo files, the API.
+// forge's call logs, gad's origin, the settings and todo files, the API.
 // Screenshots of each screen go to test-results/shots/ (not headless).
 
 import assert from 'node:assert/strict'
@@ -62,16 +62,15 @@ test('the app draws its own title bar: the screen shown, and the window buttons'
   for (const name of ['Minimize', 'Maximize', 'Close']) await bar.getByRole('button', { name }).waitFor()
   // Maximize turns into Restore and back.
   const isMaximized = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())
+  const area = () => page.evaluate(() => innerWidth * innerHeight)
+  const before = await area()
   await bar.getByRole('button', { name: 'Maximize' }).click()
   await until('the window to maximize', isMaximized)
   await bar.getByRole('button', { name: 'Restore' }).waitFor()
-  // Headless, the screen is one pixel, and so is the maximized window:
-  // nothing in it can be clicked, so the main process restores it.
-  if (isHeadless) await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
-  else await bar.getByRole('button', { name: 'Restore' }).click()
+  await bar.getByRole('button', { name: 'Restore' }).click()
   await until('the window to restore', async () => !(await isMaximized()))
   await bar.getByRole('button', { name: 'Maximize' }).waitFor()
-  await until('the page its size again', async () => (await page.evaluate(() => innerWidth * innerHeight)) === 960 * 600)
+  await until('the page its size again', async () => (await area()) === before)
 })
 
 test('the working card shows its task on hover, and the filter narrows the board', async () => {
@@ -113,7 +112,7 @@ test('a card opens its session: the sidebar as it was, live terminal, inspector'
   await until('the echo', async () => /yes please/.test(await page.getByTestId('terminal').innerText()))
   await shot('session-terminal')
   // Context is the share of the model's window, not the token count.
-  assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s+16% used/)
+  assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s*16% used/)
 })
 
 test('the Shell tab opens your shell in the agent’s folder', async () => {
@@ -180,7 +179,8 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
     const [from, to] = [await row(3), await row(5)]
     await page.mouse.move(from.x + 2, from.y + from.height / 2)
     await page.mouse.down()
-    await page.mouse.move(to.x + 60, to.y + to.height / 2, { steps: 12 })
+    // Well into line 5, past its first word whatever the font's width.
+    await page.mouse.move(to.x + 120, to.y + to.height / 2, { steps: 12 })
     await page.mouse.up()
     // The release reached tmux: copy mode copied and ended.
     await until('tmux to copy', async () => tmux('display', '-p', '#{pane_in_mode}') === '0' && tmux('show-buffer').length > 0)
@@ -401,7 +401,9 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await shot('approvals-push')
   await until('Push to unlock once every file was seen', async () => !(await push.isDisabled()))
   await push.click()
-  await until('approve 1001', async () => w.calls('approval-calls').find(c => c.id === '1001-push-gad' && c.cmd === 'approve'))
+  await until('1001 pushed', async () => (await d.get('/v1/proposals/1001-push-gad')).body.status === 'done')
+  const landed = spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jl/sync-retry'], { encoding: 'utf8' }).stdout.trim()
+  assert.equal(landed, w.shas.head)
 
   await page.locator('[data-proposal="1002-reply-ci"]').click()
   await page.getByLabel('Body').fill('Fixed in the next commit, thanks.')
@@ -413,14 +415,14 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   // The PR as everywhere else in the app: forge, repo, its ref.
   assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /gl ci-playground !128/)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
-  const reply = await until('approve 1002', async () => w.calls('approval-calls').find(c => c.id === '1002-reply-ci' && c.cmd === 'approve'))
-  assert.match(JSON.stringify(reply), /Fixed in the next commit/)
+  const reply = await until('1002 posted', async () => w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a))))
+  assert.ok(reply.includes('body=Fixed in the next commit, thanks.'))
 
   await page.locator('[data-proposal="1003-retry"]').click()
   await page.getByRole('button', { name: 'Reject' }).click()
-  await until('reject 1003', async () => w.calls('approval-calls').find(c => c.id === '1003-retry' && c.cmd === 'reject'))
+  await until('1003 rejected', async () => (await d.get('/v1/proposals/1003-retry')).body.status === 'rejected')
 
-  // The fake approval.py refuses this push: it fails, says why, and can be dismissed.
+  // This push names no remote, so git refuses it: it fails, says why, and can be dismissed.
   await page.locator('[data-proposal="1004-push-fail"]').click()
   await page.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
   // Locked from the first frame: while its diff loads nothing has been seen.

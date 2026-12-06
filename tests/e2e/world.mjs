@@ -145,7 +145,9 @@ function jiraServer() {
 
 // ------------------------------------------------------------ git
 
-function repo(dir) {
+// origin is a bare repo with jl/sync-retry at the lease, so approving the
+// push really pushes, and the test reads where the branch landed.
+function repo(dir, origin) {
   mkdirSync(dir, { recursive: true })
   const git = (...a) => {
     const r = spawnSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=test@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
@@ -157,6 +159,9 @@ function repo(dir) {
   git('add', '.')
   git('commit', '-qm', 'Start')
   const lease = git('rev-parse', 'HEAD')
+  spawnSync('git', ['init', '-q', '--bare', origin])
+  git('remote', 'add', 'origin', origin)
+  git('push', '-q', 'origin', `${lease}:refs/heads/jl/sync-retry`)
   writeFileSync(join(dir, 'sync.js'), 'export async function sync() {\n  try {\n    return await fetch(url)\n  } catch {\n    return fetch(url)\n  }\n}\n')
   git('commit', '-qam', 'Retry the sync once')
   const first = git('rev-parse', 'HEAD')
@@ -287,7 +292,8 @@ export async function world() {
 
   // ---- proposals, for dominusd to settle (services/proposals/)
   const gad = join(root, 'projects', 'gad')
-  const shas = repo(gad)
+  const origin = join(root, 'remotes', 'gad.git')
+  const shas = repo(gad, origin)
   const approvals = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
   mkdirSync(approvals, { recursive: true })
   const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', session: 's-mon', ...p }))
@@ -367,6 +373,8 @@ export async function world() {
     root,
     env,
     shas,
+    // gad's origin, a bare repo: where an approved push lands.
+    origin,
     // The pid of s-mon's Claude Code, which no other agent shares.
     monPid: monAgentProc.pid,
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),

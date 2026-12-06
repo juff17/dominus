@@ -256,7 +256,7 @@ Drawing, and anything that needs a live tmux server, has no tests. The tests use
 ./test.sh ghostty
 ```
 
-That runs every `*.test.ts` under `ghostty/` and `install/`, so a new test file is picked up on its own. CI runs these, and the `contract`, `hub` and `mods` suites, on every push to main and every PR (`.github/workflows/tests.yml`).
+That runs every `*.test.ts` under `ghostty/` and `install/`, so a new test file is picked up on its own. CI runs these, and the `contract`, `api`, `desktop`, `hub` and `mods` suites, on every push to main and every PR (`.github/workflows/tests.yml`).
 
 ### Trying a worktree's changes in the open Ghostty
 

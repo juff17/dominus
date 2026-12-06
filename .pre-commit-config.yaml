@@ -65,6 +65,15 @@ repos:
         pass_filenames: false
         files: ^(ghostty/|tests/|plasmoid/|install|hub-plugin/)
         exclude: \.md$
+      # dominusd end to end against docs/api/openapi.yaml: a few seconds. The
+      # desktop suite takes minutes and runs in CI only.
+      - id: test-api
+        name: tests (api)
+        entry: ./test.sh api
+        language: system
+        pass_filenames: false
+        files: ^(ghostty/|docs/api/|tests/(e2e/|harness\.mjs|fixtures/))
+        exclude: \.md$
       # A plugin's change reaches Claude Code only with a new version.
       - id: plugin-version
         name: plugin versions
