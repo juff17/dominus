@@ -31,7 +31,7 @@ const CTRL_S = '\x13'
 const ESC = '\x1b'
 
 function state(more: Partial<MonitorsState> = {}): MonitorsState {
-  const s = start({ options: { models: ['fable', 'opus', 'sonnet', 'haiku'], efforts: ['low', 'medium', 'high', 'xhigh'], model: 'sonnet', effort: 'medium', askStop: true } })
+  const s = start({ options: { models: ['fable', 'opus', 'sonnet', 'haiku'], efforts: ['low', 'medium', 'high', 'xhigh', 'max'], model: 'sonnet', effort: 'medium', askStop: true } })
   const hosts: HostResult[] = [{ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs: GH.prs, ok: true }]
   Object.assign(s, { hosts, ...more })
   setAgents(s, AGENTS)

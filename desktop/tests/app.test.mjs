@@ -262,13 +262,13 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   const dialog = page.getByRole('dialog', { name: 'New agent' })
   await dialog.waitFor()
   await dialog.getByRole('radio', { name: 'Haiku' }).click()
-  await dialog.getByRole('radio', { name: 'xhigh' }).click()
+  await dialog.getByRole('radio', { name: 'max' }).click()
   // An action from anywhere makes every screen read its data again,
   // settings included: the form's choices must stand.
   await d.post('/v1/prs/refresh?wait=true')
   await new Promise(r => setTimeout(r, 1000))
   assert.equal(await dialog.getByRole('radio', { name: 'Haiku' }).getAttribute('aria-checked'), 'true')
-  assert.equal(await dialog.getByRole('radio', { name: 'xhigh' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await dialog.getByRole('radio', { name: 'max' }).getAttribute('aria-checked'), 'true')
   for (let i = 0; i < 30; i++) await page.keyboard.press('Tab')
   assert.equal(await inDialog(), true, 'Tab left New agent')
   await t.escape()

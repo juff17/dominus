@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
+import { fitEffort, modelEfforts } from '../../../../ghostty/settings/models.ts'
 
 const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
 const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
@@ -397,9 +398,9 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
               <span class="lbl">Until</span>
               <Seg label="Until" value={until} options={['merged', 'pipeline', '8h', '24h'] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
               <span class="lbl">Model</span>
-              <Seg label="Model" value={model} options={attach?.models ?? [model]} onChange={setModel} />
+              <Seg label="Model" value={model} options={attach?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
               <span class="lbl">Effort</span>
-              <Seg label="Effort" value={effort} options={attach?.efforts ?? [effort]} onChange={setEffort} />
+              <Seg label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={setEffort} />
             </div>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span class="lbl">Brief (optional)</span>
@@ -695,9 +696,9 @@ function LogsView() {
           <span class="lbl">For</span>
           <Seg label="For" value={forTime} options={d.fors} onChange={setFor} />
           <span class="lbl">Model</span>
-          <Seg label="Model" value={model} options={d?.models ?? [model]} onChange={setModel} />
+          <Seg label="Model" value={model} options={d?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
           <span class="lbl">Effort</span>
-          <Seg label="Effort" value={effort} options={d?.efforts ?? [effort]} onChange={setEffort} />
+          <Seg label="Effort" value={effort} options={modelEfforts(d?.efforts ?? [effort], model)} onChange={setEffort} />
         </div>
       </form>
       <aside aria-label="What starts" style={{ width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: 12, background: 'var(--mantle)', alignSelf: 'flex-start' }}>

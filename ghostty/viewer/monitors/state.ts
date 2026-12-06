@@ -27,6 +27,7 @@ import { CTRL_S } from '../../tui/input.ts'
 import { attachImageTo } from '../shared/images.ts'
 import type { Note } from '../shared/note.ts'
 import { around } from '../shared/ring.ts'
+import { fitEffort, modelEfforts } from '../../settings/models.ts'
 import { oneLine } from '../../core/plain.ts'
 
 export type View = 'running' | 'prs' | 'pipes' | 'logs'
@@ -349,8 +350,11 @@ export function openDrawer(s: MonitorsState): void {
 
 function changeChoice(s: MonitorsState, d: Drawer, dir: -1 | 1): void {
   if (d.focus === 'until') d.until = around<Until>(UNTILS, d.until, dir)
-  if (d.focus === 'model') d.model = around(s.options.models, d.model, dir)
-  if (d.focus === 'effort') d.effort = around(s.options.efforts, d.effort, dir)
+  if (d.focus === 'model') {
+    d.model = around(s.options.models, d.model, dir)
+    d.effort = fitEffort(d.model, d.effort)
+  }
+  if (d.focus === 'effort') d.effort = around(modelEfforts(s.options.efforts, d.model), d.effort, dir)
 }
 
 function nextFocus(d: Drawer, dir: 1 | -1): void {

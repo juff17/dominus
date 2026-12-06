@@ -1773,7 +1773,7 @@ components:
         name: { type: string }
         model: { type: string, enum: [default, fable, opus, sonnet, haiku] }
         permissionMode: { type: string, enum: [default, auto, acceptEdits, plan] }
-        effort: { type: string, enum: [default, low, medium, high, xhigh] }
+        effort: { type: string, enum: [default, low, medium, high, xhigh, max] }
         hasChrome: { type: boolean }
         isSandboxed: { type: boolean }
         inWorktree: { type: boolean }

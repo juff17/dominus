@@ -8,6 +8,7 @@ import { logger } from '../core/log.ts'
 import type { Runner } from '../core/proc.ts'
 import { scoutPrompt } from '../core/prompts/scout.ts'
 import { reposUnder } from '../core/repos.ts'
+import { fitEffort } from '../settings/models.ts'
 
 const log = logger('locate')
 
@@ -36,7 +37,7 @@ export function scoutArgv(work: string, repos: readonly string[], opts: LocateOp
   const argv = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--no-session-persistence', '--output-format', 'json']
   argv.push('--json-schema', JSON.stringify(schema(repos)))
   if (opts.model && opts.model !== 'default') argv.push('--model', opts.model)
-  if (opts.effort && opts.effort !== 'default') argv.push('--effort', opts.effort)
+  if (opts.effort && opts.effort !== 'default') argv.push('--effort', fitEffort(opts.model, opts.effort))
   argv.push(scoutPrompt(work, repos))
   return argv
 }

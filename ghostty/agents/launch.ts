@@ -7,6 +7,7 @@ import { OWN_WORKTREE, SANDBOX } from '../core/prompts/shared.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
 import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
+import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
 import { sandboxRefusal, sandboxSettings } from './sandbox.ts'
@@ -119,7 +120,7 @@ function options(spec: LaunchSpec): string[] {
   const flags = [
     ['--model', spec.model],
     ['--permission-mode', spec.mode],
-    ['--effort', spec.effort],
+    ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
   if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')

@@ -10,6 +10,7 @@ import type { LogsOptions, LogsSpec } from '../../../services/monitors/logs.ts'
 export type { LogsOptions, LogsSpec } from '../../../services/monitors/logs.ts'
 import { CTRL_S } from '../../../tui/input.ts'
 import { around } from '../../shared/ring.ts'
+import { fitEffort, modelEfforts } from '../../../settings/models.ts'
 import type { Tone } from '../../shared/note.ts'
 
 export type LogsField = 'env' | 'source' | 'task' | 'level' | 'for' | 'model' | 'effort'
@@ -107,8 +108,9 @@ function change(l: LogsState, dir: -1 | 1): void {
     if (next) l.source = next
     return
   }
-  const lists: Record<Stepped, readonly string[]> = { level: l.options.levels, for: l.options.fors, model: l.options.models, effort: l.options.efforts }
+  const lists: Record<Stepped, readonly string[]> = { level: l.options.levels, for: l.options.fors, model: l.options.models, effort: modelEfforts(l.options.efforts, l.model) }
   if (l.field !== 'task') l[l.field] = around(lists[l.field], l[l.field], dir)
+  if (l.field === 'model') l.effort = fitEffort(l.model, l.effort)
 }
 
 const moveField = (l: LogsState, dir: -1 | 1): void => {

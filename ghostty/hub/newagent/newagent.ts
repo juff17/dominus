@@ -21,6 +21,7 @@ import { type LineState, editLine, insertAt, length, rowOf, rowStep, wrapRows } 
 import { button, chips, field, fieldLabel, radio, select } from '../../tui/controls.ts'
 import { t } from '../../core/text.ts'
 import { EFFORT, MODE, MODEL, OFF_ON, row } from '../../settings/catalog.ts'
+import { fitEffort, modelEfforts } from '../../settings/models.ts'
 import { defaultFolder, load as settings } from '../../settings/settings.ts'
 import { type Overlay, openOverlay, overlayBox } from '../../tui/overlay.ts'
 import { BOLD, P, type Span, bg, clean, fg, render, tokens, width } from '../../tui/term.ts'
@@ -223,7 +224,7 @@ const OPTION_COUNT: Record<ChoiceField, () => number> = {
   recent: () => recents.length,
   model: () => CHOICES.model.length,
   mode: () => CHOICES.mode.length,
-  effort: () => CHOICES.effort.length,
+  effort: () => modelEfforts(CHOICES.effort, CHOICES.model[entry.model]).length,
   chrome: () => CHOICES.chrome.length,
 }
 
@@ -235,11 +236,27 @@ function move(n: number) {
 // A step of a choice, wrapping. With none chosen (Recent at -1), → takes
 // the first and ← the last.
 function choose(f: ChoiceField, dir: number) {
+  if (f === 'effort') return chooseEffort(dir)
   const n = OPTION_COUNT[f]()
   if (!n) return
   entry[f] = entry[f] < 0 ? (dir < 0 ? n - 1 : 0) : (entry[f] + dir + n) % n
   if (f === 'recent') setFolder(tilde(recents[entry.recent] ?? ''))
   if (f === 'where') [entry.branch, otherBranch] = [otherBranch, entry.branch]
+  if (f === 'model') fitEffortToModel()
+}
+
+// Effort steps through only the levels the chosen model takes; entry.effort
+// stays an index into the whole EFFORT list.
+function chooseEffort(dir: number) {
+  const can = modelEfforts(CHOICES.effort, CHOICES.model[entry.model])
+  const at = can.indexOf(CHOICES.effort[entry.effort])
+  const next = can[at < 0 ? 0 : (at + dir + can.length) % can.length]
+  entry.effort = CHOICES.effort.indexOf(next)
+}
+
+function fitEffortToModel() {
+  const at = CHOICES.effort.indexOf(fitEffort(CHOICES.model[entry.model], CHOICES.effort[entry.effort]))
+  if (at >= 0) entry.effort = at
 }
 
 export function key(k: string, paste?: string): Done | undefined {
@@ -342,6 +359,7 @@ function startWith() {
     if (at < 0) log.warn('start setting not offered', { key, value: s[key] })
     entry[f] = at >= 0 ? at : Math.max(0, CHOICES[f].indexOf(String(row(key).default)))
   }
+  fitEffortToModel()
 }
 
 // ------------------------------------------------------------ drawing

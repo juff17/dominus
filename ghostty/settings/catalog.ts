@@ -2,13 +2,16 @@
 // key, type, values and default (rows.ts builds them). The store
 // (settings.ts) checks values against these rows.
 
-import { FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
+import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
 import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, keybind, list, number, prompt, textRow } from './rows.ts'
 
-// What an agent starts with; New agent offers the same lists.
+// What an agent starts with; New agent offers the same lists. EFFORT is
+// every level any model takes: the pickers beside a model offer only that
+// model's (models.ts effortsOf), and an agent starts with the nearest one
+// its model takes (fitEffort).
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
-export const EFFORT = ['default', 'low', 'medium', 'high', 'xhigh'] as const
+export const EFFORT = ['default', ...EFFORTS] as const
 const ASK = ['ask', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
 const TRAY_SECTIONS = ['you', 'broke', 'work', 'watch', 'done']

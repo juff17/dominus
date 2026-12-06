@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { autoFocus, ICON, Icon, Scrim, Seg, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { sandboxMode, sandboxed } from '../../../../ghostty/agents/sandbox-policy.ts'
+import { EFFORTS, fitEffort, modelEfforts } from '../../../../ghostty/settings/models.ts'
 
 type Choice = { value: string; label: string }
 type Row = { key: string; value: unknown; choices?: Choice[] }
@@ -12,7 +13,7 @@ type SettingsView = { sections: { id: string; rows: Row[] }[] }
 // What each field offers is what its Settings row offers (settings/
 // catalog.ts, models.ts): a model added there shows here, as in the TUI's
 // New agent. These stand in only until the settings are read.
-const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', 'low', 'medium', 'high'] }
+const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', ...EFFORTS] }
 const choicesOf = (view: SettingsView | null, key: string, fallback: string[]): Choice[] =>
   view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.choices ?? fallback.map(value => ({ value, label: value }))
 
@@ -194,7 +195,7 @@ export function NewAgent() {
             </div>
             <span class="lbl">Model</span>
             <div>
-              <Seg label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={setModel} />
+              <Seg label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
             </div>
             <span class="lbl">Mode</span>
             <div>
@@ -202,7 +203,7 @@ export function NewAgent() {
             </div>
             <span class="lbl">Effort</span>
             <div>
-              <Seg label="Effort" value={effort} options={efforts.map(c => c.value)} onChange={setEffort} />
+              <Seg label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={setEffort} />
             </div>
             <span class="lbl">Options</span>
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>

@@ -4,8 +4,8 @@ import { dirname, join, relative } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-import { FILER_MODELS, LONGEST_MODEL_ID, MODELS, MODEL_IDS, model, modelLabel, modelName } from './models.ts'
-import { row } from './catalog.ts'
+import { EFFORTS, FILER_MODELS, LONGEST_MODEL_ID, MODELS, MODEL_IDS, type Model, effortsOf, fitEffort, model, modelEfforts, modelLabel, modelName } from './models.ts'
+import { EFFORT, row } from './catalog.ts'
 
 const CONF = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -70,4 +70,32 @@ test('no other source file names a model', () => {
     found.map(p => relative(CONF, p)),
     [],
   )
+})
+
+test('every model takes max effort, and its levels keep the order of every level', () => {
+  for (const m of MODELS as readonly Model[]) {
+    assert.ok(m.efforts.includes('max'), m.id)
+    assert.deepEqual(m.efforts, EFFORTS.filter(e => m.efforts.includes(e)), m.id)
+  }
+  assert.deepEqual(EFFORT, ['default', 'low', 'medium', 'high', 'xhigh', 'max'])
+  assert.deepEqual(row('newAgent.task.effort').choices.map(c => c.value), [...EFFORT])
+})
+
+test("an effort a model doesn't take falls to the nearest level below it", () => {
+  const few = { id: 'few', label: 'few', api: 'few', efforts: ['low', 'medium', 'high'] } as const
+  ;(MODELS as unknown as Model[]).push(few)
+  try {
+    assert.deepEqual(effortsOf('few'), ['low', 'medium', 'high'])
+    assert.equal(fitEffort('few', 'max'), 'high')
+    assert.equal(fitEffort('few', 'xhigh'), 'high')
+    assert.equal(fitEffort('few', 'medium'), 'medium')
+    assert.equal(fitEffort('few', 'default'), 'default')
+    assert.deepEqual(modelEfforts(EFFORT, 'few'), ['default', 'low', 'medium', 'high'])
+  } finally {
+    ;(MODELS as unknown as Model[]).pop()
+  }
+  assert.equal(fitEffort('opus', 'max'), 'max')
+  // Claude's default model, or one not listed, keeps whatever was asked.
+  assert.deepEqual(effortsOf('default'), EFFORTS)
+  assert.equal(fitEffort('claude-somebody-9', 'max'), 'max')
 })
