@@ -36,22 +36,24 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
    and one line per fix with its commit. Put each screenshot where it goes
    as `![caption](<its file name>)`; one the text doesn't place goes at the
    end.
-2. Propose it for approval. It shows in the Agents tray and Alt+A, where the
-   user posts, edits or rejects it. Approving posts it: the hub attaches the
-   screenshots and posts exactly the approved text itself. You never post
-   to the ticket; the comment tools are denied to you.
+2. Propose it for approval with the
+   `mcp__plugin_dominus_dominus__propose_jira` tool. It shows in the Agents
+   tray and Alt+A, where the user posts, edits or rejects it. Approving posts
+   it: the hub attaches the screenshots and posts exactly the approved text
+   itself. You never post to the ticket, and the comment tools are denied to
+   you.
 
-   ```bash
-   python3 ${CLAUDE_PLUGIN_ROOT}/skills/test/scripts/approval.py propose jira <ticket link> \
-     --session test-<KEY> --body <the comment> [--image <screenshot>]...
-   ```
+   - `ticket` is the key, such as `ENG-412`.
+   - `body` is the comment.
+   - `images` are the screenshots' absolute paths in the run folder, in the
+     order the comment names them.
 
-   Pass `--image` once per screenshot, in the order the comment names them.
-   Only screenshots in the run folder go up; one elsewhere is refused.
+   Keep the answer's `id`. When its `policy` is `agent`, the user has let
+   you approve Jira comments yourself with `approve_my_proposal`. Read the
+   comment once more first, and never use it on one they rejected.
 3. Ask one AskUserQuestion: header "Jira", question "The Jira comment for
-   <KEY> is waiting in Alt+A. Done?", options "Done", "Stop". Then run
-   `approval.py list` and find your proposal (`"kind": "jira"` and your
-   `--session`) by its `status`.
+   <KEY> is waiting in Alt+A. Done?", options "Done", "Stop". Then read the
+   proposal with the `get_proposal` tool and act on its `status`.
 
    | `status` | Do |
    | --- | --- |
@@ -61,5 +63,5 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
    | `pending` | It's still waiting. Say so in the report and leave it |
 
 Propose one comment, whole. Never post to the ticket yourself, through the
-MCP, `curl` or a script: what goes up is only ever the text the user
+Atlassian MCP, `curl` or a script: what goes up is only ever the text the user
 approved, posted by the hub.

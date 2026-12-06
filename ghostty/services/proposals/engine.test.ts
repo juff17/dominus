@@ -1,0 +1,230 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'engine-'))
+
+const { engine, fileStore, policyOf, realClock, SEND_S } = await import('./engine.ts')
+type World = import('./engine.ts').World
+type Kind = import('./types.ts').Kind
+type Stored = import('./types.ts').Stored
+
+const who = { session: 's-1', pane: '%3', tmux: '' }
+const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
+
+// A kind that records what it ran, and fails or waits when told.
+function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
+  const ran: Stored[] = []
+  return {
+    ran,
+    kinds: ['reply', 'retry', 'deploy', 'move'],
+    isEditable: true,
+    build: async req => ({ kind: String(req.kind), title: `Do ${req.kind}`, key: `${req.kind}:${req.thing ?? 1}`, pr, body: String(req.body ?? '') }),
+    mustAsk: p => p.body === 'briefed',
+    handBack: p => (p.kind === 'move' ? { message: 'Approved: the session moves' } : null),
+    run: async p => {
+      ran.push(structuredClone(p))
+      if (p.body === 'fail') throw new Error('The forge said no')
+      return { message: `Did ${p.kind}`, extra: { head: 'abc' } }
+    },
+    ...over,
+  }
+}
+
+function world(kind: Kind, settings: Record<string, unknown> = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'approvals-'))
+  const w: World = {
+    store: fileStore(dir),
+    kind: name => (kind.kinds.includes(name) ? kind : undefined),
+    exec: async () => ({ ok: true, out: '', err: '', exit: 0 }),
+    fetch: async () => ({ ok: true, status: 200, text: async () => '' }),
+    settings: () => settings,
+    env: {},
+    now: () => 1000,
+    clock: s => realClock(s),
+  }
+  return { w, dir, done: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('the policy: reply has its own words, deploy, comment and jira always ask, the rest ask, agent or auto', () => {
+  assert.equal(policyOf('reply', {}), 'ask')
+  assert.equal(policyOf('reply', { 'approvals.reply': 'post' }), 'auto')
+  assert.equal(policyOf('reply', { 'approvals.reply': 'off' }), 'off')
+  assert.equal(policyOf('reply', { 'approvals.reply': 'agent' }), 'agent')
+  assert.equal(policyOf('push', { 'approvals.push': 'agent' }), 'agent')
+  assert.equal(policyOf('retry', { 'approvals.retry': 'auto' }), 'auto')
+  assert.equal(policyOf('retry', { 'approvals.retry': 'nonsense' }), 'ask')
+  for (const k of ['deploy', 'comment', 'jira']) assert.equal(policyOf(k, { [`approvals.${k}`]: 'auto' }), 'ask', k)
+})
+
+test('propose stores it pending with who proposed it, replacing an older one by the same agent about the same thing', async () => {
+  const { w, done } = world(fakeKind())
+  try {
+    const e = engine(w)
+    const first = await e.propose({ kind: 'reply', body: 'one' }, who)
+    assert.deepEqual([first.policy, first.replaced, first.started], ['ask', null, null])
+    const stored = w.store.load(first.p.id)
+    assert.deepEqual([stored?.status, stored?.session, stored?.claude_session, stored?.pane, stored?.tmux, stored?.title], ['pending', 's-1', 's-1', '%3', '', 'Do reply'])
+    assert.match(first.p.id, /^1000-reply-[0-9a-f]{6}$/)
+    const other = await e.propose({ kind: 'reply', body: 'theirs' }, { ...who, session: 's-2' })
+    const second = await e.propose({ kind: 'reply', body: 'two' }, who)
+    assert.equal(second.replaced, first.p.id)
+    assert.deepEqual(w.store.every().map(p => p.id).sort(), [other.p.id, second.p.id].sort())
+  } finally {
+    done()
+  }
+})
+
+test('off is refused, deploy and what the kind says must ask always ask, auto approves at once', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind, { 'approvals.reply': 'off', 'approvals.retry': 'auto' })
+  try {
+    const e = engine(w)
+    await assert.rejects(e.propose({ kind: 'reply' }, who), (err: { status: number; type: string }) => err.status === 422 && err.type === 'kind-off')
+    assert.equal((await e.propose({ kind: 'deploy' }, who)).policy, 'ask')
+    assert.equal((await e.propose({ kind: 'retry', thing: 2, body: 'briefed' }, who)).policy, 'ask')
+    const auto = await e.propose({ kind: 'retry', thing: 3 }, who)
+    assert.equal(auto.policy, 'auto')
+    const r = await auto.started
+    assert.deepEqual([r?.ok, r?.status], [true, 'done'])
+    const p = w.store.load(auto.p.id)
+    assert.deepEqual([p?.status, (p?.result as { auto: boolean } | undefined)?.auto, p?.reported, p?.running], ['done', true, false, undefined])
+    assert.equal(w.store.history().at(-1)?.auto, true)
+    await assert.rejects(e.propose({ kind: 'push' }, who), /kind must be one of/)
+  } finally {
+    done()
+  }
+})
+
+test('approve runs it once, with an edited body, and settles it done or failed; a move is handed back', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply', body: 'draft' }, who)
+    const [a, b] = await Promise.all([e.approve(p.id, { body: 'edited' }), e.approve(p.id)])
+    assert.deepEqual([a.ok, a.message, b.ok, b.message], [true, 'Did reply', false, 'Already running'])
+    assert.equal(kind.ran.length, 1)
+    assert.deepEqual([kind.ran[0].body, kind.ran[0].edited, (kind.ran[0].running as { pid: number }).pid], ['edited', true, process.pid])
+    const settled = w.store.load(p.id)
+    assert.deepEqual([settled?.status, (settled?.result as { head: string } | undefined)?.head, settled?.running], ['done', 'abc', undefined])
+    assert.equal((await e.approve(p.id)).message, 'Already done')
+
+    const f = (await e.propose({ kind: 'reply', body: 'fail', thing: 2 }, who)).p
+    const failed = await e.approve(f.id)
+    assert.deepEqual([failed.ok, failed.message, w.store.load(f.id)?.status], [false, 'The forge said no', 'failed'])
+    assert.equal((await e.approve(f.id, { body: 'fine now' })).ok, true, 'a failed one may be approved again')
+
+    const m = (await e.propose({ kind: 'move' }, who)).p
+    const handed = await e.approve(m.id)
+    assert.deepEqual([handed.status, handed.message], ['handed', 'Approved: the session moves'])
+    assert.equal(kind.ran.length, 3)
+  } finally {
+    done()
+  }
+})
+
+test('one found running was cut off by a crash: approving it fails it rather than sending twice', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const { p } = await e.propose({ kind: 'reply' }, who)
+    w.store.save({ ...w.store.load(p.id), running: { at: 1, pid: 999_999_999 } } as Stored)
+    const r = await e.approve(p.id)
+    assert.deepEqual([r.ok, r.status], [false, 'failed'])
+    assert.match(r.message, /cut off/)
+    assert.equal(kind.ran.length, 0)
+  } finally {
+    done()
+  }
+})
+
+test('reject, dismiss and withdraw; none while an approval runs, which also refuses a replacement', async () => {
+  let release = () => {}
+  const kind = fakeKind({ run: () => new Promise(r => (release = () => r({ message: 'Did it' }))) })
+  const { w, done } = world(kind)
+  try {
+    const e = engine(w)
+    const one = (await e.propose({ kind: 'reply' }, who)).p
+    assert.deepEqual([(await e.reject(one.id)).ok, w.store.load(one.id)?.status], [true, 'rejected'])
+    assert.throws(() => e.withdraw(one.id), (err: { status: number; type: string }) => err.status === 409 && err.type === 'already-settled')
+
+    const two = (await e.propose({ kind: 'reply', thing: 2 }, who)).p
+    const going = e.approve(two.id)
+    assert.equal(e.isBusy(two.id), true)
+    assert.equal((await e.dismiss(two.id)).ok, false)
+    assert.throws(() => e.withdraw(two.id), (err: { status: number; type: string }) => err.status === 409 && err.type === 'running')
+    await assert.rejects(e.propose({ kind: 'reply', thing: 2 }, who), (err: { status: number; type: string }) => err.status === 409 && err.type === 'running')
+    release()
+    await going
+
+    const three = (await e.propose({ kind: 'reply', thing: 3 }, who)).p
+    assert.equal(e.withdraw(three.id).ok, true)
+    assert.equal(w.store.load(three.id), null)
+    assert.throws(() => e.withdraw(three.id), (err: { status: number }) => err.status === 404)
+    const four = (await e.propose({ kind: 'reply', thing: 4 }, who)).p
+    assert.equal((await e.dismiss(four.id)).ok, true)
+  } finally {
+    done()
+  }
+})
+
+test('an agent may approve its own only while the kind is set to agent, never a deploy or one that must ask', async () => {
+  const kind = fakeKind()
+  const settings: Record<string, unknown> = { 'approvals.reply': 'agent', 'approvals.retry': 'agent' }
+  const { w, done } = world(kind, settings)
+  try {
+    const e = engine(w)
+    const { p, policy } = await e.propose({ kind: 'reply' }, who)
+    assert.equal(policy, 'agent')
+    assert.equal(e.mayAgentApprove(p), true)
+    settings['approvals.reply'] = 'ask'
+    assert.equal(e.mayAgentApprove(p), false, 'read at call time')
+    assert.equal(e.mayAgentApprove((await e.propose({ kind: 'deploy' }, who)).p), false)
+    assert.equal(e.mayAgentApprove((await e.propose({ kind: 'retry', body: 'briefed' }, who)).p), false)
+    settings['approvals.reply'] = 'agent'
+    const r = await e.approve(p.id, { by: 'agent' })
+    const stored = w.store.load(p.id)
+    assert.deepEqual([r.ok, stored?.approved_by, stored?.reported], [true, 'agent', true])
+  } finally {
+    done()
+  }
+})
+
+test("the deadline: a step that sends refuses to start with under a minute and a half left", () => {
+  let t = 0
+  const clock = realClock(170, () => t)
+  assert.doesNotThrow(() => clock.inTime('the push'))
+  t = (170 - SEND_S + 1) * 1000
+  assert.throws(() => clock.inTime('the push'), /Ran out of time before the push; nothing was sent/)
+})
+
+test('a proposal from an older version, with no kind dominusd runs, fails on approve', async () => {
+  const { w, done } = world(fakeKind())
+  try {
+    w.store.save({ id: '5-comment-x', kind: 'comment', status: 'pending', at: 1, title: 't', key: 'k', session: 's', pr })
+    const r = await engine(w).approve('5-comment-x')
+    assert.deepEqual([r.ok, r.message], [false, 'Proposed by an older version; ask its agent to propose it again'])
+  } finally {
+    done()
+  }
+})
+
+test("a Jira proposal's screenshot copies go with it, and nothing outside their folder does", async () => {
+  const { mkdirSync, writeFileSync, existsSync } = await import('node:fs')
+  const { dropCopies } = await import('./engine.ts')
+  const images = mkdtempSync(join(tmpdir(), 'images-'))
+  try {
+    const batch = join(images, 'proposals', '17-ab')
+    mkdirSync(join(batch, '0'), { recursive: true })
+    writeFileSync(join(batch, '0', 'shot.png'), 'x')
+    writeFileSync(join(images, 'keep.png'), 'x')
+    dropCopies({ images: [join(batch, '0', 'shot.png'), join(images, 'keep.png'), '/etc/passwd', join(images, 'proposals', '..', 'keep.png')] }, images)
+    assert.deepEqual([existsSync(batch), existsSync(join(images, 'keep.png'))], [false, true])
+  } finally {
+    rmSync(images, { recursive: true, force: true })
+  }
+})

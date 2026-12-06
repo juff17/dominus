@@ -1,0 +1,342 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { basename, dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, test } from 'node:test'
+
+import { Usage } from './args.ts'
+import { type Box, box, capture } from './fixtures/box.ts'
+import { GitHub } from './forge.ts'
+import { LOG, SetupError, basePath, main, parseTarget, sessionState } from './pipeline.ts'
+import { takeLock } from './shared.ts'
+
+const SHA = 'c0ffee0011223344556677889900aabbccddeeff'
+const GH_URL = 'https://github.com/o/app/actions/runs/7001'
+const GH_RUN = 'repos/o/app/actions/runs/7001'
+const GH_JOB = 'https://github.com/o/app/actions/runs/7001/job'
+const GL_URL = 'https://gitlab.com/grp/app/-/pipelines/900'
+const GL = 'projects/grp%2Fapp'
+const GL_JOB = 'https://gitlab.com/grp/app/-/jobs'
+
+const ghJob = (id: number, name: string, status: string, conclusion: string | null = null, started: string | null = null, completed: string | null = null) => ({
+  id,
+  name,
+  status,
+  conclusion,
+  html_url: `${GH_JOB}/${id}`,
+  started_at: started,
+  completed_at: completed,
+})
+function ghRoutes(status = 'in_progress', conclusion: string | null = null, jobs?: unknown[]): Record<string, unknown> {
+  return {
+    [GH_RUN]: { id: 7001, name: 'CI', html_url: GH_URL, head_branch: 'main', head_sha: SHA, status, conclusion },
+    [`${GH_RUN}/jobs?filter=latest`]: {
+      jobs: jobs ?? [
+        ghJob(1, 'lint', 'completed', 'success', '2026-11-09T10:00:00Z', '2026-11-09T10:02:00Z'),
+        ghJob(2, 'unit', 'completed', 'failure', '2026-11-09T10:00:00Z', '2026-11-09T10:06:00Z'),
+        ghJob(3, 'e2e', 'in_progress', null, '2026-11-09T10:00:30Z'),
+        ghJob(4, 'deploy-staging', 'waiting'),
+      ],
+    },
+    'repos/o/app/actions/runs?branch=main&per_page=20': { workflow_runs: [{ id: 7001 }] },
+  }
+}
+const glJob = (id: number, name: string, stage: string, status: string, started: string | null = null, finished: string | null = null, allowFailure = false) => ({
+  id,
+  name,
+  stage,
+  status,
+  allow_failure: allowFailure,
+  web_url: `${GL_JOB}/${id}`,
+  started_at: started,
+  finished_at: finished,
+})
+function glRoutes(status = 'running', jobs?: unknown[], latest: number | null = 900): Record<string, unknown> {
+  return {
+    [`${GL}/pipelines/900`]: { id: 900, status, ref: 'main', sha: SHA, web_url: GL_URL },
+    [`${GL}/pipelines/900/jobs`]: jobs ?? [glJob(11, 'compile', 'build', 'success', '2026-11-09T10:00:00Z', '2026-11-09T10:04:00Z'), glJob(12, 'unit', 'test', 'running', '2026-11-09T10:04:10Z'), glJob(13, 'deploy:prod', 'deploy', 'created')],
+    [`${GL}/pipelines/900/bridges`]: [],
+    [`${GL}/pipelines?ref=main&order_by=id&sort=desc&per_page=1`]: [{ id: latest }],
+  }
+}
+
+let b: Box
+let restore: () => void
+beforeEach(() => {
+  b = box('pipeline')
+  restore = b.apply({ GITHUB_TOKEN: 'dummy', GITLAB_TOKEN: 'dummy', CLAUDE_CODE_SESSION_ID: 'claude-1', TMUX_PANE: '%3' })
+})
+afterEach(() => {
+  restore()
+  b.cleanup()
+})
+
+describe('the target', () => {
+  const parsed = (text: string, kind?: 'github' | 'gitlab') => {
+    const [forge, pid, ref] = parseTarget(text, kind)
+    return [forge instanceof GitHub ? 'GitHub' : 'GitLab', forge.host, forge.project, pid, ref]
+  }
+  test('pipeline URLs and host/project@ref', () => {
+    assert.deepEqual(parsed(GH_URL), ['GitHub', 'github.com', 'o/app', 7001, null])
+    assert.deepEqual(parsed(`${GH_URL}/attempts/2`), ['GitHub', 'github.com', 'o/app', 7001, null])
+    assert.deepEqual(parsed('https://gitlab.internal:8443/a/b/c/-/pipelines/12/builds'), ['GitLab', 'gitlab.internal:8443', 'a/b/c', 12, null])
+    assert.deepEqual(parsed('gitlab.com/grp/sub/app@main'), ['GitLab', 'gitlab.com', 'grp/sub/app', null, 'main'])
+    assert.deepEqual(parsed('github.com/o/app@feature/x'), ['GitHub', 'github.com', 'o/app', null, 'feature/x'])
+    assert.deepEqual(parsed('https://gitlab.com/grp/app@v1.2.0'), ['GitLab', 'gitlab.com', 'grp/app', null, 'v1.2.0'])
+    assert.equal(parsed('git.acme.io/team/app@main', 'gitlab')[0], 'GitLab')
+  })
+  test('what it can’t read is a setup error, a PR pointing at pr-babysit', () => {
+    assert.throws(() => parseTarget('git.acme.io/team/app@main'), /can't tell whether git\.acme\.io is GitHub or GitLab/)
+    for (const text of ['', 'main', 'https://github.com/o/app', 'github.com/app@main', 'gitlab.com/grp/app@', 'https://gitlab.com/grp/app/-/jobs/5', 'github.com/o/app@main extra words']) {
+      assert.throws(() => parseTarget(text), (e: unknown) => e instanceof SetupError, text)
+    }
+    for (const url of ['https://github.com/o/app/pull/4', 'https://gitlab.com/grp/app/-/merge_requests/9']) assert.throws(() => parseTarget(url), /is a PR or MR, not a pipeline: watch it with \/pr-babysit/)
+  })
+})
+
+async function once(...argv: string[]): Promise<[number, string[]]> {
+  const c = capture()
+  const code = await main([...argv, '--once'], { write: c.write, sleep: async () => {} })
+  return [code, c.lines]
+}
+
+describe('--once against a fake gh and glab', () => {
+  test('a GitHub run with a failure and a deployment waiting, in two calls and no notes', async () => {
+    b.routes(ghRoutes())
+    const tail = '| lint ✓ · unit ✗ · e2e ⏳ · deploy-staging ⏸'
+    assert.deepEqual(await once(GH_URL), [
+      0,
+      [
+        `[watch] attached ${GH_URL} "CI" on main at c0ffee00, in progress, until it finishes, polling every 30s ${tail}`,
+        `[failed] unit id=2 ${GH_JOB}/2 ${tail}`,
+        `[manual] deploy-staging is waiting for a deployment approval id=4 ${GH_JOB}/4 ${tail}`,
+      ],
+    ])
+    assert.deepEqual(b.paths(), [
+      ['gh', 'GET', GH_RUN],
+      ['gh', 'GET', `${GH_RUN}/jobs?filter=latest&per_page=100&page=1`],
+    ])
+    assert.equal(existsSync(join(b.run, 'agent-hub', 'notes')), false)
+  })
+
+  test('a GitLab pipeline by ref with a manual job, and a finished one', async () => {
+    b.routes(glRoutes('manual', [glJob(11, 'compile', 'build', 'success', '2026-11-09T10:00:00Z', '2026-11-09T10:04:00Z'), glJob(13, 'deploy:prod', 'deploy', 'manual'), glJob(14, 'stop:review', 'cleanup', 'manual', null, null, true)]))
+    const tail = '| build ✓ · deploy ⏸ · cleanup ⏸'
+    assert.deepEqual(await once('gitlab.com/grp/app@main'), [
+      0,
+      [
+        `[watch] attached ${GL_URL} "pipeline 900" on main at c0ffee00, manual, until it finishes, polling every 30s ${tail}`,
+        `[manual] deploy:prod (stage deploy) is waiting for someone to run it id=13 ${GL_JOB}/13 ${tail}`,
+        `[manual] stop:review (stage cleanup) (optional) is waiting for someone to run it id=14 ${GL_JOB}/14 ${tail}`,
+      ],
+    ])
+    b.routes(
+      glRoutes('failed', [
+        glJob(11, 'compile', 'build', 'success', '2026-11-09T10:00:00Z', '2026-11-09T10:04:00Z'),
+        glJob(12, 'unit', 'test', 'failed', '2026-11-09T10:04:10Z', '2026-11-09T10:21:00Z'),
+        glJob(15, 'lint', 'test', 'failed', '2026-11-09T10:04:10Z', '2026-11-09T10:05:00Z', true),
+      ]),
+    )
+    const [code, lines] = await once(GL_URL)
+    const done = '| build ✓ · test ✗'
+    assert.equal(code, 0)
+    assert.deepEqual(lines.slice(1), [
+      `[failed] unit (stage test) id=12 ${GL_JOB}/12 ${done}`,
+      `[failed] lint (stage test) (allowed to fail) id=15 ${GL_JOB}/15 ${done}`,
+      `[pipeline] failed "pipeline 900" on main at c0ffee00 in 21m, 1 of 2 jobs failed: unit (stage test) ${GL_URL} ${done}`,
+    ])
+  })
+
+  test('setup problems and a refused token end with one line and exit 2', async () => {
+    b.routes({ ...glRoutes('running', undefined, null), [`${GL}/pipelines?ref=gone&order_by=id&sort=desc&per_page=1`]: [] })
+    for (const [target, want] of [
+      ['https://github.com/o/app/pull/4', '[setup] https://github.com/o/app/pull/4 is a PR or MR'],
+      ['gitlab.com/grp/app@gone', '[setup] no pipeline on gone in gitlab.com/grp/app'],
+      ['https://gitlab.com/grp/app/-/pipelines/404', '[setup] cannot read the pipeline on gitlab.com through glab: HTTP 404'],
+    ]) {
+      const [code, lines] = await once(target)
+      assert.equal(code, 2)
+      assert.equal(lines.length, 1, String(lines))
+      assert.ok(lines[0].startsWith(want), lines[0])
+    }
+    b.routes({ [GH_RUN]: { _exit: 1, _stderr: 'HTTP 401: Bad credentials (https://api.github.com/...)' } })
+    assert.deepEqual(await once(GH_URL), [
+      2,
+      [
+        "[auth] gh isn't logged in to github.com, or its token lacks a permission this needs. Run `gh auth login --hostname github.com` in a terminal (the README's Tokens section lists the permissions), then try again (HTTP 401: Bad credentials (https://api.github.com/...))",
+      ],
+    ])
+  })
+
+  test('the session is required unless --once, outside a Claude session', async () => {
+    const r = b.apply({ CLAUDE_CODE_SESSION_ID: undefined })
+    try {
+      await assert.rejects(main([GH_URL], { write: () => {} }), (e: unknown) => e instanceof Usage && e.text.includes('--session is required unless --once'))
+    } finally {
+      r()
+    }
+    await assert.rejects(main([GH_URL, '--interval', '2'], { write: () => {} }), (e: unknown) => e instanceof Usage && e.text.includes('--interval must be at least 5 seconds'))
+  })
+})
+
+class Stop extends Error {}
+
+// Serves polls[0], then each later one after a sleep. Running out of states
+// ends the watch as a Monitor timeout would.
+async function watch(target: string, polls: Record<string, unknown>[], argv: string[] = []): Promise<[number | 'killed', string[]]> {
+  const left = [...polls]
+  b.routes(left.shift() ?? {})
+  const c = capture()
+  const sleep = async () => {
+    const next = left.shift()
+    if (!next) throw new Stop()
+    b.routes(next)
+  }
+  try {
+    return [await main([target, '--session', 's1', ...argv], { write: c.write, sleep }), c.lines]
+  } catch (err) {
+    if (err instanceof Stop) return ['killed', c.lines]
+    throw err
+  }
+}
+
+function notes(): Record<string, unknown>[] {
+  const dir = join(b.run, 'agent-hub', 'notes')
+  return existsSync(dir)
+    ? readdirSync(dir)
+        .filter(f => f.endsWith('.json'))
+        .sort()
+        .map(f => JSON.parse(readFileSync(join(dir, f), 'utf8')) as Record<string, unknown>)
+    : []
+}
+
+describe('a watch over several polls', () => {
+  const gl = (status: string, ...jobs: unknown[]) => glRoutes(status, jobs)
+
+  test('a GitLab pipeline from start to finish, and a re-arm repeats nothing', async () => {
+    const buildRun = glJob(11, 'compile', 'build', 'running', '2026-11-09T10:00:00Z')
+    const buildOk = glJob(11, 'compile', 'build', 'success', '2026-11-09T10:00:00Z', '2026-11-09T10:04:00Z')
+    const testWait = glJob(12, 'unit', 'test', 'created')
+    const testRun = glJob(12, 'unit', 'test', 'running', '2026-11-09T10:04:10Z')
+    const testOk = glJob(12, 'unit', 'test', 'success', '2026-11-09T10:04:10Z', '2026-11-09T10:10:00Z')
+    const deployWait = glJob(13, 'deploy:prod', 'deploy', 'created')
+    const deployManual = glJob(13, 'deploy:prod', 'deploy', 'manual')
+    const deployOk = glJob(13, 'deploy:prod', 'deploy', 'success', '2026-11-09T10:30:00Z', '2026-11-09T10:33:00Z')
+
+    let [code, lines] = await watch(GL_URL, [gl('running', buildRun, testWait, deployWait), gl('running', buildOk, testRun, deployWait), gl('manual', buildOk, testOk, deployManual)])
+    assert.equal(code, 'killed')
+    assert.deepEqual(
+      lines.map(l => l.split(' | ')[0]),
+      [
+        `[watch] attached ${GL_URL} "pipeline 900" on main at c0ffee00, running, until it finishes, polling every 30s`,
+        '[stage] build passed',
+        '[stage] test started',
+        '[stage] test passed',
+        `[manual] deploy:prod (stage deploy) is waiting for someone to run it id=13 ${GL_JOB}/13`,
+      ],
+    )
+    assert.equal(lines[1], '[stage] build passed | build ✓ (compile) · test ⏳ · deploy')
+    assert.deepEqual(notes().map(n => [n.title, n.message, n.session, n.pane]), [['app main', 'deploy:prod is waiting for someone to run it', 'claude-1', '%3']])
+    ;[code, lines] = await watch(GL_URL, [gl('manual', buildOk, testOk, deployManual), gl('success', buildOk, testOk, deployOk)])
+    assert.equal(code, 0)
+    assert.deepEqual(
+      lines.map(l => l.split(' | ')[0]),
+      [`[watch] resumed ${GL_URL} "pipeline 900" on main at c0ffee00, manual, until it finishes, polling every 30s`, `[pipeline] passed "pipeline 900" on main at c0ffee00 in 33m ${GL_URL}`],
+    )
+    assert.deepEqual(notes().map(n => n.message), ['deploy:prod is waiting for someone to run it', 'Pipeline passed'])
+    ;[code, lines] = await watch(GL_URL, [gl('success', buildOk, testOk, deployOk)])
+    assert.deepEqual([code, lines.map(l => l.split(' ').slice(0, 2))], [0, [['[watch]', 'resumed']]])
+  })
+
+  test('a GitHub run with a job failing mid watch', async () => {
+    const start = ghRoutes('in_progress', null, [ghJob(1, 'Build / compile', 'in_progress', null, '2026-11-09T10:00:00Z'), ghJob(2, 'Test / unit', 'queued')])
+    const jobs = [ghJob(1, 'Build / compile', 'completed', 'success', '2026-11-09T10:00:00Z', '2026-11-09T10:03:00Z'), ghJob(2, 'Test / unit', 'completed', 'failure', '2026-11-09T10:03:00Z', '2026-11-09T10:08:00Z')]
+    const [code, lines] = await watch(GH_URL, [start, ghRoutes('in_progress', null, jobs), ghRoutes('completed', 'failure', jobs)])
+    assert.equal(code, 0)
+    assert.deepEqual(lines.slice(1), [
+      '[stage] Build passed | Build ✓ (compile) · Test ✗',
+      '[stage] Test started | Build ✓ · Test ✗ (unit)',
+      '[stage] Test failed | Build ✓ · Test ✗ (unit)',
+      `[failed] Test / unit id=2 ${GH_JOB}/2 | Build ✓ · Test ✗`,
+      `[pipeline] failed "CI" on main at c0ffee00 in 8m, 1 of 2 jobs failed: Test / unit ${GH_URL} | Build ✓ · Test ✗`,
+    ])
+    assert.deepEqual(notes().map(n => n.message), ['Pipeline failed'])
+  })
+
+  test('--until fails stops at the first blocking failure and stays stopped', async () => {
+    const flaky = glJob(15, 'lint', 'test', 'failed', '2026-11-09T10:00:00Z', '2026-11-09T10:01:00Z', true)
+    const unitRun = glJob(12, 'unit', 'test', 'running', '2026-11-09T10:00:00Z')
+    const unitBad = glJob(12, 'unit', 'test', 'failed', '2026-11-09T10:00:00Z', '2026-11-09T10:05:00Z')
+    const e2e = glJob(16, 'e2e', 'test', 'running', '2026-11-09T10:00:00Z')
+    let [code, lines] = await watch(GL_URL, [gl('running', flaky, unitRun, e2e), gl('running', flaky, unitBad, e2e), gl('running', flaky, unitBad, e2e)], ['--until', 'fails'])
+    assert.equal(code, 0)
+    assert.ok(lines[0].includes('until it fails'))
+    assert.deepEqual(
+      lines.slice(1).map(l => l.split(' | ')[0]),
+      [`[failed] lint (stage test) (allowed to fail) id=15 ${GL_JOB}/15`, `[failed] unit (stage test) id=12 ${GL_JOB}/12`, `[stopped] unit (stage test) failed, so the watch ends as asked (until it fails) id=12 ${GL_JOB}/12`],
+    )
+    assert.deepEqual(notes().map(n => n.message), ['Pipeline failing: unit failed'])
+    ;[code, lines] = await watch(GL_URL, [gl('running', flaky, unitBad, e2e)], ['--until', 'fails'])
+    assert.deepEqual([code, lines.length], [0, 1])
+  })
+
+  test('a ref watch keeps its pipeline when a newer one starts', async () => {
+    assert.equal((await watch('gitlab.com/grp/app@main', [glRoutes()]))[0], 'killed')
+    const [code, lines] = await watch('gitlab.com/grp/app@main', [glRoutes('running', undefined, 901)])
+    assert.equal(code, 'killed')
+    assert.ok(lines[0].includes(`resumed ${GL_URL}`))
+    assert.ok(!b.paths().some(p => p[2] === `${GL}/pipelines/901`))
+  })
+
+  test('a first-time contributor’s run waits for approval', async () => {
+    const [code, lines] = await watch(GH_URL, [ghRoutes('completed', 'action_required', [])])
+    assert.equal(code, 'killed')
+    assert.equal(lines[1], `[manual] workflow run "CI" needs a maintainer's approval to run id=run:7001 ${GH_URL}`)
+    assert.deepEqual(notes().map(n => n.message), ['Workflow run needs approval to run'])
+  })
+
+  test('failed polls are retried and told once, after the Settings count', async () => {
+    const down = { [GH_RUN]: { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } }
+    let [code, lines] = await watch(GH_URL, [ghRoutes(), ...Array.from({ length: 7 }, () => down)])
+    assert.equal(code, 'killed')
+    assert.deepEqual(lines.filter(l => l.startsWith('[error]')), ['[error] API calls failed 5 polls in a row, still retrying: HTTP 502: Bad Gateway'])
+    writeFileSync(b.settings, JSON.stringify({ 'prBabysit.errorAfter': 2 }))
+    ;[, lines] = await watch(GH_URL, [ghRoutes(), down, down, down])
+    assert.deepEqual(lines.filter(l => l.startsWith('[error]')), ['[error] API calls failed 2 polls in a row, still retrying: HTTP 502: Bad Gateway'])
+  })
+
+  test('a watch that can’t start leaves a tray note', async () => {
+    const [code, lines] = await watch('gitlab.com/grp/app@gone', [{ ...glRoutes(), [`${GL}/pipelines?ref=gone&order_by=id&sort=desc&per_page=1`]: [] }])
+    assert.deepEqual([code, lines], [2, ['[setup] no pipeline on gone in gitlab.com/grp/app']])
+    assert.deepEqual(notes().map(n => [n.title, n.message]), [['pipeline-watch gitlab.com/grp/app@gone', 'Watch stopped: no pipeline on gone in gitlab.com/grp/app']])
+  })
+
+  test('a new session clears old state but not a live session’s, and a busy one says so', async () => {
+    const base = basePath(new GitHub('github.com', 'o/app', LOG), 7001, null)
+    mkdirSync(dirname(base), { recursive: true })
+    for (const s of ['live', 'gone']) writeFileSync(`${base}.${s}.json`, '{"events": [], "pipeline": 7001}')
+    const held = takeLock(`${base}.live.lock`)
+    assert.ok(held)
+    writeFileSync(`${base}.gone.lock`, '')
+    try {
+      assert.equal(sessionState(base, 's1'), `${base}.s1.json`)
+      assert.deepEqual(readdirSync(dirname(base)).sort(), [`${basename(base)}.gone.lock`, `${basename(base)}.live.json`, `${basename(base)}.live.lock`])
+      const s1 = takeLock(`${base}.s1.lock`)
+      assert.ok(s1)
+      try {
+        assert.deepEqual(await watch(GH_URL, [ghRoutes()]), [2, [`[busy] ${GH_URL} is already being watched by session s1`]])
+      } finally {
+        s1.release()
+      }
+    } finally {
+      held.release()
+    }
+  })
+
+  test('a watcher removes its own lock file as it ends', async () => {
+    const base = basePath(new GitHub('github.com', 'o/app', LOG), 7001, null)
+    assert.equal((await watch(GH_URL, [ghRoutes('completed', 'success')]))[0], 0)
+    assert.equal(existsSync(`${base}.s1.lock`), false)
+    assert.equal((await watch(GH_URL, [ghRoutes()]))[0], 'killed')
+    assert.equal(existsSync(`${base}.s1.lock`), false)
+  })
+})

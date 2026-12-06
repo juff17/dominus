@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# dominus-mcp (mcp/server.ts): the stdio MCP server Claude Code starts for
+# each session from the dominus plugin (hub-plugin/.claude-plugin/plugin.json). exec, so
+# Claude Code stays its parent: the server names it to dominusd as its
+# caller.
+
+source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
+
+# find_node has logged why; 127, as for a command not found.
+find_node || exit 127
+exec "$NODE" "$GHOSTTY_CONF/mcp/server.ts" "$@"

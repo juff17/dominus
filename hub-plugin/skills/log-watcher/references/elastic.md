@@ -123,27 +123,32 @@ an ES|QL query, because only queries become links.
 
 ## 5. Build Discover links
 
-Use `scripts/discover_link.py`. It pins every link to an absolute UTC time
-range, so the link shows the same logs next week. Relative ranges ("last 30
-minutes") show different logs every time they are opened. Never share them.
+Use the `kibana_discover_link` tool. It pins every link to an absolute UTC
+time range, so the link shows the same logs next week. Relative ranges
+("last 30 minutes") show different logs every time they are opened. Never
+share them.
 
-```sh
-python3 <skill-dir>/scripts/discover_link.py \
-  --kibana https://kibana.example.com --space prod \
-  --from 2026-10-08T13:45:00Z --to 2026-10-08T14:30:00Z \
-  --esql 'FROM logs-* | WHERE service.name == "payments-api" AND log.level == "error" | KEEP @timestamp, kubernetes.pod.name, message, error.message | SORT @timestamp'
+```json
+{
+  "kibana": "https://kibana.example.com",
+  "space": "prod",
+  "from": "2026-10-08T13:45:00Z",
+  "to": "2026-10-08T14:30:00Z",
+  "esql": "FROM logs-* | WHERE service.name == \"payments-api\" AND log.level == \"error\" | KEEP @timestamp, kubernetes.pod.name, message, error.message | SORT @timestamp"
+}
 ```
 
-- **ES|QL mode** (`--esql`) needs no data view and shows only the `KEEP`
+- **ES|QL mode** (`esql`) needs no data view and shows only the `KEEP`
   columns. Use it by default.
-- **KQL mode** (`--kql` + `--data-view <id>`) needs the data view's saved
-  object id (not its name). Use it only when the team works in KQL or ES|QL is
-  not available. `--columns` sets the visible columns.
-- **Short links** (`--short`): if `KIBANA_API_KEY` is set (an API key allowed to
-  create short URLs), the script also calls Kibana's short URL API and prints a
-  `/r/s/<slug>` link. Short links are easier to paste and survive SSO
-  redirects that drop URL fragments. The short URL API is a technical preview;
-  if it fails, use the full link.
+- **KQL mode** (`kql` and `dataView`) needs the data view's saved object id
+  (not its name). Use it only when the team works in KQL or ES|QL is not
+  available. `columns` sets the visible columns.
+- **Short links** (`short: true`): if the Dominus MCP server was started with
+  `KIBANA_API_KEY` set (an API key allowed to create short URLs), the tool
+  also calls Kibana's short URL API and returns a `/r/s/<slug>` link. Short
+  links are easier to paste and survive SSO redirects that drop URL
+  fragments. The short URL API is a technical preview. If it fails, the tool
+  says why under the full link: use the full link.
 - **Time window**: pad 5 to 15 minutes before the first relevant line, so the
   reader sees the normal state before the problem. End shortly after the last
   relevant line, or after recovery.

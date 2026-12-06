@@ -22,13 +22,12 @@ export const ORPHAN_GRACE_MS = 60_000
 export const UNLISTED_KEEP_MS = 3 * 24 * 3600_000
 const SWEEP_MS = 10_000
 
-// How an orphan goes. Never through its approval.py: which script a
-// proposal names is up to whatever wrote the file, and the watch would run
-// it with no one asking. The file is removed instead, unless an approval of
+// How an orphan goes: its file is removed, never settled (the watch acts
+// with no one asking), unless an approval of
 // it is running (its `running` marker, its process alive), which leaves it
 // for the next sweep; one killed part way leaves a marker that's let go.
-// The id is checked as approval.py's path_of checks it, so one written by
-// hand can't name a file outside the folder.
+// The id is checked to be a plain name, so one written by hand can't name a
+// file outside the folder.
 export type Dismiss = (p: Proposal) => Promise<ApprovalResult>
 export const removeFile =
   (dir: string): Dismiss =>
@@ -62,7 +61,7 @@ export type OrphanOptions = {
 
 export type Orphans = {
   // `live`: the ids of the Claude sessions running now. The watch doesn't
-  // wait for it, so a slow approval.py can't hold up a tick; a sweep while
+  // wait for it, so a slow removal can't hold up a tick; a sweep while
   // one is still going does nothing. `jobsListed` false: the stopped
   // background jobs, which count as live, aren't known (UNLISTED_KEEP_MS).
   sweep(live: ReadonlySet<string>, at: number, jobsListed?: boolean): Promise<void>

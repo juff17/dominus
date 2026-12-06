@@ -1,7 +1,8 @@
 # Logging
 
 Every part of the agent hub (the hub, the tray, dominusd, the viewer modes, the
-popups, the bin scripts and the Claude skill scripts that feed them) logs the
+popups, the bin scripts, and the watchers, plugin hooks and MCP server that
+feed them) logs the
 same way, to files you can search with `grep` and `jq`. The owner's global
 `CLAUDE.md` (its Logging section, kept in the jstack repo as
 `config/CLAUDE.md`) has the rules in short; this page is how they apply here.
@@ -17,7 +18,8 @@ same way, to files you can search with `grep` and `jq`. The owner's global
 - **time**: UTC, ISO 8601 with milliseconds.
 - **LEVEL**: `DEBUG`, `INFO`, `WARN` or `ERROR`.
 - **component**: which program wrote it, the same as the log file's name
-  (`hub`, `tray`, `dominusd`, `watch`, `client`, `todo`, `diff`, `approvals`, `watch_pr`, …).
+  (`hub`, `tray`, `dominusd`, `watch`, `client`, `todo`, `diff`, `approvals`, `mcp`,
+  `watch_pr`, `watch_pipeline`, `watch_logs`, `approval_guard`, `ticket_guard`, …).
 - **message**: fixed text saying what happened. No values and no `{`.
 - **json**: one object with every value, always last on the line. `{}` when
   there's nothing to add.
@@ -62,7 +64,7 @@ end at `info` (or the level you give) with `ms`, and a failure at `error`
 with `err` and `stack`, then rethrows:
 
 ```js
-await log.span('approval run', { id: p.id, kind: p.kind }, () => runApproval(p, args))
+await log.span('approval run', { id: p.id, kind: p.kind }, () => kind.run(p, cx))
 ```
 
 On paths that run every second or more often (the watch's tick, the tray's
@@ -90,13 +92,16 @@ program.
 
 ## The loggers
 
-| Language | Module | Use |
+| Part | Module | Use |
 |---|---|---|
 | Node | `ghostty/core/log.ts` | `const log = logger('tray'); log.info('approval ran', { id, ok, ms })` |
-| Python | `hub-plugin/lib/py/agent_hub/log.py` | `log = logger("watch_pr"); log.warning("poll failed", err=e)` |
+| The plugin's hooks | `hub-plugin/lib/ts/log.ts` | `const LOG = logger('approval_guard'); LOG.warn('contract unreadable', { err: e })` |
 | Bash | `ghostty/bin/lib/log.sh` | `ah_log warn tray "poll failed" exit "$?"` |
 
-All three write the same line, so a test in each language checks the format.
+The plugin keeps a logger of its own because Claude Code runs the hooks
+from a copy of the plugin's folder, which can't import `ghostty/`. All three
+write the same line, and `tests/contract/log-format.test.mjs` checks that
+they do.
 
 ## Reading them
 

@@ -7,7 +7,7 @@ logging.
 
 ## Layers
 
-Everything under `ghostty/` is in one of six
+Everything under `ghostty/` is in one of seven
 layers. A module imports only from its own layer or the layers below it;
 `tests/contract/layers.test.mjs` fails on any import that
 points up.
@@ -18,8 +18,9 @@ points up.
 | 2. settings | `settings/` | The Settings rows (`rows.ts`), every setting (`catalog.ts`) and the store (`settings.ts`), the model list, keybinds, prompts, the install's `.env` (`env.ts`) | core |
 | 3. tui | `tui/` | The terminal kit: palette, rendering, input, screen, line editor, path completion, lists, footers, the controls (radio, select, field, chips, button, confirm, header, frame, card, lane header), the overlay every popup runs in, the app shell | core, settings |
 | 4. agents | `agents/` | The model of Claude sessions: the agent watch's tick and scan, transcripts, classifying, lanes, launching, the client, answering a permission prompt, starting `claude --bg` (`launch.ts`), and the babysit proposal files (`proposals.ts`) | core, settings, tui (glyphs only) |
-| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, which dominusd runs and the hub asks for through `agents-client.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, the tray's inbox (its rows, seen, a row's buttons) in `inbox/`, the todo store, filing and hand-off in `todos/`, which dominusd runs and the Todo pane asks for through `todos/client.ts`, the Jira client and ticket board in `tickets/`, and the forge and pipeline clients, PR attach records and monitor rows in `monitors/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
+| 5. services | `services/` | What every client does, drawn by none: the agent actions (answer, close, restart, stop a monitor, start, seen) in `agents.ts`, which dominusd runs and the hub asks for through `agents-client.ts`, starting `claude --bg` with its log in `launch.ts`, the proposal actions (approve, reject, dismiss, approve always) in `proposals.ts`, making and settling every proposal kind in `proposals/`, tray notes in `notes.ts`, the `dominus-watch-*` watchers in `watchers/`, reading git's diffs in `diff.ts`, going to an agent and opening popups in `navigate.ts`, the tray's inbox (its rows, seen, a row's buttons) in `inbox/`, the todo store, filing and hand-off in `todos/`, which dominusd runs and the Todo pane asks for through `todos/client.ts`, the Jira client and ticket board in `tickets/`, and the forge and pipeline clients, PR attach records and monitor rows in `monitors/`. Each returns a `Result` (`result.ts`); one that asks first is a check and an act | core, settings, agents |
 | 6. apps | `hub/`, `tray/`, `viewer/` | Programs you see: the hub and rail, the tray command, the viewer modes and popups | everything below; never each other |
+| 7. entries | `bin/`, `daemon/`, `mcp/` | The entry scripts, dominusd, and the MCP server (below) | `bin/` anything, `daemon/` services and below but no `tui/`, `mcp/` services and below but no `tui/`, and never `daemon/` |
 
 `daemon/` is dominusd: the agent watch (once agentd, a process of its own) and the HTTP API every client uses: the hub, the rails, the popups, the Todo pane, Settings, the KDE tray and the desktop app (below). Like
 `bin/`, it sits above every layer, and runs `services/` and below only
@@ -29,11 +30,11 @@ last had and says so. What outlasts a login is in `$XDG_STATE_HOME/agent-hub/`
 (the review marks in `reviewed/`, the tray's seen, dismissed and notified
 lists in `tray.json`, the minted tokens in `api-tokens.json`); what goes with
 it in `$XDG_RUNTIME_DIR/agent-hub/` (the stopped monitors in `stopped/`, the
-stop requests the watchers take, pruned after an hour, and the socket and
-your token). A dominusd that finds the review marks or `tray.json` where an
+stop requests the watchers take, pruned after an hour, the socket, your
+token and the MCP server's). A dominusd that finds the review marks or `tray.json` where an
 older version kept them moves them once. Settings, the todo list and the
-approvals stay files, which dominusd writes for the clients and the agents'
-skills and hooks read. Every client reads proposals through dominusd, Alt+A
+approvals stay files, which dominusd writes for the clients and the
+watchers and hooks read. Every client reads proposals through dominusd, Alt+A
 whole (`GET /v1/proposal-records`); one approved and handed back to its
 session (status `handed`) shows as waiting on that session, never as
 something to approve. Two readers stay local on purpose: Diagrams (dv) reads
@@ -42,23 +43,43 @@ PNGs itself (it closes a tab by leaving a request the mod takes, never by
 writing the mod's file), and a client reads settings.json for its own layout
 and colours.
 
+`mcp/` is `dominus-mcp`, the stdio MCP server Claude Code starts for each
+session from the dominus plugin (`hub-plugin/.claude-plugin/plugin.json`,
+`mcpServers`, running `bin/dominus-mcp`). It is the only way an agent
+reaches Dominus, through the tools in `mcp/tools.ts` and nothing else. It
+sits above every layer beside `daemon/` and `bin/`, and imports no
+`daemon/` or app code (`layers.test.mjs`): it reaches dominusd only through
+the API, with its own token, so nothing gets round the caller check.
+
 Every call but `GET /v1/health` carries a token (`daemon/auth.ts`). dominusd
 makes a new one each time it starts and writes it beside the socket, to
 `$XDG_RUNTIME_DIR/agent-hub/api.token` (0600, gone on reboot); every client
 reads it there for each call (`core/token.ts`) and holds every scope. Each
-route names the one scope it needs: `read`, `act`, `spawn` (starting an
-agent, a monitor or a todo filer, each of which runs Claude, a monitor
-unsandboxed with your forge login), `approve` (answering a prompt, settling a
-proposal, running a gate), `admin` (settings, prompt files and tokens),
-`local` (going to an agent, the layout, a terminal's command line) or
-`terminal`. No token is 401; one without the scope is 403. `POST /v1/tokens`
-mints a token with read and act at most, never more than its caller's; it's
-kept by its hash in `api-tokens.json` (0600) until it's revoked
-(`DELETE /v1/tokens/{name}`) or its name minted again, and an entry written
-into that file by hand is held to read and act. Agents never get yours: the
-sandbox denies reading `api.token` and writing `api-tokens.json`, and keeps
-Unix sockets closed, and the hub plugin's `approval-guard.py` denies a
-command that names the socket, the token or the token store.
+route names the one scope it needs: `read`, `act`, `propose` (making a
+proposal or a tray note, and withdrawing or self-approving one's own),
+`spawn` (starting an agent, a monitor or a todo filer, each of which runs
+Claude, a monitor unsandboxed with your forge login), `approve` (answering a
+prompt, settling a proposal, running a gate), `admin` (settings, prompt
+files and tokens), `local` (going to an agent, the layout, a terminal's
+command line) or `terminal`. No token is 401; one without the scope is 403.
+`POST /v1/tokens` mints a token with read and act at most, never more than
+its caller's; it's kept by its hash in `api-tokens.json` (0600) until it's
+revoked (`DELETE /v1/tokens/{name}`) or its name minted again, and an entry
+written into that file by hand is held to read and act.
+
+The MCP server's token, `mcp.token` beside `api.token` (0600, new each
+start), holds `read`, `act` and `propose`, and is caller-bound: every
+request with it names, in `Dominus-Caller`, the pid of the Claude Code
+process the server serves, and dominusd resolves that to an agent it
+watches or answers 403 `unknown-caller` (`daemon/caller.ts`). It reaches
+only the routes in `daemon/auth.ts`'s `BOUND_ROUTES`, the ones the MCP
+tools call (403 `forbidden` otherwise), and sees only its own agent's
+proposals and notes: another's is left out of a list, and a 404 by id.
+Agents never get yours: the sandbox denies reading `api.token` and
+`mcp.token` and writing `api-tokens.json`, and keeps Unix sockets closed,
+and the hub plugin's `approval-guard` hook denies a command that names the
+socket, the tokens or the token store. MCP servers run outside the sandbox,
+so `dominus-mcp` can read its token.
 
 A change may carry an `Idempotency-Key` (`daemon/idempotency.ts`): sent again
 within an hour with the same body, by the same token, it gets the first reply
@@ -120,7 +141,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            permission (answering a permission prompt, for the hub and the tray),
 │                            locate (the read-only claude -p that picks an agent's repo),
 │                            stop (stopping one monitor, for the hub and Monitors),
-│                            proposals (babysit proposal files: read and run them),
+│                            proposals (proposal files: read them, and an approval's
+│                            process group),
 │                            orphans (the watch dropping proposals whose session ended)
 ├── hub/                     hub (entry: wires the rest), state (the state and what each
 │   │                        key does to it), view (pure frames), peek (the open
@@ -130,7 +152,7 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   └── rail/                the rail and its drawing
 ├── services/                result (what every action returns), agents (answer, close,
 │   │                        restart, stop a monitor, start, seen), launch (claude --bg),
-│   │                        proposals, diff (git's diffs), navigate (going to an agent,
+│   │                        proposals, notes (tray notes), diff (git's diffs), navigate (going to an agent,
 │   │                        opening popups), diagrams (pane files), keymap (every key),
 │   │                        snapshot (what every client draws: agents with their lane,
 │   │                        counts, proposals, notes, each resource's version), feed
@@ -139,6 +161,12 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   │                        actions through the API)
 │   ├── inbox/               inbox (the tray's snapshot and buttons), items, rows (row
 │   │                        types), approvals, links
+│   ├── proposals/           engine (the store, one approval at a time, the deadline,
+│   │                        the policy, the replacement rule, the history log), kinds
+│   │                        (every kind, and the one engine), types, forge (gh, glab and
+│   │                        git for the kinds), babysit, review and jira (the kinds)
+│   ├── watchers/            pr, pipeline and logs (dominus-watch-*), shared, forge,
+│   │                        babysit (a babysit's notes and [approval] events), args, cli, py
 │   ├── todos/               store (the todo list), work (filing and hand-off)
 │   ├── tickets/             board (a Tickets board's state), effects (dominusd's board:
 │   │                        reading Jira, starting an agent on a ticket), client (the
@@ -161,8 +189,12 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            scopes), http (routes, problems,
 │                            the event stream, matchRoute), context (what routes share: the
 │                            agents, the snapshot, resource versions, act and noteResult),
+│                            caller (a caller-bound token's agent, and what it may see),
 │                            then one file of routes per feature: agents, monitors, proposals,
 │                            tickets, todos, settings, transcript, media, tray
+├── mcp/                     server (dominus-mcp: JSON-RPC over stdio), tools (the one
+│                            allowlist), client (dominusd with mcp.token), caller (the
+│                            Claude Code pid it serves), logs (change markers, Kibana links)
 └── viewer/                  modes, view, logging, tab (the tab-changed and folder watches), and
     │                        one folder per mode or popup:
     ├── shared/              what several viewers do alike: note (the footer note's colours
@@ -302,7 +334,7 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
 - **A setting:** a row in `settings/catalog.ts`'s SECTIONS, in the
   section it belongs to. The store validates it, the Settings panel draws it, and the
   contract tests check its other readers: `settings-readers.test.mjs` the shell,
-  hooks and widget, `python-settings.test.mjs` the Python.
+  hooks and widget.
 - **A model:** a row in `settings/models.ts`. New agent, Settings, the todo
   hand-off and (with `filer`) the todo filer offer it from there; a test
   fails if any other source file lists model names.
@@ -339,15 +371,20 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
 - **A client:** call dominusd through `core/api.ts` (`call`, `ensureApi`,
   `events`), with the token from `core/token.ts`; follow the snapshot with
   `services/feed.ts`. One that can't run Node reads the same contract.
-- **A proposal kind:** a kind in the proposing skill's own
-  `scripts/approval.py` (pr-babysit's replies, pushes and jobs; review's
-  `comment`; test's `jira`), each built on `hub-plugin/lib/py/agent_hub/approvals.py`,
-  which holds the store, the locking, the time limit and the command line the
-  tray calls; and a row in `services/inbox/approvals.ts`'s `APPROVE` table. `ProposalKind` is that
+- **A proposal kind:** a `Kind` (`services/proposals/types.ts`) in a file
+  of `services/proposals/` beside `babysit.ts`, `review.ts` and `jira.ts`.
+  Its `build` checks the agent's request and reads from the forge or git
+  what will run, and its `run` sends it, with `mustAsk` and `handBack` where
+  it needs them. The engine (`engine.ts`) gives every kind the store, one
+  approval at a time, the deadline, the policy and the replacement rule.
+  Register it in `kinds.ts`'s `KINDS`, give it a `propose_<kind>` tool in
+  `mcp/tools.ts` and its fields under `POST /v1/proposals` in
+  `docs/api/openapi.yaml`, and add it to `engine.ts`'s `policyOf` if
+  Settings › Approvals may let it run without asking. Then a row in
+  `services/inbox/approvals.ts`'s `APPROVE` table. `ProposalKind` is that
   table's keys, so tsc then points at each other table (`GLYPH`, `DETAIL`,
   `OWN_ACTIONS`) that needs a row for it. Its body goes in
-  `viewer/approvals/draw.ts`. The
-  approvals contract test runs `approval.py` and reads its output in Node.
+  `viewer/approvals/draw.ts`.
 
 ## Shared paths
 
@@ -359,17 +396,19 @@ through one of the readers below rather than spelling the names out:
 
 - Node through `core/contract.ts` (`dir`, `file`, `socket`), which
   `core/paths.ts`, `settings.ts`, `log.ts` and the rest use.
-- Python through `hub-plugin/lib/py/agent_hub/contract.py`, which reads a
-  copy of the JSON beside it, since Claude Code runs the plugin from a copy
-  of its own folder.
+- The plugin's TypeScript hooks through `hub-plugin/lib/ts/contract.ts`,
+  which reads `hub-plugin/lib/contract.json`, a copy of the JSON, since
+  Claude Code runs the plugin from a copy of its own folder, which can't
+  import `ghostty/`.
 - The shell through `bin/lib/contract.sh`, which `ghostty-lib.sh` and
   `log.sh` source. It is made from the JSON by `node ghostty/core/contract.ts
   sh`, so sourcing it runs no other program.
 
-To add or move one, edit `contract.json`, copy it to `agent_hub/`, and make
-`contract.sh` again. `tests/contract/shared-paths.test.mjs` fails until all
-three agree, and runs every reader in the same environments to check they
-resolve the same paths.
+To add or move one, edit `contract.json`, copy it to `hub-plugin/lib/`, and
+make `contract.sh` again.
+`tests/contract/shared-paths.test.mjs` fails until all of them agree, and
+runs every reader in the same environments to check they resolve the same
+paths.
 
 A few places spell a name themselves, as they can't load a reader:
 
@@ -491,6 +530,6 @@ put in one.
 |---|---|---|
 | next to each module, `*.test.ts` (and in `install/walkthrough/`) | unit tests | `./test.sh ghostty` |
 | `tests/contract/` | files different parts must agree on: keys, colours, settings keys, log format, layers, text paths; and `install.sh` against stub sudo, apt, snap and claude | `./test.sh contract` |
-| `hub-plugin/tests/` | the hub's skill scripts and `agent_hub`, with fake `gh`, `glab`, `kubectl` and `docker` | `./test.sh hub` |
-| `tests/e2e/` | dominusd end to end: every route called against a fake world (claude, gh, glab, Jira, approval.py), every answer checked against `docs/api/openapi.yaml` | `./test.sh api` |
+| `hub-plugin/`, `*.test.ts` | the plugin's TypeScript hooks and the code they share (`hub-plugin/lib/ts/`) | `./test.sh hub` |
+| `tests/e2e/` | dominusd end to end: every route called against a fake world (claude, gh, glab, Jira), every answer checked against `docs/api/openapi.yaml` | `./test.sh api` |
 | `desktop/tests/` | the desktop app end to end: each screen used through Playwright, and what it did checked in the fake world | `./test.sh desktop` |

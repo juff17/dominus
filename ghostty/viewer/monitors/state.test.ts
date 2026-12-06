@@ -4,6 +4,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
+// With no editor named, e edits a reply in place, whatever the shell running
+// the tests has in $EDITOR or $VISUAL.
+delete process.env.EDITOR
+delete process.env.VISUAL
 
 const { attachImage, onKey, openOldest, openOn, panelEmptied, panelRow, paste, prList, runningRows, selectedPr, selectedRun, setAgents, setProposals, start, started, targets } = await import('./state.ts')
 const { parseGithub } = await import('../../services/monitors/forge.ts')

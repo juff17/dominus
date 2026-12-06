@@ -1,6 +1,6 @@
 // The Jira the board reads. It reads, never writes: agents make the two
 // writes a ticket gets (assign, one move) through the Atlassian MCP, and an
-// approved comment is posted by the hub plugin's agent_hub/jira.py.
+// approved comment is posted by dominusd (services/proposals/jira.ts).
 //
 // A scoped token works only through the api.atlassian.com gateway, which
 // needs the site's cloud id; a classic one works on the site itself. Every

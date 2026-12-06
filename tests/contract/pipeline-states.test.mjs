@@ -1,43 +1,17 @@
-// Contract between agent_hub.forge (pipeline-watch and pr-babysit, Python)
-// and the Alt+M Pipelines view (services/monitors/pipelines.ts): the same jobs
-// get the same job and stage states on both sides. Where they group GitHub
-// jobs differently (forge by the name before " / ", Alt+M one stage per job)
-// each GitHub job is compared on its own.
+// Contract between the watchers (services/watchers/, pipeline-watch and
+// pr-babysit) and the Alt+M Pipelines view (services/monitors/pipelines.ts):
+// the same jobs get the same job and stage states on both sides. The job
+// states are one function both call; a stage's state the watchers roll up
+// themselves (forge.ts stages()), which must agree with Alt+M's stageOf.
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { CONF, REPO } from '../harness.mjs'
-import { needs } from '../fixtures/shell/lib.mjs'
+import { CONF } from '../harness.mjs'
 
 const { gitlabJobState, githubJobState, stageOf } = await import(join(CONF, 'services/monitors/pipelines.ts'))
-const skipPython = needs('python3')
+const { GitHub, stages } = await import(join(CONF, 'services/watchers/forge.ts'))
 
-// What agent_hub.forge makes of `input`: each GitLab status, each GitHub
-// status and conclusion, and the state of each stage of GitLab jobs.
-function python(input) {
-  const code = `
-import json, sys
-from agent_hub.forge import GitHub, GitLab, stages
-d = json.load(sys.stdin)
-gl = {s: GitLab.JOB_STATUS.get(s, "waiting") for s in d["gitlab"]}
-gh = [GitHub.check_status({"status": s, "conclusion": c}) for s, c in d["github"]]
-checks = [{"id": i, "group": g, "job": f"j{i}", "status": GitLab.JOB_STATUS.get(s, "waiting"), "allow_failure": o}
-          for g, jobs in d["stages"] for i, (s, o) in enumerate(jobs)]
-st = {s["name"]: s["status"] for s in stages(checks)}
-print(json.dumps({"gitlab": gl, "github": gh, "stages": st}))
-`
-  const r = spawnSync('python3', ['-c', code], {
-    input: JSON.stringify(input),
-    encoding: 'utf8',
-    env: { ...process.env, PYTHONPATH: join(REPO, 'hub-plugin/lib/py') },
-  })
-  assert.equal(r.status, 0, r.stderr)
-  return JSON.parse(r.stdout)
-}
-
-const GITLAB = ['created', 'pending', 'preparing', 'waiting_for_resource', 'scheduled', 'running', 'success', 'failed', 'canceled', 'canceling', 'skipped', 'manual', 'something_new']
 const GITHUB = [
   ['queued', null],
   ['requested', null],
@@ -63,21 +37,27 @@ const STAGES = [
   ['optional-still-running', [['success', false], ['running', true]]],
 ]
 
-test('agent_hub.forge and Alt+M give each GitLab and GitHub job the same state', { skip: skipPython }, () => {
-  const py = python({ gitlab: GITLAB, github: GITHUB, stages: [] })
-  assert.deepEqual(Object.fromEntries(GITLAB.map(s => [s, gitlabJobState(s)])), py.gitlab)
+test('the watchers and Alt+M give each GitHub job the same state', () => {
   assert.deepEqual(
+    GITHUB.map(([status, conclusion]) => GitHub.checkStatus({ status, conclusion })),
     GITHUB.map(([s, c]) => githubJobState(s, c ?? '')),
-    py.github,
   )
 })
 
-test('agent_hub.forge and Alt+M give each GitLab stage the same state', { skip: skipPython }, () => {
-  const py = python({ gitlab: [], github: [], stages: STAGES })
-  const node = Object.fromEntries(STAGES.map(([name, jobs]) => [name, stageOf(jobs.map(([s, o]) => ({ state: gitlabJobState(s), optional: o })))]))
-  assert.deepEqual(node, py.stages)
-  // forge leaves out a stage whose jobs were all skipped; Alt+M draws it skipped.
+// Alt+M calls a stage's state passed; the watchers' rollup says it the
+// same, and leaves out a stage whose jobs were all skipped, which Alt+M
+// draws skipped.
+test('the watchers and Alt+M give each GitLab stage the same state', () => {
+  const watcher = name => {
+    const jobs = STAGES.find(([n]) => n === name)?.[1] ?? []
+    const checks = jobs.map(([s, o], i) => ({ id: i, name: `j${i}`, group: name, job: `j${i}`, status: gitlabJobState(s), url: '', waited: 0, allow_failure: o }))
+    return stages(checks)[0]?.status ?? null
+  }
+  for (const [name, jobs] of STAGES) {
+    const alt = stageOf(jobs.map(([s, o]) => ({ state: gitlabJobState(s), optional: o })))
+    assert.equal(watcher(name), alt === 'skipped' ? null : alt, name)
+  }
   const skipped = [['skipped', false], ['skipped', false]]
-  assert.deepEqual(python({ gitlab: [], github: [], stages: [['all-skipped', skipped]] }).stages, {})
+  assert.equal(stages(skipped.map(([s, o], i) => ({ id: i, name: 'j', group: 'all-skipped', job: 'j', status: gitlabJobState(s), url: '', waited: 0, allow_failure: o }))).length, 0)
   assert.equal(stageOf(skipped.map(([s, o]) => ({ state: gitlabJobState(s), optional: o }))), 'skipped')
 })

@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF } from '../harness.mjs'
+import { BOUND_ROUTES } from '../../ghostty/daemon/auth.ts'
 import { request } from 'node:http'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
@@ -276,12 +277,13 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.equal((await get('/v1/proposals/nope/diff')).status, 404)
 })
 
-test('approve with an edited reply: approval.py gets the new text, and it leaves the list', async () => {
+test('approve with an edited reply: dominusd posts the new text to its thread, and it leaves the list', async () => {
   const r = await call('POST', '/v1/proposals/1002-reply-ci/approve?wait=true', { body: 'Cached per branch now.' })
   assert.equal(r.body.isOk, true, r.body.message)
-  const c = w.calls('approval-calls').find(x => x.id === '1002-reply-ci')
-  assert.equal(c.cmd, 'approve')
-  assert.equal(c.body, 'Cached per branch now.')
+  assert.equal(r.body.message, 'Posted the reply to @amy')
+  const posted = w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a)))
+  assert.ok(posted, 'the reply was not posted to the thread')
+  assert.ok(posted.includes('body=Cached per branch now.'))
   assert.ok(!(await get('/v1/proposals')).body.proposals.some(p => p.id === '1002-reply-ci'))
   assert.equal((await get('/v1/proposals/1002-reply-ci')).body.status, 'done')
   const again = await post('/v1/proposals/1002-reply-ci/approve')
@@ -294,8 +296,10 @@ test('approve a push without a commit, and always: the commit is dropped and the
   assert.ok(before)
   const r = await call('POST', '/v1/proposals/1001-push-gad/approve?wait=true', { drop: [w.shas.head], always: true })
   assert.equal(r.body.isOk, true, r.body.message)
-  const c = w.calls('approval-calls').find(x => x.id === '1001-push-gad')
-  assert.deepEqual(c.drop, [w.shas.head])
+  // Handed back: the session drops it, checks, and proposes again.
+  const handed = (await get('/v1/proposals/1001-push-gad')).body
+  assert.equal(handed.status, 'handed')
+  assert.ok(!w.calls('forge-calls').some(c => c.includes('push')), 'nothing was pushed')
   const settings = JSON.parse(readFileSync(w.env.AGENT_HUB_SETTINGS, 'utf8'))
   assert.ok(before in settings, `${before} not saved`)
 })
@@ -303,7 +307,7 @@ test('approve a push without a commit, and always: the commit is dropped and the
 test('a hand-back: listed apart, whole among the records, never approved, and dismissable', async () => {
   const list = (await get('/v1/proposals')).body
   assert.ok(!list.proposals.some(p => p.id === '1005-jira-handed'))
-  assert.deepEqual(list.handed.map(p => p.id), ['1005-jira-handed'])
+  assert.deepEqual(list.handed.map(p => p.id).sort(), ['1001-push-gad', '1005-jira-handed'])
   const records = (await get('/v1/proposal-records')).body.proposals
   const rec = records.find(p => p.id === '1005-jira-handed')
   assert.equal(rec.body, 'Tested: it works.')
@@ -315,16 +319,18 @@ test('a hand-back: listed apart, whole among the records, never approved, and di
   assert.equal(again.body.type, 'already-settled')
   assert.equal((await post('/v1/proposals/1005-jira-handed/reject')).status, 409)
   assert.equal((await del('/v1/proposals/1005-jira-handed')).status, 204)
-  assert.equal((await snapshot()).handed.length, 0)
+  assert.ok(!(await snapshot()).handed.some(p => p.id === '1005-jira-handed'))
 })
 
 test('reject turns one down; a failing approval says why; dismiss clears it', async () => {
   const r = await post('/v1/proposals/1003-retry/reject')
   assert.equal(r.body.isOk, true, r.body.message)
-  assert.equal(w.calls('approval-calls').find(x => x.id === '1003-retry').cmd, 'reject')
+  assert.equal((await get('/v1/proposals/1003-retry')).body.status, 'rejected')
+  // Its remote is gone from the file: git refuses, and nothing is pushed.
   const fail = await call('POST', '/v1/proposals/1004-push-fail/approve?wait=true')
   assert.equal(fail.body.isOk, false)
-  assert.match(fail.body.message, /refused/)
+  assert.ok(fail.body.message)
+  assert.equal((await get('/v1/proposals/1004-push-fail')).body.status, 'failed')
   assert.equal((await del('/v1/proposals/1004-push-fail')).status, 204)
   assert.equal((await del('/v1/proposals/1004-push-fail')).status, 404)
   assert.equal((await post('/v1/proposals/nope/reject')).status, 404)
@@ -707,6 +713,103 @@ test('tokens: a minted one reads and acts, and is refused what goes out under yo
   assert.equal((await del('/v1/tokens/mcp')).status, 204)
   assert.equal((await d.call('GET', '/v1/snapshot', undefined, agent)).status, 401)
   assert.equal((await del('/v1/tokens/mcp')).status, 404)
+})
+
+test("tokens: the MCP server's token is bound to its caller, reaches only its tools' routes, and sees only its own agent's proposals and notes", async () => {
+  const file = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token')
+  assert.equal(statSync(file).mode & 0o777, 0o600)
+  const auth = { authorization: `Bearer ${readFileSync(file, 'utf8').trim()}` }
+  const mcp = { ...auth, 'dominus-caller': String(w.monPid) }
+  // Every other route is refused, whatever its scope, the stream too.
+  for (const o of http.filter(o => !BOUND_ROUTES.has(`${o.method} ${o.path}`))) {
+    const r = await refused(o, mcp)
+    assert.deepEqual([r.status, r.body.type], [403, 'forbidden'], `${o.method} ${o.path}`)
+  }
+  const stream = await new Promise((resolve, reject) => {
+    const req = request({ socketPath: w.sock, path: '/v1/events', headers: mcp }, res => {
+      resolve(res.statusCode)
+      res.destroy()
+    })
+    req.on('error', reject)
+    req.end()
+  })
+  assert.equal(stream, 403)
+  // No caller, one that isn't a pid, one no agent has, one four agents share.
+  const shared = w.env.E2E_AGENT_PID
+  for (const caller of [undefined, 'x', '1', shared]) {
+    const r = await call('GET', '/v1/snapshot', undefined, caller ? { ...auth, 'dominus-caller': caller } : auth)
+    assert.deepEqual([r.status, r.body.type], [403, 'unknown-caller'], String(caller))
+  }
+
+  // Another agent's proposal and note, beside s-mon's (whose first ones
+  // earlier tests settled).
+  const run = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub')
+  w.box.write(join(run, 'approvals', '1008-retry-mon.json'), { id: '1008-retry-mon', kind: 'retry', status: 'pending', at: Date.now(), title: 'Yours', claude_session: 's-mon' })
+  w.box.write(join(run, 'approvals', '1009-reply-perm.json'), { id: '1009-reply-perm', kind: 'reply', status: 'pending', at: Date.now(), title: 'Not yours', claude_session: 's-perm' })
+  w.box.write(join(run, 'notes', 'note-perm.json'), { title: 'Not yours', message: 'flaky', session: 's-perm', pane: '', at: Date.now() })
+  try {
+    const all = (await get('/v1/snapshot')).body
+    assert.ok(all.proposals.some(p => p.id === '1009-reply-perm'))
+    const mine = (await call('GET', '/v1/snapshot', undefined, mcp)).body
+    assert.equal(mine.agents.length, all.agents.length)
+    assert.deepEqual(mine.counts, all.counts)
+    assert.ok(mine.proposals.some(p => p.id === '1008-retry-mon'))
+    assert.ok(mine.proposals.every(p => p.agentId === 's-mon'))
+    assert.ok(mine.handed.every(p => p.agentId === 's-mon'))
+    assert.ok(!mine.notes.some(n => n.file === 'note-perm'))
+    const listed = (await call('GET', '/v1/proposals', undefined, mcp)).body
+    assert.deepEqual(listed.proposals.map(p => p.id), mine.proposals.map(p => p.id))
+    assert.equal((await call('GET', '/v1/proposals/1009-reply-perm', undefined, mcp)).status, 404)
+    assert.equal((await call('GET', '/v1/proposals/1008-retry-mon', undefined, mcp)).status, 200)
+    assert.equal((await call('DELETE', '/v1/notes/note-perm', undefined, mcp)).status, 404)
+    assert.ok(readdirSync(join(run, 'notes')).includes('note-perm.json'))
+
+    // A note of its own, named for s-mon from dominusd's record of it.
+    const made = await call('POST', '/v1/notes', { title: 'gad #77', message: 'Pipeline failed\non test:unit' }, mcp)
+    assert.equal(made.status, 201)
+    assert.equal(made.body.message, 'Pipeline failed on test:unit')
+    const written = JSON.parse(readFileSync(join(run, 'notes', `${made.body.id}.json`), 'utf8'))
+    assert.deepEqual([written.session, written.title], ['s-mon', 'gad #77'])
+    assert.ok((await call('GET', '/v1/snapshot', undefined, mcp)).body.notes.some(n => n.file === made.body.id))
+    assert.equal((await call('DELETE', `/v1/notes/${made.body.id}`, undefined, mcp)).status, 204)
+    // What it refuses: a field it doesn't know, too long, empty, and any
+    // token with no agent to name.
+    for (const body of [{ title: 't', message: 'm', session: 's-perm' }, { title: 'x'.repeat(121), message: 'm' }, { title: 't', message: '' }, { message: 'm' }]) {
+      assert.equal((await call('POST', '/v1/notes', body, mcp)).status, 422, JSON.stringify(body))
+    }
+    const yours = await post('/v1/notes', { title: 't', message: 'm' })
+    assert.deepEqual([yours.status, yours.body.type], [403, 'unknown-caller'])
+  } finally {
+    rmSync(join(run, 'approvals', '1008-retry-mon.json'), { force: true })
+    rmSync(join(run, 'approvals', '1009-reply-perm.json'), { force: true })
+    rmSync(join(run, 'notes', 'note-perm.json'), { force: true })
+  }
+})
+
+test('proposals made through the API: an agent proposes, may not approve what asks, withdraws its own, and no one else can', async () => {
+  const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
+  const mcp = { authorization: `Bearer ${token}`, 'dominus-caller': String(w.monPid) }
+  const made = await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'Tested: **it works**.' }, mcp)
+  assert.equal(made.status, 201, JSON.stringify(made.body))
+  assert.deepEqual([made.body.kind, made.body.status, made.body.policy, made.body.replaced], ['jira', 'pending', 'ask', null])
+  const file = JSON.parse(readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals', `${made.body.id}.json`), 'utf8'))
+  assert.deepEqual([file.claude_session, file.session, file.script], ['s-mon', 's-mon', undefined])
+  // The same thing proposed again replaces it.
+  const again = await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'Tested again.' }, mcp)
+  assert.equal(again.body.replaced, made.body.id)
+  assert.ok((await call('GET', '/v1/proposals', undefined, mcp)).body.proposals.some(p => p.id === again.body.id))
+  // A Jira comment always asks: the agent can't approve it itself.
+  const self = await call('POST', `/v1/proposals/${again.body.id}/self-approve`, {}, mcp)
+  assert.deepEqual([self.status, self.body.type], [403, 'policy'])
+  // Refusals: a kind it doesn't know, a field missing, your token (no agent).
+  assert.equal((await call('POST', '/v1/proposals', { kind: 'merge' }, mcp)).status, 422)
+  assert.equal((await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7' }, mcp)).body.errors[0].field, 'body')
+  assert.equal((await post('/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'x' })).status, 403)
+  assert.equal((await post(`/v1/proposals/${again.body.id}/withdraw`)).status, 403)
+  // Another agent's isn't there to withdraw.
+  assert.equal((await call('POST', '/v1/proposals/1009-nobody/withdraw', {}, mcp)).status, 404)
+  assert.equal((await call('POST', `/v1/proposals/${again.body.id}/withdraw`, {}, mcp)).status, 204)
+  assert.equal((await call('GET', `/v1/proposals/${again.body.id}`, undefined, mcp)).status, 404)
 })
 
 test('tokens: every operation names the scope its route declares', () => {

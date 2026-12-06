@@ -18,16 +18,17 @@ and wait until the user says they have logged in.
 
 ## Session ids
 
-A watcher remembers what it already told per `--session` id. Pick the id
-once, when the watch starts, with `date +%Y%m%d-%H%M%S`, and pass the same
-id on every re-arm. A new id starts clean and tells everything again.
+A watcher remembers what it already told per session. It takes this
+session's own id (`$CLAUDE_CODE_SESSION_ID`) by itself, the same id
+Dominus gives the session's proposals and notes, so don't pass one. A new
+session starts clean and tells everything again.
 
 ## Monitor stops after 30 minutes
 
 Monitor ends a command after 30 minutes (`timeout_ms: 1800000`). When it
-does, re-arm the same command with the same `--session` id. The watcher
-picks up where it stopped, so nothing is lost or told twice. Say nothing in
-the chat about the re-arm or its `[watch] resumed` line.
+does, re-arm the same command. The watcher picks up where it stopped, so
+nothing is lost or told twice. Say nothing in the chat about the re-arm or
+its `[watch] resumed` line.
 
 Keep re-arming until the skill's own last event, `[unwatched]`, or the user
 says stop. A watch that runs for hours is fine. After `[unwatched]`, never

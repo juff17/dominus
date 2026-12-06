@@ -27,7 +27,8 @@ import { REVIEWED, RUN, STOPPED, TRAY_LISTS } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { type Context, createContext } from './context.ts'
-import { MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
+import { BOUND_ROUTES, MINTABLE, type Scope, type Tokens, isScope, tokens } from './auth.ts'
+import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
 import { mediaRoutes } from './media.ts'
@@ -81,7 +82,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
     }),
     // Cheap: clients ask it whenever they haven't heard from dominusd lately.
     route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
-    route('GET', '/v1/snapshot', 'read', () => ok(ctx.snapshot())),
+    route('GET', '/v1/snapshot', 'read', req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
     route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),
     ...proposalRoutes(ctx),
@@ -95,6 +96,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
 }
 
 const forbidden = (scope: string): Problem => new Problem(403, 'forbidden', `This token can't ${scope}`)
+const notBound = (): Problem => new Problem(403, 'forbidden', "The MCP server's token can't call this route")
 
 // No token, or one dominusd doesn't know: it says how to send one.
 function unauthorized(): Reply {
@@ -121,9 +123,10 @@ export function inflight(): Inflight {
 }
 
 // The handler for one request: 401 without a token it knows, 403 when the
-// token lacks the route's scope, else the route's reply, a problem for
-// anything it threw, 404 for no such path, 405 for a path without that
-// method.
+// token lacks the route's scope, or is caller-bound and the route isn't one
+// it may call or the caller isn't an agent dominusd watches, else the
+// route's reply, a problem for anything it threw, 404 for no such path, 405
+// for a path without that method.
 export function handler(ctx: Context, table: Route[], touch: () => void, tok: Tokens, once: Once = idempotency(), requests: Inflight = inflight()) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     touch()
@@ -137,9 +140,12 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
       return
     }
     const method = req.method ?? 'GET'
-    const scopes = tok.scopesOf(req.headers.authorization)
-    if (url.pathname === '/v1/events' && method === 'GET' && !scopes?.has('read')) {
-      send(res, scopes ? problemReply(forbidden('read')) : unauthorized())
+    const grant = tok.grantOf(req.headers.authorization)
+    const scopes = grant?.scopes ?? null
+    // The stream's snapshots are everyone's: a caller-bound token reads its
+    // own through GET /v1/snapshot.
+    if (url.pathname === '/v1/events' && method === 'GET' && (!scopes?.has('read') || grant?.isCallerBound)) {
+      send(res, scopes ? problemReply(grant?.isCallerBound ? notBound() : forbidden('read')) : unauthorized())
       return
     }
     if (url.pathname === '/v1/events' && method === 'GET') {
@@ -174,8 +180,12 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
         return send(res, reply)
       }
       if (r.scope !== 'public' && !scopes?.has(r.scope)) throw forbidden(r.scope)
-      const request = requestOf(req, params, url, scopes ?? new Set())
-      const call = { who: req.headers.authorization ?? '', method, path: `${url.pathname}${url.search}`, body: request.raw }
+      if (grant?.isCallerBound && !BOUND_ROUTES.has(`${r.method} ${r.path}`)) throw notBound()
+      const caller = grant?.isCallerBound ? callerOf(req.headers[CALLER_HEADER], ctx.agents()) : null
+      const request = requestOf(req, params, url, scopes ?? new Set(), caller)
+      // Every MCP server shares one token: the agent is part of who asked,
+      // so one agent's key never answers another's call.
+      const call = { who: `${req.headers.authorization ?? ''}${caller ? `\n${caller.id}` : ''}`, method, path: `${url.pathname}${url.search}`, body: request.raw }
       const reply = await once(req.headers['idempotency-key'], call, async () => r.handler(request))
       status = reply.status
       send(res, reply)
@@ -298,7 +308,8 @@ async function main(): Promise<void> {
     }
     retireAgentd()
     ctx = createContext(log)
-    // A new token for this run, written beside the socket before it listens.
+    // New tokens for this run, yours and the MCP server's, written beside
+    // the socket before it listens.
     tok = tokens()
     server = createServer(handler(ctx, routes(ctx, tok), touch, tok, idempotency(), requests))
     await listen(server, sock)

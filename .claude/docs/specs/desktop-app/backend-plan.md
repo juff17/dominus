@@ -149,6 +149,8 @@ remote clients.
 
 ### 10. An MCP server (design)
 
+Replaced by `.claude/docs/specs/dominus-mcp/spec.md`, which is built.
+
 - **What it is:** `ghostty/mcp/`, a stdio server listed in the dominus
   plugin's `.mcp.json`. It uses an agent token: `read` plus a safe part of
   `act`.

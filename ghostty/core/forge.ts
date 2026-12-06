@@ -1,6 +1,6 @@
 // gh and glab: which is which, whether one is installed and logged in, and
 // one API call that answers JSON. Monitors' PRs and Pipelines and the
-// Settings panel use them; agent_hub/forge.py is Python's own.
+// Settings panel use them; the watchers have their own (services/watchers/forge.ts).
 
 import { type Fields, errorMessage } from './log.ts'
 import { inPath, isRunnable } from './paths.ts'

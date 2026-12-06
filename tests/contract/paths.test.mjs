@@ -58,6 +58,14 @@ function references() {
   for (const m of read(qml).matchAll(/\$HOME\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('plasmoid main.qml', m[1])
   const hooks = join(REPO, 'hub-plugin', 'hooks', 'hooks.json')
   for (const m of read(hooks).matchAll(/\$HOME\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('hub-plugin hooks.json', m[1])
+  // The watchers the plugin's skills run under Monitor.
+  const skills = join(REPO, 'hub-plugin', 'skills')
+  for (const f of readdirSync(skills, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.md'))) {
+    for (const m of read(join(skills, f)).matchAll(/(?:~|\$HOME)\/\.config\/ghostty\/(bin\/dominus-[\w.-]+)/g)) add(`hub-plugin skills/${f}`, m[1])
+  }
+  // The MCP server Claude Code starts for each session.
+  const manifest = join(REPO, 'hub-plugin', '.claude-plugin', 'plugin.json')
+  for (const m of read(manifest).matchAll(/\$\{HOME\}\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('hub-plugin plugin.json', m[1])
   return refs
 }
 
@@ -104,6 +112,11 @@ test('every program in bin/ is executable and named somewhere; ghostty-lib.sh is
 test('every bin/ script that sources ghostty-lib.sh finds it beside its own real path', () => {
   const sourcing = scripts.filter(s => read(join(BIN, s)).includes('ghostty-lib.sh"'))
   assert.deepEqual(sourcing, [
+    'dominus-hook',
+    'dominus-mcp',
+    'dominus-watch-logs',
+    'dominus-watch-pipeline',
+    'dominus-watch-pr',
     'dominusd',
     'ghostty-backdrop',
     'ghostty-claude-start',

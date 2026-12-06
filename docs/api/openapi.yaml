@@ -25,12 +25,28 @@ info:
       `act`, `spawn` (starting an agent, a monitor or a todo filer, each of
       which runs Claude), `approve` (what goes out under your name), `admin`
       (settings, prompt files and tokens), `local` (what acts on this
-      desktop) or `terminal`. No token, or one dominusd doesn't know, is
-      `401`; one without the scope is `403`. `POST /v1/tokens` gives another
-      client a token with less, kept across restarts until it's revoked.
+      desktop), `terminal` or `propose` (what an agent asks of you: a tray
+      note, a proposal, withdrawing its own). No token, or one dominusd
+      doesn't know, is `401`; one without the scope is `403`.
+      `POST /v1/tokens` gives another client a token with less, kept across
+      restarts until it's revoked.
+    - **Caller-bound tokens.** The Dominus MCP server's token, in
+      `$XDG_RUNTIME_DIR/agent-hub/mcp.token` (mode 0600, new each start),
+      holds `read`, `act` and `propose`, and is bound to a caller: every
+      request it makes sends `Dominus-Caller`, the pid of the Claude Code
+      process the MCP server serves. dominusd resolves that pid to one of
+      the agents it watches; without the header, or with a pid that isn't
+      one running agent's, the request is `403 unknown-caller`. It reaches
+      only the routes the MCP server's tools call (`daemon/auth.ts`
+      `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
+      sees and changes only its own agent's proposals and notes: another's
+      is left out of a list, and asked for by id it's `404`. Your token is
+      not caller-bound, so the TUI, the tray and the desktop app see
+      everything.
     - Any `POST`, `PATCH` or `DELETE` may send an `Idempotency-Key` (1 to 200
       printable characters, such as a UUID). Sent again within an hour with
-      the same key and body, by the same token, it gets the first reply
+      the same key and body, by the same token (and agent, for a
+      caller-bound one), it gets the first reply
       rather than doing it twice; with another body it's refused (`422`,
       `idempotency-mismatch`). A call that failed (a problem, a crash, an
       action whose result is `isOk: false`, a `202`'s included once its
@@ -79,7 +95,11 @@ paths:
         One read on purpose: the Board, the sidebar counts and the tray all
         draw from the same tick. Proposal detail is read from
         `GET /v1/proposals/{proposalId}`.
+
+        A caller-bound token gets every agent and count, but only its own
+        agent's proposals, hand-backs and notes.
       tags: [State]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -178,6 +198,9 @@ paths:
         data is one JSON object: a `Snapshot` or an `ActionResultEvent`. An
         open stream keeps dominusd up. A client that reconnects gets a fresh
         `snapshot` first, so nothing needs replaying.
+
+        A caller-bound token is refused (`403 forbidden`): the stream's
+        snapshots are everyone's. It reads its own with `GET /v1/snapshot`.
       tags: [State]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -518,11 +541,54 @@ paths:
 
   # ------------------------------------------------------------ proposals
   /v1/proposals:
+    post:
+      operationId: createProposal
+      x-scope: propose
+      summary: Propose an action that goes out under your name
+      description: |
+        dominusd checks the kind's fields, gathers what the action will run
+        (for a push: the commits, the lease and the remote head, from
+        `worktree`), and writes the proposal file. It replaces an older
+        proposal by the same agent about the same thing (same PR or ticket,
+        same kind, same comment or job), unless that one is being approved
+        right now (`409 running`).
+
+        What happens next follows Settings > Approvals for the kind
+        (`policy` in the response):
+        - `ask`: it waits in Alt+A, the tray and the desktop app.
+        - `agent`: it waits as with `ask`, and the proposing agent may also
+          approve it itself with `POST /v1/proposals/{proposalId}/self-approve`.
+        - `auto`: dominusd approves it at once, as if you had.
+        - A kind set to `off` is refused (`422 kind-off`).
+
+        `deploy`, and a `manual` job whose name or stage says deploy,
+        release or prod, always ask, whatever the setting says.
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ProposalRequest' }
+      responses:
+        '201':
+          description: Proposed. `Location` is the proposal's `GET /v1/proposals/{proposalId}`
+          headers:
+            Location: { schema: { type: string } }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ProposalCreated' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
     get:
       operationId: listProposals
       x-scope: read
       summary: Proposals waiting for you, those that failed, and those handed back
+      description: A caller-bound token gets only its own agent's proposals and hand-backs.
       tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -564,8 +630,9 @@ paths:
       operationId: getProposal
       x-scope: read
       summary: A proposal whole, settled ones too
+      description: A caller-bound token gets 404 for another agent's proposal, as if it didn't exist.
       tags: [Proposals]
-      parameters: [{ $ref: '#/components/parameters/ProposalId' }]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Caller' }]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -609,6 +676,47 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/proposals/{proposalId}/withdraw:
+    post:
+      operationId: withdrawProposal
+      x-scope: propose
+      summary: Withdraw your own proposal, or take a hand-back once it's done
+      description: |
+        Removes a pending, failed or handed proposal the calling agent made.
+        Nothing is sent. A hand-back is withdrawn once the session has done
+        what it was handed (the tester posted its Jira comment).
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Caller' }]
+      responses:
+        '204': { description: Withdrawn }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/self-approve:
+    post:
+      operationId: selfApproveProposal
+      x-scope: propose
+      summary: Approve your own proposal, where you allow it for its kind
+      description: |
+        Only with a caller-bound token, only for a proposal the calling agent
+        made, and only while Settings > Approvals sets its kind to `agent`
+        (read at call time). Runs exactly what the file holds through the same
+        path as `approveProposal` (lock, running marker, 180 s deadline,
+        lease), with no edits, no trimming and no "always". The file records
+        `approved_by: agent`. `deploy`, and a `manual` job named or staged for
+        deploy, release or prod, are always refused.
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Wait' }, { $ref: '#/components/parameters/Caller' }]
+      responses:
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
   /v1/proposals/{proposalId}/approve:
     post:
       operationId: approveProposal
@@ -618,6 +726,10 @@ paths:
         `body` replaces an editable proposal's text (a reply, a comment).
         `drop` leaves those commits out of a push. `always` approves this
         kind from now on, as the Approve always button and the TUI's A do.
+
+        dominusd runs the kind's action itself (`ghostty/services/proposals/`).
+        A proposal a Python skill's approval.py wrote (it names a `script`) is
+        still settled by that script, until stage 7 of the Dominus MCP spec.
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Wait' }]
       requestBody:
@@ -1423,14 +1535,51 @@ paths:
               schema: { $ref: '#/components/schemas/Shown' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/notes:
+    post:
+      operationId: createNote
+      x-scope: propose
+      summary: Put a "needs you" row in the Agents tray for the calling agent
+      description: |
+        Only with a caller-bound token: dominusd fills in the agent's session
+        and pane from its own record of the caller, so the row's Go button
+        finds it. Control characters in the text become spaces. Any other
+        token has no agent to name, and is refused with `403 unknown-caller`.
+      tags: [Tray]
+      parameters: [{ $ref: '#/components/parameters/Caller' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title, message]
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120, example: 'acme/api !412' }
+                message: { type: string, minLength: 1, maxLength: 500, example: 'Pipeline failed on test:unit' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The note
+          headers:
+            Location: { schema: { type: string }, description: 'The note, as DELETE /v1/notes/{noteId} names it' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/NoteCreated' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/notes/{noteId}:
     delete:
       operationId: dismissNote
       x-scope: act
       summary: Dismiss a note an agent left for you
+      description: A caller-bound token may dismiss only its own agent's notes; another's is 404.
       tags: [Tray]
       parameters:
         - { in: path, name: noteId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Caller' }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -1450,6 +1599,14 @@ components:
       name: proposalId
       required: true
       schema: { type: string }
+    Caller:
+      in: header
+      name: Dominus-Caller
+      required: false
+      description: |
+        The pid of the Claude Code process the MCP server serves. Required
+        with a caller-bound token, ignored with any other.
+      schema: { type: integer, minimum: 1, example: 48211 }
     TodoId:
       in: path
       name: todoId
@@ -1491,7 +1648,10 @@ components:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
     Forbidden:
-      description: The token lacks the scope this needs
+      description: |
+        The token lacks the scope this needs, or is caller-bound and this
+        isn't a route it may call (`forbidden`); or it's caller-bound and
+        named no agent dominusd watches (`unknown-caller`)
       content:
         application/problem+json:
           schema: { $ref: '#/components/schemas/Problem' }
@@ -1500,14 +1660,14 @@ components:
     token:
       type: http
       scheme: bearer
-      description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, or one from `POST /v1/tokens`.
+      description: The token in `$XDG_RUNTIME_DIR/agent-hub/api.token`, the MCP server's in `mcp.token` beside it, or one from `POST /v1/tokens`.
 
   schemas:
     Problem:
       type: object
       required: [type, title, status]
       properties:
-        type: { type: string, description: 'A short slug: not-found, invalid, already-settled, cannot-close, key-taken, has-agent…' }
+        type: { type: string, description: 'A short slug: not-found, invalid, already-settled, cannot-close, key-taken, has-agent, forbidden, unknown-caller…' }
         title: { type: string, description: Readable, ready to show }
         status: { type: integer }
         detail: { type: string }
@@ -1696,6 +1856,151 @@ components:
         pane: { type: string }
         tmux: { type: string }
         at: { type: number }
+
+    NoteCreated:
+      type: object
+      required: [id, title, message, at]
+      properties:
+        id: { type: string, example: 1764851200123456789-48211 }
+        title: { type: string }
+        message: { type: string }
+        at: { type: integer, description: Epoch milliseconds }
+
+    ProposalRequest:
+      oneOf:
+        - { $ref: '#/components/schemas/ReplyProposal' }
+        - { $ref: '#/components/schemas/PushProposal' }
+        - { $ref: '#/components/schemas/JobProposal' }
+        - { $ref: '#/components/schemas/MoveProposal' }
+        - { $ref: '#/components/schemas/CommentProposal' }
+        - { $ref: '#/components/schemas/JiraProposal' }
+      discriminator:
+        propertyName: kind
+        mapping:
+          reply: '#/components/schemas/ReplyProposal'
+          push: '#/components/schemas/PushProposal'
+          retry: '#/components/schemas/JobProposal'
+          manual: '#/components/schemas/JobProposal'
+          deploy: '#/components/schemas/JobProposal'
+          move: '#/components/schemas/MoveProposal'
+          comment: '#/components/schemas/CommentProposal'
+          jira: '#/components/schemas/JiraProposal'
+
+    PrLink:
+      type: string
+      format: uri
+      description: A GitHub PR or GitLab MR link
+      example: https://gitlab.example.com/acme/api/-/merge_requests/412
+
+    ReplyProposal:
+      type: object
+      required: [kind, prUrl, threadId, body]
+      additionalProperties: false
+      properties:
+        kind: { const: reply }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        threadId:
+          type: string
+          pattern: '^(rc|ic|rv|note):[0-9]+$'
+          description: The comment id from the watcher's [comment] event
+          example: 'rc:1849302211'
+        body: { type: string, minLength: 1 }
+        commit: { type: [string, 'null'], pattern: '^[0-9a-f]{7,64}$', description: The commit the reply points to, if any }
+        briefing: { type: [string, 'null'], description: Why this needs your call, shown above the reply }
+
+    PushProposal:
+      type: object
+      required: [kind, prUrl, worktree]
+      additionalProperties: false
+      properties:
+        kind: { const: push }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        worktree: { type: string, description: Absolute path of the git worktree whose branch is pushed }
+        checks:
+          type: array
+          description: Local checks the agent ran, shown in the push review
+          items:
+            type: object
+            required: [name, isOk]
+            properties:
+              name: { type: string }
+              isOk: { type: boolean }
+        commitNotes:
+          type: array
+          description: A line per commit, shown next to it in the push review
+          items:
+            type: object
+            required: [sha, note]
+            properties:
+              sha: { type: string, pattern: '^[0-9a-f]{7,64}$' }
+              note: { type: string }
+
+    JobProposal:
+      type: object
+      required: [kind, prUrl, job]
+      additionalProperties: false
+      properties:
+        kind: { type: string, enum: [retry, manual, deploy] }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        job:
+          type: object
+          required: [id, name]
+          properties:
+            id: { type: string, description: 'The job id, or run:<run id> for a GitHub deployment', example: '7731902' }
+            name: { type: string }
+            stage: { type: [string, 'null'] }
+        reason: { type: [string, 'null'], description: A retry's reason, shown with it }
+
+    MoveProposal:
+      type: object
+      required: [kind, prUrl, onto]
+      additionalProperties: false
+      properties:
+        kind: { const: move }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        onto: { type: string, pattern: '^[0-9a-f]{7,64}$', description: The commit to rebase onto }
+
+    CommentProposal:
+      type: object
+      required: [kind, prUrl, path, line, body]
+      additionalProperties: false
+      properties:
+        kind: { const: comment }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        path: { type: string, description: The file's path in the PR's diff }
+        line: { type: integer, minimum: 1 }
+        side: { type: string, enum: [new, old], default: new }
+        body: { type: string, minLength: 1 }
+
+    JiraProposal:
+      type: object
+      required: [kind, ticket, body]
+      additionalProperties: false
+      properties:
+        kind: { const: jira }
+        ticket: { type: string, pattern: '^[A-Z][A-Z0-9]+-[0-9]+$', example: ENG-412 }
+        body: { type: string, minLength: 1 }
+        images:
+          type: array
+          description: Absolute paths of screenshot files, in order. dominusd copies each into its images store, so the agent may delete its own
+          items: { type: string }
+
+    ProposalCreated:
+      type: object
+      required: [id, kind, status, policy, title]
+      properties:
+        id: { type: string, example: 1764851200000-reply-a3f9c1 }
+        kind: { $ref: '#/components/schemas/ProposalKind' }
+        status:
+          type: string
+          enum: [pending]
+          description: Always pending when created. Its outcome is read with GET /v1/proposals/{proposalId}
+        policy:
+          type: string
+          enum: [ask, agent, auto]
+          description: What Settings > Approvals said for this kind. `agent` means the calling agent may self-approve it. `auto` means dominusd has already started approving it
+        title: { type: string }
+        replaced: { type: [string, 'null'], description: The id of the older proposal this one replaced }
 
     ProposalKind:
       type: string

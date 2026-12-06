@@ -219,11 +219,14 @@ Then:
   the ticket-guard hook refuses it even when the user asks, so tell them to
   change it in the tracker. Reassign it only when the user asks in this
   session.
-- Never post a comment yourself. When the user asks for one, propose it and
-  the hub posts exactly the text they approve:
-  `python3 ${CLAUDE_PLUGIN_ROOT}/skills/ticket-work/scripts/approval.py propose jira <ticket link> --session work-<KEY> --body <the comment in Markdown>`.
-  It shows in Alt+A and the Agents tray; tell the user it's waiting there.
-  One waits at a time: proposing another replaces the one still waiting.
+- Never post a comment yourself. When the user asks for one, propose it with
+  the `mcp__plugin_dominus_dominus__propose_jira` tool (`ticket` the key,
+  `body` the comment in Markdown), and the hub posts exactly the text they
+  approve. It shows in Alt+A and the Agents tray. Tell the user it's waiting
+  there. One waits at a time: proposing another replaces the one still
+  waiting. The `wait_for_proposal` tool, given the answer's `id`, tells you
+  how it went. When the answer's `policy` is `agent`, the user has let you
+  approve it yourself with `approve_my_proposal`, after reading it once more.
 - Tracker writes only through its MCP server; never call its API with
   `curl` or a script.
 - Never work in more than one repo, or outside the worktree from step 5.

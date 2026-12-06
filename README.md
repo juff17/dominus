@@ -13,7 +13,7 @@ and hooks.
 |---|---|---|
 | [`ghostty/`](ghostty) | the layout's config, and the hub, rail, tray, viewer and `dominusd` (Node.js); see [`docs/architecture.md`](docs/architecture.md) | `~/.config/ghostty/`, file by file |
 | [`plasmoid/`](plasmoid) | the Agents panel widget (QML) | `~/.local/share/plasma/plasmoids/`, as one folder |
-| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test) and hooks; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server (`ghostty/mcp/`) agents reach the hub through; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws `Alt+D` Diagrams, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` like the TUI; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) the TUI and the desktop app both draw from | |
@@ -149,10 +149,10 @@ Run every suite before committing a change, agents included:
 | Suite | Covers | Runner |
 |---|---|---|
 | `ghostty` | unit tests beside each `ghostty/**/*.ts` | `node --test`, nothing to install |
-| `contract` | `tests/contract`: what the Node, Python, shell and QML sides must agree on | `node --test` |
+| `contract` | `tests/contract`: what the Node, shell and QML sides must agree on | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
-| `hub` | the hub plugin's skill scripts, `agent_hub` and its fetch hook, `hub-plugin/tests/test_<tool>.py` | Python's `unittest`, nothing to install |
+| `hub` | the hub plugin's TypeScript hooks and the code they share, `hub-plugin/**/*.test.ts` | `node --test`, nothing to install |
 | `mods` | the diagram-pane mod's `diagram-plugin/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
@@ -172,7 +172,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | Hook | Checks | Config |
 |---|---|---|
 | `pre-commit-hooks` | JSON, YAML and TOML parse; no merge markers, private keys or large files; trailing whitespace and final newlines (fixed in place) | |
-| `ruff check` | Python | [`ruff.toml`](ruff.toml) |
+| `ruff check` | Python: the desktop app's `desktop/src/main/ptybridge.py`, the one Python file | [`ruff.toml`](ruff.toml) |
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `typecheck (tsc)` | the types in `ghostty/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
@@ -180,7 +180,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
 runs the lint hooks in its `lint` job, and the type check and the `ghostty`, `contract`, `hub` and
-`mods` suites in their own jobs. On CI a contract test that needs python3, jq or tmux fails rather
+`mods` suites in their own jobs. On CI a contract test that needs jq or tmux fails rather
 than skip when one is missing. The diagram-pane mod's types come from Claude Code when a session
 loads it (`claude --plugin-dir diagram-plugin`), so `npm run typecheck:diagrams` runs only
 locally, after that.

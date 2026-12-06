@@ -36,7 +36,7 @@ export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { 
   // Whatever its command, as Running names it (kindOf): a session started
   // with /dominus:pr-babysit watches that PR.
   if (kindOf(m) !== 'pr') return ''
-  const arg = /watch_pr\.py\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? PR_PROMPT.exec(m.agent.prompt)?.[1] ?? ''
+  const arg = /(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? PR_PROMPT.exec(m.agent.prompt)?.[1] ?? ''
   return arg.replace(/[.,;]+$/, '')
 }
 

@@ -22,7 +22,7 @@ test('a request whose client hung up counts as under way until its handler settl
     await new Promise<void>(r => (finish = r))
     return ok({ done: true })
   })
-  const tok = { scopesOf: () => new Set(['act']) } as unknown as Tokens
+  const tok = { grantOf: () => ({ scopes: new Set(['act']), isCallerBound: false }), scopesOf: () => new Set(['act']) } as unknown as Tokens
   const server = createServer(handler({} as Context, [slow], () => {}, tok, undefined, requests))
   const socketPath = join(mkdtempSync(join(tmpdir(), 'dominusd-')), 'api.sock')
   await new Promise<void>(r => server.listen(socketPath, r))

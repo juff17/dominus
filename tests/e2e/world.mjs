@@ -76,36 +76,6 @@ if (args[0] === 'agents') {
 } else process.stdout.write('ok\\n')
 `
 
-// approval.py: settles a proposal as the real one does, writing its status
-// back and answering one JSON line; each call is kept for the tests.
-const APPROVAL = `
-import json, os, sys
-run = os.path.join(os.environ['XDG_RUNTIME_DIR'], 'agent-hub', 'approvals')
-cmd, pid, rest = sys.argv[1], sys.argv[2], sys.argv[3:]
-body = None
-if '--body-file' in rest:
-    body = open(rest[rest.index('--body-file') + 1]).read()
-drop = [rest[i + 1] for i, a in enumerate(rest) if a == '--drop']
-with open(os.path.join(os.environ['E2E_WORLD'], 'approval-calls'), 'a') as f:
-    f.write(json.dumps({'cmd': cmd, 'id': pid, 'body': body, 'drop': drop}) + '\\n')
-path = os.path.join(run, pid + '.json')
-p = json.load(open(path))
-if cmd == 'approve' and p.get('title', '').startswith('FAIL'):
-    # As the real one's finish(): the file says it failed, and why.
-    p['status'] = 'failed'
-    p['result'] = {'ok': False, 'message': 'The push was refused', 'at': 0, 'auto': False}
-    json.dump(p, open(path, 'w'))
-    print(json.dumps({'ok': False, 'message': 'The push was refused'}))
-    sys.exit(1)
-if cmd == 'dismiss':
-    os.remove(path)
-    print(json.dumps({'ok': True, 'message': 'Dismissed'}))
-    sys.exit(0)
-p['status'] = {'approve': 'done', 'reject': 'rejected', 'again': 'done'}.get(cmd, 'done')
-json.dump(p, open(path, 'w'))
-print(json.dumps({'ok': True, 'message': {'approve': 'Approved: ' + p['title'], 'reject': 'Turned down'}.get(cmd, 'Done')}))
-`
-
 function program(dir, name, text) {
   const path = join(dir, name)
   writeFileSync(path, text)
@@ -206,22 +176,19 @@ export async function world() {
   const now = Date.now()
   const node = process.execPath
 
-  // Every agent's pid: a process that lives as long as the world does.
+  // Every agent's pid: a process that lives as long as the world does. The
+  // babysitter has one of its own, so it alone can be an MCP server's caller.
   const agentProc = spawn('sleep', ['86400'], { stdio: 'ignore' })
+  const monAgentProc = spawn('sleep', ['86402'], { stdio: 'ignore' })
   const monitorProc = spawn('sleep', ['86401'], { stdio: 'ignore' })
 
   program(bin, 'claude', `#!/bin/sh\nexec "${node}" "${join(root, 'claude.mjs')}" "$@"\n`)
   writeFileSync(join(root, 'claude.mjs'), CLAUDE)
   program(bin, 'gh', `#!/bin/sh\nexec "${node}" "${FORGE}" gh "$@"\n`)
   program(bin, 'glab', `#!/bin/sh\nexec "${node}" "${FORGE}" glab "$@"\n`)
-  // Where Claude Code installs the hub plugin's skills: dominusd runs no
-  // approval.py from anywhere else (agents/proposals.ts trustedScript).
-  const skill = join(box.claude, 'plugins', 'cache', 'dominus', 'dominus', 'test', 'skills', 'pr-babysit', 'scripts')
-  mkdirSync(skill, { recursive: true })
-  const approvalPy = program(skill, 'approval.py', APPROVAL)
   writeFileSync(join(root, 'jobs.json'), '[]')
   writeFileSync(join(root, 'claude-calls'), '')
-  writeFileSync(join(root, 'approval-calls'), '')
+  writeFileSync(join(root, 'forge-calls'), '')
 
   const jira = await jiraServer()
   const envFile = join(root, 'dominus.env')
@@ -232,6 +199,7 @@ export async function world() {
     PATH: `${bin}:${box.env.PATH}`,
     E2E_WORLD: root,
     E2E_AGENT_PID: String(agentProc.pid),
+    FAKE_FORGE_CALLS: join(root, 'forge-calls'),
     AGENT_HUB_CLAUDE: join(bin, 'claude'),
     DOMINUS_ENV_FILE: envFile,
     JIRA_SITE: `http://127.0.0.1:${jira.address().port}`,
@@ -270,7 +238,7 @@ export async function world() {
     const file = { sessionId: id, pid: agentProc.pid, kind: 'bg', status: 'idle', startedAt: min(90), statusUpdatedAt: min(30), ...(s.name ? { nameSource: 'peer' } : {}), ...s }
     box.write(join(box.claude, 'sessions', `${id}.json`), file)
     box.write(join(projects, slug(file.cwd), `${id}.jsonl`), `${entries.map(e => JSON.stringify(e)).join('\n')}\n`)
-    if (file.jobId) jobs.push({ kind: 'background', id: file.jobId, sessionId: id, name: file.name, cwd: file.cwd, startedAt: file.startedAt, pid: agentProc.pid })
+    if (file.jobId) jobs.push({ kind: 'background', id: file.jobId, sessionId: id, name: file.name, cwd: file.cwd, startedAt: file.startedAt, pid: file.pid })
   }
   const api = cwd('api')
   const web = cwd('web')
@@ -289,7 +257,7 @@ export async function world() {
     user(min(16), [result('e1')]),
     assistant(min(15), text('**Fixed** the login bug: the session cookie had the wrong path.'), { stop_reason: 'end_turn' }),
   ])
-  agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20) }, [
+  agent('s-mon', { cwd: api, jobId: 'job-mon', name: 'babysit-77', statusUpdatedAt: min(20), pid: monAgentProc.pid }, [
     user(min(30), '/dominus:pr-babysit https://github.com/jl/gad/pull/77'),
     assistant(min(29), [tool('m1', 'Monitor', { command: 'sleep 86401', description: 'PR #77 pipeline' })]),
     user(min(29), [result('m1', 'Monitor started (task t1, expires in 8h)')]),
@@ -317,12 +285,12 @@ export async function world() {
   writeFileSync(join(panes, '..', 'login.png'), PNG)
   writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, '..', 'login.png'), width: 1, height: 1 }] }))
 
-  // ---- proposals, for approval.py to settle
+  // ---- proposals, for dominusd to settle (services/proposals/)
   const gad = join(root, 'projects', 'gad')
   const shas = repo(gad)
   const approvals = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
   mkdirSync(approvals, { recursive: true })
-  const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', script: approvalPy, ...p }))
+  const proposal = p => writeFileSync(join(approvals, `${p.id}.json`), JSON.stringify({ status: 'pending', session: 's-mon', ...p }))
   proposal({
     id: '1001-push-gad',
     kind: 'push',
@@ -349,7 +317,7 @@ export async function world() {
     at: min(6),
     title: 'Reply to @amy on .gitlab-ci.yml:12',
     claude_session: 's-mon',
-    pr: { url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', project: 'jl/ci-playground', forge: 'gitlab', repo: 'ci-playground', ref: '!128' },
+    pr: { key: 'gitlab.example.com/jl/ci-playground#128', url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, forge: 'gitlab', repo: 'ci-playground', ref: '!128' },
     thread: { id: 'note:12', author: 'amy', where: '.gitlab-ci.yml:12', body: 'Cache it per branch?' },
     body: 'Done: the image is cached per branch.',
   })
@@ -386,7 +354,7 @@ export async function world() {
   const close = async () => {
     // Every process the world started is gone before its files are: one
     // still writing would leave the box's folders not empty.
-    const procs = [...children, agentProc, monitorProc]
+    const procs = [...children, agentProc, monAgentProc, monitorProc]
     for (const c of procs) c.kill('SIGTERM')
     for (const c of procs) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', () => r()))))
     jira.close()
@@ -399,6 +367,8 @@ export async function world() {
     root,
     env,
     shas,
+    // The pid of s-mon's Claude Code, which no other agent shares.
+    monPid: monAgentProc.pid,
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
     sock,
     close,

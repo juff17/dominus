@@ -27,6 +27,7 @@ export function routesCaller(routes: readonly Route[], asked: string[] = []): Ca
           body: async () => body ?? {},
           raw: async () => Buffer.from(JSON.stringify(body ?? {})),
           scopes: new Set(SCOPES),
+          caller: null,
         })
         return { status: reply.status, body: bodyOf(reply) }
       } catch (err) {

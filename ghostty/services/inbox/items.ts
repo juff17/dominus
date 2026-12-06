@@ -27,8 +27,9 @@ const NOTES = file('notes')
 
 const log = logger('tray')
 
-// Written by pr-babysit's notify.sh, one JSON file each in notes/. `tmux` is
-// the writer's $TMUX, which says which tmux server its pane is on.
+// Written by dominusd and the watchers (services/notes.ts), one JSON file
+// each in notes/. `tmux` is the writer's $TMUX, which says which tmux server
+// its pane is on.
 export type Note = { file: string; title: string; message: string; session: string; pane: string; tmux?: string; at: number }
 
 // It's new until `seen` records it.

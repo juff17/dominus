@@ -1,5 +1,5 @@
-// The three loggers (Node core/log.ts, Python agent_hub/log.py, bash
-// bin/lib/log.sh) write the same line for the same event, so one grep or jq
+// The three loggers (Node core/log.ts, the plugin's hub-plugin/lib/ts/log.ts,
+// which its hooks use from Claude Code's cached copy, and bash bin/lib/log.sh) write the same line for the same event, so one grep or jq
 // reads them all (docs/logging.md).
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { CONF, REPO } from '../harness.mjs'
 
 const LOG_SH = join(CONF, 'bin', 'lib', 'log.sh')
-const PY = join(REPO, 'hub-plugin', 'lib', 'py')
+const PLUGIN_LOG = join(REPO, 'hub-plugin', 'lib', 'ts', 'log.ts')
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /
 
 function shell(dir, script, env = {}) {
@@ -23,16 +23,13 @@ function shell(dir, script, env = {}) {
 
 const read = (dir, component) => readFileSync(join(dir, `${component}.log`), 'utf8').trim().split('\n')
 
-test('Node, Python and bash write the same line for the same event', async () => {
+test('Node, the plugin and bash write the same line for the same event', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logfmt-'))
   process.env.AGENT_HUB_LOG_DIR = dir
   const { logger } = await import(join(CONF, 'core', 'log.ts'))
   logger('node').warn('poll failed', { exit: 1, ok: false, cmd: 'gh api', note: 'a "quoted"\tline\nnext' })
-  execFileSync(
-    'python3',
-    ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(PY)}); from agent_hub.log import logger; logger("py").warn("poll failed", exit=1, ok=False, cmd="gh api", note='a "quoted"\\tline\\nnext')`],
-    { env: { PATH: process.env.PATH, HOME: dir, AGENT_HUB_LOG_DIR: dir } },
-  )
+  const plugin = `import(${JSON.stringify(PLUGIN_LOG)}).then(({ logger }) => logger('py').warn('poll failed', { exit: 1, ok: false, cmd: 'gh api', note: 'a "quoted"\\tline\\nnext' }))`
+  execFileSync(process.execPath, ['-e', plugin], { env: { PATH: process.env.PATH, HOME: dir, AGENT_HUB_LOG_DIR: dir } })
   shell(dir, `ah_log warn sh "poll failed" exit 1 ok false cmd "gh api" note $'a "quoted"\\tline\\nnext'`)
   const tail = c => read(dir, c)[0].replace(TIME, '').replace(`${c}:`, 'C:')
   const expected = 'WARN C: poll failed {"exit":1,"ok":false,"cmd":"gh api","note":"a \\"quoted\\"\\tline\\nnext"}'
@@ -42,16 +39,13 @@ test('Node, Python and bash write the same line for the same event', async () =>
   for (const c of ['node', 'py', 'sh']) assert.match(read(dir, c)[0], TIME)
 })
 
-test('under Claude, Node, Python and bash add the same claude_session, unless the call names one', async () => {
+test('under Claude, Node, the plugin and bash add the same claude_session, unless the call names one', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'logses-'))
   const env = { PATH: process.env.PATH, HOME: dir, AGENT_HUB_LOG_DIR: dir, CLAUDE_CODE_SESSION_ID: 'claude-1' }
   const node = `import(${JSON.stringify(join(CONF, 'core', 'log.ts'))}).then(({ logger }) => { logger('node').info('ran', { id: 'p1' }); logger('node').info('ran', { claude_session: 'other' }) })`
   execFileSync(process.execPath, ['-e', node], { env })
-  execFileSync(
-    'python3',
-    ['-c', `import sys; sys.path.insert(0, ${JSON.stringify(PY)}); from agent_hub.log import logger; logger("py").info("ran", id="p1"); logger("py").info("ran", claude_session="other")`],
-    { env },
-  )
+  const plugin = `import(${JSON.stringify(PLUGIN_LOG)}).then(({ logger }) => { logger('py').info('ran', { id: 'p1' }); logger('py').info('ran', { claude_session: 'other' }) })`
+  execFileSync(process.execPath, ['-e', plugin], { env })
   shell(dir, 'ah_log info sh ran id p1; ah_log info sh ran claude_session other', { CLAUDE_CODE_SESSION_ID: 'claude-1' })
   for (const c of ['node', 'py', 'sh'])
     assert.deepEqual(

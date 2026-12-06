@@ -5,7 +5,7 @@ import { proposalLink } from './links.ts'
 import { type Action, type ApprovalRow, type Row, agentOf, row } from './rows.ts'
 
 export const APPROVE = { reply: 'post', comment: 'post', jira: 'post', push: 'push', manual: 'run', deploy: 'approve', retry: 'retry', move: 'move' } as const satisfies Record<string, Action>
-// approval.py may write a kind the tray doesn't know yet.
+// A proposal file may hold a kind the tray doesn't know yet.
 export type ProposalKind = keyof typeof APPROVE
 const isKind = (kind: string): kind is ProposalKind => Object.hasOwn(APPROVE, kind)
 export const APPROVE_ACTIONS: ReadonlySet<string> = new Set<Action>([...Object.values(APPROVE), 'again'])

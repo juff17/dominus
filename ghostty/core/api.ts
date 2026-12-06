@@ -20,7 +20,9 @@ export type ApiReply = { status: number; body: unknown; type?: string }
 // `raw` sends bytes of a type of their own (a picture) in place of a JSON body.
 // `key` is an Idempotency-Key: sent again with the same body, the call gets
 // the first one's reply rather than doing it twice (daemon/idempotency.ts).
-export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs?: number; key?: string }
+// `headers` go in place of your token's Authorization: the MCP server sends
+// its own token and its caller (ghostty/mcp/client.ts).
+export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs?: number; key?: string; headers?: () => Record<string, string> }
 
 // When each socket last answered. A client asks before every call whether
 // dominusd is up (ensureApi); one that answered moments ago is taken as up,
@@ -38,12 +40,12 @@ export const WAIT_MS = 10 * 60_000
 export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)
 export const CALL_MS = 30_000
 
-export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = waits(path) ? WAIT_MS : CALL_MS, key }: CallOptions = {}): Promise<ApiReply> {
+export function call(method: string, path: string, body?: unknown, socketPath = file('api'), { raw, timeoutMs = waits(path) ? WAIT_MS : CALL_MS, key, headers = authHeader }: CallOptions = {}): Promise<ApiReply> {
   return new Promise((resolve, reject) => {
     const data = raw ? Buffer.from(raw.bytes) : body === undefined ? null : Buffer.from(JSON.stringify(body))
     const sent = raw ? raw.type : 'application/json'
     const req = request(
-      { socketPath, path, method, timeout: timeoutMs, headers: { ...authHeader(), ...(key ? { 'idempotency-key': key } : {}), ...(data ? { 'content-type': sent, 'content-length': data.length } : {}) } },
+      { socketPath, path, method, timeout: timeoutMs, headers: { ...headers(), ...(key ? { 'idempotency-key': key } : {}), ...(data ? { 'content-type': sent, 'content-length': data.length } : {}) } },
       res => {
         const parts: Buffer[] = []
         res.on('data', (d: Buffer) => parts.push(d))

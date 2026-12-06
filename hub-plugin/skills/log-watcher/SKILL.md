@@ -26,13 +26,11 @@ the general rules below throughout.
 | **Share** | The user wants links to logs, usually after a watch or an answer about past logs | [references/elastic.md](references/elastic.md), then [references/reporting.md](references/reporting.md) "Link set" and "Link write-up" |
 | **Deep dive** | Find what is failing and why in an environment, over a past window | [references/deep-dive.md](references/deep-dive.md), which uses the other two |
 
-Scripts in `scripts/` (call them with this skill's directory as `<skill-dir>`):
-
-| Script | Does |
-|--------|------|
-| `watch_logs.py` | Streams Docker or kubectl logs, filters, de-duplicates, rate limits, reconnects. Runs under the Monitor tool. |
-| `change_markers.py` | Lists log messages added on the current branch, as regexes to watch for. |
-| `discover_link.py` | Builds a Kibana Discover link pinned to an absolute time range, and optionally a short link. |
+| Tool | Does |
+|------|------|
+| `$HOME/.config/ghostty/bin/dominus-watch-logs` | Streams Docker or kubectl logs, filters, de-duplicates, rate limits, reconnects. Runs under the Monitor tool. |
+| `mcp__plugin_dominus_dominus__log_change_markers` | Lists log messages added on the current branch, as regexes to watch for. |
+| `mcp__plugin_dominus_dominus__kibana_discover_link` | Builds a Kibana Discover link pinned to an absolute time range, and optionally a short link. |
 
 A watch often leads to the other two: errors seen in a remote watch can be
 shared as links or deep-dived. Offer that in one line when it fits.
@@ -93,8 +91,8 @@ Ask only for what you cannot find in the repo, the kube contexts, or Elastic.
 
 | Need | Source |
 |------|--------|
-| Live, local | Docker (`watch_logs.py docker`) |
-| Live, remote, current pods | kubectl (`watch_logs.py k8s`) |
+| Live, local | Docker (`dominus-watch-logs docker`) |
+| Live, remote, current pods | kubectl (`dominus-watch-logs k8s`) |
 | Past logs, pods that are gone, several services, links to share | Elastic MCP |
 
 Local Docker logs are not in Elastic, so they cannot be shared as links.
@@ -103,8 +101,8 @@ Local Docker logs are not in Elastic, so they cannot be shared as links.
 
 - **Read-only.** Never restart, scale, exec into, or change anything in
   Docker, a cluster, or Elastic.
-- **Do not flood the conversation.** Live logs go through `watch_logs.py`
-  under Monitor; Elastic results are aggregated before raw lines are pulled.
+- **Do not flood the conversation.** Live logs go through `dominus-watch-logs`
+  under Monitor, and Elastic results are aggregated before raw lines are pulled.
   Never stream or paste raw logs into the main thread.
 - **Silence is not success.** Before trusting a quiet stream, check the
   source is connected (the `[watch] attached` line, or a non-zero count in

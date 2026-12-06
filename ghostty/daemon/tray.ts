@@ -1,14 +1,17 @@
 // The KDE tray's rows and buttons (services/inbox/inbox.ts), which the
 // widget reads through tray/tray.ts: the list of rows, marking them seen, and
-// a button's action on one. Notes from agents are dismissed here too.
+// a button's action on one. Notes from agents are made and dismissed here
+// too.
 
 import { t } from '../core/text.ts'
 import { dropNote, notified, readNotes } from '../services/inbox/items.ts'
 import { type Snapshot, act, approves, markSeen, snapshot } from '../services/inbox/inbox.ts'
 import type { AgentServices } from '../services/agents.ts'
 import { ACTIONS } from '../services/inbox/rows.ts'
+import { MESSAGE_MOST, TITLE_MOST, writeNote } from '../services/notes.ts'
+import { ownsNote } from './caller.ts'
 import type { Context } from './context.ts'
-import { type Route, Problem, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, Problem, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 // What a token needs the local scope for, as the agents routes do.
 const LOCAL_ACTIONS = new Set(['go', 'review', 'edit'])
@@ -66,10 +69,38 @@ export function trayRoutes(ctx: Context, svc: Pick<AgentServices, 'answer'>): Ro
       return ok({ isOk: r.ok, message: r.message, shouldRaise: Boolean(r.raise), ...(r.layout ? { layout: r.layout } : {}) })
     }),
 
+    // For the calling agent alone, named from dominusd's own record of it,
+    // never from what the request says: only a caller-bound token has one.
+    route('POST', '/v1/notes', 'propose', async req => {
+      const o = objectBody(await req.body())
+      for (const k of Object.keys(o)) if (k !== 'title' && k !== 'message') throw invalid(k, `${k} is not a field of a note`)
+      const field = (key: string, most: number) => {
+        const v = str(o, key, { required: true }) ?? ''
+        if (v.length > most) throw invalid(key, `${key} is at most ${most} characters`)
+        return v
+      }
+      const title = field('title', TITLE_MOST)
+      const message = field('message', MESSAGE_MOST)
+      const a = req.caller
+      if (!a) throw new Problem(403, 'unknown-caller', 'A note is made for the agent calling', "Only the MCP server's token names an agent")
+      let note: ReturnType<typeof writeNote>
+      try {
+        note = writeNote(title, message, { session: a.id, pane: a.pane?.pane ?? '', pid: a.pid })
+      } catch (err) {
+        ctx.log.error('tray note failed', { id: a.id, err })
+        throw err
+      }
+      ctx.log.info('tray note written', { id: note.file, agent: a.id })
+      forget()
+      ctx.publish()
+      return { ...ok({ id: note.file, title: note.title, message: note.message, at: note.at }, 201), headers: { location: `/v1/notes/${encodeURIComponent(note.file)}` } }
+    }),
+
     route('DELETE', '/v1/notes/{noteId}', 'act', req => {
       const id = req.params.noteId
       const note = readNotes().find(n => n.file === id)
-      if (!note) throw notFound(t('desktop.api.noteGone'))
+      // A caller-bound token dismisses its own agent's alone.
+      if (!note || (req.caller && !ownsNote(req.caller, note, ctx.agents()))) throw notFound(t('desktop.api.noteGone'))
       dropNote({ id: `n:${note.file}` })
       forget()
       ctx.publish()

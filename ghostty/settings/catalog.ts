@@ -12,7 +12,9 @@ import { type Section, type SectionGroup, type SectionRow, type SectionWords, T,
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
 export const EFFORT = ['default', ...EFFORTS] as const
-const ASK = ['ask', 'auto'] as const
+// The babysitter's kinds may also be left to the agent that proposed one:
+// it approves its own when it's ready (services/proposals/engine.ts).
+const ASK_AGENT = ['ask', 'agent', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
 const TRAY_SECTIONS = ['you', 'broke', 'work', 'watch', 'done']
 const SOUNDS = ['message-new-instant', 'bell', 'complete', 'dialog-warning', 'message', 'custom'] as const
@@ -242,11 +244,11 @@ const DEFINED = [
   ]),
   define('approvals', 'monitors', [
     head('autoApprove'),
-    choice('approvals.retry', ASK, 'ask'),
-    choice('approvals.move', ASK, 'ask'),
-    choice('approvals.manual', ASK, 'ask'),
-    choice('approvals.push', ASK, 'ask'),
-    choice('approvals.reply', ['off', 'draft', 'post'], 'draft'),
+    choice('approvals.retry', ASK_AGENT, 'ask'),
+    choice('approvals.move', ASK_AGENT, 'ask'),
+    choice('approvals.manual', ASK_AGENT, 'ask'),
+    choice('approvals.push', ASK_AGENT, 'ask'),
+    choice('approvals.reply', ['off', 'draft', 'agent', 'post'], 'draft'),
     fixed('approveADeployment'),
     head('whenYouApprove'),
     choice('approvals.edited', ['post', 'confirm'], 'post'),

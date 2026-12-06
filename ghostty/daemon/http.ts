@@ -4,6 +4,7 @@
 // API is local, one user, a few clients.
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Agent } from '../agents/classify.ts'
 import type { RouteScope, Scope } from './auth.ts'
 import { logger } from '../core/log.ts'
 
@@ -20,6 +21,10 @@ export type Request = {
   raw: () => Promise<Buffer>
   // What the caller's token holds (auth.ts).
   scopes: ReadonlySet<Scope>
+  // The agent a caller-bound token's request is from (caller.ts), whose own
+  // proposals and notes are all it sees; null for any other token, which
+  // sees everything.
+  caller: Agent | null
 }
 // What a handler gives back: JSON with a status, no body, or bytes of a type.
 // `outcome` is a 202's action, for what keeps replies (idempotency.ts): it
@@ -29,7 +34,8 @@ export type Reply =
   | { status: number; empty: true }
   | { status: number; bytes: Buffer; type: string }
 export type Handler = (req: Request) => Promise<Reply> | Reply
-export type Route = { method: string; pattern: RegExp; keys: string[]; scope: RouteScope; handler: Handler }
+// `path` is as route() was given it, `/v1/notes/{noteId}`.
+export type Route = { method: string; path: string; pattern: RegExp; keys: string[]; scope: RouteScope; handler: Handler }
 
 // The one error a handler throws to answer with a problem.
 export class Problem extends Error {
@@ -61,7 +67,7 @@ export function route(method: string, path: string, scope: RouteScope, handler: 
     keys.push(key)
     return '([^/]+)'
   })
-  return { method, pattern: new RegExp(`^${source}$`), keys, scope, handler }
+  return { method, path, pattern: new RegExp(`^${source}$`), keys, scope, handler }
 }
 
 // A path segment as it was meant; a broken escape (%zz) is the caller's
@@ -113,7 +119,7 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
   })
 }
 
-export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes: ReadonlySet<Scope>): Request {
+export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes: ReadonlySet<Scope>, caller: Agent | null = null): Request {
   let raw: Promise<Buffer> | null = null
   const bytes = (limit: number) => (raw ??= readAll(req, limit))
   return {
@@ -123,6 +129,7 @@ export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes
     params,
     headers: req.headers,
     scopes,
+    caller,
     raw: () => bytes(MAX_BYTES),
     body: async () => {
       const b = await bytes(MAX_JSON)

@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.py"
+            "command": "$HOME/.config/ghostty/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.ts || { echo \"approval-guard could not run: reinstall Dominus\" >&2; exit 2; }"
           }
         ]
       },
@@ -46,7 +46,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.py"
+            "command": "$HOME/.config/ghostty/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.ts || true"
           }
         ]
       }

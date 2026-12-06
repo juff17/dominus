@@ -143,8 +143,8 @@ export function targetLabel(t: PipeTarget): string {
 
 // ------------------------------------------------------------ parsing
 
-// A job's state, the same on both hosts and the same as agent_hub.forge's
-// (pipeline-watch, pr-babysit): tests/contract/pipeline-states.test.mjs holds
+// A job's state, the same on both hosts and the same as the watchers'
+// (services/watchers/forge.ts): tests/contract/pipeline-states.test.mjs holds
 // the two to one another.
 export type JobState = 'running' | 'success' | 'failed' | 'canceled' | 'skipped' | 'manual' | 'pending' | 'waiting'
 
@@ -263,7 +263,7 @@ const GH_TRIGGER: Record<string, Trigger> = {
   release: 'tag',
 }
 
-// agent_hub.forge groups a run's jobs by the name before " / " (a reusable
+// The watchers group a run's jobs by the name before " / " (a reusable
 // workflow), since pr-babysit sums up every check on a PR; one run here has
 // few jobs, so each is drawn as its own stage.
 function githubStage(j: Json): Stage {

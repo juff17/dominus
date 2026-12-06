@@ -1,24 +1,22 @@
-// Proposals as files: each skill's approval.py (pr-babysit's, review's,
-// test's) writes them and runs them, and every part reads them here (the watch too, to drop the ones whose
+// Proposals as files: dominusd writes them for the agents' proposals
+// (services/proposals/) and settles them, and every part reads them here (the watch too, to drop the ones whose
 // session ended: orphans.ts). The rows and buttons made of them are the
 // tray's (services/inbox/approvals.ts).
 
 import { spawn } from 'node:child_process'
-import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
-import { dirname, join } from 'node:path'
+import { readFileSync, readdirSync } from 'node:fs'
+import { join } from 'node:path'
 
 import { readJsonFile } from '../core/json.ts'
 import { errCode, logger, onceLogger, warnOnce } from '../core/log.ts'
 import { file } from '../core/contract.ts'
 import { alivePid } from '../core/procfs.ts'
-import { CLAUDE_DIR, CONF } from '../core/paths.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
-import { t } from '../core/text.ts'
 
 // Logged as the tray's, whichever program runs it, as it always was.
 const log = logger('tray')
 
-// Written by a skill's approval.py, one JSON file each, naming that script. A failed one stays
+// Written by dominusd, one JSON file each, named for its id. A failed one stays
 // until it's tried again, proposed again or dismissed, or until its session
 // has ended (orphans.ts).
 export const APPROVALS = file('approvals')
@@ -43,7 +41,8 @@ export type Proposal = {
   status: ProposalStatus
   at?: number
   title?: string
-  // The approval.py that wrote it, which is the one that settles it.
+  // Written by a Python skill before stage 7 of the Dominus MCP spec: such a
+  // file is read, and settled by dominusd when it knows its kind.
   script?: string
   claude_session?: string
   pane?: string
@@ -129,7 +128,7 @@ export function readProposals(dir = APPROVALS): Proposal[] {
     // One gone since the listing was answered meanwhile: no news.
     const p = readJsonFile(join(dir, f), onceLogger(log), 'approval skipped')
     if (!isProposal(p)) continue
-    // approval.py names each file for its id (path_of): one that isn't
+    // Each file is named for its id: one that isn't
     // would have a dismiss or a sweep remove another proposal's file.
     if (f !== `${p.id}.json`) {
       warnOnce(log, 'approval skipped', new Error('file not named for its id'), { path: join(dir, f), id: p.id })
@@ -164,14 +163,14 @@ function textFields(p: Proposal): Proposal {
   return out as Proposal
 }
 
-// Longer than approval.py's own slowest step (a git push it gives two
-// minutes), so only a hung one is cut off.
+// An approval's whole time limit, longer than its slowest step (a git push
+// it gives two minutes), so only a hung one is cut off.
 export const APPROVAL_MS = 180_000
 const KILL_AFTER_MS = 5000
 
 // Like core's run(), but in a process group of its own that a timeout stops
-// whole. approval.py does its work in git and gh children; stopping only
-// python would leave a push or a POST to land after the tray said it was
+// whole. An approval does its work in git and gh children; stopping only
+// the first would leave a push or a POST to land after the tray said it was
 // stopped, with the proposal still pending, so a retry would do it twice.
 export const runGroup: Runner = (args, opts = {}) =>
   new Promise(resolve => {
@@ -204,92 +203,11 @@ export const runGroup: Runner = (args, opts = {}) =>
 
 export type ApprovalResult = { ok: boolean; message: string }
 
-// approval.py's answer: JSON on stdout's last line, or, for a refusal it
-// raises (SystemExit), on stderr, as JSON or as plain text. A traceback
-// gives its last line.
-const lastLine = (text: string): string => (text.trim().split('\n').pop() ?? '').trim()
-function answerIn(text: string): ApprovalResult | null {
-  let out: unknown
-  try {
-    out = JSON.parse(lastLine(text))
-  } catch {
-    // Not JSON: the caller shows the line as text instead.
-    return null
-  }
-  if (typeof out !== 'object' || out === null || Array.isArray(out)) return null
-  const answer: { ok?: unknown; message?: unknown } = out
-  return { ok: Boolean(answer.ok), message: String(answer.message ?? '') }
-}
-
-const failure = (r: RunResult, timedOut: boolean): string =>
-  timedOut ? t('tray.approval.scriptSlow') : lastLine(r.err) || lastLine(r.out) || t('tray.approval.scriptFailed')
-
-export type ApprovalScript = Partial<Pick<Proposal, 'id' | 'kind' | 'script'>>
-
-// Where an approval.py may be run from: a skill of the hub plugin, as
-// Claude Code installed it (plugins/cache/<marketplace>/dominus/<version>),
-// or as this repo holds it. A proposal file names its script, and the folder
-// it's in is one an agent can write, so one naming its own approval.py
-// elsewhere (another plugin's folder included) is never run. Not a worktree's:
-// a sandboxed agent may write those (sandbox.ts keeps it off the checkout's
-// own hub-plugin), and approving would run what it wrote outside the
-// sandbox. Judged by where a link points.
-const SCRIPT_UNDER: readonly RegExp[] = [/^plugins\/cache\/[^/]+\/dominus\/[^/]+\/skills\/[^/]+\/scripts\/approval\.py$/, /^hub-plugin\/skills\/[^/]+\/scripts\/approval\.py$/]
-export function trustedRoots(claudeDir = CLAUDE_DIR, repo = dirname(CONF)): string[] {
-  return [claudeDir, repo].map(r => (existsSync(r) ? realpathSync(r) : r))
-}
-// The script's real path when it's one the hub may run, else null: the path
-// run is that one, not the one the proposal wrote, so a link swapped between
-// the check and the run can't point it at another file.
-export function trustedPath(script: string, roots: readonly string[] = trustedRoots()): string | null {
-  if (!existsSync(script)) return null
-  const real = realpathSync(script)
-  return roots.some(r => real.startsWith(`${r}/`) && SCRIPT_UNDER.some(re => re.test(real.slice(r.length + 1)))) ? real : null
-}
-export const trustedScript = (script: string, roots: readonly string[] = trustedRoots()): boolean => trustedPath(script, roots) !== null
-
-// An approval under way, by the marker approval.py writes as it starts and
+// An approval under way, by the marker dominusd writes as it starts and
 // clears as it ends: one whose process is gone was killed part way, and is
 // no longer running (approving it again fails it, as cut off).
 export function runningNow(running: unknown): boolean {
   if (!running) return false
   const pid = (running as { pid?: unknown }).pid
   return typeof pid !== 'number' || alivePid(pid)
-}
-
-// Runs the approval.py that wrote the proposal, so a babysit from a
-// worktree's skill is approved by the same code. Under zsh, so what ~/.zshenv
-// sets (PATH, or a token exported in place of a gh/glab login) reaches it: the
-// panel that runs this didn't load it.
-export async function runApproval(p: ApprovalScript | null | undefined, args: string[], exec: Runner = runGroup, timeout = APPROVAL_MS, trusted: (script: string) => string | null = trustedPath): Promise<ApprovalResult> {
-  if (!p?.script || !/\/approval\.py$/.test(p.script) || !existsSync(p.script)) {
-    log.error('approval script gone', { id: p?.id, kind: p?.kind, path: p?.script, args })
-    return { ok: false, message: t('tray.approval.scriptGone') }
-  }
-  const real = trusted(p.script)
-  if (!real) {
-    log.error('approval script refused', { id: p.id, kind: p.kind, path: p.script, args })
-    return { ok: false, message: t('tray.approval.scriptUntrusted') }
-  }
-  const cmd = ['python3', real, ...args]
-  const argv = existsSync('/bin/zsh') || existsSync('/usr/bin/zsh') ? ['zsh', '-c', 'exec "$@"', 'approval', ...cmd] : cmd
-  const started = performance.now()
-  const r = await exec(argv, { timeout })
-  const ms = Math.round(performance.now() - started)
-  const answer = answerIn(r.out) ?? answerIn(r.err)
-  const timedOut = !answer && r.exit === null && ms >= timeout
-  const result = answer ?? { ok: false, message: failure(r, timedOut) }
-  const fields = { id: p.id, kind: p.kind, ok: result.ok, exit: r.exit, ms }
-  if (result.ok) log.info('approval ran', fields)
-  else
-    log.error('approval ran', {
-      ...fields,
-      cmd: argv,
-      message: result.message,
-      timedOut,
-      stderr: r.err,
-      // No JSON answer: what it printed instead.
-      ...(answer ? {} : { stdout: r.out }),
-    })
-  return result
 }

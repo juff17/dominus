@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { ApiReply } from '../core/api.ts'
+import { callerPid } from './caller.ts'
+import { type Api, Unreachable } from './client.ts'
+import { INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, argsProblem, handle } from './server.ts'
+import { TOOLS, type ToolContext, toolNamed } from './tools.ts'
+
+type Call = { method: string; path: string; body: unknown }
+
+// dominusd as a table of answers by `METHOD path`, recording each call.
+function fakeApi(answers: Record<string, ApiReply | (() => ApiReply)> = {}): Api & { calls: Call[] } {
+  const calls: Call[] = []
+  return {
+    calls,
+    call: async (method, path, body) => {
+      calls.push({ method, path, body })
+      const a = answers[`${method} ${path}`]
+      if (!a) return { status: 404, body: { type: 'not-found', title: 'No such route', status: 404 } }
+      return typeof a === 'function' ? a() : a
+    },
+  }
+}
+
+const cx = (api: Api, now = () => 0): ToolContext => ({ api, sleep: async () => {}, now })
+const rpc = (method: string, params?: unknown, id: number | string = 1) => JSON.stringify({ jsonrpc: '2.0', id, method, ...(params === undefined ? {} : { params }) })
+const result = (r: Reply | null) => r?.result as { content: { text: string }[]; isError: boolean }
+const callTool = async (api: Api, name: string, args: unknown, c = cx(api)) => result(await handle(rpc('tools/call', { name, arguments: args }), c))
+
+test('initialize answers the protocol asked for when it knows it, else its newest, and says it has tools', async () => {
+  const api = fakeApi()
+  const r = (await handle(rpc('initialize', { protocolVersion: '2025-03-26', capabilities: {}, clientInfo: { name: 'claude-code', version: '1' } }), cx(api)))?.result as Record<string, unknown>
+  assert.equal(r.protocolVersion, '2025-03-26')
+  assert.deepEqual(r.capabilities, { tools: { listChanged: false } })
+  assert.equal((r.serverInfo as { name: string }).name, 'dominus')
+  const newer = (await handle(rpc('initialize', { protocolVersion: '2099-01-01' }), cx(api)))?.result as Record<string, unknown>
+  assert.equal(newer.protocolVersion, PROTOCOLS[0])
+  assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
+})
+
+test("tools/list is the allowlist: the spec's 28 tools, each with an object schema", async () => {
+  const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
+  // prettier-ignore
+  const spec = [
+    'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings',
+    'propose_reply', 'propose_push', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_jira',
+    'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal',
+    'add_note', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
+  ]
+  assert.deepEqual(r.tools.map(t => t.name).sort(), [...spec].sort())
+  assert.equal(r.tools.length, TOOLS.length)
+  for (const t of r.tools) assert.equal(t.inputSchema.type, 'object', t.name)
+  assert.equal(r.tools.find(t => t.name === 'list_agents')?.annotations.readOnlyHint, true)
+  assert.equal(r.tools.find(t => t.name === 'propose_push')?.annotations.readOnlyHint, false)
+})
+
+test('what it refuses: not JSON, not a request, a method it lacks; a notification gets no answer', async () => {
+  const api = fakeApi()
+  assert.equal((await handle('{oops', cx(api)))?.error?.code, PARSE_ERROR)
+  assert.equal((await handle('[1,2]', cx(api)))?.error?.code, INVALID_REQUEST)
+  assert.equal((await handle(JSON.stringify({ id: 3, method: 'ping' }), cx(api)))?.error?.code, INVALID_REQUEST)
+  const unknown = await handle(rpc('resources/list', undefined, 'x'), cx(api))
+  assert.deepEqual([unknown?.id, unknown?.error?.code], ['x', METHOD_NOT_FOUND])
+  assert.equal(await handle(JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }), cx(api)), null)
+  assert.equal((await handle(rpc('tools/call', { name: 'approve_proposal' }), cx(api)))?.error?.code, INVALID_PARAMS)
+  assert.deepEqual(api.calls, [])
+})
+
+test("a tool's arguments are checked against its schema before dominusd is called", async () => {
+  const api = fakeApi()
+  for (const [args, said] of [
+    [{}, /title is required/],
+    [{ title: 't', message: 5 }, /message must be a string/],
+    [{ title: 't', message: 'm', session: 's-other' }, /session is not one of/],
+  ] as const) {
+    const r = await callTool(api, 'add_note', args)
+    assert.equal(r.isError, true)
+    assert.match(r.content[0].text, said)
+  }
+  assert.match((await callTool(api, 'propose_comment', { prUrl: 'u', path: 'a', line: 1.5, body: 'b' })).content[0].text, /line must be an integer/)
+  assert.match((await callTool(api, 'propose_comment', { prUrl: 'u', path: 'a', line: 1, body: 'b', side: 'left' })).content[0].text, /side must be one of new, old/)
+  assert.deepEqual(api.calls, [])
+  assert.equal(argsProblem(toolNamed('list_agents')?.inputSchema ?? {}, {}), null)
+})
+
+test('each proposal kind goes to POST /v1/proposals with its kind and fields, the job ones as a job', async () => {
+  const api = fakeApi({ 'POST /v1/proposals': { status: 201, body: { id: '1-reply-a', kind: 'reply', status: 'pending', policy: 'ask', title: 'Reply' } } })
+  const pr = 'https://github.com/jl/gad/pull/77'
+  assert.equal((await callTool(api, 'propose_reply', { prUrl: pr, threadId: 'rc:1', body: 'Done.' })).isError, false)
+  await callTool(api, 'propose_retry', { prUrl: pr, jobId: '9', jobName: 'test:unit', reason: 'flaky' })
+  await callTool(api, 'propose_deploy', { prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
+  await callTool(api, 'propose_jira', { ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] })
+  assert.deepEqual(
+    api.calls.map(c => c.body),
+    [
+      { kind: 'reply', prUrl: pr, threadId: 'rc:1', body: 'Done.' },
+      { kind: 'retry', prUrl: pr, job: { id: '9', name: 'test:unit', stage: null }, reason: 'flaky' },
+      { kind: 'deploy', prUrl: pr, job: { id: 'run:4', name: 'prod', stage: 'deploy' } },
+      { kind: 'jira', ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] },
+    ],
+  )
+})
+
+test("dominusd's problems come back as tool errors in words; a route it lacks yet says it needs a newer Dominus", async () => {
+  const api = fakeApi({
+    'POST /v1/notes': { status: 422, body: { type: 'invalid', title: 'title is at most 120 characters', status: 422, errors: [{ field: 'title', message: 'too long' }] } },
+    'GET /v1/proposals/9-x': { status: 404, body: { type: 'not-found', title: 'That proposal is gone', status: 404 } },
+  })
+  const bad = await callTool(api, 'add_note', { title: 't', message: 'm' })
+  assert.equal(bad.isError, true)
+  assert.match(bad.content[0].text, /at most 120 characters \(422 invalid\)\ntitle: too long/)
+  assert.match((await callTool(api, 'withdraw_proposal', { id: '9-x' })).content[0].text, /doesn't serve POST \/v1\/proposals\/\{proposalId\}\/withdraw yet/)
+  assert.match((await callTool(api, 'get_proposal', { id: '9-x' })).content[0].text, /gone/)
+})
+
+test('paths name the thing acted on, escaped; finish_todo marks it done; refresh and self-approve wait for the result', async () => {
+  const api = fakeApi()
+  await callTool(api, 'dismiss_note', { id: '17-42' })
+  await callTool(api, 'finish_todo', { id: 'a1' })
+  await callTool(api, 'list_todos', { includeDone: false })
+  await callTool(api, 'refresh_prs', {})
+  await callTool(api, 'approve_my_proposal', { id: '1-push-x' })
+  assert.deepEqual(
+    api.calls.map(c => [c.method, c.path, c.body]),
+    [
+      ['DELETE', '/v1/notes/17-42', undefined],
+      ['PATCH', '/v1/todos/a1', { isDone: true }],
+      ['GET', '/v1/todos?done=false', undefined],
+      ['POST', '/v1/prs/refresh?wait=true', undefined],
+      ['POST', '/v1/proposals/1-push-x/self-approve?wait=true', undefined],
+    ],
+  )
+})
+
+test('wait_for_proposal polls until settled, says when it is gone, and gives up at its time', async () => {
+  let n = 0
+  const states = [{ status: 'pending' }, { status: 'pending', isRunning: true }, { status: 'done', isRunning: false, result: { isOk: true } }]
+  const api = fakeApi({ 'GET /v1/proposals/1-a': () => ({ status: 200, body: states[Math.min(n++, 2)] }) })
+  const done = await callTool(api, 'wait_for_proposal', { id: '1-a' })
+  assert.equal(done.isError, false)
+  assert.match(done.content[0].text, /"status": "done"/)
+  assert.equal(api.calls.length, 3)
+
+  const gone = await callTool(fakeApi(), 'wait_for_proposal', { id: '2-b' })
+  assert.deepEqual([gone.isError, /is gone/.test(gone.content[0].text)], [true, true])
+
+  let t = 0
+  const slow = fakeApi({ 'GET /v1/proposals/3-c': { status: 200, body: { status: 'pending' } } })
+  const c: ToolContext = { api: slow, sleep: async ms => void (t += ms), now: () => t }
+  const late = await callTool(slow, 'wait_for_proposal', { id: '3-c', timeoutSeconds: 5 }, c)
+  assert.match(late.content[0].text, /Still waiting for the user after 5 s/)
+  assert.ok(slow.calls.length <= 3)
+})
+
+test('dominusd unreachable is a tool error, not a crash', async () => {
+  const api: Api = {
+    call: async () => {
+      throw new Unreachable('dominusd is not running and could not be started')
+    },
+  }
+  const r = await callTool(api, 'list_agents', {})
+  assert.deepEqual([r.isError, r.content[0].text], [true, 'dominusd is not running and could not be started'])
+})
+
+test("the caller is the nearest ancestor with a Claude Code session file, else the parent", () => {
+  const parents: Record<number, number> = { 50: 40, 40: 30, 30: 1 }
+  const look = (sessions: number[]) => ({ parentOf: (p: number) => parents[p] ?? 0, hasSession: (p: number) => sessions.includes(p) })
+  assert.equal(callerPid(50, look([50])), 50)
+  assert.equal(callerPid(50, look([30])), 30)
+  assert.equal(callerPid(50, look([])), 50)
+})

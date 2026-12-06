@@ -169,7 +169,10 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const replaces = str(o, 'replaces')
       const old = replaces ? load().find(x => x.id === replaces) : undefined
       if (old) todoSvc.stopFiler(old)
-      const mine = { ...fields, title: fields.title, by: 'you' as const, ...(images || replaces ? { images: images ?? [] } : {}) }
+      // One an agent adds through the MCP server keeps its session and tab,
+      // so the Todo pane can go back to it, as ghostty-todo add records them.
+      const from = req.caller ? { session: req.caller.id, ...(req.caller.pane ? { pane: req.caller.pane.pane, paneServer: ctx.state()?.tabServer ?? '' } : {}) } : {}
+      const mine = { ...fields, ...from, title: fields.title, by: 'you' as const, ...(images || replaces ? { images: images ?? [] } : {}) }
       let item = replaces ? replaceFiling(replaces, mine) : undefined
       if (!item) {
         const folder = folderOf(str(o, 'folder', { empty: true }))

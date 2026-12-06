@@ -88,7 +88,8 @@ The ticket-guard hook allows one `transitionJiraIssue` per session the hub
 started (a failed one doesn't count) and denies any `editJiraIssue` that sets
 more than the assignee, including through `executeWrite` or
 `executeDestructive`. It denies every comment tool too: a comment is proposed
-with `scripts/approval.py`, and the hub posts the approved text itself.
+with Dominus's `propose_jira` tool, and the hub posts the approved text
+itself.
 
 ## Links
 

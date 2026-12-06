@@ -303,12 +303,12 @@
       },
       "prBabysit.interval": {
         "label": "Check the PR every",
-        "sub": "watch_pr.py --interval",
+        "sub": "dominus-watch-pr --interval",
         "unit": "s"
       },
       "prBabysit.stuckAfter": {
         "label": "A job is stuck after",
-        "sub": "waiting for a runner; watch_pr.py --stuck-after",
+        "sub": "waiting for a runner; dominus-watch-pr --stuck-after",
         "unit": "m"
       },
       "prBabysit.errorAfter": {
@@ -332,25 +332,38 @@
       },
       "approvals.retry": {
         "label": "Retry a flaky job",
-        "sub": "runner lost, network, registry; once per job"
+        "sub": "runner lost, network, registry; once per job",
+        "choices": {
+          "agent": "its agent approves"
+        }
       },
       "approvals.move": {
         "label": "Move local commits after a push",
-        "sub": "rebase babysit commits onto the new head"
+        "sub": "rebase babysit commits onto the new head",
+        "choices": {
+          "agent": "its agent approves"
+        }
       },
       "approvals.manual": {
         "label": "Run a manual job",
-        "sub": "GitLab play button; deploy stages always ask"
+        "sub": "GitLab play button; deploy stages always ask",
+        "choices": {
+          "agent": "its agent approves"
+        }
       },
       "approvals.push": {
         "label": "Push fixes to the PR",
-        "sub": "goes out under your name; same as PR babysit › Auto push"
+        "sub": "goes out under your name; same as PR babysit › Auto push",
+        "choices": {
+          "agent": "its agent approves"
+        }
       },
       "approvals.reply": {
         "label": "Post a reply",
         "sub": "same as PR babysit › Auto reply",
         "choices": {
-          "draft": "draft for approval"
+          "draft": "draft for approval",
+          "agent": "its agent approves"
         }
       },
       "approvals.edited": {

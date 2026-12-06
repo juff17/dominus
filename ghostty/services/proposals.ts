@@ -1,18 +1,15 @@
 // What can be done to a proposal, for every client: approve it (with an
 // edited reply, commits handed back, or "approve always"), reject it,
 // dismiss it. The approvals panel, the tray's buttons and dominusd's routes
-// all call these. The approval.py that wrote the proposal settles it.
+// all call these. dominusd settles each itself (proposals/engine.ts).
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { removeFile } from '../agents/orphans.ts'
-import { type ApprovalResult, type Proposal, runApproval, trustedScript } from '../agents/proposals.ts'
-import { file } from '../core/contract.ts'
-import { errCode, errorMessage, logger } from '../core/log.ts'
+import type { Proposal } from '../agents/proposals.ts'
+import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { set as setSetting } from '../settings/settings.ts'
 import type { DiffFile } from './diff.ts'
+import type { Engine, Settled } from './proposals/engine.ts'
+import { sharedEngine } from './proposals/kinds.ts'
 import { type Caller, apiCaller, request } from './remote.ts'
 import { type Result, bad, ok } from './result.ts'
 
@@ -35,32 +32,22 @@ export const alwaysSetting = (p: Proposal): AlwaysSetting | null => (Object.hasO
 // then fails to save.
 export const canAlways = (p: Proposal): boolean => p.status === 'pending' && alwaysSetting(p) !== null
 
-// `remove` takes a proposal's file away without its approval.py, for one
-// whose script is gone (its worktree removed): nothing could hear a reject
-// then, and nothing else would ever take the row away.
 export type ProposalWorld = {
-  runApproval: (p: Proposal, args: string[]) => Promise<ApprovalResult>
-  // Whether runApproval would run that script (agents/proposals.ts).
-  trusted: (script: string) => boolean
-  remove: (p: Proposal) => Promise<ApprovalResult>
   setSetting: (key: AlwaysSetting[0], value: AlwaysSetting[1]) => void
+  // What settles a proposal: dominusd's one engine, whose lock keeps two
+  // approvals of one proposal apart.
+  engine: Engine
 }
 
 export const proposalWorld = (): ProposalWorld => ({
-  runApproval: (p, args) => runApproval(p, args),
-  trusted: script => trustedScript(script),
-  remove: p => removeFile(file('approvals'))(p),
   setSetting: (key, value) => {
     setSetting(key, value)
   },
+  engine: sharedEngine(),
 })
 
 // `body` is an edited reply; `drop` the commits a push hands back.
 export type Approval = { body?: string; always?: boolean; drop?: readonly string[] }
-
-type Verb = 'approve' | 'reject' | 'dismiss'
-const SETTLED: Record<Verb, string> = { approve: 'proposal approved', reject: 'proposal rejected', dismiss: 'proposal dismissed' }
-const UNSETTLED: Record<Verb, string> = { approve: 'proposal approve failed', reject: 'proposal reject failed', dismiss: 'proposal dismiss failed' }
 
 export type ProposalServices = {
   approve(p: Proposal, a?: Approval): Promise<Result>
@@ -70,21 +57,10 @@ export type ProposalServices = {
 
 export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalServices {
   // `unsaved` is why "always" wasn't saved, which the result carries so it
-  // isn't lost under it. approval.py failing to run at all reads as a
-  // failed result, so no client stays busy.
-  async function settle(p: Proposal, verb: Verb, extra: string[], unsaved = ''): Promise<Result> {
-    const started = performance.now()
-    let r: ApprovalResult
-    try {
-      r = await w.runApproval(p, [verb, p.id, ...extra])
-    } catch (err) {
-      r = { ok: false, message: errorMessage(err) }
-    }
-    const fields = { id: p.id, kind: p.kind, ok: r.ok, ms: Math.round(performance.now() - started), drop: extra.filter(a => a === '--drop').length || undefined }
-    if (r.ok) log.info(SETTLED[verb], fields)
-    else log.warn(UNSETTLED[verb], { ...fields, err: r.message })
-    const said = r.message || t(r.ok ? 'approvals.notes.done' : 'approvals.notes.failed')
-    const message = unsaved ? `${said} · ${unsaved}` : said
+  // isn't lost under it.
+  function said(r: Settled, unsaved = ''): Result {
+    const text = r.message || t(r.ok ? 'approvals.notes.done' : 'approvals.notes.failed')
+    const message = unsaved ? `${text} · ${unsaved}` : text
     return r.ok && !unsaved ? ok(message) : { ...bad(message), isOk: r.ok }
   }
 
@@ -104,53 +80,20 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
     }
   }
 
-  // An edited reply goes to approval.py in a file of its own, removed
-  // however the approval went. A reply that can't be written isn't
-  // approved at all, since approval.py would post the unedited one.
   async function approve(p: Proposal, a: Approval = {}): Promise<Result> {
-    const extra: string[] = []
-    let dir = ''
-    try {
-      if (a.body !== undefined) {
-        try {
-          dir = mkdtempSync(join(tmpdir(), 'approval-'))
-          writeFileSync(join(dir, 'body.txt'), a.body)
-        } catch (err) {
-          log.error('reply not written', { id: p.id, path: dir, err: errorMessage(err) })
-          return bad(t('approvals.notes.notWritten', { err: errorMessage(err) }))
-        }
-        extra.push('--body-file', join(dir, 'body.txt'))
-      }
-      const unsaved = a.always ? saveAlways(p) : ''
-      for (const sha of a.drop ?? []) extra.push('--drop', sha)
-      return await settle(p, 'approve', extra, unsaved)
-    } finally {
-      if (dir) rmSync(dir, { recursive: true, force: true })
-    }
+    const unsaved = a.always ? saveAlways(p) : ''
+    return said(await w.engine.approve(p.id, { ...(a.body !== undefined ? { body: a.body } : {}), drop: a.drop ?? [], by: 'user' }), unsaved)
   }
 
-  // Turning down or dismissing one whose approval.py may not run (gone, or
-  // not the plugin's) takes its file away instead: its session can't be
-  // told either now, and nothing else would ever take its row away.
-  async function unsettled(p: Proposal, verb: Verb): Promise<Result> {
-    if (p.script && w.trusted(p.script)) return settle(p, verb, [])
-    let r: ApprovalResult
-    try {
-      r = await w.remove(p)
-    } catch (err) {
-      // Gone meanwhile (the sweep, another client): as removed as asked.
-      r = errCode(err) === 'ENOENT' ? { ok: true, message: '' } : { ok: false, message: errorMessage(err) }
-    }
-    if (r.ok) log.info(SETTLED[verb], { id: p.id, kind: p.kind, ok: true, reason: 'script not run' })
-    else log.warn(UNSETTLED[verb], { id: p.id, kind: p.kind, reason: 'script not run', err: r.message })
-    return r.ok ? ok(t('approvals.notes.removed')) : bad(r.message)
+  return {
+    approve,
+    reject: async p => said(await w.engine.reject(p.id)),
+    dismiss: async p => said(await w.engine.dismiss(p.id)),
   }
-
-  return { approve, reject: p => unsettled(p, 'reject'), dismiss: p => unsettled(p, 'dismiss') }
 }
 
 // The same actions through dominusd, for a client of its API. Approving
-// waits for approval.py, as the panel stays busy until it ends. A dismiss
+// waits for the approval, as the panel stays busy until it ends. A dismiss
 // answers with nothing to say, so it says it's done.
 export function proposalsOverApi(c: Caller = apiCaller()): ProposalServices {
   const at = (p: Proposal, verb = '') => `/v1/proposals/${encodeURIComponent(p.id)}${verb}`

@@ -34,7 +34,7 @@ trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 # The install walkthrough's unit tests run with them, and the desktop app's
 # own (its end-to-end tests are the desktop suite): same runner, same Node.
 suite_ghostty() { node --test "$GHOSTTY/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }
-# The files different parts (Node, Python, shell, QML) must agree on.
+# The files different parts (Node, shell, QML) must agree on.
 suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
 # dominusd end to end, in a fake world, every response checked against
 # docs/api/openapi.yaml (tests/e2e/).
@@ -50,8 +50,8 @@ suite_desktop() {
   fi
   (cd "$ROOT/desktop" && npm test)
 }
-# The hub's own Claude Code plugin: its skills' scripts and agent_hub.
-suite_hub() { (cd hub-plugin && python3 -m unittest discover -s tests); }
+# The hub's own Claude Code plugin: its hooks.
+suite_hub() { node --test "hub-plugin/**/*.test.ts"; }
 suite_mods() {
   # The diagram-pane mod is tested by Claude Code's own runner; skip it where
   # it isn't installed, except on CI, whose mods job installs it.

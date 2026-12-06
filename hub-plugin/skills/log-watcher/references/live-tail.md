@@ -1,8 +1,9 @@
 # Live tail: Docker and kubectl
 
 Watch logs as they are written, from local Docker or a Kubernetes cluster.
-`scripts/watch_logs.py` streams, filters, de-duplicates and rate limits the
-logs, and reconnects when containers restart or pods roll. It runs under the
+`$HOME/.config/ghostty/bin/dominus-watch-logs` streams, filters,
+de-duplicates and rate limits the logs, and reconnects when containers
+restart or pods roll. It runs under the
 **Monitor** tool so only the lines worth acting on reach the conversation.
 Never tail raw logs with Bash in the main thread.
 
@@ -26,7 +27,7 @@ Never tail raw logs with Bash in the main thread.
 2. **Namespace and deployment**: look in the repo first (Helm values, k8s or
    kustomize manifests, CI deploy jobs). Otherwise search the cluster:
    `kubectl --context CTX get deploy -A | grep -i <repo-name>`. Still unclear: ask.
-3. Pass `--deployment NAME`. The script reads the deployment's label selector,
+3. Pass `--deployment NAME`. The watcher reads the deployment's label selector,
    so every pod is watched, not one. Use `-l SELECTOR` for statefulsets, jobs
    and other non-deployments.
 
@@ -39,17 +40,18 @@ before the current pods started, or across many services, use Elastic
 
 ## 2. Build the filters
 
-- **Default**: the script's built-in error set (error, exception, traceback,
+- **Default**: the watcher's built-in error set (error, exception, traceback,
   fatal, panic, failed, timeout, OOM, HTTP 5xx, `level=error`, and similar)
   plus container and pod status changes (exits, restarts, CrashLoopBackOff).
 - **User instructions**: turn each thing they want into a `--match` regex. If
   they want *only* that, add `--only-match`. Status changes are always reported.
 - **Noise**: if a known harmless line keeps matching, add `--ignore` for it.
 - **Change markers**: if `git status` shows changes or the branch is ahead of
-  its base, run `python3 <skill-dir>/scripts/change_markers.py -C <repo>`.
-  It prints the fixed text of each log message the branch adds. Keep markers
-  from the service's runtime code (drop tests, scripts, migrations, tooling)
-  and add each as `--match '<regex>'`. Keep the list so you can report which
+  its base, call the `log_change_markers` tool with `folder` set to the
+  repo's absolute path (and `base` when the branch's base isn't the default
+  branch). It gives the fixed text of each log message the branch adds, and
+  a regex for it. Keep markers from the service's runtime code (drop tests,
+  scripts, migrations, tooling) and add each as `--match '<regex>'`. Keep the list so you can report which
   ones were hit. If the branch adds no log lines, say so; do not invent markers.
   Only use markers where the branch's code is running (usually local). Ask
   before assuming a remote environment has the branch deployed.
@@ -60,7 +62,7 @@ Quote every regex in single quotes.
 
 ```
 Monitor(
-  command: "python3 -u <skill-dir>/scripts/watch_logs.py docker api worker --match 'order synced to ledger'",
+  command: "$HOME/.config/ghostty/bin/dominus-watch-logs docker api worker --match 'order synced to ledger'",
   description: "errors in api, worker (local docker)",
   timeout_ms: 1800000,
 )
@@ -69,7 +71,7 @@ Monitor(
 Kubernetes:
 
 ```
-python3 -u <skill-dir>/scripts/watch_logs.py k8s --context staging-eu -n payments \
+$HOME/.config/ghostty/bin/dominus-watch-logs k8s --context staging-eu -n payments \
   --deployment payments-api --since 10m
 ```
 
@@ -78,7 +80,7 @@ python3 -u <skill-dir>/scripts/watch_logs.py k8s --context staging-eu -n payment
 - `--dedup SECONDS` sets how long a repeated message stays quiet (default 120).
 - Make the `description` specific: service, environment, what is watched.
 - The first event is `[watch] attached to ...`. If it does not arrive, or the
-  script exits, read the monitor output and fix the command.
+  watcher exits, read the monitor output and fix the command.
 
 Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
 (including change markers).
@@ -92,8 +94,8 @@ Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
 | `[error]` | Default error pattern matched |
 | `[match]` | A `--match` pattern (user request or change marker) matched |
 | `[repeat]` | An already reported message repeated N times |
-| `[setup]` | The watch can't start (kubectl isn't installed, the deployment doesn't exist) and the script exited. Do not re-arm: relay the line and stop |
-| `[unwatched]` | The user stopped this watch from Monitors (`x`) and the script exited. A watcher killed that way first exits with no event; the re-arm brings this line. Do not re-arm: give the watch summary and stop |
+| `[setup]` | The watch can't start (kubectl isn't installed, the deployment doesn't exist) and the watcher exited. Do not re-arm: relay the line and stop |
+| `[unwatched]` | The user stopped this watch from Monitors (`x`) and the watcher exited. A watcher killed that way first exits with no event; the re-arm brings this line. Do not re-arm: give the watch summary and stop |
 | indented line | Stack trace lines that followed the error above |
 
 - **New error or status change**: tell the user in one or two bullets. If it
@@ -102,7 +104,7 @@ Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
 - **Change marker hit**: note it once. Track which markers are still unhit.
 - **Watcher failing** (`[watch] ... docker failed`, `cannot reach` or `log stream ended`):
   nothing is being watched until it recovers. Tell the user once with the
-  reason; the script keeps retrying and says `attached` or `log stream back`
+  reason. The watcher keeps retrying and says `attached` or `log stream back`
   when it works again.
 - **Repeats and floods**: summarize; do not relay each one. If flood notices
   keep coming, re-arm with a tighter filter (`--ignore`) and say so.
@@ -111,8 +113,8 @@ Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
 ## 5. Keep it running
 
 - Monitor stops after 30 minutes. On expiry, re-arm the same command with
-  `--since <expiry time, RFC3339>` so no lines are lost: this watcher has no
-  session id to pick up from. Otherwise re-arm as the shared rules in
+  `--since <expiry time, RFC3339>` so no lines are lost: this watcher keeps
+  no state to pick up from. Otherwise re-arm as the shared rules in
   `${CLAUDE_PLUGIN_ROOT}/references/watching.md` say, until the user says
   stop or the watcher prints `[unwatched]`.
 - To stop: TaskStop on the monitor, then a short report
@@ -130,7 +132,7 @@ Follow steps 1 to 5 above with these changes, and ask nothing at any point.
 2. **Source.**
    - `docker`: local Docker for the repo in `Folder` (step 1, Local).
    - `kubernetes`: with a `Kubeconfig:` line, pass `--kubeconfig <that file>`
-     to every kubectl command and to `watch_logs.py k8s`. The context is the
+     to every kubectl command and to `dominus-watch-logs k8s`. The context is the
      one in `kubectl config get-contexts -o name` named `Environment` exactly, else
      the one that has it as a whole `-`-separated part (`eu` matches
      `prod-eu` and `eu-west`, not `europe`). If none matches, or several do
@@ -162,7 +164,7 @@ Follow steps 1 to 5 above with these changes, and ask nothing at any point.
    and the time left. Tell the user in 2 or 3 bullets what is watched,
    where, and until when (UTC).
 6. **Unreachable context.** Off the VPN or with an expired login, the
-   script prints `[watch] cannot reach <ctx>: <reason>, retrying` (before
+   watcher prints `[watch] cannot reach <ctx>: <reason>, retrying` (before
    it attaches) or `[watch] log stream ended ... reconnecting` (after), and
    keeps trying on its own. Say it once in one line, with the reason. Don't
    end the watch, don't switch context, and don't repeat it while the

@@ -1,5 +1,5 @@
 // Contract: core/contract.json names the folders, files and tmux sockets the
-// hub's Node, Python and shell parts share, and each part resolves them the
+// hub's Node and shell parts share, and each part resolves them the
 // same way. Every reader is run in the same environments, with the XDG
 // folders set, with none set but HOME, and with each override set, and
 // must give the paths the JSON says.
@@ -10,12 +10,10 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { BIN, CONF, REPO, sandbox } from '../harness.mjs'
-import { needs, nodeJson } from '../fixtures/shell/lib.mjs'
+import { nodeJson } from '../fixtures/shell/lib.mjs'
 
 const JSON_PATH = join(CONF, 'core', 'contract.json')
 const contract = JSON.parse(readFileSync(JSON_PATH, 'utf8'))
-const LIB = join(REPO, 'hub-plugin', 'lib', 'py')
-const skipPython = needs('python3')
 
 // What the JSON says, worked out here on its own rather than by the code
 // under test.
@@ -57,8 +55,9 @@ function each(fn) {
   }
 }
 
-test('the Python copy of contract.json is the same file, and contract.sh is what contract.ts makes of it', () => {
-  assert.deepEqual(JSON.parse(readFileSync(join(LIB, 'agent_hub', 'contract.json'), 'utf8')), contract)
+test('the plugin’s copies of contract.json are the same file, and contract.sh is what contract.ts makes of it', () => {
+  // The plugin's TypeScript reads its own copy (hub-plugin/lib/ts/contract.ts).
+  assert.deepEqual(JSON.parse(readFileSync(join(REPO, 'hub-plugin', 'lib', 'contract.json'), 'utf8')), contract)
   const box = sandbox('shared-paths-sh')
   try {
     const r = spawnSync(process.execPath, [join(CONF, 'core', 'contract.ts'), 'sh'], { env: box.env, encoding: 'utf8' })
@@ -108,25 +107,23 @@ console.log(JSON.stringify({
   })
 })
 
-test('Python: agent_hub.contract and the modules that use it resolve what the JSON says', { skip: skipPython }, () => {
+test('the plugin’s TypeScript (hub-plugin/lib/ts) resolves what the JSON says', () => {
   each((name, env, want) => {
-    const script = `
-import json, sys
-sys.path.insert(0, ${JSON.stringify(LIB)})
-from agent_hub import approvals, contract, files, log, notes, settings
-c = contract.CONTRACT
-print(json.dumps({
-  "dirs": {n: str(contract.directory(n)) for n in c["dirs"]},
-  "files": {n: str(contract.file(n)) for n in c["files"]},
-  "sockets": {n: contract.socket(n) for n in c["sockets"]},
-  "users": {"run": str(files.runtime_dir()), "logs": str(log.log_dir()), "settings": str(settings.default_path()),
-            "approvals": str(approvals.root())},
-}))`
-    const r = spawnSync('python3', ['-I', '-c', script], { env, encoding: 'utf8' })
-    assert.equal(r.status, 0, r.stderr)
-    const got = JSON.parse(r.stdout)
-    assert.deepEqual({ dirs: got.dirs, files: got.files, sockets: got.sockets }, want, name)
-    assert.deepEqual(got.users, { run: want.dirs.run, logs: want.files.logs, settings: want.files.settings, approvals: want.files.approvals }, name)
+    const m = f => JSON.stringify(join(REPO, 'hub-plugin', 'lib', 'ts', f))
+    const got = nodeJson(
+      { env },
+      `const c = await import(${m('contract.ts')})
+const log = await import(${m('log.ts')})
+const ticket = await import(${m('ticket-guard.ts')})
+const pick = (keys, fn) => Object.fromEntries(keys.map(k => [k, fn(k)]))
+console.log(JSON.stringify({
+  dirs: pick(${JSON.stringify(Object.keys(contract.dirs))}, c.dir),
+  files: pick(${JSON.stringify(Object.keys(contract.files))}, c.file),
+  users: { logs: log.logDir(), ticketGuard: ticket.stateDir() },
+}))`,
+    )
+    assert.deepEqual({ dirs: got.dirs, files: got.files }, { dirs: want.dirs, files: want.files }, name)
+    assert.deepEqual(got.users, { logs: want.files.logs, ticketGuard: join(want.dirs.run, 'ticket-guard') }, name)
   })
 })
 
@@ -176,21 +173,10 @@ test('the settings path the per-turn hook and the plugin hook work out is the co
 
 // ghostty-claude-start looks at $TMUX before it sources the libraries, so it
 // spells the socket's name itself.
-test('the session-start hook’s tab socket and the ticket guard’s runtime folder are the contract’s', { skip: skipPython }, () => {
+test('the session-start hook’s tab socket is the contract’s', () => {
   const start = readFileSync(join(BIN, 'ghostty-claude-start'), 'utf8')
   const tabs = contract.sockets.tabs
   assert.ok(start.includes(`\${${tabs.env}:-${tabs.default}}`), 'ghostty-claude-start checks the tab socket the contract names')
-  const guard = join(REPO, 'hub-plugin', 'hooks', 'ticket-guard.py')
-  each((name, env, want) => {
-    const script = `import importlib.util, sys
-spec = importlib.util.spec_from_file_location("guard", ${JSON.stringify(guard)})
-guard = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(guard)
-print(guard.state_dir())`
-    const r = spawnSync('python3', ['-I', '-c', script], { env, encoding: 'utf8' })
-    assert.equal(r.status, 0, r.stderr)
-    assert.equal(r.stdout.trim(), join(want.dirs.run, 'ticket-guard'), name)
-  })
 })
 
 test('tmux.conf touches the tab-changed file, and the sandbox protects the state folder the contract names', () => {

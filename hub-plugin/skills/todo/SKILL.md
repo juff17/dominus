@@ -12,10 +12,11 @@ description: >-
 # Todo
 
 The list lives in one file shared by every repo. Change it only through
-`~/.config/ghostty/bin/ghostty-todo`. When you add an item from here, the CLI
-records the repo, branch, worktree, tmux tab and this Claude session itself,
-so the user can jump back to this tab from the viewer later. Don't pass any of
-that in.
+Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`:
+`list_todos`, `add_todo`, `edit_todo` and `finish_todo`. A filing from the
+Todo pane is the one exception (Filing from the Todo pane). When you add an
+item, Dominus records the repo, branch and worktree of the folder you give
+it. Don't pass any of that in.
 
 ## Writing an item
 
@@ -42,14 +43,14 @@ that in.
 
 ## Picking the repo
 
-Always decide which repo an item belongs in, and pass it with `--dir`, even
-the one you're in. Never assume it's the current one: the user often adds a
-todo in one tab about another repo, or about no repo at all, and won't always
-say which.
+Always decide which repo an item belongs in, and pass its path as `folder`,
+even the one you're in. Never assume it's the current one: the user often
+adds a todo in one tab about another repo, or about no repo at all, and won't
+always say which.
 
-1. List the candidates: `~/.config/ghostty/bin/ghostty-todo repos` prints the
-   git repos the todo list knows (those its items are in, and their
-   neighbours), one `name<TAB>path` a line; with an empty list it knows none.
+1. List the candidates: `list_todos` gives every item with its `repo` and
+   its `root` folder. The repos the items are in, and the git repos beside
+   them, are the candidates. With an empty list there are none yet.
 2. If the user names one, even loosely ("my dotfiles", "pixel mcp" for
    pixel-mcp), that's the repo.
 3. Otherwise search those repos for what the item is about, read-only, with
@@ -60,16 +61,15 @@ say which.
    node_modules and other vendored folders. Keep it to a handful of searches.
 4. Bugs and features almost always belong in a repo, and other categories
    often do too. Errands and anything not about code (buy coffee filters, book
-   a dentist) belong in none: pass `--dir none`. Use none too when you searched
-   and no repo holds it.
+   a dentist) belong in none: pass the user's home folder. Use none too when
+   you searched and no repo holds it.
 
-Search only to find the repo; don't start on the item.
+Search only to find the repo. Don't start on the item.
 
 ## Adding
 
-```bash
-~/.config/ghostty/bin/ghostty-todo add --dir <repo path or none> --cat <category> [--type <type>] [--note "<note>"] <title>
-```
+Call `add_todo` with `title`, `category`, `folder`, and `type` and `note`
+when the item has them.
 
 When the user lists several items, add each one with its own call. After
 adding, say in one line what you added, its id and repo, for example
@@ -79,14 +79,15 @@ adding, say in one line what you added, its id and repo, for example
 
 The Todo pane sends a message like "File this todo from the Todo pane as
 filing `<id>`. It was typed in … . The message: …". The pane already shows an
-item with that id and a spinner; you fill it in instead of adding a new one.
+item with that id and a spinner. You fill it in instead of adding a new one.
 
 1. Write the title, category, type and note from the message (Writing an
    item), and pick the repo (Picking the repo). Where it was typed is only
    where the user was, not the answer. The only commands you can run are
-   `ghostty-todo repos`, `ghostty-todo add` and `ls`; search with the Grep,
-   Glob and Read tools, not shell commands like git, grep or find. A command
-   that's denied changes nothing else: carry on and file the item.
+   `~/.config/ghostty/bin/ghostty-todo repos` (the candidate repos, one
+   `name<TAB>path` a line), `ghostty-todo add` and `ls`. Search with the
+   Grep, Glob and Read tools, not shell commands like git, grep or find. A
+   command that's denied changes nothing else: carry on and file the item.
    When the message has images (`[Image #n]`, their paths given before it),
    Read them if they help, and keep each placeholder in the title or note
    where the message has it: the item keeps the images either way.
@@ -100,16 +101,15 @@ item with that id and a spinner; you fill it in instead of adding a new one.
 
 ## Listing, finishing and changing
 
-```bash
-~/.config/ghostty/bin/ghostty-todo list           # this repo's open items
-~/.config/ghostty/bin/ghostty-todo list --all     # every repo's
-~/.config/ghostty/bin/ghostty-todo done <id>...   # or: undo, rm
-~/.config/ghostty/bin/ghostty-todo edit <id> --title "…" --cat <category> --type <type> --note "…" --dir <repo path or none>
-```
+- `list_todos` lists every repo's items. Pass `includeDone: false` for the
+  open ones only. Show this repo's unless the user asks for all.
+- `finish_todo` with an item's `id` marks it done.
+- `edit_todo` with an `id` changes its `title`, `category`, `type` or
+  `note`.
 
-An id can be shortened to any start of it that is unique. When you have just
-finished the work an item describes, mark it done if the user asked you to do
-that item. Otherwise, mention that it looks done and let them decide.
+Use an item's whole id, as `list_todos` gives it. When you have just
+finished the work an item describes, mark it done if the user asked you to
+do that item. Otherwise, mention that it looks done and let them decide.
 
 ## Not adding unprompted
 

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# dominus-watch-pr (services/watchers/pr.ts): pr-babysit's watcher: one line per event on a GitHub PR or GitLab MR,
+# run by its skill under Claude Code's Monitor tool. stdout is the event
+# stream; exec, so the Monitor's signals reach the watcher itself.
+
+source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
+
+# find_node has logged why; 127, as for a command not found.
+find_node || exit 127
+exec "$NODE" "$GHOSTTY_CONF/services/watchers/pr.ts" "$@"

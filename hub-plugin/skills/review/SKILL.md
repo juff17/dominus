@@ -141,7 +141,7 @@ Then ask one AskUserQuestion:
 - The tracker is read only. Never move, edit, assign or comment on the
   ticket.
 - With `--feedback`, change no code. Nothing reaches the PR except comments
-  the user approved.
+  the user approved, or let you approve in Settings > Approvals.
 - Never push, open an MR, or post a review yourself.
 - Ask every question through AskUserQuestion. The session runs in the
   background, so a question in plain text may never be seen.

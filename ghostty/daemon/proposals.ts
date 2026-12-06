@@ -11,6 +11,10 @@ import { alwaysSetting, canAlways, proposalServices } from '../services/proposal
 import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
+import { sharedEngine } from '../services/proposals/kinds.ts'
+import { ProposeError, type Who } from '../services/proposals/types.ts'
+import type { Agent } from '../agents/classify.ts'
+import { ownsProposal } from './caller.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 
@@ -74,16 +78,37 @@ export async function pushDiff(p: Proposal, from: string, to: string, path = '')
   }
 }
 
+// A refusal from the engine as the API answers it.
+const asProblem = (err: unknown): unknown => (err instanceof ProposeError ? new Problem(err.status, err.type, err.message, '', err.field ? [{ field: err.field, message: err.message }] : []) : err)
+
+// Who proposes, from dominusd's own record of the caller.
+const whoOf = (a: Agent): Who => ({ session: a.id, pane: a.pane?.pane ?? '', tmux: '' })
+
+const needCaller = (req: { caller: Agent | null }): Agent => {
+  if (!req.caller) throw new Problem(403, 'unknown-caller', 'Only an agent proposes', "Only the MCP server's token names an agent")
+  return req.caller
+}
+
 export function proposalRoutes(ctx: Context): Route[] {
   const svc = proposalServices()
+  const eng = sharedEngine()
+  // The caller's own proposal, or 404 as if there were none.
+  const own = (req: { caller: Agent | null; params: Record<string, string> }) => {
+    const a = needCaller(req)
+    const p = readProposalFile(req.params.proposalId, file('approvals'))
+    if (!p || !ownsProposal(a, p, ctx.agents())) throw notFound(t('tray.act.approvalGone'))
+    return p
+  }
   const isProposalFile = (name: string) => name.endsWith('.json')
   // A proposal whole, as the approval scripts change it: settled, edited,
   // running, failed.
   ctx.resource('/v1/proposals', () => filesVersion(file('approvals'), isProposalFile))
   return [
-    route('GET', '/v1/proposals', 'read', () => {
+    // A caller-bound token gets its own agent's alone.
+    route('GET', '/v1/proposals', 'read', req => {
       const { proposals, handed } = ctx.snapshot({ revs: false })
-      return ok({ proposals, handed })
+      const mine = (list: typeof proposals) => (req.caller ? list.filter(p => p.agentId === req.caller?.id) : list)
+      return ok({ proposals: mine(proposals), handed: mine(handed) })
     }),
 
     // Every field of each, for a client that reviews them whole (Alt+A).
@@ -91,7 +116,8 @@ export function proposalRoutes(ctx: Context): Route[] {
 
     route('GET', '/v1/proposals/{proposalId}', 'read', req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
-      if (!p) throw notFound(t('tray.act.approvalGone'))
+      // Another agent's is, to a caller-bound token, as if it weren't there.
+      if (!p || (req.caller && !ownsProposal(req.caller, p, ctx.agents()))) throw notFound(t('tray.act.approvalGone'))
       return ok(fullProposal(p, ctx))
     }),
 
@@ -116,6 +142,44 @@ export function proposalRoutes(ctx: Context): Route[] {
       return ctx.act(req, 'approve proposal', { id: p.id, kind: p.kind }, () =>
         svc.approve(p, { always, ...(reply !== undefined ? { body: reply } : {}), ...(drop?.length ? { drop } : {}) }).then(body),
       )
+    }),
+
+    // An agent asks: dominusd gathers what it will run and applies the
+    // policy. An auto one starts approving at once.
+    route('POST', '/v1/proposals', 'propose', async req => {
+      const a = needCaller(req)
+      const o = objectBody(await req.body())
+      let made: Awaited<ReturnType<typeof eng.propose>>
+      try {
+        made = await eng.propose(o, whoOf(a))
+      } catch (err) {
+        throw asProblem(err)
+      }
+      if (made.started) void made.started.then(() => ctx.publish())
+      ctx.publish()
+      const { p, policy, replaced } = made
+      return { ...ok({ id: p.id, kind: p.kind, status: 'pending', policy, title: p.title, replaced }, 201), headers: { location: `/v1/proposals/${encodeURIComponent(p.id)}` } }
+    }),
+
+    route('POST', '/v1/proposals/{proposalId}/withdraw', 'propose', req => {
+      const p = own(req)
+      try {
+        eng.withdraw(p.id)
+      } catch (err) {
+        throw asProblem(err)
+      }
+      ctx.publish()
+      return none()
+    }),
+
+    // Only its own, only a kind dominusd runs, and only while Settings >
+    // Approvals sets the kind to agent, read now. No edits, no trimming, no
+    // "always": it runs what was proposed.
+    route('POST', '/v1/proposals/{proposalId}/self-approve', 'propose', async req => {
+      const p = own(req)
+      if (p.status !== 'pending' && p.status !== 'failed') throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
+      if (!eng.mayAgentApprove(p as never)) throw new Problem(403, 'policy', 'Settings > Approvals does not let an agent approve this', `Only you can approve a ${p.kind} unless you set it to agent`)
+      return ctx.act(req, 'self-approve proposal', { id: p.id, kind: p.kind, agent: req.caller?.id }, () => eng.approve(p.id, { by: 'agent' }).then(r => ({ isOk: r.ok, message: r.message })))
     }),
 
     route('POST', '/v1/proposals/{proposalId}/reject', 'approve', async req => {
