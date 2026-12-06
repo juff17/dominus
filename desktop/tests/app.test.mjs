@@ -41,6 +41,8 @@ test('the board puts every agent in its lane, and the monitors under them', asyn
   await lane('Done').locator('[data-agent=s-done]').waitFor()
   await lane('Idle').getByText('nightly').waitFor()
   assert.match(await lane('Needs you').locator('[data-agent=s-perm]').innerText(), /npm test -- checkout/)
+  // A finished card shows how its reply starts, not the prompt that asked.
+  assert.match(await lane('Done').locator('[data-agent=s-done]').innerText(), /Fixed the login bug/)
   // Done has no buttons; cards only open their agent.
   assert.equal(await lane('Done').locator('button:not([data-agent])').count(), 0)
   assert.equal(await lane('Needs you').locator('button:not([data-agent])').count(), 0)

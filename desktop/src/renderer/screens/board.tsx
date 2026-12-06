@@ -239,7 +239,7 @@ export function Board() {
                       {ago(ageOf(a))} ago
                     </span>
                   </span>
-                  <span class="ellipsis">{a.prompt.split('\n')[0]}</span>
+                  <span class="ellipsis">{a.cmd || a.prompt.split('\n')[0]}</span>
                   {a.toReview ? (
                     <span class="sub" style={{ fontSize: 11.5 }} data-testid="to-review">
                       {a.toReview} {a.toReview === 1 ? 'file' : 'files'} to review
@@ -257,7 +257,7 @@ export function Board() {
                       <span style={{ color: 'var(--green)' }}>✓</span>
                       <span class="ellipsis">
                         {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
-                        {a.prompt.split('\n')[0]}
+                        {a.cmd || a.prompt.split('\n')[0]}
                       </span>
                     </button>
                   ))}
