@@ -2,7 +2,7 @@
 // what it runs with.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, go, guardLeaving, guarded, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
@@ -57,12 +57,14 @@ export function Session() {
   // terminal, keys and all, to whichever agent is first, and opened with
   // none named, the first is pinned into the route at once.
   const a = usePinned(agents, 'agentId')
-  // An agent that ends (stopped here, or quit in its tab) while its shell is
-  // open keeps its view, and the shell, until you leave through the
-  // question: the shell isn't the agent's, and may run a dev server.
+  // An agent that ends (quit in its tab) while its shell shows keeps its
+  // view, and the shell, until you leave: the shell may run a dev server.
+  // One closed from here or the hub takes its shell with it, which ends
+  // the view's terminal and so the view.
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
-  const held = !a && guarded() && last.current?.id === route.agentId ? last.current : null
+  const [shellOf, setShellOf] = useState<string | null>(null)
+  const held = !a && shellOf !== null && shellOf === route.agentId && last.current?.id === shellOf ? last.current : null
   const shown = a ?? held
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
@@ -104,34 +106,23 @@ export function Session() {
           )
         })}
       </aside>
-      {shown ? <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
+      {shown ? <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
     </div>
   )
 }
 
-function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean }) {
+function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
   const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
-  // The shell's folder as it opened: the agent's moves on (EnterWorktree),
-  // and a new folder would end the shell, and what runs in it, unasked.
-  const [shellCwd, setShellCwd] = useState(a.cwd)
-  // Leaving the shell closes it, and whatever runs there with it: the
-  // Terminal tab asks, and so does every other way out (Diagrams, another
-  // agent, the palette), which all go through go().
-  const closeShell = () => ask('Close the shell? Anything running in it stops.', 'Close shell', true)
-  const toTerminal = async () => {
-    if (tab === 'shell' && !(await closeShell())) return
-    setTab('terminal')
-  }
+  // Leaving the shell only lets go of it: it's the agent's terminal on the
+  // tab server (ShellTerminal), so Shell here again finds it as it was.
+  useEffect(() => {
+    onShell(tab === 'shell')
+    return () => onShell(false)
+  }, [tab])
   // In a narrow window the Inspector is folded away (app.css .inspector)
   // and shows over the terminal while this is on.
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
-  useEffect(() => {
-    if (tab !== 'shell') return
-    // This agent again keeps this view, and its shell, open: nothing to ask.
-    guardLeaving(to => (to.screen === 'session' && to.agentId === a.id ? Promise.resolve(true) : closeShell()))
-    return () => guardLeaving(null)
-  }, [tab, a.id])
   // An ended agent's view, held for its shell, has no diagrams to read: the
   // 404 would show as a failed read.
   const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
@@ -165,10 +156,7 @@ function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?:
           <button
             type="button"
             class="b b-line"
-            onClick={() => {
-              if (tab !== 'shell') setShellCwd(a.cwd)
-              setTab('shell')
-            }}
+            onClick={() => setTab('shell')}
           >
             Shell here
           </button>
@@ -198,7 +186,7 @@ function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?:
           )}
         </header>
         <div role="tablist" aria-label="Session views" class="tabs" style={{ padding: '0 18px' }}>
-          <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => void toTerminal()}>
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
             Terminal
           </button>
           {tab === 'shell' && (
@@ -212,17 +200,9 @@ function Agentview({ a, tab: first, askFirst, ended = false }: { a: Agent; tab?:
           </button>
         </div>
         {tab === 'terminal' && <AgentTerminal a={a} />}
-        {/* An exit typed there leaves nothing to ask about; one that failed
-            stays up, to show why. */}
-        {tab === 'shell' && (
-          <Term
-            argv={[]}
-            cwd={shellCwd}
-            onExit={code => {
-              if (code === 0) setTab('terminal')
-            }}
-          />
-        )}
+        {/* An exit typed there ends the shell, and the tab with it; one
+            that failed stays up, to show why. */}
+        {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
       </section>
       <Inspector a={a} open={details} close={() => setDetails(false)} />
     </>
@@ -268,6 +248,43 @@ function AgentTerminal({ a }: { a: Agent }) {
     )
   if (!argv) return <div class="term" />
   return <Term argv={argv.argv} cwd={argv.cwd} />
+}
+
+// Shell here: the agent's own terminal on the tab server, the one the hub's
+// Ctrl+Shift+T popup shows (bin/ghostty-term --desktop), made in its folder
+// the first time. Leaving lets go of it and what runs in it carries on;
+// closing the agent ends it. Asked for once per opening: the folder it was
+// made in stays its own, as the agent moves on (EnterWorktree).
+function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
+  const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
+  const [why, setWhy] = useState('')
+  useEffect(() => {
+    let gone = false
+    void call<{ argv: string[]; cwd: string }>('GET', `/v1/agents/${enc(a.id)}/shell`).then(r => {
+      if (gone) return
+      if (r.status === 200) setArgv(r.body)
+      else setWhy(messageOf(r).message)
+    })
+    return () => {
+      gone = true
+    }
+  }, [a.id])
+  if (why)
+    return (
+      <div class="term" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <span class="sub">{why}</span>
+      </div>
+    )
+  if (!argv) return <div class="term" />
+  return (
+    <Term
+      argv={argv.argv}
+      cwd={argv.cwd}
+      onExit={code => {
+        if (code === 0) onExit()
+      }}
+    />
+  )
 }
 
 type TicketView = { tickets: { key: string; title: string; agents: { work: string | null; review: string | null; test: string | null } }[] }

@@ -20,7 +20,7 @@ import { tmuxOf } from '../core/tmux.ts'
 import { EFFORT, MODE, MODEL } from '../settings/catalog.ts'
 import { load as settings } from '../settings/settings.ts'
 import { recents, remember, storePaths } from '../settings/prefs.ts'
-import { type AgentServices, agentServices, closeQuestion } from '../services/agents.ts'
+import { type AgentServices, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go, showHub } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
@@ -84,6 +84,16 @@ export function terminalArgv(a: Agent, name: string): string[] | null {
   }
   if (a.jobId) return [join(CONF, 'bin', 'ghostty-hub'), 'attach', a.jobId]
   return null
+}
+
+// What Shell here runs: the agent's own terminal (bin/ghostty-term
+// --desktop), which outlives the desktop's view of it, so leaving the Shell
+// tab and coming back finds the same shell. null for an agent outside the
+// layout, which has no tab or job to keep one for.
+export function shellArgv(a: Agent, name: string): string[] | null {
+  const key = termAgent(a)
+  if (!key) return null
+  return [join(CONF, 'bin', 'ghostty-term'), '--desktop', key, a.cwd || homedir(), name]
 }
 
 export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)): Route[] {
@@ -160,6 +170,13 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
     route('GET', '/v1/agents/{agentId}/terminal', 'local', req => {
       const a = need(ctx, req.params.agentId)
       const argv = terminalArgv(a, `desk-${process.pid}-${Date.now().toString(36)}`)
+      if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
+      return ok({ argv, cwd: a.cwd || homedir() })
+    }),
+
+    route('GET', '/v1/agents/{agentId}/shell', 'local', req => {
+      const a = need(ctx, req.params.agentId)
+      const argv = shellArgv(a, `desk-shell-${process.pid}-${Date.now().toString(36)}`)
       if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
       return ok({ argv, cwd: a.cwd || homedir() })
     }),

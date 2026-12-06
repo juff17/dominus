@@ -380,6 +380,36 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/shell:
+    get:
+      operationId: getAgentShell
+      x-scope: local
+      summary: The command a terminal runs to show the agent's own shell
+      description: |
+        The agent's terminal on the tab server, the one the hub's
+        Ctrl+Shift+T popup shows, made in its folder if it isn't there.
+        The command attaches through a session of its own that ends when
+        the terminal running it does, so the shell, and what runs in it,
+        stays for the next time. Closing the agent ends it. The desktop
+        runs it in a pty for Shell here.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The command
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [argv, cwd]
+                properties:
+                  argv: { type: array, items: { type: string }, minItems: 1 }
+                  cwd: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/transcript:
     get:
       operationId: getAgentTranscript

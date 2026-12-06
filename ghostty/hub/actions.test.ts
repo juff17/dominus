@@ -249,7 +249,11 @@ test('x on a tab asks, and y closes the tab and says so', async () => {
   assert.equal(q?.text, 'Close tab 2 (Run the suite)?')
   assert.deepEqual(w.calls, [])
   await q?.yes()
-  assert.deepEqual(w.calls, [['run', '/conf/bin/ghostty-tabs', '--close', 'ghostty-1', '@12', 'keep']])
+  // Its terminal (the desktop's Shell here) goes with the tab.
+  assert.deepEqual(w.calls, [
+    ['run', '/conf/bin/ghostty-tabs', '--close', 'ghostty-1', '@12', 'keep'],
+    ['tabs', 'kill-session', '-t', '=term-tab12'],
+  ])
   assert.deepEqual(w.notes, [{ text: 'Closed tab 2 (Run the suite)', color: P.green, ms: 7000 }])
   assert.deepEqual(info(w, 'agent closed').map(l => [l.id, l.how, l.ok]), [['fin', 'tab', true]])
 })
@@ -261,7 +265,7 @@ test('y runs what comes before the close first, and not when the close is called
     w.calls.push(['before'])
   }
   await w.act.closeAgent(doneTab, 'tab 2', before)?.yes()
-  assert.deepEqual(w.calls, [['before'], ['run', '/conf/bin/ghostty-tabs', '--close', 'ghostty-1', '@12', 'keep']])
+  assert.deepEqual(w.calls, [['before'], ['run', '/conf/bin/ghostty-tabs', '--close', 'ghostty-1', '@12', 'keep'], ['tabs', 'kill-session', '-t', '=term-tab12']])
   w.calls.length = 0
   const q = w.act.closeAgent(doneTab, 'tab 2', before)
   live = [{ ...doneTab, state: 'working' }]

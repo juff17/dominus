@@ -47,6 +47,17 @@ export type AgentWorld = StopWorld & {
 
 // ------------------------------------------------------------ close
 
+// The agent's own terminal on the tab server is the session term-<this>
+// (bin/ghostty-term): the hub's Ctrl+Shift+T popup and the desktop's Shell
+// here show the same one. A background agent's is named for its job, which
+// stays its own whichever pane shows it; a tab's for its pane on the tab
+// server, as `tab` so it never meets the popup's names for layout panes.
+export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
+  if (a.jobId) return a.jobId
+  if (a.pane) return `tab${a.pane.pane.replace(/^%/, '')}`
+  return null
+}
+
 // What closing a done or idle agent asks, or why it won't. A tab parked on
 // a background job is one agent with it, so both go. Closing a session ends
 // every monitor it armed, so the question says how many. `place` names the
@@ -206,12 +217,14 @@ export function agentServices(w: AgentWorld): AgentServices {
     // bare kill-window: a workspace whose only tab this was gets a fresh one
     // first (`keep`), so closing a Claude tab never closes the window.
     const killTab = () => w.run([join(w.CONF, 'bin', 'ghostty-tabs'), '--close', a.pane?.session ?? '', a.pane?.window ?? '', 'keep'])
-    // The job's terminal (ghostty-term's term-<job>, hidden from its popup)
-    // goes with it: nothing else would ever end its shell. One made a
-    // workspace tab stays, as that tab: only the popup's session goes.
+    // The agent's terminal (ghostty-term's term-<agent>, hidden from its
+    // popup or the desktop's Shell tab) goes with it: nothing else would
+    // ever end its shell. One made a workspace tab stays, as that tab: only
+    // the popup's session goes.
     const dropTerm = async () => {
-      const r = await w.tabs('kill-session', '-t', `=term-${a.jobId}`)
-      if (r.ok) w.log.info('agent terminal closed', { id: a.jobId })
+      const name = `term-${termAgent(a)}`
+      const r = await w.tabs('kill-session', '-t', `=${name}`)
+      if (r.ok) w.log.info('agent terminal closed', { id: name })
     }
     if (q.how === 'tab+job') {
       const stop = await stopJob()
@@ -219,7 +232,11 @@ export function agentServices(w: AgentWorld): AgentServices {
       await dropTerm()
       return done(await killTab(), t('hub.notes.closedTabJob', words))
     }
-    if (q.how === 'tab') return done(await killTab(), t('hub.notes.closedTab', words))
+    if (q.how === 'tab') {
+      const r = await killTab()
+      if (r.ok) await dropTerm()
+      return done(r, t('hub.notes.closedTab', words))
+    }
     const stop = await stopJob()
     if (stop.ok) await dropTerm()
     return done(stop, t('hub.notes.stoppedJob', words))

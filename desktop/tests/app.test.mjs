@@ -104,6 +104,27 @@ test('Shell here opens your shell in the agent’s folder', async () => {
   assert.match(await term.innerText(), /projects\/api/)
 })
 
+// The shell is the agent's terminal on the tab server, as the hub's
+// Ctrl+Shift+T popup's is: leaving lets go of it, and nothing asks.
+test('leaving the shell keeps it: Shell here again finds it as it was', async () => {
+  const term = page.getByTestId('terminal')
+  await term.click()
+  await page.keyboard.type('export KEPT=still-$((6*7))\n')
+  await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
+  await until('the agent terminal', async () => /attached to job-perm/.test(await term.innerText()))
+  await page.locator('aside[aria-label=Agents] [data-agent=s-work]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
+  await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
+  await page.getByRole('button', { name: 'Shell here' }).click()
+  await until('the shell again', async () => /KEPT=still/.test(await term.innerText()))
+  await term.click()
+  await page.keyboard.type('echo $KEPT\n')
+  await until('the same shell', async () => /still-42/.test(await term.innerText()))
+  // One tmux session holds it, named for the agent's job.
+  assert.equal((await d.get('/v1/agents/s-perm/shell')).body.argv[2], 'job-perm')
+})
+
 // The tmux the terminal attaches an agent through, on a socket of the
 // test's own, with tmux.conf's mouse lines: a drag on Claude Code selects
 // with tmux. Claude Code asks for every motion and tmux's copy mode for
@@ -128,7 +149,9 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
   // and the run with it.
   try {
     await term.click()
-    await page.keyboard.type(`${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
+    // The shell runs in the tab server's tmux, which this one isn't nested
+    // in as far as it knows.
+    await page.keyboard.type(`env -u TMUX ${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
     await until('the stand-in for Claude Code', async () => /line 8 some/.test(await term.innerText()))
     assert.equal(tmux('display', '-p', '#{pane_current_command} #{mouse_any_flag}'), 'claude 1')
     const row = async n => (await page.locator('.term .xterm-rows > div', { hasText: new RegExp(`^line ${n} some`) }).boundingBox()) ?? assert.fail(`line ${n} not drawn`)
@@ -149,13 +172,8 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
 })
 
 test('opening a finished agent marks it read, and a stopped one restarts', async () => {
-  // The shell from the test before is still open: leaving it asks first,
-  // and No keeps it.
+  // The shell from the test before is still open: leaving it asks nothing.
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
-  assert.equal(await t.answer(false), 'Close the shell? Anything running in it stops.')
-  assert.equal(await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).count(), 1)
-  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
-  await t.answer(true)
   await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await until('s-done to move to Idle', async () => (await d.get('/v1/agents')).body.agents.find(a => a.id === 's-done')?.state === 'idle')
   await nav('board')
