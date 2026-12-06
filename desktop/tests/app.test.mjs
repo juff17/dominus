@@ -52,6 +52,28 @@ test('the board puts every agent in its lane, and the monitors under them', asyn
   await shot('board')
 })
 
+test('the app draws its own title bar: the screen shown, and the window buttons', async () => {
+  assert.equal(await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximizable()), true)
+  const bar = page.getByTestId('titlebar')
+  assert.match(await bar.innerText(), /Board/)
+  await nav('monitors')
+  assert.match(await bar.innerText(), /Monitors/)
+  await nav('board')
+  for (const name of ['Minimize', 'Maximize', 'Close']) await bar.getByRole('button', { name }).waitFor()
+  // Maximize turns into Restore and back.
+  const isMaximized = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())
+  await bar.getByRole('button', { name: 'Maximize' }).click()
+  await until('the window to maximize', isMaximized)
+  await bar.getByRole('button', { name: 'Restore' }).waitFor()
+  // Headless, the screen is one pixel, and so is the maximized window:
+  // nothing in it can be clicked, so the main process restores it.
+  if (isHeadless) await t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].unmaximize())
+  else await bar.getByRole('button', { name: 'Restore' }).click()
+  await until('the window to restore', async () => !(await isMaximized()))
+  await bar.getByRole('button', { name: 'Maximize' }).waitFor()
+  await until('the page its size again', async () => (await page.evaluate(() => innerWidth * innerHeight)) === 960 * 600)
+})
+
 test('the working card shows its task on hover, and the filter narrows the board', async () => {
   await page.locator('section[aria-label=Working] [data-agent=s-work]').hover()
   const tip = page.getByRole('tooltip')

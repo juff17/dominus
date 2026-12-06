@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { type AgentState, brokeTags, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
 import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
-import { cardHeights, counts, lanes, monitorsOf, scrollTo } from './board.ts'
+import { cardHeights, counts, lanes, monitorsOf, scrollTo, watches } from './board.ts'
 import { jobIdOf, launch } from './launch.ts'
 import { SANDBOX_SETTINGS } from './sandbox.ts'
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
@@ -297,6 +297,20 @@ test('a monitoring session sits in the strip, not the lanes', () => {
   assert.equal(l.done.length + l.idle.length + l.needs.length, 0)
   assert.equal(monitorsOf([a]).length, 1)
   assert.equal(counts([a]).watching, 1)
+})
+
+test('a task agent waiting on its tests with a Monitor keeps its lane, and its monitor shows in the strip', () => {
+  const t = feed([
+    user(1, 'fix the flaky test'),
+    assistant(2, [tool('m1', 'Monitor', { command: 'until grep -q ^exit run.txt; do sleep 5; done', description: 'test run finishing' })]),
+    user(3, [result('m1', 'Monitor started (task t9, expires in 30m unless the source ends first)')]),
+    assistant(4, [{ type: 'text', text: 'Waiting for the tests.' }], { stop_reason: 'end_turn' }),
+  ])
+  const a = classify({ session: session('idle'), t, alive: () => true, now: at(10) })
+  assert.equal(a.monitor, true)
+  assert.equal(watches(a), false)
+  assert.equal(lanes([a])[a.state].length, 1)
+  assert.equal(monitorsOf([a]).length, 1)
 })
 
 test('a monitor needs action when its last event needs a person', () => {

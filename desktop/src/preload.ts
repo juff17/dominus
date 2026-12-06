@@ -30,6 +30,18 @@ const dominus = {
       return () => ipcRenderer.off('pty:exit', fn)
     },
   },
+  // The window itself, for the title bar the app draws.
+  win: {
+    minimize: () => ipcRenderer.send('win:minimize'),
+    maximize: () => ipcRenderer.send('win:maximize'),
+    close: () => ipcRenderer.send('win:close'),
+    isMaximized: (): Promise<boolean> => ipcRenderer.invoke('win:isMaximized'),
+    onMaximized: (cb: (isMaximized: boolean) => void): (() => void) => {
+      const fn = (_: unknown, isMaximized: boolean) => cb(isMaximized)
+      ipcRenderer.on('win:maximized', fn)
+      return () => ipcRenderer.off('win:maximized', fn)
+    },
+  },
   clipboard: {
     write: (text: string) => ipcRenderer.send('clipboard:write', text),
   },

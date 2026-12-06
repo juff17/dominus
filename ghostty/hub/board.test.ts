@@ -12,7 +12,7 @@ import { activeWindow, markedPane } from '../core/tmux.ts'
 const agent = (id: string, extra: object = {}) =>
   ({ id, title: id, repo: 'dotfiles', cmd: 'Thinking…', state: 'working', since: 0, monitors: [], ...extra }) as unknown as Agent
 const monitor = (key: string, extra: object = {}) =>
-  ({ key, task: key, description: `watch ${key}`, state: 'watching', startedAt: 0, ...extra }) as unknown as Monitor
+  ({ key, task: key, description: `watch ${key}`, state: 'watching', kind: 'pr-babysit', startedAt: 0, ...extra }) as unknown as Monitor
 const byId = (x: { id: string }) => x.id
 const filledOnly =
   (...lanes_: Focus[]) =>

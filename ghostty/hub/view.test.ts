@@ -77,7 +77,8 @@ const WORLD = [
   agent('busy', { state: 'working', cmd: 'Bash(make)', ctx: 84_000, title: 'Build it' }),
   agent('fin', { state: 'done', cmd: 'All green.', title: 'Run the suite' }),
   agent('nap', { state: 'idle', cmd: '', title: 'Old chat', pane: { pane: '%12', session: 'ghostty-3', win: 3, window: '@12', tab: 4 } }),
-  agent('mon', { state: 'working', title: 'Babysit', monitors: [monitor('m1', { event: { at: NOW - MIN, tag: 'failed', line: '[failed] unit' } })] }),
+  // A task agent waiting on its tests: in Working, and its monitor in the strip.
+  agent('mon', { state: 'working', title: 'Babysit', monitors: [monitor('m1', { kind: 'npm', event: { at: NOW - MIN, tag: 'failed', line: '[failed] unit' } })] }),
 ]
 
 test('the board fills the screen exactly, every line as wide as it', () => {
@@ -131,7 +132,7 @@ test('without the gear, or too short for it, the board still says nothing is run
 test('the gear shows while every agent is somewhere the board leaves out', () => {
   const napping = agent('nap', { state: 'idle' })
   // A watcher sits in no lane outside Needs you; its monitors go in the strip.
-  const watcher = agent('loop', { state: 'working', monitor: true })
+  const watcher = agent('loop', { state: 'working', watcher: true })
   for (const [agents, shown] of [
     [[napping], LANES.slice(0, 3)],
     [[watcher], LANES],

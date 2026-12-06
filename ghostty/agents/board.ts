@@ -9,17 +9,22 @@ export type Lanes<A> = Record<Lane, A[]>
 export type StripMonitor<A> = Monitor & { agent: A }
 export type Counts = Record<Lane, number> & { watching: number; monitors: number }
 
-type Placed = Pick<Agent, 'state' | 'since' | 'monitor' | 'watcher' | 'prompt'>
+type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'prompt'>
 
 // A session started to watch something stays one after its watcher ends, so
 // it never turns into a finished task in Done or Idle.
 const WATCHER = new RegExp(skillAt('pr-babysit|pipeline-watch|log-watcher'))
 // Started to watch something: by the prompt it started with.
 export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim())
+// The monitors a watcher skill runs (classify.ts monitorKind).
+const WATCH_KINDS = new Set(['pr-babysit', 'pipeline-watch', 'log-watcher'])
 // prompt can be missing from an older snapshot. `watcher` holds for a
 // session started to watch even once a prompt typed after replaced its
-// prompt (classify.ts), so it never flicks into Working or Done.
-export const watches = (a: Placed): boolean => a.monitor || Boolean(a.watcher) || startedToWatch(a.prompt)
+// prompt (classify.ts), so it never flicks into Working or Done. One asked
+// to watch in plain words is one by the watcher it runs. Any other monitor
+// doesn't make one: a task agent waiting on its tests with a Monitor is
+// still doing its task, and keeps its lane.
+export const watches = (a: Placed): boolean => Boolean(a.watcher) || startedToWatch(a.prompt) || a.monitors.some(m => m.state !== 'ended' && WATCH_KINDS.has(m.kind))
 
 // The lane an agent shows in: its state's, but a monitor agent shows only
 // in Needs you, and nowhere while it needs nothing.

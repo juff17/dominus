@@ -28,6 +28,9 @@ function createWindow(): void {
     backgroundColor: '#101212',
     title: 'Dominus',
     autoHideMenuBar: true,
+    // The app draws its own title bar (titlebar.tsx), in the theme, as
+    // Discord does, rather than the window manager's.
+    frame: false,
     // Sandboxed: the page draws agents' output, PR and Jira text and diagram
     // images. The preload needs only contextBridge and ipcRenderer.
     webPreferences: { preload: join(HERE, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true },
@@ -35,6 +38,10 @@ function createWindow(): void {
   win.on('closed', () => {
     win = null
   })
+  // The title bar's maximize button shows restore while the window fills
+  // the screen, however it got there (the button, a double-click, a key).
+  win.on('maximize', () => send('win:maximized', true))
+  win.on('unmaximize', () => send('win:maximized', false))
   // Links open in the browser, never in the app's window.
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (/^https?:/.test(url)) void openUrl(url)
@@ -58,6 +65,16 @@ function createWindow(): void {
 const send = (channel: string, ...args: unknown[]) => {
   if (win && !win.isDestroyed()) win.webContents.send(channel, ...args)
 }
+
+// The title bar's buttons.
+ipcMain.on('win:minimize', () => win?.minimize())
+ipcMain.on('win:maximize', () => {
+  if (!win) return
+  if (win.isMaximized()) win.unmaximize()
+  else win.maximize()
+})
+ipcMain.on('win:close', () => win?.close())
+ipcMain.handle('win:isMaximized', () => win?.isMaximized() ?? false)
 
 ipcMain.handle('api:call', async (_e, method: string, path: string, body?: unknown, key?: string) => {
   const t0 = Date.now()

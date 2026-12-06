@@ -17,6 +17,7 @@ import { Palette } from './screens/palette.tsx'
 import { Session } from './screens/session.tsx'
 import { Settings } from './screens/settings.tsx'
 import { Tickets } from './screens/tickets.tsx'
+import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { AskDialog } from './ui.tsx'
 
@@ -50,38 +51,41 @@ function App() {
   }, [])
   const Screen = SCREENS[route.screen]
   return (
-    <div class="shell">
-      <Nav />
-      <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-        {!isUp && snapshot && (
-          <div class="banner" role="alert" style={{ borderRadius: 0 }}>
-            Lost dominusd; reconnecting. What you see may be out of date.
+    <>
+      <TitleBar />
+      <div class="shell">
+        <Nav />
+        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
+          {!isUp && snapshot && (
+            <div class="banner" role="alert" style={{ borderRadius: 0 }}>
+              Lost dominusd; reconnecting. What you see may be out of date.
+            </div>
+          )}
+          {isDown && !snapshot && (
+            <div class="banner" role="alert" style={{ borderRadius: 0 }}>
+              Can’t reach dominusd; still trying. Nothing here is live yet, and empty lists may not be empty.
+            </div>
+          )}
+          {isUp && failed.length > 0 && (
+            <div class="banner" role="alert" data-testid="read-failed" style={{ borderRadius: 0 }}>
+              Couldn’t read {failed.map(f => `${f.path} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
+            </div>
+          )}
+          {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
+          <div class="screen" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+            <Screen />
           </div>
-        )}
-        {isDown && !snapshot && (
-          <div class="banner" role="alert" style={{ borderRadius: 0 }}>
-            Can’t reach dominusd; still trying. Nothing here is live yet, and empty lists may not be empty.
-          </div>
-        )}
-        {isUp && failed.length > 0 && (
-          <div class="banner" role="alert" data-testid="read-failed" style={{ borderRadius: 0 }}>
-            Couldn’t read {failed.map(f => `${f.path} (${f.message})`).join(', ')}. What’s shown may be out of date or missing.
-          </div>
-        )}
-        {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
-        <div class="screen" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <Screen />
         </div>
+        {dialog === 'newAgent' && <NewAgent />}
+        {dialog === 'palette' && <Palette />}
+        {question && <AskDialog key={question.text} q={question} />}
+        {toast && (
+          <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast">
+            {toast.message}
+          </div>
+        )}
       </div>
-      {dialog === 'newAgent' && <NewAgent />}
-      {dialog === 'palette' && <Palette />}
-      {question && <AskDialog key={question.text} q={question} />}
-      {toast && (
-        <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast">
-          {toast.message}
-        </div>
-      )}
-    </div>
+    </>
   )
 }
 

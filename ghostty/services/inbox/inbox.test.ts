@@ -74,7 +74,7 @@ function monitor(key: string, state: MonitorState, tag: string | null, extra: ob
     key,
     state,
     description: 'PR !14 pipeline',
-    kind: 'babysit',
+    kind: 'pr-babysit',
     event: tag ? { tag, line: `[${tag}] job 4/9`, at: 2000 } : null,
     startedAt: 500,
     ended: null,
