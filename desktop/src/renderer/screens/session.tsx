@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, type State, act, ago, ask, call, enc, go, guardLeaving, guarded, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
-import { ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
+import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { Term } from './terminal.tsx'
 
 const GROUPS: [State, string][] = [
@@ -83,7 +83,7 @@ export function Session() {
                     <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                       <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-                        {nameOf(r)}
+                        <AgentName a={r} />
                       </span>
                       <span class="sub age" style={{ fontSize: 11 }}>
                         {ago(ageOf(r))}

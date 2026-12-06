@@ -5,7 +5,7 @@ import { type AgentState, brokeTags, classify, describeTool, monitorProcess, pai
 import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { cardHeights, counts, lanes, monitorsOf, scrollTo } from './board.ts'
-import { launch } from './launch.ts'
+import { jobIdOf, launch } from './launch.ts'
 import { SANDBOX_SETTINGS } from './sandbox.ts'
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
 import { clean, render, width } from '../tui/term.ts'
@@ -490,7 +490,11 @@ test('an agent is named by /rename, then --name, then Claude\'s title, then its 
   assert.equal(name([user(1, 'make the sprites export\nand more')]), 'make the sprites export')
   assert.equal(name([user(1, 'go'), ai]), 'Steam pixel art app')
   assert.equal(name([user(1, 'go'), ai], { name: 'jstack-12', nameSource: 'derived' }), 'Steam pixel art app')
-  assert.equal(name([user(1, 'go'), ai], { kind: 'bg', name: 'babysit #91' }), 'babysit #91')
+  assert.equal(name([user(1, 'go'), ai], { kind: 'bg', name: 'babysit #91', nameSource: 'peer' }), 'babysit #91')
+  // Claude Code gives a background session started with no --name its whole
+  // prompt as its name, with no nameSource: its own title still wins.
+  assert.equal(name([user(1, 'go and fix the sprites'), ai], { kind: 'bg', name: 'go and fix the sprites' }), 'Steam pixel art app')
+  assert.equal(name([user(1, 'go and fix the sprites')], { kind: 'bg', name: 'go and fix the sprites' }), 'go and fix the sprites')
   assert.equal(name([user(1, 'go'), ai, agent]), 'gad-components')
   assert.equal(name([user(1, 'go'), ai, agent, custom]), 'Sprite exporter')
 })
@@ -534,13 +538,15 @@ test('scrollTo keeps the selected card on screen', () => {
   assert.equal(scrollTo(h, 20, 2, 5), 2, 'scrolls back up to a card above')
 })
 
-test('launch: every task is a background agent, its options as claude --bg flags', () => {
+test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
   const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
-  assert.deepEqual(p.argv, ['claude', '--bg', '--name', 'fix-the-user-s-page', '--model', 'sonnet', '--effort', 'high', "fix the user's page"])
+  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', "fix the user's page"])
+  assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
   const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
-  assert.deepEqual(b.argv, ['claude', '--bg', '--name', 'write-docs', '--permission-mode', 'plan', 'write docs'])
+  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', 'write docs'])
   const bw = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true })
-  assert.deepEqual(bw.argv.slice(0, 4), ['claude', '--bg', '--name', 'write-docs'])
+  assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
+  assert.ok(!bw.argv.includes('--name'))
   assert.match(bw.argv.at(-1)!, /^From the hub: Before anything else, make your own worktree with the EnterWorktree tool [^\n]*\n\nMy prompt:\nwrite docs$/)
   assert.match(bw.argv.at(-1)!, /starting with the ticket key/, 'a ticket names the worktree')
 })
@@ -548,12 +554,20 @@ test('launch: every task is a background agent, its options as claude --bg flags
 test('launch: images pasted into a task follow its prompt with their paths, and stay out of its name', () => {
   const images = [{ n: 1, path: '/s/images/agent/a.png' }]
   const p = launch({ kind: 'task', cwd: '/p', prompt: 'fix [Image #1] layout', images })
-  assert.deepEqual(p.argv.slice(0, 4), ['claude', '--bg', '--name', 'fix-layout'])
+  assert.equal(p.name, 'fix-layout')
   // Their paths are the hub's words, in its paragraph; what was typed follows as typed.
   assert.equal(p.argv.at(-1), 'From the hub: The prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start.\n\nMy prompt:\nfix [Image #1] layout')
   // A spec read from a file may hold anything there.
   const odd = launch({ kind: 'task', cwd: '/p', prompt: 'go', images: [{ n: 'x' }] as never })
   assert.equal(odd.argv.at(-1), 'go')
+})
+
+test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', () => {
+  const out = 'backgrounded · 4bf9ec39\n  claude agents             list sessions\n  claude attach 4bf9ec39    open in this terminal\n'
+  assert.equal(jobIdOf(out), '4bf9ec39')
+  assert.equal(jobIdOf('\x1b[2mbackgrounded\x1b[0m · \x1b[1m4bf9ec39\x1b[0m'), '4bf9ec39', 'colour codes around it')
+  assert.equal(jobIdOf('started\n  claude attach 6633dea9    open in this terminal'), '6633dea9')
+  assert.equal(jobIdOf('Workspace not trusted.'), '')
 })
 
 test('launch: PR babysitters and log watchers', () => {

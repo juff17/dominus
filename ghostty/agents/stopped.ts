@@ -7,10 +7,10 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { isRecord } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { type Agent, repoOf } from './classify.ts'
+import { type Agent, repoOf, titleOf } from './classify.ts'
 import { findTranscript } from './tail.ts'
 import { promptLine } from './text.ts'
-import { addEntry, emptyTranscript } from './transcript.ts'
+import { type Names, addEntry, emptyTranscript } from './transcript.ts'
 
 const log = logger('watch')
 // Enough of a transcript's start to hold the prompt it began with.
@@ -43,10 +43,16 @@ export function parseJobs(json: unknown): Job[] | null {
 // listing was taken before its process came up.
 export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>): Job[] => jobs.filter(j => !j.live && !live.has(j.sessionId))
 
-// The first prompt you typed, from whole lines of the transcript's start. A
-// session started as a monitor (/pr-babysit …) is known by it, which keeps
-// it out of Idle as a live one is (board.ts lanes).
-function firstPrompt(path: string): string {
+// What the transcript's start says: the first prompt you typed and the
+// names the session was given, from whole lines. A session started as a
+// monitor (/pr-babysit …) is known by its prompt, which keeps it out of Idle
+// as a live one is (board.ts lanes). Claude Code's own title comes after the
+// first reply, so the head is read on past the prompt for it, unless a name
+// that comes first (--name, /rename) already outranks it (titleOf). `said`
+// is that first prompt whole.
+type Head = { prompt: string; said: string; names: Names }
+
+function readHead(path: string): Head {
   const fd = openSync(path, 'r')
   try {
     const head = Buffer.alloc(HEAD_BYTES)
@@ -56,36 +62,44 @@ function firstPrompt(path: string): string {
     if (n === HEAD_BYTES) lines.pop()
     const tr = emptyTranscript()
     for (const line of lines) {
-      if (tr.prompt) break
+      const { custom, agent, ai } = tr.names
+      if (tr.prompt && (custom || agent || ai)) break
       if (line.trim()) addEntry(tr, JSON.parse(line))
     }
-    return promptLine(tr.prompt?.text)
+    // The head is read past the first prompt, so the latest may be a later one.
+    const said = tr.startPrompt?.text ?? ''
+    return { prompt: promptLine(said), said, names: tr.names }
   } finally {
     closeSync(fd)
   }
 }
 
-function fromTranscript(path: string | null): { prompt: string; at: number } {
-  if (!path) return { prompt: '', at: 0 }
+function fromTranscript(path: string | null): { head: Head | null; at: number } {
+  if (!path) return { head: null, at: 0 }
   const at = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0
   try {
-    return { prompt: firstPrompt(path), at }
+    return { head: readHead(path), at }
   } catch (err) {
     warnOnce(log, 'transcript head unreadable', err, { path })
-    return { prompt: '', at }
+    return { head: null, at }
   }
 }
 
 export function stoppedAgent(projects: string, j: Job): Agent {
   const { repo, worktree } = repoOf(j.cwd)
-  const { prompt, at } = fromTranscript(findTranscript(projects, { sessionId: j.sessionId, cwd: j.cwd }))
+  const { head, at } = fromTranscript(findTranscript(projects, { sessionId: j.sessionId, cwd: j.cwd }))
+  const prompt = head?.prompt ?? ''
   // When it last did anything: its transcript's last write, else its start.
   const since = at || j.startedAt
+  // Named as a live one is (classify.ts nameOf). The listing's name counts
+  // only when something gave it: Claude Code lists a session started with
+  // no --name by its whole prompt.
+  const given = head && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
   return {
     id: j.sessionId,
     pid: 0,
     kind: 'bg',
-    title: j.name || repo,
+    title: head ? titleOf(head.names, prompt, given) : j.name || repo,
     repo,
     worktree,
     cwd: j.cwd,

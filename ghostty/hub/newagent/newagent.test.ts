@@ -67,7 +67,7 @@ test('Chrome on launches with --chrome; off leaves it out', () => {
   keys(RIGHT)
   const done = specOf(key(CTRL_S))
   assert.equal(done.chrome, true)
-  assert.deepEqual(launch(done).argv.slice(4, 11), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium', '--chrome'])
+  assert.deepEqual(launch(done).argv.slice(2, 9), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium', '--chrome'])
   assert.ok(!launch({ ...done, chrome: false }).argv.includes('--chrome'))
 })
 
@@ -275,7 +275,7 @@ test('the current branch ends up in the spec, and the agent launches in the back
   assert.equal(done.worktree, false)
   assert.equal(done.effort, 'high')
   const plan = launch(done)
-  assert.deepEqual(plan.argv, ['claude', '--bg', '--name', 'fix-the-rail-s-dot', '--model', 'opus', '--permission-mode', 'auto', '--effort', 'high', "fix the rail's dot"])
+  assert.deepEqual(plan.argv, ['claude', '--bg', '--model', 'opus', '--permission-mode', 'auto', '--effort', 'high', "fix the rail's dot"])
 })
 
 test('a task in a worktree asks the agent to make one first', () => {

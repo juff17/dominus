@@ -193,22 +193,23 @@ test('a failed tmux call is logged and the view goes on', async () => {
 })
 
 test('w: claude --bg with the plan’s argv, and the hand-off recorded', async () => {
-  const spawn = fakeSpawn({ out: 'bg-1234\n' })
+  const spawn = fakeSpawn({ out: 'backgrounded · 4bf9ec39\n  claude attach 4bf9ec39    open in this terminal\n' })
   const { s, fx, seen } = await setup({ win: false, spawn })
   s.marked.add('a1b')
   await fx.handOff(['a1b'], s.here, { worktree: false, model: 'sonnet' })
   const [{ argv, opts }] = spawn.calls
-  assert.deepEqual(argv.slice(0, 10), ['/opt/claude bin/claude', '--bg', '--name', 'crash-when-saving-an-a1b', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium'])
+  assert.deepEqual(argv.slice(0, 8), ['/opt/claude bin/claude', '--bg', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium'])
   assert.equal(
-    argv[10],
+    argv[8],
     "From the hub: Work on todo a1b from my todo list, a bug in alpha, added on main. Once it's finished, mark it done: ~/.config/ghostty/bin/ghostty-todo done a1b\n\n" +
       'My todo:\nCrash when saving an empty file\n\n' +
       'Seen in the editor pane after a fresh clone; the stack trace points at the writer.',
   )
-  assert.equal(argv.length, 11)
+  assert.equal(argv.length, 9)
   assert.deepEqual(opts, { cwd: paths.alpha, detached: true, stdio: ['ignore', 'pipe', 'pipe'] })
   const handoff = load().find(i => i.id === 'a1b')!.handoff!
-  assert.deepEqual({ name: handoff.name, where: handoff.where, pane: handoff.pane }, { name: 'crash-when-saving-an-a1b', where: 'bg', pane: '' })
+  // The job finds the agent: its title is Claude Code's, not the name.
+  assert.deepEqual({ name: handoff.name, where: handoff.where, pane: handoff.pane, jobId: handoff.jobId }, { name: 'crash-when-saving-an-a1b', where: 'bg', pane: '', jobId: '4bf9ec39' })
   assert.equal(seen.said.at(-1), 'Handed to an agent in the background: Crash when saving an empty file')
   assert.equal(s.marked.size, 0, 'its mark goes once it has started')
   await tick()

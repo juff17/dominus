@@ -14,7 +14,7 @@ import { type Reply, type Request, type Stream, ok } from './http.ts'
 
 // `name` is what a start named the agent it started, its card's title once
 // the watch lists it: how a client finds the agent it asked for.
-export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string }
+export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string }
 
 export const actionBody = (r: Result): ActionResult => ({ isOk: r.isOk, tone: r.tone, message: r.message })
 

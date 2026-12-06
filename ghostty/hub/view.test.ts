@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { LANES } from './board.ts'
 import { hitAt } from './keys.ts'
-import { type ClickActs, type HubFrame, type HubPrefs, type HubUi, boardFrame, footer, listFrame } from './view.ts'
+import { type ClickActs, type HubFrame, type HubPrefs, type HubUi, boardFrame, footer, listFrame, placeOf } from './view.ts'
 import type { Agent, Monitor } from '../agents/classify.ts'
 import type { Hint } from '../tui/chrome.ts'
 import { P, bg, fg, width } from '../tui/term.ts'
@@ -342,4 +342,18 @@ test('the list scrolls to keep its selection in view', () => {
   const f = listFrame(ui({ agents: many, listSel: 'w29' }), PREFS, { w: 60, h: 20 }, recorder().acts)
   assert.ok(f.scroll.list > 0)
   assert.match(screen(f), /w29/)
+})
+
+test('a worktree is marked, and named only by a branch of its own', () => {
+  // EnterWorktree and the hub name the branch worktree-<folder>, and the
+  // folder is a slug of the task: the title says it better.
+  assert.equal(placeOf(agent('a', { worktree: 'when-i-try-and-add', branch: 'worktree-when-i-try-and-add' })), ' ⑂')
+  assert.equal(placeOf(agent('a', { worktree: 'eng-412', branch: 'ENG-412-fix-login' })), ' ⑂ ENG-412-fix-login')
+  assert.equal(placeOf(agent('a', { worktree: 'w', branch: '' })), ' ⑂')
+  assert.equal(placeOf(agent('a', { worktree: '', branch: 'main' })), ' ⎇ main')
+  assert.equal(placeOf(agent('a', { worktree: '', branch: '' })), '')
+  const wt = agent('Desktop screenshot paste', { worktree: 'when-i-try-and-add', branch: 'worktree-when-i-try-and-add' })
+  const f = listFrame(ui({ agents: [wt] }), PREFS, { w: 60, h: 10 }, recorder().acts)
+  assert.match(screen(f), /dotfiles ⑂ · Thinking…/)
+  assert.doesNotMatch(screen(f), /when-i-try/)
 })

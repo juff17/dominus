@@ -104,15 +104,18 @@ export function NewAgent() {
     // Only this dialog: closed meanwhile and another opened (a second
     // prompt being typed), that one stays.
     if (currentNav().dialog === 'newAgent' && currentNav().opened === mine) close()
-    // Opens it once dominusd lists it, by the name the start gave it; until
-    // then the board shows it arriving. Not once you've gone elsewhere.
-    const name = (res.body as { name?: string } | null)?.name
-    if (!name) return
+    // Opens it once dominusd lists it, by the job the start printed; until
+    // then the board shows it arriving. Not once you've gone elsewhere. Its
+    // title is Claude Code's own, so the name only finds one from a dominusd
+    // that predates jobId.
+    const { name, jobId } = (res.body as { name?: string; jobId?: string } | null) ?? {}
+    if (!name && !jobId) return
+    const isIt = (a: Agent) => (jobId ? a.jobId === jobId : a.title === name)
     const from = currentNav().route
     const t0 = Date.now()
     const look = setInterval(async () => {
       const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
-      const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && a.title === name) : undefined
+      const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && isIt(a)) : undefined
       // Not over a question: this comes by itself, up to 20 s later.
       if (found && currentNav().route === from && !asking()) openAgent(found)
       if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)

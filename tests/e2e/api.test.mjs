@@ -109,7 +109,11 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
   assert.deepEqual(bg.args.slice(bg.args.indexOf('--model'), bg.args.indexOf('--model') + 2), ['--model', 'sonnet'])
   assert.ok(bg.args.includes('plan'))
   assert.match(bg.args.at(-1), /Add a health check/)
-  await until('the new agent', async () => (await snapshot()).agents.find(a => a.prompt.includes('Add a health check')))
+  // No --name, so Claude Code titles it; the job it printed finds it.
+  assert.ok(!bg.args.includes('--name'), bg.args.join(' '))
+  assert.match(r.body.jobId, /^job-started-/)
+  const started = await until('the new agent', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))
+  assert.equal(started.title, 'Add a health check', 'its prompt until Claude Code titles it, never the session file’s copy of it')
   assert.ok((await get('/v1/folders')).body.folders.some(f => f.path === folder))
   assert.ok((await get('/v1/folders?q=API')).body.folders.length >= 1)
 })

@@ -94,7 +94,10 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const spec = taskSpec(await req.body())
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
-      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => ({ ...body(await svc.start(spec)), name: plan.name }))
+      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => {
+        const r = await svc.start(spec)
+        return { ...body(r), name: plan.name, ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) }
+      })
     }),
 
     route('POST', '/v1/agents/{agentId}/answer', 'approve', async req => {
