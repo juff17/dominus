@@ -158,7 +158,7 @@ test('go and the hub: with no workspace running, each says so and raises nothing
 test('terminal and transcript', async () => {
   const t = (await get('/v1/agents/s-perm/terminal')).body
   assert.deepEqual(t.argv.slice(-2), ['attach', 'job-perm'])
-  // Shell here: the agent's own terminal, named for its job, in its folder.
+  // The Shell tab: the agent's own terminal, named for its job, in its folder.
   const sh = (await get('/v1/agents/s-perm/shell')).body
   assert.match(sh.argv[0], /bin\/ghostty-term$/)
   assert.deepEqual(sh.argv.slice(1, 3), ['--desktop', 'job-perm'])

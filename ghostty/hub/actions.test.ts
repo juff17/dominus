@@ -249,7 +249,7 @@ test('x on a tab asks, and y closes the tab and says so', async () => {
   assert.equal(q?.text, 'Close tab 2 (Run the suite)?')
   assert.deepEqual(w.calls, [])
   await q?.yes()
-  // Its terminal (the desktop's Shell here) goes with the tab.
+  // Its terminal (the desktop's Shell tab) goes with the tab.
   assert.deepEqual(w.calls, [
     ['run', '/conf/bin/ghostty-tabs', '--close', 'ghostty-1', '@12', 'keep'],
     ['tabs', 'kill-session', '-t', '=term-tab12'],

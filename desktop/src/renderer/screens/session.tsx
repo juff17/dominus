@@ -114,7 +114,7 @@ export function Session() {
 function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
   const [tab, setTab] = useState(first === 'shell' ? 'shell' : 'terminal')
   // Leaving the shell only lets go of it: it's the agent's terminal on the
-  // tab server (ShellTerminal), so Shell here again finds it as it was.
+  // tab server (ShellTerminal), so the Shell tab again finds it as it was.
   useEffect(() => {
     onShell(tab === 'shell')
     return () => onShell(false)
@@ -153,13 +153,6 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" class="b b-line" onClick={() => void D().open.editor(a.cwd).then(opened)}>
             Editor
           </button>
-          <button
-            type="button"
-            class="b b-line"
-            onClick={() => setTab('shell')}
-          >
-            Shell here
-          </button>
           <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
             Details
           </button>
@@ -189,11 +182,9 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
             Terminal
           </button>
-          {tab === 'shell' && (
-            <button type="button" role="tab" class="tab" aria-selected="true">
-              Shell
-            </button>
-          )}
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'shell'} onClick={() => setTab('shell')}>
+            Shell
+          </button>
           {/* With none drawn there is nothing of this agent's to open. */}
           <button type="button" role="tab" class="tab" aria-selected="false" disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => go({ screen: 'diagrams', agentId: a.id })}>
             Diagrams <span class="pill">{ndiagrams}</span>
@@ -250,7 +241,7 @@ function AgentTerminal({ a }: { a: Agent }) {
   return <Term argv={argv.argv} cwd={argv.cwd} />
 }
 
-// Shell here: the agent's own terminal on the tab server, the one the hub's
+// The Shell tab: the agent's own terminal on the tab server, the one the hub's
 // Ctrl+Shift+T popup shows (bin/ghostty-term --desktop), made in its folder
 // the first time. Leaving lets go of it and what runs in it carries on;
 // closing the agent ends it. Asked for once per opening: the folder it was

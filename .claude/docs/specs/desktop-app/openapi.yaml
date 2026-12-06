@@ -414,7 +414,7 @@ paths:
         The command attaches through a session of its own that ends when
         the terminal running it does, so the shell, and what runs in it,
         stays for the next time. Closing the agent ends it. The desktop
-        runs it in a pty for Shell here.
+        runs it in a pty for the Shell tab.
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:

@@ -86,7 +86,7 @@ export function terminalArgv(a: Agent, name: string): string[] | null {
   return null
 }
 
-// What Shell here runs: the agent's own terminal (bin/ghostty-term
+// What the Shell tab runs: the agent's own terminal (bin/ghostty-term
 // --desktop), which outlives the desktop's view of it, so leaving the Shell
 // tab and coming back finds the same shell. null for an agent outside the
 // layout, which has no tab or job to keep one for.

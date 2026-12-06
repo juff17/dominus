@@ -17,7 +17,7 @@ export type Sink = { data: (id: string, text: string) => void; exit: (id: string
 
 export function open(id: string, argv: string[], cwd: string, cols: number, rows: number, sink: Sink): void {
   close(id)
-  // No program: the user's shell, as Shell here opens.
+  // No program: the user's shell, as the Shell tab opens.
   if (!argv.length) argv = [process.env.SHELL || 'bash', '-l']
   const env: NodeJS.ProcessEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
   delete env.ELECTRON_RUN_AS_NODE

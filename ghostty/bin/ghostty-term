@@ -12,7 +12,7 @@
 #   ghostty-term --copy <client>    what a copy in it runs: stdin to Ghostty's
 #                                   clipboard, through that layout client
 #   ghostty-term --desktop <agent> <dir> <view>
-#                                   what the desktop app's Shell here runs:
+#                                   what the desktop app's Shell tab runs:
 #                                   that agent's terminal, through a session
 #                                   named <view> that ends with it
 #
@@ -171,7 +171,7 @@ ensure_session() {
   fi
 }
 
-# The desktop app's Shell here shows the same terminal the popup does, made
+# The desktop app's Shell tab shows the same terminal the popup does, made
 # if it isn't there, so leaving the Shell tab and coming back finds the same
 # shell. It attaches through a session of its own grouped with term-<agent>
 # (as the Session view's agent terminal does, daemon/agents.ts): that one

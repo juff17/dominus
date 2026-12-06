@@ -94,8 +94,8 @@ test('a card opens its session: the sidebar as it was, live terminal, inspector'
   assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s+16% used/)
 })
 
-test('Shell here opens your shell in the agent’s folder', async () => {
-  await page.getByRole('button', { name: 'Shell here' }).click()
+test('the Shell tab opens your shell in the agent’s folder', async () => {
+  await page.getByRole('tab', { name: 'Shell', exact: true }).click()
   const term = page.getByTestId('terminal')
   await term.waitFor()
   await term.click()
@@ -106,7 +106,7 @@ test('Shell here opens your shell in the agent’s folder', async () => {
 
 // The shell is the agent's terminal on the tab server, as the hub's
 // Ctrl+Shift+T popup's is: leaving lets go of it, and nothing asks.
-test('leaving the shell keeps it: Shell here again finds it as it was', async () => {
+test('leaving the shell keeps it: the Shell tab again finds it as it was', async () => {
   const term = page.getByTestId('terminal')
   await term.click()
   await page.keyboard.type('export KEPT=still-$((6*7))\n')
@@ -116,7 +116,7 @@ test('leaving the shell keeps it: Shell here again finds it as it was', async ()
   await page.getByTestId('session-title').filter({ hasText: 'parser' }).waitFor()
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
-  await page.getByRole('button', { name: 'Shell here' }).click()
+  await page.getByRole('tab', { name: 'Shell', exact: true }).click()
   await until('the shell again', async () => /KEPT=still/.test(await term.innerText()))
   await term.click()
   await page.keyboard.type('echo $KEPT\n')
