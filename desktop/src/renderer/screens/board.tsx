@@ -139,7 +139,7 @@ export function Board() {
                         <AgentName a={a} />
                       </span>
                       <span class="sub" style={{ fontSize: 11.5 }}>
-                        {whereOf(a)} · {a.need ?? 'input'} · {ago(ageOf(a))}
+                        {a.need ?? 'input'} · {ago(ageOf(a))}
                       </span>
                     </span>
                   </div>
@@ -281,9 +281,6 @@ export function Board() {
                       </span>
                       <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(ageOf(a))}</span>
                     </span>
-                    <span class="sub" style={{ fontSize: 11.5 }}>
-                      {whereOf(a)}
-                    </span>
                   </button>
                 )
               })}
@@ -349,7 +346,6 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
           <tr>
             <th>State</th>
             <th>Agent</th>
-            <th>Where</th>
             <th>Doing</th>
             <th>Since</th>
             <th>Context</th>
@@ -378,7 +374,6 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 <td style={{ fontWeight: 600 }}>
                   <AgentName a={a} />
                 </td>
-                <td class="sub">{whereOf(a)}</td>
                 {/* Takes the room the other columns leave and cuts its text to
                     fit, so Since and Context stay on screen in a small window. */}
                 <td class="mono ellipsis" style={{ maxWidth: 0, width: '100%', fontSize: 12 }}>
