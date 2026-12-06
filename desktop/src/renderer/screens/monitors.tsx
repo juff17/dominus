@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
-import { Empty, Search, Seg, pastedImages, useEscape } from '../ui.tsx'
+import { Empty, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
 
 const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
 const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
@@ -595,7 +595,7 @@ function LogsView() {
   const [env, setEnv] = useState('')
   const [source, setSource] = useState<Sources['sources'][number]['id'] | ''>('')
   const [watchFor, setWatchFor] = useState('')
-  const [images, setImages] = useState<string[]>([])
+  const { images, paste, remove } = usePasted('agent')
   const [level, setLevel] = useState('')
   const [forTime, setFor] = useState('')
   const [model, setModel] = useState('')
@@ -622,7 +622,7 @@ function LogsView() {
   const start = async () => {
     const isProtected = d.protectedEnvs.includes(env)
     if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
-    const start = { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map((path, i) => ({ n: i + 1, path })) }
+    const start = { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map(({ path }, i) => ({ n: i + 1, path })) }
     const res = await once(() => act('POST', '/v1/monitors/logs', start, keyOf(start)))
     // To Running only if you're still on Logs: the start can take a while.
     if (res?.isOk && currentNav().route.screen === 'monitors' && currentNav().route.tab === 'logs') go({ screen: 'monitors', tab: 'running' })
@@ -685,11 +685,9 @@ function LogsView() {
             aria-label="Watch for"
             value={watchFor}
             onInput={e => setWatchFor((e.target as HTMLTextAreaElement).value)}
-            onPaste={async e => {
-              const paths = await pastedImages(e, 'agent')
-              if (paths.length) setImages(i => [...i, ...paths])
-            }}
+            onPaste={e => void paste(e)}
           />
+          <Thumbs images={images} remove={remove} />
         </label>
         <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: '12px 14px', alignItems: 'center' }}>
           <span class="lbl">Level</span>

@@ -2,7 +2,8 @@
 // context ring, state glyphs and colours.
 
 import type { ComponentChildren } from 'preact'
-import { useLayoutEffect, useState } from 'preact/hooks'
+import { createPortal } from 'preact/compat'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Question, type Reply, type State, messageOf, say } from './api.ts'
 
 export const ICON = {
@@ -106,31 +107,123 @@ export function Hit({ text, q }: { text: string; q: string }) {
   )
 }
 
-// Pasted images become files dominusd keeps, named in the text as [Image #n].
-export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo'): Promise<string[]> {
-  const out: string[] = []
-  for (const item of Array.from(e.clipboardData?.items ?? [])) {
-    if (!item.type.startsWith('image/')) continue
-    const f = item.getAsFile()
-    if (!f) continue
-    e.preventDefault()
+// An image pasted into a box: the file dominusd saved, which the prompt
+// names as [Image #n], and the pasted bytes as a blob: URL for its thumbnail.
+export type Pasted = { n: number; path: string; url: string }
+
+// Pasted images become files dominusd keeps. Each comes back with a blob:
+// URL of its bytes, which the caller revokes (usePasted does).
+export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo'): Promise<{ path: string; url: string }[]> {
+  // Taken before the first await: once the paste event has run, a real
+  // clipboard's items are emptied, and a type read then is '' (which
+  // dominusd refuses as not an image).
+  const files = Array.from(e.clipboardData?.items ?? []).flatMap(item => {
+    const f = item.type.startsWith('image/') ? item.getAsFile() : null
+    return f ? [{ f, type: item.type }] : []
+  })
+  if (files.length) e.preventDefault()
+  const out: { path: string; url: string }[] = []
+  for (const { f, type } of files) {
     const bytes = new Uint8Array(await f.arrayBuffer())
-    const r = await window.dominus.upload(`/v1/images?for=${forWhat}`, bytes, item.type)
-    if (r.status === 201) out.push((r.body as { path: string }).path)
+    const r = await window.dominus.upload(`/v1/images?for=${forWhat}`, bytes, type)
+    if (r.status === 201) out.push({ path: (r.body as { path: string }).path, url: URL.createObjectURL(f) })
     // The paste was taken from the box: one that didn't land says why.
     else say({ isOk: false, message: `The image wasn't added: ${messageOf(r as Reply).message}` })
   }
   return out
 }
 
+// A box's pasted images, numbered 1, 2… in the order they came. A number
+// is never given twice, so a placeholder left in the text can't name a
+// later image. Their blob: URLs go when an image is taken out, the list
+// cleared, or the box unmounted.
+export function usePasted(forWhat: 'agent' | 'todo') {
+  const [images, setImages] = useState<Pasted[]>([])
+  const last = useRef(0)
+  const live = useRef(images)
+  live.current = images
+  useEffect(() => () => live.current.forEach(i => URL.revokeObjectURL(i.url)), [])
+  // The images this paste added, or none.
+  const paste = async (e: ClipboardEvent): Promise<Pasted[]> => {
+    const got = await pastedImages(e, forWhat)
+    // Numbered from a ref, not this render's list: a second paste whose
+    // upload ends meanwhile would take the same number.
+    const added = got.map((g, k) => ({ ...g, n: last.current + k + 1 }))
+    last.current += got.length
+    if (added.length) setImages(i => [...i, ...added])
+    return added
+  }
+  const remove = (n: number) => {
+    const gone = live.current.find(i => i.n === n)
+    if (gone) URL.revokeObjectURL(gone.url)
+    setImages(i => i.filter(x => x.n !== n))
+  }
+  const clear = () => {
+    live.current.forEach(i => URL.revokeObjectURL(i.url))
+    setImages([])
+  }
+  return { images, paste, remove, clear }
+}
+
+// Pasted images as thumbnails, as a chat app shows them in a message being
+// written: a click opens one full size, × takes it out.
+export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: (n: number) => void }) {
+  const [open, setOpen] = useState<Pasted | null>(null)
+  if (!images.length) return null
+  return (
+    <div class="thumbs" data-testid="thumbs">
+      {images.map(im => (
+        <div key={im.n} class="thumb">
+          <button type="button" class="thumb-open" aria-label={`Open Image #${im.n}`} title={im.path.split('/').pop()} onClick={() => setOpen(im)}>
+            <img src={im.url} alt="" />
+          </button>
+          <button type="button" class="thumb-x" aria-label={`Remove Image #${im.n}`} onClick={() => remove(im.n)}>
+            <Icon d={ICON.close} size={10} width={2.6} />
+          </button>
+        </div>
+      ))}
+      {open && <ImageView image={open} close={() => setOpen(null)} />}
+    </div>
+  )
+}
+
+// One pasted image full size over everything, New agent's dialog too: put
+// on the body, as a fixed box inside a transformed dialog would be placed
+// and clipped by it.
+function ImageView({ image, close }: { image: Pasted; close: () => void }) {
+  return createPortal(
+    <>
+      <Scrim close={close} style={{ zIndex: '40' }} />
+      <div role="dialog" aria-modal="true" aria-label={`Image #${image.n}`} class="dialog" style={{ top: '50%', transform: 'translate(-50%, -50%)', maxWidth: '92vw', maxHeight: '92vh', zIndex: 41 }}>
+        <header>
+          <h2 style={{ fontSize: 14, flex: 1 }}>
+            Image #{image.n} <span class="sub mono" style={{ fontSize: 11.5, fontWeight: 400 }}>{image.path.split('/').pop()}</span>
+          </h2>
+          <button type="button" class="icon-btn" aria-label="Close" ref={autoFocus} onClick={close}>
+            <Icon d={ICON.close} size={14} width={2.2} />
+          </button>
+        </header>
+        <img src={image.url} alt={`Pasted #${image.n}`} style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--crust)' }} />
+      </div>
+    </>,
+    document.body,
+  )
+}
+
 // The dimmed backdrop behind a dialog. A click on it, or Escape wherever the
-// focus is, closes the dialog. Tab and Shift+Tab go round the dialog's own
-// controls: the page behind the scrim can't be clicked, so it can't take the
-// keys either. A layout effect listens from the render on; a plain effect
-// starts a frame later and misses an Escape pressed at once.
+// focus is, closes the dialog (the top one, when one is open over another).
+// Tab and Shift+Tab go round the dialog's own controls: the page behind the
+// scrim can't be clicked, so it can't take the keys either. A layout effect
+// listens from the render on; a plain effect starts a frame later and misses
+// an Escape pressed at once.
 export function Scrim({ close, style }: { close: () => void; style?: Record<string, string> }) {
+  const me = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // One dialog over another (an image opened from New agent): the keys
+      // are the top one's, so Escape closes that one alone.
+      const scrims = document.querySelectorAll('.scrim')
+      if (scrims[scrims.length - 1] !== me.current) return
       if (e.key === 'Escape') close()
       if (e.key !== 'Tab') return
       const dialogs = document.querySelectorAll<HTMLElement>('[role=dialog], [role=alertdialog]')
@@ -147,7 +240,7 @@ export function Scrim({ close, style }: { close: () => void; style?: Record<stri
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [close])
-  return <button type="button" class="scrim" aria-label="Close" tabIndex={-1} style={style} onClick={close} />
+  return <button type="button" class="scrim" ref={me} aria-label="Close" tabIndex={-1} style={style} onClick={close} />
 }
 
 // The question ask() puts: what it does, Cancel, and the answer that goes
