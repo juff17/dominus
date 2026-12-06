@@ -58,6 +58,8 @@ export const run: Runner = (args, opts = {}) =>
         out: out ?? '',
         err: (errOut || err?.message || '').trim(),
         exit: err ? (typeof err.code === 'number' ? err.code : null) : 0,
+        // Stopped at opts.timeout, which a caller tells apart from a failure.
+        ...(err?.killed && opts.timeout ? { code: 'ETIMEDOUT' } : {}),
       }),
     )
     // Nothing comes on stdin: a program that reads it when it isn't a

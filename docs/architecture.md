@@ -108,7 +108,8 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │                            coerce (more coercers: list, time, text), keys,
 │                            contract (the shared folders, files and sockets),
 │                            tmux (the servers, async and sync, cell size, a tab's folder), forge (gh and glab:
-│                            installed, logged in, one API call),
+│                            installed, logged in, PR links, calls and their failures;
+│                            every forge reader builds on it),
 │                            text (text.json: every word on screen),
 │                            images (pasted images: the clipboard, their files, placeholders),
 │                            repos (the git repos under a folder),
@@ -163,16 +164,18 @@ lives in `bin/lib/` (`log.sh`, `core.sh`, `layout.sh`, `tabs.sh`). A script whos
 │   │                        types), approvals, links
 │   ├── proposals/           engine (the store, one approval at a time, the deadline,
 │   │                        the policy, the replacement rule, the history log), kinds
-│   │                        (every kind, and the one engine), types, forge (gh, glab and
-│   │                        git for the kinds), babysit, review and jira (the kinds)
-│   ├── watchers/            pr, pipeline and logs (dominus-watch-*), shared, forge,
-│   │                        babysit (a babysit's notes and [approval] events), args, cli, py
+│   │                        (every kind, and the one engine), types, forge (the deadline-
+│   │                        bound call, a POST and git for the kinds), babysit, review and jira (the kinds)
+│   ├── watchers/            pr, pipeline and logs (dominus-watch-*), shared, forge (jobs
+│   │                        and stages), reply (strict JSON reading), babysit (a
+│   │                        babysit's notes and [approval] events), args, cli
 │   ├── todos/               store (the todo list), work (filing and hand-off)
 │   ├── tickets/             board (a Tickets board's state), effects (dominusd's board:
 │   │                        reading Jira, starting an agent on a ticket), client (the
 │   │                        same through the API, for Alt+J), tracker (the words any
-│   │                        tracker fills), jira (the one adapter: reads Jira, never
-│   │                        writes); its token is in settings/env's .env
+│   │                        tracker fills), jira (the one Jira client: the board's
+│   │                        reads, and the call approved comments post through);
+│   │                        its token is in settings/env's .env
 │   └── monitors/            model (dominusd's Monitors: the one PR and pipeline list,
 │                            the monitors it starts), client (the same through the API,
 │                            for Alt+M), cache (what's kept between runs), forge (gh and

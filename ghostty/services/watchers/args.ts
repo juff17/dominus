@@ -1,9 +1,6 @@
-// The watchers' command lines, read as Python's argparse reads them: long
-// options by any unique prefix (--sess for --session), `--x=v` and
-// `-Cpath`, and a mistake told on stderr as "<prog>: error: ..." with exit
-// code 2.
-
-import { pyRepr } from './py.ts'
+// The watchers' command lines: options by their full names, `--x=v` and
+// `-Cpath`, -h/--help on stdout, and a mistake told on stderr as the usage
+// line and "<prog>: error: ..." with exit code 2.
 
 export type Opt = {
   // Every spelling, the long one last: ['-n', '--namespace'].
@@ -28,8 +25,8 @@ export type Spec = {
 }
 export type Parsed = Record<string, unknown>
 
-// What an argparse error ends with: stderr's text and exit code 2. The
-// caller prints it, so a test can read it.
+// A command-line mistake (stderr's text, exit code 2) or the help (stdout,
+// exit 0). The caller prints it, so a test can read it.
 export class Usage extends Error {
   readonly code: number
   readonly text: string
@@ -44,7 +41,6 @@ export class Usage extends Error {
 }
 
 const shown = (o: Opt): string => o.flags.join('/')
-const longest = (o: Opt): string => o.flags[o.flags.length - 1]
 const metavarOf = (o: Opt): string => o.metavar ?? (o.choices ? `{${o.choices.join(',')}}` : o.dest.toUpperCase())
 
 export function usage(spec: Spec): string {
@@ -74,28 +70,20 @@ export function help(spec: Spec): string {
   return `${lines.join('\n')}\n`
 }
 
-// The error argparse would print for this spec, as a Usage to throw.
+// A command-line mistake for this spec, as a Usage to throw.
 export const fail = (spec: Spec, message: string): Usage => new Usage(`${usage(spec)}\n${spec.prog}: error: ${message}\n`)
 
-// Python's int(): surrounding whitespace, a sign and _ between digits.
-function pyInt(text: string): number | null {
-  const s = text.trim()
-  if (!/^[+-]?\d+(?:_\d+)*$/.test(s)) return null
-  return Number(s.replace(/_/g, ''))
-}
+// A whole number, with an optional sign.
+const integer = (text: string): number | null => (/^[+-]?\d+$/.test(text.trim()) ? Number(text.trim()) : null)
 
 // A word that reads as an option rather than a value: a dash and more,
 // unless it's a negative number.
 const looksLikeOption = (a: string): boolean => a.startsWith('-') && a !== '-' && !/^-\d+$|^-\d*\.\d+$/.test(a)
 
 function findLong(spec: Spec, name: string): Opt {
-  const exact = spec.options.find(o => o.flags.includes(name))
-  if (exact) return exact
-  const matches = spec.options.filter(o => o.flags.some(f => f.startsWith('--') && f.startsWith(name)))
-  if (name === '--help'.slice(0, name.length) && name.length > 2) throw new Usage(help(spec), 0, true)
-  if (matches.length === 1) return matches[0]
-  if (matches.length > 1) throw fail(spec, `ambiguous option: ${name} could match ${matches.map(longest).join(', ')}`)
-  throw fail(spec, `unrecognized arguments: ${name}`)
+  const found = spec.options.find(o => o.flags.includes(name))
+  if (!found) throw fail(spec, `unrecognized arguments: ${name}`)
+  return found
 }
 
 // Parses argv, or throws a Usage: an error (code 2, for stderr) or the
@@ -112,7 +100,7 @@ export function parse(spec: Spec, argv: readonly string[]): Parsed {
   const take = (o: Opt, value: string | undefined, next: () => string | undefined) => {
     seen.add(o)
     if (o.kind === 'flag') {
-      if (value !== undefined) throw fail(spec, `argument ${shown(o)}: ignored explicit argument ${pyRepr(value)}`)
+      if (value !== undefined) throw fail(spec, `argument ${shown(o)}: takes no value, not ${JSON.stringify(value)}`)
       out[o.dest] = true
       return
     }
@@ -120,11 +108,11 @@ export function parse(spec: Spec, argv: readonly string[]): Parsed {
     if (v === undefined) throw fail(spec, `argument ${shown(o)}: expected one argument`)
     let typed: unknown = v
     if (o.int) {
-      const n = pyInt(v)
-      if (n === null) throw fail(spec, `argument ${shown(o)}: invalid int value: ${pyRepr(v)}`)
+      const n = integer(v)
+      if (n === null) throw fail(spec, `argument ${shown(o)}: needs a whole number, not ${JSON.stringify(v)}`)
       typed = n
     }
-    if (o.choices && !o.choices.includes(v)) throw fail(spec, `argument ${shown(o)}: invalid choice: ${pyRepr(v)} (choose from ${o.choices.map(c => pyRepr(c)).join(', ')})`)
+    if (o.choices && !o.choices.includes(v)) throw fail(spec, `argument ${shown(o)}: invalid choice: ${JSON.stringify(v)} (choose from ${o.choices.join(', ')})`)
     if (o.kind === 'append') out[o.dest] = [...((out[o.dest] as unknown[] | null) ?? []), typed]
     else out[o.dest] = typed
   }

@@ -9,13 +9,13 @@ import { basename, dirname, join } from 'node:path'
 
 import { file } from '../../core/contract.ts'
 import { readPlain, writeAtomic } from '../../core/json.ts'
-import { type Logger, errCode } from '../../core/log.ts'
+import { type Logger, errCode, errorMessage } from '../../core/log.ts'
 import { alivePid, procStart, readStat } from '../../core/procfs.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { load } from '../../settings/settings.ts'
 import { writeNote } from '../notes.ts'
-import { ApiError, TimeoutExpired } from './forge.ts'
-import { PyError, cpLen, cpSlice, errFields, isDict, isOsError, item, iter, pyJson, pyMessage, pyName, pySplit, typeError, typeName, truthy, attributeError } from './py.ts'
+import { ApiError } from '../../core/forge.ts'
+import { ShapeError, cut, isDict, length, show } from './reply.ts'
 
 // ------------------------------------------------------------ ending
 
@@ -119,11 +119,19 @@ export const FIRST_CALL_WAITS: readonly number[] = [5, 10, 20, 40]
 // A refusal: a 4xx but 429, and not a 403 that's GitHub's rate limit.
 const CLIENT_ERROR = /^(?![\s\S]*rate limit)[\s\S]*\bHTTP 4(?!29)\d\d\b/i
 
-// A failed call or the network.
-export const isNetwork = (e: unknown): boolean => e instanceof ApiError || e instanceof TimeoutExpired || isOsError(e)
+// The fields a log line gives a failure.
+export const errFields = (e: unknown): { err: string } => ({ err: errorMessage(e) })
+
+// A file or process call the system refused (ENOENT, EACCES and the like).
+export const isSystemError = (e: unknown): boolean => {
+  const code = errCode(e)
+  return typeof code === 'string' && /^E[A-Z0-9]+$/.test(code)
+}
+
+// A failed call (a timeout among them) or the network.
+export const isNetwork = (e: unknown): boolean => e instanceof ApiError || isSystemError(e)
 // A body of an unexpected shape, which is also how a bug in a watcher shows.
-const SHAPES: ReadonlySet<string> = new Set(['ValueError', 'JSONDecodeError', 'KeyError', 'IndexError', 'TypeError', 'AttributeError'])
-export const isShape = (e: unknown): boolean => (e instanceof PyError ? SHAPES.has(e.type) : e instanceof TypeError || e instanceof RangeError || e instanceof SyntaxError)
+export const isShape = (e: unknown): boolean => e instanceof ShapeError || e instanceof TypeError || e instanceof RangeError || e instanceof SyntaxError
 export const isRetryable = (e: unknown): boolean => isNetwork(e) || isShape(e)
 
 export const sleepS = (seconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, seconds * 1000))
@@ -137,7 +145,7 @@ export async function firstCall<T>(call: () => Promise<T>, log: Logger, waits: r
     try {
       return await call()
     } catch (err) {
-      if (!(err instanceof ApiError || err instanceof TimeoutExpired)) throw err
+      if (!(err instanceof ApiError)) throw err
       const wait = waits[i]
       // A refusal (404, 403, 422) won't pass by waiting. A rate limit may.
       if (wait === undefined || CLIENT_ERROR.test(err.message)) throw err
@@ -149,8 +157,8 @@ export async function firstCall<T>(call: () => Promise<T>, log: Logger, waits: r
 
 // What [error] says after `failures` failed polls in a row.
 export function failureText(failures: number, err: unknown): string {
-  if (isNetwork(err)) return `API calls failed ${failures} polls in a row, still retrying: ${pyMessage(err)}`
-  return `replies could not be read ${failures} polls in a row (a changed API, or a bug in the watcher), still retrying: ${pyName(err)}: ${pyMessage(err)}`
+  if (isNetwork(err)) return `API calls failed ${failures} polls in a row, still retrying: ${errorMessage(err)}`
+  return `replies could not be read ${failures} polls in a row (a changed API, or a bug in the watcher), still retrying: ${errorMessage(err)}`
 }
 
 // Logs a failed poll, and tells [error] once failures reach errorAfter, then
@@ -162,10 +170,9 @@ export function pollFailed(emit: Emit, log: Logger, failures: number, errorAfter
 
 // text on one line, cut to limit characters.
 export function flat(text: unknown, limit: number): string {
-  if (!truthy(text)) return ''
-  if (typeof text !== 'string') throw attributeError(text, 'split')
-  const one = pySplit(text).join(' ')
-  return cpLen(one) <= limit ? one : `${cpSlice(one, limit - 1)}…`
+  if (!text) return ''
+  const one = show(text).split(/\s+/).filter(Boolean).join(' ')
+  return length(one) <= limit ? one : `${cut(one, limit - 1)}…`
 }
 
 // ------------------------------------------------------------ state
@@ -225,29 +232,15 @@ export function sessionState(base: string, session: string, keep: readonly strin
 export function loadState(path: string, sets: readonly string[] = ['events']): State | null {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
-    if (!isDict(data)) throw typeError(`'${typeName(data)}' object is not subscriptable`)
-    for (const key of sets) data[key] = new Set(iter(item(data, key)))
+    if (!isDict(data)) return null
+    for (const key of sets) {
+      if (!Array.isArray(data[key])) return null
+      data[key] = new Set(data[key])
+    }
     return data as State
   } catch {
     return null
   }
-}
-
-// sorted(): code point order for text, as Python sorts it.
-export function pySorted(values: Iterable<unknown>): unknown[] {
-  return [...values].sort((a, b) => {
-    if (typeof a === 'number' && typeof b === 'number') return a - b
-    if (typeof a === 'string' && typeof b === 'string') {
-      const x = Array.from(a)
-      const y = Array.from(b)
-      for (let i = 0; i < Math.min(x.length, y.length); i++) {
-        const d = (x[i].codePointAt(0) ?? 0) - (y[i].codePointAt(0) ?? 0)
-        if (d) return d
-      }
-      return x.length - y.length
-    }
-    throw typeError(`'<' not supported between instances of '${typeName(a)}' and '${typeName(b)}'`)
-  })
 }
 
 // `data` marked with the Claude session writing it, so a file leads back to
@@ -260,8 +253,8 @@ export function stampSession(data: Record<string, unknown>): Record<string, unkn
 export function saveState(path: string, state: Record<string, unknown>, sets: readonly string[] = ['events']): void {
   mkdirSync(dirname(path), { recursive: true })
   const out: Record<string, unknown> = { ...state }
-  for (const key of sets) out[key] = pySorted(iter(state[key]))
-  writeAtomic(path, pyJson(stampSession(out)))
+  for (const key of sets) out[key] = [...(state[key] as Iterable<unknown>)].sort()
+  writeAtomic(path, JSON.stringify(stampSession(out)))
 }
 
 // ------------------------------------------------------------ locks
@@ -373,8 +366,8 @@ export function lockHeld(path: string): boolean {
 // started later.
 export const MAX_AGE = 3600
 
-// shlex.split(): POSIX quoting, or null for a line it can't split.
-export function shlexSplit(line: string): string[] | null {
+// A shell line's words, as sh quotes them, or null for one it can't split.
+export function shellWords(line: string): string[] | null {
   const words: string[] = []
   let word = ''
   let inWord = false
@@ -432,7 +425,7 @@ function without(args: readonly string[], ignore: readonly string[]): string[] {
 // options in `ignore` aside: a re-arm may give them new values. argv[0] is
 // the command's name as a skill writes it (dominus-watch-pr).
 export function runs(command: string, argv: readonly string[], ignore: readonly string[] = []): boolean {
-  const words = shlexSplit(command)
+  const words = shellWords(command)
   if (!words) return false
   const script = basename(argv[0] ?? '')
   const rest = without(argv.slice(1), ignore)

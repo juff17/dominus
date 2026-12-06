@@ -22,13 +22,14 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 
+import { ApiError, AuthError, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
 import { writeAtomic } from '../../core/json.ts'
-import { logger } from '../../core/log.ts'
-import { cli, sessionOr } from './cli.ts'
-import { type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes, type Notes } from './babysit.ts'
+import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
-import { ApiError, AuthError, type Forge, GitHub, GitLab, type Job, type Make, TimeoutExpired, UNFINISHED, ageMinutes, duration, parsePrUrl, parseRemote, progress, run, stages } from './forge.ts'
-import { PyError, asStr, errFields, get, head, isDict, isOsError, item, iter, len, or, pyEq, pyJson, pyLoads, pyMessage, pyStr, quote, truthy, typeError, typeName, valueError } from './py.ts'
+import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
+import { cli, sessionOr } from './cli.ts'
+import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
+import { ShapeError, filled, isDict, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import {
   type Emit,
   Exit,
@@ -38,10 +39,12 @@ import {
   type State,
   type Write,
   emitter,
+  errFields,
   firstCall,
   flat,
   isRetryable,
   isShape,
+  isSystemError,
   loadState,
   once,
   pollFailed,
@@ -82,42 +85,42 @@ export type Snap = {
 }
 
 // What the watch needs of a forge: a stand-in in tests.
-export type PrForge = Pick<Forge, 'host' | 'project' | 'cli' | 'loginHint' | 'problem'> & {
+export type PrForge = Pick<Forge, 'host' | 'project' | 'cli' | 'problem'> & {
   me(): Promise<string>
   snapshot(n: number): Promise<Snap>
 }
 
-const notGreater = (a: unknown, b: number): boolean => {
-  if (typeof a !== 'number') throw typeError(`'>' not supported between instances of '${typeName(a)}' and 'int'`)
-  return !(a > b)
-}
+// A branch name in an API path: escaped, but its slashes kept, as GitHub's
+// compare takes them.
+const branchPath = (ref: unknown): string => quote(textIn(ref, 'the base branch')).replace(/%2F/g, '/')
 
 export class PrGitHub extends GitHub {
   runsOpen = false
 
   async snapshot(n: number): Promise<Snap> {
     const pr = await this.api(`${this.repo()}/pulls/${n}`)
-    const sha = item(item(pr, 'head'), 'sha')
+    const head = need(pr, 'head')
+    const sha = need(head, 'sha')
     const snap: Snap = {
-      state: truthy(get(pr, 'merged')) ? 'merged' : item(pr, 'state') === 'closed' ? 'closed' : 'open',
-      url: item(pr, 'html_url'),
-      title: item(pr, 'title'),
-      branch: item(item(pr, 'head'), 'ref'),
-      base: item(item(pr, 'base'), 'ref'),
+      state: filled(opt(pr, 'merged')) ? 'merged' : need(pr, 'state') === 'closed' ? 'closed' : 'open',
+      url: need(pr, 'html_url'),
+      title: need(pr, 'title'),
+      branch: need(head, 'ref'),
+      base: need(need(pr, 'base'), 'ref'),
       sha,
-      fork: !pyEq(get(or(get(item(pr, 'head'), 'repo'), {}), 'full_name'), item(item(item(pr, 'base'), 'repo'), 'full_name')),
+      fork: opt(opt(head, 'repo', {}), 'full_name') !== need(need(need(pr, 'base'), 'repo'), 'full_name'),
       checks: [],
       comments: [],
       reviews: [],
     }
     if (snap.state !== 'open') return snap
 
-    const ms = get(pr, 'mergeable_state')
-    const known = get(pr, 'mergeable') !== null && ms !== 'unknown'
+    const ms = opt(pr, 'mergeable_state')
+    const known = opt(pr, 'mergeable') !== null && ms !== 'unknown'
     snap.conflict = known ? ms === 'dirty' : null
     snap.needs_rebase = known ? ms === 'behind' : null
-    const cmp = await this.api(`${this.repo()}/compare/${quote(snap.base)}...${pyStr(sha)}`)
-    snap.behind = get(cmp, 'behind_by', 0)
+    const cmp = await this.api(`${this.repo()}/compare/${branchPath(snap.base)}...${show(sha)}`)
+    snap.behind = opt(cmp, 'behind_by', 0)
 
     snap.checks = await this.checks(sha)
     snap.runs_open = this.runsOpen
@@ -131,41 +134,44 @@ export class PrGitHub extends GitHub {
   // Check runs, outside CI statuses, and workflow runs waiting for a
   // maintainer, as jobs.
   async checks(sha: unknown): Promise<Job[]> {
-    const checks = (await this.pages(`${this.repo()}/commits/${pyStr(sha)}/check-runs`, 'check_runs')).map(c => this.check(c))
+    const checks = (await this.pages(`${this.repo()}/commits/${show(sha)}/check-runs`, 'check_runs')).map(c => this.check(c))
     // The combined status gives its first 30. A commit with more is read
     // whole, or a red one past them would pass for green.
-    const path = `${this.repo()}/commits/${pyStr(sha)}/status`
+    const path = `${this.repo()}/commits/${show(sha)}/status`
     const combined = await this.api(path)
-    let statuses = get(combined, 'statuses', [])
-    if (!notGreater(or(get(combined, 'total_count'), 0), len(statuses))) statuses = await this.pages(path, 'statuses')
-    for (const s of iter(statuses)) {
-      const raw = item(s, 'state')
+    let statuses = items(opt(combined, 'statuses', []), 'statuses')
+    const total = opt(combined, 'total_count', 0)
+    if (typeof total !== 'number') throw new ShapeError(`total_count is ${JSON.stringify(total)}, not a number`)
+    if (total > statuses.length) statuses = await this.pages(path, 'statuses')
+    for (const s of statuses) {
+      const raw = need(s, 'state')
       const state = raw === 'success' ? 'success' : raw === 'pending' ? 'pending' : 'failed'
-      const context = item(s, 'context')
+      const context = show(need(s, 'context'))
+      const id = opt(s, 'id')
       checks.push({
-        id: `status:${pyStr(context)}`,
+        id: `status:${context}`,
         // Each status posted has its own id: a run again on this head is told again.
-        run: pyStr(or(get(s, 'id'), '')),
+        run: filled(id) ? show(id) : '',
         name: context,
         group: context,
         job: context,
         status: state,
-        url: or(get(s, 'target_url'), ''),
-        waited: state === 'pending' ? ageMinutes(get(s, 'created_at')) : 0,
-        started: get(s, 'created_at'),
-        finished: state !== 'pending' ? get(s, 'updated_at') : null,
+        url: show(opt(s, 'target_url', '')),
+        waited: state === 'pending' ? ageMinutes(opt(s, 'created_at')) : 0,
+        started: opt(s, 'created_at'),
+        finished: state !== 'pending' ? opt(s, 'updated_at') : null,
         allow_failure: false,
       })
     }
     // A run waiting for first-time-contributor approval has no check runs
     // yet. A workflow run still going whose jobs have no check runs yet keeps
     // the head from reading as finished on the checks seen so far.
-    const runs = await this.api(`${this.repo()}/actions/runs?head_sha=${pyStr(sha)}&per_page=100`)
-    this.runsOpen = iter(get(runs, 'workflow_runs', [])).some(r => !['completed', 'action_required'].includes(get(r, 'status') as string))
-    for (const r of iter(get(runs, 'workflow_runs', []))) {
+    const runs = items(opt(await this.api(`${this.repo()}/actions/runs?head_sha=${show(sha)}&per_page=100`), 'workflow_runs', []), 'workflow_runs')
+    this.runsOpen = runs.some(r => !['completed', 'action_required'].includes(opt(r, 'status') as string))
+    for (const r of runs) {
       // GitHub says so in the conclusion, with the status completed.
-      if (get(r, 'conclusion') === 'action_required' || item(r, 'status') === 'action_required') {
-        checks.push({ id: `run:${pyStr(item(r, 'id'))}`, name: `workflow ${pyStr(item(r, 'name'))} (action required)`, status: 'manual', url: item(r, 'html_url'), waited: 0, allow_failure: false })
+      if (opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required') {
+        checks.push({ id: `run:${show(need(r, 'id'))}`, name: `workflow ${show(need(r, 'name'))} (action required)`, status: 'manual', url: show(need(r, 'html_url')), waited: 0, allow_failure: false })
       }
     }
     return checks
@@ -175,22 +181,19 @@ export class PrGitHub extends GitHub {
   async threadComments(n: number): Promise<Comment[]> {
     const comments: Comment[] = []
     for (const t of await this.reviewThreads(n)) {
-      const line = or(get(t, 'line'), get(t, 'originalLine'))
-      for (const c of iter(item(item(t, 'comments'), 'nodes'))) {
-        const author = or(get(c, 'author'), {})
+      const line = opt(t, 'line') || opt(t, 'originalLine')
+      for (const c of items(need(need(t, 'comments'), 'nodes'), 'comments')) {
+        const author = opt(c, 'author', {})
         // GraphQL drops the "[bot]" suffix that REST logins carry.
-        const bot = get(author, '__typename') === 'Bot' ? '[bot]' : ''
-        const id = item(c, 'databaseId')
-        const login = get(author, 'login', 'ghost')
-        if (typeof login !== 'string') throw typeError(`unsupported operand type(s) for +: '${typeName(login)}' and 'str'`)
+        const bot = opt(author, '__typename') === 'Bot' ? '[bot]' : ''
         comments.push({
-          id: `rc:${pyStr(id)}`,
-          author: login + bot,
-          where: truthy(line) ? `${pyStr(item(t, 'path'))}:${pyStr(line)}` : item(t, 'path'),
-          body: item(c, 'body'),
-          url: item(c, 'url'),
-          resolved: item(t, 'isResolved'),
-          thread: get(t, 'id'),
+          id: `rc:${show(need(c, 'databaseId'))}`,
+          author: textIn(opt(author, 'login', 'ghost'), 'a login') + bot,
+          where: filled(line) ? `${show(need(t, 'path'))}:${show(line)}` : need(t, 'path'),
+          body: need(c, 'body'),
+          url: need(c, 'url'),
+          resolved: need(t, 'isResolved'),
+          thread: opt(t, 'id'),
         })
       }
     }
@@ -204,15 +207,15 @@ export class PrGitHub extends GitHub {
     const comments: Comment[] = []
     const reviews: Review[] = []
     for (const c of await this.pages(`repos/${this.project}/issues/${n}/comments`)) {
-      comments.push({ id: `ic:${pyStr(item(c, 'id'))}`, author: item(item(c, 'user'), 'login'), where: '', body: item(c, 'body'), url: item(c, 'html_url'), resolved: false })
+      comments.push({ id: `ic:${show(need(c, 'id'))}`, author: need(need(c, 'user'), 'login'), where: '', body: need(c, 'body'), url: need(c, 'html_url'), resolved: false })
     }
     for (const r of await this.pages(`${this.repo()}/pulls/${n}/reviews`)) {
-      const state = item(r, 'state')
+      const state = need(r, 'state')
       if (state === 'APPROVED' || state === 'CHANGES_REQUESTED') {
-        reviews.push({ id: `rv:${pyStr(item(r, 'id'))}`, author: item(item(r, 'user'), 'login'), state: asStr(item(r, 'state'), 'replace').replace(/_/g, ' ').toLowerCase(), url: item(r, 'html_url') })
+        reviews.push({ id: `rv:${show(need(r, 'id'))}`, author: need(need(r, 'user'), 'login'), state: state.replace(/_/g, ' ').toLowerCase(), url: need(r, 'html_url') })
       }
-      if (truthy(get(r, 'body'))) {
-        comments.push({ id: `rv:${pyStr(item(r, 'id'))}`, author: item(item(r, 'user'), 'login'), where: 'review summary', body: item(r, 'body'), url: item(r, 'html_url'), resolved: false })
+      if (filled(opt(r, 'body'))) {
+        comments.push({ id: `rv:${show(need(r, 'id'))}`, author: need(need(r, 'user'), 'login'), where: 'review summary', body: need(r, 'body'), url: need(r, 'html_url'), resolved: false })
       }
     }
     return [comments, reviews]
@@ -245,33 +248,32 @@ export class PrGitHub extends GitHub {
   async graphql(query: string, fields: [string, unknown][]): Promise<unknown> {
     const cmd = [this.cli, 'api', 'graphql', '--hostname', this.host, '-f', `query=${query}`]
     // -F types numbers. -f keeps a cursor a string.
-    for (const [k, v] of fields) cmd.push(typeof v === 'number' && Number.isInteger(v) ? '-F' : '-f', `${k}=${pyStr(v)}`)
-    return item(pyLoads(await run(cmd, this.log)), 'data')
+    for (const [k, v] of fields) cmd.push(typeof v === 'number' && Number.isInteger(v) ? '-F' : '-f', `${k}=${show(v)}`)
+    return need(parseJson(await this.call(cmd)), 'data')
   }
 
   // Resolved state exists only in GraphQL, not on the REST comments API.
   async reviewThreads(n: number): Promise<unknown[]> {
     const slash = this.project.indexOf('/')
-    if (slash < 0) throw valueError('not enough values to unpack (expected 2, got 1)')
+    if (slash < 0) throw new ShapeError(`${this.project} isn't owner/name`)
     const owner = this.project.slice(0, slash)
     const name = this.project.slice(slash + 1)
     const threads: unknown[] = []
     let after: unknown = null
     for (;;) {
-      const fields: [string, unknown][] = [['owner', owner], ['name', name], ['number', n], ...(truthy(after) ? ([['after', after]] as [string, unknown][]) : [])]
-      const page = item(item(item(await this.graphql(PrGitHub.THREADS_QUERY, fields), 'repository'), 'pullRequest'), 'reviewThreads')
-      for (const t of iter(item(page, 'nodes'))) {
-        let more = item(t, 'comments')
-        while (truthy(get(or(get(more, 'pageInfo'), {}), 'hasNextPage'))) {
-          more = item(item(await this.graphql(PrGitHub.THREAD_COMMENTS_QUERY, [['id', item(t, 'id')], ['after', item(item(more, 'pageInfo'), 'endCursor')]]), 'node'), 'comments')
-          const nodes = item(item(t, 'comments'), 'nodes')
-          if (!Array.isArray(nodes)) throw typeError(`'${typeName(nodes)}' object is not iterable`)
-          nodes.push(...iter(item(more, 'nodes')))
+      const fields: [string, unknown][] = [['owner', owner], ['name', name], ['number', n], ...(filled(after) ? ([['after', after]] as [string, unknown][]) : [])]
+      const page = need(need(need(await this.graphql(PrGitHub.THREADS_QUERY, fields), 'repository'), 'pullRequest'), 'reviewThreads')
+      const nodes = items(need(page, 'nodes'), 'review threads')
+      for (const t of nodes) {
+        let more = need(t, 'comments')
+        while (filled(opt(opt(more, 'pageInfo', {}), 'hasNextPage'))) {
+          more = need(need(await this.graphql(PrGitHub.THREAD_COMMENTS_QUERY, [['id', need(t, 'id')], ['after', need(need(more, 'pageInfo'), 'endCursor')]]), 'node'), 'comments')
+          items(need(need(t, 'comments'), 'nodes'), 'comments').push(...items(need(more, 'nodes'), 'comments'))
         }
       }
-      threads.push(...iter(item(page, 'nodes')))
-      if (!truthy(item(item(page, 'pageInfo'), 'hasNextPage'))) return threads
-      after = item(item(page, 'pageInfo'), 'endCursor')
+      threads.push(...nodes)
+      if (!filled(need(need(page, 'pageInfo'), 'hasNextPage'))) return threads
+      after = need(need(page, 'pageInfo'), 'endCursor')
     }
   }
 }
@@ -281,55 +283,55 @@ const UNSETTLED: ReadonlySet<unknown> = new Set(['checking', 'unchecked', 'prepa
 export class PrGitLab extends GitLab {
   async snapshot(iid: number): Promise<Snap> {
     const mr = await this.api(`${this.proj()}/merge_requests/${iid}?include_diverged_commits_count=true`)
-    const raw = item(mr, 'state')
+    const raw = need(mr, 'state')
     const state = raw === 'merged' ? 'merged' : raw === 'closed' ? 'closed' : 'open'
     const snap: Snap = {
       state,
-      url: item(mr, 'web_url'),
-      title: item(mr, 'title'),
-      branch: item(mr, 'source_branch'),
-      base: item(mr, 'target_branch'),
-      sha: item(mr, 'sha'),
-      fork: !pyEq(get(mr, 'source_project_id'), get(mr, 'target_project_id')),
+      url: need(mr, 'web_url'),
+      title: need(mr, 'title'),
+      branch: need(mr, 'source_branch'),
+      base: need(mr, 'target_branch'),
+      sha: need(mr, 'sha'),
+      fork: opt(mr, 'source_project_id') !== opt(mr, 'target_project_id'),
       checks: [],
       comments: [],
       reviews: [],
     }
     if (state !== 'open') return snap
 
-    const dms = get(mr, 'detailed_merge_status')
+    const dms = opt(mr, 'detailed_merge_status')
     const known = !UNSETTLED.has(dms)
-    snap.conflict = known ? truthy(get(mr, 'has_conflicts')) || dms === 'conflict' : null
+    snap.conflict = known ? filled(opt(mr, 'has_conflicts')) || dms === 'conflict' : null
     snap.needs_rebase = known ? dms === 'need_rebase' : null
-    snap.behind = or(get(mr, 'diverged_commits_count'), 0)
+    snap.behind = opt(mr, 'diverged_commits_count') || 0
 
-    const pipeline = get(mr, 'head_pipeline')
-    if (truthy(pipeline) && (await this.testsHead(iid, get(pipeline, 'ref'), get(pipeline, 'sha'), item(mr, 'sha')))) snap.checks.push(...(await this.pipelineJobs(item(pipeline, 'id'))))
+    const pipeline = opt(mr, 'head_pipeline')
+    if (filled(pipeline) && (await this.testsHead(iid, opt(pipeline, 'ref'), opt(pipeline, 'sha'), need(mr, 'sha')))) snap.checks.push(...(await this.pipelineJobs(need(pipeline, 'id'))))
 
     for (const d of await this.pages(`${this.proj()}/merge_requests/${iid}/discussions`)) {
-      for (const n of iter(item(d, 'notes'))) {
-        if (truthy(get(n, 'system'))) continue
-        const pos = or(get(n, 'position'), {})
-        const path = or(get(pos, 'new_path'), get(pos, 'old_path'))
-        const line = or(get(pos, 'new_line'), get(pos, 'old_line'))
-        const where = truthy(path) && truthy(line) ? `${pyStr(path)}:${pyStr(line)}` : or(path, '')
-        const id = item(n, 'id')
+      for (const n of items(need(d, 'notes'), 'notes')) {
+        if (filled(opt(n, 'system'))) continue
+        const pos = opt(n, 'position', {})
+        const path = opt(pos, 'new_path') || opt(pos, 'old_path')
+        const line = opt(pos, 'new_line') || opt(pos, 'old_line')
+        const where = filled(path) && filled(line) ? `${show(path)}:${show(line)}` : path || ''
+        const id = show(need(n, 'id'))
         snap.comments.push({
-          id: `note:${pyStr(id)}`,
-          author: item(item(n, 'author'), 'username'),
+          id: `note:${id}`,
+          author: need(need(n, 'author'), 'username'),
           where,
-          body: item(n, 'body'),
-          url: `${pyStr(item(mr, 'web_url'))}#note_${pyStr(item(n, 'id'))}`,
-          resolved: truthy(get(n, 'resolvable')) && truthy(get(n, 'resolved')),
-          thread: get(d, 'id'),
+          body: need(n, 'body'),
+          url: `${show(need(mr, 'web_url'))}#note_${id}`,
+          resolved: filled(opt(n, 'resolvable')) && filled(opt(n, 'resolved')),
+          thread: opt(d, 'id'),
         })
       }
     }
 
     const approvals = await this.api(`${this.proj()}/merge_requests/${iid}/approvals`)
-    for (const a of iter(get(approvals, 'approved_by', []))) {
-      const user = item(item(a, 'user'), 'username')
-      snap.reviews.push({ id: `approval:${pyStr(user)}`, author: user, state: 'approved', url: item(mr, 'web_url') })
+    for (const a of items(opt(approvals, 'approved_by', []), 'approved_by')) {
+      const user = need(need(a, 'user'), 'username')
+      snap.reviews.push({ id: `approval:${show(user)}`, author: user, state: 'approved', url: need(mr, 'web_url') })
     }
     return snap
   }
@@ -339,8 +341,8 @@ export const makeForge: Make = (kind, host, project) => (kind === 'github' ? new
 
 // [forge, number] of a PR or MR link, or null.
 export function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
-  const p = parsePrUrl(url, makeForge)
-  return p ? [p[0] as PrGitHub | PrGitLab, p[1]] : null
+  const p = parsePrUrl(url)
+  return p ? [forgeFor(makeForge, p.repo) as PrGitHub | PrGitLab, p.number] : null
 }
 
 // ------------------------------------------------------------ settings
@@ -383,7 +385,7 @@ export function loadPrState(path: string): PrState | null {
   const state = loadState(path, SETS) as PrState | null
   if (state !== null) {
     if (!('resolved' in state)) state[UPGRADED] = true
-    state.resolved = new Set(truthy(state.resolved) ? iter(state.resolved) : [])
+    state.resolved = new Set(Array.isArray(state.resolved) ? state.resolved : [])
   }
   return state
 }
@@ -395,59 +397,59 @@ export function savePrState(path: string, state: PrState): void {
 
 // What tells one run of a check from another of the same id (a commit status
 // posted again), or ''.
-const runOf = (c: Job): string => (truthy(c.run) ? `#${pyStr(c.run)}` : '')
+const runOf = (c: Job): string => (c.run ? `#${c.run}` : '')
 
 export type Note = (title: string, message: string) => void
 
 // The events one snapshot holds that `state` hasn't told yet.
 export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, emit: Emit, note: Note = (t, m) => void trayNote(t, m, LOG)): void {
-  const sha = snap.sha
-  const sh = head(sha, 8)
+  const sha = textIn(snap.sha, 'the head sha')
+  const sh = sha.slice(0, 8)
   // Stages already finished when a head is first seen are not news.
-  const fresh = !pyEq(state.sha ?? null, sha)
+  const fresh = (state.sha ?? null) !== sha
   const groups = stages(snap.checks)
   const line = progress(groups)
   const tail = line ? ` | ${line}` : ''
 
-  if (truthy(state.sha) && !pyEq(state.sha, sha)) emit('push', `head moved to ${sh}`)
+  if (filled(state.sha) && state.sha !== sha) emit('push', `head moved to ${sh}`)
   state.sha = sha
 
   const behind = snap.behind ?? null
   const rebase = snap.needs_rebase ?? null
   const conflict = snap.conflict ?? null
-  if (conflict !== null && !pyEq(conflict, state.conflict ?? null)) {
-    if (truthy(conflict)) emit('conflict', `${pyStr(snap.branch)} has merge conflicts with ${pyStr(snap.base)}`)
+  if (conflict !== null && conflict !== (state.conflict ?? null)) {
+    if (filled(conflict)) emit('conflict', `${show(snap.branch)} has merge conflicts with ${show(snap.base)}`)
     state.conflict = conflict
   }
-  const lagging = truthy(behind) || truthy(rebase)
+  const lagging = filled(behind) || filled(rebase)
   if (rebase !== null) {
-    const prev = truthy(state.lagging) ? iter(state.lagging) : [false, false]
-    if (!(prev.length === 2 && pyEq(prev[0], lagging) && pyEq(prev[1], rebase))) {
-      if (lagging) emit('behind', `${pyStr(snap.branch)} is ${pyStr(behind)} commit(s) behind ${pyStr(snap.base)}${truthy(rebase) ? ', and the host requires a rebase before merge' : ''}`)
+    const prev = Array.isArray(state.lagging) && state.lagging.length ? state.lagging : [false, false]
+    if (!(prev.length === 2 && prev[0] === lagging && prev[1] === rebase)) {
+      if (lagging) emit('behind', `${show(snap.branch)} is ${show(behind)} commit(s) behind ${show(snap.base)}${filled(rebase) ? ', and the host requires a rebase before merge' : ''}`)
       state.lagging = [lagging, rebase]
     }
   }
 
-  const blocking = snap.checks.filter(c => !truthy(c.allow_failure))
+  const blocking = snap.checks.filter(c => !c.allow_failure)
   for (const c of snap.checks) {
     let tag: string | null = null
     if (c.status === 'failed') tag = 'failed'
-    else if (c.status === 'manual' && !truthy(c.allow_failure)) tag = 'manual'
-    if (tag && once(state, `${pyStr(sha)}:${pyStr(c.id)}${runOf(c)}:${c.status}`)) {
-      const optional = truthy(c.allow_failure) ? ' (allowed to fail)' : ''
-      emit(tag, `${pyStr(c.name)}${optional} id=${pyStr(c.id)} ${pyStr(c.url)}${tail}`)
+    else if (c.status === 'manual' && !c.allow_failure) tag = 'manual'
+    if (tag && once(state, `${sha}:${show(c.id)}${runOf(c)}:${c.status}`)) {
+      const optional = c.allow_failure ? ' (allowed to fail)' : ''
+      emit(tag, `${c.name}${optional} id=${show(c.id)} ${c.url}${tail}`)
     }
-    if (c.status === 'pending' && c.waited >= stuckAfter && once(state, `${pyStr(sha)}:${pyStr(c.id)}:stuck`)) {
-      emit('stuck', `${pyStr(c.name)} has waited ${Math.trunc(c.waited)} min for a runner id=${pyStr(c.id)} ${pyStr(c.url)}${tail}`)
+    if (c.status === 'pending' && c.waited >= stuckAfter && once(state, `${sha}:${show(c.id)}:stuck`)) {
+      emit('stuck', `${c.name} has waited ${Math.trunc(c.waited)} min for a runner id=${show(c.id)} ${c.url}${tail}`)
     }
   }
 
-  const finished = blocking.length > 0 && !blocking.some(c => UNFINISHED.has(c.status)) && !truthy(snap.runs_open)
+  const finished = blocking.length > 0 && !blocking.some(c => UNFINISHED.has(c.status)) && !filled(snap.runs_open)
   for (const g of groups) {
     // The pipeline event carries the last stages, so they are not sent twice.
-    if (g.done && once(state, `${pyStr(sha)}:stage:${pyStr(g.name)}`) && !(fresh || finished)) {
-      emit('stage', `${pyStr(g.name)} ${g.status} for ${sh} | ${progress(groups, g.name)}`)
-      if (settings()['prBabysit.notifyStage']) note(`${pyStr(snap.branch)}: ${pyStr(g.name)} ${g.status}`, progress(groups, g.name))
+    if (g.done && once(state, `${sha}:stage:${g.name}`) && !(fresh || finished)) {
+      emit('stage', `${g.name} ${g.status} for ${sh} | ${progress(groups, g.name)}`)
+      if (settings()['prBabysit.notifyStage']) note(`${show(snap.branch)}: ${g.name} ${g.status}`, progress(groups, g.name))
     }
   }
   if (finished) {
@@ -459,21 +461,21 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     const runs = createHash('sha1')
       .update(
         blocking
-          .map(c => `${pyStr(c.id)}${runOf(c)}=${c.status}`)
+          .map(c => `${show(c.id)}${runOf(c)}=${c.status}`)
           .sort()
           .join('\n'),
         'utf8',
       )
       .digest('hex')
       .slice(0, 12)
-    if (once(state, `${pyStr(sha)}:pipeline:${result}:${blocking.length}:${runs}`)) {
-      const detail = names.length ? `: ${names.map(pyStr).join(', ')}` : ''
+    if (once(state, `${sha}:pipeline:${result}:${blocking.length}:${runs}`)) {
+      const detail = names.length ? `: ${names.join(', ')}` : ''
       emit('pipeline', `${result} for ${sh}${duration(blocking)}, ${names.length} of ${blocking.length} checks ${names.length ? result : 'failed'}${detail}${tail}`)
     }
   }
 
   for (const r of snap.reviews) {
-    if (r.author !== me && once(state, `review:${pyStr(r.id)}`)) emit('review', `@${pyStr(r.author)} ${pyStr(r.state)} ${pyStr(r.url)}`)
+    if (r.author !== me && once(state, `review:${show(r.id)}`)) emit('review', `@${show(r.author)} ${show(r.state)} ${show(r.url)}`)
   }
 
   // A resolved thread's comments, when first seen, are kept aside: told if
@@ -481,33 +483,33 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
   // while it's resolved, as a reply to a resolved thread doesn't reopen it.
   if (!state.resolved) state.resolved = new Set()
   const quiet = state.resolved
-  if (truthy(state[UPGRADED])) {
-    for (const c of snap.comments) if (truthy(c.resolved) && !state.comments.has(c.id)) quiet.add(c.id)
+  if (filled(state[UPGRADED])) {
+    for (const c of snap.comments) if (filled(c.resolved) && !state.comments.has(c.id)) quiet.add(c.id)
   }
   delete state[UPGRADED]
-  const known = new Set(snap.comments.filter(c => truthy(c.thread) && (state.comments.has(c.id) || quiet.has(c.id))).map(c => c.thread))
+  const known = new Set(snap.comments.filter(c => filled(c.thread) && (state.comments.has(c.id) || quiet.has(c.id))).map(c => c.thread))
   for (const c of snap.comments) {
     if (state.comments.has(c.id)) continue
-    if (truthy(c.resolved) && (quiet.has(c.id) || !known.has(c.thread ?? null))) {
+    if (filled(c.resolved) && (quiet.has(c.id) || !known.has(c.thread ?? null))) {
       quiet.add(c.id)
       continue
     }
     state.comments.add(c.id)
     if (c.author === me) continue
-    const where = truthy(c.where) ? ` on ${pyStr(c.where)}` : ''
-    emit('comment', `@${pyStr(c.author)}${where}: "${flat(c.body, 240)}" id=${pyStr(c.id)} ${pyStr(c.url)}`)
+    const where = filled(c.where) ? ` on ${show(c.where)}` : ''
+    emit('comment', `@${show(c.author)}${where}: "${flat(c.body, 240)}" id=${show(c.id)} ${show(c.url)}`)
   }
 }
 
 // ------------------------------------------------------------ the clone
 
 // The clone's remote for the PR's repo, or null.
-export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: string, git: (cwd: string) => Promise<string> = c => run(['git', 'remote', '-v'], LOG, c)): Promise<string | null> {
+export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: string, git: (cwd: string) => Promise<string> = c => callFor(LOG)(['git', 'remote', '-v'], c)): Promise<string | null> {
   let out: string
   try {
     out = await git(cwd)
   } catch (err) {
-    if (err instanceof ApiError || err instanceof AuthError || isOsError(err)) return null
+    if (err instanceof ApiError || err instanceof AuthError || isSystemError(err)) return null
     throw err
   }
   // A remote's port is its ssh or https port, not the web one, so only the
@@ -518,7 +520,7 @@ export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: st
   for (const line of out.split('\n')) {
     if (line === '') continue
     const words = line.split(/\s+/).filter(Boolean)
-    if (words.length < 2) throw valueError(`not enough values to unpack (expected 2, got ${words.length})`)
+    if (words.length < 2) throw new ShapeError(`git remote -v gave a line without a URL: ${JSON.stringify(line)}`)
     const [name, url] = words
     const [host, project] = parseRemote(url)
     if (host.toLowerCase() === wantHost && project.toLowerCase() === wantProject) return name
@@ -573,7 +575,7 @@ export async function takeLock(base: string, session: string, sleep: Sleep = sle
   if (lock) {
     // Who holds it, for a re-arm of the same session to find.
     try {
-      writeAtomic(holderPath(base), pyJson({ session, pid: process.pid }))
+      writeAtomic(holderPath(base), JSON.stringify({ session, pid: process.pid }))
     } catch (err) {
       LOG.warn('lock holder not written', { path: holderPath(base), ...errFields(err) })
     }
@@ -615,8 +617,8 @@ export function approvalOutcomes(forge: Pick<Forge, 'host' | 'project'>, n: numb
   try {
     return read(prKey(forge, n), session, tell)
   } catch (err) {
-    if (!(isOsError(err) || (err instanceof PyError && ['ValueError', 'JSONDecodeError', 'KeyError'].includes(err.type)))) throw err
-    const said = `couldn't read the approvals folder: ${pyMessage(err)}`
+    if (!(isSystemError(err) || err instanceof ShapeError || err instanceof SyntaxError)) throw err
+    const said = `couldn't read the approvals folder: ${errorMessage(err)}`
     if (TOLD.has(said)) return []
     TOLD.add(said)
     const one = { text: said, ran: false }
@@ -683,20 +685,20 @@ class Watch {
     const upstream = this.remote
     // A remote saved with --set (a fork's) wins over the PR repo's.
     this.remote = notes.remote || this.remote
-    const fork = truthy(snap.fork) ? ' (from a fork)' : ''
-    const open = snap.comments.filter(c => !truthy(c.resolved) && c.author !== this.me).length
+    const fork = filled(snap.fork) ? ' (from a fork)' : ''
+    const open = snap.comments.filter(c => !filled(c.resolved) && c.author !== this.me).length
     const saved = Object.keys(notes).length ? ` | saved: ${showNotes(notes)}` : ''
     this.emit(
       'watch',
-      `${truthy(this.state.sha) ? 'resumed' : 'attached'} ${pyStr(snap.url)} "${flat(snap.title, 80)}", branch ${pyStr(snap.branch)}${fork} -> ${pyStr(snap.base)}, head ${pyStr(snap.sha)}, remote ${this.remote}, ${open} open comment(s), polling every ${this.args.interval}s${saved}`,
+      `${filled(this.state.sha) ? 'resumed' : 'attached'} ${show(snap.url)} "${flat(snap.title, 80)}", branch ${show(snap.branch)}${fork} -> ${show(snap.base)}, head ${show(snap.sha)}, remote ${this.remote}, ${open} open comment(s), polling every ${this.args.interval}s${saved}`,
     )
     this.attached = true
     // Where the PR merges into, so a push lists only its own commits.
-    const base = or(snap.base ?? null, '')
+    const base = snap.base || ''
     const facts = [snap.branch, this.remote, base, upstream]
     const now = [notes.branch ?? null, notes.remote ?? null, notes.base ?? '', notes.base_remote ?? null]
-    if (this.path && !facts.every((f, i) => pyEq(f, now[i]))) {
-      this.notes = setNotes(notesPath(this.base, this.args.session ?? ''), [`branch=${pyStr(snap.branch)}`, `remote=${this.remote}`, `base=${pyStr(base)}`, `base_remote=${upstream}`])
+    if (this.path && !facts.every((f, i) => f === now[i])) {
+      this.notes = setNotes(notesPath(this.base, this.args.session ?? ''), [`branch=${show(snap.branch)}`, `remote=${this.remote}`, `base=${show(base)}`, `base_remote=${upstream}`])
     }
   }
 
@@ -720,7 +722,7 @@ class Watch {
       if (snap.state !== 'open') return this.end(snap)
     } catch (err) {
       if (err instanceof AuthError) {
-        this.emit('auth', `${this.forge.loginHint()} (${err.message})`)
+        this.emit('auth', `${loginHint(this.forge.cli, this.forge.host)} (${err.message})`)
         this.log.error('token refused', errFields(err))
         return 2
       }
@@ -738,12 +740,12 @@ class Watch {
   end(snap: Snap): number {
     let expired: string[] = []
     try {
-      expired = expire(prKey(this.forge, this.n), pyStr(snap.state))
+      expired = expire(prKey(this.forge, this.n), show(snap.state))
     } catch (err) {
-      if (!isOsError(err)) throw err
+      if (!isSystemError(err)) throw err
       this.log.warn('proposals not expired', errFields(err))
     }
-    this.emit(pyStr(snap.state), snap.url)
+    this.emit(show(snap.state), show(snap.url))
     this.log.info('watch ended', { state: snap.state, expired: expired.length })
     return 0
   }
@@ -790,11 +792,11 @@ async function whoami(forge: PrForge, emit: Emit, onceOnly: boolean, sleep: Slee
     return await firstCall(() => forge.me(), LOG, onceOnly ? [] : FIRST_CALL_WAITS, sleep)
   } catch (err) {
     if (err instanceof AuthError) {
-      emit('auth', `${forge.loginHint()} (${err.message})`)
+      emit('auth', `${loginHint(forge.cli, forge.host)} (${err.message})`)
       throw new Exit(2)
     }
-    if (err instanceof ApiError || err instanceof TimeoutExpired || (isShape(err) && !(err instanceof PyError && ['IndexError', 'AttributeError'].includes(err.type)))) {
-      emit('setup', `cannot reach ${forge.host} through ${forge.cli}: ${pyMessage(err)}`)
+    if (err instanceof ApiError || isShape(err)) {
+      emit('setup', `cannot reach ${forge.host} through ${forge.cli}: ${errorMessage(err)}`)
       throw new Exit(2)
     }
     throw err
@@ -830,7 +832,7 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
       try {
         notes = setNotes(notesPath(prBase(forge, n), args.session), args.set)
       } catch (err) {
-        if (err instanceof PyError && err.type === 'ValueError') throw fail(sp, err.message)
+        if (err instanceof NotesError) throw fail(sp, err.message)
         throw err
       }
       emit('saved', showNotes(notes) || 'nothing')

@@ -29,12 +29,12 @@ import { existsSync } from 'node:fs'
 import { constants } from 'node:os'
 
 import { onPath } from '../../core/forge.ts'
-import { logger } from '../../core/log.ts'
+import { errorMessage, logger } from '../../core/log.ts'
+import { run as runProgram } from '../../core/proc.ts'
 import { type Spec, Usage, fail, parse } from './args.ts'
 import { cli } from './cli.ts'
-import { exec } from './forge.ts'
-import { PyError, cpLen, cpSlice, errFields, fromIso, get, isDict, item, iter, join, len, nowUs, osError, pyJson, pyLoads, pyMessage, pyName, pyRepr, pyRstrip, pyStr, pyStrip, splitlines, truthy, typeError, typeName, utcStamp, attributeError } from './py.ts'
-import { Exit, type Sleep, type Write, onExit, pySorted, settings, sleepS, stoppedByUser } from './shared.ts'
+import { ShapeError, cut, filled, isDict, items, length, need, opt, parseJson, show, textIn } from './reply.ts'
+import { Exit, type Sleep, type Write, errFields, isShape, onExit, settings, sleepS, stoppedByUser } from './shared.ts'
 
 export const LOG = logger('watch_logs')
 export const COMMAND = 'dominus-watch-logs'
@@ -81,25 +81,33 @@ export type Out = (line: string) => void
 // One line on stdout, cut to the line limit.
 export function lineOut(write: Write, limits: Pick<Limits, 'line'>): Out {
   return line => {
-    const cut = cpLen(line) > limits.line ? cpSlice(line, limits.line) : line
-    write(cut)
-    if (LOG.enabled('debug')) LOG.debug('event', { text: cut })
+    const shown = length(line) > limits.line ? cut(line, limits.line) : line
+    write(shown)
+    if (LOG.enabled('debug')) LOG.debug('event', { text: shown })
   }
 }
 
 const mono = (): number => performance.now() / 1000
 
-// "now" as a datetime: microseconds since the epoch.
+// mono: seconds on the monotonic clock; now: ms since the epoch.
 export type Clock = { mono: () => number; now: () => number }
-export const CLOCK: Clock = { mono, now: nowUs }
+export const CLOCK: Clock = { mono, now: Date.now }
 
-// A --since: nothing for now, 30s / 5m / 2h back from now, or an ISO time.
-export function parseSince(value: string | null | undefined, now: () => number = nowUs): number {
+// A --since: nothing for now, 30s / 5m / 2h back from now, or an ISO time
+// (one without a zone is local time). In ms since the epoch.
+export function parseSince(value: string | null | undefined, now: () => number = Date.now): number {
   if (!value) return now()
   const m = /^(\d+)([smh])$/.exec(value)
-  if (m) return now() - Number(m[1]) * { s: 1, m: 60, h: 3600 }[m[2] as 's' | 'm' | 'h'] * 1_000_000
-  return fromIso(value).us
+  if (m) return now() - Number(m[1]) * { s: 1, m: 60, h: 3600 }[m[2] as 's' | 'm' | 'h'] * 1000
+  const at = Date.parse(value)
+  if (Number.isNaN(at)) throw new Error(`--since takes a duration such as 5m or an ISO time, not ${JSON.stringify(value)}`)
+  return at
 }
+
+// A time as docker's and kubectl's --since and the [watch] lines take it:
+// UTC to the second, or with milliseconds.
+export const stamp = (ms: number): string => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
+export const stampMs = (ms: number): string => new Date(ms).toISOString()
 
 // Ids, numbers and timestamps collapsed, so repeats of one message match.
 export function normalize(text: string): string {
@@ -110,7 +118,8 @@ export function normalize(text: string): string {
     .replace(/\d+/g, '<n>')
 }
 
-// A user's pattern, written for Python's re: its named groups read as JS's.
+// A user's pattern. Python's spellings of named groups and anchors, which
+// people often write, read as JS's.
 const userPattern = (p: string): RegExp =>
   new RegExp(
     p
@@ -160,7 +169,7 @@ export class Filter {
   }
 
   feed(source: string, raw: string): void {
-    const text = pyRstrip(raw)
+    const text = raw.trimEnd()
     if (!text || this.ignore.some(p => p.test(text))) return
     const tag = this.classify(text)
     // A trace whose error was suppressed as a repeat is swallowed rather than printed.
@@ -171,7 +180,7 @@ export class Filter {
       // stack lines, it is the last line of a Python one.
       const ends = exceptionLine && left < this.limits.trace
       this.continuing.set(source, ends ? [0, false] : [left - 1, keep])
-      if (keep) this.send(`    ${pyStrip(text)}`)
+      if (keep) this.send(`    ${text.trim()}`)
       return
     }
     if (tag === null) {
@@ -259,8 +268,8 @@ export class Filter {
 
 // ------------------------------------------------------------ processes
 
-// Lines as Python's text mode reads them: \n, \r\n and a lone \r each end
-// one, and bytes that aren't UTF-8 read as U+FFFD.
+// A stream's lines: \n, \r\n and a lone \r each end one, and bytes that
+// aren't UTF-8 read as U+FFFD.
 export class Lines {
   private buf = ''
   private readonly decoder = new TextDecoder('utf-8')
@@ -295,6 +304,15 @@ export class Lines {
   }
 }
 
+// A program to start that isn't there, as the system says it (ENOENT).
+export class NotInstalled extends Error {
+  readonly code = 'ENOENT'
+  constructor(prog: string) {
+    super(`${prog} is not installed`)
+    this.name = 'NotInstalled'
+  }
+}
+
 // The children streaming now, stopped with the watcher.
 const children = new Set<ChildProcess>()
 let stopsChildren = false
@@ -305,7 +323,7 @@ export type Streaming = { proc: ChildProcess; exited: Promise<number | null>; en
 // the order they were written in.
 export function startStream(cmd: readonly string[], onLine: (line: string) => void): Streaming {
   const prog = cmd[0] ?? ''
-  if (prog.includes('/') ? !existsSync(prog) : !onPath(prog)) throw osError('ENOENT', prog)
+  if (prog.includes('/') ? !existsSync(prog) : !onPath(prog)) throw new NotInstalled(prog)
   if (!stopsChildren) {
     stopsChildren = true
     onExit(() => {
@@ -357,15 +375,19 @@ export type RunOut = [number, string, string]
 const lastFailure = new Map<string, string>()
 
 // [exit code, stdout, stderr]. A timeout reads as 124 and a missing program
-// as 127, the shell's codes, with the reason as stderr.
+// as 127, the shell's codes, with the reason as stderr; one a signal ended
+// as -9.
 export async function run(cmd: readonly string[]): Promise<RunOut> {
-  let r: RunOut
-  try {
-    const got = await exec(cmd, { timeoutS: TIMING.runTimeout })
-    r = got.timedOut ? [124, '', `timed out after ${TIMING.runTimeout}s`] : [got.code ?? -9, pyStrip(got.out), pyStrip(got.err)]
-  } catch (err) {
-    r = [127, '', pyMessage(err)]
-  }
+  const got = await runProgram([...cmd], { timeout: TIMING.runTimeout * 1000, maxBuffer: 64 * 1024 * 1024 })
+  const r: RunOut =
+    got.code === 'ETIMEDOUT'
+      ? [124, '', `timed out after ${TIMING.runTimeout}s`]
+      : got.exit === null && /\bENOENT\b/.test(got.err)
+        ? [127, '', `${cmd[0]} is not installed`]
+        : got.exit === null && /\bEACCES\b/.test(got.err)
+          ? [127, '', `${cmd[0]} can't be run (permission denied)`]
+          : // With stderr empty, run() gives execFile's "Command failed: ..." instead.
+            [got.exit ?? -9, got.out.trim(), got.err.startsWith('Command failed: ') ? '' : got.err.trim()]
   const [code, , err] = r
   if (code) {
     const what = cmd.slice(0, 3).join(' ')
@@ -382,9 +404,10 @@ export type Run = (cmd: readonly string[]) => Promise<RunOut>
 
 // docker could not say whether the container exists: daemon down, no docker,
 // a timeout, or output it did not expect.
-export class DockerError extends PyError {
+export class DockerError extends Error {
   constructor(message: string) {
-    super('DockerError', message)
+    super(message)
+    this.name = 'DockerError'
   }
 }
 
@@ -396,14 +419,13 @@ export async function dockerState(container: string, runner: Run = run): Promise
   const [code, out, err] = await runner(['docker', 'inspect', '-f', '{{.State.Status}}|{{.State.ExitCode}}|{{.RestartCount}}|{{.State.OOMKilled}}', container])
   if (code) {
     if (NOT_FOUND.test(err)) return null
-    const lines = splitlines(err)
-    throw new DockerError(err ? (lines[lines.length - 1] ?? '') : `docker inspect exit ${code}`)
+    throw new DockerError(err ? (err.split(/\r?\n/).at(-1) ?? '') : `docker inspect exit ${code}`)
   }
   const parts = out.split('|')
   const restarts = parts.length === 4 && /^\s*[+-]?\d+(?:_\d+)*\s*$/.test(parts[2]) ? Number(parts[2].trim().replace(/_/g, '')) : null
   if (restarts === null) {
-    LOG.warn('inspect unreadable', { id: container, out: cpSlice(out, 200) })
-    throw new DockerError(`unexpected docker inspect output: ${pyRepr(cpSlice(out, 200))}`)
+    LOG.warn('inspect unreadable', { id: container, out: cut(out, 200) })
+    throw new DockerError(`unexpected docker inspect output: ${JSON.stringify(cut(out, 200))}`)
   }
   return { status: parts[0], exit: parts[1], restarts, oom: parts[3] === 'true' }
 }
@@ -454,10 +476,10 @@ export async function watchContainer(container: string, start: number, filt: Fil
       await deps.sleep(2)
       continue
     }
-    if (!quick) out(`[watch] attached to ${container} (since ${utcStamp(since)})`)
+    if (!quick) out(`[watch] attached to ${container} (since ${stamp(since)})`)
     const started = deps.clock.mono()
     const restarts = state.restarts ?? 0
-    const code = await deps.stream(['docker', 'logs', '-f', '--since', utcStamp(since, true), container], container, filt)
+    const code = await deps.stream(['docker', 'logs', '-f', '--since', stampMs(since), container], container, filt)
     since = deps.clock.now()
     let after: DockerState | null
     try {
@@ -468,8 +490,8 @@ export async function watchContainer(container: string, start: number, filt: Fil
       after = { status: 'running' }
     }
     if (after === null) out(`[status] ${container}: container removed`)
-    else if (after.status === 'running' && (after.restarts ?? restarts) > restarts) out(`[status] ${container}: restarted (${pyStr(after.restarts)} total)`)
-    else if (after.status !== 'running') out(`[status] ${container}: ${after.status}, exit code ${pyStr(after.exit)}${after.oom ? ' (OOM killed)' : ''}`)
+    else if (after.status === 'running' && (after.restarts ?? restarts) > restarts) out(`[status] ${container}: restarted (${after.restarts} total)`)
+    else if (after.status !== 'running') out(`[status] ${container}: ${after.status}, exit code ${show(after.exit)}${after.oom ? ' (OOM killed)' : ''}`)
     else if (code && deps.clock.mono() - started < TIMING.streamOk) {
       quick++
       if (quick === 1) out(`[watch] ${container}: docker logs fails as soon as it starts (exit ${code}) while it runs, retrying`)
@@ -489,7 +511,7 @@ export async function watchContainerOrSay(container: string, since: number, filt
     await watchContainer(container, since, filt, out, deps)
   } catch (err) {
     LOG.error('container watch died', { id: container, ...errFields(err) })
-    out(`[watch] ${container}: the watch on it stopped (${pyName(err)}: ${pyMessage(err)}); re-arm to watch it again`)
+    out(`[watch] ${container}: the watch on it stopped (${errorMessage(err)}); re-arm to watch it again`)
   }
 }
 
@@ -519,10 +541,10 @@ export async function resolveSelector(args: K8sArgs, out: Out, runner: Run = run
   for (;;) {
     const [code, stdout, err] = await runner(kubectl(args, 'get', 'deploy', args.deployment ?? '', '-o', 'jsonpath={.spec.selector.matchLabels}'))
     if (!code && stdout) {
-      const labels = pyLoads(stdout)
-      if (!isDict(labels)) throw attributeError(labels, 'items')
+      const labels = parseJson(stdout)
+      if (!isDict(labels)) throw new ShapeError(`expected the deployment's labels as an object, got ${stdout.slice(0, 100)}`)
       return Object.entries(labels)
-        .map(([k, v]) => `${k}=${pyStr(v)}`)
+        .map(([k, v]) => `${k}=${show(v)}`)
         .join(',')
     }
     if (!code || GONE.test(err)) {
@@ -531,8 +553,7 @@ export async function resolveSelector(args: K8sArgs, out: Out, runner: Run = run
       LOG.error('deployment unreadable', { id: args.deployment, err: err || 'no selector' })
       throw new Exit(1)
     }
-    const lines = splitlines(err)
-    const reason = err ? (lines[lines.length - 1] ?? '') : `exit ${code}`
+    const reason = err ? (err.split(/\r?\n/).at(-1) ?? '') : `exit ${code}`
     if (reason !== told) {
       out(`[watch] cannot reach ${args.context}: ${reason}, retrying`)
       told = reason
@@ -548,61 +569,59 @@ export type Pods = Map<string, Pod>
 // What podStates() has warned about, for the watcher's life.
 export const UNREADABLE_PODS = new Set<string>()
 
-const add = (a: number, b: unknown, op = '+='): number => {
-  if (typeof b !== 'number') throw typeError(`unsupported operand type(s) for ${op}: 'int' and '${typeName(b)}'`)
-  return a + b
-}
-
-// [name, state] for one item of kubectl's pod list.
+// [name, state] for one item of kubectl's pod list. One of an unexpected
+// shape is a ShapeError.
 export function podState(it: unknown): [string, Pod] {
-  const name = item(item(it, 'metadata'), 'name')
-  if (typeof name !== 'string') throw typeError(`pod name is ${typeName(name)}`)
+  const meta = need(it, 'metadata')
+  const name = textIn(need(meta, 'name'), 'a pod name')
+  const status = opt(it, 'status', {})
   let restarts = 0
   const reasons = new Set<unknown>()
   const instances = new Map<unknown, readonly unknown[]>()
-  for (const cs of iter(get(get(it, 'status', {}), 'containerStatuses', []))) {
-    restarts = add(restarts, get(cs, 'restartCount', 0))
+  for (const cs of items(opt(status, 'containerStatuses', []), 'containerStatuses')) {
+    const count = opt(cs, 'restartCount', 0)
+    if (typeof count !== 'number') throw new ShapeError(`restartCount is ${JSON.stringify(count)}, not a number`)
+    restarts += count
     // Which run of the container is up: a restart or a new id is another,
     // and when it started says whether a stream began before it.
-    const started = get(get(get(cs, 'state', {}), 'running', {}), 'startedAt')
-    instances.set(get(cs, 'name'), [get(cs, 'restartCount', 0), get(cs, 'containerID'), started])
+    const state = opt(cs, 'state', {})
+    const started = opt(opt(state, 'running', {}), 'startedAt')
+    instances.set(opt(cs, 'name'), [count, opt(cs, 'containerID'), started])
     for (const key of ['waiting', 'terminated']) {
-      const reason = get(get(get(cs, 'state', {}), key, {}), 'reason')
-      if (truthy(reason) && reason !== 'Completed') reasons.add(reason)
+      const reason = opt(opt(state, key, {}), 'reason')
+      if (filled(reason) && reason !== 'Completed') reasons.add(reason)
     }
   }
-  const spec = get(it, 'spec', {})
-  const containers = len(get(spec, 'containers', [])) + len(get(spec, 'initContainers', []))
-  return [name, { restarts, reasons, phase: get(get(it, 'status', {}), 'phase'), uid: get(item(it, 'metadata'), 'uid'), containers, instances }]
+  const spec = opt(it, 'spec', {})
+  const containers = items(opt(spec, 'containers', []), 'containers').length + items(opt(spec, 'initContainers', []), 'initContainers').length
+  return [name, { restarts, reasons, phase: opt(status, 'phase'), uid: opt(meta, 'uid'), containers, instances }]
 }
-
-const pyCaught = (err: unknown, types: string[]): boolean => (err instanceof PyError ? types.includes(err.type) : err instanceof TypeError)
 
 export async function podStates(args: K8sArgs, selector: string, runner: Run = run): Promise<Pods | null> {
   const [code, out] = await runner(kubectl(args, 'get', 'pods', '-l', selector, '-o', 'json'))
   if (code) return null
-  let items: unknown
+  let list: unknown[]
   try {
-    items = item(pyLoads(out), 'items')
+    list = items(need(parseJson(out), 'items'), 'the pod list')
   } catch (err) {
-    if (!pyCaught(err, ['JSONDecodeError', 'ValueError', 'KeyError', 'TypeError'])) throw err
+    if (!isShape(err)) throw err
     // Read as a failed call: the next poll asks again.
-    LOG.warn('pod list unreadable', { ...errFields(err), out: cpSlice(out, 200) })
+    LOG.warn('pod list unreadable', { ...errFields(err), out: cut(out, 200) })
     return null
   }
   const pods: Pods = new Map()
-  for (const it of iter(items)) {
+  for (const it of list) {
     // One pod of an unexpected shape mustn't cost the others their states;
     // it's left out, and said once in the log.
     try {
       const [name, pod] = podState(it)
       pods.set(name, pod)
     } catch (err) {
-      if (!pyCaught(err, ['KeyError', 'TypeError', 'AttributeError'])) throw err
-      const said = `${pyName(err)}: ${pyMessage(err)}`
+      if (!isShape(err)) throw err
+      const said = errorMessage(err)
       if (!UNREADABLE_PODS.has(said)) {
         UNREADABLE_PODS.add(said)
-        LOG.warn('pod unreadable', { err: said, item: cpSlice(pyJson(it), 200) })
+        LOG.warn('pod unreadable', { err: said, item: cut(JSON.stringify(it) ?? '', 200) })
       }
     }
   }
@@ -613,13 +632,13 @@ export async function podStates(args: K8sArgs, selector: string, runner: Run = r
 export const podKey = (pod: string, container: unknown): string => JSON.stringify([pod, container ?? null])
 const podOf = (key: string): string => (JSON.parse(key) as [string, unknown])[0]
 
-// A Kubernetes time (2026-12-05T10:00:00Z) in microseconds, or null.
+// A Kubernetes time (2026-12-05T10:00:00Z) in ms since the epoch, or null.
 function utcOf(text: unknown): number | null {
   const m = typeof text === 'string' ? /^(\d{4})-(\d{1,2})-(\d{1,2})T(\d{1,2}):(\d{1,2}):(\d{1,2})Z$/.exec(text) : null
   if (!m) return null
   const [, y, mo, d, h, mi, s] = m.map(Number)
   if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || s > 61) return null
-  return Date.UTC(y, mo - 1, d, h, mi, s) * 1000
+  return Date.UTC(y, mo - 1, d, h, mi, s)
 }
 
 const samePair = (a: readonly unknown[] | undefined, b: readonly unknown[]): boolean => a !== undefined && a.length >= 2 && a[0] === b[0] && a[1] === b[1]
@@ -649,13 +668,13 @@ export function renewedContainers(old: Pods, now: Pods, streamFrom?: number | nu
 }
 
 export function reportPodChanges(old: Pods, now: Pods, out: Out): void {
-  for (const name of pySorted([...now.keys()].filter(n => !old.has(n))) as string[]) out(`[status] pod added: ${name} (${pyStr(now.get(name)?.phase)})`)
-  for (const name of pySorted([...old.keys()].filter(n => !now.has(n))) as string[]) out(`[status] pod gone: ${name}`)
-  for (const name of pySorted([...now.keys()].filter(n => old.has(n))) as string[]) {
+  for (const name of [...now.keys()].filter(n => !old.has(n)).sort()) out(`[status] pod added: ${name} (${show(now.get(name)?.phase) || 'unknown'})`)
+  for (const name of [...old.keys()].filter(n => !now.has(n)).sort()) out(`[status] pod gone: ${name}`)
+  for (const name of [...now.keys()].filter(n => old.has(n)).sort()) {
     const a = old.get(name) as Pod
     const b = now.get(name) as Pod
     if (b.restarts > a.restarts) out(`[status] ${name}: restarted (${b.restarts} total)`)
-    for (const reason of pySorted([...b.reasons].filter(r => !a.reasons.has(r)))) out(`[status] ${name}: ${pyStr(reason)}`)
+    for (const reason of [...b.reasons].filter(r => !a.reasons.has(r)).map(show).sort()) out(`[status] ${name}: ${reason}`)
   }
 }
 
@@ -756,9 +775,9 @@ export async function runK8s(args: K8sArgs & { since?: string | null }, filt: Fi
     pods = await podStates(args, selector, deps.run)
   }
   if (!pods.size) out(`[status] no pods match ${selector} in ${args.context}/${args.namespace}`)
-  for (const name of pySorted(pods.keys()) as string[]) {
+  for (const name of [...pods.keys()].sort()) {
     const p = pods.get(name) as Pod
-    if (p.reasons.size) out(`[status] ${name}: ${join(', ', pySorted(p.reasons))}`)
+    if (p.reasons.size) out(`[status] ${name}: ${[...p.reasons].map(show).sort().join(', ')}`)
   }
 
   // kubectl logs -l never picks up pods made after it starts, so the stream
@@ -769,16 +788,16 @@ export async function runK8s(args: K8sArgs & { since?: string | null }, filt: Fi
     let restart: [number, Set<string>, Set<string>] | null = null
     let forget: [Set<string>, Set<string>] | null = null
     const where = `${pods.size} pod(s) ${selector} in ${args.context}/${args.namespace}`
-    if (!failures) out(`[watch] attached to ${where} (since ${utcStamp(since)})`)
+    if (!failures) out(`[watch] attached to ${where} (since ${stamp(since)})`)
     // --tail=-1: with -l kubectl shows only each container's last 10 lines
     // unless told, and a reconnect or a new pod's start would lose the rest.
     // One request per container --all-containers streams.
     const streams = Math.max(50, [...pods.values()].reduce((n, p) => n + (p.containers ?? 1), 0) + 5)
-    const cmd = kubectl(args, 'logs', '-f', '-l', selector, '--all-containers', '--prefix', '--max-log-requests', String(streams), '--since-time', utcStamp(since), '--tail=-1')
+    const cmd = kubectl(args, 'logs', '-f', '-l', selector, '--all-containers', '--prefix', '--max-log-requests', String(streams), '--since-time', stamp(since), '--tail=-1')
     const started = clock.mono()
     // Kubernetes' times are whole seconds: a run started in the stream's
     // first second counts as before it.
-    const streamFrom = Math.floor(clock.now() / 1_000_000) * 1_000_000 + 1_000_000
+    const streamFrom = Math.floor(clock.now() / 1000) * 1000 + 1000
     const proc = deps.start(cmd, line => feedPrefixed(line, filt, replays))
     let broke = false
     while (!proc.done()) {
@@ -801,7 +820,7 @@ export async function runK8s(args: K8sArgs & { since?: string | null }, filt: Fi
       const renewed = renewedContainers(pods, now, streamFrom)
       if (!sameKeys(now, pods) || renewed.size) {
         pods = now
-        since = clock.now() - TIMING.podPoll * 1_000_000
+        since = clock.now() - TIMING.podPoll * 1000
         // --since-time goes in whole seconds, rounded down: what's owed
         // reaches a second further back.
         restart = [clock.mono() - TIMING.podPoll - 1, new Set(pods.keys()), renewed]
@@ -817,7 +836,7 @@ export async function runK8s(args: K8sArgs & { since?: string | null }, filt: Fi
       const backoff = Math.min(RECONNECT_FIRST * 2 ** Math.max(failures - 1, 0), RECONNECT_MOST)
       // Told once per run of failures: kubectl's own error comes through the
       // filter, which reports its repeats.
-      if (failures <= 1) filt.notice(`[watch] log stream ended (exit ${pyStr(proc.code())}), reconnecting`)
+      if (failures <= 1) filt.notice(`[watch] log stream ended (exit ${proc.code() ?? 'unknown'}), reconnecting`)
       LOG[failures <= 1 ? 'warn' : 'debug']('log stream ended', { exit: proc.code(), failures, waitMs: backoff * 1000 })
       // From the newest line read (a second back: --since-time rounds down),
       // so what came between its end and the next stream is read back, and
@@ -832,7 +851,7 @@ export async function runK8s(args: K8sArgs & { since?: string | null }, filt: Fi
       }
       const last = replays.last
       if (last && last[1] >= started) {
-        since = last[0] - 1_000_000
+        since = last[0] - 1000
         restart = [last[1] - 2, new Set(pods.keys()), renewed]
       } else if (renewed.size) forget = [new Set(pods.keys()), renewed]
       await sleep(backoff)
@@ -864,7 +883,7 @@ export function parseLogs(argv: readonly string[]): LogsArgs {
   const source = argv[0]
   if (source === undefined) throw fail(TOP, 'the following arguments are required: source')
   if (source === '-h' || source === '--help') throw new Usage(`usage: ${COMMAND} [-h] {docker,k8s} ...\n`, 0, true)
-  if (source !== 'docker' && source !== 'k8s') throw fail(TOP, `argument source: invalid choice: ${pyRepr(source)} (choose from 'docker', 'k8s')`)
+  if (source !== 'docker' && source !== 'k8s') throw fail(TOP, `argument source: invalid choice: ${JSON.stringify(source)} (choose from docker, k8s)`)
   const sub: Spec =
     source === 'docker'
       ? { prog: `${COMMAND} docker`, positionals: [{ dest: 'containers', many: true }], options: common(dedup) }

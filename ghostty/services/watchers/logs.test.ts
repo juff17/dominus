@@ -31,18 +31,20 @@ import {
   resolveSelector,
   run,
   runK8s,
+  stamp,
+  stampMs,
   startStream,
   watchContainer,
   watchContainerOrSay,
 } from './logs.ts'
-import { PyError, utcStamp } from './py.ts'
+import { ShapeError } from './reply.ts'
 import { Exit } from './shared.ts'
 
 // The defaults, never a Settings file of the user's.
 process.env.AGENT_HUB_SETTINGS = join(tmpdir(), 'dominus-no-such-dir', 'settings.json')
 
 const LIMITS: Limits = { trace: 15, line: 400, flood: 25 }
-const NOW = Date.UTC(2026, 9, 8, 14, 0, 0) * 1000
+const NOW = Date.UTC(2026, 9, 8, 14, 0, 0)
 
 let t = 1000
 let lines: string[] = []
@@ -144,11 +146,11 @@ describe('feeding lines', () => {
     assert.deepEqual(lines.slice(-2), [`[watch] flood: dropped 5 lines in ${FLOOD_WINDOW}s`, '[error] api: ERROR after the flood'])
   })
 
-  test('lines split as Python’s text mode splits them', () => {
+  test('lines end at \\n, \\r\\n or a lone \\r, and bytes that aren’t UTF-8 read as U+FFFD', () => {
     const got: string[] = []
     const l = new Lines(x => void got.push(x))
     l.push(Buffer.from('a\r'))
-    // 0xff alone is no UTF-8: Python's text mode reads it as U+FFFD.
+    // 0xff alone is no UTF-8.
     l.push(Buffer.concat([Buffer.from('\nb\rc\n'), Buffer.from([0xff, 0x64])]))
     l.end()
     assert.deepEqual(got, ['a', 'b', 'c', '�d'])
@@ -158,11 +160,12 @@ describe('feeding lines', () => {
 describe('since', () => {
   test('nothing is now, durations count back, times keep their zone', () => {
     assert.equal(parseSince(null, () => NOW), NOW)
-    assert.equal(parseSince('5m', () => NOW), NOW - 300_000_000)
-    assert.equal(parseSince('2h', () => NOW), NOW - 7_200_000_000)
-    assert.equal(utcStamp(parseSince('2026-10-08T12:30:00Z')), '2026-10-08T12:30:00Z')
-    assert.equal(utcStamp(parseSince('2026-10-08T14:30:00+02:00')), '2026-10-08T12:30:00Z')
-    assert.equal(utcStamp(NOW - 300_000_000, true), '2026-10-08T13:55:00.000000Z')
+    assert.equal(parseSince('5m', () => NOW), NOW - 300_000)
+    assert.equal(parseSince('2h', () => NOW), NOW - 7_200_000)
+    assert.equal(stamp(parseSince('2026-10-08T12:30:00Z')), '2026-10-08T12:30:00Z')
+    assert.equal(stamp(parseSince('2026-10-08T14:30:00+02:00')), '2026-10-08T12:30:00Z')
+    assert.equal(stampMs(NOW - 300_000), '2026-10-08T13:55:00.000Z')
+    assert.throws(() => parseSince('yesterday'), /--since takes a duration/)
   })
 })
 
@@ -174,15 +177,15 @@ describe('docker', () => {
     for (const [r, why] of [
       [[1, '', 'permission denied while trying to connect\nto the Docker daemon socket'], /^to the Docker daemon socket$/],
       [[124, '', 'timed out after 30s'], /timed out after 30s/],
-      [[0, 'running|0', ''], /^unexpected docker inspect output: 'running\|0'$/],
+      [[0, 'running|0', ''], /^unexpected docker inspect output: "running\|0"$/],
     ] as [[number, string, string], RegExp][]) {
       await assert.rejects(dockerState('api', answer(r)), (e: unknown) => e instanceof DockerError && why.test(e.message))
     }
   })
 
-  test('a missing program is 127 in Python’s words', async () => {
+  test('a missing program is 127, the shell’s code, with the reason', async () => {
     const [code, o, err] = await run(['/nonexistent/docker', 'inspect'])
-    assert.deepEqual([code, o, err], [127, '', "[Errno 2] No such file or directory: '/nonexistent/docker'"])
+    assert.deepEqual([code, o, err], [127, '', '/nonexistent/docker is not installed'])
   })
 
   class Stop extends Error {}
@@ -204,16 +207,16 @@ describe('docker', () => {
         return 0
       },
     }
-    await assert.rejects(watchContainer('api', NOW - 300_000_000, filter(), out, deps), Stop)
+    await assert.rejects(watchContainer('api', NOW - 300_000, filter(), out, deps), Stop)
     return calls
   }
   const running: DockerState = { status: 'running', exit: '0', restarts: 0, oom: false }
 
   test('a crash says its exit code and OOM, and it reattaches from when the stream ended', async () => {
     const calls = await watchOne([running, { status: 'exited', exit: '137', restarts: 0, oom: true }, running, { status: 'exited', exit: '137', restarts: 0, oom: true }])
-    assert.deepEqual(calls[0], ['docker', 'logs', '-f', '--since', '2026-10-08T13:55:00.000000Z', 'api'])
+    assert.deepEqual(calls[0], ['docker', 'logs', '-f', '--since', '2026-10-08T13:55:00.000Z', 'api'])
     assert.deepEqual(lines.slice(0, 2), ['[watch] attached to api (since 2026-10-08T13:55:00Z)', '[status] api: exited, exit code 137 (OOM killed)'])
-    assert.equal(calls[1][4], '2026-10-08T14:00:00.000000Z')
+    assert.equal(calls[1][4], '2026-10-08T14:00:00.000Z')
   })
 
   test('a restart, a missing container, and docker failing are each told once', async () => {
@@ -230,9 +233,9 @@ describe('docker', () => {
   })
 
   test('a container watch that dies is told', async () => {
-    const deps = { sleep: async () => {}, clock: { mono: () => t, now: () => NOW }, state: async () => Promise.reject(new PyError('KeyError', "'State'")), stream: async () => 0 }
+    const deps = { sleep: async () => {}, clock: { mono: () => t, now: () => NOW }, state: async () => Promise.reject(new ShapeError('no "State" in the answer')), stream: async () => 0 }
     await watchContainerOrSay('api', NOW, filter(), out, deps)
-    assert.deepEqual(lines, ["[watch] api: the watch on it stopped (KeyError: 'State'); re-arm to watch it again"])
+    assert.deepEqual(lines, ['[watch] api: the watch on it stopped (no "State" in the answer); re-arm to watch it again'])
   })
 })
 
@@ -303,7 +306,7 @@ describe('kubernetes', () => {
     const old = new Map([['api-1', pod()]])
     assert.deepEqual([...renewedContainers(old, new Map([['api-1', pod('u1', [1, 'c2', '2026-12-05T10:05:00Z'])]]))], [podKey('api-1', 'app')])
     assert.deepEqual([...renewedContainers(old, new Map([['api-1', pod('u2')]]))], [podKey('api-1', null)])
-    assert.deepEqual([...renewedContainers(old, new Map([['api-1', pod('u1', [1, 'c2', '2026-12-05T10:05:00Z'])]]), Date.UTC(2026, 11, 5, 10, 6) * 1000)], [])
+    assert.deepEqual([...renewedContainers(old, new Map([['api-1', pod('u1', [1, 'c2', '2026-12-05T10:05:00Z'])]]), Date.UTC(2026, 11, 5, 10, 6))], [])
     const fed: [string, string][] = []
     const sink = { feed: (s: string, x: string) => void fed.push([s, x]) }
     const replays = new Replays(40, { mono: () => t, now: () => NOW })

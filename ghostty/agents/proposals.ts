@@ -188,7 +188,9 @@ export const runGroup: Runner = (args, opts = {}) =>
       }
     }
     const timers: NodeJS.Timeout[] = []
+    let timedOut = false
     const timeUp = () => {
+      timedOut = true
       stop('SIGTERM')
       timers.push(setTimeout(() => stop('SIGKILL'), KILL_AFTER_MS))
     }
@@ -198,7 +200,7 @@ export const runGroup: Runner = (args, opts = {}) =>
       resolve(r)
     }
     child.on('error', e => done({ ok: false, out, err: (err || e.message).trim(), exit: null }))
-    child.on('close', code => done({ ok: code === 0, out, err: err.trim(), exit: code }))
+    child.on('close', code => done({ ok: code === 0, out, err: err.trim(), exit: code, ...(timedOut ? { code: 'ETIMEDOUT' } : {}) }))
   })
 
 export type ApprovalResult = { ok: boolean; message: string }

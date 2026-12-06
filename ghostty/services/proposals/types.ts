@@ -4,6 +4,7 @@
 // every kind (engine.ts): a kind only gathers and sends.
 
 import type { RunResult } from '../../core/proc.ts'
+import type { FetchLike } from '../tickets/jira.ts'
 
 // A proposal file as it's stored: snake_case, every field the kind wrote.
 // id, kind, status, at, title, key, session, claude_session, pane, tmux and pr
@@ -41,8 +42,8 @@ export class ProposeError extends Error {
 // whole (agents/proposals.ts runGroup), with stdin closed. Tests hand a fake.
 export type Exec = (args: string[], opts?: { cwd?: string; timeoutMs?: number; env?: Record<string, string | undefined> }) => Promise<RunResult>
 
-// fetch, for Jira. Tests hand a fake.
-export type Fetch = (url: string, init: { method: string; headers: Record<string, string>; body?: Uint8Array | string; redirect: 'manual'; signal: AbortSignal }) => Promise<{ status: number; ok: boolean; text: () => Promise<string> }>
+// fetch, for Jira (tickets/jira.ts). Tests hand a fake.
+export type Fetch = FetchLike
 
 // The approval's deadline. dominusd gives each approval 180 s; a step that
 // sends something doesn't start with under 90 s left (`inTime` throws), so

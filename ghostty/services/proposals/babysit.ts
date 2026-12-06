@@ -14,35 +14,8 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
-import {
-  type Caller,
-  type Forge,
-  type Sender,
-  ApiError,
-  GitError,
-  MERGE_REF,
-  api,
-  forgeOf,
-  git,
-  headNow,
-  log,
-  pages,
-  parseUrl,
-  prInfo,
-  prUrlOf,
-  proj,
-  proposing,
-  pyOr,
-  pyStr,
-  repr,
-  run,
-  running,
-  send,
-  splitLines,
-  testsHead,
-  truthy,
-  words,
-} from './forge.ts'
+import { ApiError, MERGE_REF, type Repo, api, pages } from '../../core/forge.ts'
+import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, testsHead, text, words } from './forge.ts'
 import type { HandBack, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -74,7 +47,7 @@ export type Notes = Partial<Record<(typeof NOTE_KEYS)[number], string>>
 // <XDG_CACHE_HOME or ~/.cache>/pr-babysit/<host_project_number>.<session>.notes.json,
 // any character of the name outside A-Za-z0-9_.- made _, where the PR
 // watcher keeps it (services/watchers/babysit.ts notesPath).
-export function notesPath(env: Record<string, string | undefined>, f: Pick<Forge, 'host' | 'project'>, number: number | string, session: string): string {
+export function notesPath(env: Record<string, string | undefined>, f: Pick<Repo, 'host' | 'project'>, number: number | string, session: string): string {
   const cache = env.XDG_CACHE_HOME || join(env.HOME || homedir(), '.cache')
   const name = `${f.host}_${f.project}_${number}`.replace(/[^A-Za-z0-9_.-]/g, '_')
   return join(cache, 'pr-babysit', `${name}.${session}.notes.json`)
@@ -103,8 +76,8 @@ export function loadNotes(path: string): Notes {
 // file, so one with a / in it names none.
 export function savedNotes(env: Record<string, string | undefined>, url: string, session: string): Notes {
   if (!session || session.includes('/') || session.includes('\0')) return {}
-  const { forge, number } = parseUrl(url)
-  return loadNotes(notesPath(env, forge, number, session))
+  const { repo, number } = parseUrl(url)
+  return loadNotes(notesPath(env, repo, number, session))
 }
 
 // ------------------------------------------------------------ git facts
@@ -112,7 +85,7 @@ export function savedNotes(env: Record<string, string | undefined>, url: string,
 // A commit the agent or the notes named, as a sha: anything else (an option
 // such as --output=FILE) never reaches git's argv.
 function shaOf(value: unknown, what: string): string {
-  if (typeof value !== 'string' || !SHA.test(value)) throw invalid(`${what} needs a commit sha, not ${repr(value ?? '')}`)
+  if (typeof value !== 'string' || !SHA.test(value)) throw invalid(`${what} needs a commit sha, not ${JSON.stringify(value ?? '')}`)
   return value
 }
 
@@ -120,7 +93,7 @@ export type CommitInfo = { sha: string; subject: string; added: number; removed:
 
 export async function commitInfo(cx: Caller, cwd: string, sha: string): Promise<CommitInfo> {
   const out = await git(cx, cwd, 'show', '--numstat', '--format=%H%x00%s', '--end-of-options', shaOf(sha, 'a commit'))
-  const [head = '', ...rest] = splitLines(out)
+  const [head = '', ...rest] = lines(out)
   const at = head.indexOf('\x00')
   if (at < 0) throw new GitError(`git show gave no commit for ${sha}`, 0)
   let added = 0
@@ -156,10 +129,10 @@ async function branchFacts(cx: Caller, notes: Notes): Promise<BranchFacts> {
   const need = (['worktree', 'lease_sha', 'branch', 'remote'] as const).filter(k => !notes[k])
   if (need.length) throw invalid(`Save ${need.join(', ')} first: run the watcher with --set KEY=VALUE for this PR and session`)
   const wt = notes.worktree as string
-  if (!(isAbsolute(wt) && isDir(wt))) throw invalid(`The saved worktree ${repr(wt)} isn't a folder: save it again with --set worktree=<path>`)
+  if (!(isAbsolute(wt) && isDir(wt))) throw invalid(`The saved worktree ${JSON.stringify(wt)} isn't a folder: save it again with --set worktree=<path>`)
   const remote = notes.remote as string
   if (!REMOTE_NAME.test(remote) || !words(await git(cx, wt, 'remote')).includes(remote))
-    throw invalid(`The saved remote ${repr(remote)} isn't one of the worktree's remotes (git remote): save it again`)
+    throw invalid(`The saved remote ${JSON.stringify(remote)} isn't one of the worktree's remotes (git remote): save it again`)
   const lease = shaOf(notes.lease_sha, 'lease_sha')
   return {
     worktree: wt,
@@ -212,10 +185,10 @@ export const pushArgs = (p: PushPlan): string[] => [
   'push',
   '--no-follow-tags',
   '--no-recurse-submodules',
-  `--force-with-lease=${pyStr(p.branch)}:${pyStr(p.lease)}`,
+  `--force-with-lease=${text(p.branch)}:${text(p.lease)}`,
   '--end-of-options',
-  pyStr(p.remote),
-  `${pyStr(p.head)}:refs/heads/${pyStr(p.branch)}`,
+  text(p.remote),
+  `${text(p.head)}:refs/heads/${text(p.branch)}`,
 ]
 
 // What the popup shows for a push: exactly the command approving runs.
@@ -225,7 +198,7 @@ export const pushCommand = (p: PushPlan): string => ['git', ...pushArgs(p)].map(
 
 // The comment a reply answers, as the forge has it now.
 export async function fetchComment(cx: Caller, url: string, cid: string): Promise<Record<string, unknown>> {
-  const { forge: f, number } = parseUrl(url)
+  const { repo: f, number } = parseUrl(url)
   const [kind, num] = partition(cid, ':')
   let path: string | null = null
   if (f.kind === 'github') {
@@ -237,30 +210,30 @@ export async function fetchComment(cx: Caller, url: string, cid: string): Promis
       } as Record<string, string>)[kind] ?? null
   } else if (kind === 'note') path = `${proj(f)}/merge_requests/${number}/notes/${num}`
   if (!path || !/^\d+$/.test(num)) throw invalid(`Not a comment id from a [comment] event: ${cid}`, 'threadId')
-  const c = rec(await api(cx, f, path))
-  const author = rec(pyOr(c.user, c.author, {}))
+  const c = rec(await api(call(cx), f, path))
+  const author = rec(c.user || c.author)
   let where: unknown = ''
-  if (truthy(c.path)) {
-    const line = pyOr(c.line, c.original_line)
-    where = truthy(line) ? `${pyStr(c.path)}:${pyStr(line)}` : c.path
+  if (c.path) {
+    const line = c.line || c.original_line
+    where = line ? `${text(c.path)}:${text(line)}` : c.path
   }
-  const pos = pyOr(c.position, {})
-  if (isRecord(pos) && truthy(pyOr(pos.new_path, pos.old_path))) {
-    const line = pyOr(pos.new_line, pos.old_line)
-    const file = pyOr(pos.new_path, pos.old_path)
-    where = truthy(line) ? `${pyStr(file)}:${pyStr(line)}` : file
+  const pos = c.position
+  if (isRecord(pos) && (pos.new_path || pos.old_path)) {
+    const line = pos.new_line || pos.old_line
+    const file = pos.new_path || pos.old_path
+    where = line ? `${text(file)}:${text(line)}` : file
   }
   const thread: Record<string, unknown> = {
     id: cid,
-    author: pyOr(author.login, author.username, ''),
+    author: author.login || author.username || '',
     where,
-    body: pyOr(c.body, ''),
-    url: pyOr(c.html_url, c.url, url),
+    body: c.body || '',
+    url: c.html_url || c.url || url,
   }
   // GitHub takes a reply only to a thread's first comment. The watcher tells
   // every comment in a thread, and a later one names the first as
   // in_reply_to_id.
-  if (kind === 'rc') thread.reply_to = pyStr(pyOr(c.in_reply_to_id, num))
+  if (kind === 'rc') thread.reply_to = text(c.in_reply_to_id || num)
   return thread
 }
 
@@ -276,7 +249,7 @@ async function buildReply(req: Record<string, unknown>, who: Who, cx: ProposeCx)
   const thread = await fetchComment(cx, url, threadId)
   const out: Record<string, unknown> = { thread, body }
   if (briefing) out.briefing = briefing
-  const title = `Reply to @${pyStr(thread.author)}${truthy(thread.where) ? ` on ${pyStr(thread.where)}` : ''}`
+  const title = `Reply to @${text(thread.author)}${thread.where ? ` on ${text(thread.where)}` : ''}`
   if (commit !== undefined && commit !== null && commit !== '') {
     if (!notes.worktree) throw invalid('commit needs the worktree saved with the watcher (--set worktree=...)', 'commit')
     out.commit = await commitInfo(cx, notes.worktree, shaOf(commit, 'commit'))
@@ -377,23 +350,23 @@ type JobKind = (typeof JOB_KINDS)[number]
 // for a GitHub deployment the environments waiting, which are all that
 // approving it will approve.
 async function jobFacts(cx: Caller, url: string, jid: string, kind: JobKind): Promise<Record<string, unknown>> {
-  const { forge: f, number } = parseUrl(url)
+  const { repo: f, number } = parseUrl(url)
   const facts: Record<string, unknown> = {}
   if (f.kind === 'github') {
     if (jid.startsWith('run:')) {
-      const r = rec(await api(cx, f, `repos/${f.project}/actions/runs/${jid.slice(4)}`))
+      const r = rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${jid.slice(4)}`))
       facts.sha = r.head_sha ?? ''
       facts.run_id = jid.slice(4)
     } else {
-      const j = rec(await api(cx, f, `repos/${f.project}/actions/jobs/${jid}`))
-      if (truthy(j.name)) facts.name = j.name
+      const j = rec(await api(call(cx), f, `repos/${f.project}/actions/jobs/${jid}`))
+      if (j.name) facts.name = j.name
       facts.sha = j.head_sha ?? ''
       facts.run_id = j.run_id ?? ''
       if (kind === 'deploy') {
-        if (!truthy(facts.run_id)) throw invalid(`Nothing you can approve is waiting on ${jid}: GitHub names no workflow run for it`, 'job')
-        const pending = await api(cx, f, `repos/${f.project}/actions/runs/${pyStr(facts.run_id)}/pending_deployments`)
+        if (!facts.run_id) throw invalid(`Nothing you can approve is waiting on ${jid}: GitHub names no workflow run for it`, 'job')
+        const pending = await api(call(cx), f, `repos/${f.project}/actions/runs/${text(facts.run_id)}/pending_deployments`)
         facts.environments = (Array.isArray(pending) ? pending : [])
-          .filter(d => truthy(rec(d).current_user_can_approve))
+          .filter(d => rec(d).current_user_can_approve)
           .map(d => {
             const env = rec(rec(d).environment)
             return { id: env.id, name: 'name' in env ? env.name : '' }
@@ -406,14 +379,14 @@ async function jobFacts(cx: Caller, url: string, jid: string, kind: JobKind): Pr
     const name = typeof facts.name === 'string' ? facts.name : ''
     facts.stage = name.includes(' / ') ? name.slice(0, name.indexOf(' / ')) : ''
   } else {
-    const j = rec(await api(cx, f, `${proj(f)}/jobs/${jid}`))
-    if (truthy(j.name)) facts.name = j.name
-    if (truthy(j.stage)) facts.stage = j.stage
-    facts.sha = pyOr(rec(pyOr(j.commit, {})).id, rec(pyOr(j.pipeline, {})).sha, '')
+    const j = rec(await api(call(cx), f, `${proj(f)}/jobs/${jid}`))
+    if (j.name) facts.name = j.name
+    if (j.stage) facts.stage = j.stage
+    facts.sha = rec(j.commit).id || rec(j.pipeline).sha || ''
     // A merged-results pipeline's job runs on a merge commit made for the
     // MR: the head it tests is what the run holds it to.
-    const ref = pyOr(rec(pyOr(j.pipeline, {})).ref, j.ref, '')
-    if (truthy(facts.sha) && typeof ref === 'string' && MERGE_REF.test(ref)) {
+    const ref = rec(j.pipeline).ref || j.ref || ''
+    if (facts.sha && typeof ref === 'string' && MERGE_REF.test(ref)) {
       const head = await headNow(cx, f, number)
       if (await testsHead(cx, f, number, ref, String(facts.sha), head)) facts.sha = head
     }
@@ -433,13 +406,13 @@ async function buildJob(req: Record<string, unknown>, _who: Who, cx: ProposeCx) 
   const name = str(job.name)
   if (!id || !name) throw invalid(`A ${kind} needs job.id and job.name`, 'job')
   // Only a job's own forms: it goes into an API path.
-  if (!/^(\d+|run:\d+|status:.+)$/.test(id)) throw invalid(`job.id needs a job id (digits, or run:<digits>), not ${repr(id)}`, 'job')
+  if (!/^(\d+|run:\d+|status:.+)$/.test(id)) throw invalid(`job.id needs a job id (digits, or run:<digits>), not ${JSON.stringify(id)}`, 'job')
   if (id.startsWith('status:')) throw invalid(`${name} is an outside CI status; it can only be rerun from its own page`, 'job')
   if (id.startsWith('run:') && kind !== 'deploy') throw invalid('A run: id is a workflow waiting for approval: propose it as manual or deploy', 'job')
   const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, url, id, kind)) }
   const verb = { retry: 'Retry', manual: 'Run', deploy: 'Approve' }[kind]
-  const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => pyStr(rec(e).name)).join(', ')
-  return { kind, title: `${verb} ${pyStr(stored.name)}${envs ? ` (${envs})` : ''}`, key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
+  const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
+  return { kind, title: `${verb} ${text(stored.name)}${envs ? ` (${envs})` : ''}`, key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
 }
 
 // ------------------------------------------------------------ the policy
@@ -450,14 +423,14 @@ async function buildJob(req: Record<string, unknown>, _who: Who, cx: ProposeCx) 
 // takes commits off the branch; a reply with a briefing for the user.
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
   const job = rec(p.job)
-  if ((p.kind === 'manual' || p.kind === 'retry') && DEPLOYS.test(`${pyStr(job.name ?? '')} ${pyStr(job.stage ?? '')}`)) return true
+  if ((p.kind === 'manual' || p.kind === 'retry') && DEPLOYS.test(`${text(job.name)} ${text(job.stage)}`)) return true
   if (p.kind === 'retry') {
     const retried = cx
       .history()
-      .some(h => h.kind === 'retry' && h.pr === p.pr.key && truthy(h.auto) && (h.name === job.name || pyStr(h.job) === pyStr(job.id)))
+      .some(h => h.kind === 'retry' && h.pr === p.pr.key && h.auto && (h.name === job.name || text(h.job) === text(job.id)))
     if (retried) return true
   }
-  return truthy(p.removes) || truthy(p.briefing)
+  return (Array.isArray(p.removes) && p.removes.length > 0) || Boolean(p.briefing)
 }
 
 // A move is always the session's to do; so is a push the user approved
@@ -476,22 +449,22 @@ export function handBack(p: Stored, drop: readonly string[]): HandBack | null {
 // ------------------------------------------------------------ approving
 
 async function runReply(p: Stored, cx: Sender): Promise<Ran> {
-  const { forge: f } = forgeOf(p)
+  const { repo: f } = forgeOf(p)
   const t = rec(p.thread)
   const body = str(p.body)
   const [kind, num] = partition(str(t.id), ':')
-  const number = pyStr(p.pr.number)
+  const number = text(p.pr.number)
   if (f.kind === 'github') {
-    if (kind === 'rc') await send(cx, f, `repos/${f.project}/pulls/${number}/comments/${pyStr(pyOr(t.reply_to, num))}/replies`, 'POST', { body })
+    if (kind === 'rc') await send(cx, f, `repos/${f.project}/pulls/${number}/comments/${text(t.reply_to || num)}/replies`, 'POST', { body })
     else await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
   } else {
-    const found = (await pages(cx, f, `${proj(f)}/merge_requests/${number}/discussions`)).find(d =>
-      (Array.isArray(rec(d).notes) ? (rec(d).notes as unknown[]) : []).some(n => pyStr(rec(n).id) === num),
+    const found = (await pages(call(cx), f, `${proj(f)}/merge_requests/${number}/discussions`)).find(d =>
+      (Array.isArray(rec(d).notes) ? (rec(d).notes as unknown[]) : []).some(n => text(rec(n).id) === num),
     )
     if (!found) throw new Error(`The thread for note ${num} is gone`)
-    await send(cx, f, `${proj(f)}/merge_requests/${number}/discussions/${pyStr(rec(found).id)}/notes`, 'POST', { body })
+    await send(cx, f, `${proj(f)}/merge_requests/${number}/discussions/${text(rec(found).id)}/notes`, 'POST', { body })
   }
-  return { message: `Posted the reply to @${pyStr(t.author)}` }
+  return { message: `Posted the reply to @${text(t.author)}` }
 }
 
 // git-lfs uploads a branch's large files from its pre-push hook, which
@@ -518,7 +491,7 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
   const branch = str(p.branch)
   if (p.command && p.command !== pushCommand(p)) throw new Error("The push to run isn't the one shown; propose it again")
   const now = await git(cx, wt, 'rev-parse', 'HEAD')
-  if (now !== head) throw new Error(`${pyStr(p.local)} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
+  if (now !== head) throw new Error(`${text(p.local)} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
   const theirs = await remoteHead(cx, wt, str(p.remote), branch)
   if (theirs !== lease) throw new Error(`Someone pushed to ${branch} since ${lease.slice(0, 7)} (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
   const removes = words(await git(cx, wt, 'rev-list', `${head}..${lease}`))
@@ -533,14 +506,14 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
 }
 
 async function runJob(p: Stored, cx: Sender): Promise<Ran> {
-  const { forge: f } = forgeOf(p)
+  const { repo: f } = forgeOf(p)
   const job = rec(p.job)
   const kind = p.kind
-  const jid = pyStr(job.id)
-  const name = pyStr(job.name)
-  if (truthy(job.sha)) {
-    const head = await headNow(cx, f, pyStr(p.pr.number))
-    const sha = pyStr(job.sha)
+  const jid = text(job.id)
+  const name = text(job.name)
+  if (job.sha) {
+    const head = await headNow(cx, f, text(p.pr.number))
+    const sha = text(job.sha)
     if (head !== sha) throw new Error(`${name} is from ${sha.slice(0, 7)}, but the PR is at ${head.slice(0, 7)} now; nothing was run`)
   }
   if (f.kind === 'github') {
@@ -556,18 +529,18 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     }
     // An environment approval: only the environments the user saw, and only
     // while every one of them still waits.
-    const runId = pyStr(job.run_id)
+    const runId = text(job.run_id)
     const wanted = new Set((Array.isArray(job.environments) ? job.environments : []).map(e => rec(e).id))
-    const pending = await api(cx, f, `repos/${f.project}/actions/runs/${runId}/pending_deployments`)
-    const waiting = new Set((Array.isArray(pending) ? pending : []).filter(d => truthy(rec(d).current_user_can_approve)).map(d => rec(rec(d).environment).id))
+    const pending = await api(call(cx), f, `repos/${f.project}/actions/runs/${runId}/pending_deployments`)
+    const waiting = new Set((Array.isArray(pending) ? pending : []).filter(d => rec(d).current_user_can_approve).map(d => rec(rec(d).environment).id))
     if (!wanted.size || ![...wanted].every(id => waiting.has(id))) throw new Error(`What ${name} waited on changed since it was proposed; nothing was approved`)
     const envs = [...wanted].sort((a, b) => (a === b ? 0 : (a as number) < (b as number) ? -1 : 1))
     const path = `repos/${f.project}/actions/runs/${runId}/pending_deployments`
     const cmd = [f.cli, 'api', '--hostname', f.host, '-X', 'POST', path, '-f', 'state=approved', '-f', 'comment=Approved from pr-babysit']
-    for (const e of envs) cmd.push('-F', `environment_ids[]=${pyStr(e)}`)
+    for (const e of envs) cmd.push('-F', `environment_ids[]=${text(e)}`)
     cx.clock.inTime('the approval')
     try {
-      await run(cx, cmd)
+      await call(cx)(cmd)
     } catch (e) {
       // Being a reviewer isn't enough: the token itself needs the right, and
       // asking again won't give it one.

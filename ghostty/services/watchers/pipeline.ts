@@ -20,11 +20,12 @@
 // [manual] wait, a finished pipeline, and the failure that ends an --until
 // fails watch also put a Needs-you note in the Agents tray.
 
-import { logger } from '../../core/log.ts'
+import { ApiError, AuthError, type ForgeKind, forHost, loginHint, splitUrl } from '../../core/forge.ts'
+import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
 import { cli, sessionOr } from './cli.ts'
-import { ApiError, AuthError, type Forge, type ForgeKind, GitHub, GitLab, type Job, TimeoutExpired, duration, forHost, progress, splitUrl, stages } from './forge.ts'
-import { PyError, WHITESPACE, asStr, errFields, get, head, isOsError, item, or, pyMessage, pyStr, pyStrip, truthy } from './py.ts'
+import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages } from './forge.ts'
+import { filled, need, opt, show, textIn } from './reply.ts'
 import {
   type Emit,
   FIRST_CALL_WAITS,
@@ -37,6 +38,7 @@ import {
   flat,
   isRetryable,
   isShape,
+  isSystemError,
   loadState,
   lockHeld,
   once,
@@ -55,9 +57,11 @@ export const LOG = logger('watch_pipeline')
 export const COMMAND = 'dominus-watch-pipeline'
 export const INTERVAL = 30
 
-export class SetupError extends PyError {
+// Why the watch can't start: told as [setup], and the watcher exits.
+export class SetupError extends Error {
   constructor(message: string) {
-    super('SetupError', message)
+    super(message)
+    this.name = 'SetupError'
   }
 }
 
@@ -69,10 +73,10 @@ export type Target = [GitHub | GitLab, number | null, string | null]
 // host/project@ref. `kind` says which host a self-managed name is, when the
 // name doesn't.
 export function parseTarget(input: string, kind?: ForgeKind | null): Target {
-  const text = pyStrip(input)
+  const text = input.trim()
   const bare = text.includes('://') ? text : `https://${text}`
   const parts = splitUrl(bare)
-  if (!parts?.[1] || WHITESPACE.test(text)) throw new SetupError(`not a pipeline URL or host/project@ref: ${text}`)
+  if (!parts?.[1] || /\s/.test(text)) throw new SetupError(`not a pipeline URL or host/project@ref: ${text}`)
   const [host, path] = parts
 
   const at = path.indexOf('@')
@@ -94,8 +98,8 @@ export function parseTarget(input: string, kind?: ForgeKind | null): Target {
 
 async function resolveRef(forge: GitHub | GitLab, ref: string): Promise<unknown> {
   const found = forge instanceof GitHub ? await forge.latestRun(ref) : await forge.latestPipeline(ref)
-  if (!truthy(found)) throw new SetupError(`no pipeline on ${ref} in ${forge.host}/${forge.project}`)
-  return item(found, 'id')
+  if (!filled(found)) throw new SetupError(`no pipeline on ${ref} in ${forge.host}/${forge.project}`)
+  return need(found, 'id')
 }
 
 // A finished pipeline's result, in the words the events use.
@@ -103,7 +107,7 @@ const GITHUB_RESULT: Record<string, string> = { success: 'passed', neutral: 'pas
 const GITLAB_RESULT: Record<string, string> = { success: 'passed', failed: 'failed', canceled: 'canceled', skipped: 'skipped' }
 const lookup = (table: Record<string, string>, key: unknown): string | null => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : null)
 
-export type PipeSnap = { id: unknown; url: unknown; name: unknown; ref: unknown; sha: unknown; status: string; result: string | null; approval: boolean; jobs: Job[] }
+export type PipeSnap = { id: unknown; url: string; name: string; ref: string; sha: string; status: string; result: string | null; approval: boolean; jobs: Job[] }
 
 // The pipeline and its jobs, the same shape from either host.
 export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap> {
@@ -112,27 +116,27 @@ export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<Pi
     // A first-time contributor's run waits for a maintainer before any job
     // starts. GitHub says so in its conclusion, the status being completed:
     // it isn't over, nor failed.
-    const waits = get(r, 'conclusion') === 'action_required' || item(r, 'status') === 'action_required'
-    const done = item(r, 'status') === 'completed' && !waits
-    const url = item(r, 'html_url')
-    const name = or(or(get(r, 'name'), get(r, 'display_title')), `run ${pyStr(pid)}`)
-    const ref = or(get(r, 'head_branch'), '')
-    const sha = or(get(r, 'head_sha'), '')
-    const status = waits ? 'action required' : asStr(item(r, 'status'), 'replace').replace(/_/g, ' ')
-    const result = done ? (lookup(GITHUB_RESULT, get(r, 'conclusion')) ?? 'failed') : null
+    const waits = opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required'
+    const done = need(r, 'status') === 'completed' && !waits
+    const url = show(need(r, 'html_url'))
+    const name = show(opt(r, 'name') || opt(r, 'display_title') || `run ${show(pid)}`)
+    const ref = show(opt(r, 'head_branch'))
+    const sha = show(opt(r, 'head_sha'))
+    const status = waits ? 'action required' : textIn(need(r, 'status'), 'status').replace(/_/g, ' ')
+    const result = done ? (lookup(GITHUB_RESULT, opt(r, 'conclusion')) ?? 'failed') : null
     return { id: pid, url, name, ref, sha, status, result, approval: waits, jobs: await forge.runJobs(pid) }
   }
   const p = await forge.pipeline(pid)
-  const result = lookup(GITLAB_RESULT, item(p, 'status'))
-  const url = item(p, 'web_url')
-  const name = or(get(p, 'name'), `pipeline ${pyStr(pid)}`)
-  const ref = or(get(p, 'ref'), '')
-  const sha = or(get(p, 'sha'), '')
-  const status = asStr(item(p, 'status'), 'replace').replace(/_/g, ' ')
+  const result = lookup(GITLAB_RESULT, need(p, 'status'))
+  const url = show(need(p, 'web_url'))
+  const name = show(opt(p, 'name') || `pipeline ${show(pid)}`)
+  const ref = show(opt(p, 'ref'))
+  const sha = show(opt(p, 'sha'))
+  const status = textIn(need(p, 'status'), 'status').replace(/_/g, ' ')
   return { id: pid, url, name, ref, sha, status, result, approval: false, jobs: await forge.pipelineJobs(pid) }
 }
 
-const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${forge.project.split('/').pop() ?? ''} ${pyStr(or(snap.ref, snap.name))}`
+const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${forge.project.split('/').pop() ?? ''} ${snap.ref || snap.name}`
 
 export type Note = (title: string, message: string) => void
 
@@ -143,47 +147,47 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
   const tail = groups.length ? ` | ${progress(groups)}` : ''
   // Stages that started or finished before this session first looked are
   // not news. The [watch] line's progress already shows them.
-  const first = !truthy(state.seen)
+  const first = !state.seen
   state.seen = true
 
   if (snap.approval && once(state, 'run:approval')) {
-    emit('manual', `workflow run "${flat(snap.name, 120)}" needs a maintainer's approval to run id=run:${pyStr(snap.id)} ${pyStr(snap.url)}${tail}`)
+    emit('manual', `workflow run "${flat(snap.name, 120)}" needs a maintainer's approval to run id=run:${show(snap.id)} ${snap.url}${tail}`)
     note(titleOf(forge, snap), 'Workflow run needs approval to run')
   }
 
   const finished = snap.result !== null
   for (const g of groups) {
-    if (g.started && once(state, `stage:${pyStr(g.name)}:started`) && !(first || finished)) emit('stage', `${pyStr(g.name)} started | ${progress(groups, g.name)}`)
-    if (g.done && once(state, `stage:${pyStr(g.name)}:done`) && !(first || finished)) emit('stage', `${pyStr(g.name)} ${g.status} | ${progress(groups, g.name)}`)
+    if (g.started && once(state, `stage:${g.name}:started`) && !(first || finished)) emit('stage', `${g.name} started | ${progress(groups, g.name)}`)
+    if (g.done && once(state, `stage:${g.name}:done`) && !(first || finished)) emit('stage', `${g.name} ${g.status} | ${progress(groups, g.name)}`)
   }
 
   let stopOn: Job | null = null
   for (const j of snap.jobs) {
-    let optional = truthy(j.allow_failure) ? ' (allowed to fail)' : ''
-    if (j.status === 'failed' && once(state, `${pyStr(j.id)}:failed`)) emit('failed', `${pyStr(j.name)}${optional} id=${pyStr(j.id)} ${pyStr(j.url)}${tail}`)
-    if (j.status === 'failed' && !truthy(j.allow_failure) && stopOn === null) stopOn = j
-    if (j.status === 'manual' && once(state, `${pyStr(j.id)}:manual`)) {
+    let optional = j.allow_failure ? ' (allowed to fail)' : ''
+    if (j.status === 'failed' && once(state, `${show(j.id)}:failed`)) emit('failed', `${j.name}${optional} id=${show(j.id)} ${j.url}${tail}`)
+    if (j.status === 'failed' && !j.allow_failure && stopOn === null) stopOn = j
+    if (j.status === 'manual' && once(state, `${show(j.id)}:manual`)) {
       const what = forge instanceof GitHub ? 'is waiting for a deployment approval' : 'is waiting for someone to run it'
-      optional = truthy(j.allow_failure) ? ' (optional)' : ''
-      emit('manual', `${pyStr(j.name)}${optional} ${what} id=${pyStr(j.id)} ${pyStr(j.url)}${tail}`)
-      note(titleOf(forge, snap), `${pyStr(j.job)} ${what}`)
+      optional = j.allow_failure ? ' (optional)' : ''
+      emit('manual', `${j.name}${optional} ${what} id=${show(j.id)} ${j.url}${tail}`)
+      note(titleOf(forge, snap), `${j.job ?? ''} ${what}`)
     }
   }
 
   if (finished) {
     if (once(state, `pipeline:${snap.result}`)) {
-      const counted = snap.jobs.filter(j => !truthy(j.allow_failure))
-      const failed = counted.filter(j => j.status === 'failed').map(j => pyStr(j.name))
+      const counted = snap.jobs.filter(j => !j.allow_failure)
+      const failed = counted.filter(j => j.status === 'failed').map(j => j.name)
       const detail = failed.length ? `, ${failed.length} of ${counted.length} jobs failed: ${failed.join(', ')}` : ''
-      emit('pipeline', `${snap.result} "${flat(snap.name, 120)}" on ${pyStr(snap.ref)} at ${head(snap.sha, 8)}${duration(snap.jobs)}${detail} ${pyStr(snap.url)}${tail}`)
+      emit('pipeline', `${snap.result} "${flat(snap.name, 120)}" on ${snap.ref} at ${short(snap.sha)}${duration(snap.jobs)}${detail} ${snap.url}${tail}`)
       note(titleOf(forge, snap), `Pipeline ${snap.result}`)
     }
     return 'finished'
   }
   if (until === 'fails' && stopOn !== null) {
     if (once(state, 'stopped')) {
-      emit('stopped', `${pyStr(stopOn.name)} failed, so the watch ends as asked (until it fails) id=${pyStr(stopOn.id)} ${pyStr(stopOn.url)}${tail}`)
-      note(titleOf(forge, snap), `Pipeline failing: ${pyStr(stopOn.job)} failed`)
+      emit('stopped', `${stopOn.name} failed, so the watch ends as asked (until it fails) id=${show(stopOn.id)} ${stopOn.url}${tail}`)
+      note(titleOf(forge, snap), `Pipeline failing: ${stopOn.job ?? ''} failed`)
     }
     return 'stopped'
   }
@@ -247,7 +251,7 @@ class Poller {
   // The pipeline this session watches, found once and kept, so a re-arm
   // keeps watching it rather than a newer one, and its first snapshot.
   async firstPoll(pid: number | null, ref: string | null): Promise<PipeSnap> {
-    if (!truthy(this.state.pipeline)) this.state.pipeline = pid || (await resolveRef(this.forge, ref ?? ''))
+    if (!filled(this.state.pipeline)) this.state.pipeline = pid || (await resolveRef(this.forge, ref ?? ''))
     return snapshot(this.forge, this.state.pipeline)
   }
 
@@ -255,7 +259,7 @@ class Poller {
     const groups = stages(snap.jobs)
     this.emit(
       'watch',
-      `${resumed ? 'resumed' : 'attached'} ${pyStr(snap.url)} "${flat(snap.name, 80)}" on ${pyStr(snap.ref)} at ${head(snap.sha, 8)}, ${snap.status}, until it ${this.args.until === 'fails' ? 'fails' : 'finishes'}, polling every ${this.args.interval}s${groups.length ? ` | ${progress(groups)}` : ''}`,
+      `${resumed ? 'resumed' : 'attached'} ${snap.url} "${flat(snap.name, 80)}" on ${snap.ref} at ${short(snap.sha)}, ${snap.status}, until it ${this.args.until === 'fails' ? 'fails' : 'finishes'}, polling every ${this.args.interval}s${groups.length ? ` | ${progress(groups)}` : ''}`,
     )
     this.log.info('watch started', { pipeline: this.state.pipeline, until: this.args.until, interval: this.args.interval, once: this.args.once })
   }
@@ -275,7 +279,7 @@ class Poller {
       // A job of an unexpected shape, or a state file that can't be
       // written, is tried again next poll, and told as [error] when it keeps
       // failing.
-      if (!(isOsError(err) || isShape(err))) throw err
+      if (!(isSystemError(err) || isShape(err))) throw err
       this.unreported++
       pollFailed(this.emit, this.log, this.unreported, this.errorAfter, err, 'report failed')
       return null
@@ -358,17 +362,17 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
 
   const watch = async (path: string | null): Promise<number> => {
     const poller = new Poller(args, forge, path, emit, noteTo)
-    const resumed = truthy(poller.state.pipeline)
+    const resumed = filled(poller.state.pipeline)
     let snap: PipeSnap | null
     try {
       // A network blip at a re-arm is waited out, not told as [setup].
       snap = await firstCall(() => poller.firstPoll(pid, ref), poller.log, args.once ? [] : FIRST_CALL_WAITS, sleep)
     } catch (err) {
       if (err instanceof SetupError) return giveUp('setup', err.message)
-      if (err instanceof AuthError) return giveUp('auth', `${forge.loginHint()} (${err.message})`)
-      if (err instanceof ApiError || err instanceof TimeoutExpired || (isShape(err) && !(err instanceof PyError && err.type === 'IndexError'))) {
-        poller.log.error('first poll failed', errFields(err))
-        return giveUp('setup', `cannot read the pipeline on ${forge.host} through ${forge.cli}: ${pyMessage(err)}`)
+      if (err instanceof AuthError) return giveUp('auth', `${loginHint(forge.cli, forge.host)} (${err.message})`)
+      if (err instanceof ApiError || isShape(err)) {
+        poller.log.error('first poll failed', { err: errorMessage(err) })
+        return giveUp('setup', `cannot read the pipeline on ${forge.host} through ${forge.cli}: ${errorMessage(err)}`)
       }
       throw err
     }
@@ -385,8 +389,8 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
         snap = await poller.poll()
       } catch (err) {
         if (!(err instanceof AuthError)) throw err
-        poller.log.error('token refused', errFields(err))
-        return giveUp('auth', `${forge.loginHint()} (${err.message})`)
+        poller.log.error('token refused', { err: errorMessage(err) })
+        return giveUp('auth', `${loginHint(forge.cli, forge.host)} (${err.message})`)
       }
     }
   }

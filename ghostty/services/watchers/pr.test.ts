@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { Usage } from './args.ts'
 import { WARNED, babysits, loadNotes, notesPath, prBase, setNotes } from './babysit.ts'
 import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixture } from './fixtures/box.ts'
-import { ApiError, AuthError, type Job } from './forge.ts'
+import { ApiError, AuthError, loginHint } from '../../core/forge.ts'
+import type { Job } from './forge.ts'
 import { type PrForge, type PrState, type Snap, LOG, PrGitHub, PrGitLab, TOLD, UPGRADED, approvalOutcomes, findRemote, isWatcher, loadPrState, main, report, savePrState, takeLock } from './pr.ts'
-import { PyError } from './py.ts'
+import { ShapeError } from './reply.ts'
 import { emitter } from './shared.ts'
 
 const URL = 'https://github.com/u/gad/pull/91'
+const down = (): ApiError => new ApiError('down', 'failed', ['gh', 'api'], 1)
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
 
@@ -159,7 +161,7 @@ describe('report', () => {
     for (const [behind, rebase, want] of seq) assert.deepEqual(poll(snap({ behind, needs_rebase: rebase, conflict: false }), st), want, `${behind} ${rebase}`)
   })
 
-  test('the comment line, a long body, a None body', () => {
+  test('the comment line, a long body, no body', () => {
     const st = fresh()
     assert.deepEqual(poll(snap({ comments: [comment('rc:1', { where: 'src/a.py:3', body: 'Fix  this\n\nplease' })] }), st), ['[comment] @alice on src/a.py:3: "Fix this please" id=rc:1 https://x/rc:1'])
     assert.ok(poll(snap({ comments: [comment('ic:2', { body: 'x'.repeat(300) })] }), st)[0].includes(`"${'x'.repeat(239)}…"`))
@@ -190,7 +192,7 @@ describe('report', () => {
     assert.deepEqual(poll(snap({ reviews: r }), st), [])
   })
 
-  test('the saved state is Python’s, byte for byte, and a reload repeats nothing', () => {
+  test('the saved state keeps every told event, and a reload repeats nothing', () => {
     const st = fresh()
     const s = snap({
       checks: [chk(3, 'test', 'unit', 'failed'), chk(4, 'test', 'e2e', 'pending', { waited: 40 })],
@@ -203,10 +205,14 @@ describe('report', () => {
     assert.equal(poll(s, st).length, 6)
     const path = join(b.cache, 'state.json')
     savePrState(path, st)
-    assert.equal(
-      readFileSync(path, 'utf8'),
-      `{"comments": ["rc:1"], "events": ["${A}:3:failed", "${A}:4:stuck", "review:rv:1"], "sha": "${A}", "conflict": true, "lagging": [true, false], "resolved": []}`,
-    )
+    assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), {
+      comments: ['rc:1'],
+      events: [`${A}:3:failed`, `${A}:4:stuck`, 'review:rv:1'],
+      sha: A,
+      conflict: true,
+      lagging: [true, false],
+      resolved: [],
+    })
     const again = loadPrState(path)
     assert.ok(again)
     assert.deepEqual(poll(s, again), [])
@@ -233,7 +239,6 @@ function stand(snaps: (Snap | Error)[], before?: (left: number) => void): PrForg
     project: 'u/gad',
     cli: 'gh',
     me: async () => 'me',
-    loginHint: () => 'log in',
     problem: () => null,
     snapshot: async () => {
       before?.(snaps.length)
@@ -310,22 +315,22 @@ describe('the watch loop', () => {
 
   test('failed polls tell [error] at the Settings count, and fractions read as the default', async () => {
     writeFileSync(b.settings, '{"prBabysit.errorAfter": 2}')
-    const [, lines] = await watch(stand([new ApiError('down'), new ApiError('down'), new ApiError('down'), snap({ state: 'merged' })]), '--session', 's1')
+    const [, lines] = await watch(stand([down(), down(), down(), snap({ state: 'merged' })]), '--session', 's1')
     assert.deepEqual(lines.filter(l => l.startsWith('[error]')), ['[error] API calls failed 2 polls in a row, still retrying: down'])
     writeFileSync(b.settings, '{"prBabysit.interval": 30.5, "prBabysit.errorAfter": 1.5}')
-    const [, more] = await watch(stand([...Array.from({ length: 5 }, () => new ApiError('down')), snap({ state: 'merged' })]), '--session', 's2')
+    const [, more] = await watch(stand([...Array.from({ length: 5 }, down), snap({ state: 'merged' })]), '--session', 's2')
     assert.deepEqual(more.filter(l => l.startsWith('[error]')), ['[error] API calls failed 5 polls in a row, still retrying: down'])
     assert.match(more.at(-3) ?? '', /polling every 60s/)
   })
 
-  test('a reply it cannot read is retried and told in Python’s words', async () => {
-    const [code, lines] = await watch(stand([new PyError('KeyError', "'head'"), new PyError('TypeError', "'NoneType' object is not subscriptable"), snap({ state: 'merged' })]), '--session', 's1')
+  test('a reply it cannot read is retried', async () => {
+    const [code, lines] = await watch(stand([new ShapeError('no "head" in the answer'), new TypeError("Cannot read properties of null (reading 'sha')"), snap({ state: 'merged' })]), '--session', 's1')
     assert.deepEqual([code, lines.at(-1)], [0, `[merged] ${URL}`])
   })
 
   test('an auth error mid watch ends it', async () => {
-    const [code, lines] = await watch(stand([snap(), new AuthError('HTTP 401: Bad credentials')]), '--session', 's1', '--interval', '15')
-    assert.deepEqual([code, lines.at(-1)], [2, '[auth] log in (HTTP 401: Bad credentials)'])
+    const [code, lines] = await watch(stand([snap(), new AuthError('HTTP 401: Bad credentials', 'auth', ['gh', 'api'], 1)]), '--session', 's1', '--interval', '15')
+    assert.deepEqual([code, lines.at(-1)], [2, `[auth] ${loginHint('gh', 'github.com')} (HTTP 401: Bad credentials)`])
   })
 
   function propose(id: string, fields: Record<string, unknown> = {}): string {
@@ -346,7 +351,7 @@ describe('the watch loop', () => {
       lines.filter(l => l.startsWith('[approval]')),
       [
         '[approval] reply 1-reply-good (Reply to @alice) approved: Posted the reply to @alice',
-        "[approval] proposal 2-reply-bad can't be read (KeyError: 'title'); withdraw it with the withdraw_proposal tool (id 2-reply-bad)",
+        `[approval] proposal 2-reply-bad can't be read (no "title" in the answer); withdraw it with the withdraw_proposal tool (id 2-reply-bad)`,
         '[approval] reply 3-reply-later (Reply to @bob) approved: Posted the reply to @bob',
       ],
     )
@@ -362,9 +367,9 @@ describe('the watch loop', () => {
 
   test('an unreadable approvals folder is told once', () => {
     const boom = () => {
-      throw Object.assign(new Error('EACCES'), { code: 'EACCES' })
+      throw Object.assign(new Error("EACCES: permission denied, scandir '/run/approvals'"), { code: 'EACCES' })
     }
-    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [{ text: "couldn't read the approvals folder: [Errno 13] Permission denied", ran: false }])
+    assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [{ text: "couldn't read the approvals folder: EACCES: permission denied, scandir '/run/approvals'", ran: false }])
     assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [])
   })
 })
@@ -526,7 +531,7 @@ describe('the forge side', () => {
     assert.equal(await findRemote({ host: 'gitlab.internal:8443', project: 'x/y' }, '.', async () => 'origin\tgit@gitlab.internal:x/y.git (fetch)\n'), 'origin')
   })
 
-  test('a GitHub snapshot reads conflicts, forks and paging like Python', async () => {
+  test('a GitHub snapshot reads conflicts, forks and paging', async () => {
     const routes = fixture('github_pr.json')
     b.routes(routes)
     const gh = new PrGitHub('github.com', 'u/gad', LOG)
@@ -559,7 +564,8 @@ describe('the forge side', () => {
     assert.equal(isWatcher(1, 's1', () => ['python3', '/x/watch_pr.py', 'u', '--session=s1']), true)
     assert.equal(isWatcher(1, 's1', () => ['node', '/x/ghostty/services/watchers/pr.ts', 'u', '--session', 's2']), false)
     assert.equal(isWatcher(1, 's1', () => ['sleep', '60']), false)
-    assert.equal(new PrGitHub('github.com', 'u/gad', LOG).loginHint().includes('gh auth login --hostname github.com'), true)
+    const gh = new PrGitHub('github.com', 'u/gad', LOG)
+    assert.equal(loginHint(gh.cli, gh.host).includes('gh auth login --hostname github.com'), true)
   })
 })
 

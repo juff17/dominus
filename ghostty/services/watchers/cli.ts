@@ -1,14 +1,12 @@
 // How each dominus-watch-* command runs: SIGTERM handled first thing, the
 // events written straight to stdout, a command-line mistake on stderr with
 // exit code 2, and anything unforeseen logged and told on stderr with exit
-// code 1, in the form of an uncaught Python exception. stdout stays the
-// Monitor's.
+// code 1. stdout stays the Monitor's.
 
 import { writeSync } from 'node:fs'
 
-import type { Logger } from '../../core/log.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
 import { Usage } from './args.ts'
-import { errFields, pyMessage, pyName } from './py.ts'
 import { Exit, type Write, exitOnSigterm, stdoutWriter } from './shared.ts'
 
 // --session, else the Claude Code session the watcher runs under: a
@@ -32,8 +30,8 @@ export async function cli(log: Logger, main: (argv: readonly string[], write: Wr
       code = err.code
     } else if (err instanceof Exit) code = err.code
     else {
-      log.error('watcher failed', { ...errFields(err), stack: err instanceof Error ? err.stack : undefined })
-      writeAll(2, `Traceback (most recent call last):\n${err instanceof Error ? (err.stack ?? '') : ''}\n${pyName(err)}: ${pyMessage(err)}\n`)
+      log.error('watcher failed', { err: errorMessage(err), stack: err instanceof Error ? err.stack : undefined })
+      writeAll(2, `${err instanceof Error ? (err.stack ?? errorMessage(err)) : errorMessage(err)}\n`)
       code = 1
     }
   }

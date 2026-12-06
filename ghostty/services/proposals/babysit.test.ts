@@ -11,7 +11,8 @@ import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
 import { BABYSIT_KINDS, handBack, loadNotes, mustAsk, notesPath, pushCommand } from './babysit.ts'
-import { SAFE_GIT, parsePrUrl } from './forge.ts'
+import { parsePrUrl } from '../../core/forge.ts'
+import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -63,7 +64,7 @@ function box(t: TestContext, routes: Record<string, unknown> = {}) {
   const approve = (p: Stored, left = 170, through: Exec = exec) => kindOf(p.kind).run(p, runCx(left, through))
   const notes = (values: Record<string, string>, url = GH_URL, session = 's1') => {
     const parsed = parsePrUrl(url)!
-    const path = notesPath(env, parsed.forge, parsed.number, session)
+    const path = notesPath(env, parsed.repo, parsed.number, session)
     mkdirSync(join(root, 'cache', 'pr-babysit'), { recursive: true })
     writeFileSync(path, JSON.stringify(values))
     return path

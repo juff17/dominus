@@ -4,7 +4,7 @@
 // versions, so it's REST: the user, two lists, then a call per MR, and more
 // for its approvals, threads and jobs when they may have changed.
 
-import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
+import { ApiError, CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
 import { list, time } from '../../core/coerce.ts'
 import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -428,7 +428,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const data = rec(rec(answer).data)
     if (isRecord(data.viewer)) await githubMore(host, data)
     const parsed = parseGithub(answer, host)
-    if (!parsed) throw new CallFailed({ err: 'not a GraphQL answer', exit: 0 }, cmd)
+    if (!parsed) throw new ApiError('not a GraphQL answer', 'failed', cmd, 0)
     return parsed
   }
 

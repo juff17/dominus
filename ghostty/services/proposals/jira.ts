@@ -22,9 +22,9 @@ import { dir, file } from '../../core/contract.ts'
 import { isRecord, readPlain, readPlainBytes, rec } from '../../core/json.ts'
 import { errCode, errorMessage } from '../../core/log.ts'
 import { envFile, readEnv } from '../../settings/env.ts'
-import { browseUrl, trimSite } from '../tickets/jira.ts'
-import { log, pyStr, splitLines } from './forge.ts'
-import type { Clock, Fetch, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
+import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
+import { lines, log, text as asText } from './forge.ts'
+import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
 type Env = Record<string, string | undefined>
@@ -43,16 +43,10 @@ const PICTURES = [
 export const MAX_PICTURE = 20 * 1024 * 1024
 const SCOPES = 'write:comment:jira and write:attachment:jira'
 
-// A call that failed: the message is safe to show and log.
+// A screenshot, link or login this won't use: the message is safe to show.
 export class JiraError extends Error {}
 
-// Jira refused the token, or there is none.
-export class JiraAuthError extends JiraError {}
-
 // ------------------------------------------------------------ credentials
-
-// Holds the token: never logged, never spread into a log's fields.
-export type JiraLogin = { site: string; email: string; token: string; isClassic: boolean }
 
 // The login, as Tickets reads it: .env, with any JIRA_* set in the
 // environment over it.
@@ -71,7 +65,7 @@ export function config(env: Env): JiraLogin {
       }
     },
   })
-  if (unread && !values.JIRA_API_TOKEN) throw new JiraAuthError(`No Jira login: ${path} can't be read (${unread})`)
+  if (unread && !values.JIRA_API_TOKEN) throw new JiraError(`No Jira login: ${path} can't be read (${unread})`)
   let site = trimSite(values.JIRA_SITE ?? '')
   if (site && !site.startsWith('https://')) site = `https://${site.replace(/^http:\/\//, '')}`
   const gone = (
@@ -83,64 +77,36 @@ export function config(env: Env): JiraLogin {
   )
     .filter(([, v]) => !v)
     .map(([k]) => k)
-  if (gone.length) throw new JiraAuthError(`No Jira login: ${gone.join(', ')} not set in ${path}`)
-  return { site, email: values.JIRA_EMAIL as string, token: values.JIRA_API_TOKEN as string, isClassic: values.JIRA_TOKEN_KIND === 'classic' }
+  if (gone.length) throw new JiraError(`No Jira login: ${gone.join(', ')} not set in ${path}`)
+  return { site, email: values.JIRA_EMAIL as string, token: values.JIRA_API_TOKEN as string, kind: values.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped' }
 }
 
 // ------------------------------------------------------------ calls
 
-const basic = (c: JiraLogin): string => `Basic ${Buffer.from(`${c.email}:${c.token}`).toString('base64')}`
+type CallCx = { fetch: FetchLike; clock?: Clock }
+type CallOpts = { method?: string; body?: Uint8Array | string; headers?: Record<string, string> }
 
-type CallCx = { fetch: Fetch; clock?: Clock }
-type CallOpts = { method?: string; body?: Uint8Array | string; headers?: Record<string, string>; isAuthed?: boolean }
-
-// Why a fetch got no answer, without anything of the request in it.
-function whyNoAnswer(e: unknown): string {
-  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return 'timed out'
-  const cause = e instanceof Error ? (e as Error & { cause?: unknown }).cause : undefined
-  return errorMessage(cause ?? e)
-}
-
-// A redirect is a failure (redirect: 'manual'): following it would send the
-// token on to wherever it points (an SSO host, plain http), and turn a POST
-// into a GET that posts nothing yet reads as done.
-async function call(cx: CallCx, c: JiraLogin, url: string, { method = 'GET', body, headers = {}, isAuthed = true }: CallOpts = {}): Promise<unknown> {
-  const path = new URL(url).pathname
-  const all: Record<string, string> = { Accept: 'application/json', ...headers }
-  if (isAuthed) all.Authorization = basic(c)
+// A call inside the approval's deadline. A refused token says which scopes
+// the comment needs.
+async function call(cx: CallCx, c: JiraLogin, url: string, opts: CallOpts = {}): Promise<unknown> {
   const seconds = Math.max(1, Math.min(TIMEOUT_S, cx.clock ? cx.clock.left() : TIMEOUT_S))
-  let r: Awaited<ReturnType<Fetch>>
   try {
-    r = await cx.fetch(url, { method, headers: all, ...(body !== undefined ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(seconds * 1000) })
+    return await jiraCall(cx.fetch, c, url, { ...opts, timeoutMs: seconds * 1000 })
   } catch (e) {
-    throw new JiraError(`Jira didn't answer on ${path}: ${whyNoAnswer(e)}`)
-  }
-  if (r.status === 401 || r.status === 403) throw new JiraAuthError(`Jira refused the hub's token (HTTP ${r.status} on ${path}): it needs ${SCOPES}, as README.md's Jira part says`)
-  if (!r.ok) throw new JiraError(`HTTP ${r.status} on ${path}`)
-  let text: string
-  try {
-    text = await r.text()
-  } catch (e) {
-    throw new JiraError(`Jira didn't answer on ${path}: ${whyNoAnswer(e)}`)
-  }
-  try {
-    return text ? JSON.parse(text) : null
-  } catch {
-    throw new JiraError(`Not JSON from ${path}`)
+    if (e instanceof JiraFailed && e.why === 'auth') throw new JiraFailed('auth', `Jira refused the hub's token (${e.message}): it needs ${SCOPES}, as README.md's Jira part says`, e.status)
+    throw e
   }
 }
 
 export async function base(cx: CallCx, c: JiraLogin): Promise<string> {
-  if (c.isClassic) return c.site
-  const info = await call(cx, c, `${c.site}/_edge/tenant_info`, { isAuthed: false })
-  const cloud = isRecord(info) ? info.cloudId : undefined
-  if (!cloud || !/^[A-Za-z0-9-]+$/.test(String(cloud))) throw new JiraError(`No cloud id from ${c.site}/_edge/tenant_info`)
-  return `https://api.atlassian.com/ex/jira/${String(cloud)}`
+  if (c.kind === 'classic') return c.site
+  const seconds = Math.max(1, Math.min(TIMEOUT_S, cx.clock ? cx.clock.left() : TIMEOUT_S))
+  return (await cloudBase(cx.fetch, c, seconds * 1000)).base
 }
 
 // ------------------------------------------------------------ pictures
 
-// os.path.realpath: as far as the path exists, its links followed, and the
+// The real path as far as it exists, its links followed, and the
 // rest as written.
 function realPath(p: string): string {
   try {
@@ -183,8 +149,8 @@ export function picture(path: string, env: Env): Buffer {
   return data
 }
 
-// os.path.basename: after the last /, nothing when it ends in one.
-const pyBasename = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
+// The part after the last /, nothing when it ends in one.
+const lastPart = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
 
 // The name each screenshot is attached under: its own, made unique within
 // the comment (screens/01.png and terminal/01.png both go).
@@ -192,7 +158,7 @@ export function names(paths: readonly string[]): Map<string, string> {
   const out = new Map<string, string>()
   const seen = new Set<string>()
   for (const path of paths) {
-    const base = pyBasename(path)
+    const base = lastPart(path)
     const suffix = extname(base)
     const stem = base.slice(0, base.length - suffix.length)
     let name = `${stem}${suffix}`
@@ -219,8 +185,8 @@ async function upload(cx: CallCx, c: JiraLogin, root: string, key: string, name:
 
 // ------------------------------------------------------------ Markdown to wiki markup
 
-// The converter's \s, \w and \d, as Python's re has them: \s takes in \x1c
-// to \x1f, and \w and \d every script's letters and digits.
+// Space, word and digit for the converter: every script's letters and
+// digits count, since a comment may be in any language.
 const S = '[\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]'
 // The inside of \w's class, for patterns that add to it.
 const W = '\\p{L}\\p{N}_'
@@ -312,16 +278,16 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
   const attached = attachedIn instanceof Map ? attachedIn : new Map(Object.entries(attachedIn))
   const used: string[] = []
   const shown: Shown = (ref, caption) => {
-    const name = attached.get(ref) || attached.get(pyBasename(ref))
+    const name = attached.get(ref) || attached.get(lastPart(ref))
     // Not one of its screenshots: the text as written, as text.
     if (!name) return wikiEscape(`![${caption}](${ref})`)
     used.push(name)
     return `!${name}|thumbnail!${caption ? ` _${wikiEscape(caption)}_` : ''}`
   }
-  const lines = splitLines(markdown)
+  const rows = lines(markdown)
   const out: string[] = []
   let fence: string | null = null
-  for (const [at, line] of lines.entries()) {
+  for (const [at, line] of rows.entries()) {
     const m = FENCE.exec(line)
     if (fence !== null) {
       if (m && m[1] === fence) {
@@ -337,10 +303,10 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
     }
     // A table: its header (the row above a |---| rule) as ||h||, its rows as
     // |a|, the rule itself gone.
-    if (TABLE_RULE.test(line) && at && firstRow(lines, at - 1)) continue
+    if (TABLE_RULE.test(line) && at && firstRow(rows, at - 1)) continue
     if (TABLE_ROW.test(line)) {
       const row = cells(line).map(c => cell(inline(c, shown)))
-      const header = firstRow(lines, at) && at + 1 < lines.length && TABLE_RULE.test(lines[at + 1])
+      const header = firstRow(rows, at) && at + 1 < rows.length && TABLE_RULE.test(rows[at + 1])
       out.push(header ? `||${row.join('||')}||` : `|${row.join('|')}|`)
       continue
     }
@@ -389,7 +355,7 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
   if (pictures.length) {
     const issue = rec(await call(cx, c, `${root}/rest/api/2/issue/${key}?fields=attachment`))
     const list = rec(issue.fields).attachment
-    const have = new Set((Array.isArray(list) ? list : []).filter(isRecord).map(a => `${pyStr(a.filename)}\0${pyStr(a.size)}`))
+    const have = new Set((Array.isArray(list) ? list : []).filter(isRecord).map(a => `${asText(a.filename)}\0${asText(a.size)}`))
     for (const [path, data] of pictures) {
       const name = attached.get(path) as string
       if (have.has(`${name}\0${data.length}`)) continue
@@ -403,13 +369,13 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
   // By file name only where one screenshot has it: two that share it
   // (screens/01.png, terminal/01.png) are placed by their paths.
   const count = new Map<string, number>()
-  for (const p of attached.keys()) count.set(pyBasename(p), (count.get(pyBasename(p)) ?? 0) + 1)
+  for (const p of attached.keys()) count.set(lastPart(p), (count.get(lastPart(p)) ?? 0) + 1)
   const lookup = new Map(attached)
   for (const [i, path] of images.entries()) {
     const source = sources[i]
     if (source && !lookup.has(source)) lookup.set(source, attached.get(path) as string)
   }
-  for (const [p, n] of attached) if (count.get(pyBasename(p)) === 1) lookup.set(pyBasename(p), n)
+  for (const [p, n] of attached) if (count.get(lastPart(p)) === 1) lookup.set(lastPart(p), n)
   const text = wiki(body, lookup)
   cx.clock.inTime('posting the comment')
   const made = await call(cx, c, `${root}/rest/api/2/issue/${key}/comment`, {
@@ -417,7 +383,7 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
     body: JSON.stringify({ body: text }),
     headers: { 'Content-Type': 'application/json' },
   })
-  const cid = isRecord(made) ? pyStr(made.id ?? '') : ''
+  const cid = isRecord(made) ? asText(made.id ?? '') : ''
   const link = `${c.site}/browse/${key}${cid ? `?focusedCommentId=${cid}` : ''}`
   log.info('comment posted', { id: key, comment: cid, images: pictures.length })
   return link
@@ -440,7 +406,7 @@ function copyIn(env: Env, shots: readonly { real: string; data: Buffer }[]): str
   return shots.map(({ real, data }, i) => {
     const folder = join(batch, String(i))
     mkdirSync(folder, { recursive: true, mode: 0o700 })
-    const path = join(folder, pyBasename(real))
+    const path = join(folder, lastPart(real))
     writeFileSync(path, data, { flag: 'wx', mode: 0o600 })
     return path
   })
@@ -495,7 +461,7 @@ async function posted(p: Stored, cx: RunCx): Promise<Ran> {
   const images = Array.isArray(p.images) ? p.images.map(String) : []
   const sources = Array.isArray(p.image_sources) ? p.image_sources.map(String) : []
   const link = await comment(cx, String(p.pr.url), typeof p.body === 'string' ? p.body : '', images, sources)
-  return { message: `Posted to ${pyStr(p.pr.number)}`, extra: { url: link } }
+  return { message: `Posted to ${asText(p.pr.number)}`, extra: { url: link } }
 }
 
 export const jira: Kind = { kinds: ['jira'], isEditable: true, build: buildJira, run: posted }

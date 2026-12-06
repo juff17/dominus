@@ -1,0 +1,107 @@
+// The forge layer every reader shares: links, hosts, calls and their failures.
+
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+import { execWith, fakeForge } from '../../tests/fixtures/proposals/fake-forge.ts'
+import { ApiError, AuthError, type Exec, api, cliCall, commitParents, forHost, pages, parsePrUrl, parseRemote, quote, splitUrl, testsHead } from './forge.ts'
+import { logger } from './log.ts'
+import type { RunResult } from './proc.ts'
+
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'core-forge-'))
+const log = logger('test')
+
+const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: 'u/gad' } as const
+const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: 'grp/sub/gad' } as const
+
+// A runner that answers every call with `r`.
+const answering = (r: Partial<RunResult>): Exec => async () => ({ ok: false, out: '', err: '', exit: 1, ...r })
+
+test('splitUrl keeps a port the URL names and drops the scheme’s own', () => {
+  assert.deepEqual(splitUrl('https://gitlab.internal:8443/x/y/-/pipelines/3'), ['gitlab.internal:8443', 'x/y/-/pipelines/3'])
+  assert.deepEqual(splitUrl('https://gitlab.internal:443/x/y/'), ['gitlab.internal', 'x/y'])
+  assert.deepEqual(splitUrl('http://ci.local:80/a/b'), ['ci.local', 'a/b'])
+  assert.equal(splitUrl('not a url'), null)
+  assert.equal(splitUrl('https://gitlab.internal:99999/x/y'), null)
+})
+
+test('a PR or MR link names its forge by its path, whatever the host is called', () => {
+  assert.deepEqual(parsePrUrl('https://github.com/u/gad/pull/91'), { repo: GH, number: 91 })
+  assert.deepEqual(parsePrUrl('https://github.com/u/gad/pull/91/files'), { repo: GH, number: 91 })
+  assert.deepEqual(parsePrUrl('https://gitlab.com/grp/sub/gad/-/merge_requests/91'), { repo: GL, number: 91 })
+  assert.deepEqual(parsePrUrl('https://code.acme.com:8443/a/b/-/merge_requests/7')?.repo, { kind: 'gitlab', cli: 'glab', host: 'code.acme.com:8443', project: 'a/b' })
+  assert.equal(parsePrUrl('https://github.com/u/gad/issues/91'), null)
+  assert.equal(parsePrUrl('nonsense'), null)
+})
+
+test('forHost goes by the name and says null when it cannot tell', () => {
+  assert.equal(forHost('github.com'), 'github')
+  assert.equal(forHost('github.acme.com'), 'github')
+  assert.equal(forHost('gitlab.com'), 'gitlab')
+  assert.equal(forHost('gitlab.internal:8443'), 'gitlab')
+  assert.equal(forHost('ci.example.com'), null)
+  // Only the first label counts.
+  assert.equal(forHost('code.github-mirror.example.com'), null)
+})
+
+test('a refused or missing login is an AuthError, anything else an ApiError with stderr’s last line', async () => {
+  for (const err of ['HTTP 401: Bad credentials', 'glab auth login first', 'populate the GH_TOKEN environment variable with a token']) {
+    await assert.rejects(cliCall(answering({ err, exit: 4 }), log, () => 1000)(['gh', 'api', 'x']), AuthError, err)
+  }
+  await assert.rejects(cliCall(answering({ err: 'some detail\nHTTP 502', exit: 1 }), log, () => 1000)(['gh', 'api', 'x']), (e: unknown) => e instanceof ApiError && e.message === 'HTTP 502')
+  await assert.rejects(cliCall(answering({ err: '', exit: 3 }), log, () => 1000)(['gh']), (e: unknown) => e instanceof ApiError && e.message === 'exit 3')
+  assert.equal(await cliCall(answering({ ok: true, out: 'ok\n', exit: 0 }), log, () => 1000)(['gh']), 'ok\n')
+})
+
+test('pages until a short page; a full last page costs one more call', async () => {
+  const forge = fakeForge({ 'items?per_page=100&page=1': Array.from({ length: 100 }, (_, i) => i), 'items?per_page=100&page=2': [1, 2, 3] })
+  const cx = cliCall(execWith(forge), log, () => 1000)
+  assert.equal((await pages(cx, GH, 'items')).length, 103)
+  assert.deepEqual(forge.calls.map(c => c.path), ['items?per_page=100&page=1', 'items?per_page=100&page=2'])
+  forge.reset()
+  forge.routes['items?per_page=100&page=2'] = []
+  assert.equal((await pages(cx, GH, 'items')).length, 100)
+  assert.equal(forge.calls.length, 2)
+  forge.serve({ 'runs?x=1&per_page=100&page=1': { check_runs: [1, 2] } })
+  assert.deepEqual(await pages(cx, GH, 'runs?x=1', 'check_runs'), [1, 2])
+})
+
+test('an empty answer is null, and a GET is the path alone', async () => {
+  const forge = fakeForge({ empty: { _raw: '' }, blank: { _raw: '  \n' } })
+  const cx = cliCall(execWith(forge), log, () => 1000)
+  assert.equal(await api(cx, GL, 'empty'), null)
+  assert.equal(await api(cx, GL, 'blank'), null)
+  assert.deepEqual(forge.calls[0].argv, ['api', '--hostname', 'gitlab.com', 'empty'])
+})
+
+test('GitLab takes the project path as one escaped segment', () => {
+  assert.equal(quote('grp/sub/gad'), 'grp%2Fsub%2Fgad')
+  assert.equal(quote("a b(c)!'*~"), "a%20b%28c%29%21%27%2A~")
+})
+
+
+test('a run stopped at its timeout says so, and a missing CLI is an ApiError that says missing', async () => {
+  await assert.rejects(cliCall(answering({ exit: null, code: 'ETIMEDOUT' }), log, () => 90_000)(['gh']), (e: unknown) => e instanceof ApiError && e.message === 'no answer in 90 s')
+  await assert.rejects(cliCall(answering({ err: 'spawn glab ENOENT', exit: null }), log, () => 1000)(['glab']), (e: unknown) => e instanceof ApiError && e.why === 'missing')
+})
+
+test('a merged-results pipeline tests the head when its merge commit has the head for a parent', async () => {
+  const forge = fakeForge({ 'projects/grp%2Fsub%2Fgad/repository/commits/m1': { parent_ids: ['base', 'h1'] } })
+  const call = cliCall(execWith(forge), log, () => 1000)
+  const parents = (sha: string) => commitParents(call, GL, sha)
+  assert.equal(await testsHead(parents, 91, '', 'h1', 'h1'), true)
+  assert.equal(await testsHead(parents, 91, 'refs/merge-requests/91/merge', 'm1', 'h1'), true)
+  assert.equal(await testsHead(parents, 91, 'refs/merge-requests/91/train', 'm1', 'h2'), false)
+  assert.equal(await testsHead(parents, 92, 'refs/merge-requests/91/merge', 'm1', 'h1'), false, 'another MR’s pipeline')
+  assert.equal(await testsHead(parents, 91, 'main', 'm1', 'h1'), false)
+})
+
+test('a git remote names its host and project, without a port', () => {
+  assert.deepEqual(parseRemote('git@github.com:u/gad.git'), ['github.com', 'u/gad'])
+  assert.deepEqual(parseRemote('https://gitlab.internal:8443/grp/sub/gad.git'), ['gitlab.internal', 'grp/sub/gad'])
+  assert.deepEqual(parseRemote('ssh://git@host:2222/a/b'), ['host', 'a/b'])
+  assert.deepEqual(parseRemote('nonsense'), ['', ''])
+})

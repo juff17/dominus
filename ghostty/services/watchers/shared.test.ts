@@ -6,9 +6,10 @@ import { afterEach, beforeEach, describe, test } from 'node:test'
 import { logger } from '../../core/log.ts'
 import { parse } from './args.ts'
 import { type Box, box, capture } from './fixtures/box.ts'
-import { ApiError, AuthError, GitHub, TimeoutExpired, duration, forHost, parseRemote, progress, run, splitUrl, stages, type Job } from './forge.ts'
-import { PyError, get, item, pyJson, pyRepr, quote } from './py.ts'
-import { MAX_AGE, emitter, failureText, firstCall, flat, lockHeld, pollFailed, runs, sessionState, shlexSplit, stoppedByUser, takeLock } from './shared.ts'
+import { ApiError, AuthError, forHost, loginHint, parseRemote, splitUrl } from '../../core/forge.ts'
+import { callFor, duration, progress, stages, type Job } from './forge.ts'
+import { ShapeError, need, opt } from './reply.ts'
+import { MAX_AGE, emitter, failureText, firstCall, flat, lockHeld, pollFailed, runs, sessionState, shellWords, stoppedByUser, takeLock } from './shared.ts'
 
 const log = logger('watch_test')
 
@@ -23,28 +24,18 @@ afterEach(() => {
   b.cleanup()
 })
 
-describe('Python’s words', () => {
-  test('repr, json.dumps and quote', () => {
-    assert.equal(pyRepr('head'), "'head'")
-    assert.equal(pyRepr("it's"), `"it's"`)
-    assert.equal(pyRepr(['gh', 'api', null, true, 1.5]), "['gh', 'api', None, True, 1.5]")
-    assert.equal(pyJson({ a: ['x', 'é'], b: null, c: true }), '{"a": ["x", "\\u00e9"], "b": null, "c": true}')
-    assert.equal(pyJson({ id: 'p', pr: { key: 'k' } }, 2), '{\n  "id": "p",\n  "pr": {\n    "key": "k"\n  }\n}')
-    assert.equal(quote('release 1.x'), 'release%201.x')
-    assert.equal(quote('grp/sub/gad', ''), 'grp%2Fsub%2Fgad')
-  })
-
-  test('d[k] and d.get(k) fail as Python’s do', () => {
-    assert.throws(() => item({}, 'head'), (e: unknown) => e instanceof PyError && e.type === 'KeyError' && e.message === "'head'")
-    assert.throws(() => item(null, 'head'), /'NoneType' object is not subscriptable/)
-    assert.throws(() => get(null, 'x'), /'NoneType' object has no attribute 'get'/)
-    assert.throws(() => item([], 0), /list index out of range/)
+describe('replies and failures', () => {
+  test('a missing field or a value of the wrong kind is a ShapeError naming it', () => {
+    assert.throws(() => need({}, 'head'), (e: unknown) => e instanceof ShapeError && e.message === 'no "head" in the answer')
+    assert.throws(() => need(null, 'head'), /expected an object with "head", got null/)
+    assert.throws(() => opt([], 'x'), /expected an object with "x", got a list/)
+    assert.equal(opt({ x: null }, 'x', 'd'), 'd')
   })
 
   test('a failure in each class', () => {
-    assert.equal(failureText(5, new ApiError('HTTP 502')), 'API calls failed 5 polls in a row, still retrying: HTTP 502')
-    assert.equal(failureText(5, new PyError('KeyError', "'head'")), "replies could not be read 5 polls in a row (a changed API, or a bug in the watcher), still retrying: KeyError: 'head'")
-    assert.equal(new TimeoutExpired(['gh', 'api', 'user'], 90).message, "Command '['gh', 'api', 'user']' timed out after 90 seconds")
+    const api = new ApiError('HTTP 502', 'failed', ['gh'], 1)
+    assert.equal(failureText(5, api), 'API calls failed 5 polls in a row, still retrying: HTTP 502')
+    assert.equal(failureText(5, new ShapeError('no "head" in the answer')), 'replies could not be read 5 polls in a row (a changed API, or a bug in the watcher), still retrying: no "head" in the answer')
   })
 })
 
@@ -52,7 +43,7 @@ describe('events', () => {
   test('a failing API is told at the count, then again much later', () => {
     const said: string[] = []
     const emit = (tag: string, msg: unknown) => void said.push(`[${tag}] ${msg}`)
-    for (let n = 1; n <= 100; n++) pollFailed(emit, log, n, 5, new ApiError('HTTP 502'))
+    for (let n = 1; n <= 100; n++) pollFailed(emit, log, n, 5, new ApiError('HTTP 502', 'failed', [], 1))
     assert.deepEqual(said, [5, 50, 100].map(n => `[error] API calls failed ${n} polls in a row, still retrying: HTTP 502`))
   })
 
@@ -69,7 +60,7 @@ describe('events', () => {
     const slept: number[] = []
     const got = await firstCall(
       async () => {
-        if (++calls < 3) throw new ApiError('error connecting to api.github.com')
+        if (++calls < 3) throw new ApiError('error connecting to api.github.com', 'failed', [], 1)
         return 'me'
       },
       log,
@@ -80,10 +71,10 @@ describe('events', () => {
     let tries = 0
     await assert.rejects(firstCall(async () => {
       tries++
-      throw new PyError('ValueError', 'not json')
+      throw new ShapeError('not JSON')
     }, log, [1, 2], async () => {}))
     assert.equal(tries, 1)
-    await assert.rejects(firstCall(async () => Promise.reject(new ApiError('HTTP 404: Not Found')), log, [1], async () => {}))
+    await assert.rejects(firstCall(async () => Promise.reject(new ApiError('HTTP 404: Not Found', 'failed', [], 1)), log, [1], async () => {}))
   })
 })
 
@@ -92,15 +83,15 @@ describe('forge calls', () => {
     for (const err of ['HTTP 401: Bad credentials', 'glab auth login first', 'populate the GH_TOKEN environment variable with a token']) {
       const r = b.apply({ PATH: '/usr/bin:/bin' })
       try {
-        await assert.rejects(run(['sh', '-c', 'printf "%s\\n" "$1" >&2; exit 4', 'sh', err], log), AuthError, err)
+        await assert.rejects(callFor(log)(['sh', '-c', 'printf "%s\\n" "$1" >&2; exit 4', 'sh', err]), AuthError, err)
       } finally {
         r()
       }
     }
     const r = b.apply({ PATH: '/usr/bin:/bin' })
     try {
-      await assert.rejects(run(['sh', '-c', "echo 'some detail' >&2; echo 'HTTP 502' >&2; exit 1"], log), (e: unknown) => e instanceof ApiError && e.message === 'HTTP 502')
-      assert.equal(await run(['sh', '-c', 'echo ok'], log), 'ok\n')
+      await assert.rejects(callFor(log)(['sh', '-c', "echo 'some detail' >&2; echo 'HTTP 502' >&2; exit 1"]), (e: unknown) => e instanceof ApiError && e.message === 'HTTP 502')
+      assert.equal(await callFor(log)(['sh', '-c', 'echo ok']), 'ok\n')
     } finally {
       r()
     }
@@ -123,7 +114,7 @@ describe('forge calls', () => {
     assert.equal(forHost('github.acme.com'), 'github')
     assert.equal(forHost('gitlab.internal:8443'), 'gitlab')
     assert.equal(forHost('code.github-mirror.example.com'), null)
-    assert.equal(new GitHub('', '', log).loginHint().startsWith("gh isn't logged in, or"), true)
+    assert.equal(loginHint('gh', '').startsWith("gh isn't logged in, or"), true)
   })
 
   test('stages, progress and duration', () => {
@@ -162,7 +153,7 @@ describe('stops', () => {
     const stopped = 'dominus-watch-logs docker api --since 2026-12-04T10:00:00Z'
     assert.equal(runs(stopped, ['dominus-watch-logs', 'docker', 'api', '--since=2026-12-04T10:30:00Z'], ['--since']), true)
     assert.equal(runs(stopped, ['dominus-watch-logs', 'docker', 'api', '--since=2026-12-04T10:30:00Z']), false)
-    assert.deepEqual(shlexSplit(`a "b \\" c" 'd e'f`), ['a', 'b " c', 'd ef'])
+    assert.deepEqual(shellWords(`a "b \\" c" 'd e'f`), ['a', 'b " c', 'd ef'])
   })
 
   test('a request for this watch is taken once; others and old ones are left or dropped', () => {
@@ -206,10 +197,10 @@ describe('locks and state', () => {
     assert.deepEqual(['h_p_1.s1.json', 'h_p_1.s1.notes.json', 'h_p_1.v2.x.json', 'h_p_1.lock-holder'].map(f => existsSync(join(b.cache, 'pr-babysit', f))), [false, false, true, true])
   })
 
-  test('argparse words: prefixes, --x=v, and the errors', () => {
+  test('options: --x=v, a flag, and the errors', () => {
     const spec = { prog: 'p', positionals: [{ dest: 'url' }], options: [{ flags: ['--session'], dest: 'session' }, { flags: ['--stuck-after'], dest: 'stuck', int: true }, { flags: ['--once'], dest: 'once', kind: 'flag' as const }] }
-    assert.deepEqual(parse(spec, ['u', '--sess', 's1', '--stuck-after=5', '--once']), { url: 'u', session: 's1', stuck: 5, once: true })
-    assert.throws(() => parse(spec, ['u', '--stuck-after', 'x']), /argument --stuck-after: invalid int value: 'x'/)
+    assert.deepEqual(parse(spec, ['u', '--session', 's1', '--stuck-after=5', '--once']), { url: 'u', session: 's1', stuck: 5, once: true })
+    assert.throws(() => parse(spec, ['u', '--stuck-after', 'x']), /--stuck-after.*needs a whole number, not "x"/)
     assert.throws(() => parse(spec, []), /the following arguments are required: url/)
     assert.throws(() => parse(spec, ['u', 'v']), /unrecognized arguments: v/)
   })

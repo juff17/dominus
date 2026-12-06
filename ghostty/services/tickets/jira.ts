@@ -1,6 +1,7 @@
-// The Jira the board reads. It reads, never writes: agents make the two
-// writes a ticket gets (assign, one move) through the Atlassian MCP, and an
-// approved comment is posted by dominusd (services/proposals/jira.ts).
+// The one Jira client: the board's reads, and the call and gateway lookup
+// that dominusd's approved comments (services/proposals/jira.ts) post through.
+// Agents make the two writes a ticket gets (assign, one move) through the
+// Atlassian MCP.
 //
 // A scoped token works only through the api.atlassian.com gateway, which
 // needs the site's cloud id; a classic one works on the site itself. Every
@@ -12,11 +13,10 @@ import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import type { Board, BoardChoice, Column, Failure, Person, Phase, Sprint, Ticket, Tracker, Why } from './tracker.ts'
 
-export type JiraConfig = {
-  site: string
-  email: string
-  token: string
-  kind: 'scoped' | 'classic'
+// Holds the token: never logged, never spread into a log's fields.
+export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
+
+export type JiraConfig = JiraLogin & {
   // '' until tenant_info is asked once.
   cloudId: string
   boardId: string
@@ -27,8 +27,8 @@ export type JiraConfig = {
 // The part of fetch this uses, so tests pass their own.
 export type FetchLike = (
   url: string,
-  init: { method?: string; headers: Record<string, string>; body?: string; signal?: AbortSignal },
-) => Promise<{ ok: boolean; status: number; headers: { get(name: string): string | null }; text(): Promise<string> }>
+  init: { method?: string; headers: Record<string, string>; body?: Uint8Array | string; redirect?: 'manual'; signal?: AbortSignal },
+) => Promise<{ ok: boolean; status: number; headers?: { get(name: string): string | null }; text(): Promise<string> }>
 
 export type JiraOptions = {
   config: JiraConfig
@@ -42,7 +42,9 @@ export type JiraOptions = {
   onCloudId?: (id: string) => void
 }
 
-class JiraFailed extends Error {
+// A Jira call that failed. The message is safe to show and log: it names
+// the path, never the query or the token.
+export class JiraFailed extends Error {
   readonly why: Why
   readonly status?: number
   readonly retryAfter?: number
@@ -59,6 +61,55 @@ const fail = (e: unknown): Failure =>
     ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter }
     : { ok: false, why: 'failed', err: errorMessage(e) }
 
+// ------------------------------------------------------------ calls
+
+const basic = (c: JiraLogin): string => `Basic ${Buffer.from(`${c.email}:${c.token}`).toString('base64')}`
+
+export type CallOptions = { method?: string; body?: Uint8Array | string; headers?: Record<string, string>; auth?: boolean; timeoutMs?: number }
+
+// Why a fetch got no answer, without anything of the request in it.
+function whyNoAnswer(e: unknown, ms: number): string {
+  if (e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError')) return `timed out after ${Math.round(ms / 1000)} s`
+  const cause = e instanceof Error ? (e as Error & { cause?: unknown }).cause : undefined
+  return errorMessage(cause ?? e)
+}
+
+// One call, its JSON answer (null for an empty one). A redirect is a failure
+// (redirect: 'manual'): following it would send the token on to wherever it
+// points (an SSO host, plain http), and turn a POST into a GET that posts
+// nothing yet reads as done.
+export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { method = 'GET', body, headers = {}, auth = true, timeoutMs = 10000 }: CallOptions = {}): Promise<unknown> {
+  const path = new URL(url).pathname
+  const all: Record<string, string> = { Accept: 'application/json', ...headers, ...(auth ? { Authorization: basic(c) } : {}) }
+  let r: Awaited<ReturnType<FetchLike>>
+  let text: string
+  try {
+    r = await fetch(url, { method, headers: all, ...(body !== undefined ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) })
+    if (r.status === 401 || r.status === 403) throw new JiraFailed('auth', `HTTP ${r.status} on ${path}`, r.status)
+    if (r.status === 429) {
+      const after = Number(r.headers?.get('Retry-After'))
+      throw new JiraFailed('limited', 'HTTP 429', 429, Number.isFinite(after) && after > 0 ? after : 30)
+    }
+    if (!r.ok) throw new JiraFailed('failed', `HTTP ${r.status} on ${path}`, r.status)
+    text = await r.text()
+  } catch (e) {
+    if (e instanceof JiraFailed) throw e
+    throw new JiraFailed('failed', `Jira didn't answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
+  }
+  try {
+    return text ? JSON.parse(text) : null
+  } catch {
+    throw new JiraFailed('failed', `Not JSON from ${path}`, r.status)
+  }
+}
+
+// The gateway's root for a scoped token, from the site's tenant_info.
+export async function cloudBase(fetch: FetchLike, c: JiraLogin, timeoutMs?: number): Promise<{ base: string; cloudId: string }> {
+  const info = rec(await jiraCall(fetch, c, `${trimSite(c.site)}/_edge/tenant_info`, { auth: false, timeoutMs }))
+  const id = str(info.cloudId)
+  if (!id || !/^[A-Za-z0-9-]+$/.test(id)) throw new JiraFailed('failed', `No cloud id from ${trimSite(c.site)}/_edge/tenant_info`)
+  return { base: `https://api.atlassian.com/ex/jira/${id}`, cloudId: id }
+}
 
 export const trimSite = (site: string): string => site.trim().replace(/\/+$/, '')
 export const browseUrl = (site: string, key: string): string => `${trimSite(site)}/browse/${encodeURIComponent(key)}`
@@ -174,8 +225,6 @@ export function sprintJql(teamId: string): string {
   return teamId ? `${who} AND "Team[Team]" = ${teamId}` : who
 }
 
-const basic = (email: string, token: string): string => `Basic ${Buffer.from(`${email}:${token}`).toString('base64')}`
-
 export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.now, metaMs = 15 * 60 * 1000, onCloudId }: JiraOptions): Tracker & {
   base(): Promise<string>
 } {
@@ -185,28 +234,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
   let me: Promise<Person> | null = null
   let meta: { at: number; value: BoardMeta & ReturnType<typeof pickSprint> } | null = null
 
-  async function call(url: string, auth = true): Promise<unknown> {
-    const signal = AbortSignal.timeout(timeoutMs)
-    const path = url.replace(/^https:\/\/[^/]+/, '')
-    let r: Awaited<ReturnType<FetchLike>>
-    try {
-      r = await fetch(url, { headers: { Accept: 'application/json', ...(auth ? { Authorization: basic(config.email, config.token) } : {}) }, signal })
-    } catch (e) {
-      throw new JiraFailed('failed', e instanceof Error && e.name === 'TimeoutError' ? `timed out after ${timeoutMs / 1000} s` : errorMessage(e))
-    }
-    if (r.status === 401 || r.status === 403) throw new JiraFailed('auth', `HTTP ${r.status} on ${path.split('?')[0]}`, r.status)
-    if (r.status === 429) {
-      const after = Number(r.headers.get('Retry-After'))
-      throw new JiraFailed('limited', 'HTTP 429', 429, Number.isFinite(after) && after > 0 ? after : 30)
-    }
-    if (!r.ok) throw new JiraFailed('failed', `HTTP ${r.status} on ${path.split('?')[0]}`, r.status)
-    const body = await r.text()
-    try {
-      return body ? JSON.parse(body) : null
-    } catch {
-      throw new JiraFailed('failed', `not JSON from ${path.split('?')[0]}`, r.status)
-    }
-  }
+  const call = (url: string, auth = true): Promise<unknown> => jiraCall(fetch, config, url, { auth, timeoutMs })
 
   // Calls made at once share the one tenant_info lookup; a failed one is
   // asked again next time.
@@ -214,9 +242,7 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
   async function base(): Promise<string> {
     if (config.kind === 'classic') return site
     if (!cloudId) {
-      asking ??= call(`${site}/_edge/tenant_info`, false).then(v => {
-        const id = str(rec(v).cloudId)
-        if (!id) throw new JiraFailed('failed', 'no cloud id from tenant_info')
+      asking ??= cloudBase(fetch, config, timeoutMs).then(({ cloudId: id }) => {
         cloudId = id
         onCloudId?.(id)
         return id

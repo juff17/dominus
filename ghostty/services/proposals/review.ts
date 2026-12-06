@@ -4,25 +4,8 @@
 import { createHash } from 'node:crypto'
 
 import { isRecord, rec, str } from '../../core/json.ts'
-import {
-  type Caller,
-  type Forge,
-  type Sender,
-  ApiError,
-  AuthError,
-  api,
-  forgeOf,
-  headNow,
-  log,
-  parseUrl,
-  prInfo,
-  prUrlOf,
-  proj,
-  proposing,
-  running,
-  send,
-  splitLines,
-} from './forge.ts'
+import { ApiError, AuthError, type Repo, api } from '../../core/forge.ts'
+import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send } from './forge.ts'
 import type { Kind, ProposeCx, Ran, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -33,9 +16,9 @@ type Side = 'RIGHT' | 'LEFT'
 // The diff the reviewer read, so the comment lands on the line it was
 // written about however the PR moves on: GitHub's head commit, or GitLab's
 // diff refs, which name that version of the MR's diff.
-async function pinned(cx: Caller, f: Forge, number: number): Promise<Record<string, unknown>> {
+async function pinned(cx: Caller, f: Repo, number: number): Promise<Record<string, unknown>> {
   if (f.kind === 'github') return { sha: await headNow(cx, f, number) }
-  const refs = rec(rec(await api(cx, f, `${proj(f)}/merge_requests/${number}`)).diff_refs)
+  const refs = rec(rec(await api(call(cx), f, `${proj(f)}/merge_requests/${number}`)).diff_refs)
   const keys = ['base_sha', 'start_sha', 'head_sha'] as const
   if (!keys.every(k => refs[k])) throw new ProposeError(422, 'forge-failed', 'GitLab gave no diff refs for the MR; try again once its diff is ready')
   return { sha: refs.head_sha, refs: Object.fromEntries(keys.map(k => [k, refs[k]])) }
@@ -48,7 +31,7 @@ const HUNK = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/
 export function keptLine(diff: string, line: number, side: Side): [number, number] | null {
   let old = 0
   let now = 0
-  for (const text of splitLines(diff)) {
+  for (const text of lines(diff)) {
     const m = HUNK.exec(text)
     if (m) {
       old = Number(m[1])
@@ -71,11 +54,11 @@ export function keptLine(diff: string, line: number, side: Side): [number, numbe
 // paths (a renamed file's differ), and both lines for one the change kept,
 // without which GitLab refuses it ("line_code can't be blank"). Nothing more
 // when the file or line isn't in the diff: the post says why.
-async function gitlabPlace(cx: Caller, f: Forge, number: number, path: string, line: number, side: Side): Promise<Record<string, unknown>> {
+async function gitlabPlace(cx: Caller, f: Repo, number: number, path: string, line: number, side: Side): Promise<Record<string, unknown>> {
   for (let page = 1; page <= 10; page++) {
     let files: unknown
     try {
-      files = await api(cx, f, `${proj(f)}/merge_requests/${number}/diffs?per_page=100&page=${page}`)
+      files = await api(call(cx), f, `${proj(f)}/merge_requests/${number}/diffs?per_page=100&page=${page}`)
     } catch (err) {
       // A GitLab before 15.7 has no /diffs, or it failed this once: the
       // comment goes as it would have, on the line alone.
@@ -104,7 +87,7 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
   if (sideIn !== 'new' && sideIn !== 'old') throw invalid('side is new (the new file, the default) or old (the old one)', 'side')
   const side: Side = sideIn === 'new' ? 'RIGHT' : 'LEFT'
   const pr = prInfo(url)
-  const { forge: f, number } = parseUrl(url)
+  const { repo: f, number } = parseUrl(url)
   const comment: Record<string, unknown> = { path, line, side, ...(await pinned(cx, f, number)) }
   if (f.kind !== 'github') Object.assign(comment, await gitlabPlace(cx, f, number, path, line, side))
   // Two different comments on one line are two proposals; the same one
@@ -115,7 +98,7 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
 
 // One review comment on one line of the PR's diff, as the user.
 async function runComment(p: Stored, cx: Sender): Promise<Ran> {
-  const { forge: f, number } = forgeOf(p)
+  const { repo: f, number } = forgeOf(p)
   const c = rec(p.comment)
   const body = str(p.body)
   if (f.kind === 'github') {

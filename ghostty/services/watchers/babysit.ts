@@ -15,10 +15,10 @@ import { runningNow } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { withLockSync } from '../../core/lock.ts'
-import { errCode, logger } from '../../core/log.ts'
+import { errCode, errorMessage, logger } from '../../core/log.ts'
 import type { Forge } from './forge.ts'
-import { PyError, type Dict, attributeError, errFields, get, head, isDict, isOsError, item, iter, join as pyJoin, or, pyEq, pyJson, pyName, pyMessage, pyRepr, pyStr, truthy, typeError, typeName } from './py.ts'
-import { cacheBase, stampSession } from './shared.ts'
+import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from './reply.ts'
+import { cacheBase, errFields, isSystemError, stampSession } from './shared.ts'
 
 // The approval component, which these lines are found under.
 export const LOG = logger('approval')
@@ -44,7 +44,7 @@ export function loadNotes(path: string): Notes {
   } catch {
     return {}
   }
-  if (!isDict(data)) throw attributeError(data, 'items')
+  if (!isDict(data)) throw new ShapeError(`${path} doesn't hold an object`)
   return Object.fromEntries(Object.entries(data).filter(([k, v]) => (NOTE_KEYS as readonly string[]).includes(k) && typeof v === 'string')) as Notes
 }
 
@@ -53,12 +53,15 @@ const partition = (s: string): [string, boolean, string] => {
   return at < 0 ? [s, false, ''] : [s.slice(0, at), true, s.slice(at + 1)]
 }
 
+// A --set pair it doesn't take.
+export class NotesError extends Error {}
+
 // Saves KEY=VALUE pairs (an empty VALUE clears the key) and returns what is
-// saved now. Throws a ValueError for a pair it doesn't take, saving nothing.
+// saved now. Throws a NotesError for a pair it doesn't take, saving nothing.
 export function setNotes(path: string, pairs: readonly string[]): Notes {
   for (const pair of pairs) {
     const [key, sep] = partition(pair)
-    if (!sep || !(NOTE_KEYS as readonly string[]).includes(key)) throw new PyError('ValueError', `--set takes KEY=VALUE with KEY one of ${NOTE_KEYS.join(', ')}: ${pyRepr(pair)}`)
+    if (!sep || !(NOTE_KEYS as readonly string[]).includes(key)) throw new NotesError(`--set takes KEY=VALUE with KEY one of ${NOTE_KEYS.join(', ')}: ${JSON.stringify(pair)}`)
   }
   // The agent's --set and the watcher saving the branch and remote can run
   // at once: read, change and write under one lock, so neither loses the
@@ -70,7 +73,7 @@ export function setNotes(path: string, pairs: readonly string[]): Notes {
       if (value) notes[key] = value
       else delete notes[key]
     }
-    writeAtomic(path, pyJson(stampSession(notes)))
+    writeAtomic(path, JSON.stringify(stampSession(notes)))
     return notes
   })
 }
@@ -84,12 +87,13 @@ export const showNotes = (notes: Notes): string =>
 
 export const approvalsDir = (): string => file('approvals')
 
+// An id that could name a file other than a proposal's.
+export class BadId extends Error {}
+
 // A proposal's file, refusing an id that could name another file.
 function pathOf(pid: unknown): string {
-  const s = truthy(pid) ? pid : ''
-  if (typeof s !== 'string') throw typeError(`expected string or bytes-like object, got '${typeName(s)}'`)
-  if (!/^[A-Za-z0-9_-]+$/.test(s)) throw new PyError('SystemExit', `Not an approval id: ${pyRepr(pid)}`)
-  return join(approvalsDir(), `${s}.json`)
+  if (typeof pid !== 'string' || !/^[A-Za-z0-9_-]+$/.test(pid)) throw new BadId(`Not an approval id: ${JSON.stringify(pid ?? null)}`)
+  return join(approvalsDir(), `${pid}.json`)
 }
 
 export function loadProposal(pid: unknown): Dict | null {
@@ -97,13 +101,13 @@ export function loadProposal(pid: unknown): Dict | null {
     const p: unknown = JSON.parse(readFileSync(pathOf(pid), 'utf8'))
     return isDict(p) ? p : null
   } catch (err) {
-    if (err instanceof PyError && err.type === 'SystemExit') throw err
+    if (err instanceof BadId) throw err
     return null
   }
 }
 
 function saveProposal(p: Dict): void {
-  writeAtomic(pathOf(p.id), pyJson(p, 2))
+  writeAtomic(pathOf(p.id), JSON.stringify(p, null, 2))
 }
 
 // Every proposal on file, whatever its shape. One that can't be read is
@@ -169,8 +173,7 @@ const firstTime = (...what: string[]): boolean => {
   return true
 }
 
-const unreadable = (e: unknown): boolean =>
-  (e instanceof PyError && ['SystemExit', 'KeyError', 'TypeError', 'AttributeError'].includes(e.type)) || (!(e instanceof PyError) && e instanceof TypeError)
+const unreadable = (e: unknown): boolean => e instanceof BadId || e instanceof ShapeError || e instanceof TypeError
 
 // Settled proposals of this babysit the session hasn't heard about. Each is
 // told once. Settled ones other than failures then leave, a failure staying
@@ -180,9 +183,9 @@ const unreadable = (e: unknown): boolean =>
 export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
   const events: Outcome[] = []
   for (const p of every()) {
-    if (!isDict(p) || !isDict(p.pr) || get(p.pr, 'key') !== key || get(p, 'session') !== session) continue
+    if (!isDict(p) || !isDict(p.pr) || p.pr.key !== key || p.session !== session) continue
     // One that can't be read or settled mustn't cost the others their events.
-    const pid = pyStr(get(p, 'id'))
+    const pid = show(p.id)
     let event: Outcome | null
     try {
       event = outcome(p, tell)
@@ -191,10 +194,10 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
       if (unreadable(err)) {
         if (firstTime('unreadable', pid)) {
           LOG.warn('proposal unreadable', { id: pid, ...errFields(err) })
-          event = { text: `proposal ${pid} can't be read (${pyName(err)}: ${pyMessage(err)}); withdraw it with the withdraw_proposal tool (id ${pid})`, ran: false }
+          event = { text: `proposal ${pid} can't be read (${errorMessage(err)}); withdraw it with the withdraw_proposal tool (id ${pid})`, ran: false }
           tell?.(event)
         }
-      } else if (isOsError(err)) {
+      } else if (isSystemError(err)) {
         // Told once its file is settled, so the next check tries again.
         if (firstTime('unsettled', pid)) LOG.warn('outcome not settled', { id: pid, ...errFields(err) })
       } else throw err
@@ -207,37 +210,39 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
 // The Outcome for one settled proposal, or null, and the proposal saved as
 // told or removed, after `tell` has had it.
 export function outcome(p: Dict, tell?: Tell): Outcome | null {
-  if (get(p, 'status') === 'pending' || truthy(get(p, 'reported'))) {
-    if (truthy(get(p, 'reported')) && get(p, 'status') !== 'failed') removeProposal(item(p, 'id'))
+  if (p.status === 'pending' || filled(p.reported)) {
+    if (filled(p.reported) && p.status !== 'failed') removeProposal(need(p, 'id'))
     return null
   }
-  const r = or(get(p, 'result'), {})
-  const what = `${pyStr(item(p, 'kind'))} ${pyStr(item(p, 'id'))} (${pyStr(item(p, 'title'))})`
-  const status = item(p, 'status')
+  const r = filled(p.result) ? p.result : {}
+  const what = `${show(need(p, 'kind'))} ${show(need(p, 'id'))} (${show(need(p, 'title'))})`
+  const status = need(p, 'status')
   let event: Outcome | null = null
   if (status === 'done') {
-    const edited = truthy(get(p, 'edited')) ? ` with the ${pyStr(item(p, 'kind'))} as the user edited it` : ''
-    event = { text: `${what} approved${edited}: ${pyStr(get(r, 'message', ''))}`, ran: true }
+    const edited = filled(p.edited) ? ` with the ${show(need(p, 'kind'))} as the user edited it` : ''
+    event = { text: `${what} approved${edited}: ${show(opt(r, 'message', ''))}`, ran: true }
   } else if (status === 'failed') {
-    event = { text: `${what} failed: ${pyStr(get(r, 'message', ''))}. Work out why, fix what you can, and propose it again`, ran: false }
+    event = { text: `${what} failed: ${show(opt(r, 'message', ''))}. Work out why, fix what you can, and propose it again`, ran: false }
   } else if (status === 'rejected') {
     event = { text: `${what} rejected by the user; keep it for the briefing`, ran: false }
-  } else if (status === 'handed' && item(p, 'kind') === 'move') {
-    const onto = pyStr(item(p, 'onto'))
+  } else if (status === 'handed' && need(p, 'kind') === 'move') {
+    const onto = show(need(p, 'onto'))
     event = {
-      text: `${what} approved: rebase ${pyStr(item(p, 'local'))} onto ${onto} (git rebase --onto ${onto} ${pyStr(item(p, 'lease'))}), run lint and tests, save the new lease_sha, then propose the push`,
+      text: `${what} approved: rebase ${show(need(p, 'local'))} onto ${onto} (git rebase --onto ${onto} ${show(need(p, 'lease'))}), run lint and tests, save the new lease_sha, then propose the push`,
       ran: false,
     }
   } else if (status === 'handed') {
-    const shas = pyJoin(' ', iter(get(r, 'drop', [])).map(s => head(s, 7)))
-    event = { text: `${what} approved without ${shas}: drop those commits from ${pyStr(item(p, 'local'))}, run lint and tests, then propose the push again`, ran: false }
+    const shas = items(opt(r, 'drop', []), 'drop')
+      .map(s => textIn(s, 'a dropped commit').slice(0, 7))
+      .join(' ')
+    event = { text: `${what} approved without ${shas}: drop those commits from ${show(need(p, 'local'))}, run lint and tests, then propose the push again`, ran: false }
   }
   const told = () => {
     if (tell && event) tell(event)
   }
   if (status === 'failed') return markReported(p, told) ? event : null
   // One being approved right now keeps its file, and is told next time.
-  return removeProposal(item(p, 'id'), told) ? event : null
+  return removeProposal(need(p, 'id'), told) ? event : null
 }
 
 // Saves a failed proposal as told, unless that approval is running or the
@@ -245,7 +250,7 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
 function markReported(p: Dict, before: () => void): boolean {
   if (busy(p.id)) return false
   const now = loadProposal(p.id)
-  if (now?.status !== 'failed' || !deepEq(now.result, p.result) || truthy(now.reported)) return false
+  if (now?.status !== 'failed' || !deepEq(now.result, p.result) || filled(now.reported)) return false
   before()
   now.reported = true
   saveProposal(now)
@@ -257,7 +262,8 @@ function deepEq(a: unknown, b: unknown): boolean {
     const ka = Object.keys(a)
     return ka.length === Object.keys(b).length && ka.every(k => Object.hasOwn(b, k) && deepEq(a[k], b[k]))
   }
-  return pyEq(a, b)
+  if (Array.isArray(a) && Array.isArray(b)) return a.length === b.length && a.every((x, i) => deepEq(x, b[i]))
+  return (a ?? null) === (b ?? null)
 }
 
 // Whether pr-babysit proposed it: one naming another skill's script is that
@@ -268,9 +274,9 @@ function deepEq(a: unknown, b: unknown): boolean {
 // before dominusd made proposals names the skill's script instead.
 const BABYSIT_KINDS: ReadonlySet<string> = new Set(['reply', 'push', 'retry', 'manual', 'deploy', 'move'])
 export function babysits(p: Dict): boolean {
-  const script = get(p, 'script')
+  const script = p.script
   if (typeof script === 'string') return basename(dirname(dirname(script))) === 'pr-babysit'
-  const kind = get(p, 'kind')
+  const kind = p.kind
   return typeof kind === 'string' && BABYSIT_KINDS.has(kind)
 }
 
@@ -280,16 +286,16 @@ export function babysits(p: Dict): boolean {
 export function expire(key: string, why: string): string[] {
   const gone: string[] = []
   for (const p of every()) {
-    if (!isDict(p) || !isDict(p.pr) || get(p.pr, 'key') !== key || !['pending', 'failed', 'handed'].includes(get(p, 'status') as string)) continue
+    if (!isDict(p) || !isDict(p.pr) || p.pr.key !== key || !['pending', 'failed', 'handed'].includes(p.status as string)) continue
     if (!babysits(p)) continue
-    const pid = pyStr(get(p, 'id'))
+    const pid = show(p.id)
     try {
       if (removeProposal(pid)) {
         gone.push(pid)
-        LOG.info('proposal expired', { id: pid, kind: get(p, 'kind'), why })
+        LOG.info('proposal expired', { id: pid, kind: p.kind, why })
       }
     } catch (err) {
-      if ((err instanceof PyError && err.type === 'SystemExit') || isOsError(err)) LOG.warn('proposal not expired', { id: pid, ...errFields(err) })
+      if (err instanceof BadId || isSystemError(err)) LOG.warn('proposal not expired', { id: pid, ...errFields(err) })
       else throw err
     }
   }

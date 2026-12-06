@@ -28,7 +28,7 @@ function fakeJira(answers: Record<string, unknown> = {}) {
   const calls: Req[] = []
   const all: Record<string, unknown> = { '/rest/api/2/issue/ENG-412/comment': { id: '10001' }, ...answers }
   const fetch: Fetch = async (url, init) => {
-    calls.push({ method: init.method, url, headers: init.headers, body: init.body, redirect: init.redirect })
+    calls.push({ method: init.method ?? 'GET', url, headers: init.headers, body: init.body, redirect: init.redirect ?? '' })
     const answer = all[new URL(url).pathname] ?? {}
     if (typeof answer === 'number') return { status: answer, ok: answer >= 200 && answer < 300, text: async () => '' }
     return { status: 200, ok: true, text: async () => JSON.stringify(answer) }
@@ -128,7 +128,7 @@ test('the environment wins over .env, as Tickets has it', t => {
   assert.equal(config({ ...b.env, JIRA_SITE: 'https://other.atlassian.net' }).site, 'https://other.atlassian.net')
   rmSync(b.envFile)
   const c = config({ ...b.env, JIRA_SITE: 'x.atlassian.net', JIRA_EMAIL: 'me@example.com', JIRA_API_TOKEN: 'fake' })
-  assert.deepEqual([c.site, c.email, c.isClassic], ['https://x.atlassian.net', 'me@example.com', false], 'no .env needed; the site gets its https')
+  assert.deepEqual([c.site, c.email, c.kind], ['https://x.atlassian.net', 'me@example.com', 'scoped'], 'no .env needed; the site gets its https')
   assert.throws(() => config(b.env), /^Error: No Jira login: .* can't be read \(ENOENT\)$/)
   writeFileSync(b.envFile, 'JIRA_SITE=https://acme.atlassian.net\n')
   assert.throws(() => config(b.env), /No Jira login: JIRA_EMAIL, JIRA_API_TOKEN not set in /)
