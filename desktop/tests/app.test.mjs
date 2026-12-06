@@ -271,6 +271,22 @@ test('Changes: the files against main, side by side or inline, another base, key
     await shot('changes-note')
     await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
     await until('the note in its terminal', async () => /About login\.js:18 \(`line eighteen`\): Why eighteen\?/.test(await page.getByTestId('terminal').innerText()))
+    // Opened, it stays in Done until every file it changed is viewed.
+    await nav('board')
+    const done = page.locator('section[aria-label="Done"] [data-agent=s-done]')
+    await until('its files to review', async () => (await done.count()) === 1 && /2 files to review/.test(await done.innerText()))
+    await done.click()
+    await page.getByRole('tab', { name: /^Changes/ }).click()
+    await ch.getByRole('button', { name: /^Compare/ }).click()
+    await page.getByRole('menuitemradio', { name: /fix-login against main/ }).click()
+    for (const name of [/login\.js/, /notes\.md/]) {
+      await files.getByRole('button', { name }).click()
+      await ch.getByRole('checkbox', { name: 'Viewed' }).check()
+      await until('marked', async () => /✓/.test(await files.getByRole('button', { name }).innerText()))
+    }
+    await nav('board')
+    await page.locator('section[aria-label="Idle"]').getByText('login-bug').waitFor()
+    assert.equal(await done.count(), 0)
   } finally {
     for (const f of ['login.js', 'notes.md', '.git']) rmSync(join(api, f), { recursive: true, force: true })
     spawnSync('git', ['init', '-q', api])

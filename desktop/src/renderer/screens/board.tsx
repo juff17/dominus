@@ -240,6 +240,11 @@ export function Board() {
                     </span>
                   </span>
                   <span class="ellipsis">{a.prompt.split('\n')[0]}</span>
+                  {a.toReview ? (
+                    <span class="sub" style={{ fontSize: 11.5 }} data-testid="to-review">
+                      {a.toReview} {a.toReview === 1 ? 'file' : 'files'} to review
+                    </span>
+                  ) : null}
                 </button>
               ))}
               {done.length > 4 && (
@@ -251,7 +256,8 @@ export function Board() {
                     <button type="button" key={a.id} class="link row sub" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', gap: 8, padding: 4, borderRadius: 6 }}>
                       <span style={{ color: 'var(--green)' }}>✓</span>
                       <span class="ellipsis">
-                        {a.title} · {a.prompt.split('\n')[0]}
+                        {a.title} · {a.toReview ? `${a.toReview} to review · ` : ''}
+                        {a.prompt.split('\n')[0]}
                       </span>
                     </button>
                   ))}

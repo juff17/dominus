@@ -288,6 +288,27 @@ test('a finished turn is done until you review it, then idle', () => {
   assert.equal(classify({ session: session('idle'), t }).state, 'idle')
 })
 
+test('with its changes to review, a finished turn is done until every file is viewed, however often it is opened', () => {
+  const t = feed([user(1, 'go'), assistant(5, [{ type: 'text', text: 'Done.' }], { stop_reason: 'end_turn' })])
+  const state = (reviewedAt: number, review: { left: number; at: number } | null) => classify({ session: session('idle'), t, reviewedAt, review })
+  // Opened, but two files left.
+  let a = state(at(6), { left: 2, at: 0 })
+  assert.equal(a.state, 'done')
+  assert.equal(a.toReview, 2)
+  // The last file viewed after the turn ended: idle, opened or not.
+  a = state(0, { left: 0, at: at(8) })
+  assert.equal(a.state, 'idle')
+  assert.equal(a.toReview, undefined)
+  // Every file viewed before this turn, which changed nothing new: its reply
+  // still waits to be read.
+  assert.equal(state(0, { left: 0, at: at(3) }).state, 'done')
+  assert.equal(state(at(6), { left: 0, at: at(3) }).state, 'idle')
+  // Nothing changed at all: opening it is enough.
+  assert.equal(state(at(6), { left: 0, at: 0 }).state, 'idle')
+  // Not read yet: opening it is enough, as before.
+  assert.equal(state(at(6), null).state, 'idle')
+})
+
 test('a monitoring session sits in the strip, not the lanes', () => {
   const a = classify({ session: session('idle'), t: feed(babysit), alive: () => true, now: at(10) })
   assert.equal(a.monitor, true)

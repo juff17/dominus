@@ -23,8 +23,9 @@ import { file } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
-import { REVIEWED, RUN, STOPPED, TRAY_LISTS } from '../core/paths.ts'
+import { REVIEWED, RUN, STOPPED, TRAY_LISTS, VIEWED } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
+import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
 import { changeRoutes } from './changes.ts'
 import { type Context, createContext } from './context.ts'
@@ -318,7 +319,7 @@ async function main(): Promise<void> {
   } finally {
     starting()
   }
-  const agentd = createAgentd({ onState: state => ctx.setState(state), onStep: at => ctx.stepped(at) })
+  const agentd = createAgentd({ review: reviewChecker({ dir: VIEWED }), onState: state => ctx.setState(state), onStep: at => ctx.stepped(at) })
   const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => ctx.publish(), PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })

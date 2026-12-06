@@ -279,6 +279,20 @@ export async function changesOf(git: Git, cwd: string, { base, space = false }: 
   }
 }
 
+// The files to review before an agent leaves Done: the default base's (the
+// branch against main, else the uncommitted changes), paths only, so the
+// watch can ask every few seconds without counting lines.
+export async function reviewFiles(git: Git, cwd: string): Promise<{ root: string; paths: string[] }> {
+  try {
+    const w = await whereOf(git, cwd)
+    const { from } = await rangeOf(w, w.fork ? 'branch' : 'work')
+    const [listed, loose] = await Promise.all([w.git(w.root, diffArgs(['--name-status'], from, '', false)), untracked(w)])
+    return { root: w.root, paths: [...new Set([...parseNameStatus(listed).map(f => f.path), ...loose])] }
+  } catch (err) {
+    return failed(err)
+  }
+}
+
 // One file's diff against the base, the whole file as context when `full`.
 // Only a file the base lists: a path from a request never names another
 // file to read. '' for one it doesn't list (gone since).

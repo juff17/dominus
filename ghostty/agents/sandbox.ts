@@ -80,6 +80,7 @@ const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/monitors': null,
   '~/.local/state/agent-hub/tickets': null,
   '~/.local/state/agent-hub/reviewed': null,
+  '~/.local/state/agent-hub/viewed': null,
   '~/.local/state/agent-hub/logs': null,
   '~/.local/state/agent-hub/images': null,
   '~/.local/state/agent-hub/forms': null,

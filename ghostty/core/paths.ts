@@ -17,6 +17,8 @@ export const RUN = dir('run')
 // the tray's lists (seen, dismissed, notified).
 export const STATE = dir('state')
 export const REVIEWED = join(STATE, 'reviewed')
+// The files marked Viewed in the desktop's Changes tab (services/viewed.ts).
+export const VIEWED = join(STATE, 'viewed')
 // Where a hub's New agent form leaves what you chose for the hub to start: a
 // folder sandbox.json denies writes to, so no sandboxed agent can plant one.
 export const FORMS = join(STATE, 'forms')

@@ -86,6 +86,8 @@ const DEFINED = [
   ]),
   define('hub', 'app', [
     head('lanes'),
+    // What moves a finished agent from Done to Idle (agents/classify.ts resting).
+    choice('hub.doneUntil', ['reviewed', 'opened'], 'reviewed'),
     number('hub.doneCards', 2, { min: 0, max: 6 }),
     bool('hub.idleLane', true),
     number('hub.listCols', 46, { min: 36, max: 80, step: 2 }),

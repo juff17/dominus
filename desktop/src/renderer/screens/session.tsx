@@ -234,7 +234,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
         {(tab === 'terminal' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
               typer.current = t
             }} />}
-        {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
+        {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
         {/* An exit typed there ends the shell, and the tab with it; one
             that failed stays up, to show why. */}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}

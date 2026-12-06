@@ -5,12 +5,13 @@
 // or one commit. A note on a line is typed into the agent's terminal.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { type Agent, D, ago, currentNav, enc, opened, say, useApi } from '../api.ts'
+import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type Side, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
 import { Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
-export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
+// viewed: marked Viewed as the file is now (dominusd keeps the marks).
+export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean }
 export type Changes = {
   root: string
   branch: string | null
@@ -50,16 +51,6 @@ const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === 'inline'
 // a third of it.
 const SPLIT_MIN = 640
 
-// Files marked viewed, per agent, by what they were when marked: one that
-// changes since unfolds. Kept while the app runs.
-const viewed = new Map<string, Map<string, string>>()
-const countsSig = (f: ChangeFile): string => `${f.status}:${f.add ?? 0}:${f.del ?? 0}`
-const textHash = (s: string): string => {
-  let h = 5381
-  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0
-  return (h >>> 0).toString(36)
-}
-
 const split = (p: string): [string, string] => {
   const i = p.lastIndexOf('/') + 1
   return [p.slice(0, i), p.slice(i)]
@@ -81,7 +72,7 @@ function treeOf(files: readonly ChangeFile[]): TreeRow[] {
 // A key typed into a field is the field's; a ticked box (Viewed) takes none.
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
 
-export function ChangesTab({ a, list, view, setView, tick, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
+export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
   const c = list.data
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
@@ -144,19 +135,27 @@ export function ChangesTab({ a, list, view, setView, tick, isShown, type, noteBl
   const [sending, setSending] = useState(false)
   const [peek, setPeek] = useState<string | null>(null)
 
-  const seen = viewed.get(a.id) ?? new Map<string, string>()
-  const isViewed = (f: ChangeFile): boolean => seen.get(f.path)?.startsWith(`${countsSig(f)}#`) ?? false
-  // The open file unfolds when its diff isn't the one marked viewed.
-  const openViewed = file ? isViewed(file) && (!diff.data || seen.get(file.path) === `${countsSig(file)}#${textHash(diff.data.diff)}`) : false
-  const [, bump] = useState(0)
+  // A tick shows at once, before the list read again says so. dominusd
+  // keeps the marks, by what each file holds: one that changes since counts
+  // as not viewed, and unfolds. With every changed file viewed, the agent
+  // leaves Done (Settings' hub.doneUntil).
+  const [ticked, setTicked] = useState<Record<string, boolean>>({})
+  useEffect(() => setTicked({}), [list.data])
+  const isViewed = (f: ChangeFile): boolean => ticked[f.path] ?? Boolean(f.viewed)
+  const openViewed = file ? isViewed(file) : false
   const markViewed = (on: boolean) => {
-    if (!file || !diff.data) return
-    const m = viewed.get(a.id) ?? new Map<string, string>()
-    if (on) m.set(file.path, `${countsSig(file)}#${textHash(diff.data.diff)}`)
-    else m.delete(file.path)
-    viewed.set(a.id, m)
+    if (!file) return
+    const p = file.path
+    setTicked(t => ({ ...t, [p]: on }))
     setPeek(null)
-    bump(n => n + 1)
+    void call('PUT', `/v1/agents/${enc(a.id)}/changes/viewed`, { path: p, viewed: on, ...(view.base ? { base: view.base } : {}) }).then(r => {
+      const m = messageOf(r)
+      if (!m.isOk) {
+        say({ isOk: false, message: `Couldn't mark ${split(p)[1]} viewed: ${m.message}` })
+        setTicked(({ [p]: _, ...rest }) => rest)
+      }
+      reload()
+    })
   }
 
   const open = (f: ChangeFile, land: 'first' | 'last' | null = null) => {
@@ -444,7 +443,7 @@ export function ChangesTab({ a, list, view, setView, tick, isShown, type, noteBl
                 </span>
                 <span class="grow" />
                 <label class="cd-check">
-                  <input type="checkbox" checked={openViewed} disabled={!diff.data} onChange={e => markViewed((e.target as HTMLInputElement).checked)} />
+                  <input type="checkbox" checked={openViewed} onChange={e => markViewed((e.target as HTMLInputElement).checked)} />
                   Viewed
                 </label>
                 <button type="button" class="b" disabled={letter === 'D'} title={letter === 'D' ? 'Deleted: nothing to open' : undefined} onClick={() => void D().open.file(`${c.root}/${file.path}`, lineAt(curRow >= 0 ? curRow : (starts[0] ?? 0))).then(opened)}>

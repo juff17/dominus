@@ -39,6 +39,20 @@ export type Monitor = {
   ended: Ended | null
 }
 
+// How many of the files an agent changed aren't marked Viewed as they are
+// now, and when its marks last changed (services/review.ts reads them).
+export type Review = { left: number; at: number }
+// A finished agent to read, with when its turn ended.
+export type ToReview = { id: string; cwd: string; since: number }
+export type ReviewChecker = {
+  // The last answer, null before the first or when its folder couldn't be read.
+  get(id: string): Review | null
+  // Reads the ones due, in the background; a pass still running is let finish.
+  refresh(agents: readonly ToReview[], at: number): void
+  // The pass in flight, if any, for a test to wait on.
+  settled(): Promise<void>
+}
+
 export type Agent = {
   id: string
   pid: number
@@ -74,6 +88,8 @@ export type Agent = {
   // Stopped because it died mid-turn: `claude stop` leaves such a job as it
   // is, so closing it takes `claude rm` (services/agents.ts close).
   failed?: boolean
+  // In Done with this many changed files not yet marked Viewed.
+  toReview?: number
 }
 
 // null when unknown: a process list from before `since` can't have seen it.
@@ -249,11 +265,18 @@ function working(session: Session, t: Transcript, since: number): Activity {
   return { state: 'working', need: null, via: '', cmd: describeTool(tool, session.cwd), since: tool.at }
 }
 
-// A finished turn is done until you review its reply, then idle.
-function resting(t: Transcript, reviewedAt: number, since: number): Activity {
+// A finished turn is done until you read its reply, then idle. With its
+// changes to review (Settings' hub.doneUntil on `reviewed`), it's done while
+// any file it changed isn't marked Viewed as it is now, and once all are,
+// idle when the last was marked after the turn ended; a turn that changed
+// nothing left to view (or none at all) still waits for its reply to be read.
+// No review yet (not read so far, or the setting is `opened`) is reading the
+// reply alone.
+function resting(t: Transcript, reviewedAt: number, since: number, review: Review | null): Activity {
   const finished = t.turnEndAt !== 0 && t.turnEndAt >= (t.prompt?.at ?? 0)
   const cmd = plain(t.reply?.text) || (t.prompt ? `> ${promptLine(t.prompt.text)}` : text.t('agents.cmd.newSession'))
-  return { state: finished && t.turnEndAt > reviewedAt ? 'done' : 'idle', need: null, via: '', cmd, since: finished ? t.turnEndAt : since }
+  const done = finished && (review ? review.left > 0 || t.turnEndAt > Math.max(reviewedAt, review.at) : t.turnEndAt > reviewedAt)
+  return { state: done ? 'done' : 'idle', need: null, via: '', cmd, since: finished ? t.turnEndAt : since }
 }
 
 type Shown = { m: TranscriptMonitor; ended: Ended | null }
@@ -322,18 +345,20 @@ export type ClassifyInput = {
   pane?: Pane | null
   // When you last looked at the session's result.
   reviewedAt?: number
+  // Its changed files left to view, when Done waits for them.
+  review?: Review | null
   alive?: Alive
   // Tasks the hub stopped.
   stopped?: Set<string>
   now?: number
 }
 
-export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
+export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
   let act =
-    status === 'waiting' ? waiting(session, t, subs, stateSince) : status === 'busy' ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince)
+    status === 'waiting' ? waiting(session, t, subs, stateSince) : status === 'busy' ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
   // A watching session lives in the monitors strip and shows in a lane only
   // when it needs you, as a monitor needing action makes it.
@@ -366,5 +391,6 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, a
     // re-arm, or a question typed into it, would make it a task for a tick.
     watcher: startedToWatch(t.startPrompt?.text),
     monitors,
+    ...(act.state === 'done' && review?.left ? { toReview: review.left } : {}),
   }
 }

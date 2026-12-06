@@ -329,6 +329,10 @@ paths:
       operationId: markAgentSeen
       x-scope: act
       summary: Mark a finished agent's reply as read, which moves it from Done to Idle
+      description: |
+        With Settings' hub.doneUntil on `reviewed` (the default), an agent
+        whose changed files aren't all marked Viewed stays in Done until they
+        are (`PUT /v1/agents/{agentId}/changes/viewed`).
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
@@ -458,6 +462,46 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Changes' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/agents/{agentId}/changes/viewed:
+    put:
+      operationId: markAgentChangeViewed
+      x-scope: act
+      summary: Mark one changed file Viewed, or not, as it is now
+      description: |
+        The mark holds what the file holds now: once it changes, it counts as
+        not viewed again. Only a file the base lists (the default base when
+        left out). With Settings' hub.doneUntil on `reviewed`, an agent
+        leaves Done once every file of its default base is viewed.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: The file, as the list names it }
+                viewed: { type: boolean, default: true, description: false takes the mark off }
+                base: { type: string, description: 'The base the list was read against: work, branch or a commit''s id' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, viewed]
+                properties:
+                  path: { type: string }
+                  viewed: { type: boolean }
+        '400': { $ref: '#/components/responses/Problem' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
@@ -1842,7 +1886,8 @@ components:
       description: |
         needs: waiting on you (a permission prompt, a question, input, or a
         monitor's alert). working: busy. done: finished a turn you haven't
-        read. idle: read, or stopped.
+        read, or, with Settings' hub.doneUntil on `reviewed`, whose changed
+        files aren't all marked Viewed. idle: read and reviewed, or stopped.
 
     Agent:
       type: object
@@ -1877,6 +1922,7 @@ components:
           enum: [needs, working, done, idle, null]
           description: The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.
         where: { type: string, description: "Where it runs, in the TUI's words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
+        toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
 
     Monitor:
       type: object
@@ -2180,6 +2226,7 @@ components:
               add: { type: integer }
               del: { type: integer }
               binary: { type: boolean }
+              viewed: { type: boolean, description: Marked Viewed as the file is now; one that changed since is not }
         counts:
           type: object
           required: [work, branch]

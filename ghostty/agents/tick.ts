@@ -10,7 +10,7 @@ import { contract } from '../core/contract.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { type Tmux, tmuxOf } from '../core/tmux.ts'
 import { load as settings } from '../settings/settings.ts'
-import { type Agent, type Alive, type Paired, classify, pairParked } from './classify.ts'
+import { type Agent, type Alive, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { sessions } from './sessions.ts'
@@ -86,6 +86,10 @@ export type AgentdOptions = {
   // For --once: a look that changes nothing. No review marks, no pruning, no
   // proposals dropped and no agent restarted.
   readOnly?: boolean
+  // Reads the files each finished agent changed against its Viewed marks,
+  // for Settings' hub.doneUntil on `reviewed` (services/review.ts). Without
+  // one, Done waits only for the reply to be read.
+  review?: ReviewChecker
   // Each new state: dominusd serves it.
   onState?: (state: AgentdState) => void
   // Every step's time, changed or not, so dominusd can tell a watch that's
@@ -133,11 +137,13 @@ export function createAgentd({
   listJobs = listJobsDefault,
   restart = restartDefault,
   readOnly = false,
+  review: checker,
   onState,
   onStep,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
   const REVIEWED = join(state, 'reviewed')
+  const VIEWED = join(state, 'viewed')
   const STOPPED = join(run, 'stopped')
   const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
   // One file per stopped agent the watch has restarted on its own: the runtime
@@ -203,6 +209,7 @@ export function createAgentd({
       const kept = new Set([...live, ...stopped.map(a => a.id)])
       for (const [path, removed] of [
         [REVIEWED, pruneGone(REVIEWED, name => name, kept, at)],
+        [VIEWED, pruneGone(VIEWED, name => name.split('.')[0] ?? '', kept, at)],
         [STOPPED, pruneGone(STOPPED, name => name.split('.')[0] ?? '', kept, at)],
         [STOP_REQUESTS, pruneStopRequests(STOP_REQUESTS, at)],
       ] as const)
@@ -211,7 +218,7 @@ export function createAgentd({
     return seen
   }
 
-  function agentOf({ session: s, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, at: number): Agent {
+  function agentOf({ session: s, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, at: number, byFiles: boolean): Agent {
     const t = transcripts.read(s)
     const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
     const pane = paneOf(viewer ?? s, panes)
@@ -219,7 +226,8 @@ export function createAgentd({
       if (!readOnly) review(REVIEWED, s.sessionId)
       seen.set(s.sessionId, at)
     }
-    return classify({ session: s, t, subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, alive, stopped: stopped.get(s.sessionId), now: at })
+    const files = byFiles ? (checker?.get(s.sessionId) ?? null) : null
+    return classify({ session: s, t, subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
   }
 
   // Not awaited by the tick: claude can take seconds to answer, and the
@@ -319,16 +327,20 @@ export function createAgentd({
     const live = new Set(pairs.map(p => p.session.sessionId))
     const seen = reviewed(live, at)
     const stoppedMonitors = stoppedTasks(STOPPED)
+    const byFiles = Boolean(checker) && settings()['hub.doneUntil'] === 'reviewed'
     // One session that can't be read is left off the board, not the board
     // left unwritten.
     const agents = pairs.flatMap(p => {
       try {
-        return [agentOf(p, listed.panes, seen, stoppedMonitors, at)]
+        return [agentOf(p, listed.panes, seen, stoppedMonitors, at, byFiles)]
       } catch (err) {
         warnOnce(log, 'session not read', err, { id: p.session.sessionId })
         return []
       }
     })
+    // Finished task agents, read for the next tick: a watcher never shows in
+    // Done, and a stopped job has no turn to finish.
+    checker?.refresh(byFiles ? agents.filter(a => (a.state === 'done' || a.state === 'idle') && a.cwd && !watches(a)).map(a => ({ id: a.id, cwd: a.cwd, since: a.since })) : [], at)
     refreshStopped(live, at)
     agents.push(...stopped.filter(a => !live.has(a.id)))
     transcripts.keep(live)

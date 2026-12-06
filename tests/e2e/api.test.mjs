@@ -198,6 +198,20 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
     assert.equal((await get('/v1/agents/s-done/changes?base=--output=/tmp/x')).status, 422)
     assert.equal((await get('/v1/agents/s-done/changes/diff')).status, 422)
     assert.equal((await get('/v1/agents/nobody/changes')).status, 404)
+
+    // Viewed as the file is now: kept by dominusd, lost once it changes.
+    assert.equal(c.files[0].viewed, false)
+    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js' })).body, { path: 'login.js', viewed: true })
+    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, true)
+    writeFileSync(file, 'export const path = "/login"\n')
+    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
+    await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', base: 'work' })
+    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', viewed: false })).body, { path: 'login.js', viewed: false })
+    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
+    // Only a file the agent changed.
+    assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: '../web/x' })).status, 422)
+    assert.equal((await put('/v1/agents/s-done/changes/viewed', {})).status, 422)
+    assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', base: '--output=/tmp/x' })).status, 422)
   } finally {
     rmSync(file)
   }

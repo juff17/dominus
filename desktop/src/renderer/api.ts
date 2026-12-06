@@ -43,6 +43,8 @@ export type Agent = {
   lane: State | null
   // Where it runs, as the TUI's card says it.
   where: string
+  // In Done with this many changed files not yet marked Viewed.
+  toReview?: number
 }
 export type ProposalSummary = {
   id: string
