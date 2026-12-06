@@ -114,7 +114,7 @@ export function todoServices(w: TodoWorld): TodoServices {
     if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
     if (r.err) return { error: t('todo.handOff.bgFailed', { out: clean(r.out).trim().slice(0, 120) }) }
     try {
-      change(item.id, { handoff: { name: plan.name, where: 'bg', pane: '', at: Date.now() } })
+      change(item.id, { handoff: { name: plan.name, where: 'bg', pane: '', at: Date.now(), ...(r.jobId ? { jobId: r.jobId } : {}) } })
       return { name: plan.name }
     } catch (storeError) {
       log.warn('store write failed', { err: errorMessage(storeError) })

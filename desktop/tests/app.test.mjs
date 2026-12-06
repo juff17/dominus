@@ -183,9 +183,11 @@ test('New agent starts a background agent with what the form says', async () => 
   assert.ok(bg.args.includes('sonnet'), bg.args.join(' '))
   assert.match(bg.args.at(-1), /Add a health check endpoint/)
   assert.match(bg.cwd ?? JSON.stringify(bg), /projects\/web/)
-  // It opens in Session once the watch sees it.
+  // It opens in Session once the watch sees it, found by its job: started
+  // with no --name, it's titled by its prompt until Claude Code titles it.
+  assert.ok(!bg.args.includes('--name'), bg.args.join(' '))
   await page.getByTestId('session-title').waitFor()
-  await page.getByTestId('session-title').filter({ hasText: 'add-a-health-check-endpoint' }).waitFor()
+  await page.getByTestId('session-title').filter({ hasText: 'Add a health check endpoint' }).waitFor()
 })
 
 test('the palette finds agents and runs actions', async () => {

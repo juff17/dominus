@@ -68,8 +68,10 @@ const TYPE_ALIASES: Record<string, TypeName> = { do: 'action', act: 'action', ta
 export type Filing = { started: number; pid?: number; error?: string; state?: 'filing' | 'failed' }
 // `server` is the tab server `pane` belongs to (see Item's paneServer).
 // Every hand-off now starts a background agent; 'tab' is a record from
-// before, when a hand-off could open a tab.
-export type Handoff = { name: string; where: 'tab' | 'bg'; pane: string; at: number; server?: string }
+// before, when a hand-off could open a tab. `jobId` is the background job,
+// which finds the agent now that its title is Claude Code's; a record from
+// before it has only `name`, the title it was started under.
+export type Handoff = { name: string; where: 'tab' | 'bg'; pane: string; at: number; server?: string; jobId?: string }
 
 // cat and type are strings, not CategoryName and TypeName, so a value this
 // version doesn't know shows as stored. `root` is the main repo's root (or,

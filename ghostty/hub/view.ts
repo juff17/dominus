@@ -29,6 +29,7 @@ import type { Peek } from './peek.ts'
 import { type GearCells, centredRow } from '../tui/gear.ts'
 import type { Agent, Monitor } from '../agents/classify.ts'
 import { type Counts, type Lane, type Lanes, cardHeights, counts, lanes, monitorsOf, scrollTo, watches } from '../agents/board.ts'
+import { ownBranch } from '../agents/place.ts'
 import { pipelineResult } from '../agents/transcript.ts'
 import { lookup, t } from '../core/text.ts'
 import { type Hint, hintSpans } from '../tui/chrome.ts'
@@ -89,7 +90,13 @@ const endedWhy = (reason: string) => {
   const words = lookup(`agents.ended.${reason}`)
   return typeof words === 'string' ? words : reason
 }
-const placeOf = (a: Agent) => (a.worktree ? ` ⑂ ${a.worktree}` : a.branch ? ` ⎇ ${a.branch}` : '')
+// A worktree is marked, and named only by a branch of its own (ownBranch):
+// its folder is a slug of the task, which the title says better.
+export function placeOf(a: Agent): string {
+  if (!a.worktree) return a.branch ? ` ⎇ ${a.branch}` : ''
+  const branch = ownBranch(a)
+  return branch ? ` ⑂ ${branch}` : ' ⑂'
+}
 
 // Key and label pairs; no-break spaces inside a pair, so a wrapped footer
 // breaks only between pairs.

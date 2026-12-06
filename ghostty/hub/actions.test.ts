@@ -455,7 +455,7 @@ test('New agent opens the form as an overlay over the hub’s window, then start
   assert.match(popup.at(-1) ?? '', /hub\/newagent\/newagent\.ts' '.*new-agent\.json' '\{"folder":"\/home\/x\/projects\/dotfiles","recents":\["\/home\/x\/projects\/dotfiles"\]\}'$/)
   assert.ok(!existsSync(w.deps.resultFile))
   assert.deepEqual(w.asked, ['GET /v1/folders', 'POST /v1/agents'])
-  assert.deepEqual(w.calls.slice(2), [['spawn', '/bin/claude', '--bg', '--name', 'do-it', 'do it']])
+  assert.deepEqual(w.calls.slice(2), [['spawn', '/bin/claude', '--bg', 'do it']])
   assert.deepEqual(info(w, 'new agent form closed').map(l => [l.ok, l.chose]), [[true, true]])
   assert.ok(!w.calls.some(c => c[0] === 'tabs'), 'no tab is opened')
 })
@@ -519,7 +519,7 @@ test('a result no form of this hub waits on is started at once; one long left is
   writeFileSync(w.deps.resultFile, JSON.stringify(spec))
   await w.act.adoptResult()
   assert.ok(!existsSync(w.deps.resultFile))
-  assert.deepEqual(w.calls.at(-1), ['spawn', '/bin/claude', '--bg', '--name', 'do-it', 'do it'])
+  assert.deepEqual(w.calls.at(-1), ['spawn', '/bin/claude', '--bg', 'do it'])
   assert.deepEqual(info(w, 'new agent result adopted').map(l => l.chose), [true])
   w.calls.length = 0
   writeFileSync(w.deps.resultFile, JSON.stringify(spec))
@@ -616,7 +616,7 @@ test('a background agent starts with claude --bg, and the footer says how that w
   const w = world({ spawn })
   w.act.start(spec)
   await settled()
-  assert.deepEqual([children[0].cmd, children[0].args], ['/bin/claude', ['--bg', '--name', 'do-it', 'do it']])
+  assert.deepEqual([children[0].cmd, children[0].args], ['/bin/claude', ['--bg', 'do it']])
   assert.equal(children[0].opts.detached, true)
   assert.deepEqual(w.notes.at(-1), { text: 'Starting do-it in the background…', color: P.sub, ms: 30000 })
   children[0].stdout.emit('data', 'bg-1\n')
@@ -631,7 +631,7 @@ test('a background agent starts with claude --bg, and the footer says how that w
   assert.deepEqual(w.notes.at(-1), { text: 'claude --bg failed: not logged in', color: P.red, ms: 7000 })
   // The prompt stays out of the log.
   const failed = w.logs.filter(l => l.message === 'agent not started').at(-1)
-  assert.deepEqual([failed?.level, failed?.exit, failed?.cmd], ['error', 1, ['claude', '--bg', '--name', 'do-it']])
+  assert.deepEqual([failed?.level, failed?.exit, failed?.cmd], ['error', 1, ['claude', '--bg']])
   // A claude that can't be run emits error, then close: the error's note
   // stays, logged once.
   w.act.start(spec)

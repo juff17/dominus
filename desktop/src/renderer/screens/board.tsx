@@ -2,11 +2,32 @@
 // A card only opens its agent; answering happens in the session.
 
 import { useState } from 'preact/hooks'
+import { ownBranch } from '../../../../ghostty/agents/place.ts'
 import { contextPct } from '../../../../ghostty/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
-export const nameOf = (a: Agent): string => (a.worktree && a.branch ? `${a.title} ⑂ ${a.branch}` : a.title)
+// The agent in words, for a sentence or a search.
+export const nameOf = (a: Agent): string => {
+  const branch = ownBranch(a)
+  return branch ? `${a.title} ⑂ ${branch}` : a.title
+}
+// The agent in a row or card: its title, then its worktree dimmed, as ⑂
+// alone when the branch is only the folder's (ownBranch). The session's
+// header names the branch whatever it is.
+export function AgentName({ a }: { a: Agent }) {
+  const branch = ownBranch(a)
+  return (
+    <>
+      {a.title}
+      {a.worktree && (
+        <span class="sub" style={{ fontWeight: 400 }} title={a.branch ? `⑂ ${a.branch}` : undefined}>
+          {branch ? ` ⑂ ${branch}` : ' ⑂'}
+        </span>
+      )}
+    </>
+  )
+}
 // ctx is the tokens the agent's last turn read; this is its share of the
 // model's window.
 export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
@@ -114,7 +135,7 @@ export function Board() {
                     </span>
                     <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
                       <span class="ellipsis" style={{ fontWeight: 600 }}>
-                        {nameOf(a)}
+                        <AgentName a={a} />
                       </span>
                       <span class="sub" style={{ fontSize: 11.5 }}>
                         {whereOf(a)} · {a.need ?? 'input'} · {ago(ageOf(a))}
@@ -167,7 +188,7 @@ export function Board() {
                   <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} onMouseEnter={e => hoverOn(a, e.currentTarget as HTMLElement)} style={{ gap: 5, padding: '9px 11px', background: sel ? '#1f2625' : undefined, borderColor: sel ? 'var(--patina)' : undefined }}>
                     <span style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-                        {nameOf(a)}
+                        <AgentName a={a} />
                       </span>
                       <span class="mono sub" style={{ fontSize: 11 }}>
                         {ago(ageOf(a))}
@@ -211,7 +232,7 @@ export function Board() {
                 <button type="button" key={a.id} class="link card" data-agent={a.id} onClick={() => openAgent(a)} style={{ gap: 5 }}>
                   <span style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
                     <span class="ellipsis" style={{ fontWeight: 600 }}>
-                      {nameOf(a)}
+                      <AgentName a={a} />
                     </span>
                     <span class="sub" style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>
                       {ago(ageOf(a))} ago
@@ -251,7 +272,7 @@ export function Board() {
                   <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
                     <span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
                       <span class="ellipsis" style={{ fontWeight: 600 }}>
-                        {s.glyph} {nameOf(a)}
+                        {s.glyph} <AgentName a={a} />
                       </span>
                       <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(ageOf(a))}</span>
                     </span>
@@ -349,7 +370,9 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 <td style={{ color: s.color, fontWeight: 600 }}>
                   {s.glyph} {s.name}
                 </td>
-                <td style={{ fontWeight: 600 }}>{nameOf(a)}</td>
+                <td style={{ fontWeight: 600 }}>
+                  <AgentName a={a} />
+                </td>
                 <td class="sub">{whereOf(a)}</td>
                 {/* Takes the room the other columns leave and cuts its text to
                     fit, so Since and Context stay on screen in a small window. */}

@@ -24,7 +24,7 @@ export type TodoView = {
   filing: 'filing' | 'failed' | null
   filingError: string | null
   filingStartedAt: number | null
-  handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null } | null
+  handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; jobId?: string | null } | null
   images: Image[]
   origin: { cwd: string | null; worktree: string | null; pane: string | null; paneServer: string | null; session: string | null; agentId: string | null }
 }
@@ -52,7 +52,7 @@ export function itemOf(v: TodoView): Item {
     root: v.root,
     repo: v.repo,
     ...some({ branch: v.branch, cwd: o.cwd, worktree: o.worktree, pane: o.pane, paneServer: o.paneServer, session: o.session, agent: o.agentId }),
-    ...(v.handoff ? { handoff: { name: v.handoff.name, where: v.handoff.where, at: v.handoff.at, pane: v.handoff.pane ?? '', ...some({ server: v.handoff.server }) } } : {}),
+    ...(v.handoff ? { handoff: { name: v.handoff.name, where: v.handoff.where, at: v.handoff.at, pane: v.handoff.pane ?? '', ...some({ server: v.handoff.server, jobId: v.handoff.jobId }) } } : {}),
     ...(v.filing ? { filing: { started: v.filingStartedAt ?? 0, state: v.filing, ...some({ error: v.filingError }) } } : {}),
     ...(v.images.length ? { images: v.images } : {}),
   }

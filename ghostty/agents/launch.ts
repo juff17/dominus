@@ -157,13 +157,26 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   return { prompt, name }
 }
 
+// A task isn't started with --name: Claude Code makes up a title of its own
+// only for a session nobody named, and that reads far better than a slug of
+// the prompt's first words. Its name still names its worktree and its log
+// lines. A monitor's and a ticket's names are chosen, and stay.
 export function launch(spec: LaunchSpec): LaunchPlan {
   const opts = options(spec)
   const { prompt: told, name } = job(spec)
   // A prompt that starts with - would read as an option.
   const prompt = told.startsWith('-') ? ` ${told}` : told
   const refused = opts.includes('--settings') ? sandboxRefusal(spec.cwd) : null
-  return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', name, ...opts, prompt], name, ...(refused ? { refused } : {}) }
+  const named = spec.kind === 'task' ? [] : ['--name', name]
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, ...(refused ? { refused } : {}) }
+}
+
+// The job id claude --bg printed ("backgrounded · 4bf9ec39", then hints like
+// "claude attach 4bf9ec39"), '' when it printed neither. Colour codes, if
+// any, go first: one before the id would hide it.
+export function jobIdOf(out: string): string {
+  const text = out.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, '')
+  return text.match(/\bbackgrounded\b[^\w-]+([\w-]+)/i)?.[1] ?? text.match(/\bclaude attach ([\w-]+)/)?.[1] ?? ''
 }
 
 // What a claude --bg run left. claude prints the job's id and returns once

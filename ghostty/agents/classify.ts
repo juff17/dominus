@@ -12,7 +12,7 @@ import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
 import { firstLine, plain, promptLine, short } from './text.ts'
-import type { Ended, MonitorEvent, ToolCall, ToolInput, Transcript, TranscriptMonitor } from './transcript.ts'
+import type { Ended, MonitorEvent, Names, ToolCall, ToolInput, Transcript, TranscriptMonitor } from './transcript.ts'
 import { startedToWatch } from './board.ts'
 
 // tui/palette.ts STATE has a glyph for each.
@@ -179,18 +179,16 @@ export function repoOf(cwd: string): { repo: string; worktree: string } {
   return m ? { repo: basename(m[1]), worktree: m[2] } : { repo: basename(cwd), worktree: '' }
 }
 
-// The session file's name counts only when it wasn't derived from the folder.
+// `given` is a name from outside the transcript: the session file's.
+export const titleOf = (names: Names, prompt: string, given = ''): string =>
+  names.custom || names.agent || given || names.ai || short(prompt, 60) || text.t('agents.cmd.newSession')
+
+// The session file's name counts only when something named it: Claude Code
+// derives one from the folder (nameSource derived), and gives a background
+// session started with no --name its whole prompt, with no nameSource.
 function nameOf(session: Session, t: Transcript): string {
-  const given = session.nameSource === 'derived' ? '' : session.name
-  const prompt = promptLine(t.prompt?.text)
-  return (
-    t.names.custom ||
-    t.names.agent ||
-    given ||
-    t.names.ai ||
-    short(prompt, 60) ||
-    text.t('agents.cmd.newSession')
-  )
+  const given = session.nameSource && session.nameSource !== 'derived' ? session.name : ''
+  return titleOf(t.names, promptLine(t.prompt?.text), given)
 }
 
 // via: the subagent that made the call, '' for the session.

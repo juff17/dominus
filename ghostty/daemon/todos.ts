@@ -39,7 +39,7 @@ export function todoView(i: Item, now = Date.now(), agentId: string | null = nul
     filing: filingState(i, now, filingTimeoutMs(settings())) || null,
     filingError: i.filing?.error ?? null,
     filingStartedAt: i.filing?.started ?? null,
-    handoff: i.handoff ? { name: i.handoff.name, where: i.handoff.where, at: i.handoff.at, pane: i.handoff.pane || null, server: i.handoff.server ?? null, agentId } : null,
+    handoff: i.handoff ? { name: i.handoff.name, where: i.handoff.where, at: i.handoff.at, pane: i.handoff.pane || null, server: i.handoff.server ?? null, jobId: i.handoff.jobId ?? null, agentId } : null,
     images: i.images ?? [],
     // Where it was added from: the folder, and the tab and Claude session
     // when it came from one, which the Todo pane's g goes back to.

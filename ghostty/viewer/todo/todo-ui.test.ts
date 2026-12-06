@@ -490,8 +490,8 @@ test('what the hand-off row chose becomes the agent’s command', () => {
   ui.handoffKey(p, 'm')
   const { worktree, model } = p
   const plan = launch(handoffSpec(handoffPlace(repo, p.here, all), { worktree, model }, all)!)
-  assert.deepEqual(plan.argv.slice(0, 5), ['claude', '--bg', '--name', plan.name, '--model'])
-  assert.equal(plan.argv[5], 'sonnet')
+  assert.deepEqual(plan.argv.slice(0, 3), ['claude', '--bg', '--model'])
+  assert.equal(plan.argv[3], 'sonnet')
 })
 
 const panes = new Map([
@@ -522,6 +522,12 @@ test('↵ goes to the agent while the hub lists it, else the tab, else reopens',
   assert.equal(tabs.hubAgent({ handoff: { name: 'x', pane: '%8' } } as Item, agents), null, 'a tab agent the hub lost, even with a matching title')
   assert.equal(tabs.hubAgent({ handoff: { name: 'x', pane: '' } } as Item, agents), null, 'a background name only matches a background agent')
   assert.equal(tabs.hubAgent({}, agents), null)
+  // A hand-off with its job finds the agent by it: Claude Code titles the
+  // agent itself, so the name it was started under never shows.
+  const titled = [...agents, { kind: 'bg', title: 'Fix the login redirect', jobId: '4bf9ec39' }] as Agent[]
+  const jobItem = { handoff: { name: 'fix-it-k2x', where: 'bg', pane: '', jobId: '4bf9ec39' } } as Item
+  assert.equal(tabs.hubAgent(jobItem, titled), titled[2])
+  assert.equal(tabs.hubAgent({ handoff: { name: 'fix-it-k2x', where: 'bg', pane: '', jobId: 'ffff0000' } } as Item, titled), null, 'a job gone is not matched by name')
   const openTab = { pane: '%9', handoff: { name: 'n', where: 'tab', pane: '%1' } } as Item
   assert.equal(tabs.agentPane(openTab, panes), '%1')
   assert.equal(tabs.goLabel(openTab, panes, []), 'go to agent', 'its agent’s tab is still open')

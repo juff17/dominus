@@ -270,7 +270,7 @@ test('a hand-off starts one task agent per item, in its repo', () => {
     "When the work is ready, commit it in the worktree and ask me whether to merge it; never merge unasked. After it's merged, ask me whether to remove the worktree; never remove it unasked.",
     "Once it's finished, mark it done: ~/.config/ghostty/bin/ghostty-todo done k2x",
   ])
-  assert.deepEqual(launch(spec).argv.slice(4, 10), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium'])
+  assert.deepEqual(launch(spec).argv.slice(2, 8), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium'])
   assert.match(launch(spec).argv.at(-1)!, /EnterWorktree/, 'the agent makes and names its worktree')
   assert.equal(handoffSpec(it, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'on the current branch, where it was added')
   assert.doesNotMatch(handoffSpec(it, { worktree: false }, all)!.hub!.join(' '), /remove the worktree/, 'no cleanup offer without a worktree of its own')
@@ -285,7 +285,7 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   assert.doesNotMatch(launch(loose).argv.at(-1)!, /EnterWorktree|worktree's name/)
   assert.equal(handoffSpec(it, {}, d => d !== '/r/dot/.git')!.worktree, false, 'nor in a folder git no longer tracks')
   const bg = launch(handoffSpec({ ...it, note: '' }, { model: 'sonnet' }, all)!)
-  assert.deepEqual(bg.argv.slice(0, 4), ['claude', '--bg', '--name', 'make-todo-edit-show-k2x'])
+  assert.deepEqual([bg.argv.slice(0, 2), bg.name], [['claude', '--bg'], 'make-todo-edit-show-k2x'])
   assert.match(bg.argv.at(-1)!, /^From the hub: [^\n]*\n\nMy todo:\nMake todo edit show title and notes$/, 'no paragraph for a missing note')
 })
 

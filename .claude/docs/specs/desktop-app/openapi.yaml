@@ -1500,7 +1500,8 @@ components:
           type: string
           enum: [ok, warn, bad, info]
           description: How it reads. ok went as asked, warn went but not as hoped, bad failed, info did nothing and says why
-        name: { type: string, description: "Starting an agent: the name it was started under, its title once it's listed, so the caller can find it" }
+        name: { type: string, description: "Starting an agent: the name it was started under. A task's title is Claude Code's own, so look for it by jobId" }
+        jobId: { type: string, description: "Starting an agent: its background job, as the agent's jobId says once it's listed, so the caller can find it" }
 
     Shown:
       description: An action's result, for one that may have shown something in Ghostty
@@ -2112,6 +2113,7 @@ components:
             at: { type: number }
             pane: { type: [string, 'null'] }
             server: { type: [string, 'null'] }
+            jobId: { type: [string, 'null'], description: "The background job it was handed to, null for a hand-off recorded before jobs were" }
             agentId:
               type: [string, 'null']
               description: The agent it was handed to as the watch sees it now, null when none is (yet, or any longer). A pane is only matched on the tab server it was recorded on.

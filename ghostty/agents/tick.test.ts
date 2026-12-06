@@ -391,6 +391,31 @@ writeFileSync(
   `${JSON.stringify({ type: 'user', timestamp: new Date(BASE).toISOString(), message: { role: 'user', content: '<command-name>/pipeline-watch</command-name>\n<command-args>gh ci@main</command-args>' } })}\n`,
 )
 
+// A task started with no --name: Claude Code lists it by its whole prompt,
+// and titles it after its first reply.
+const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE, state: 'stopped' }
+mkdirSync(join(box.claude, 'projects', '-p-web'), { recursive: true })
+writeFileSync(
+  join(box.claude, 'projects', '-p-web', 'stopped-unnamed.jsonl'),
+  [
+    { type: 'user', timestamp: new Date(BASE).toISOString(), message: { role: 'user', content: 'fix the login redirect on the web app' } },
+    { type: 'assistant', timestamp: new Date(BASE + 1000).toISOString(), message: { role: 'assistant', content: [{ type: 'text', text: 'On it.' }] } },
+    { type: 'ai-title', aiTitle: 'Login redirect fix' },
+    { type: 'user', timestamp: new Date(BASE + 2000).toISOString(), message: { role: 'user', content: 'and the logout one' } },
+  ]
+    .map(e => `${JSON.stringify(e)}\n`)
+    .join(''),
+)
+
+test('a stopped job is named as a live one is: Claude Code’s title, never its prompt as listed, and a given name', async () => {
+  setRestart(false)
+  const { d } = agentd({ jobs: [...JOBS, UNNAMED_JOB, MONITOR_JOB] })
+  const agents = await listedTick(d)
+  const unnamed = agents.find(a => a.id === 'stopped-unnamed')
+  assert.deepEqual([unnamed?.title, unnamed?.prompt], ['Login redirect fix', 'fix the login redirect on the web app'])
+  assert.equal(agents.find(a => a.id === 'stopped-monitor')?.title, 'pipeline ci', 'a name the listing has that is not its prompt')
+})
+
 test('a stopped monitor session carries its first prompt, so it stays out of Idle', async () => {
   setRestart(false)
   const { d } = agentd({ jobs: [...JOBS, MONITOR_JOB] })

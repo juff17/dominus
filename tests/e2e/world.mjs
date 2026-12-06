@@ -35,12 +35,17 @@ const jobsFile = join(W, 'jobs.json')
 const jobs = () => JSON.parse(readFileSync(jobsFile, 'utf8'))
 const claude = process.env.CLAUDE_CONFIG_DIR
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
+// As Claude Code writes them: a session given --name has it in its file
+// (nameSource peer) and its transcript; one with none has its prompt as its
+// name, with no nameSource, and no name in its transcript.
 function session(id, job, cwd, name, prompt) {
   mkdirSync(join(claude, 'sessions'), { recursive: true })
-  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid: Number(process.env.E2E_AGENT_PID), cwd, kind: 'bg', jobId: job, status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), name, nameSource: 'flag' }))
+  const named = name ? { name, nameSource: 'peer' } : { name: prompt }
+  writeFileSync(join(claude, 'sessions', id + '.json'), JSON.stringify({ sessionId: id, pid: Number(process.env.E2E_AGENT_PID), cwd, kind: 'bg', jobId: job, status: 'busy', startedAt: Date.now(), statusUpdatedAt: Date.now(), ...named }))
   const dir = join(claude, 'projects', slug(cwd))
   mkdirSync(dir, { recursive: true })
-  writeFileSync(join(dir, id + '.jsonl'), JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }) + '\\n')
+  const entries = [...(name ? [{ type: 'agent-name', agentName: name }] : []), { type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }]
+  writeFileSync(join(dir, id + '.jsonl'), entries.map(e => JSON.stringify(e) + '\\n').join(''))
 }
 if (args[0] === 'agents') {
   process.stdout.write(JSON.stringify(jobs()))
@@ -57,17 +62,17 @@ if (args[0] === 'agents') {
   process.stdin.on('data', d => process.stdout.write(d))
   setInterval(() => {}, 1000)
 } else if (args[0] === '--bg') {
-  const name = args[args.indexOf('--name') + 1]
+  const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : ''
   const prompt = args.at(-1)
   const n = jobs().length + 1
   const id = 'started-' + n
   const job = 'job-started-' + n
   session(id, job, process.cwd(), name, prompt)
   const list = jobs()
-  list.push({ kind: 'background', id: job, sessionId: id, name, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
+  list.push({ kind: 'background', id: job, sessionId: id, name: name || prompt, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
   writeFileSync(jobsFile, JSON.stringify(list))
-  // As claude --bg does: the job's id alone.
-  process.stdout.write(job + '\\n')
+  // As claude --bg prints it: the job's id, then how to reach it.
+  process.stdout.write('backgrounded · ' + job + '\\n  claude attach ' + job + '    open in this terminal\\n')
 } else process.stdout.write('ok\\n')
 `
 
@@ -261,7 +266,8 @@ export async function world() {
   const min = m => now - m * 60_000
   const jobs = []
   const agent = (id, s, entries) => {
-    const file = { sessionId: id, pid: agentProc.pid, kind: 'bg', status: 'idle', startedAt: min(90), statusUpdatedAt: min(30), ...s }
+    // Started with --name, as Claude Code records it (nameSource peer).
+    const file = { sessionId: id, pid: agentProc.pid, kind: 'bg', status: 'idle', startedAt: min(90), statusUpdatedAt: min(30), ...(s.name ? { nameSource: 'peer' } : {}), ...s }
     box.write(join(box.claude, 'sessions', `${id}.json`), file)
     box.write(join(projects, slug(file.cwd), `${id}.jsonl`), `${entries.map(e => JSON.stringify(e)).join('\n')}\n`)
     if (file.jobId) jobs.push({ kind: 'background', id: file.jobId, sessionId: id, name: file.name, cwd: file.cwd, startedAt: file.startedAt, pid: agentProc.pid })

@@ -115,7 +115,9 @@ export type AgentServices = {
   restartAll(ids: readonly string[]): Promise<Result>
   stopMonitorCheck(m: Monitored): Check
   stopMonitor(m: Monitored): Promise<Result>
-  start(spec: LaunchSpec): Promise<Result<{ name: string }>>
+  // `jobId` when the start reports it: the hub's start over the API
+  // doesn't, as nothing there looks for the agent it started.
+  start(spec: LaunchSpec): Promise<Result<{ name: string; jobId?: string }>>
   seen(a: Pick<Agent, 'id'>): void
 }
 
@@ -274,18 +276,18 @@ export function agentServices(w: AgentWorld): AgentServices {
     return { err: err || 'every name is taken' }
   }
 
-  // claude --bg prints the job's id and returns.
-  async function start(asked: LaunchSpec): Promise<Result<{ name: string }>> {
+  // claude --bg prints the job's id and returns. `jobId` is '' unless it ran.
+  async function start(asked: LaunchSpec): Promise<Result<{ name: string; jobId: string }>> {
     let spec = asked
     let plan = launch(spec)
     if (plan.refused && spec.kind === 'task' && spec.worktree && isCheckout(spec.cwd)) {
       const made = await madeWorktree(spec, plan.name)
-      if ('err' in made) return { ...bad(t('agents.sandbox.worktreeFailed', { path: spec.cwd, err: brief(made.err) })), data: { name: plan.name } }
+      if ('err' in made) return { ...bad(t('agents.sandbox.worktreeFailed', { path: spec.cwd, err: brief(made.err) })), data: { name: plan.name, jobId: '' } }
       spec = made.spec
       plan = launch(spec)
     }
     const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
-    const data = { name: plan.name }
+    const data = { name: plan.name, jobId: r.jobId }
     // A sandbox refusal is said whole: its advice is its end.
     if (plan.refused) return { ...bad(plan.refused), data }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }
