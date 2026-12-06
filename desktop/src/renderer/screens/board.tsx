@@ -271,9 +271,13 @@ export function Board() {
                 const s = a.isStopped ? STATE.stopped : STATE.idle
                 return (
                   <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
-                    <span style={{ display: 'flex', justifyContent: 'space-between', gap: 6 }}>
-                      <span class="ellipsis" style={{ fontWeight: 600 }}>
-                        {s.glyph} <AgentName a={a} />
+                    <span style={{ display: 'flex', gap: 6 }}>
+                      {/* The glyph sits beside the name, not in its span: there
+                          it pushed the name past the room it was cut to, and
+                          the span cut the whole name to a bare "…". */}
+                      <span style={{ fontWeight: 600 }}>{s.glyph}</span>
+                      <span class="ellipsis grow" style={{ fontWeight: 600 }}>
+                        <AgentName a={a} />
                       </span>
                       <span style={{ fontSize: 11.5, whiteSpace: 'nowrap' }}>{ago(ageOf(a))}</span>
                     </span>
