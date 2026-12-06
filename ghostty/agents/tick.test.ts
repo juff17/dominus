@@ -384,7 +384,7 @@ test('a stopped job whose session is live again is not listed twice', async () =
 })
 
 // A session started as a monitor: its transcript begins with the command.
-const MONITOR_JOB = { id: 'mon1', sessionId: 'stopped-monitor', kind: 'background', name: 'pipeline ci', cwd: '/p/ci', startedAt: BASE, state: 'blocked' }
+const MONITOR_JOB = { id: 'mon1', sessionId: 'stopped-monitor', kind: 'background', name: 'pipeline ci', cwd: '/p/ci', startedAt: BASE - 3_600_000, state: 'blocked' }
 mkdirSync(join(box.claude, 'projects', '-p-ci'), { recursive: true })
 writeFileSync(
   join(box.claude, 'projects', '-p-ci', 'stopped-monitor.jsonl'),
@@ -393,7 +393,7 @@ writeFileSync(
 
 // A task started with no --name: Claude Code lists it by its whole prompt,
 // and titles it after its first reply.
-const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE, state: 'blocked' }
+const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE - 3_600_000, state: 'blocked' }
 mkdirSync(join(box.claude, 'projects', '-p-web'), { recursive: true })
 writeFileSync(
   join(box.claude, 'projects', '-p-web', 'stopped-unnamed.jsonl'),
@@ -414,6 +414,25 @@ test('a stopped job is named as a live one is: Claude Code’s title, never its 
   const unnamed = agents.find(a => a.id === 'stopped-unnamed')
   assert.deepEqual([unnamed?.title, unnamed?.prompt], ['Login redirect fix', 'fix the login redirect on the web app'])
   assert.equal(agents.find(a => a.id === 'stopped-monitor')?.title, 'pipeline ci', 'a name the listing has that is not its prompt')
+})
+
+// Just started: listed before its process is up, with no transcript yet,
+// and by its whole prompt.
+const STARTING_JOB = { id: 'new1', sessionId: 'starting', kind: 'background', name: 'add a dark theme\n\nkeep the accent colour', cwd: '/p/web', startedAt: BASE, state: 'working' }
+
+test('a job just started is not shown stopped until it has had time to come up, and then by its first line', async () => {
+  setRestart(true)
+  const { d, restarted, tick } = agentd({ jobs: [STARTING_JOB] })
+  const early = await listedTick(d)
+  assert.equal(early.find(a => a.id === 'starting'), undefined)
+  assert.deepEqual(restarted, [])
+  setRestart(false)
+  tick(30_000)
+  const late = await listedTick(d)
+  assert.deepEqual(
+    late.filter(a => a.id === 'starting').map(a => [a.stopped, a.title]),
+    [[true, 'add a dark theme']],
+  )
 })
 
 test('a stopped monitor session carries its first prompt, so it stays out of Idle', async () => {

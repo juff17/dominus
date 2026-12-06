@@ -16,13 +16,18 @@ import { logger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, namedBy, repoOf, titleOf } from './classify.ts'
 import { findTranscript } from './tail.ts'
-import { promptLine } from './text.ts'
+import { promptLine, short } from './text.ts'
 import { type Names, addEntry, emptyTranscript } from './transcript.ts'
 
 const log = logger('watch')
 // Enough of a transcript's start to hold the prompt it began with.
 const HEAD_BYTES = 256 * 1024
 export const FAILED_KEEP_MS = 3 * 24 * 3600_000
+// A job just started is listed before its process is up and its session
+// file is read: for this long it's starting, not stopped. Shown stopped it
+// would open in the desktop's Session under its whole prompt as its title,
+// and Restart stopped agents would start it a second time.
+export const STARTING_MS = 30_000
 // What --all adds that's over: a job that finished, or that you stopped.
 const FINISHED = new Set(['done', 'stopped'])
 
@@ -56,8 +61,10 @@ export function parseJobs(json: unknown): Job[] | null {
 }
 
 // A session that the watch reads live is never also stopped, even when the
-// listing was taken before its process came up.
-export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>): Job[] => jobs.filter(j => !j.live && !live.has(j.sessionId))
+// listing was taken before its process came up, and nor is one still
+// starting (STARTING_MS).
+export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>, now: number): Job[] =>
+  jobs.filter(j => !j.live && !live.has(j.sessionId) && now - j.startedAt >= STARTING_MS)
 
 // `since` is the stopped agent's: its transcript's last write.
 export const shown = (j: Job, since: number, now: number): boolean => j.state !== 'failed' || now - since < FAILED_KEEP_MS
@@ -116,11 +123,14 @@ export function stoppedAgent(projects: string, j: Job): Agent {
   // auto, Names.auto when the head reaches it).
   const named = j.nameSource ? namedBy(j.nameSource) : j.name !== head?.names.auto
   const given = head && named && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
+  // With no transcript to read, a name nothing gave is the whole prompt:
+  // its first line, as a live agent's title is.
+  const listed = j.nameSource && namedBy(j.nameSource) ? j.name : short(promptLine(j.name), 60)
   return {
     id: j.sessionId,
     pid: 0,
     kind: 'bg',
-    title: head ? titleOf(head.names, prompt, given) : j.name || repo,
+    title: head ? titleOf(head.names, prompt, given) : listed || repo,
     repo,
     worktree,
     cwd: j.cwd,

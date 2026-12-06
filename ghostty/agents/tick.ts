@@ -253,7 +253,7 @@ export function createAgentd({
     const at = now()
     // An old failed one stays cached, so its transcript isn't looked for
     // again every scan only to be left off.
-    stopped = stoppedJobs(jobs, live).flatMap(j => {
+    stopped = stoppedJobs(jobs, live, at).flatMap(j => {
       const key = `${j.id}\0${j.sessionId}\0${j.state}`
       keys.add(key)
       let agent = stoppedCache.get(key)
