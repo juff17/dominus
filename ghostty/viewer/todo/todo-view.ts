@@ -19,9 +19,9 @@ import { load as loadSettings } from '../../settings/settings.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import type { Mouse } from '../../tui/input.ts'
 import { openOverlay } from '../../tui/overlay.ts'
-import { leave, needTerminal, out, startPane } from '../../tui/screen.ts'
+import { leave, needTerminal, paint, startPane } from '../../tui/screen.ts'
 import { logCrashes } from '../logging.ts'
-import { SPIN_MS, TITLE, bodyHeight, frame, listTop, paint, sayMs } from './draw.ts'
+import { SPIN_MS, TITLE, bodyHeight, frame, listTop, sayMs } from './draw.ts'
 import { todoEffects, world } from './effects.ts'
 import { config, confirmPrompt, createState, cursorItem, moveCursor as move, keepCursor, pinEdit, selectable } from './state.ts'
 import { type Item, STORE, filingState, filingTimeoutMs, knownRepos } from '../../services/todos/store.ts'
@@ -35,9 +35,9 @@ const log = logger('todo')
 logCrashes(log)
 
 const REFRESH_MS = 2000
-// Drag reports and bracketed paste, so a newline in a paste can't submit a
+// Bracketed paste, so a newline in a paste can't submit a
 // prompt halfway through it.
-const SCREEN = { drag: true, paste: true }
+const SCREEN = { paste: true }
 
 const s = createState(config())
 const { popup: POPUP } = s.config
@@ -74,7 +74,7 @@ function draw(): void {
   s.drawn = f.body
   s.scroll = f.scroll
   if (ov) ov.paint(f.lines, TITLE)
-  else out(paint(f.lines))
+  else paint(f.lines, { clear: true })
   // While it waits to quit, its note says why keys do nothing: kept up.
   if (leaving === null) expireNote()
 }

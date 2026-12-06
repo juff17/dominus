@@ -505,10 +505,14 @@ export function listFrame(ui: HubUi, prefs: HubPrefs, { w: W, h: H }: Size, acts
   const button = newButton(t('hub.new'))
   const back: Span[] = [[' ', ''], ...buttonSpans(`◂ ${t('hub.board')}`, { key: 'ctrl+shift+b', color: P.text, round: true })]
   const title: Span[] = [[` ${t('hub.title')}`, BOLD + fg(ACCENT)]]
-  const lines = [split(peek ? back : title, [...filterSpans(ui), ...button.spans], W), render([], W)]
+  const right: Span[] = [...filterSpans(ui), ...button.spans]
+  const lines = [split(peek ? back : title, right, W), render([], W)]
   hits.push({ x1: W - button.cells + 1, x2: W, y1: 1, y2: 1, act: acts.newAgent })
-  hits.push({ x1: 1, x2: spanWidth(back), y1: 1, y2: 1, act: acts.closePeek })
-  const items = listItems(lanes(ui.agents), monitorsOf(ui.agents), prefs.shown)
+  // Only as wide as the button is drawn: a long filter cuts it (split cuts
+  // the left first), and a click on the filter mustn't close the session.
+  const backCells = Math.min(spanWidth(back), W - spanWidth(right))
+  if (peek && backCells > 0) hits.push({ x1: 1, x2: backCells, y1: 1, y2: 1, act: acts.closePeek })
+  const items = listItems(lanes(ui.agents), monitorsOf(ui.agents), prefs.shown, peek?.id)
   const listSel = listSelection(items, ui.listSel, peek?.id)
   const drawn = items.map(it => listRows(it, W, ui, listSel))
   const monitor = pickable(items).find(x => x.id === listSel)?.monitor ?? null

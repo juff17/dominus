@@ -2,7 +2,7 @@
 // world comes back as an Act, which effects.ts carries out.
 
 import { ROLES, Role } from '../../agents/launch.ts'
-import { type Act, type Confirm, type TicketsState, agentOf, agentsOf, columnTickets, missing, pickable, screenFor, selected } from '../../services/tickets/board.ts'
+import { type Act, type Confirm, type TicketsState, agentOf, agentsOf, columnTickets, missing, nearestStop, screenFor, selected, stop } from '../../services/tickets/board.ts'
 import type { Ticket } from '../../services/tickets/tracker.ts'
 
 function move(s: TicketsState, dCol: number, dRow: number): void {
@@ -10,8 +10,9 @@ function move(s: TicketsState, dCol: number, dRow: number): void {
   if (!b) return
   if (dCol) {
     let col = s.col + dCol
-    // A collapsed Done column has nothing to pick, tickets in it or not.
-    while (col >= 0 && col < b.columns.length && !pickable(s, col)) col += dCol
+    // A collapsed Done column has nothing to pick, tickets in it or not, and
+    // an empty one nothing to light (stop).
+    while (col >= 0 && col < b.columns.length && !stop(s, b, s.lane, col)) col += dCol
     if (col < 0 || col >= b.columns.length) return
     s.col = col
     s.row = Math.min(s.row, Math.max(0, columnTickets(b, s.lane, col).length - 1))
@@ -22,10 +23,15 @@ function move(s: TicketsState, dCol: number, dRow: number): void {
   }
 }
 
+// The other lane, on its nearest card to the column the focus was in; on
+// the same column when that lane has no cards to show.
 function switchLane(s: TicketsState): void {
-  if (!s.board) return
+  const b = s.board
+  if (!b) return
   s.lane = 1 - s.lane
-  s.row = Math.min(s.row, Math.max(0, columnTickets(s.board, s.lane, s.col).length - 1))
+  const col = nearestStop(s, b, s.lane, s.col)
+  if (col >= 0) s.col = col
+  s.row = Math.min(s.row, Math.max(0, columnTickets(b, s.lane, s.col).length - 1))
 }
 
 const LEFT = ['\x1b[D', 'h']

@@ -9,7 +9,6 @@ import type { Settings } from '../../settings/catalog.ts'
 import { type Hint, keyHints, keyHintsWidth, modeHeader } from '../../tui/chrome.ts'
 import { ansi, chips, confirm, field, fieldLabel, radio, select } from '../../tui/controls.ts'
 import { ACCENT, BG, BOLD, FG, ITALIC, P, RESET, STRIKE, fg } from '../../tui/palette.ts'
-import { frame as screenFrame } from '../../tui/screen.ts'
 import { type Span, render, spanWidth } from '../../tui/term.ts'
 import { fit, visible, wrapText as wrap } from '../../tui/text.ts'
 import {
@@ -289,7 +288,9 @@ function bodyRows(f: Frame, view: Arranged, current: Item | undefined): BodyRow[
 }
 
 function emptyRows({ s, cols }: Frame, height: number): BodyRow[] {
-  const lines = ui.emptyLines({ loadError: s.loadError, only: s.only, repo: s.here.repo })
+  // Wrapped to the width: a line longer than a narrow pane ran on into the
+  // row under it.
+  const lines = ui.emptyLines({ loadError: s.loadError, only: s.only, repo: s.here.repo }).flatMap(line => ui.wrap(line, Math.max(1, cols - 2)))
   const rows: BodyRow[] = Array.from({ length: height }, () => ({ text: '' }))
   const top = Math.max(0, Math.floor(height / 2) - 1)
   lines.forEach((line, i) => {
@@ -461,5 +462,3 @@ export function frame(s: State, cols: number, rows: number, { now = Date.now(), 
   lines.push(s.prompt ? promptStatus(f, s.prompt) : idleStatus(f, list, current))
   return { lines, body, scroll, cursorId: current?.id }
 }
-
-export const paint = (lines: readonly string[]): string => screenFrame(lines, { clear: true })

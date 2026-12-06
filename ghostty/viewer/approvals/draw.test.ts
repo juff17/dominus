@@ -115,6 +115,20 @@ test('widened before all of it was seen, it starts from the top again', () => {
   assert.equal(s.hidden, true)
 })
 
+test('↓ through a long push keeps the picked commit on screen; J and K scroll freely again', () => {
+  const commits = Array.from({ length: 30 }, (_, i) => ({ sha: `${i}`.padStart(7, 'c'), subject: `commit number ${i}` }))
+  const s = start([{ id: 'p', kind: 'push', status: 'pending', commits }])
+  for (let i = 0; i < 25; i++) {
+    onKey(s, '\x1b[B', {})
+    const f = panel(s, 70, 12)
+    s.scroll = f.scroll
+    assert.match(strip(f.lines.join('\n')), new RegExp(`commit number ${s.commit}\\b`), `commit ${s.commit} shown`)
+  }
+  onKey(s, 'K', {})
+  const at = s.scroll
+  assert.equal(panel(s, 70, 12).scroll, at, 'K moves the view, which no longer follows the commit')
+})
+
 test('nothing waiting says what the caller gives, with no buttons', () => {
   const f = panel(start([]), 60, 6, { empty: 'Nothing waits on gad #77' })
   assert.match(strip(f.lines.join('\n')), /Nothing waits on gad #77/)

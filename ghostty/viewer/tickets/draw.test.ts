@@ -158,3 +158,22 @@ test('a board search with more boards than fit shows those around the one picked
   assert.doesNotMatch(out, /Board 1 /)
   assert.match(out, /b on the board opens this list again/, 'the line after the list stays')
 })
+
+test('a long column shows ▴ and ▾ counts and the whole focused card, within its height', () => {
+  const b = structuredClone(BOARD)
+  b.unassigned = Array.from({ length: 30 }, (_, i) => ({ ...BOARD.unassigned[0], key: `ENG-${100 + i}`, title: `T${i}` }))
+  b.mine = []
+  const s = boardState(b)
+  for (let i = 0; i < 12; i++) onKey(s, 'j')
+  // Lane heights where cards plus both marks overflowed by a line before.
+  for (const rows of [30, 34, 36, 38, 40, 41, 44]) {
+    const lines = frame(s, { cols: 140, rows }, NOW).lines.map(plain)
+    const out = lines.join('\n')
+    assert.equal(lines.length, rows)
+    assert.match(out, /▴ \d+ above/, `rows ${rows}`)
+    assert.match(out, /▾ \d+ more/, `rows ${rows}`)
+    const r = lines.findIndex(l => l.includes(' ENG-112 '))
+    assert.ok(r >= 0, `rows ${rows}: focused card drawn`)
+    assert.match(lines[r + 3] ?? '', /╰/, `rows ${rows}: focused card whole`)
+  }
+})

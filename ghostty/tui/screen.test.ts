@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 
-import { enterSeq, leaveSeq, resetSeq } from './screen.ts'
+import { enterSeq, frame, leaveSeq, resetSeq } from './screen.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'screen-'))
 const screen = pathToFileURL(join(import.meta.dirname, 'screen.ts')).href
@@ -34,6 +34,14 @@ test('a view that left before crashing writes nothing more', () => {
 test('the reset turns off every mode any view or yazi turns on', () => {
   for (const m of [1000, 1002, 1003, 1004, 1006, 1016, 2004]) assert.ok(resetSeq().includes(`\x1b[?${m}l`), String(m))
   assert.ok(resetSeq().endsWith('\x1b[?25h\x1b[?1049l'))
+})
+
+test('a frame writes only the rows that changed, and nothing when none did', () => {
+  assert.equal(frame(['a', 'b', 'c']), '\x1b[?2026h\x1b[1;1Ha\x1b[2;1Hb\x1b[3;1Hc\x1b[?2026l')
+  assert.equal(frame(['a', 'b', 'c'], {}, ['a', 'b', 'c']), '', 'a timer redraw of the same frame writes nothing')
+  assert.equal(frame(['a', 'B', 'c'], { clear: true }, ['a', 'b', 'c']), '\x1b[?2026h\x1b[2;1H\x1b[2KB\x1b[?2026l')
+  assert.equal(frame(['a', 'b', 'c', 'd'], {}, ['a', 'b', 'c']), '\x1b[?2026h\x1b[4;1Hd\x1b[?2026l', 'a row the last frame lacked')
+  assert.equal(frame(['a'], { before: 'S' }, ['a']), '\x1b[?2026hS\x1b[?2026l', 'a picture to send goes even when no row changed')
 })
 
 test('entering turns off the modes the view does not use', () => {

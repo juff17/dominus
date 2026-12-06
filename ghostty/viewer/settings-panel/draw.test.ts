@@ -28,6 +28,13 @@ const drawn = (sh: Shown, row: (r: object) => boolean): string => {
   return frame(start(sec.id), { cols: 140, rows: 60 }, sh).lines.map(plain).join('\n')
 }
 
+test('in a short popup the section list scrolls to keep the selected section', () => {
+  const last = SECTIONS.at(-1)
+  assert.ok(last)
+  const out = frame(start(last.id), { cols: 120, rows: 16 }, shown()).lines.map(plain)
+  assert.ok(out.some(l => l.includes(`▸ ${last.name}`)), 'the last section is drawn, marked')
+})
+
 test('an instructions row says what the view read: no file yet, or how many lines', () => {
   const isPrompt = (r: object) => 'prompt' in r
   assert.match(drawn(shown(), isPrompt), /no file yet: run install/)

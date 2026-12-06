@@ -56,6 +56,7 @@ function restoreOnCrash(): void {
 
 export const enter = (opts: ScreenModes = {}, then = ''): boolean => {
   entered = true
+  repaintAll()
   if (!watching) {
     watching = true
     process.on('uncaughtExceptionMonitor', restoreOnCrash)
@@ -90,7 +91,10 @@ export type PaneSpec = {
 export function startPane({ onData, onResize, quit, screen = {}, onEnter = '' }: PaneSpec): void {
   process.stdin.setRawMode(true)
   process.stdin.on('data', onData)
-  process.stdout.on('resize', onResize)
+  process.stdout.on('resize', () => {
+    repaintAll()
+    onResize()
+  })
   process.on('SIGTERM', quit)
   process.on('SIGHUP', quit)
   enter(screen, onEnter)
@@ -108,14 +112,30 @@ export function outside(cmd: string, args: string[], opts: ScreenModes = {}): Sp
 }
 
 // One write inside synchronized output (2026), so a redraw never flickers.
-// `clear` is for views whose lines don't fill the width.
-export function frame(lines: readonly string[], { clear = false, before = '' }: PaintOptions = {}): string {
+// `clear` is for views whose lines don't fill the width. Given the frame on
+// screen now (`shown`), only the rows that differ are written, and nothing
+// at all when none do: tmux keeps synchronized output from a pane, but a
+// popup's goes out as it comes, row by row, so a view on a timer that wrote
+// every row each time made the whole popup flicker.
+export function frame(lines: readonly string[], { clear = false, before = '' }: PaintOptions = {}, shown?: readonly string[]): string {
   const erase = clear ? '\x1b[2K' : ''
-  let s = `\x1b[?2026h${before}`
+  let rows = ''
   lines.forEach((line, i) => {
-    s += `\x1b[${i + 1};1H${erase}${line}`
+    if (shown?.[i] !== line) rows += `\x1b[${i + 1};1H${erase}${line}`
   })
-  return `${s}\x1b[?2026l`
+  return rows || before ? `\x1b[?2026h${before}${rows}\x1b[?2026l` : ''
 }
 
-export const paint = (lines: readonly string[], opts?: PaintOptions): boolean => out(frame(lines, opts))
+// What paint() last put on screen, at what size; null when it must all be
+// written again (a new screen, a resize, a program run on it in between).
+let shown: { lines: readonly string[]; size: string } | null = null
+export const repaintAll = (): void => {
+  shown = null
+}
+
+export const paint = (lines: readonly string[], opts?: PaintOptions): boolean => {
+  const size = `${process.stdout.columns}x${process.stdout.rows}`
+  const s = frame(lines, opts, shown?.size === size ? shown.lines : undefined)
+  shown = { lines: [...lines], size }
+  return s ? out(s) : true
+}

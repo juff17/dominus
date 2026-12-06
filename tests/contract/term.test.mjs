@@ -50,10 +50,11 @@ function until(what, ok, ms = 30_000) {
   assert.fail(`timed out waiting for ${what}`)
 }
 
-function term(args, win = 1, job = 'job-1') {
+function term(args, win = 1, job = 'job-1', input = '') {
   const r = spawnSync('bash', [join(BIN, 'ghostty-term'), ...args], {
     env: { ...box.env, LAYOUT_LOG: log, STUB_WIN: String(win), STUB_JOB: job },
     encoding: 'utf8',
+    input,
     timeout: 20000,
   })
   const logged = join(box.env.AGENT_HUB_LOG_DIR, 'term.log')
@@ -133,6 +134,21 @@ test('Ctrl+Shift+T on the same agent shows the same terminal, not a new one', { 
   press()
   assert.deepEqual(windowsOf(wid), ['term-job-1 1'])
   assert.equal((tabs('list-sessions', '-F', '#{session_name}') ?? '').split('\n').filter(s => s.startsWith('term-')).length, 1)
+})
+
+test('the terminal takes a drag, a double or triple click and the wheel, and its copies reach Ghostty', { skip }, () => {
+  // The root table's mouse keys never reach popterm: without its own, the
+  // shell got them and nothing could be selected or scrolled.
+  const keys = tabs('list-keys', '-T', 'popterm') ?? ''
+  for (const key of ['MouseDrag1Pane', 'DoubleClick1Pane', 'TripleClick1Pane', 'WheelUpPane', 'MouseDown2Pane']) assert.match(keys, new RegExp(`popterm +${key} `), key)
+  assert.match(keys, /MouseDrag1Pane .*copy-mode -M/)
+  // tmux drops the clipboard sequence a popup sends, so its copies go
+  // through the layout client it shows on; a tab's go out as before.
+  assert.equal(tabs('display', '-p', '-t', '=term-job-1:', '#{@term_client}'), 'client-1')
+  assert.match(tabs('display', '-p', '-t', '=term-job-1:', '#{E:@term_copy}') ?? '', /ghostty-term' --copy 'client-1'$/)
+  assert.equal(tabs('display', '-p', '-t', '=ghostty-1:', '#{E:@term_copy}'), '')
+  term(['--copy', 'client-1'], 1, 'job-1', 'copied text')
+  assert.match(layoutCalls(), /^load-buffer -w -t client-1 -$/m)
 })
 
 test('another agent has a terminal of its own', { skip }, () => {

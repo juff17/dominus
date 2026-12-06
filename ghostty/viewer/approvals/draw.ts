@@ -211,7 +211,10 @@ type Body = { lines: string[]; caret?: number }
 function body(s: State, p: Proposal, w: number, env: Env): Body {
   const own: Body = editable(p) ? replyBody(s, p, w, env) : { lines: p.kind === 'push' ? pushBody(s, p, w) : jobBody(p, w) }
   const top = heading(p, w)
-  return { lines: [...top, ...own.lines], caret: own.caret === undefined ? undefined : top.length + own.caret }
+  // A push's picked commit is followed like the editor's caret, once ↑ or ↓
+  // picked it: under its label, one row a commit.
+  const caret = own.caret ?? (p.kind === 'push' && s.followCommit ? 1 + s.commit : undefined)
+  return { lines: [...top, ...own.lines], caret: caret === undefined ? undefined : top.length + caret }
 }
 
 function buttons(s: State, p: Proposal, w: number): string {

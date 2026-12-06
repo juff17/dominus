@@ -122,7 +122,10 @@ export type Pickable = Extract<ListItem, { id: string }>
 
 export const pickable = (items: ListItem[]): Pickable[] => items.filter((x): x is Pickable => x.id !== undefined)
 
-export function listItems(l: Lanes<Agent>, monitors: Monitored[], shown: readonly Lane[]): ListItem[] {
+// A lane Settings hides (Idle, hub.idleLane off) still shows when it holds
+// `open`, the agent whose session is open beside the list: left out, the
+// list selected another agent, and ↵ or x acted on that one.
+export function listItems(l: Lanes<Agent>, monitors: Monitored[], shown: readonly Lane[], open?: string | null): ListItem[] {
   const items: ListItem[] = []
   const group = <T>(name: Group, list: T[], toItem: (x: T) => ListItem) => {
     if (items.length) items.push({ spacer: true })
@@ -130,7 +133,8 @@ export function listItems(l: Lanes<Agent>, monitors: Monitored[], shown: readonl
     if (!list.length) items.push({ empty: name })
     for (const x of list) items.push(toItem(x))
   }
-  for (const name of shown) group(name, l[name], a => ({ id: a.id, agent: a, lane: name }))
+  const here = LANES.filter(name => shown.includes(name) || (open && l[name].some(a => a.id === open)))
+  for (const name of here) group(name, l[name], a => ({ id: a.id, agent: a, lane: name }))
   group('monitors', monitors, m => ({ id: `m:${m.key}`, agent: m.agent, monitor: m }))
   return items
 }

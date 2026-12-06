@@ -326,6 +326,16 @@ test('a drop of a filing Claude filed meanwhile keeps the todo, and its filer', 
   assert.deepEqual(killed, [])
 })
 
+test('x moves the cursor on to the next item, not back to the top', async () => {
+  const { s, fx } = await setup()
+  const { selectable } = await import('./state.ts')
+  const list = selectable(s)
+  const item = list[1]
+  s.cursorId = item.id
+  await fx.erase(item)
+  assert.equal(s.cursorId, list[2].id)
+})
+
 test('x deletes only the item it names, not one whose id starts the same', async () => {
   const { s, fx } = await setup()
   const gone = { ...s.items.find(i => i.id === 'a1b')!, id: 'a1' }

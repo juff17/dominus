@@ -108,9 +108,16 @@ function column(s: TicketsState, lane: number, col: number, w: number, h: number
   } else {
     const focused = s.lane === lane && s.col === col
     const tall = c.phase === 'done' ? 1 : CARD_ROWS
-    const fits = Math.max(1, Math.floor(h / tall))
-    const room = tickets.length > fits ? Math.max(1, Math.floor((h - 1) / tall)) : fits
-    const from = focused ? Math.max(0, Math.min(s.row - room + 1, tickets.length - room)) : 0
+    // As many cards as fit with a line for each ▴ or ▾ that shows, the
+    // focused one always among them.
+    const span = (room: number) => {
+      const from = focused ? Math.max(0, Math.min(s.row - room + 1, tickets.length - room)) : 0
+      const marks = (from > 0 ? 1 : 0) + (tickets.length - from - room > 0 ? 1 : 0)
+      return { from, used: room * tall + marks }
+    }
+    let room = Math.max(1, Math.min(tickets.length, Math.floor(h / tall)))
+    while (room > 1 && span(room).used > h) room--
+    const { from } = span(room)
     tickets.slice(from, from + room).forEach((x, i) => {
       const on = focused && from + i === s.row && pickable(s, col)
       if (tall === 1) out.push(doneRow(x, w, on, now))
@@ -134,9 +141,12 @@ function lane(s: TicketsState, i: number, shown: { n: number; w: number; first: 
   const idx = Array.from({ length: shown.n }, (_, k) => shown.first + k)
   const gap = ' '.repeat(GAP)
   const join = (parts: string[]) => `${LANE} ${parts.join(`${LANE}${gap}`)}${blank(cols - 1 - shown.n * shown.w - (shown.n - 1) * GAP)}`
+  // The focused column's header is lit, so the focus shows even on a column
+  // with no card to light.
   const header = (k: number) => {
     const col = b.columns[k]
-    return laneHeader({ glyph: '', color: PHASE_COLOR[col.phase], name: col.name }, columnTickets(b, i, k).length, shown.w)
+    const color = on && k === s.col ? ACCENT : PHASE_COLOR[col.phase]
+    return laneHeader({ glyph: '', color, name: col.name }, columnTickets(b, i, k).length, shown.w)
   }
   out.push(join(idx.map(header)))
   const body = h - 2

@@ -5,6 +5,7 @@ import { t } from '../../core/text.ts'
 import type { Hint } from '../../tui/chrome.ts'
 import { type Mouse, leftPress } from '../../tui/input.ts'
 import { editField, pasteField } from '../../tui/line.ts'
+import { firstShown } from '../../tui/list.ts'
 import { width } from '../../tui/term.ts'
 import { wheelStep } from '../../tui/wheel.ts'
 import { type HelpSection, SECTIONS, filter, startAt } from './help.ts'
@@ -97,6 +98,10 @@ export function onKey(s: HelpState, key: string, page: number): boolean {
   return Object.hasOwn(actions, key) ? actions[key]() === true : false
 }
 
+// The first section the nav shows in `body` rows: a short popup shows fewer
+// than there are, scrolled to keep the selected one.
+export const navFrom = (s: HelpState, body: number): number => firstShown(s.sel, SECTIONS.length, body)
+
 // `body` is how many rows the body was drawn with (draw.ts bodyRows): a short
 // popup draws fewer sections than there are, and the footer under them isn't one.
 export function onMouse(s: HelpState, m: Mouse, body: number) {
@@ -105,8 +110,9 @@ export function onMouse(s: HelpState, m: Mouse, body: number) {
   const step = wheelStep(button)
   if (step) return scrollBy(s, 3 * step)
   if (!leftPress(m)) return
-  const i = y - TOP - 1
-  if (x < NAV && i >= 0 && i < Math.min(SECTIONS.length, body)) pick(s, i)
+  const row = y - TOP - 1
+  const i = navFrom(s, body) + row
+  if (x < NAV && row >= 0 && row < body && i < SECTIONS.length) pick(s, i)
   else if (y === FILTER_ROW) {
     s.typing = true
     delete s.at

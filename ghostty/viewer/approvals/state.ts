@@ -36,6 +36,9 @@ export type State = {
   list: Proposal[]
   i: number
   commit: number
+  // ↑ or ↓ picked a push's commit, so the panel scrolls to keep it in view;
+  // J, K and the page keys scroll freely again.
+  followCommit: boolean
   drop: Set<string>
   diff: DiffView | null
   // The edit a would post (reply) is kept apart from the inline editor's
@@ -90,6 +93,7 @@ export const start = (list: Proposal[], focus = '', prefs: EditPrefs = DEFAULT_E
   prefs,
   i: Math.max(0, list.findIndex(p => p.id === focus)),
   commit: 0,
+  followCommit: false,
   diff: null,
   drop: new Set(),
   editing: false,
@@ -145,6 +149,7 @@ export function reload(s: State, list: Proposal[], settled = ''): void {
 
 function reset(s: State): void {
   s.commit = 0
+  s.followCommit = false
   s.diff = null
   s.drop = new Set()
   s.editing = false
@@ -321,6 +326,7 @@ const scrollBy =
   (by: number): ProposalKey =>
   s => {
     s.scroll = Math.max(0, s.scroll + by)
+    s.followCommit = false
   }
 const commitsOf = (p: Proposal) => p.commits ?? []
 
@@ -330,12 +336,16 @@ const KEYS: Record<string, ProposalKey> = {
   '\x1b[C': step(1),
   // ↑ and ↓ pick a push's commit, and step on anything else.
   '\x1b[B': (s, p) => {
-    if (p.kind === 'push') s.commit = Math.min(commitsOf(p).length - 1, s.commit + 1)
-    else move(s, 1)
+    if (p.kind === 'push') {
+      s.commit = Math.min(commitsOf(p).length - 1, s.commit + 1)
+      s.followCommit = true
+    } else move(s, 1)
   },
   '\x1b[A': (s, p) => {
-    if (p.kind === 'push') s.commit = Math.max(0, s.commit - 1)
-    else move(s, -1)
+    if (p.kind === 'push') {
+      s.commit = Math.max(0, s.commit - 1)
+      s.followCommit = true
+    } else move(s, -1)
   },
   '\r': (s, p) => {
     const c = commitsOf(p)[s.commit]

@@ -14,7 +14,7 @@ type Paths = { alpha: string; beta: string; gamma: string; home: string }
 type Todos = (o: Paths & { now?: number; filing?: boolean }) => { items: Item[] }
 const fixture = new URL('../../../tests/fixtures/viewer/todo/items.mjs', import.meta.url).href
 const { todos }: { todos: Todos } = await import(fixture)
-const { TITLE, frame, paint } = await import('./draw.ts')
+const { TITLE, frame } = await import('./draw.ts')
 const { compose, innerSize, overlayBox } = await import('../../tui/overlay.ts')
 const { config, createState } = await import('./state.ts')
 const ui = await import('./todo-ui.ts')
@@ -72,6 +72,12 @@ function drawPopup(s: State, cols = 100, rows = 30): string {
 
 test('an empty list says how to add one', () => {
   assert.equal(draw(state({ list: false }), 100, 16), golden('empty'))
+})
+
+test('in a narrow pane the empty list’s words wrap rather than run past the edge', () => {
+  const lines = frame(state({ list: false }), 40, 16, { now, settings: load() }).lines
+  for (const line of lines) assert.ok(ui.visible(line) <= 40, line)
+  assert.match(draw(state({ list: false }), 40, 16), /Shift\+A/)
 })
 
 test('the fixture list: groups by category, the active repo first, the failed filing on top and open', () => {
@@ -146,8 +152,4 @@ test('a todo with images says how many on its card, under its note', () => {
   ]
   assert.match(draw(s), /2 images attached/)
   assert.doesNotMatch(draw(state({ cursorId: 'a1b' })), /attached/)
-})
-
-test('paint writes each line over its row in one synchronized write', () => {
-  assert.equal(paint(['a', 'b']), '\x1b[?2026h\x1b[1;1H\x1b[2Ka\x1b[2;1H\x1b[2Kb\x1b[?2026l')
 })

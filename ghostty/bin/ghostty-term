@@ -9,6 +9,8 @@
 #                                   that pane shows
 #   ghostty-term --tab <session>    what Ctrl+Shift+T runs inside it
 #   ghostty-term --attach <session> what the popup runs
+#   ghostty-term --copy <client>    what a copy in it runs: stdin to Ghostty's
+#                                   clipboard, through that layout client
 #
 # The terminal is a session of its own on the tab server, term-<job>, named
 # for the agent's job id (or term-pane<N> for a pane with no job), whose key
@@ -80,6 +82,18 @@ if [[ ${1:-} == --tab ]]; then
   # the workspace now, stays.
   tab_server kill-session -t "=$name"
   ah_log info term "terminal moved to a tab" id "$name" win "$win" window "$wid" how "$how" from "${others[*]}"
+  exit 0
+fi
+
+# tmux drops the clipboard sequence (OSC 52) a popup's program sends, so a
+# copy in the terminal never reached Ghostty. Its copies are piped here
+# instead (tmux.conf's @term_copy), and the layout server, which Ghostty
+# itself is attached to, sends them on to that client.
+if [[ ${1:-} == --copy ]]; then
+  if ! err=$(layout load-buffer -w -t "$2" - 2>&1); then
+    ah_log warn term "copy not sent to clipboard" client "$2" err "$err"
+    exit 1
+  fi
   exit 0
 fi
 
@@ -192,8 +206,9 @@ else
   fi
 fi
 # @term_win is the window it shows in now, the workspace Ctrl+Shift+T in it
-# takes it to.
-if ! err=$(tab_server set -t "=$name:" key-table popterm \; set -t "=$name:" status off \; set -t "=$name:" @term_win "$WIN" 2>&1); then
+# takes it to; @term_client the layout client showing it, which its copies
+# go to Ghostty's clipboard through.
+if ! err=$(tab_server set -t "=$name:" key-table popterm \; set -t "=$name:" status off \; set -t "=$name:" @term_win "$WIN" \; set -t "=$name:" @term_client "$client" 2>&1); then
   ah_log error term "terminal not opened" id "$name" err "$err"
   exit 1
 fi

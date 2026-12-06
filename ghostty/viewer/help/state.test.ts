@@ -220,6 +220,20 @@ test('in a popup too short for every section, a click on the footer under them p
   assert.deepEqual([s.sel, s.query], [body - 1, ''], 'the last section drawn still picks')
 })
 
+test('in a short popup the sections scroll to keep the selected one, and clicks follow them', async () => {
+  const { frame, bodyRows } = await import('./draw.ts')
+  const size = { cols: 100, rows: TOP + 6 + 3 }
+  const body = bodyRows(size.rows)
+  const s = at({ sel: LAST })
+  const nav = frame(s, size).lines.map(l => l.replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').slice(0, NAV))
+  assert.ok(nav.some(l => l.includes(SECTIONS[LAST].name)), 'the last section is drawn')
+  // Its row is the body's last; a click there picks it, one above the one before.
+  click(s, 5, TOP + body - 1, 0, false, body)
+  assert.equal(s.sel, LAST - 1)
+  click(s, 5, TOP + 1, 0, false, body)
+  assert.equal(s.sel, LAST - 1 - (body - 1), 'the top row is the section drawn there now')
+})
+
 test('clicks past the sections, on the right, released or not the left button do nothing', () => {
   const s = at({ sel: 1 })
   click(s, 5, TOP + 1 + SECTIONS.length)

@@ -257,8 +257,16 @@ async function save(c: Ctx, { id, fields }: ui.EditSave): Promise<Attempt<Item |
 // the question was up has made it a todo, which stays. dominusd stops a
 // dropped filing's filer. The value says whether it went.
 async function erase(c: Ctx, item: Item): Promise<Attempt<boolean>> {
+  const next = ui.neighbour(selectable(c.s), item)
   const result = await attempt(c, () => deleteOverApi(c.io.api, item.id, !!item.filing))
-  if (result.value) log.info(item.filing ? 'filing dropped' : 'todo deleted', { id: item.id })
+  if (!result.value) return result
+  log.info(item.filing ? 'filing dropped' : 'todo deleted', { id: item.id })
+  // The cursor moves on to the next item, as Done does, rather than back to
+  // the top of the list; moved on meanwhile, it stays put.
+  if (next && c.s.cursorId === item.id) {
+    c.s.cursorId = next.id
+    c.io.draw()
+  }
   return result
 }
 

@@ -7,7 +7,7 @@ import { field } from '../../tui/controls.ts'
 import type { Size } from '../../tui/overlay.ts'
 import { ACCENT, BOLD, P, type Span, bg, fg, render, split, width } from '../../tui/term.ts'
 import { type HelpSection, SECTIONS } from './help.ts'
-import { BOTTOM, type HelpState, NAV, TOP, filtering, fitScroll, footerHints, keyWidth, shown } from './state.ts'
+import { BOTTOM, type HelpState, NAV, TOP, filtering, fitScroll, footerHints, keyWidth, navFrom, shown } from './state.ts'
 
 export type { Size }
 // scroll and maxScroll are what the lines were drawn at; the entry keeps them.
@@ -81,8 +81,9 @@ export function frame(s: HelpState, { cols: w, rows }: Size): Frame {
     render([[' / ', BOLD + fg(ACCENT)], ...field({ text: s.query, at: s.at, w: w - 4, focused: s.typing, placeholder: t('help.filterPlaceholder') })], w, BASE),
     render([], w, BASE),
   ]
+  const from = navFrom(s, height)
   for (let y = 0; y < height; y++) {
-    const nav = y < SECTIONS.length ? navRow(s, y, counts) : render([], NAV - 1, BASE)
+    const nav = from + y < SECTIONS.length ? navRow(s, from + y, counts) : render([], NAV - 1, BASE)
     const more = y === height - 1 && at.scroll < at.maxScroll
     const line = more ? render([[t('help.more'), fg(P.overlay1)]], right, BASE) : (body[at.scroll + y] ?? render([], right, BASE))
     lines.push(`${nav}${render([['│', fg(P.surface0)]], 1, BASE)}${BASE}  ${line}`)

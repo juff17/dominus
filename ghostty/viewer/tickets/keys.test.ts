@@ -38,6 +38,32 @@ test('the cursor starts on the first unassigned card and moves by column, card a
   assert.equal(selected(s)?.key, 'ENG-5')
 })
 
+test('← and → skip a hidden Done column and empty ones, so a card stays lit', () => {
+  const b = structuredClone(BOARD)
+  // To Do, In Progress (empty), In Review (empty), Done (hidden, one card), QA.
+  b.columns.push({ id: '4', name: 'QA', phase: 'doing', statusIds: ['6'], started: false })
+  b.unassigned = [tk('ENG-1', '0'), tk('ENG-9', '3'), tk('ENG-7', '4')]
+  const s = start(ready, prefs)
+  setBoard(s, b, 1000)
+  assert.equal(selected(s)?.key, 'ENG-1')
+  onKey(s, '\x1b[C')
+  assert.equal(selected(s)?.key, 'ENG-7', 'past the empty columns and the hidden Done')
+  onKey(s, '\x1b[C')
+  assert.equal(selected(s)?.key, 'ENG-7', 'nowhere further right')
+  onKey(s, '\x1b[D')
+  assert.equal(selected(s)?.key, 'ENG-1', 'and back')
+})
+
+test('tab lands on the other lane’s nearest card when its column is empty there', () => {
+  const s = boardState()
+  assert.equal(selected(s)?.key, 'ENG-1')
+  // Mine has nothing in To Do; its nearest card is ENG-4 in In Progress.
+  onKey(s, '\t')
+  assert.equal(selected(s)?.key, 'ENG-4')
+  onKey(s, '\t')
+  assert.equal(selected(s)?.key, 'ENG-3')
+})
+
 test('o opens the ticket, and ↵ with no agent opens it too', () => {
   const s = boardState()
   assert.deepEqual(onKey(s, 'o'), { do: 'open', url: 'https://acme.atlassian.net/browse/ENG-1', key: 'ENG-1' })

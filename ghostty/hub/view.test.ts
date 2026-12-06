@@ -357,3 +357,35 @@ test('a worktree is marked, and named only by a branch of its own', () => {
   assert.match(screen(f), /dotfiles ⑂ · Thinking…/)
   assert.doesNotMatch(screen(f), /when-i-try/)
 })
+
+test('a footer that wraps takes its rows from the lanes, so the tray keeps its last monitor', () => {
+  const mons = Array.from({ length: 5 }, (_, i) => monitor(`m${i}`, { description: `watch M${i}` }))
+  const agents = [agent('mon', { monitors: mons })]
+  // The key hints wrap to two rows at these widths.
+  for (const w of [100, 120, 140]) {
+    const f = boardFrame(ui({ agents, focus: 4, selected: { needs: null, working: null, done: null, idle: null, monitors: 'm4' } }), PREFS, { w, h: 40 }, recorder().acts)
+    assert.equal(f.lines.length, 40)
+    assert.match(screen(f), /watch M4/, `w ${w}: the selected monitor is drawn`)
+    for (const h of f.hits) assert.ok(h.y2 <= 40 - 1, `w ${w}: no click on a row the footer took`)
+  }
+})
+
+test('a click on a long filter beside the list doesn’t close the session; the title closes nothing', () => {
+  const agents = [agent('busy')]
+  const r = recorder()
+  const peek = { id: 'busy', pane: '%5', window: null }
+  const f = listFrame(ui({ agents, peek, filter: 'a filter long enough to cut the button' }), PREFS, { w: 60, h: 20 }, r.acts)
+  const at = screen(f).split('\n')[0].indexOf('a filter') + 2
+  hitAt(f.hits, at, 1)?.act()
+  assert.deepEqual(r.calls, [])
+  const none = listFrame(ui({ agents }), PREFS, { w: 60, h: 20 }, r.acts)
+  hitAt(none.hits, 2, 1)?.act()
+  assert.deepEqual(r.calls, [])
+})
+
+test('an agent open beside the list is in it, even in a lane Settings hides', () => {
+  const agents = [agent('busy'), agent('rest', { state: 'idle' })]
+  const f = listFrame(ui({ agents, peek: { id: 'rest', pane: '%5', window: null } }), { ...PREFS, shown: LANES.slice(0, 3) }, { w: 60, h: 30 }, recorder().acts)
+  assert.equal(f.listSel, 'rest')
+  assert.match(screen(f), /rest/)
+})

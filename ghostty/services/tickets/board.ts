@@ -212,6 +212,8 @@ export function clampFocus(s: TicketsState, keep?: string): void {
     }
   }
   s.col = Math.max(0, Math.min(b.columns.length - 1, s.col))
+  const near = nearestStop(s, b, s.lane, s.col)
+  if (near >= 0) s.col = near
   const n = columnTickets(b, s.lane, s.col).length
   s.row = Math.max(0, Math.min(Math.max(0, n - 1), s.row))
 }
@@ -259,4 +261,18 @@ export function setBoard(s: TicketsState, board: Board, at: number): void {
   if (first && !keep) firstCard(s)
   else clampFocus(s, keep)
   s.screen = screenFor(s)
+}
+
+// A column ← or → can stop on in a lane: one whose cards show and that has
+// one, so the focus is always on a card. A hidden Done column or an empty
+// one would leave nothing lit, and the focus would seem lost.
+export const stop = (s: TicketsState, b: Board, lane: number, col: number): boolean => pickable(s, col) && columnTickets(b, lane, col).length > 0
+
+// The nearest column the focus can stop on, this one first, then the next
+// either side (right before left at the same distance); -1 when the lane has
+// none.
+export function nearestStop(s: TicketsState, b: Board, lane: number, col: number): number {
+  for (let d = 0; d < b.columns.length; d++)
+    for (const c of [col + d, col - d]) if (c >= 0 && c < b.columns.length && stop(s, b, lane, c)) return c
+  return -1
 }
