@@ -37,6 +37,7 @@ const SPRINTS = {
   ],
 }
 const issue = (key: string, status: string, assignee?: string, extra: Record<string, unknown> = {}) => ({
+  id: String(10000 + Number(key.split('-')[1])),
   key,
   fields: {
     summary: `${key} summary`,
@@ -129,14 +130,26 @@ test('the board copies the columns, picks the newest active sprint and splits un
   assert.equal(mine.column, '1')
 })
 
-test('the issue call asks only for unassigned or mine, with the team when one is set, and the reconciled ids', async () => {
+test('the issue call asks only for unassigned or mine, with the team when one is set', async () => {
   const { fetch, calls } = fakeFetch(ANSWERS)
-  await jiraClient({ config: { ...CONFIG, teamId: 'team-uuid' }, fetch, log: quiet }).board({ reconcile: ['10001'] })
+  await jiraClient({ config: { ...CONFIG, teamId: 'team-uuid' }, fetch, log: quiet }).board()
   const url = new URL(calls.find(c => c.url.includes('/issue?'))?.url ?? '')
   assert.equal(url.searchParams.get('jql'), '(assignee is EMPTY OR assignee = currentUser()) AND "Team[Team]" = team-uuid')
-  assert.equal(url.searchParams.get('reconcileIssues'), '10001')
+  assert.equal(url.searchParams.get('reconcileIssues'), null)
   assert.match(url.searchParams.get('fields') ?? '', /customfield_10016/)
   assert.equal(sprintJql(''), '(assignee is EMPTY OR assignee = currentUser())')
+})
+
+// Jira answers 400 to a key in reconcileIssues ("Failed to convert"), and
+// the service asks again with every read until one passes.
+test('tickets to reconcile go to Jira as the issue ids read before, and a key not read yet is left out', async () => {
+  const { fetch, calls } = fakeFetch(ANSWERS)
+  const jira = jiraClient({ config: CONFIG, fetch, log: quiet })
+  const sent = () => new URL(calls.filter(c => c.url.includes('/issue?')).at(-1)?.url ?? '').searchParams.get('reconcileIssues')
+  assert.ok((await jira.board({ reconcile: ['ENG-2'] })).ok)
+  assert.equal(sent(), null)
+  assert.ok((await jira.board({ reconcile: ['ENG-2', 'ENG-99', 'ENG-1'] })).ok)
+  assert.equal(sent(), '10002,10001')
 })
 
 test('a site without the new endpoint falls back to the agile one', async () => {

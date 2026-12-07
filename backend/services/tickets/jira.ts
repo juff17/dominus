@@ -233,6 +233,9 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
   // Shared by calls made at once; a failed one is asked again next time.
   let me: Promise<Person> | null = null
   let meta: { at: number; value: BoardMeta & ReturnType<typeof pickSprint> } | null = null
+  // Each ticket's issue id from the reads so far. reconcileIssues takes ids
+  // only, and one key there makes Jira answer the whole read with a 400.
+  const ids = new Map<string, string>()
 
   const call = (url: string, auth = true): Promise<unknown> => jiraCall(fetch, config, url, { auth, timeoutMs })
 
@@ -295,8 +298,26 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
     return value
   }
 
+  // The sprint's issues, keeping each one's id for a later reconcile.
+  async function sprintIssues(sprintId: string, fields: string[], keys: string[]): Promise<unknown[]> {
+    const out = await readSprint(sprintId, fields, reconcileIds(keys))
+    for (const i of out) {
+      const key = str(rec(i).key)
+      const id = str(rec(i).id)
+      if (key && id) ids.set(key, id)
+    }
+    return out
+  }
+
+  // A key not read yet is left out: the read it would have spoiled still runs.
+  function reconcileIds(keys: string[]): string[] {
+    const unknown = keys.filter(k => !ids.has(k))
+    if (unknown.length) log.debug('reconcile skipped', { keys: unknown })
+    return keys.flatMap(k => ids.get(k) ?? [])
+  }
+
   // The new paged endpoint, or the agile one where a site doesn't have it yet.
-  async function sprintIssues(sprintId: string, fields: string[], reconcile: string[]): Promise<unknown[]> {
+  async function readSprint(sprintId: string, fields: string[], reconcile: string[]): Promise<unknown[]> {
     const b = await base()
     const q = (extra: Record<string, string>) =>
       new URLSearchParams({
