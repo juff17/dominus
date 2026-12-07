@@ -592,6 +592,7 @@ test('todo: add by hand, finish, undo, and hand one off', async () => {
   await shot('todo')
   await page.getByLabel('Describe a todo').fill('Check the API docs')
   await page.getByRole('button', { name: 'Add by hand' }).click()
+  await page.getByRole('dialog', { name: 'Add a todo' }).getByRole('button', { name: 'Add todo' }).click()
   const added = await until('the new todo', async () => (await d.get('/v1/todos')).body.todos.find(t => t.title === 'Check the API docs'))
   const item = page.locator(`[data-todo="${added.id}"]`)
   await item.waitFor()
@@ -607,6 +608,93 @@ test('todo: add by hand, finish, undo, and hand one off', async () => {
   await bar.getByRole('button', { name: 'Hand off' }).click()
   const bg = await until('the handoff', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(bg.args.at(-1), /release notes/)
+})
+
+test('todo: add by hand with every field, and edit one', async () => {
+  await nav('todo')
+  await page.locator('[data-todo=a1]').waitFor()
+  const web = join(w.root, 'projects', 'web')
+  const todos = async () => (await d.get('/v1/todos')).body.todos
+
+  // Adding: every field, and no saving an empty title.
+  await page.getByRole('button', { name: 'Add by hand' }).click()
+  const form = page.getByRole('dialog', { name: 'Add a todo' })
+  const save = form.getByRole('button', { name: 'Add todo' })
+  assert.ok(await save.isDisabled(), 'no title, no save')
+  await form.getByLabel('Title').fill('   ')
+  assert.ok(await save.isDisabled(), 'only spaces, no save')
+  await form.getByLabel('Title').fill('Tidy the web client')
+  await form.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'bug' }).click()
+  await form.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'chore' }).click()
+  await form.getByLabel('Note').fill('Two lines\nof note')
+  await form.getByRole('group', { name: 'Repo' }).getByRole('button', { name: 'web', exact: true }).click()
+  await shot('todo-add')
+  await save.click()
+  await form.waitFor({ state: 'detached' })
+  const added = await until('the todo added', async () => (await todos()).find(t => t.title === 'Tidy the web client'))
+  assert.deepEqual([added.category, added.type, added.note, added.repo, added.root], ['bug', 'chore', 'Two lines\nof note', 'web', web])
+  const row = page.locator(`[data-todo="${added.id}"]`)
+  await page.locator('section[aria-label=bug]').locator(`[data-todo="${added.id}"]`).waitFor()
+
+  // Editing starts from its values; cancelling changes nothing.
+  await row.getByRole('button', { name: 'Edit' }).click()
+  const edit = page.getByRole('dialog', { name: 'Edit todo' })
+  assert.equal(await edit.getByLabel('Title').inputValue(), 'Tidy the web client')
+  assert.equal(await edit.getByLabel('Note').inputValue(), 'Two lines\nof note')
+  assert.equal(await edit.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'bug' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await edit.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'chore' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await edit.getByRole('group', { name: 'Repo' }).getByRole('button', { name: 'web', exact: true }).getAttribute('aria-pressed'), 'true')
+  await edit.getByLabel('Title').fill('Something else')
+  await edit.getByRole('button', { name: 'Cancel' }).click()
+  await edit.waitFor({ state: 'detached' })
+  assert.equal((await todos()).find(t => t.id === added.id).title, 'Tidy the web client')
+
+  // Saving: a new title, no type, another category and repo, with a warning
+  // about the move first.
+  await row.getByRole('button', { name: 'Edit' }).click()
+  await edit.getByLabel('Title').fill('Tidy the API client')
+  await edit.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'feature' }).click()
+  await edit.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'none' }).click()
+  assert.equal(await edit.getByRole('note').count(), 0, 'no move, no warning')
+  await edit.getByRole('group', { name: 'Repo' }).getByRole('button', { name: 'api', exact: true }).click()
+  await edit.getByRole('note').filter({ hasText: /drops its branch, worktree and Claude session/ }).waitFor()
+  await shot('todo-edit')
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await edit.waitFor({ state: 'detached' })
+  const changed = (await todos()).find(t => t.id === added.id)
+  assert.deepEqual([changed.title, changed.category, changed.type, changed.repo], ['Tidy the API client', 'feature', null, 'api'])
+  await row.filter({ hasText: 'Tidy the API client' }).waitFor()
+  await page.locator('section[aria-label=feature]').locator(`[data-todo="${added.id}"]`).waitFor()
+
+  // One removed meanwhile: the form says so, and it leaves the list.
+  await row.getByRole('button', { name: 'Edit' }).click()
+  assert.equal((await d.call('DELETE', `/v1/todos/${added.id}`)).status, 204)
+  await edit.getByRole('button', { name: 'Save' }).click()
+  await edit.getByRole('alert').filter({ hasText: /gone/ }).waitFor()
+  await row.waitFor({ state: 'detached' })
+  await edit.getByRole('button', { name: 'Cancel' }).click()
+})
+
+test('todo: File it still has Claude file the text', async () => {
+  await nav('todo')
+  const before = w.calls('claude-calls').length
+  await page.getByLabel('Describe a todo').fill('remember to rotate the keys')
+  await page.getByRole('button', { name: 'File it' }).click()
+  await until('the filer', async () => w.calls('claude-calls').slice(before).some(c => c.args.join(' ').includes('remember to rotate the keys')))
+  assert.equal(await page.getByLabel('Describe a todo').inputValue(), '')
+})
+
+test('todo: one Claude is still filing offers no edit', async () => {
+  const file = w.box.env.TODO_FILE
+  const store = JSON.parse(readFileSync(file, 'utf8'))
+  store.items.push({ id: 'f9', title: 'Being filed', cat: 'bug', note: '', by: 'claude', created: Date.now(), done: null, root: '', repo: '', filing: { started: Date.now() } })
+  writeFileSync(file, JSON.stringify(store))
+  await nav('todo')
+  const row = page.locator('[data-todo=f9]')
+  await row.getByRole('button', { name: 'Drop' }).waitFor()
+  assert.equal(await row.getByRole('button', { name: 'Edit' }).count(), 0)
+  await row.getByRole('button', { name: 'Drop' }).click()
+  await row.waitFor({ state: 'detached' })
 })
 
 test('diagrams: the one the finished agent drew, as an image', async () => {

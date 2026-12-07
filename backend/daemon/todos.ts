@@ -11,7 +11,7 @@ import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { chosenFolderSetting, defaultFolder, load as settings } from '../settings/settings.ts'
-import { CATEGORIES, STORE, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
+import { CATEGORIES, STORE, TYPES, type Item, add, category, change, filerAlive, filingState, filingTimeoutMs, handoffHere, knownRepos, load, moveOldStoreOnce, removeIf, repoOf, replaceFiling, taskType } from '../services/todos/store.ts'
 import { fileVersion } from '../core/versions.ts'
 import { handedAgent } from '../services/todos/agent.ts'
 import { type HandoffHow, type TodoServices, todoServices } from '../services/todos/work.ts'
@@ -157,6 +157,10 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       const agentOf = handedIds(ctx)
       return ok({ todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
     }),
+
+    // The repos a todo can be moved to (PATCH's repo and root), as
+    // dominus-todo repos lists them: those todos are in, and their siblings.
+    route('GET', '/v1/todos/repos', 'read', () => ok({ repos: knownRepos(load()) })),
 
     // One that `replaces` a failed filing takes its place, and its repo: the
     // filing's filer is stopped first, and a todo it filed meanwhile is

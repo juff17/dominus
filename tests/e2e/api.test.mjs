@@ -565,6 +565,10 @@ test('todos: replace a failed filing, drop one only while it files, move one, re
   const moved = await patch('/v1/todos/f5', { repo: 'web', root: web })
   assert.deepEqual([moved.body.repo, moved.body.root, moved.body.origin.cwd], ['web', web, web])
   assert.equal((await patch('/v1/todos/f5', { repo: 'web' })).status, 422, 'a repo needs its root')
+  // The repos a todo can move to: those todos are in and their siblings.
+  const repos = (await get('/v1/todos/repos')).body.repos
+  assert.ok(repos.some(r => r.repo === 'web' && r.root === web), 'web is a repo a todo can move to')
+  assert.ok(repos.some(r => r.repo === 'api'))
   const tab = await patch('/v1/todos/f5', { pane: '%7', paneServer: '1700000500' })
   assert.deepEqual([tab.body.origin.pane, tab.body.origin.paneServer], ['%7', '1700000500'])
   assert.equal((await del('/v1/todos/f5')).status, 204)

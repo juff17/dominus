@@ -152,6 +152,7 @@ Full contract: [openapi.yaml](openapi.yaml). Every endpoint is new.
 | `GET /v1/tickets` | Unassigned and own tickets from Jira, read only | 6 |
 | `GET /v1/todos` | List todos | 6 |
 | `POST /v1/todos` | Add a todo | 6 |
+| `GET /v1/todos/repos` | The repos a todo can be moved to | 6 |
 | `PATCH /v1/todos/{todoId}` | Change a todo | 6 |
 | `DELETE /v1/todos/{todoId}` | Delete a todo | 6 |
 | `GET /v1/settings` | Every setting, with its default and choices | 6 |

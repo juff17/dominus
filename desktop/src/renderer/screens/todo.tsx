@@ -4,6 +4,7 @@
 import { useState } from 'preact/hooks'
 import { type Agent, act, ago, call, enc, home, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Seg, Thumbs, usePasted } from '../ui.tsx'
+import { type Editable, TodoForm } from './todoform.tsx'
 
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
@@ -21,7 +22,7 @@ const startOfDay = (now = Date.now()) => new Date(now).setHours(0, 0, 0, 0)
 export function TodoScreen() {
   const { snapshot } = useLive()
   const { route, lastAgent } = useNav()
-  const { data } = useApi<List>('/v1/todos')
+  const { data, reload } = useApi<List>('/v1/todos')
   const [busy, once] = useOnce()
   const [scope, setScope] = useState<'all' | 'repo'>('all')
   const [by, setBy] = useState<'category' | 'repo'>('category')
@@ -35,6 +36,8 @@ export function TodoScreen() {
   const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
   const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
+  // The form open now: adding by hand, or editing this todo.
+  const [form, setForm] = useState<'add' | Editable | null>(null)
   if (!data) return <Empty>Reading the list…</Empty>
   // "This repo" is the agent you opened last's, else your newest agent's;
   // with none, dominusd files in Settings' Default folder.
@@ -62,16 +65,6 @@ export function TodoScreen() {
   const fileIt = () =>
     addOnce(async () => {
       const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map(({ path }, i) => ({ n: i + 1, path })) })
-      if (res.isOk) {
-        setText('')
-        clear()
-      }
-    })
-  // The pictures pasted go with it, as with File it, rather than riding
-  // along on the next one.
-  const addByHand = () =>
-    addOnce(async () => {
-      const res = await act('POST', '/v1/todos', { title: text.trim(), folder, ...(images.length ? { images: images.map(({ path }, i) => ({ n: i + 1, path })) } : {}) })
       if (res.isOk) {
         setText('')
         clear()
@@ -139,6 +132,12 @@ export function TodoScreen() {
               Hand off
             </button>
           )}
+          {/* Not while Claude files it: the filer writes the same todo. */}
+          {!t.filing && (
+            <button type="button" class="b b-line" onClick={() => setForm(t)}>
+              Edit
+            </button>
+          )}
           {!t.filing && (
             <button type="button" class="b b-line" onClick={() => void act('PATCH', `/v1/todos/${enc(t.id)}`, { isDone: true })}>
               Done
@@ -181,7 +180,7 @@ export function TodoScreen() {
             images paste in
           </span>
         )}
-        <button type="button" class="b b-line" disabled={!text.trim()} onClick={() => void addByHand()}>
+        <button type="button" class="b b-line" onClick={() => setForm('add')}>
           Add by hand
         </button>
         <button type="submit" class="b b-fill" disabled={!text.trim()}>
@@ -219,6 +218,32 @@ export function TodoScreen() {
           </div>
         )}
       </div>
+      {/* The pictures pasted go with a todo added by hand, as with File it,
+          rather than riding along on the next one. */}
+      {form && (
+        <TodoForm
+          categories={data.categories}
+          types={data.types}
+          close={() => setForm(null)}
+          saved={reload}
+          {...(form === 'add'
+            ? {
+                add: {
+                  title: text.trim(),
+                  root: hereRoot,
+                  folder,
+                  images,
+                  paste,
+                  remove,
+                  added: () => {
+                    setText('')
+                    clear()
+                  },
+                },
+              }
+            : { todo: form })}
+        />
+      )}
       {chosen.length > 0 && (
         <section aria-label="Hand off" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--patina)' }}>
           <b>
