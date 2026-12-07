@@ -14,13 +14,13 @@ server.
 | Folder | What's in it | Installed to |
 |---|---|---|
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js); see [`docs/architecture.md`](docs/architecture.md) | run from the checkout, through `~/.local/share/dominus`, a link to it |
-| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
-| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here; see [`ghostty/README.md`](ghostty/README.md) | `~/.config/ghostty/`, file by file |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh` when picked, or `./install.sh --desktop` |
+| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here; see [`ghostty/README.md`](ghostty/README.md) | not by `./install.sh`: [link it yourself](ghostty/README.md#install) |
 | [`plasmoid/`](plasmoid) | the KDE Agents panel widget (QML) and its bridge to `dominusd` (`plasmoid/tray/`); KDE only, installed only when picked | `~/.local/share/plasma/plasmoids/`, as one folder |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server; see [The plugin](docs/dominus.md#the-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
-| [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and what runs after linking | |
+| [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and the links it makes (`install/links.sh`) | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
 | [`docs/`](docs) | [what it does](docs/dominus.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md), and `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)) | |
 
@@ -33,28 +33,31 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
 ./install.sh --reconfigure    # asks every page again
 ./install.sh --yes            # approves the review for you (no terminal)
 ./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
+./install.sh --desktop        # only the desktop app: npm ci, a build, the app menu entry
 ```
 
-- **Asks first, installs after.** A short walkthrough (Inquirer, in the Verdigris colours) asks five
-  things: the optional parts (the btop header of the Ghostty workspace and the KDE widget under
-  Plasma 6), the editor the desktop app opens folders in (VS Code), whether to restart stopped agents after a reboot, the
-  default folder, and whether the agents Dominus starts run in Claude Code's sandbox. Dominus and its plugin are always installed. Then a review lists, like apt,
-  what's missing: packages with versions and sizes, Claude Code, the plugins. Nothing is
-  installed until you say yes, and sudo asks once.
+- **Asks first, installs after.** A short walkthrough (Inquirer, in the Verdigris colours) first asks
+  what to install: the desktop app, and the KDE tray widget under Plasma 6. Then the editor the
+  desktop app opens folders in (VS Code; only with the desktop app), whether to restart stopped
+  agents after a reboot, the default folder, and whether the agents Dominus starts run in Claude
+  Code's sandbox. `dominusd` and its plugin are always installed. Then a review lists, like apt,
+  what's missing: packages with versions and sizes, Claude Code, the plugins, the desktop app.
+  Nothing is installed until you say yes, and sudo asks once (on Ubuntu, once more for the
+  desktop app's AppArmor profile).
 - **Answers are kept.** Dominus's own settings go to its Settings (change them in the desktop app
-  later), the btop header to `~/.config/ghostty/layout.env`, and the rest to
-  `~/.config/dominus/install.json`. A later run asks nothing and only installs what's
-  missing.
+  later), and the rest to `~/.config/dominus/install.json`. A later run asks nothing (unless a
+  question was added since), only installs what's missing, and builds the desktop app again.
+  Unticking the desktop app takes it out of the app menu.
 - **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` plugin and the two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your
   settings, skills and other plugins aren't touched.
-- **Live.** The Ghostty files are symlinks into this checkout, and `~/.local/share/dominus` is a
-  link to it, so edits apply at once. The plugin
+- **Live.** `~/.local/share/dominus` is a link to this checkout, so edits to the backend apply at
+  once; the desktop app runs a build, which `./install.sh` makes again. The plugin
   is a copy Claude Code makes when it installs it: after a pull that changes `plugins/dominus/` (a new
   skill or hook), run `./install.sh` again, which updates it, then restart Claude Code or run
   `/reload-plugins`. Install from the main checkout, not a worktree.
-- **Safe.** A file of yours in the way is moved to `~/.local/state/dominus/backups/<timestamp>/`,
-  outside the checkout so `git clean` can't take it, keeping its path. A link left from the dotfiles repo's old layout is replaced, and one whose file
-  is gone is removed.
+- **Safe.** A folder of yours in the way (at `~/.local/share/dominus` or the widget's) is moved to
+  `~/.local/state/dominus/backups/<timestamp>/`, outside the checkout so `git clean` can't take
+  it. `~/.config/ghostty` isn't touched: the Ghostty workspace installs on its own.
 - **Idempotent.** Re-running reports `ok` for links already in place.
 - Overrides: `DOMINUS_TARGET=/path` with `--links` (a dry run that writes only under this, in place of `$HOME`) ·
   `DOMINUS_BACKUP=/path` (backup root).

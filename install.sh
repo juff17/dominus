@@ -12,28 +12,24 @@
 #                                and on Ubuntu the AppArmor profile Electron
 #                                needs to start (sudo, once)
 #
-# The walkthrough (install/walkthrough, Node with @inquirer/prompts) has five
-# pages: the optional parts (the btop header, the KDE widget),
-# the editor the desktop app opens, restarting stopped agents, the default folder, and
-# whether the agents the hub starts run in Claude Code's sandbox.
-# Agent Hub itself, and the skills and hooks it needs from Claude Code (the
-# dominus plugin in plugins/dominus/), are always installed, with the diagram-pane
-# plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to the
-# hub's Settings and to ~/.config/dominus/install.json, so a later run asks
-# nothing. Nothing is installed until you approve the review, and your own
-# Claude settings are never touched.
+# The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
+# what to install: the desktop app, and under KDE Plasma 6 the tray widget.
+# Then the editor the desktop app opens (with the desktop app only),
+# restarting stopped agents, the default folder, and whether the agents the
+# hub starts run in Claude Code's sandbox. dominusd, and the skills and hooks
+# it needs from Claude Code (the dominus plugin in plugins/dominus/), are
+# always installed, with the diagram-pane plugin (plugins/diagram-pane/) for
+# the desktop app's Diagrams. Answers go to the hub's Settings and to
+# ~/.config/dominus/install.json, so a later run asks nothing. Nothing is
+# installed until you approve the review, and your own Claude settings are
+# never touched. The Ghostty workspace (ghostty/) isn't installed from here:
+# ghostty/README.md says how.
 #
 # Needs Node.js 26 or later (the hub runs on it), on PATH or from fnm.
 #
-# Linking is per file, so ~/.config/ghostty can hold files of your own. A file
-# already in the way is moved into a timestamped backup folder outside this
-# checkout (~/.local/state/dominus/backups/<stamp>), keeping its relative path,
-# so git clean never takes it. A link into this repo, or one left from the dotfiles repo's
-# layout (…/modules/ghostty/home/.config/ghostty/…), is replaced without a
-# backup. In ~/.config/ghostty and the folders below it, a link into this repo
-# whose file is gone (moved or deleted here) is removed, and so is any link
-# still into the dotfiles layout once this repo has no such file. The tests
-# (*.test.ts) aren't linked, since nothing runs them from there.
+# ~/.local/share/dominus becomes a link to this checkout. A file already in
+# the way is moved into a timestamped backup folder outside this checkout
+# (~/.local/state/dominus/backups/<stamp>), so git clean never takes it.
 #   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
 #                         standing in for $HOME: the links, the widget, the
 #                         backups, the prompts (.config/dominus/prompts) and the
@@ -44,7 +40,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${DOMINUS_TARGET:-$HOME}"
 # Everything install writes outside the links goes under DEST in a dry run.
-# after-link.sh reads these too.
+# links.sh reads these too.
 if [[ -n ${DOMINUS_TARGET:-} ]]; then
   STATE_HOME=$DEST/.local/state
   PROMPTS_DEST=$DEST/.config/dominus/prompts
@@ -56,115 +52,13 @@ else
 fi
 BACKUP_ROOT="${DOMINUS_BACKUP:-$STATE_HOME/dominus/backups}/$(date +%Y%m%d%H%M%S)"
 export DEST BACKUP_ROOT PROMPTS_DEST ENV_DEST
-CONFIG="$HERE/ghostty"
 # usable_node, the same pick as the backend's (lib/node.sh).
 # shellcheck source=backend/bin/lib/node.sh
 source "$HERE/backend/bin/lib/node.sh"
-CONFIG_DEST="$DEST/.config/ghostty"
-# Where the dotfiles repo kept this config, to recognise links left from it.
-LEGACY='*/modules/ghostty/home/.config/ghostty/*'
-# Files in ghostty/ only the tests use, never linked.
-DEV_ONLY='*.test.ts'
 # This repo's plugins and the marketplace they come from (.claude-plugin/ here).
 MARKETPLACE=dominus
 PLUGIN=dominus@$MARKETPLACE
 DIAGRAMS=diagram-pane@$MARKETPLACE
-
-place() { # place <src-file> <path under ~/.config/ghostty>
-  local src="$1" rel="$2" dest="$CONFIG_DEST/$2" target=''
-  if [ -L "$dest" ] && [ "$(readlink -f "$dest")" = "$(readlink -f "$src")" ]; then
-    echo "  ok      ~/.config/ghostty/$rel"
-    return
-  fi
-  if [ -L "$dest" ]; then target=$(readlink "$dest"); fi
-  # shellcheck disable=SC2053 # $LEGACY is a pattern
-  if [[ -n $target && ($target == "$HERE"/* || $target == $LEGACY) ]]; then
-    rm "$dest"
-  elif [ -e "$dest" ] || [ -L "$dest" ]; then
-    mkdir -p "$(dirname "$BACKUP_ROOT/$rel")"
-    mv "$dest" "$BACKUP_ROOT/$rel"
-    echo "  backup  ~/.config/ghostty/$rel -> ${BACKUP_ROOT/#$HOME/\~}/$rel"
-  fi
-  mkdir -p "$(dirname "$dest")"
-  ln -s "$src" "$dest"
-  echo "  link    ~/.config/ghostty/$rel"
-}
-
-# ~/.config/ghostty as one link, as the dotfiles repo once made it, would have
-# place write through it into wherever it leads, this repo included. A link
-# into this repo or into the dotfiles layout gives way to a real folder; a
-# link anywhere else is yours, so the install stops rather than write there.
-own_config_dest() {
-  local target resolved here
-  [ -L "$CONFIG_DEST" ] || return 0
-  target=$(readlink "$CONFIG_DEST")
-  # A relative link names a path from the link's own folder, and a link can
-  # reach this repo by another path (a linked parent folder), so the link and
-  # the repo are compared fully resolved. A link to a folder that's gone
-  # resolves to nothing, and is judged by what it names.
-  resolved=$(readlink -f "$CONFIG_DEST") || resolved=''
-  here=$(readlink -f "$HERE")
-  [[ $target == /* ]] || target="$(dirname "$CONFIG_DEST")/$target"
-  # shellcheck disable=SC2053 # $LEGACY is a pattern
-  if [[ (-n $resolved && $resolved == "$here"/*) || $target == "$CONFIG" || $target == "$HERE"/* || $target/ == $LEGACY ]]; then
-    rm "$CONFIG_DEST"
-    echo "  unlink  ~/.config/ghostty (a link to the whole folder; its files are linked one by one now)"
-    return 0
-  fi
-  echo "$CONFIG_DEST is a link to $target, so its files would be linked in there: make it a folder (or move it aside), then run this again" >&2
-  return 1
-}
-
-# A folder inside ~/.config/ghostty can be a link too (GNU stow folds one
-# so), and place would write through it just the same. Only a link standing
-# where this repo has a folder matters: one into this repo or the dotfiles
-# layout gives way to a real folder, one anywhere else stops the install.
-unfold_dirs() {
-  local link rel target resolved here
-  [ -d "$CONFIG_DEST" ] || return 0
-  here=$(readlink -f "$HERE")
-  while IFS= read -r -d '' link; do
-    rel=${link#"$CONFIG_DEST"/}
-    [ -d "$CONFIG/$rel" ] || continue
-    target=$(readlink "$link")
-    resolved=$(readlink -f "$link") || resolved=''
-    [[ $target == /* ]] || target="$(dirname "$link")/$target"
-    # shellcheck disable=SC2053 # $LEGACY is a pattern
-    if [[ (-n $resolved && $resolved == "$here"/*) || $target == "$HERE"/* || $target/ == $LEGACY ]]; then
-      rm "$link"
-      echo "  unlink  ~/.config/ghostty/$rel (a link to a folder; its files are linked one by one now)"
-    else
-      echo "$link is a link to $target, so its files would be linked in there: make it a folder (or move it aside), then run this again" >&2
-      return 1
-    fi
-  done < <(find "$CONFIG_DEST" -type l -print0)
-}
-
-prune() {
-  local link target
-  [ -d "$CONFIG_DEST" ] || return 0
-  while IFS= read -r -d '' link; do
-    target=$(readlink "$link")
-    # shellcheck disable=SC2053 # $LEGACY is a pattern
-    if [[ ($target == "$HERE"/* && (! -e $link || $target == $DEV_ONLY)) || $target == $LEGACY ]]; then
-      rm "$link"
-      echo "  unlink  ~/${link#"$DEST"/}"
-    fi
-  done < <(find "$CONFIG_DEST" -type l -print0)
-}
-
-link_ghostty() { # link_ghostty <on|off: the KDE widget>
-  local f
-  own_config_dest
-  unfold_dirs
-  # A .example is copied by after-link.sh, not linked. Tests and the README
-  # aren't needed at run time, and a link made to one before is pruned.
-  while IFS= read -r -d '' f; do
-    place "$f" "${f#"$CONFIG"/}"
-  done < <(find "$CONFIG" -type f ! -name '.gitkeep' ! -name '*.example' ! -name 'README.md' ! -name "$DEV_ONLY" -print0)
-  prune
-  DOMINUS_WIDGET=$1 bash "$HERE/install/after-link.sh"
-}
 
 # The walkthrough's one package, installed into this checkout's node_modules
 # (gitignored) the first time. The dev tools come too: npm ci replaces
@@ -292,7 +186,7 @@ run_walkthrough() {
 
 # read_plan <plan file>: the steps plan.ts's planFile wrote, into the
 # variables below.
-apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 widget=off
+apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 widget=off desktop=keep
 read_plan() {
   local step rest
   while read -r step rest; do
@@ -304,6 +198,7 @@ read_plan() {
       toolkit) toolkits+=("$rest") ;;
       diagrams) diagrams=1 ;;
       widget) widget=$rest ;;
+      desktop) desktop=$rest ;;
     esac
   done <"$1"
 }
@@ -341,11 +236,18 @@ install_plugins() {
 # this checkout. It talks to dominusd, which it starts when it isn't running.
 # The window says it is dominus.desktop (package.json's desktopName, Wayland)
 # and dominus-desktop (its X11 class), so a launcher pinned to the taskbar
-# and the running window are one entry.
-install_desktop() {
+# and the running window are one entry. With build, its packages are current
+# (the walkthrough looked), so only the build runs again, for this checkout's
+# code as it is now.
+install_desktop() { # install_desktop <install|build>
   local dir=$HERE/desktop apps=$DEST/.local/share/applications icons=$DEST/.local/share/icons/hicolor/scalable/apps
-  echo "==> [desktop] npm ci, build"
-  (cd "$dir" && "$(dirname "$NODE")/npm" ci && "$NODE" build.mjs)
+  if [[ $1 == install ]]; then
+    echo "==> [desktop] npm ci"
+    # Any npm will do, so one on PATH goes first, as for diagram-pane.
+    (cd "$dir" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund)
+  fi
+  echo "==> [desktop] build"
+  (cd "$dir" && "$NODE" build.mjs)
   # Electron's own install script downloads its binary; npm set to skip
   # scripts leaves the package without it, and the launcher would do nothing.
   if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
@@ -385,6 +287,15 @@ EOF
   echo "==> Done: Dominus is in the app menu ($apps/dominus.desktop)"
 }
 
+# The desktop app not picked: its launcher goes, if it's this checkout's.
+# desktop/node_modules and dist stay, gitignored in the checkout.
+remove_desktop() {
+  local launcher=$DEST/.local/share/applications/dominus.desktop
+  grep -qsF "\"$HERE/desktop/" "$launcher" || return 0
+  rm "$launcher"
+  echo "  unlink  ~/.local/share/applications/dominus.desktop (the desktop app is turned off)"
+}
+
 # Ubuntu 23.10 and later let a program make user namespaces, which Electron's
 # sandbox is built on, only under an AppArmor profile that allows them.
 # Without one Electron falls back to chrome-sandbox, which must be setuid
@@ -422,7 +333,7 @@ main() {
     exit 1
   fi
   if [[ $mode == desktop ]]; then
-    install_desktop
+    install_desktop install
     return
   fi
   plan=$(mktemp "${TMPDIR:-/tmp}/dominus-plan.XXXXXX")
@@ -431,8 +342,12 @@ main() {
   read_plan "$plan"
   install_system
   echo "==> [dominus] link -> $DEST"
-  link_ghostty "$widget"
+  DOMINUS_WIDGET=$widget bash "$HERE/install/links.sh"
   install_plugins
+  case $desktop in
+    install | build) install_desktop "$desktop" ;;
+    off) remove_desktop ;;
+  esac
   echo "==> Done"
   if [[ $mode == install ]]; then
     echo "    The PR and pipeline features call GitHub and GitLab through gh and glab: log each in to your hosts"

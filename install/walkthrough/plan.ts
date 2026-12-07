@@ -6,9 +6,9 @@ import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 // install.sh does.
 
 export type Choices = {
-  // Settings › Layout: btop across the top.
-  header: boolean
-  // The KDE panel widget; it can only be on under Plasma 6.
+  // The desktop app, built in desktop/ and added to the app menu.
+  desktop: boolean
+  // The KDE tray widget; it can only be on under Plasma 6.
   widget: boolean
   // Agents the hub starts run in Claude Code's sandbox, which needs SANDBOX.
   sandbox: boolean
@@ -37,7 +37,18 @@ export type Probe = {
   chrome: boolean
   // Which of TOOLKITS are installed, at user scope.
   toolkits: readonly string[]
+  // The desktop app is built from this checkout and in the app menu: its npm
+  // packages are current, Electron's binary is there, the launcher runs it.
+  desktop: boolean
+  // Ubuntu lets Electron sandbox itself only under an AppArmor profile, and
+  // there's none for this checkout's Electron yet.
+  apparmor: boolean
 }
+
+// What install.sh does with the desktop app: install (npm ci, then build),
+// build only (its packages are current, so nothing to approve), take its
+// launcher away (not picked), or leave it as it is (--links).
+export type DesktopStep = 'install' | 'build' | 'off' | 'keep'
 
 export type Plan = {
   // Debian packages to install, in the order the review lists them.
@@ -58,14 +69,15 @@ export type Plan = {
   widget: boolean
   // TOOLKITS ids to install.
   toolkits: string[]
+  desktop: DesktopStep
+  // install.sh writes the AppArmor profile Electron needs, with sudo.
+  apparmor: boolean
 }
 
-// Agent Hub's own: Ghostty and tmux for its windows, jq for its hooks.
-export const ALWAYS = ['ghostty', 'tmux', 'jq']
+// dominusd's own: tmux for the tabs agents run in, jq for its hooks.
+export const ALWAYS = ['tmux', 'jq']
 // Claude Code's sandbox, which the agents the hub starts to write code run in.
 export const SANDBOX = ['bubblewrap', 'socat']
-// The Header runs btop.
-export const HEADER = ['btop']
 // The diagram pane shrinks a PNG too big to show with ImageMagick (magick,
 // or convert from 6).
 export const DIAGRAMS = ['imagemagick']
@@ -84,7 +96,6 @@ export const packagesFor = (c: Choices): string[] => [
   ...ALWAYS,
   ...DIAGRAMS,
   ...(c.sandbox ? SANDBOX : []),
-  ...(c.header ? HEADER : []),
 ]
 
 export function planOf(c: Choices, probe: Probe): Plan {
@@ -102,11 +113,15 @@ export function planOf(c: Choices, probe: Probe): Plan {
     chromeByHand: !probe.chrome,
     widget: c.widget,
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
+    desktop: !c.desktop ? 'off' : probe.desktop && !probe.apparmor ? 'build' : 'install',
+    apparmor: c.desktop && probe.apparmor,
   }
 }
 
-// Nothing to install, so there's nothing to approve: install.sh only links.
-export const nothingToInstall = (p: Plan): boolean => !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length
+// Nothing to install, so there's nothing to approve: install.sh only links,
+// updates and builds.
+export const nothingToInstall = (p: Plan): boolean =>
+  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install'
 
 // One package's paragraph of `apt-cache show --no-all-versions`.
 export function parseAptShow(text: string): AptInfo | null {
@@ -137,13 +152,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     const vwidth = Math.max(...p.apt.map(n => probe.aptInfo[n]?.version.length ?? 0))
     for (const name of p.apt) {
       const info = probe.aptInfo[name]
-      const why = HEADER.includes(name)
-        ? 'for the Header'
-        : SANDBOX.includes(name)
-          ? 'for the agent sandbox'
-          : DIAGRAMS.includes(name)
-            ? 'for diagrams too big to show'
-            : ''
+      const why = SANDBOX.includes(name) ? 'for the agent sandbox' : DIAGRAMS.includes(name) ? 'for diagrams too big to show' : ''
       lines.push({
         text: `  ${name.padEnd(width)}`,
         dim: info ? info.version.padEnd(vwidth) : 'version unknown',
@@ -157,6 +166,10 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
   if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for the desktop app\'s Diagrams, with mermaid-cli from npm' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
+  if (p.desktop === 'install') {
+    lines.push({ text: 'Desktop app', dim: 'built in desktop/', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' }, { text: '  Dominus in the app menu', dim: '~/.local/share/applications' })
+    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: '/etc/apparmor.d/dominus, so Electron can start (sudo)' })
+  }
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)
   if (known.length) {
     const get = known.reduce((n, i) => n + i.size, 0)
@@ -170,7 +183,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
   if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
   if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
-  lines.push({ text: 'Also links dominus into ~/.config/ghostty. Your own Claude settings aren’t touched.', tone: 'dim' })
+  lines.push({ text: 'Also links ~/.local/share/dominus to this checkout. Your own Claude settings aren’t touched.', tone: 'dim' })
   return lines
 }
 
@@ -184,6 +197,7 @@ export function planFile(p: Plan): string {
     ...p.refresh.map(id => `refresh ${id}`),
     ...p.toolkits.map(id => `toolkit ${id}`),
     `widget ${p.widget ? 'on' : 'off'}`,
+    p.desktop === 'keep' ? '' : `desktop ${p.desktop}`,
   ]
   return `${steps.filter(Boolean).join('\n')}\n`
 }

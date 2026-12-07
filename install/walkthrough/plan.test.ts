@@ -3,17 +3,15 @@ import { test } from 'node:test'
 
 import { type Probe, REPO_PLUGINS, bytes, nothingToInstall, packagesFor, parseAptShow, planFile, planOf, reviewLines } from './plan.ts'
 
-const all = { header: true, widget: true, sandbox: true }
+const all = { desktop: true, widget: true, sandbox: true }
 const fresh: Probe = {
   apt: true,
   installed: new Set(),
   aptInfo: {
-    ghostty: { version: '1.3.0~us1-0ubuntu1.1', size: 17039192, installedKiB: 30886 },
     tmux: { version: '3.6a-2ubuntu0.2', size: 517156, installedKiB: 1273 },
     jq: { version: '1.8.1-4ubuntu2', size: 72432, installedKiB: 122 },
     bubblewrap: { version: '0.11.0-2', size: 46000, installedKiB: 140 },
     socat: { version: '1.8.0.3-1', size: 400000, installedKiB: 1600 },
-    btop: { version: '1.4.6-2', size: 603870, installedKiB: 1762 },
     imagemagick: { version: '8:6.9.12.98+dfsg1-5.2build2', size: 15000, installedKiB: 200 },
   },
   claude: false,
@@ -22,20 +20,22 @@ const fresh: Probe = {
   diagrams: false,
   chrome: false,
   toolkits: [],
+  desktop: false,
+  apparmor: false,
 }
 const TOOLKIT_IDS = ['pr-review-toolkit@claude-plugins-official', 'playwright@claude-plugins-official']
-const done: Probe = { ...fresh, installed: new Set(['ghostty', 'tmux', 'jq', 'bubblewrap', 'socat', 'btop', 'imagemagick']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, chrome: true, toolkits: TOOLKIT_IDS }
+const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, chrome: true, toolkits: TOOLKIT_IDS, desktop: true }
 
-test('the hub always needs ghostty, tmux, jq and imagemagick; the sandbox adds bubblewrap and socat, the Header btop', () => {
-  assert.deepEqual(packagesFor(all), ['ghostty', 'tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat', 'btop'])
-  assert.deepEqual(packagesFor({ ...all, header: false }), ['ghostty', 'tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
-  assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['ghostty', 'tmux', 'jq', 'imagemagick', 'btop'], 'no sandbox, no bubblewrap or socat')
+test('the hub always needs tmux, jq and imagemagick; the sandbox adds bubblewrap and socat', () => {
+  assert.deepEqual(packagesFor(all), ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
+  assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['tmux', 'jq', 'imagemagick'], 'no sandbox, no bubblewrap or socat')
+  assert.deepEqual(packagesFor({ ...all, desktop: false, widget: false }), packagesFor(all), 'the desktop app and widget need no system package')
 })
 
 test('a fresh machine needs everything', () => {
   const p = planOf(all, fresh)
   assert.deepEqual(p, {
-    apt: ['ghostty', 'tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat', 'btop'],
+    apt: ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'],
     byHand: [],
     claude: true,
     plugin: true,
@@ -44,6 +44,8 @@ test('a fresh machine needs everything', () => {
     chromeByHand: true,
     widget: true,
     toolkits: TOOLKIT_IDS,
+    desktop: 'install',
+    apparmor: false,
   })
 })
 
@@ -51,7 +53,7 @@ test('Chrome already there needs no note; diagram-pane alone still needs approva
   const p = planOf(all, { ...done, diagrams: false })
   assert.equal(p.chromeByHand, false)
   assert.ok(!nothingToInstall(p))
-  assert.equal(planFile(p), 'diagrams\nrefresh dominus@dominus\nrefresh diagram-pane@dominus\nwidget on\n')
+  assert.equal(planFile(p), 'diagrams\nrefresh dominus@dominus\nrefresh diagram-pane@dominus\nwidget on\ndesktop build\n')
 })
 
 test('every repo plugin installed already is refreshed, with nothing to approve', () => {
@@ -62,32 +64,32 @@ test('every repo plugin installed already is refreshed, with nothing to approve'
 })
 
 test('only what is missing is listed, and a machine with everything needs no approval', () => {
-  const some = planOf(all, { ...fresh, installed: new Set(['ghostty', 'jq']), claude: true })
-  assert.deepEqual(some.apt, ['tmux', 'imagemagick', 'bubblewrap', 'socat', 'btop'])
+  const some = planOf(all, { ...fresh, installed: new Set(['jq']), claude: true })
+  assert.deepEqual(some.apt, ['tmux', 'imagemagick', 'bubblewrap', 'socat'])
   assert.equal(some.claude, false)
   assert.ok(nothingToInstall(planOf(all, done)))
   assert.ok(!nothingToInstall(some))
 })
 
 test('a package apt has none of is left to you, not put in apt-get’s list to fail the install', () => {
-  const { ghostty: _, ...rest } = fresh.aptInfo
+  const { tmux: _, ...rest } = fresh.aptInfo
   const p = planOf(all, { ...fresh, aptInfo: rest })
-  assert.deepEqual(p.apt, ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat', 'btop'])
-  assert.deepEqual(p.byHand, ['ghostty'])
+  assert.deepEqual(p.apt, ['jq', 'imagemagick', 'bubblewrap', 'socat'])
+  assert.deepEqual(p.byHand, ['tmux'])
   const text = reviewLines(p, { ...fresh, aptInfo: rest }).map(l => l.text)
-  assert.ok(text.includes('Install these yourself first (apt has no package for them): ghostty'))
+  assert.ok(text.includes('Install these yourself first (apt has no package for them): tmux'))
 })
 
 test('apt with no package lists yet says to run apt update, not that it has no package', () => {
   const empty: Probe = { ...fresh, aptEmpty: true, aptInfo: {} }
   const text = reviewLines(planOf(all, empty), empty).map(l => l.text).join('\n')
-  assert.ok(text.includes('Install these yourself first (apt has no package lists yet: run sudo apt update, then this again): ghostty'), text)
+  assert.ok(text.includes('Install these yourself first (apt has no package lists yet: run sudo apt update, then this again): tmux'), text)
 })
 
 test('without apt-get, missing packages are left to you', () => {
   const p = planOf(all, { ...fresh, apt: false })
   assert.deepEqual(p.apt, [])
-  assert.deepEqual(p.byHand, ['ghostty', 'tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat', 'btop'])
+  assert.deepEqual(p.byHand, ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
 })
 
 test('apt-cache show is read for version and sizes', () => {
@@ -108,13 +110,11 @@ test('the review lists each step and totals what apt fetches', () => {
     'The following will be installed:',
     '',
     'System packages apt, needs sudo',
-    '  ghostty     1.3.0~us1-0ubuntu1.1        17.0 MB',
     '  tmux        3.6a-2ubuntu0.2             517 kB',
     '  jq          1.8.1-4ubuntu2              72 kB',
     '  imagemagick 8:6.9.12.98+dfsg1-5.2build2 15 kB   for diagrams too big to show',
     '  bubblewrap  0.11.0-2                    46 kB   for the agent sandbox',
     '  socat       1.8.0.3-1                   400 kB   for the agent sandbox',
-    '  btop        1.4.6-2                     604 kB   for the Header',
     'Claude Code its own installer, from claude.ai/install.sh',
     '  claude',
     'Claude Code plugins claude plugin install',
@@ -122,20 +122,42 @@ test('the review lists each step and totals what apt fetches', () => {
     "  diagram-pane for the desktop app's Diagrams, with mermaid-cli from npm",
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
     '  playwright from claude-plugins-official, for the tester’s browser',
+    'Desktop app built in desktop/',
+    '  Electron and its npm packages npm ci',
+    '  Dominus in the app menu ~/.local/share/applications',
     '',
-    'Need to get 18.7 MB of archives. After this operation, 36.8 MB of additional disk space will be used.',
+    'Need to get 1.1 MB of archives. After this operation, 3.4 MB of additional disk space will be used.',
     '',
     'Diagrams render with Google Chrome: install it yourself (/usr/bin/google-chrome).',
-    'Also links dominus into ~/.config/ghostty. Your own Claude settings aren’t touched.',
+    'Also links ~/.local/share/dominus to this checkout. Your own Claude settings aren’t touched.',
   ])
+})
+
+test('the desktop app built already is built again with nothing to approve; not picked, it is turned off', () => {
+  const p = planOf(all, done)
+  assert.equal(p.desktop, 'build')
+  assert.ok(nothingToInstall(p))
+  assert.ok(!reviewLines(p, done).some(l => l.text === 'Desktop app'))
+  const off = planOf({ ...all, desktop: false }, { ...fresh, apparmor: true })
+  assert.deepEqual([off.desktop, off.apparmor], ['off', false], 'no profile without the app')
+  assert.match(planFile(off), /\ndesktop off\n$/)
+})
+
+test('Electron with no AppArmor profile yet is an install to approve, with the sudo said', () => {
+  const p = planOf(all, { ...done, apparmor: true })
+  assert.deepEqual([p.desktop, p.apparmor], ['install', true])
+  assert.ok(!nothingToInstall(p))
+  const lines = reviewLines(p, done).map(l => [l.text, l.dim].filter(Boolean).join(' '))
+  assert.ok(lines.includes('  AppArmor profile /etc/apparmor.d/dominus, so Electron can start (sudo)'), lines.join('\n'))
 })
 
 test('install.sh reads one step a line', () => {
   assert.equal(
     planFile(planOf(all, fresh)),
-    'apt ghostty tmux jq imagemagick bubblewrap socat btop\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\nwidget on\n',
+    'apt tmux jq imagemagick bubblewrap socat\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\nwidget on\ndesktop install\n',
   )
   const refreshed = 'refresh dominus@dominus\nrefresh diagram-pane@dominus\n'
-  assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\nwidget on\n`, 'only the toolkit that is missing')
-  assert.equal(planFile(planOf({ ...all, widget: false }, done)), `${refreshed}widget off\n`)
+  assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\nwidget on\ndesktop build\n`, 'only the toolkit that is missing')
+  assert.equal(planFile(planOf({ ...all, widget: false }, done)), `${refreshed}widget off\ndesktop build\n`)
+  assert.equal(planFile({ ...planOf(all, done), desktop: 'keep' }), `${refreshed}widget on\n`, '--links leaves the desktop app alone')
 })

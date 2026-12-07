@@ -1,19 +1,18 @@
-// The walkthrough's five pages, one question each, asked through Inquirer's
-// prompts (passed in, so a test can answer them): the optional parts, the
-// editor, restarting stopped agents, the default folder, and the sandbox.
-// Each page clears the screen and says where you are.
+// The walkthrough's pages, one question each, asked through Inquirer's
+// prompts (passed in, so a test can answer them): what to install (the
+// desktop app, the KDE tray widget), the editor (only with the desktop app),
+// restarting stopped agents, the default folder, and the sandbox. Each page
+// clears the screen and says where you are.
 
-export type Separator = { readonly separator: string; readonly type: string }
 export type CheckChoice<V> = { value: V; name: string; description?: string; checked?: boolean; disabled?: string | boolean }
 export type SelectChoice<V> = { value: V; name: string; description?: string }
 
 // The subset of @inquirer/prompts the pages use.
 export type Prompts = {
-  checkbox: <V>(c: { message: string; choices: (CheckChoice<V> | Separator)[] }) => Promise<V[]>
+  checkbox: <V>(c: { message: string; choices: CheckChoice<V>[] }) => Promise<V[]>
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
   confirm: (c: { message: string; default: boolean }) => Promise<boolean>
   input: (c: { message: string; default: string; validate?: (v: string) => true | string }) => Promise<string>
-  separator: (text: string) => Separator
 }
 
 export type Screen = {
@@ -22,7 +21,7 @@ export type Screen = {
 }
 
 export type Current = {
-  header: boolean
+  desktop: boolean
   widget: boolean
   editor: string
   editors: SelectChoice<string>[]
@@ -35,40 +34,47 @@ export type Current = {
 
 export type Picked = Omit<Current, 'editors'>
 
+// With the desktop app; without it the editor page is skipped, and the pages
+// after the first count one fewer.
 export const PAGES = 5
 export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
-  'Always installed: Agent Hub (dominusd, the tray and the Ghostty workspace with tmux)',
-  'and the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
+  'Always installed: dominusd, the backend every part talks to, and the dominus Claude Code plugin',
+  'with the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
 ]
 
 export async function runPages(ask: Prompts, screen: Screen, now: Current, plasma6: boolean): Promise<Picked> {
   screen.page(1, PAGES, ALWAYS)
-  const parts = await ask.checkbox<'header' | 'widget'>({
-    message: 'Optional parts',
+  const parts = await ask.checkbox<'desktop' | 'widget'>({
+    message: 'What to install',
     choices: [
-      ask.separator('── Workspace ──'),
       {
-        value: 'header',
-        name: 'Header: btop',
-        checked: now.header,
-        description: 'btop across the top of every window, showing CPU use, so you can see when agents are busy. Without it, your tabs take the full height.',
+        value: 'desktop',
+        name: 'Desktop app',
+        checked: now.desktop,
+        description: 'The Dominus app: your agents, board, monitors, approvals and todos. Built in this checkout and added to the app menu.',
       },
-      ask.separator('── Desktop ──'),
       plasma6
-        ? { value: 'widget', name: 'KDE panel widget', checked: now.widget, description: 'An Agents panel widget for KDE Plasma that raises what needs you.' }
-        : { value: 'widget', name: 'KDE panel widget', disabled: '(skipped: needs KDE Plasma 6)' },
+        ? { value: 'widget', name: 'KDE tray widget', checked: now.widget, description: 'An Agents widget in the KDE Plasma panel that raises what needs you; its button opens the desktop app.' }
+        : { value: 'widget', name: 'KDE tray widget', disabled: '(skipped: needs KDE Plasma 6)' },
     ],
   })
+  const desktop = parts.includes('desktop')
+  const of = desktop ? PAGES : PAGES - 1
+  let n = 1
 
-  screen.page(2, PAGES)
-  const editor = await ask.select({ message: 'Editor that the desktop app opens', choices: now.editors, default: now.editor })
+  // Only the desktop app opens an editor; without it the setting is left as it was.
+  let editor = now.editor
+  if (desktop) {
+    screen.page(++n, of)
+    editor = await ask.select({ message: 'Editor that the desktop app opens', choices: now.editors, default: now.editor })
+  }
 
-  screen.page(3, PAGES, ['Background agents left with no process, as after a reboot: restarted once each per login.'])
+  screen.page(++n, of, ['Background agents left with no process, as after a reboot: restarted once each per login.'])
   const restartStopped = await ask.confirm({ message: 'Restart stopped background agents after a reboot?', default: now.restartStopped })
 
-  screen.page(4, PAGES, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
+  screen.page(++n, of, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
   // Settings takes a folder from / or ~/: anything else would fail only once
   // every page was answered. ~ alone is home, the hub's default (unset).
   const folderOk = (v: string): true | string => {
@@ -77,7 +83,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   }
   const typed = (await ask.input({ message: 'Default folder for new agents', default: now.folder || DEFAULT_FOLDER, validate: folderOk })).trim()
 
-  screen.page(5, PAGES, [
+  screen.page(++n, of, [
     'Agents from New agent, todo hand-offs and tickets work without asking you, so they can run in',
     "Claude Code's sandbox: their shell commands write only in their own folder, can't read your keys",
     'or .env files, and reach the network through a proxy. Installs bubblewrap and socat. Monitors never',
@@ -87,7 +93,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   const sandbox = await ask.confirm({ message: 'Run the agents the hub starts in the sandbox?', default: now.sandbox })
 
   return {
-    header: parts.includes('header'),
+    desktop,
     // Plasma not seen (over SSH, from a text console) leaves the widget as it
     // was, rather than unlinking it.
     widget: plasma6 ? parts.includes('widget') : now.widget,

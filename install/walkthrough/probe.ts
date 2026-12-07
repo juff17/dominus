@@ -1,9 +1,9 @@
 // What this machine already has, for plan.ts: Debian packages, Claude
-// Code and this repo's plugins, and whether KDE Plasma 6 is running. Only
-// reads; every command that fails counts as "not there".
+// Code and this repo's plugins, the desktop app, and whether KDE Plasma 6 is
+// running. Only reads; every command that fails counts as "not there".
 
 import { spawnSync } from 'node:child_process'
-import { existsSync, readdirSync, statSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,14 @@ import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
-const DIAGRAM_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins', 'diagram-pane')
+const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
+const DIAGRAM_DIR = join(REPO, 'plugins', 'diagram-pane')
+const DESKTOP_DIR = join(REPO, 'desktop')
+// What install.sh's install_desktop leaves: Electron's binary, and the
+// launcher in the app menu that runs it on this checkout.
+export const ELECTRON = join(DESKTOP_DIR, 'node_modules', 'electron', 'dist', 'electron')
+export const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
+const PROFILE = '/etc/apparmor.d/dominus'
 // mermaid.ts renders with it; puppeteer's own Chrome isn't downloaded.
 export { CHROME }
 
@@ -70,6 +77,25 @@ export function plasma6(): boolean {
   return !!m && Number(m[1]) >= 6
 }
 
+const read = (file: string): string => {
+  try {
+    return readFileSync(file, 'utf8')
+  } catch {
+    return ''
+  }
+}
+
+// Built from this checkout and in the app menu. dist/ isn't asked about:
+// every run builds it again.
+export const desktopReady = (): boolean =>
+  packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) && read(launcherFile()).includes(`"${ELECTRON}"`)
+
+// Ubuntu 23.10 and later let a program make user namespaces only under an
+// AppArmor profile that allows it; install.sh writes one naming this
+// checkout's Electron.
+export const needsProfile = (): boolean =>
+  read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(PROFILE).includes(`"${ELECTRON}"`)
+
 // apt with no package lists yet (a fresh cloud or container image, before
 // apt update) knows no package at all; an unreadable folder isn't taken for
 // that.
@@ -105,5 +131,7 @@ export function probe(pkgs: string[]): Probe {
     diagrams: plugins.has(DIAGRAMS) && packagesCurrent(DIAGRAM_DIR),
     chrome: existsSync(CHROME),
     toolkits: TOOLKITS.filter(k => plugins.has(k.id)).map(k => k.id),
+    desktop: desktopReady(),
+    apparmor: needsProfile(),
   }
 }

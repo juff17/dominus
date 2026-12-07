@@ -97,7 +97,7 @@ Claude sends no desktop pop-ups (Ghostty's `desktop-notifications` is off).
 
 `./install.sh --links` links the widget's folder, `plasmoid/dev.dotfiles.agents/`,
 to `~/.local/share/plasma/plasmoids/dev.dotfiles.agents` as one link
-(`install/after-link.sh`), when the walkthrough's KDE widget box is ticked.
+(`install/links.sh`), when the walkthrough's KDE tray widget box is ticked.
 Plasma refuses a widget whose files are links that lead outside its folder, so
 it is one link to the folder. Check that Plasma sees it:
 
@@ -194,30 +194,33 @@ format is in the mod's README.
 ## Install
 
 `./install.sh` sets it all up. Its walkthrough (`install/walkthrough/main.ts`)
-asks five pages the first time: Optional parts (the Ghostty workspace's btop
-header, and the KDE widget, which only Plasma 6 can tick), Editor, Restart
-stopped agents, Default folder and Sandbox (whether the agents Dominus starts
-run in Claude Code's sandbox, which adds `bubblewrap` and `socat`). It saves
-them to Settings, `~/.config/ghostty/layout.env` (the header) and
-`~/.config/dominus/install.json`, then lists what's missing the way apt does:
-`ghostty`, `tmux`, `jq` and `imagemagick` always, `btop` with the header,
-Claude Code, the plugin, and the `diagram-pane` plugin
-(`install/walkthrough/plan.ts`). It installs nothing until you approve.
-`./install.sh --desktop` builds the desktop app and adds it to the app menu.
+asks five pages the first time: What to install (the desktop app, and the KDE
+tray widget, which only Plasma 6 can tick), Editor (only with the desktop
+app), Restart stopped agents, Default folder and Sandbox (whether the agents
+Dominus starts run in Claude Code's sandbox, which adds `bubblewrap` and
+`socat`). It saves them to Settings and `~/.config/dominus/install.json`, and
+asks again only with `--reconfigure` or when a question was added since. Then
+it lists what's missing the way apt does: `tmux`, `jq` and `imagemagick`
+always, Claude Code, the plugin, the `diagram-pane` plugin, and the desktop
+app (`install/walkthrough/plan.ts`). It installs nothing until you approve.
 
-`./install.sh --links` makes the links:
+The desktop app is installed into the checkout: `npm ci` in `desktop/`, a
+build into `desktop/dist`, and `~/.local/share/applications/dominus.desktop`,
+which runs it from there. Once its packages are current, a later run only
+builds it again, with nothing to approve; unticked, its launcher is taken
+away. `./install.sh --desktop` does the desktop app alone.
 
-- each file in `ghostty/` into `~/.config/ghostty/`, so edits apply live. A
-  link left from before whose file has gone (the backend lived in `ghostty/`
-  before 2026-12) is removed;
+`./install.sh --links` makes the links (`install/links.sh`):
+
 - `~/.local/share/dominus` to this checkout, one link, through which the
   plugin, its skills and the widget run the backend's scripts
   (`~/.local/share/dominus/backend/bin/…`);
 - the widget's folder (above).
 
-A file already in the way is moved to
-`~/.local/state/dominus/backups/<timestamp>/`, outside the checkout. Windows
-open during install keep their layout; new windows get the new one.
+A folder already in the way is moved to
+`~/.local/state/dominus/backups/<timestamp>/`, outside the checkout. The
+Ghostty workspace isn't installed from here: see
+[`ghostty/README.md`](../ghostty/README.md#install).
 
 ## The plugin
 

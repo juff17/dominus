@@ -1,5 +1,5 @@
 // install.sh's walkthrough. Asks what to set up (pages.ts; once, then only
-// with --reconfigure), saves the answers, works out what's missing
+// with --reconfigure or for a question added since), saves the answers, works out what's missing
 // (probe.ts, plan.ts), shows it the way apt does, and asks before anything is
 // installed. It installs nothing itself: approved, it writes the plan to the
 // --plan file for install.sh to carry out.
@@ -19,9 +19,8 @@ import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
 import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
-import { readHeader, writeHeader } from './layout.ts'
 import { type Current, type Picked, type Prompts, runPages } from './pages.ts'
-import { type Line, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
+import { type Line, type Plan, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
 import { plasma6, probe } from './probe.ts'
 
 const log = logger('install')
@@ -45,13 +44,12 @@ const theme = {
 // Loaded only to ask something, so --links and a run with no terminal work
 // before install.sh has put @inquirer/prompts in node_modules.
 async function loadPrompts(): Promise<Prompts> {
-  const { Separator, checkbox, confirm, input, select } = await import('@inquirer/prompts')
+  const { checkbox, confirm, input, select } = await import('@inquirer/prompts')
   return {
     checkbox: c => checkbox({ ...c, theme }),
     select: c => select({ ...c, theme }),
     confirm: c => confirm({ ...c, theme }),
     input: c => input({ ...c, theme }),
-    separator: text => new Separator(c(P.overlay2, text)),
   }
 }
 
@@ -67,13 +65,14 @@ const screen = {
   },
 }
 
-function current(saved: Answers, desktop: boolean): Current {
+function current(saved: Answers, plasma: boolean): Current {
   const s = load()
   return {
-    header: readHeader(),
+    // Picked until someone says otherwise: it's how you see what Dominus does.
+    desktop: saved.desktop ?? true,
     // Plasma not seen (over SSH, from a text console, plasmashell can't
     // answer) keeps the answer given before, rather than unlinking it.
-    widget: saved.widget ?? desktop,
+    widget: saved.widget ?? plasma,
     editor: s['editor.app'],
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
     restartStopped: s['hub.restartStopped'],
@@ -95,9 +94,6 @@ function savePicked(now: Current, picked: Picked): void {
     ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
-  // The Ghostty workspace keeps its own: written whatever it was, so the
-  // file is there for ghostty-surface from the first run.
-  writeHeader(picked.header)
 }
 
 function draw(line: Line): string {
@@ -120,21 +116,25 @@ async function main(argv: string[]): Promise<number> {
     return 1
   }
   const saved = loadAnswers()
-  const desktop = plasma6()
-  const now = current(saved, desktop)
+  const plasma = plasma6()
+  const now = current(saved, plasma)
   let picked: Picked = { ...now }
-  if (!flag('--links') && tty && (flag('--reconfigure') || !saved.asked)) {
-    picked = await runPages(await loadPrompts(), screen, now, desktop)
+  // A question added since the pages were last answered (the desktop app's)
+  // takes them through again, each starting at what it was.
+  const unanswered = !saved.asked || saved.desktop === null
+  if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
+    picked = await runPages(await loadPrompts(), screen, now, plasma)
     savePicked(now, picked)
     // Plasma not seen keeps the widget answer given before, or none yet.
-    saveAnswers({ asked: true, widget: desktop ? picked.widget : saved.widget })
+    saveAnswers({ asked: true, desktop: picked.desktop, widget: plasma ? picked.widget : saved.widget })
     answered = true
-    log.info('answers saved', { header: picked.header, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
+    log.info('answers saved', { desktop: picked.desktop, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
   }
 
-  const choices = { header: picked.header, widget: picked.widget, sandbox: picked.sandbox }
+  const choices = { desktop: picked.desktop, widget: picked.widget, sandbox: picked.sandbox }
   if (flag('--links')) {
-    writeFileSync(planPath, planFile({ apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [] }))
+    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [], desktop: 'keep', apparmor: false }
+    writeFileSync(planPath, planFile(links))
     return 0
   }
   const found = probe(packagesFor(choices))
@@ -150,12 +150,12 @@ async function main(argv: string[]): Promise<number> {
     const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message: 'Install these?', default: true })))
     if (!yes) {
       out(tty ? 'Nothing installed. Your answers are saved; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
-      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams })
+      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop })
       return 10
     }
   }
   writeFileSync(planPath, planFile(plan))
-  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget })
+  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget, desktop: plan.desktop })
   return 0
 }
 

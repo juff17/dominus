@@ -10,9 +10,11 @@ import { isRecord, readJsonFile, writeAtomic } from '../../backend/core/json.ts'
 
 export type Answers = {
   // The pages have been through once; later runs skip them unless
-  // --reconfigure.
+  // --reconfigure, or a question added since has no answer yet.
   asked: boolean
-  // The KDE panel widget; null before anyone answered.
+  // The desktop app; null before anyone answered.
+  desktop: boolean | null
+  // The KDE tray widget; null before anyone answered.
   widget: boolean | null
 }
 
@@ -22,8 +24,9 @@ export const answersFile = (): string =>
 // A missing or broken file is no answers yet.
 export function loadAnswers(file = answersFile()): Answers {
   const saved = readJsonFile(file)
-  if (!isRecord(saved)) return { asked: false, widget: null }
-  return { asked: saved.asked === true, widget: typeof saved.widget === 'boolean' ? saved.widget : null }
+  if (!isRecord(saved)) return { asked: false, desktop: null, widget: null }
+  const yesNo = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
+  return { asked: saved.asked === true, desktop: yesNo(saved.desktop), widget: yesNo(saved.widget) }
 }
 
 // Written whole through a rename, so a reader never sees half of it.

@@ -36,7 +36,7 @@ environment wins over the file:
 | `GHOSTTY_HEADER` | `1` | `0` leaves btop out |
 | `GHOSTTY_TOP_ROWS` | `10` | btop's height, 4 to 30 rows |
 
-Dominus's install walkthrough writes `GHOSTTY_HEADER` there.
+Write it yourself; nothing else does.
 
 ## How it works
 
@@ -89,8 +89,18 @@ other's files. What they share is the tab server, by name:
 
 ## Install
 
-Dominus's `./install.sh --links` links each file here into
-`~/.config/ghostty/`, file by file, so edits apply live.
+Dominus's `./install.sh` doesn't install the workspace. Link each file here
+into `~/.config/ghostty/` yourself, file by file, so edits apply live: from the
+repo's root,
+
+```bash
+mkdir -p ~/.config/ghostty
+cp -rs "$PWD"/ghostty/* ~/.config/ghostty/
+```
+
+A file already in the way is left as it is, and `cp` says so: move it aside
+and run it again. The workspace needs `ghostty`, `tmux` and, for the header,
+`btop`.
 
 ## Trying a change
 

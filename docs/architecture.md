@@ -384,6 +384,7 @@ ticket key, `!n` or `#n` with its repo in the page title. A browser tab
 that's open but not the one its window shows can't be seen, so that link
 opens a second tab.
 
+`./install.sh` (with the walkthrough's Desktop app ticked) or
 `./install.sh --desktop` installs its npm packages, builds it, and adds
 Dominus to the app menu with its icon: the Dominus gear
 (`theme/gear-art.ts`), which `theme/build.mjs` draws into
