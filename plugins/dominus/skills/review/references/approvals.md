@@ -39,6 +39,22 @@ edits or rejects on its own. Each comment takes:
   in the old file itself, which GitLab needs too. A line outside the diff
   can't take a comment, so put it on the nearest changed line.
 - `body` is the comment exactly as `peer-comments.md` writes it.
+- `context` is for the user only and is never posted. Give it on every
+  comment. It shows under the comment in Approvals, so the user can judge it
+  before approving.
+
+Write `context` in two to four short lines. Say why the comment matters and
+what you checked to be sure of it: the caller that breaks, the pattern the
+code skips, the test that's missing. Point at the code as `path:line` or
+`path:start-end`, with paths from the repo's root at the PR's head, and at
+sources (docs, issues, an earlier thread) as URLs. Each becomes a link the
+user can click. For example:
+
+```text
+save() resolves after the toast at src/upload/Toast.tsx:31, so a failed save
+still says "Saved". The error branch at src/upload/save.ts:58-64 never clears it.
+Other screens await first, as src/profile/Form.tsx:40 does.
+```
 
 Propose at most about 15, the ones that matter, with duplicates merged.
 

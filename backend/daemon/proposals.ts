@@ -28,6 +28,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
     briefing: p.briefing ?? null,
     thread: p.thread ?? null,
     comment: p.comment ?? null,
+    context: p.context ?? null,
     alwaysSetting: alwaysSetting(p)?.[0] ?? null,
     // An open pushes too: its review is a push's, from where the branch
     // left its base.

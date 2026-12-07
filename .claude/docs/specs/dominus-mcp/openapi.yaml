@@ -401,6 +401,7 @@ components:
         line: { type: integer, minimum: 1 }
         side: { type: string, enum: [new, old], default: new }
         body: { type: string, minLength: 1 }
+        context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
 
     JiraProposal:
       type: object

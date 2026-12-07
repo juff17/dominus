@@ -454,6 +454,32 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await until('1004 gone', async () => (await d.get('/v1/proposals/1004-push-fail')).status === 404)
 })
 
+test('approvals: a comment shows its context under it, its code and links opening on the forge at the commit it was read on', async () => {
+  await t.app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('open:url')
+    ipcMain.handle('open:url', (_e, url) => {
+      globalThis.openedUrls = [...(globalThis.openedUrls ?? []), url]
+      return ''
+    })
+  })
+  await nav('approvals')
+  await page.locator('[data-proposal="1006-comment-gad"]').click()
+  const context = page.getByTestId('comment-context')
+  await context.waitFor()
+  assert.match(await context.innerText(), /only you see this, it isn't posted\s+The caller at lib\/run\.js:10-12 already retries\./)
+  await shot('approvals-comment')
+  await context.getByRole('link', { name: 'lib/run.js:10-12' }).click()
+  await context.getByRole('link', { name: 'https://example.com/retries' }).click()
+  await page.getByRole('button', { name: 'src/sync.js:4 ↗' }).click()
+  const urls = await until('the links opened', async () => {
+    const all = await t.app.evaluate(() => globalThis.openedUrls ?? [])
+    return all.length >= 3 && all
+  })
+  assert.deepEqual(urls.slice(-3), ['https://github.com/jl/gad/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', 'https://github.com/jl/gad/blob/abc1234/src/sync.js#L4'])
+  // Read only: the context is no part of what gets posted.
+  assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
+})
+
 test('monitors: running, PRs with the attach drawer, pipelines and their gates, a log watcher', async () => {
   await nav('monitors')
   await page.locator('[data-monitor="s-mon:t1"]').waitFor()

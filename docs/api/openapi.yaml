@@ -2085,6 +2085,7 @@ components:
         line: { type: integer, minimum: 1 }
         side: { type: string, enum: [new, old], default: new }
         body: { type: string, minLength: 1 }
+        context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
 
     JiraProposal:
       type: object
@@ -2153,6 +2154,7 @@ components:
             briefing: { type: ['object', 'string', 'null'] }
             thread: { type: ['object', 'null'] }
             comment: { type: ['object', 'null'] }
+            context: { type: [string, 'null'], description: "A comment's reason, for you only: never posted" }
             alwaysSetting: { type: [string, 'null'], description: The setting Approve always changes }
             push:
               type: ['object', 'null']

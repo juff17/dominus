@@ -141,7 +141,10 @@ that goes wrong goes back to the agent:
    with the whole action. A newer proposal of the same thing from the same
    agent replaces the older one.
 2. **You approve** in the desktop app's Approvals or the widget, after editing
-   a reply if you like, or dropping commits from a push.
+   a reply if you like, or dropping commits from a push. A review comment
+   shows its context under it, for you only and never posted: why the agent
+   makes it, with each `path:line` it names opening on the forge at the
+   commit the comment was read on.
 3. **dominusd runs it** (`POST /v1/proposals/{id}/approve`): one `gh api` /
    `glab api` POST for a reply, a retry, a manual job or a deployment, and for
    a push, a check that the worktree is still where it was proposed and that

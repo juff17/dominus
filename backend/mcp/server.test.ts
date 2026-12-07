@@ -181,7 +181,7 @@ test('propose_comment proposes each comment on its own, in order, one line each;
   })
   const r = await callTool(api, 'propose_comment', {
     comments: [
-      { prUrl: pr, path: 'src/a.ts', line: 3, body: 'One.' },
+      { prUrl: pr, path: 'src/a.ts', line: 3, body: 'One.', context: 'src/b.ts:4 calls it.' },
       { prUrl: pr, path: 'src/b.ts', body: 'No line.' },
       { prUrl: pr, path: 'src/c.ts', line: 9, side: 'old', body: 'Off the diff.' },
       'not a comment',
@@ -202,7 +202,7 @@ test('propose_comment proposes each comment on its own, in order, one line each;
   assert.deepEqual(
     api.calls.map(c => [c.method, c.path, c.body]),
     [
-      ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/a.ts', line: 3, body: 'One.' }],
+      ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/a.ts', line: 3, body: 'One.', context: 'src/b.ts:4 calls it.' }],
       ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/c.ts', line: 9, side: 'old', body: 'Off the diff.' }],
       ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/d.ts', line: 1, body: 'Four.' }],
     ],

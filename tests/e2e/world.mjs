@@ -331,6 +331,18 @@ export async function world() {
   })
   proposal({ id: '1003-retry', kind: 'retry', at: min(3), title: 'Retry test:unit on !128', claude_session: 's-mon', job: { name: 'test:unit', url: 'https://gitlab.example.com/g/r/-/jobs/9' } })
   proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jl/broken', claude_session: 's-mon', worktree: gad, lease: shas.lease, head: shas.head, commits: [] })
+  // A reviewer's comment, with its context for the user alone.
+  proposal({
+    id: '1006-comment-gad',
+    kind: 'comment',
+    at: min(1),
+    title: 'Comment on src/sync.js:4',
+    claude_session: 's-mon',
+    pr: { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', number: 77, forge: 'github', repo: 'gad', ref: '#77' },
+    comment: { path: 'src/sync.js', line: 4, side: 'RIGHT', sha: 'abc1234' },
+    body: 'This retries a 4xx too. Retry 5xx only.',
+    context: 'The caller at lib/run.js:10-12 already retries. See https://example.com/retries.',
+  })
   // Approved, and handed back for its session to post.
   proposal({
     id: '1005-jira-handed',

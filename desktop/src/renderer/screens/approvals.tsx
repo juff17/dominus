@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, openAgent, opened, useApi, useLive, usePinned } from '../api.ts'
 import { Empty } from '../ui.tsx'
+import { codeUrl, pieces } from '../refs.ts'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
@@ -11,7 +12,9 @@ type Proposal = ProposalSummary & {
   body: string | null
   briefing: string | null
   thread: { author?: string; body?: string; where?: string; url?: string } | null
-  comment: { path: string; line: number } | null
+  comment: { path: string; line: number; side?: string; sha?: string } | null
+  // A comment's reason, for you alone: never posted.
+  context: string | null
   alwaysSetting: string | null
   push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes?: Commit[]; checks?: { ok: boolean; name: string }[] } | null
   // A new PR or MR: its push is in `push`, from where the branch left `base`.
@@ -261,11 +264,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             </div>
           </div>
         )}
-        {p.comment && (
-          <span class="mono sub" style={{ fontSize: 12 }}>
-            {p.comment.path}:{p.comment.line}
-          </span>
-        )}
+        {p.comment && <CommentPlace pr={p.pr} comment={p.comment} />}
         {p.open && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span class="lbl">{isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}</span>
@@ -278,6 +277,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
           </label>
         )}
+        {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
         {p.job && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span class="lbl">Job</span>
@@ -470,6 +470,62 @@ function SideBySide({ text, path }: { text: string; path: string }) {
     <div class="diff" data-testid="diff">
       <div style={{ borderRight: '1px solid #1d2120', minWidth: 0 }}>{col(rows.left)}</div>
       {col(rows.right)}
+    </div>
+  )
+}
+
+const openLink = (url: string) => void D().open.url(url).then(opened)
+
+// Where the comment goes: its line on the forge, at the commit it was read
+// on. A line of the old file is on the base's side, which that commit
+// doesn't show, so it stays text.
+function CommentPlace({ pr, comment }: { pr: Proposal['pr']; comment: NonNullable<Proposal['comment']> }) {
+  const where = `${comment.path}:${comment.line}`
+  const url = comment.side === 'LEFT' ? null : codeUrl(pr, comment.sha, comment.path, comment.line)
+  return url ? (
+    <button type="button" class="link mono" style={{ fontSize: 12, alignSelf: 'flex-start', color: 'var(--blue)' }} title={url} onClick={() => openLink(url)}>
+      {where} ↗
+    </button>
+  ) : (
+    <span class="mono sub" style={{ fontSize: 12 }}>
+      {where}
+      {comment.side === 'LEFT' ? ' (old file)' : ''}
+    </span>
+  )
+}
+
+// Why the agent makes the comment, for you alone: never posted. The code
+// it names opens on the forge at the commit the comment was read on.
+function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: string }) {
+  const parts = useMemo(() => pieces(text, (path, start, end) => codeUrl(pr, sha, path, start, end)), [text, pr?.url, sha])
+  return (
+    <div data-testid="comment-context" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
+      <span class="lbl">Why it comments · only you see this, it isn't posted</span>
+      <div style={{ marginTop: 4, whiteSpace: 'pre-wrap', lineHeight: '20px' }}>
+        {parts.map((x, i) =>
+          x.url ? (
+            <a
+              key={i}
+              href={x.url}
+              class={x.isCode ? 'mono' : undefined}
+              title={x.url}
+              style={{ color: 'var(--blue)', fontSize: x.isCode ? 12 : undefined, cursor: 'pointer' }}
+              onClick={e => {
+                e.preventDefault()
+                openLink(x.url as string)
+              }}
+            >
+              {x.text}
+            </a>
+          ) : x.isCode ? (
+            <code key={i} class="mono" style={{ fontSize: 12 }}>
+              {x.text}
+            </code>
+          ) : (
+            x.text
+          ),
+        )}
+      </div>
     </div>
   )
 }

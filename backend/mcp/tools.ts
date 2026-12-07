@@ -201,6 +201,9 @@ const COMMENT = obj(
     line: { type: 'integer', minimum: 1, description: 'The line' },
     side: { type: 'string', enum: ['new', 'old'], description: 'Which side of the diff (default new)' },
     body: prop('The comment, as it will be posted'),
+    context: prop(
+      "For the user only, never posted: why you make this comment, in a few short lines, shown under it in Approvals. Name the code it rests on as path:line or path:start-end, paths from the repo's root at the PR's head, and sources as URLs: each becomes a link the user can click.",
+    ),
   },
   ['prUrl', 'path', 'line', 'body'],
 )
@@ -230,7 +233,7 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
     }
     let r: ApiReply
     try {
-      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, { kind: 'comment', ...some(c as Args, ['prUrl', 'path', 'line', 'side', 'body']) })
+      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, { kind: 'comment', ...some(c as Args, ['prUrl', 'path', 'line', 'side', 'body', 'context']) })
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err
       for (const [n, rest] of comments.entries()) if (n >= i) lines.push(`${headOf(n, rest)} not proposed: ${err.message}`)

@@ -68,9 +68,9 @@ test('health and the snapshot: every agent in its state, the proposals and the n
   assert.equal(byId['s-stopped'].isStopped, true)
   assert.equal(byId['s-mon'].monitors.length, 1)
   assert.equal(byId['s-mon'].isWatcher, true)
-  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail'])
+  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail', '1006-comment-gad'])
   assert.equal(s.notes[0].title, 'Pipeline passed')
-  assert.equal(s.counts.proposals, 4)
+  assert.equal(s.counts.proposals, 5)
   // Handed back: shown apart, not counted.
   assert.deepEqual(s.handed.map(p => [p.id, p.status, p.agentId]), [['1005-jira-handed', 'handed', 's-mon']])
   assert.equal((await get('/v1/agents')).body.agents.length, s.agents.length)
@@ -297,7 +297,10 @@ test('close: refused while it works; an idle background agent is ended', async (
 
 test('proposals: listed, read whole, and a push’s diff whole or by commit', async () => {
   const list = (await get('/v1/proposals')).body.proposals
-  assert.equal(list.length, 4)
+  assert.equal(list.length, 5)
+  const comment = (await get('/v1/proposals/1006-comment-gad')).body
+  assert.deepEqual([comment.context, comment.comment.sha], ['The caller at lib/run.js:10-12 already retries. See https://example.com/retries.', 'abc1234'])
+  assert.equal((await get('/v1/proposals/1001-push-gad')).body.context, null)
   const push = (await get('/v1/proposals/1001-push-gad')).body
   assert.equal(push.push.commits.length, 2)
   assert.equal(push.agentId, 's-mon')

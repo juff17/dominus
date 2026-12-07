@@ -55,6 +55,8 @@ export type Proposal = {
   body?: string
   // A review comment's place in the PR's diff, at the head it was read on.
   comment?: { path: string; line: number; side?: string; sha?: string }
+  // A review comment's reason, for the user alone: never posted.
+  context?: string
   // A tester's Jira comment's screenshots, in order.
   images?: string[]
   briefing?: string
@@ -147,7 +149,7 @@ export function readProposals(dir = APPROVALS): Proposal[] {
 // The fields read as text everywhere (a pane, $TMUX, a session id) dropped
 // when they aren't: one file with "tmux": 1 would otherwise throw in every
 // snapshot dominusd builds, and take it down with it.
-const TEXT_FIELDS = ['title', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
+const TEXT_FIELDS = ['title', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
 // Lists of records (a push's commits, a reply's checks), records (the PR, a
 // thread, a job) and lists of text (screenshots): one of another shape is
 // dropped, as is a list's item that isn't a record.

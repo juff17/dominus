@@ -79,10 +79,11 @@ async function gitlabPlace(cx: Caller, f: Repo, number: number, path: string, li
 
 async function buildComment(req: Record<string, unknown>, _who: Who, cx: ProposeCx) {
   const url = prUrlOf(req)
-  const { path, line, body } = req
+  const { path, line, body, context } = req
   if (typeof path !== 'string' || !path || line === undefined || line === null || typeof body !== 'string' || !body)
     throw invalid('A comment needs path, line and body', typeof path !== 'string' || !path ? 'path' : typeof body !== 'string' || !body ? 'body' : 'line')
   if (typeof line !== 'number' || !Number.isInteger(line) || line < 1) throw invalid('line is a line number in the file, from 1', 'line')
+  if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
   const sideIn = req.side ?? 'new'
   if (sideIn !== 'new' && sideIn !== 'old') throw invalid('side is new (the new file, the default) or old (the old one)', 'side')
   const side: Side = sideIn === 'new' ? 'RIGHT' : 'LEFT'
@@ -93,7 +94,9 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
   // Two different comments on one line are two proposals; the same one
   // proposed again replaces the first.
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
-  return { kind: 'comment', title: `Comment on ${path}:${line}`, key: `comment:${side}:${path}:${line}:${digest}`, pr, comment, body, where: `${pr.repo} ${pr.ref}` }
+  // The context is the user's alone: it isn't part of the key, so the same
+  // comment proposed again with new context still replaces the first.
+  return { kind: 'comment', title: `Comment on ${path}:${line}`, key: `comment:${side}:${path}:${line}:${digest}`, pr, comment, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
 }
 
 // One review comment on one line of the PR's diff, as the user.

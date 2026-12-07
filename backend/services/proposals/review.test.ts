@@ -112,6 +112,20 @@ test('keptLine: an added line is on the new side alone, a kept one has both', ()
   assert.equal(keptLine(' no hunk yet\n', 1, 'RIGHT'), null)
 })
 
+test('a comment carries its context for the user, never posted, and new context still replaces it', async () => {
+  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } } })
+  const context = 'src/api.ts:12 calls this without the lock; see https://x.dev/locks.'
+  const p = await b.propose({ prUrl: URL, path: 'a.py', line: 3, body: 'Lock this?', context })
+  assert.equal(p.context, context)
+  const plain = await b.propose({ prUrl: URL, path: 'a.py', line: 3, body: 'Lock this?' })
+  assert.equal('context' in plain, false)
+  assert.equal(p.key, plain.key, 'the context is not part of what replaces a comment')
+  await b.approve(p)
+  assert.deepEqual(b.forge.posts()[0].argv.slice(6, 8), ['-f', 'body=Lock this?'])
+  assert.equal(JSON.stringify(b.forge.posts()).includes('x.dev/locks'), false, 'the context is not posted')
+  await assert.rejects(b.propose({ prUrl: URL, path: 'a.py', line: 3, body: 'x', context: 7 }), (e: unknown) => e instanceof ProposeError && e.field === 'context')
+})
+
 test('two comments on one line are two proposals; the same one again replaces the first', async () => {
   const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } } })
   const key = async (body: string) => (await b.propose({ prUrl: URL, path: 'a.py', line: 3, body })).key
