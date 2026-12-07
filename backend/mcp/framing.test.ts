@@ -81,7 +81,7 @@ test('initialize, tools/list and a call, with its token and its caller sent; a b
     assert.equal(init.serverInfo.name, 'dominus')
     child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' })}\n`)
     const tools = (await rpc(2, 'tools/list')).result as { tools: unknown[] }
-    assert.equal(tools.tools.length, 28)
+    assert.equal(tools.tools.length, 29)
     const bad = await ask('{not json', null)
     assert.equal((bad.error as { code: number }).code, -32700)
     const agents = (await rpc(3, 'tools/call', { name: 'list_agents', arguments: {} })).result as { content: { text: string }[]; isError: boolean }

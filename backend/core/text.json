@@ -292,6 +292,13 @@
           "agent": "its agent approves"
         }
       },
+      "approvals.open": {
+        "label": "Open a ticket's PR or MR",
+        "sub": "pushes the ticket's branch and opens it; goes out under your name",
+        "choices": {
+          "agent": "its agent approves"
+        }
+      },
       "approvals.push": {
         "label": "Push fixes to the PR",
         "sub": "goes out under your name; same as PR babysit › Auto push",
@@ -742,6 +749,7 @@
       "handed": "{title}: approved, its session does it now",
       "handedMeta": "handed back to its session",
       "comment": "review · comment",
+      "open": "{branch} → {base}",
       "jira": {
         "one": "Jira comment · {n} screenshot",
         "other": "Jira comment · {n} screenshots"

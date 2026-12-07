@@ -200,7 +200,7 @@ test('a hand-off starts one task agent per item, in its repo', () => {
     'Work on todo k2x from my todo list, a feature in dot, added on wt.',
     "End the worktree's name with the todo's id, k2x.",
     "When the work is ready, commit it in the worktree and ask me whether to merge it; never merge unasked. After it's merged, ask me whether to remove the worktree; never remove it unasked.",
-    "Once it's finished, mark it done: ~/.local/share/dominus/backend/bin/dominus-todo done k2x",
+    'Once it\'s finished, mark it done with the dominus MCP tool finish_todo, ids ["k2x"].',
   ])
   assert.deepEqual(launch(spec).argv.slice(2, 8), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium'])
   assert.match(launch(spec).argv.at(-1)!, /EnterWorktree/, 'the agent makes and names its worktree')
@@ -266,7 +266,7 @@ test('a hand-off gives the agent the todo’s images, and leaves their placehold
   const spec = handoffSpec(it, {}, () => true)!
   assert.equal(spec.name, 'fix-the-rail-k2x')
   assert.deepEqual(spec.images, it.images)
-  assert.match(launch(spec).argv.at(-1)!, /dominus-todo done k2x The prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\.\n\nMy todo:\nFix \[Image #1\] the rail\n\nLike \[Image #2\]\.$/)
+  assert.match(launch(spec).argv.at(-1)!, /finish_todo, ids \["k2x"\]\. The prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\.\n\nMy todo:\nFix \[Image #1\] the rail\n\nLike \[Image #2\]\.$/)
   assert.equal('images' in handoffSpec({ ...it, images: undefined }, {}, () => true)!, false)
 })
 

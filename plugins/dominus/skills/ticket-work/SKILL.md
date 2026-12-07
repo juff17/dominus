@@ -5,7 +5,7 @@ description: >
   it, assign it to the user if nobody has it, move it once to the started
   column, find the one repo it belongs in, make a worktree on a branch
   named for the ticket, plan, build and test the change there, commit it
-  locally, then ask whether to review it or open an MR. Use when a prompt
+  locally, then propose opening its MR or PR for the user to approve. Use when a prompt
   from the desktop app's Tickets screen holds `/dominus:ticket-work <link>`
   and a block of ticket facts (Ticket, Link, Site, Assign to, Unassigned,
   Started column, Board, and Repo or Folder), or when the user asks to "work on
@@ -22,7 +22,7 @@ The hub reads the tracker itself and starts this session with the ticket's
 facts. You make tracker writes only through the tracker's MCP server, and
 only the two this skill names: assigning the ticket (step 3) and moving it
 once (step 4). The tracker's tool names and shapes are in
-`references/jira.md`; opening the MR is in `references/forge.md`.
+`references/jira.md`; proposing the MR is in `references/forge.md`.
 
 ## The hand-off
 
@@ -197,22 +197,29 @@ In that worktree only:
 
 Report in a few bullets: what changed, how it was tested, the branch and
 worktree path, and what you did on the ticket (assigned, moved, or why not).
-Then ask ONE AskUserQuestion:
 
-- **Header**: "Review"
-- **Question**: "ENG-412 is committed on `<branch>`. What next?"
-- **Options**: "Review the changes first", "Open an MR", "Not yet".
+Then propose opening the MR or PR with the dominus MCP tool `propose_open`,
+as `references/forge.md` says, or a push to it with `propose_push` when the
+branch already has one open. Don't ask first: the proposal waits in the
+desktop app's Approvals and the Agents tray, where the user reads the
+commits, the diff, the title and the body, and approving it is their
+permission. Tell them it's waiting there, then wait for it with
+`wait_for_proposal`:
 
-Then:
+- **Done**: give the user the MR or PR's link from its message.
+- **Rejected**: nothing was pushed or opened, and the commits stay local.
+  Ask ONE AskUserQuestion:
+  - **Header**: "Rejected"
+  - **Question**: "The MR for ENG-412 was rejected. What next?"
+  - **Options**: "Walk me through the changes", "Stop".
 
-- **Review the changes first**: walk the user through the diff against the
-  default branch (`git diff origin/<default>...HEAD`), file by file, and
-  make the changes they ask for as new commits. When they're done, ask the
-  Review question again.
-- **Open an MR**: push the branch and open the MR or PR as
-  `references/forge.md` says, and give the link.
-- **Not yet**: leave the commits local, say the branch and worktree path,
-  and stop.
+  **Walk me through the changes**: go through the diff against the default
+  branch (`git diff origin/<default>...HEAD`) file by file, make the changes
+  the user asks for as new commits, and propose it again.
+  **Stop**: say the branch and worktree path, and stop.
+- **Failed**: say why, from its message. Fix what's yours to fix (a branch
+  behind its remote) and propose again; a login or a rule on the remote is
+  the user's.
 
 ## Hard rules
 
@@ -233,7 +240,10 @@ Then:
 - Tracker writes only through its MCP server; never call its API with
   `curl` or a script.
 - Never work in more than one repo, or outside the worktree from step 5.
-- Never push or open an MR before the user picks "Open an MR".
+- Never push, or open an MR or PR, yourself: not with `git push`, `gh pr
+  create` or `glab mr create`, and not when the user asks in chat. Propose
+  it with `propose_open` (or `propose_push` for one already open), and the
+  hub runs it once the user approves it.
 - Never use `git stash`; the stash is shared by every worktree of the repo.
 - Every question goes through AskUserQuestion. The session runs in the
   background, and a question in plain text may never be seen.

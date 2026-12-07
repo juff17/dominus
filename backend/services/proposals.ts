@@ -14,10 +14,11 @@ import { type Result, bad, ok } from './result.ts'
 const log = logger('approvals')
 
 // The Settings key and value "approve always" turns on for each kind.
-export type AlwaysSetting = readonly ['approvals.reply', 'post'] | readonly ['approvals.push' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
+export type AlwaysSetting = readonly ['approvals.reply', 'post'] | readonly ['approvals.push' | 'approvals.open' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
 const ALWAYS: Record<string, AlwaysSetting> = {
   reply: ['approvals.reply', 'post'],
   push: ['approvals.push', 'auto'],
+  open: ['approvals.open', 'auto'],
   retry: ['approvals.retry', 'auto'],
   manual: ['approvals.manual', 'auto'],
   move: ['approvals.move', 'auto'],

@@ -236,6 +236,7 @@ const DEFINED = [
     choice('approvals.move', ASK_AGENT, 'ask'),
     choice('approvals.manual', ASK_AGENT, 'ask'),
     choice('approvals.push', ASK_AGENT, 'ask'),
+    choice('approvals.open', ASK_AGENT, 'ask'),
     choice('approvals.reply', ['off', 'draft', 'agent', 'post'], 'draft'),
     fixed('approveADeployment'),
     head('whenYouApprove'),

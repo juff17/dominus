@@ -590,13 +590,31 @@ test('dropping a commit hands the push back to the session', async t => {
 test('a push needs the saved facts and something to push', async t => {
   const b = box(t)
   const { clone, lease } = pushable(b)
-  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }, 'nobody'), refused('invalid', /^Save worktree, lease_sha, branch, remote first/))
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }, 'nobody'), refused('invalid', /^The worktree's origin isn't u\/gad, and no babysit saved this PR's facts/))
   git(clone, 'reset', '-q', '--hard', lease)
   await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /^Nothing to push: babysit\/91 has no commits past/))
   writeFileSync(join(clone, 'cache.py'), 'changed\n')
   git(clone, 'commit', '-qam', 'one')
   writeFileSync(join(clone, 'cache.py'), 'dirty\n')
   await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /uncommitted changes/))
+})
+
+test('with no babysit, a push to a PR from its own repo reads the branch and the lease from the forge and git', async t => {
+  const b = box(t, { 'repos/u/gad/pulls/91': { head: { ref: 'feat', repo: { full_name: 'u/gad' } } } })
+  const { remote, clone, lease } = gitRepo(b.root)
+  const at = SAFE_GIT.length + 3
+  // The clone's origin is a folder; the forge is told it is GitHub's u/gad.
+  const asGithub: Exec = (args, opts) =>
+    args[0] === 'git' && args[at] === 'remote' && args[at + 1] === 'get-url' ? Promise.resolve({ ok: true, out: 'git@github.com:u/gad.git\n', err: '', exit: 0 }) : b.exec(args, opts)
+  const cx = { ...b.cx, exec: asGithub }
+  const built = await kindOf('push').build({ kind: 'push', prUrl: GH_URL, worktree: clone }, { ...who, session: 'ticket' }, cx)
+  const p = { ...built, id: 'p1', status: 'pending', at: 1, session: 'ticket' } as Stored
+  assert.deepEqual([p.branch, p.remote, p.lease, p.worktree, p.title], ['feat', 'origin', lease, clone, 'Push 2 commits to feat'])
+  await b.approve(p, 170, asGithub)
+  assert.equal(git(remote, 'rev-parse', 'feat'), git(clone, 'rev-parse', 'HEAD'))
+  // A fork's PR is the babysitter's to push to.
+  b.forge.serve({ 'repos/u/gad/pulls/91': { head: { ref: 'feat', repo: { full_name: 'them/gad' } } } })
+  await assert.rejects(kindOf('push').build({ kind: 'push', prUrl: GH_URL, worktree: clone }, { ...who, session: 'ticket' }, cx), refused('invalid', /is from a fork/))
 })
 
 test('a push that takes commits off the branch shows them and always asks', async t => {

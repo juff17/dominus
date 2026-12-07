@@ -38,12 +38,12 @@ test('initialize answers the protocol asked for when it knows it, else its newes
   assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
 })
 
-test("tools/list is the allowlist: the spec's 28 tools, each with an object schema", async () => {
+test("tools/list is the allowlist: the spec's 29 tools, each with an object schema", async () => {
   const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
   // prettier-ignore
   const spec = [
     'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings',
-    'propose_reply', 'propose_push', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_jira',
+    'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_jira',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal',
     'add_note', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
   ]
@@ -91,6 +91,7 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
   await callTool(api, 'propose_retry', { prUrl: pr, jobId: '9', jobName: 'test:unit', reason: 'flaky' })
   await callTool(api, 'propose_deploy', { prUrl: pr, jobId: 'run:4', jobName: 'prod', jobStage: 'deploy' })
   await callTool(api, 'propose_jira', { ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] })
+  await callTool(api, 'propose_open', { worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.' })
   assert.deepEqual(
     api.calls.map(c => c.body),
     [
@@ -98,6 +99,7 @@ test('each proposal kind goes to POST /v1/proposals with its kind and fields, th
       { kind: 'retry', prUrl: pr, job: { id: '9', name: 'test:unit', stage: null }, reason: 'flaky' },
       { kind: 'deploy', prUrl: pr, job: { id: 'run:4', name: 'prod', stage: 'deploy' } },
       { kind: 'jira', ticket: 'ENG-1', body: 'Tested.', images: ['/tmp/a.png'] },
+      { kind: 'open', worktree: '/w', title: 'ENG-1: Fix it', body: 'What changed.' },
     ],
   )
 })

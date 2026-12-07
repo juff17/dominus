@@ -14,6 +14,6 @@ export function todoHandoff({ id, about, worktree, merge }: Handoff): string[] {
         : "When the work is ready, commit it in the worktree and ask me whether to merge it; never merge unasked. After it's merged, ask me whether to remove the worktree; never remove it unasked.",
     )
   }
-  lines.push(`Once it's finished, mark it done: ~/.local/share/dominus/backend/bin/dominus-todo done ${id}`)
+  lines.push(`Once it's finished, mark it done with the dominus MCP tool finish_todo, ids ["${id}"].`)
   return lines
 }

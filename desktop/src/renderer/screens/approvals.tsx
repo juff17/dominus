@@ -14,14 +14,16 @@ type Proposal = ProposalSummary & {
   comment: { path: string; line: number } | null
   alwaysSetting: string | null
   push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes?: Commit[]; checks?: { ok: boolean; name: string }[] } | null
+  // A new PR or MR: its push is in `push`, from where the branch left `base`.
+  open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string } | null
   onto: string | null
 }
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
 
-const GLYPH: Record<string, string> = { push: '↑', reply: '↩', comment: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢' }
-const VERB: Record<string, string> = { push: 'Push', reply: 'Post', comment: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move' }
+const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢' }
+const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move' }
 
 const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
   const pr = 'pr' in p ? p.pr : null
@@ -264,6 +266,12 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             {p.comment.path}:{p.comment.line}
           </span>
         )}
+        {p.open && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <span class="lbl">{isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}</span>
+            <b data-testid="open-title">{p.open.title}</b>
+          </div>
+        )}
         {p.body !== null && (
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span class="lbl">{p.isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
@@ -285,11 +293,16 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
               <section aria-label="Commits" style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <h3 style={{ fontSize: 13 }}>
-                  Commits <span class="sub" style={{ fontWeight: 400 }}>· untick one to drop it; the babysitter rebuilds and proposes again</span>
+                  Commits{' '}
+                  {!p.open && (
+                    <span class="sub" style={{ fontWeight: 400 }}>
+                      · untick one to drop it; the babysitter rebuilds and proposes again
+                    </span>
+                  )}
                 </h3>
                 {p.push.commits.map(c => (
                   <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
-                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending'} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
+                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
                     <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
                       {c.sha.slice(0, 7)}
                     </span>
@@ -309,8 +322,15 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   </span>
                 ))}
                 <span style={{ display: 'flex', gap: 8 }}>
-                  <span class="sub">○</span>Remote checked against the lease, {p.push.lease.slice(0, 7)}
+                  <span class="sub">○</span>
+                  {p.push.lease ? `Remote checked against the lease, ${p.push.lease.slice(0, 7)}` : `Refused if ${p.push.branch} appears on the remote first`}
                 </span>
+                {p.open && (
+                  <span style={{ display: 'flex', gap: 8 }}>
+                    <span class="sub">○</span>
+                    Then opens the {isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}, unless one is open already
+                  </span>
+                )}
                 <span style={{ display: 'flex', gap: 8 }}>
                   <span class="sub">○</span>
                   {p.push.removes?.length ? `Takes ${p.push.removes.length} commit${p.push.removes.length > 1 ? 's' : ''} off the remote` : 'Takes nothing off the remote'}

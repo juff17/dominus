@@ -14,7 +14,7 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
-import { ApiError, MERGE_REF, type Repo, api, pages } from '../../core/forge.ts'
+import { ApiError, MERGE_REF, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, testsHead, text, words } from './forge.ts'
 import type { HandBack, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -163,7 +163,7 @@ async function baseRefs(cx: Caller, wt: string, f: BranchFacts): Promise<string[
 // Whether a rebase in the worktree stopped part way (a conflict, an edit or
 // break stop, a commit made in place of --continue): its HEAD then lacks the
 // rest of the branch's commits.
-async function midRebase(cx: Caller, wt: string): Promise<boolean> {
+export async function midRebase(cx: Caller, wt: string): Promise<boolean> {
   for (const d of ['rebase-merge', 'rebase-apply']) if (existsSync(resolve(wt, await git(cx, wt, 'rev-parse', '--git-path', d)))) return true
   return false
 }
@@ -277,10 +277,42 @@ function pushWorktree(req: Record<string, unknown>, notes: Notes): void {
     throw invalid(`${wt} isn't the worktree this babysit saved (${notes.worktree}): push from that one, or save this one with --set worktree=<path>`, 'worktree')
 }
 
+// A push from an agent with no babysit of the PR (a ticket agent whose
+// branch already has one): the facts a babysit would have saved, read now.
+// The worktree's origin must be the PR's own repo and branch (no fork), and
+// the lease is the branch as the remote has it now, which the push may only
+// move forward.
+async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
+  const { repo: f, number } = parseUrl(url)
+  let origin = ''
+  try {
+    origin = await git(cx, wt, 'remote', 'get-url', '--', 'origin')
+  } catch (e) {
+    // No origin: the refusal below says so.
+    if (!(e instanceof GitError)) throw e
+  }
+  const [host, project] = parseRemote(origin)
+  if (host !== f.host.split(':')[0] || project.toLowerCase() !== f.project.toLowerCase())
+    throw invalid(`The worktree's origin isn't ${f.project}, and no babysit saved this PR's facts: save worktree, lease_sha, branch, remote first with the watcher's --set`, 'worktree')
+  const pr = rec(await api(call(cx), f, f.kind === 'github' ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
+  const branch = f.kind === 'github' ? str(rec(pr.head).ref) : str(pr.source_branch)
+  const fork = f.kind === 'github' ? text(rec(rec(pr.head).repo).full_name).toLowerCase() !== f.project.toLowerCase() : text(pr.source_project_id) !== text(pr.target_project_id)
+  if (!branch || fork) throw invalid(`${f.project}${f.kind === 'github' ? '#' : '!'}${number} is from a fork or names no branch: babysit it to push to it`, 'prUrl')
+  const lease = await remoteHead(cx, wt, 'origin', branch)
+  if (!lease) throw invalid(`origin has no ${branch} to push to`, 'prUrl')
+  try {
+    await git(cx, wt, 'merge-base', '--is-ancestor', lease, 'HEAD')
+  } catch (e) {
+    if (!(e instanceof GitError)) throw e
+    throw invalid(e.code === 1 ? `origin/${branch} has commits the worktree doesn't: pull or rebase them in first` : `origin/${branch} is at ${lease.slice(0, 7)}, which the worktree doesn't have: run git fetch origin first`, 'worktree')
+  }
+  return { worktree: wt, remote: 'origin', branch, lease_sha: lease }
+}
+
 type CheckIn = { name: string; isOk?: unknown }
 type NoteIn = { sha: string; note: string }
 
-function checksOf(v: unknown): CheckIn[] {
+export function checksOf(v: unknown): CheckIn[] {
   if (v === undefined || v === null) return []
   if (!Array.isArray(v) || !v.every(c => isRecord(c) && typeof c.name === 'string')) throw invalid('checks is a list of {name, isOk}', 'checks')
   return v as CheckIn[]
@@ -297,8 +329,9 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const pr = prInfo(url)
   const checksIn = checksOf(req.checks)
   const notesIn = commitNotesOf(req.commitNotes)
-  const notes = savedNotes(cx.env, url, who.session)
-  pushWorktree(req, notes)
+  const saved = savedNotes(cx.env, url, who.session)
+  pushWorktree(req, saved)
+  const notes = Object.keys(saved).length ? saved : await forgeNotes(cx, url, req.worktree as string)
   const facts = await branchFacts(cx, notes)
   const { worktree: wt, lease } = facts
   if (!facts.local || (await midRebase(cx, wt)))
@@ -472,7 +505,7 @@ async function runReply(p: Stored, cx: Sender): Promise<Ran> {
 // go first, else the branch would point at files the forge doesn't have.
 // Without git-lfs installed this fails, and nothing is pushed. Any
 // .gitattributes in the tree may name them, not only the top one's.
-async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void> {
+export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void> {
   try {
     await git(cx, wt, 'grep', '-q', 'filter=lfs', str(p.head), '--', ':(glob)**/.gitattributes')
   } catch (e) {

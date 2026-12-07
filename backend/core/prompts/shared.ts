@@ -12,9 +12,10 @@ export const MADE_WORKTREE = 'You start in your own worktree, made for this task
 
 // Excluded commands match only when nothing is chained to them, and the
 // sandbox's placeholders at the worktree root make git add -A fail.
-// Throwaway scripts stay out of what gets staged.
+// Throwaway scripts stay out of what gets staged. A push or a new PR goes
+// out under the user's name, so the hub runs it once they approve.
 export const SANDBOX =
-  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch, pull and push as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Stage with git add -u or by folder: git add -A and git add . fail here. Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed."
+  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR or MR yourself: propose it with the dominus MCP tools (propose_open for a new PR or MR, propose_push for one already open), and the hub runs it once I approve. Stage with git add -u or by folder: git add -A and git add . fail here. Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed."
 
 // `list` names each image, like "[Image #1] is /path/a.png". One line: a tab
 // agent's command is typed into a shell, where a newline would run it early.

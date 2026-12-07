@@ -29,8 +29,10 @@ export function fullProposal(p: Proposal, ctx: Context) {
     thread: p.thread ?? null,
     comment: p.comment ?? null,
     alwaysSetting: alwaysSetting(p)?.[0] ?? null,
+    // An open pushes too: its review is a push's, from where the branch
+    // left its base.
     push:
-      p.kind === 'push'
+      p.kind === 'push' || p.kind === 'open'
         ? {
             local: p.local ?? '',
             branch: p.branch ?? '',
@@ -44,6 +46,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
             checks: p.checks ?? [],
           }
         : null,
+    open: p.kind === 'open' ? { title: p.pr_title ?? '', base: p.base ?? '', from: p.from ?? '' } : null,
     job: p.job ?? null,
     onto: p.onto ?? null,
     images: p.images ?? [],
@@ -123,12 +126,12 @@ export function proposalRoutes(ctx: Context): Route[] {
     route('GET', '/v1/proposals/{proposalId}/diff', 'read', async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
-      if (p.kind !== 'push') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
+      if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
       const sha = req.query.get('commit')
       // A commit's id, nothing git could read as an option or a range.
       if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
       const path = req.query.get('path') ?? ''
-      return ok(await (sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, p.lease ?? '', p.head ?? '', path)))
+      return ok(await (sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, (p.kind === 'open' ? p.from : p.lease) ?? '', p.head ?? '', path)))
     }),
 
     route('POST', '/v1/proposals/{proposalId}/approve', 'approve', async req => {

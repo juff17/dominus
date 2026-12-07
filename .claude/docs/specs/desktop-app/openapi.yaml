@@ -763,7 +763,7 @@ paths:
     get:
       operationId: getProposalDiff
       x-scope: read
-      summary: What a push would push, whole or one commit
+      summary: What a push or an open would push, whole or one commit
       tags: [Proposals]
       parameters:
         - { $ref: '#/components/parameters/ProposalId' }
@@ -1957,6 +1957,7 @@ components:
       oneOf:
         - { $ref: '#/components/schemas/ReplyProposal' }
         - { $ref: '#/components/schemas/PushProposal' }
+        - { $ref: '#/components/schemas/OpenProposal' }
         - { $ref: '#/components/schemas/JobProposal' }
         - { $ref: '#/components/schemas/MoveProposal' }
         - { $ref: '#/components/schemas/CommentProposal' }
@@ -1966,6 +1967,7 @@ components:
         mapping:
           reply: '#/components/schemas/ReplyProposal'
           push: '#/components/schemas/PushProposal'
+          open: '#/components/schemas/OpenProposal'
           retry: '#/components/schemas/JobProposal'
           manual: '#/components/schemas/JobProposal'
           deploy: '#/components/schemas/JobProposal'
@@ -2021,6 +2023,31 @@ components:
             properties:
               sha: { type: string, pattern: '^[0-9a-f]{7,64}$' }
               note: { type: string }
+
+    OpenProposal:
+      type: object
+      description: >-
+        Push a worktree's branch and open a PR (GitHub) or MR (GitLab) for it
+        against the repo's default branch. Refused when the branch already has
+        an open one: propose a push to that instead.
+      required: [kind, worktree, title, body]
+      additionalProperties: false
+      properties:
+        kind: { const: open }
+        worktree: { type: string, description: Absolute path of the git worktree whose branch is pushed }
+        title: { type: string, minLength: 1, maxLength: 255, description: The PR or MR title, one line }
+        body: { type: string, minLength: 1, description: 'The PR or MR description, in Markdown. You may edit it before approving' }
+        remote: { type: string, default: origin, description: The remote to push to and open it on }
+        forge: { type: string, enum: [github, gitlab], description: Only when the remote's host name doesn't say which it is }
+        checks:
+          type: array
+          description: Local checks the agent ran, shown in the review
+          items:
+            type: object
+            required: [name, isOk]
+            properties:
+              name: { type: string }
+              isOk: { type: boolean }
 
     JobProposal:
       type: object
@@ -2092,7 +2119,7 @@ components:
     ProposalKind:
       type: string
       description: approval.py may write a kind not listed here.
-      examples: [push, reply, comment, jira, manual, deploy, retry, move]
+      examples: [push, open, reply, comment, jira, manual, deploy, retry, move]
 
     ProposalSummary:
       type: object
@@ -2119,7 +2146,7 @@ components:
       allOf:
         - { $ref: '#/components/schemas/ProposalSummary' }
         - type: object
-          required: [pr, body, alwaysSetting, push, images]
+          required: [pr, body, alwaysSetting, push, open, images]
           properties:
             pr: { type: ['object', 'null'] }
             body: { type: [string, 'null'] }
@@ -2150,6 +2177,14 @@ components:
                       removed: { type: integer }
                 removes: { type: array }
                 checks: { type: array }
+            open:
+              type: ['object', 'null']
+              description: An open's PR or MR, whose push is in `push`. Its diff starts at `from`, where the branch left `base`
+              required: [title, base, from]
+              properties:
+                title: { type: string }
+                base: { type: string }
+                from: { type: string }
             job: { type: ['object', 'null'] }
             onto: { type: ['object', 'string', 'null'] }
             images: { type: array }

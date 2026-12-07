@@ -127,13 +127,15 @@ package does not exist"**, the folder isn't one link: run `./install.sh
 
 ## Approvals
 
-A PR babysitter (`/pr-babysit`) never sends anything under your name itself.
-It proposes, dominusd runs exactly what it proposed once you approve, and
-anything that goes wrong goes back to the babysitter:
+An agent the hub starts, a PR babysitter (`/pr-babysit`) or a ticket agent
+(`/dominus:ticket-work`), never sends anything under your name itself. It
+proposes, dominusd runs exactly what it proposed once you approve, and anything
+that goes wrong goes back to the agent:
 
 1. **The agent proposes.** It calls a dominus MCP tool: `propose_reply`,
    `propose_push`, `propose_retry`, `propose_manual`, `propose_deploy` or
-   `propose_move`, or review's `propose_comment` and test's `propose_jira`.
+   `propose_move`, ticket-work's `propose_open` (push the ticket's branch and
+   open its PR or MR), or review's `propose_comment` and test's `propose_jira`.
    dominusd (`backend/services/proposals/`) reads from the forge or git what
    will run and writes one JSON file to `$XDG_RUNTIME_DIR/agent-hub/approvals/`
    with the whole action. A newer proposal of the same thing from the same
@@ -144,7 +146,10 @@ anything that goes wrong goes back to the babysitter:
    `glab api` POST for a reply, a retry, a manual job or a deployment, and for
    a push, a check that the worktree is still where it was proposed and that
    the remote branch is still at the lease (`git ls-remote`), then `git push
-   --force-with-lease`. A Jira comment dominusd posts with the token in `.env`.
+   --force-with-lease`. Opening a PR or MR is that push, the branch new or only
+   moved forward, then one `gh api` / `glab api` POST against the default
+   branch; a push the remote rejects opens nothing. A Jira comment dominusd
+   posts with the token in `.env`.
    Every step runs in a process group that the approval's deadline stops whole,
    and nothing that sends starts with under 90 s left.
 4. **The babysitter hears about it.** `dominus-watch-pr` prints an `[approval]`
@@ -164,7 +169,8 @@ is no longer the PR's head isn't run.
 
 Settings › Approvals says which kinds run without asking: a retry (once per
 job), moving commits after a push, a GitLab manual job (never one whose name or
-stage says deploy, release or prod), a push, and replies. Each can also be set
+stage says deploy, release or prod), a push, opening a ticket's PR or MR, and
+replies. Each can also be set
 to `agent`: the agent that proposed one may then approve it itself with the
 `approve_my_proposal` tool. A job that deploys, a push that takes commits off
 the branch, a GitHub deployment, a review comment and a Jira comment always

@@ -71,6 +71,11 @@ export type Proposal = {
   remote_head?: string
   checks?: ProposalCheck[]
   command?: string
+  // An open's (a push too, and a PR or MR for it): the branch it opens
+  // into, where its diff starts, and the PR's title.
+  base?: string
+  from?: string
+  pr_title?: string
   // A move's: the commit it rebases onto.
   onto?: string
   // For retry, manual and deploy.
@@ -79,9 +84,9 @@ export type Proposal = {
   result?: { message?: string; at?: number }
 }
 
-// The kinds whose text you can edit before it's posted: a babysit's reply and
-// a reviewer's comment and a tester's Jira comment.
-export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'jira'])
+// The kinds whose text you can edit before it's posted: a babysit's reply, a
+// reviewer's comment, a tester's Jira comment and a ticket's PR body.
+export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'jira', 'open'])
 export const editable = (p: Pick<Proposal, 'kind'>): boolean => EDITABLE.has(p.kind)
 
 const isProposal = (v: unknown): v is Proposal =>

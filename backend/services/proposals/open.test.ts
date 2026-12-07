@@ -1,0 +1,200 @@
+// The open kind: what proposing reads and refuses, and what approving runs.
+// gh and glab are the fake (tests/fixtures/proposals/fake-forge.ts); pushes
+// go to a real bare repo in a temp folder, whose URL the forge is told is a
+// GitHub or GitLab one.
+import assert from 'node:assert/strict'
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { type TestContext, test } from 'node:test'
+
+import { type FakeForge, clock, execWith, fakeForge, git } from '../../../tests/fixtures/proposals/fake-forge.ts'
+import { open } from './open.ts'
+import { SAFE_GIT } from './forge.ts'
+import type { Exec, Fetch, ProposeCx, RunCx, Stored } from './types.ts'
+import { ProposeError } from './types.ts'
+
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-open-'))
+
+const BRANCH = 'ENG-412-retry-payouts'
+const GH_REMOTE = 'git@github.com:u/gad.git'
+const GH_LIST = `repos/u/gad/pulls?state=open&head=u:${BRANCH}`
+const GH_ROUTES = { 'repos/u/gad': { default_branch: 'main' }, [GH_LIST]: [], 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/7' } }
+const GL_PROJ = 'projects/grp%2Fsub%2Fgad'
+const GL_ROUTES = {
+  [GL_PROJ]: { default_branch: 'main' },
+  [`${GL_PROJ}/merge_requests?state=opened&source_branch=${BRANCH}`]: [],
+  [`POST ${GL_PROJ}/merge_requests`]: { web_url: 'https://gitlab.com/grp/sub/gad/-/merge_requests/9' },
+}
+const who = { session: 's1', pane: '', tmux: '' }
+
+const noFetch: Fetch = async () => {
+  throw new Error('nothing here fetches')
+}
+
+const refused = (message: RegExp) => (e: unknown) => {
+  assert.ok(e instanceof ProposeError, `not a ProposeError: ${e}`)
+  assert.match(e.message, message)
+  return true
+}
+
+// A bare remote with main, and a worktree on the ticket's branch two commits
+// past it. The forge sees the remote as `url`; git pushes to the folder.
+function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = GH_REMOTE) {
+  const root = mkdtempSync(join(tmpdir(), 'open-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const remote = join(root, 'remote.git')
+  const wt = join(root, 'wt')
+  git(root, 'init', '-q', '--bare', '-b', 'main', remote)
+  git(root, 'clone', '-q', remote, wt)
+  writeFileSync(join(wt, 'pay.py'), 'retries = 0\n')
+  git(wt, 'add', '.')
+  git(wt, 'commit', '-qm', 'base')
+  git(wt, 'push', '-q', 'origin', 'HEAD:main')
+  git(wt, 'fetch', '-q', 'origin')
+  git(wt, 'checkout', '-qb', BRANCH)
+  for (const [i, text] of ['retries = 3\n', 'retries = 3\nbackoff = 2\n'].entries()) {
+    writeFileSync(join(wt, 'pay.py'), text)
+    git(wt, 'commit', '-qam', `step ${i}`)
+  }
+  const forge: FakeForge = fakeForge({ ...routes })
+  const real = execWith(forge)
+  const exec: Exec = (args, opts) => {
+    const at = SAFE_GIT.length + 3
+    if (args[0] === 'git' && args[at] === 'remote' && args[at + 1] === 'get-url') return Promise.resolve({ ok: true, out: `${url}\n`, err: '', exit: 0 })
+    return real(args, opts)
+  }
+  const cx: ProposeCx = { exec, fetch: noFetch, settings: {}, history: () => [], env: {} }
+  const propose = async (req: Record<string, unknown>): Promise<Stored> => {
+    const built = await open.build({ kind: 'open', worktree: wt, title: 'ENG-412: Retry failed payouts', body: 'Retries payouts.', ...req }, who, cx)
+    return { ...built, id: 'p1', status: 'pending', at: 1, session: 's1' } as Stored
+  }
+  const runCx: RunCx = { exec, fetch: noFetch, clock: clock(), env: {} }
+  const approve = (p: Stored) => open.run(p, runCx)
+  return { root, remote, wt, forge, propose, approve }
+}
+
+test('it lists the branch’s commits, then pushes them and opens the PR with the title and body shown', async t => {
+  const b = box(t)
+  const head = git(b.wt, 'rev-parse', 'HEAD')
+  const p = await b.propose({ checks: [{ name: 'unit', isOk: true }] })
+  assert.deepEqual([p.title, p.key, p.branch, p.base, p.remote, p.lease, p.head, p.pr_title, p.body], [
+    'Open PR: ENG-412: Retry failed payouts',
+    'open',
+    BRANCH,
+    'main',
+    'origin',
+    '',
+    head,
+    'ENG-412: Retry failed payouts',
+    'Retries payouts.',
+  ])
+  assert.deepEqual((p.commits as { subject: string }[]).map(c => c.subject), ['step 0', 'step 1'])
+  assert.equal(p.from, git(b.wt, 'rev-parse', 'origin/main'))
+  assert.deepEqual(p.checks, [{ name: 'unit', ok: true }])
+  assert.deepEqual([p.pr.key, p.pr.url, p.pr.forge, p.pr.repo, p.pr.ref], [`github.com/u/gad@${BRANCH}`, '', 'github', 'gad', BRANCH])
+  assert.equal(p.command, `git push --no-follow-tags --no-recurse-submodules --force-with-lease=${BRANCH}: --end-of-options origin ${head}:refs/heads/${BRANCH}`)
+  const ran = await b.approve({ ...p, body: 'Edited before approving.' })
+  assert.deepEqual(ran, { message: `Pushed 2 commits to ${BRANCH} and opened https://github.com/u/gad/pull/7`, extra: { url: 'https://github.com/u/gad/pull/7', head } })
+  assert.equal(git(b.remote, 'rev-parse', BRANCH), head)
+  assert.deepEqual(
+    b.forge.posts().map(c => [c.path, c.fields]),
+    [['repos/u/gad/pulls', { title: 'ENG-412: Retry failed payouts', head: BRANCH, base: 'main', body: 'Edited before approving.' }]],
+  )
+})
+
+test('on GitLab it opens an MR against the default branch', async t => {
+  const b = box(t, GL_ROUTES, 'https://gitlab.com/grp/sub/gad.git')
+  const p = await b.propose({})
+  assert.equal(p.title, 'Open MR: ENG-412: Retry failed payouts')
+  assert.match((await b.approve(p)).message, /opened https:\/\/gitlab\.com\/grp\/sub\/gad\/-\/merge_requests\/9$/)
+  assert.deepEqual(
+    b.forge.posts().map(c => [c.cli, c.path, c.fields]),
+    [['glab', `${GL_PROJ}/merge_requests`, { title: 'ENG-412: Retry failed payouts', source_branch: BRANCH, target_branch: 'main', description: 'Retries payouts.' }]],
+  )
+})
+
+test('a branch with an open PR is refused, pointing at propose_push, and so is opening once one appeared', async t => {
+  const b = box(t, { ...GH_ROUTES, [GH_LIST]: [{ html_url: 'https://github.com/u/gad/pull/3' }] })
+  await assert.rejects(b.propose({}), refused(/pull\/3 is already open for .*propose_push/))
+  const c = box(t)
+  const p = await c.propose({})
+  c.forge.serve({ [GH_LIST]: [{ html_url: 'https://github.com/u/gad/pull/4' }] })
+  await assert.rejects(c.approve(p), /pull\/4 is already open .*nothing was pushed/)
+  assert.throws(() => git(c.remote, 'rev-parse', '--verify', '--quiet', BRANCH))
+  assert.deepEqual(c.forge.posts(), [])
+})
+
+test('what it refuses to propose: bad fields, uncommitted work, the default branch, nothing new, a host it can’t name', async t => {
+  const b = box(t)
+  await assert.rejects(b.propose({ title: 'two\nlines' }), refused(/title must be one line/))
+  await assert.rejects(b.propose({ body: ' ' }), refused(/body must be text/))
+  await assert.rejects(b.propose({ worktree: 'wt' }), refused(/absolute path/))
+  await assert.rejects(b.propose({ remote: '--upload-pack=x' }), refused(/isn't one of the worktree's remotes/))
+  writeFileSync(join(b.wt, 'pay.py'), 'dirty\n')
+  await assert.rejects(b.propose({}), refused(/uncommitted changes/))
+  git(b.wt, 'checkout', '-q', '--', 'pay.py')
+  git(b.wt, 'checkout', '-q', 'main')
+  await assert.rejects(b.propose({}), refused(/main is the default branch/))
+  git(b.wt, 'checkout', '-qb', 'ENG-412-empty')
+  b.forge.serve({ 'repos/u/gad/pulls?state=open&head=u:ENG-412-empty': [] })
+  await assert.rejects(b.propose({}), refused(/Nothing to open: ENG-412-empty has no commits past origin\/main/))
+  const c = box(t, GH_ROUTES, 'git@git.acme.dev:u/gad.git')
+  await assert.rejects(c.propose({}), refused(/Can't tell whether git\.acme\.dev is GitHub or GitLab: pass forge/))
+  assert.equal((await c.propose({ forge: 'github' })).pr.host, 'git.acme.dev')
+})
+
+test('a remote branch it only moves forward is the lease; one with commits the worktree lacks is refused', async t => {
+  const b = box(t)
+  git(b.wt, 'push', '-q', 'origin', 'HEAD~1:refs/heads/' + BRANCH)
+  const p = await b.propose({})
+  assert.equal(p.lease, git(b.wt, 'rev-parse', 'HEAD~1'))
+  await b.approve(p)
+  assert.equal(git(b.remote, 'rev-parse', BRANCH), git(b.wt, 'rev-parse', 'HEAD'))
+  const c = box(t)
+  git(c.wt, 'push', '-q', 'origin', 'origin/main:refs/heads/' + BRANCH)
+  git(c.wt, 'commit', '-q', '--allow-empty', '-m', 'local only')
+  const other = join(c.root, 'other')
+  git(c.root, 'clone', '-q', '-b', BRANCH, c.remote, other)
+  git(other, 'commit', '-q', '--allow-empty', '-m', 'theirs')
+  git(other, 'push', '-q', 'origin', BRANCH)
+  git(c.wt, 'fetch', '-q', 'origin')
+  await assert.rejects(c.propose({}), refused(/has commits .* doesn't: pull or rebase them in first/))
+})
+
+test('a push the remote rejects fails the proposal with its reason and opens nothing', async t => {
+  const b = box(t)
+  const p = await b.propose({})
+  const hook = join(b.remote, 'hooks', 'pre-receive')
+  writeFileSync(hook, '#!/bin/sh\necho "protected by policy" >&2\nexit 1\n')
+  chmodSync(hook, 0o755)
+  await assert.rejects(b.approve(p), /protected by policy/)
+  assert.deepEqual(b.forge.posts(), [])
+})
+
+test('someone pushing to the branch after the proposal stops it before anything is sent', async t => {
+  const b = box(t)
+  const p = await b.propose({})
+  git(b.wt, 'push', '-q', 'origin', 'origin/main:refs/heads/' + BRANCH)
+  await assert.rejects(b.approve(p), /Someone pushed to .* nothing was pushed/)
+  assert.deepEqual(b.forge.posts(), [])
+})
+
+test('when the push went out but opening failed, trying again only opens it', async t => {
+  const b = box(t, { ...GH_ROUTES, 'POST repos/u/gad/pulls': { _exit: 1, _stderr: 'HTTP 502: Bad Gateway' } })
+  const p = await b.propose({})
+  await assert.rejects(b.approve(p), /Pushed .* but the PR wasn't opened \(.*502.*\)\. Try again opens it/)
+  assert.equal(git(b.remote, 'rev-parse', BRANCH), p.head)
+  b.forge.serve({ 'POST repos/u/gad/pulls': { html_url: 'https://github.com/u/gad/pull/8' } })
+  assert.match((await b.approve(p)).message, /opened https:\/\/github\.com\/u\/gad\/pull\/8$/)
+  assert.equal(b.forge.posts().length, 2)
+})
+
+test('a branch that moved since the proposal, or a command changed in the file, is refused', async t => {
+  const b = box(t)
+  const p = await b.propose({})
+  await assert.rejects(b.approve({ ...p, command: 'git push --mirror' }), /isn't the one shown/)
+  git(b.wt, 'commit', '-q', '--allow-empty', '-m', 'later')
+  await assert.rejects(b.approve(p), /moved since the proposal/)
+  assert.deepEqual(b.forge.posts(), [])
+})

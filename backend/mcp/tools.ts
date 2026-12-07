@@ -338,6 +338,23 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes']) } }),
   ),
+  apiTool(
+    'propose_open',
+    `Propose pushing a worktree's branch and opening a PR (GitHub) or MR (GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR or MR is refused: propose_push to that one instead.${PROPOSED}`,
+    obj(
+      {
+        worktree: prop('Absolute path of the git worktree whose branch is pushed'),
+        title: prop('The PR or MR title, one line'),
+        body: prop('The PR or MR description, in Markdown'),
+        remote: prop('The remote to push to and open it on (default origin)'),
+        forge: { type: 'string', enum: ['github', 'gitlab'], description: "Only when the remote's host name doesn't say which it is" },
+        checks: { type: 'array', description: 'Local checks you ran, shown in the review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
+      },
+      ['worktree', 'title', 'body'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'remote', 'forge', 'checks']) } }),
+  ),
   jobTool('retry', 'Propose retrying a failed CI job.'),
   jobTool('manual', 'Propose running a manual CI job.'),
   jobTool('deploy', 'Propose approving a protected deployment. It always asks the user.'),
