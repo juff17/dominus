@@ -36,6 +36,25 @@ const PR_URL = prop('The GitHub PR or GitLab MR link', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
 
+const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+// What's wrong with a tool's arguments, by its schema's required fields,
+// types and enums; the rest dominusd checks.
+export function argsProblem(schema: Record<string, unknown>, args: Args): string | null {
+  const props = (schema.properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>
+  for (const k of (schema.required ?? []) as string[]) if (args[k] === undefined || args[k] === null) return `${k} is required`
+  for (const [k, v] of Object.entries(args)) {
+    const p = props[k]
+    if (!p) return `${k} is not one of this tool's arguments`
+    if (v === undefined || v === null) continue
+    const ok =
+      p.type === 'string' ? typeof v === 'string' : p.type === 'integer' ? Number.isInteger(v) : p.type === 'boolean' ? typeof v === 'boolean' : p.type === 'array' ? Array.isArray(v) : p.type === 'object' ? isObj(v) : true
+    if (!ok) return `${k} must be ${p.type === 'integer' ? 'an integer' : `a${p.type === 'array' || p.type === 'object' ? 'n' : ''} ${p.type}`}`
+    if (p.enum && !p.enum.includes(v)) return `${k} must be one of ${p.enum.join(', ')}`
+  }
+  return null
+}
+
 // ------------------------------------------------------------ results
 
 const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
@@ -171,6 +190,59 @@ async function finishTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
   return { text: lines.join('\n'), ...(done ? {} : { isError: true }) }
 }
 
+// ------------------------------------------------------------ review comments
+
+const COMMENT = obj(
+  {
+    prUrl: PR_URL,
+    path: prop("The file's path in the PR's diff"),
+    line: { type: 'integer', minimum: 1, description: 'The line' },
+    side: { type: 'string', enum: ['new', 'old'], description: 'Which side of the diff (default new)' },
+    body: prop('The comment, as it will be posted'),
+  },
+  ['prUrl', 'path', 'line', 'body'],
+)
+
+const headOf = (i: number, c: unknown): string => {
+  const where = isObj(c) && typeof c.path === 'string' ? ` ${c.path}${Number.isInteger(c.line) ? `:${c.line}` : ''}` : ''
+  return `${i + 1}.${where}:`
+}
+
+// Each comment its own proposal through the one create route (no batch
+// route, so the MCP token's routes stay as they are), checked on its own so
+// a bad one doesn't stop the rest. One line per comment, in the order
+// given, rather than each proposal's record. An error only when none was
+// proposed. dominusd unreachable stops the rest, which would fail the same
+// way.
+async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult> {
+  const comments = args.comments as unknown[]
+  if (!comments.length) return { text: 'comments must hold at least one comment', isError: true }
+  const lines: string[] = []
+  let proposed = 0
+  for (const [i, c] of comments.entries()) {
+    const head = headOf(i, c)
+    const bad = isObj(c) ? argsProblem(COMMENT, c) : 'a comment is an object'
+    if (bad) {
+      lines.push(`${head} not proposed: ${bad}`)
+      continue
+    }
+    let r: ApiReply
+    try {
+      r = await cx.api.call(OPS.createProposal.method, OPS.createProposal.path, { kind: 'comment', ...some(c as Args, ['prUrl', 'path', 'line', 'side', 'body']) })
+    } catch (err) {
+      if (!(err instanceof Unreachable)) throw err
+      for (const [n, rest] of comments.entries()) if (n >= i) lines.push(`${headOf(n, rest)} not proposed: ${err.message}`)
+      break
+    }
+    if (r.status >= 200 && r.status < 300) {
+      const p = r.body as { id?: string; policy?: string; replaced?: string | null }
+      proposed++
+      lines.push(`${head} proposed ${p.id}, policy ${p.policy}${p.replaced ? `, replacing ${p.replaced}` : ''}`)
+    } else lines.push(`${head} not proposed: ${problemText(r, OPS.createProposal).replaceAll('\n', '; ')}`)
+  }
+  return { text: lines.join('\n'), ...(proposed ? {} : { isError: true }) }
+}
+
 // ------------------------------------------------------------ the tools
 
 export const TOOLS: readonly Tool[] = [
@@ -227,22 +299,14 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'move', ...some(a, ['prUrl', 'onto']) } }),
   ),
-  apiTool(
-    'propose_comment',
-    `Propose an inline review comment on a PR or MR.${PROPOSED}`,
-    obj(
-      {
-        prUrl: PR_URL,
-        path: prop("The file's path in the PR's diff"),
-        line: { type: 'integer', minimum: 1, description: 'The line' },
-        side: { type: 'string', enum: ['new', 'old'], description: 'Which side of the diff (default new)' },
-        body: prop('The comment, as it will be posted'),
-      },
-      ['prUrl', 'path', 'line', 'body'],
-    ),
-    OPS.createProposal,
-    a => ({ body: { kind: 'comment', ...some(a, ['prUrl', 'path', 'line', 'side', 'body']) } }),
-  ),
+  {
+    name: 'propose_comment',
+    description: `Propose inline review comments on a PR or MR: every comment of a review in one call, each its own proposal the user approves, edits or rejects on its own. Says for each comment, in order, its proposal id and policy (agent: you may approve it yourself), or why it wasn't proposed; the rest are proposed either way.${PROPOSED}`,
+    inputSchema: obj({ comments: { type: 'array', items: COMMENT, minItems: 1, description: 'The comments, each on one line of the diff' } }, ['comments']),
+    isReadOnly: false,
+    op: OPS.createProposal,
+    run: proposeComments,
+  },
   apiTool(
     'propose_jira',
     `Propose a comment with screenshots on a Jira ticket. Once approved, Dominus posts it itself: never post to the ticket yourself.${PROPOSED}`,

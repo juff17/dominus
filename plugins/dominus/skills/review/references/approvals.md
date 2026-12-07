@@ -25,9 +25,11 @@ the author, or an earlier review of yours. Never propose again a comment the
 user rejected. If a thread is still open and the code didn't address it,
 that's the author's to answer, not a new comment.
 
-## Propose each comment
+## Propose the comments
 
-Call `propose_comment` once per comment:
+Call `propose_comment` once for the whole review, with every comment in its
+`comments` list. Each comment is its own proposal, which the user approves,
+edits or rejects on its own. Each comment takes:
 
 - `prUrl` is the PR or MR link.
 - `path` is the file's path in the repo, as the diff names it.
@@ -38,12 +40,15 @@ Call `propose_comment` once per comment:
   can't take a comment, so put it on the nearest changed line.
 - `body` is the comment exactly as `peer-comments.md` writes it.
 
-Keep each answer's `id`. Propose at most about 15, the ones that matter,
-with duplicates merged. An error says why it failed, for example a missing
-`line`. Fix the comment and propose it again rather than retrying it
-unchanged.
+Propose at most about 15, the ones that matter, with duplicates merged.
 
-When an answer's `policy` is `agent`, the user has let you approve comments
+The answer has one line per comment, in the order given:
+`3. src/api.ts:42: proposed <id>, policy <policy>`, or
+`4. src/db.ts:7: not proposed: <why>`. Keep each `id`. A comment that wasn't
+proposed doesn't stop the others. Fix it, for example a missing `line`, and
+propose it again in a new call rather than retrying it unchanged.
+
+When a comment's `policy` is `agent`, the user has let you approve comments
 yourself with `approve_my_proposal`. Read the comment once more first. Never
 use it on a comment the user rejected.
 

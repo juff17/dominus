@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import type { ApiReply } from '../core/api.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable } from './client.ts'
-import { INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, argsProblem, handle } from './server.ts'
-import { TOOLS, type ToolContext, toolNamed } from './tools.ts'
+import { INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
+import { TOOLS, type ToolContext, argsProblem, toolNamed } from './tools.ts'
 
 type Call = { method: string; path: string; body: unknown }
 
@@ -77,8 +77,9 @@ test("a tool's arguments are checked against its schema before dominusd is calle
     assert.equal(r.isError, true)
     assert.match(r.content[0].text, said)
   }
-  assert.match((await callTool(api, 'propose_comment', { prUrl: 'u', path: 'a', line: 1.5, body: 'b' })).content[0].text, /line must be an integer/)
-  assert.match((await callTool(api, 'propose_comment', { prUrl: 'u', path: 'a', line: 1, body: 'b', side: 'left' })).content[0].text, /side must be one of new, old/)
+  assert.match((await callTool(api, 'propose_comment', { comments: [{ prUrl: 'u', path: 'a', line: 1.5, body: 'b' }] })).content[0].text, /line must be an integer/)
+  assert.match((await callTool(api, 'propose_comment', { comments: [{ prUrl: 'u', path: 'a', line: 1, body: 'b', side: 'left' }] })).content[0].text, /side must be one of new, old/)
+  assert.match((await callTool(api, 'propose_comment', { prUrl: 'u', path: 'a', line: 1, body: 'b' })).content[0].text, /comments is required/)
   assert.deepEqual(api.calls, [])
   assert.equal(argsProblem(toolNamed('list_agents')?.inputSchema ?? {}, {}), null)
 })
@@ -163,6 +164,67 @@ test('finish_todo with dominusd unreachable says so for that id and the rest, ke
   const r = await callTool(api, 'finish_todo', { ids: ['a1', 'b2', 'c3'] })
   assert.equal(r.isError, false)
   assert.equal(r.content[0].text, 'a1: done\nb2: not done: dominusd is not running\nc3: not done: dominusd is not running')
+  assert.equal(n, 2)
+})
+
+test('propose_comment proposes each comment on its own, in order, one line each; a refused one says why and the rest still go', async () => {
+  const pr = 'https://github.com/jl/gad/pull/77'
+  let n = 0
+  const api = fakeApi({
+    'POST /v1/proposals': () => {
+      n++
+      if (n === 2) return { status: 422, body: { type: 'invalid', title: 'That line is not in the diff', status: 422 } }
+      return { status: 201, body: { id: `${n}-comment-a`, kind: 'comment', status: 'pending', policy: n === 3 ? 'agent' : 'ask', title: 'Comment', replaced: n === 3 ? '0-comment-z' : null } }
+    },
+  })
+  const r = await callTool(api, 'propose_comment', {
+    comments: [
+      { prUrl: pr, path: 'src/a.ts', line: 3, body: 'One.' },
+      { prUrl: pr, path: 'src/b.ts', body: 'No line.' },
+      { prUrl: pr, path: 'src/c.ts', line: 9, side: 'old', body: 'Off the diff.' },
+      'not a comment',
+      { prUrl: pr, path: 'src/d.ts', line: 1, body: 'Four.' },
+    ],
+  })
+  assert.equal(r.isError, false)
+  assert.equal(
+    r.content[0].text,
+    [
+      '1. src/a.ts:3: proposed 1-comment-a, policy ask',
+      '2. src/b.ts: not proposed: line is required',
+      '3. src/c.ts:9: not proposed: That line is not in the diff (422 invalid)',
+      '4.: not proposed: a comment is an object',
+      '5. src/d.ts:1: proposed 3-comment-a, policy agent, replacing 0-comment-z',
+    ].join('\n'),
+  )
+  assert.deepEqual(
+    api.calls.map(c => [c.method, c.path, c.body]),
+    [
+      ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/a.ts', line: 3, body: 'One.' }],
+      ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/c.ts', line: 9, side: 'old', body: 'Off the diff.' }],
+      ['POST', '/v1/proposals', { kind: 'comment', prUrl: pr, path: 'src/d.ts', line: 1, body: 'Four.' }],
+    ],
+  )
+  const one = await callTool(fakeApi({ 'POST /v1/proposals': { status: 201, body: { id: '7-comment-b', policy: 'ask' } } }), 'propose_comment', { comments: [{ prUrl: pr, path: 'a', line: 1, body: 'b' }] })
+  assert.deepEqual([one.isError, one.content[0].text], [false, '1. a:1: proposed 7-comment-b, policy ask'])
+  const none = await callTool(api, 'propose_comment', { comments: [{ prUrl: pr, path: 'a', body: 'b' }] })
+  assert.equal(none.isError, true)
+  assert.equal((await callTool(api, 'propose_comment', { comments: [] })).isError, true)
+  assert.equal(api.calls.length, 3)
+})
+
+test('propose_comment with dominusd unreachable says so for that comment and the rest, keeping the ones already proposed', async () => {
+  let n = 0
+  const api: Api = {
+    call: async () => {
+      if (n++ === 0) return { status: 201, body: { id: '1-comment-a', policy: 'ask' } }
+      throw new Unreachable('dominusd is not running')
+    },
+  }
+  const c = (line: number) => ({ prUrl: 'u', path: 'a', line, body: 'b' })
+  const r = await callTool(api, 'propose_comment', { comments: [c(1), c(2), c(3)] })
+  assert.equal(r.isError, false)
+  assert.equal(r.content[0].text, '1. a:1: proposed 1-comment-a, policy ask\n2. a:2: not proposed: dominusd is not running\n3. a:3: not proposed: dominusd is not running')
   assert.equal(n, 2)
 })
 

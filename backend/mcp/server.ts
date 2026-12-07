@@ -15,7 +15,7 @@ import { createInterface } from 'node:readline'
 import { errorMessage, logger } from '../core/log.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable, mcpApi } from './client.ts'
-import { type Args, type Tool, type ToolContext, TOOLS, defaultContext, toolNamed } from './tools.ts'
+import { type Tool, type ToolContext, TOOLS, argsProblem, defaultContext, toolNamed } from './tools.ts'
 
 const log = logger('mcp')
 
@@ -38,23 +38,6 @@ export const INVALID_PARAMS = -32602
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const fail = (id: Id, code: number, message: string): Reply => ({ jsonrpc: '2.0', id, error: { code, message } })
-
-// What's wrong with a tool's arguments, by its schema's required fields,
-// types and enums; the rest dominusd checks.
-export function argsProblem(schema: Record<string, unknown>, args: Args): string | null {
-  const props = (schema.properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>
-  for (const k of (schema.required ?? []) as string[]) if (args[k] === undefined || args[k] === null) return `${k} is required`
-  for (const [k, v] of Object.entries(args)) {
-    const p = props[k]
-    if (!p) return `${k} is not one of this tool's arguments`
-    if (v === undefined || v === null) continue
-    const ok =
-      p.type === 'string' ? typeof v === 'string' : p.type === 'integer' ? Number.isInteger(v) : p.type === 'boolean' ? typeof v === 'boolean' : p.type === 'array' ? Array.isArray(v) : p.type === 'object' ? isObj(v) : true
-    if (!ok) return `${k} must be ${p.type === 'integer' ? 'an integer' : `a${p.type === 'array' || p.type === 'object' ? 'n' : ''} ${p.type}`}`
-    if (p.enum && !p.enum.includes(v)) return `${k} must be one of ${p.enum.join(', ')}`
-  }
-  return null
-}
 
 const listed = (t: Tool) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema, annotations: { readOnlyHint: t.isReadOnly } })
 
