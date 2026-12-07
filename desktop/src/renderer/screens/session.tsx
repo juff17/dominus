@@ -157,6 +157,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   // agent's terminal runs on behind it, for notes to be typed into.
   const [changesOpened, setChangesOpened] = useState(tab === 'changes')
   if (tab === 'changes' && !changesOpened) setChangesOpened(true)
+  const ticket = useTicketOf(a)
   const typer = useRef<Typer | null>(null)
   const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
   return (
@@ -183,6 +184,11 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           {a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⑂ {a.branch}</span>}
           {!a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⎇ {a.branch}</span>}
           <span class="grow" />
+          {ticket?.url && (
+            <button type="button" class="b b-line" aria-label={`Open ${ticket.key} in Jira`} title={`Open ${ticket.key} in Jira`} onClick={() => void D().open.url(ticket.url as string).then(opened)}>
+              Jira ↗
+            </button>
+          )}
           <button type="button" class="b b-line" onClick={() => void D().open.path(a.cwd).then(opened)}>
             Open folder
           </button>
@@ -240,7 +246,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
       </section>
       {/* Changes takes the width the Inspector would: a diff needs it. */}
-      {tab !== 'changes' && <Inspector a={a} open={details} close={() => setDetails(false)} />}
+      {tab !== 'changes' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
     </>
   )
 }
@@ -322,14 +328,28 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
   )
 }
 
-type TicketView = { tickets: { key: string; title: string; agents: { work: string | null; review: string | null; test: string | null } }[] }
+type TicketView = {
+  sessions: Record<string, { key: string; role: string; url: string | null }>
+  tickets: { key: string; title: string }[]
+}
+type TicketOf = { key: string; role: string; url: string | null; title: string }
 
-function Inspector({ a, open, close }: { a: Agent; open: boolean; close: () => void }) {
-  const tickets = useApi<TicketView>('/v1/tickets')
+// The ticket the Tickets screen started this agent on, as its worker,
+// reviewer or tester; null for any other agent, one that ran
+// /dominus:ticket-work itself included. dominusd keeps the link while the
+// agent is listed, so it holds after the ticket leaves the board. The title
+// is the board's, '' off it.
+function useTicketOf(a: Agent): TicketOf | null {
+  const view = useApi<TicketView>('/v1/tickets')
+  const s = view.data?.sessions?.[a.id]
+  if (!s) return null
+  return { ...s, title: view.data?.tickets.find(t => t.key === s.key)?.title ?? '' }
+}
+
+const ROLE: Record<string, string> = { work: 'worker', review: 'reviewer', test: 'tester' }
+
+function Inspector({ a, ticket, open, close }: { a: Agent; ticket: TicketOf | null; open: boolean; close: () => void }) {
   const ctx = Math.round(ctxPct(a))
-  const ticket = tickets.data?.tickets.find(t => Object.values(t.agents).includes(a.id))
-  const role = ticket ? (Object.entries(ticket.agents).find(([, id]) => id === a.id)?.[0] ?? '') : ''
-  const ROLE: Record<string, string> = { work: 'worker', review: 'reviewer', test: 'tester' }
   return (
     <aside class={`stack inspector ${open ? 'open drawer' : ''}`} aria-label="Inspector">
       {/* Over the terminal it hides the Details button that opened it. */}
@@ -396,11 +416,13 @@ function Inspector({ a, open, close }: { a: Agent; open: boolean; close: () => v
         <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
           <b>Ticket</b>
           <button type="button" class="link" onClick={() => go({ screen: 'tickets', id: ticket.key })} style={{ color: 'var(--patina)', fontWeight: 600 }}>
-            {ticket.key} · {ROLE[role] ?? role}
+            {ticket.key} · {ROLE[ticket.role] ?? ticket.role}
           </button>
-          <span class="sub" style={{ fontSize: 12 }}>
-            {ticket.title}
-          </span>
+          {ticket.title && (
+            <span class="sub" style={{ fontSize: 12 }}>
+              {ticket.title}
+            </span>
+          )}
         </div>
       )}
     </aside>

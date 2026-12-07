@@ -10,7 +10,7 @@ import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '../services/tickets/service.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
-import { type TicketsModel, agentsOf, missing, startModel } from '../services/tickets/board.ts'
+import { type TicketsModel, agentsOf, missing, startModel, ticketsOfAgents } from '../services/tickets/board.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
 import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 
@@ -45,6 +45,9 @@ export function ticketsView(k: Tickets) {
     board: m.board ? { id: m.board.id, name: m.board.name, sprint: m.board.sprint, next: m.board.next ?? null, others: m.board.others, columns: m.board.columns } : null,
     // Each ticket's agents by role, as the sessions they were started as.
     links: m.links,
+    // The ticket each listed agent was started on, by agent id, whether or
+    // not the board shows that ticket: a session's Jira button.
+    sessions: Object.fromEntries(Object.entries(ticketsOfAgents(m)).map(([id, x]) => [id, { ...x, url: k.svc.url(x.key) || null }])),
     tickets: tickets.map(x => ({
       ...x,
       agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(m, x.key).map(({ role, agent }) => [role, agent.id]))),

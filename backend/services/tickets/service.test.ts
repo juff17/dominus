@@ -10,7 +10,8 @@ import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsService } from './service.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
-import { startModel as start } from './board.ts'
+import { startModel as start, ticketsOfAgents } from './board.ts'
+import type { Agent } from '../../agents/classify.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
@@ -495,4 +496,63 @@ test("a board picked while a read is on its way isn't cached under its id: the r
   assert.deepEqual(reads, ['7', '42'])
   assert.equal(s.board?.id, '42')
   assert.equal(readCache(w.cacheFile)?.board?.id, '42')
+})
+
+const bgAgent = (id: string, title: string, jobId: string | null): Agent => ({ id, kind: 'bg', title, jobId, state: 'idle', pane: null, monitors: [] }) as unknown as Agent
+
+test('a started agent is linked by its job, and the session finds its ticket by it, renamed or off the board', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  // As claude --bg prints it: the job's id.
+  w.spawn = () => {
+    const child = new EventEmitter() as ChildProcess
+    const stdout = new EventEmitter()
+    Object.assign(child, { stdout, stderr: new EventEmitter(), unref: () => {} })
+    setImmediate(() => {
+      stdout.emit('data', 'backgrounded · job-77\n')
+      child.emit('close', 0)
+    })
+    return child
+  }
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  await fx.refresh()
+  await fx.start(BOARD.unassigned[0], 'review', false)
+  assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { review: { name: 'ENG-1-review-eng-1-title', at: 1_000_000, jobId: 'job-77' } } })
+  // Renamed since: still its job. A session typed by hand has no link.
+  s.agents = [bgAgent('a1', 'renamed', 'job-77'), bgAgent('a2', 'ENG-1-eng-1-title', 'job-other')]
+  assert.deepEqual(ticketsOfAgents(s), { a1: { key: 'ENG-1', role: 'review' } })
+  // A link from before jobs were kept is found by its name, and a ticket
+  // the board no longer shows still counts.
+  s.links['GONE-9'] = { work: { name: 'GONE-9-old', at: 1 } }
+  s.agents.push(bgAgent('a3', 'GONE-9-old', 'job-3'))
+  assert.deepEqual(ticketsOfAgents(s).a3, { key: 'GONE-9', role: 'work' })
+  assert.equal(fx.url('GONE-9'), 'https://acme.atlassian.net/browse/GONE-9')
+})
+
+test('a link past 30 days is dropped once its agent is gone, and kept while it is listed', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const day = 86_400_000
+  const now = 100 * day
+  w.now = () => now
+  writeFileSync(w.linksFile, JSON.stringify({ 'OLD-1': { work: { name: 'old-listed', at: 1, jobId: 'job-1' } }, 'OLD-2': { work: { name: 'old-gone', at: 1 } } }))
+  w.agents = () => [bgAgent('x', 'whatever', 'job-1')]
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  fx.load()
+  await fx.refresh()
+  await fx.start(BOARD.unassigned[0], 'test', false)
+  assert.deepEqual(Object.keys(readLinks(w.linksFile)).sort(), ['ENG-1', 'OLD-1'])
+  // With no list yet, nothing old is dropped: its agent may yet be listed.
+  writeFileSync(w.linksFile, JSON.stringify({ 'OLD-2': { work: { name: 'old-gone', at: 1 } } }))
+  w.agents = () => null
+  const s2 = start(setup, prefs)
+  const fx2 = ticketsService(s2, w)
+  fx2.load()
+  await fx2.refresh()
+  await fx2.start(BOARD.unassigned[0], 'review', false)
+  assert.ok(readLinks(w.linksFile)['OLD-2'])
 })

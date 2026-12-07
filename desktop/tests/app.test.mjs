@@ -565,6 +565,34 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await picker.waitFor({ state: 'detached' })
 })
 
+test('a session started on a ticket opens it in Jira from its header; any other has no Jira button', async () => {
+  // The worker the test before started on ENG-1, as dominusd links it.
+  const id = await until('the worker linked', async () => Object.entries((await d.get('/v1/tickets')).body.sessions ?? {}).find(([, x]) => x.key === 'ENG-1')?.[0])
+  // Links are recorded here rather than opened in a real browser.
+  await t.app.evaluate(({ ipcMain }) => {
+    ipcMain.removeHandler('open:url')
+    ipcMain.handle('open:url', (_e, url) => {
+      globalThis.openedUrls = [...(globalThis.openedUrls ?? []), url]
+      return ''
+    })
+  })
+  await nav('session')
+  await page.locator(`aside[aria-label=Agents] [data-agent="${id}"]`).click()
+  const jira = page.getByRole('button', { name: 'Open ENG-1 in Jira' })
+  await jira.waitFor()
+  assert.equal(await jira.innerText(), 'Jira ↗')
+  assert.equal(await jira.getAttribute('title'), 'Open ENG-1 in Jira')
+  await shot('session-ticket')
+  await jira.click()
+  const urls = await until('the link opened', () => t.app.evaluate(() => globalThis.openedUrls))
+  assert.match(urls.at(-1), /\/browse\/ENG-1$/)
+  // An agent the Tickets screen didn't start has none.
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
+  await page.getByRole('button', { name: 'Open folder' }).waitFor()
+  assert.equal(await page.getByRole('button', { name: /in Jira/ }).count(), 0)
+})
+
 test('tickets: with no Jira token, setup says what is missing', async () => {
   // A second app, on a world whose .env has no token.
   const s = await launch({ prepare: x => delete x.env.JIRA_API_TOKEN })

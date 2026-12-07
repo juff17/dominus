@@ -17,8 +17,9 @@ export type Setup = {
 }
 
 // A ticket's agent: its session's name, which dominusd lists as a bg agent's
-// title. A ticket has at most one agent of each role.
-export type Link = { name: string; at: number }
+// title, and its job when claude --bg printed one, which outlasts a rename.
+// A ticket has at most one agent of each role.
+export type Link = { name: string; at: number; jobId?: string }
 export type Links = Partial<Record<Role, Link>>
 
 export type Fetch = { state: 'idle' | 'loading' | 'failed'; why?: Why; err?: string; retryAfter?: number; at: number }
@@ -31,9 +32,10 @@ export function waitLeft(f: Fetch, now: number): number {
 }
 
 // The links on disk with this process's on top, a role's newer link
-// winning, less those older than keepFrom. Another process may have linked
+// winning, less those older than keepFrom whose agent isn't listed any more:
+// a session still listed keeps its ticket. Another process may have linked
 // an agent since this one read the file.
-export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, Links>, keepFrom: number): Record<string, Links> {
+export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, Links>, keepFrom: number, isListed: (link: Link) => boolean = () => false): Record<string, Links> {
   const out: Record<string, Links> = {}
   for (const key of new Set([...Object.keys(onDisk), ...Object.keys(mine)])) {
     const links: Links = {}
@@ -41,7 +43,7 @@ export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, L
       const a = onDisk[key]?.[role]
       const b = mine[key]?.[role]
       const newer = a && b ? (b.at >= a.at ? b : a) : (a ?? b)
-      if (newer && newer.at >= keepFrom) links[role] = newer
+      if (newer && (newer.at >= keepFrom || isListed(newer))) links[role] = newer
     }
     if (Object.keys(links).length) out[key] = links
   }
@@ -88,7 +90,25 @@ export function missing(setup: Setup): string[] {
 export function agentOf(s: Pick<TicketsModel, 'links' | 'agents'>, key: string, role: Role = Role.Work): Agent | null {
   const link = s.links[key]?.[role]
   if (!link) return null
-  return s.agents.find(a => a.kind === 'bg' && a.title === link.name) ?? null
+  return s.agents.find(a => isLinked(a, link)) ?? null
+}
+
+// Whether a link is to this agent: by its job, or, for a link from before
+// jobs were kept, by its name.
+export const isLinked = (a: Pick<Agent, 'kind' | 'title' | 'jobId'>, link: Link): boolean =>
+  a.kind === 'bg' && (link.jobId ? a.jobId === link.jobId : a.title === link.name)
+
+// The ticket and role each listed agent was started on, by agent id, across
+// every link, the board's tickets or not.
+export function ticketsOfAgents(s: Pick<TicketsModel, 'links' | 'agents'>): Record<string, { key: string; role: Role }> {
+  const out: Record<string, { key: string; role: Role }> = {}
+  for (const [key, links] of Object.entries(s.links))
+    for (const role of ROLES) {
+      const link = links[role]
+      const agent = link && s.agents.find(a => isLinked(a, link))
+      if (agent) out[agent.id] = { key, role }
+    }
+  return out
 }
 
 // The order a card's agents are shown and ↵ picks one in: the one that needs

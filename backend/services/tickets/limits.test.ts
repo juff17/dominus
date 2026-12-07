@@ -94,6 +94,8 @@ test('links another process wrote since this one read them are kept, and the new
     mergeLinks({ 'PAY-1': { work: { name: 'a', at: now - 5 } }, 'PAY-2': { work: { name: 'old', at: 1 } } }, { 'PAY-1': { work: { name: 'b', at: now }, test: { name: 't', at: now } } }, now - 1000),
     { 'PAY-1': { work: { name: 'b', at: now }, test: { name: 't', at: now } } },
   )
+  // One past its days whose agent is still listed stays.
+  assert.deepEqual(mergeLinks({ 'PAY-2': { work: { name: 'old', at: 1 } } }, {}, now - 1000, l => l.name === 'old'), { 'PAY-2': { work: { name: 'old', at: 1 } } })
   // Through the effects: the file changes under this process before it links an agent.
   writeFileSync(file, JSON.stringify({ 'PAY-9': { review: { name: 'theirs', at: now } } }))
   const { w } = world(dir, { now })

@@ -2528,7 +2528,7 @@ components:
 
     Tickets:
       type: object
-      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, tickets]
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, sessions, tickets]
       properties:
         missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
         setup: { type: object }
@@ -2564,7 +2564,7 @@ components:
                   started: { type: boolean }
         links:
           type: object
-          description: Each ticket's agents by role, as the session names they were started as, kept 30 days
+          description: Each ticket's agents by role, as the session names (and jobs) they were started as, kept 30 days and after that while the agent is listed
           additionalProperties:
             type: object
             additionalProperties:
@@ -2573,6 +2573,17 @@ components:
               properties:
                 name: { type: string }
                 at: { type: number }
+                jobId: { type: string, description: The job claude --bg printed, when it printed one }
+        sessions:
+          type: object
+          description: The ticket each listed agent was started on as a worker, reviewer or tester, by agent id, whether or not the board shows the ticket
+          additionalProperties:
+            type: object
+            required: [key, role, url]
+            properties:
+              key: { type: string }
+              role: { type: string, enum: [work, review, test] }
+              url: { type: [string, 'null'], description: The ticket's page, null when .env names no site }
         tickets: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
 
     TodoFields:

@@ -23,8 +23,8 @@ import { t } from '../../core/text.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
-import { type FetchLike, type JiraConfig, jiraClient, trimSite } from './jira.ts'
-import { type Link, type Links, type Prefs, type Setup, type TicketsModel, mergeLinks, missing, takeBoard, waitLeft } from './board.ts'
+import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
+import { type Link, type Links, type Prefs, type Setup, type TicketsModel, isLinked, mergeLinks, missing, takeBoard, waitLeft } from './board.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
@@ -110,7 +110,7 @@ export function readCache(file: string): Cache | null {
   return { boardId: v.boardId, board, fetchedAt: typeof v.fetchedAt === 'number' ? v.fetchedAt : 0, me, mcp, cloudFor: text(v.cloudFor), meFor: text(v.meFor) }
 }
 
-const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number'
+const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number' && (v.jobId === undefined || typeof v.jobId === 'string')
 
 // Each ticket's agents by role. A link on its own, as links were kept
 // before tickets had a reviewer and a tester, is the worker's.
@@ -130,7 +130,8 @@ function linksOf(v: unknown): Record<string, Links> {
   return out
 }
 
-// A ticket's link is kept 30 days after its agent started.
+// A ticket's link is kept 30 days after its agent started, and after that
+// for as long as its agent is listed.
 const LINK_DAYS = 30
 
 // The Settings › Tickets rows each role's agent starts with.
@@ -194,6 +195,8 @@ export type TicketsService = {
   // Whether the Atlassian MCP is set up; asked of claude once a day unless
   // `force`.
   checkMcp: (force?: boolean) => Promise<void>
+  // The ticket's page on the site .env names, '' with no site.
+  url: (key: string) => string
   // Agents being started, which a caller closing may wait for.
   busy: () => boolean
   settled: () => Promise<void>
@@ -246,8 +249,12 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   // linked an agent since this one read it.
   function saveLinks(): void {
     const keep = io.now() - LINK_DAYS * DAY
+    // Not known (the watch hasn't listed any yet): every old link is kept,
+    // as its agent may yet be listed.
+    const listed = io.agents()
+    const isListed = (link: Link) => !listed || listed.some(a => isLinked(a, link))
     try {
-      s.links = updateStateFile({ file: io.linksFile, parse: linksOf, log }, onDisk => mergeLinks(onDisk, s.links, keep))
+      s.links = updateStateFile({ file: io.linksFile, parse: linksOf, log }, onDisk => mergeLinks(onDisk, s.links, keep, isListed))
     } catch (err) {
       log.warn('links not written', { path: io.linksFile, err: errorMessage(err) })
     }
@@ -446,7 +453,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
 
   // '' once the agent runs, or what went wrong.
-  function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string }> {
+  function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string; jobId: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
     return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home }, launch(spec), spec.cwd, what)
   }
@@ -522,14 +529,14 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       // The worker keeps the name it always had, so its card finds it.
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }
-    const { err, name } = await spawnBg(spec, ticket.key)
+    const { err, name, jobId } = await spawnBg(spec, ticket.key)
     if (err) {
       // Trusting a folder doesn't cover the git repos inside it, so the
       // first agent in a repo the finder picked can meet this.
       const untrusted = /Workspace not trusted/i.test(err)
       return bad(untrusted ? t('tickets.notes.untrusted', { key: ticket.key, dir: tilde(cwd) }) : t('tickets.notes.startFailed', { key: ticket.key, err }))
     }
-    s.links[ticket.key] = { ...s.links[ticket.key], [role]: { name, at: io.now() } }
+    s.links[ticket.key] = { ...s.links[ticket.key], [role]: { name, at: io.now(), ...(jobId ? { jobId } : {}) } }
     saveLinks()
     s.agents = io.agents() ?? s.agents
     // A worker assigns and moves the ticket through the MCP; search lags a
@@ -550,6 +557,10 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     pick,
     start,
     checkMcp,
+    url(key: string): string {
+      const site = configOf(io.env(), io.settings()).site
+      return site ? browseUrl(site, key) : ''
+    },
     busy: work.busy,
     settled: work.settled,
   }
