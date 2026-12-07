@@ -13,7 +13,7 @@ const log = logger('client')
 // So the monitor leaves the board at once rather than lingering as ended.
 // The session sees only that its watcher died and re-arms it; the request
 // in stop-requests/ makes the watcher it starts say the user stopped it
-// (hub-plugin/lib/py/agent_hub/stops.py), which mustn't read half a
+// (plugins/dominus/lib/py/agent_hub/stops.py), which mustn't read half a
 // command, so each is written whole.
 export function markStopped(sessionId: string, task: string, command: string): void {
   const name = `${sessionId}.${task}`

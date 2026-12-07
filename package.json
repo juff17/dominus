@@ -8,7 +8,7 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tests/tsconfig.json",
-    "typecheck:diagrams": "tsc -p diagram-plugin"
+    "typecheck:diagrams": "tsc -p plugins/diagram-pane"
   },
   "devDependencies": {
     "@types/node": "26.6.5",

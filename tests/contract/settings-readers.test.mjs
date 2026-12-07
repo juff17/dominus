@@ -95,7 +95,7 @@ test('dominus-claude-ping’s jq reads tray.tabBell with the same default', { sk
 })
 
 test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', { skip: needs('jq') }, () => {
-  readsBool(join(CONF, '../hub-plugin/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
+  readsBool(join(CONF, '../plugins/dominus/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
 })
 
 test('the inbox’s widgetSettings reads keys settings.ts has', () => {

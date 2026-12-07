@@ -183,7 +183,7 @@ and a todo's once no todo names them for a day, as it starts.
 
 ## Diagrams
 
-Diagrams come from the diagram-pane mod (`diagram-plugin/`, the
+Diagrams come from the diagram-pane mod (`plugins/diagram-pane/`, the
 `diagram-pane@dominus` plugin that `./install.sh` installs), which renders each
 one to a PNG and writes each session's diagrams to a file for its tmux pane, or
 for its job when it runs in the background, under
@@ -221,12 +221,12 @@ open during install keep their layout; new windows get the new one.
 
 ## The plugin
 
-What Dominus needs from Claude Code is one plugin, `dominus` in `hub-plugin/`:
+What Dominus needs from Claude Code is one plugin, `dominus` in `plugins/dominus/`:
 the `pr-babysit`, `pipeline-watch`, `log-watcher`, `todo`, `ticket-work`,
 `review` and `test` skills, the references they share
-(`hub-plugin/references/`), the hooks below (`hub-plugin/hooks/hooks.json`,
-with the code they share in `hub-plugin/lib/ts/`), and the `dominus` MCP
-server. The plugin's manifest (`hub-plugin/.claude-plugin/plugin.json`,
+(`plugins/dominus/references/`), the hooks below (`plugins/dominus/hooks/hooks.json`,
+with the code they share in `plugins/dominus/lib/ts/`), and the `dominus` MCP
+server. The plugin's manifest (`plugins/dominus/.claude-plugin/plugin.json`,
 `mcpServers`) starts the server for each session as
 `~/.local/share/dominus/backend/bin/dominus-mcp` (`backend/mcp/`), and it is
 how an agent reaches Dominus (`docs/architecture.md`).
@@ -239,21 +239,21 @@ The hooks:
   rings the tab's bell, which turns the tab red if you're on another, unless
   Settings › Tray › Tab bell is off.
 - **PreToolUse** (EnterWorktree, and Bash running `git worktree add`):
-  `hub-plugin/hooks/fetch-before-worktree.sh` fetches the remote first, unless
+  `plugins/dominus/hooks/fetch-before-worktree.sh` fetches the remote first, unless
   Settings › New agent › Fetch before a worktree is off.
-- **PreToolUse** (Bash and the file tools): `hub-plugin/hooks/approval-guard.ts`
+- **PreToolUse** (Bash and the file tools): `plugins/dominus/hooks/approval-guard.ts`
   (run on Node 26 through `dominus-hook`, which refuses the call when it can't
   run) keeps agents off dominusd's API socket and its tokens, off writing the
   store of minted tokens and Settings, and off reading the `.env` that holds
   the Jira token, so only you approve a proposal.
 - **PreToolUse** (the Jira tools that move, edit or comment):
-  `hub-plugin/hooks/ticket-guard.ts` holds a ticket, review or test session to
+  `plugins/dominus/hooks/ticket-guard.ts` holds a ticket, review or test session to
   its skill's tracker rules.
 
 As plugin skills, Dominus starts them as `/dominus:pr-babysit` and so on
 (`backend/core/hub-skills.ts`); what reads a prompt back also knows the bare
 `/pr-babysit` of sessions started before the plugin. After a pull that changes
-`hub-plugin/`, run `./install.sh` again, which updates Claude Code's copy, then
+`plugins/dominus/`, run `./install.sh` again, which updates Claude Code's copy, then
 `/reload-plugins`.
 
 ## Trying a worktree's changes

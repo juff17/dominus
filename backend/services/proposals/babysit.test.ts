@@ -1,7 +1,7 @@
 // pr-babysit's kinds: what proposing reads and stores, the policy they force,
 // what approving runs, and what is handed back. gh and glab are a fake
 // (tests/fixtures/proposals/fake-forge.ts) recording every call; pushes go to
-// a real bare repo in a temp folder, as hub-plugin's
+// a real bare repo in a temp folder, as the dominus plugin's
 // test_pr_babysit_approval.py and test_pr_babysit_approval_paths.py did.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'

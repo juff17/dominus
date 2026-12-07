@@ -1,6 +1,6 @@
 // The forge and git calls the proposal kinds share, against a fake gh and
 // glab (tests/fixtures/proposals/fake-forge.ts) and a fake runner: never a
-// real host. Ported from hub-plugin's test_agent_hub_forge.py and the parts
+// real host. Ported from the dominus plugin's test_agent_hub_forge.py and the parts
 // of test_pr_babysit_forge.py that aren't the watcher's.
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'

@@ -1,4 +1,4 @@
-// The three loggers (Node core/log.ts, the plugin's hub-plugin/lib/ts/log.ts,
+// The three loggers (Node core/log.ts, the plugin's plugins/dominus/lib/ts/log.ts,
 // which its hooks use from Claude Code's cached copy, and bash bin/lib/log.sh) write the same line for the same event, so one grep or jq
 // reads them all (docs/logging.md).
 import assert from 'node:assert/strict'
@@ -11,7 +11,7 @@ import { test } from 'node:test'
 import { CONF, REPO } from '../harness.mjs'
 
 const LOG_SH = join(CONF, 'bin', 'lib', 'log.sh')
-const PLUGIN_LOG = join(REPO, 'hub-plugin', 'lib', 'ts', 'log.ts')
+const PLUGIN_LOG = join(REPO, 'plugins', 'dominus', 'lib', 'ts', 'log.ts')
 const TIME = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z /
 
 function shell(dir, script, env = {}) {

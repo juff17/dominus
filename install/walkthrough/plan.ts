@@ -1,4 +1,4 @@
-import { CHROME } from '../../diagram-plugin/hooks/chrome.ts'
+import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 
 // What install.sh has to install for the parts you chose, worked out from
 // what the machine already has (probe.ts), and the review that lists it the

@@ -17,8 +17,8 @@
 # the editor the desktop app opens, restarting stopped agents, the default folder, and
 # whether the agents the hub starts run in Claude Code's sandbox.
 # Agent Hub itself, and the skills and hooks it needs from Claude Code (the
-# dominus plugin in hub-plugin/), are always installed, with the diagram-pane
-# plugin (diagram-plugin/) for the desktop app's Diagrams. Answers go to the
+# dominus plugin in plugins/dominus/), are always installed, with the diagram-pane
+# plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to the
 # hub's Settings and to ~/.config/dominus/install.json, so a later run asks
 # nothing. Nothing is installed until you approve the review, and your own
 # Claude settings are never touched.
@@ -243,7 +243,7 @@ install_toolkit() { # install_toolkit <plugin@claude-plugins-official>
 # installed only if it isn't yet: one installed already is in refresh.
 install_diagrams() {
   echo "==> diagram-pane's npm packages (npm ci)"
-  (cd "$HERE/diagram-plugin" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
+  (cd "$HERE/plugins/diagram-pane" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
   [[ " ${refresh[*]} " == *" $DIAGRAMS "* ]] || install_plugin "$DIAGRAMS"
 }
 

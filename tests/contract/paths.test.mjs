@@ -53,14 +53,14 @@ function references() {
   for (const f of files(desktop)) for (const m of read(join(desktop, f)).matchAll(/'backend', 'bin', '([\w.-]+)'/g)) add(`desktop/src/main/${f}`, `backend/bin/${m[1]}`)
   // Everything named through the checkout link.
   const linked = [
-    ['hub-plugin hooks.json', join(REPO, 'hub-plugin', 'hooks', 'hooks.json')],
-    ['hub-plugin plugin.json', join(REPO, 'hub-plugin', '.claude-plugin', 'plugin.json')],
+    ['dominus plugin hooks.json', join(REPO, 'plugins', 'dominus', 'hooks', 'hooks.json')],
+    ['dominus plugin plugin.json', join(REPO, 'plugins', 'dominus', '.claude-plugin', 'plugin.json')],
     ['plasmoid main.qml', join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui', 'main.qml')],
     ['backend core/prompts/todo-handoff.ts', join(CONF, 'core', 'prompts', 'todo-handoff.ts')],
     ['backend services/todos/store.ts', join(CONF, 'services', 'todos', 'store.ts')],
-    ...tree(join(REPO, 'hub-plugin', 'skills'))
+    ...tree(join(REPO, 'plugins', 'dominus', 'skills'))
       .filter(f => f.endsWith('.md'))
-      .map(f => [`hub-plugin skills/${f}`, join(REPO, 'hub-plugin', 'skills', f)]),
+      .map(f => [`dominus plugin skills/${f}`, join(REPO, 'plugins', 'dominus', 'skills', f)]),
   ]
   for (const [where, f] of linked) for (const m of read(f).matchAll(/\.local\/share\/dominus\/([\w./-]+[\w-])/g)) add(where, m[1])
   return refs
@@ -83,9 +83,9 @@ test('the scan finds references in every kind of file that names one', () => {
     'desktop/src/main/': /^backend\/bin\/dominus-editor$/,
     'plasmoid/tray/dominus-tray': /^plasmoid\/tray\/tray\.ts$/,
     'plasmoid main.qml': /^plasmoid\/tray\/dominus-tray$/,
-    'hub-plugin hooks.json': /^backend\/bin\/dominus-hook$/,
-    'hub-plugin plugin.json': /^backend\/bin\/dominus-mcp$/,
-    'hub-plugin skills/': /^backend\/bin\/dominus-watch-pr$/,
+    'dominus plugin hooks.json': /^backend\/bin\/dominus-hook$/,
+    'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp$/,
+    'dominus plugin skills/': /^backend\/bin\/dominus-watch-pr$/,
   }
   for (const [where, kind] of Object.entries(kinds)) {
     const found = from(where)

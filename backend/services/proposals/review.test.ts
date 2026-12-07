@@ -1,7 +1,7 @@
 // review's comment kind: a reviewer's comment posts on its line, at the
 // version of the diff it was read on, only once approved. gh and glab are a
 // fake (tests/fixtures/proposals/fake-forge.ts). Ported from the review
-// cases of hub-plugin's test_skill_approvals.py.
+// cases of the dominus plugin's test_skill_approvals.py.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'

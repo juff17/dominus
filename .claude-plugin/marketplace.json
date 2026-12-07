@@ -5,12 +5,12 @@
   "plugins": [
     {
       "name": "dominus",
-      "source": "./hub-plugin",
+      "source": "./plugins/dominus",
       "description": "The hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), its start and notify hooks, the fetch before a new worktree, the one-move guard for ticket sessions, and the guard that leaves approving a proposal to the user."
     },
     {
       "name": "diagram-pane",
-      "source": "./diagram-plugin",
+      "source": "./plugins/diagram-pane",
       "description": "The diagram pane and the make-diagram skill; the hub's Side panel shows what it draws (Diagrams)."
     }
   ]

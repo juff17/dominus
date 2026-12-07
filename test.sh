@@ -50,7 +50,7 @@ suite_desktop() {
   (cd "$ROOT/desktop" && npm test)
 }
 # The hub's own Claude Code plugin: its hooks.
-suite_hub() { node --test "hub-plugin/**/*.test.ts"; }
+suite_hub() { node --test "plugins/dominus/**/*.test.ts"; }
 suite_mods() {
   # The diagram-pane mod is tested by Claude Code's own runner; skip it where
   # it isn't installed, except on CI, whose mods job installs it.
@@ -59,7 +59,7 @@ suite_mods() {
     [[ ${CI:-} != true ]]
     return
   fi
-  (cd "$ROOT/diagram-plugin" && claude plugin test .)
+  (cd "$ROOT/plugins/diagram-pane" && claude plugin test .)
 }
 
 suites=("$@")

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # dominus-hook <hook.ts>: runs one of the dominus plugin's TypeScript hooks
-# (hub-plugin/hooks/*.ts) on the Node that runs TypeScript. Claude Code runs
+# (plugins/dominus/hooks/*.ts) on the Node that runs TypeScript. Claude Code runs
 # the plugin from a copy of its folder, so hooks.json calls this from the
 # config folder, as the plugin's manifest does dominus-mcp.
 #

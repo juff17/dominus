@@ -59,7 +59,7 @@ test('with local sockets allowed, an agent gets the same settings with sockets o
 test('a sandboxed agent may not write the checkout the hub runs from, nor the logs and caches unsandboxed processes trust', () => {
   const s = JSON.parse(SANDBOX_SETTINGS)
   const deny: string[] = s.sandbox.filesystem.denyWrite
-  for (const live of ['ghostty', 'hub-plugin', 'plasmoid', 'diagram-plugin', '.pre-commit-config.yaml', 'package.json']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
+  for (const live of ['ghostty', 'plugins', 'plasmoid', '.pre-commit-config.yaml', 'package.json']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
   for (const p of ['~/.local/state/agent-hub/logs', '~/.local/state/agent-hub/images', '~/.cache/ghostty-layout']) assert.ok(deny.includes(p), p)
   // Its own scripts log apart, where nothing unsandboxed appends: only
   // when the hub's logs folder refuses them (the loggers' fallback), so the
@@ -95,7 +95,7 @@ test('every entry of the checkout is closed but .claude, where worktrees are, an
   writeFileSync(join(co, '.git', 'config'), '')
   const denied = checkoutDenies(co)
   for (const p of ['plasmoid', 'docs', 'newthing', 'ghostty', '.git/hooks', '.git/config']) assert.ok(denied.includes(join(co, p)), p)
-  assert.ok(!denied.includes(join(co, 'hub-plugin')), 'one not there gets no deny, which would leave an empty file in its place')
+  assert.ok(!denied.includes(join(co, 'plugins')), 'one not there gets no deny, which would leave an empty file in its place')
   for (const p of ['.claude', '.git', '.claude/worktrees', '.git/objects']) assert.ok(!denied.includes(join(co, p)), `${p} stays open`)
 })
 

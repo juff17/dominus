@@ -1,8 +1,8 @@
-// Contract: the diagram-pane mod (diagram-plugin/) writes its pane files where
+// Contract: the diagram-pane mod (plugins/diagram-pane/) writes its pane files where
 // dominusd (backend/services/diagrams.ts) reads them for the desktop app,
 // under the same names. The mod runs inside Claude Code and dominusd in Node,
 // so each side is read as text: the cache root and its fallback, the folder, and the
-// two file names (diagram-plugin/README.md, under Pane files).
+// two file names (plugins/diagram-pane/README.md, under Pane files).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -19,10 +19,10 @@ const match = (text, re, what) => {
 
 const MOD = {
   // cacheDir: (await $.env.get('XDG_CACHE_HOME')) || `${await $.env.get('HOME')}/.cache`, then /claude-diagram-pane
-  root: match(read('diagram-plugin', 'hooks', 'mermaid.ts'), /\(await \$\.env\.get\('(\w+)'\)\) \|\| `\$\{await \$\.env\.get\('HOME'\)\}\/([\w.]+)`/, 'the mod’s cache root'),
-  dir: match(read('diagram-plugin', 'hooks', 'mermaid.ts'), /return `\$\{root\}\/([\w-]+)`/, 'the mod’s cache folder')[0],
+  root: match(read('plugins', 'diagram-pane', 'hooks', 'mermaid.ts'), /\(await \$\.env\.get\('(\w+)'\)\) \|\| `\$\{await \$\.env\.get\('HOME'\)\}\/([\w.]+)`/, 'the mod’s cache root'),
+  dir: match(read('plugins', 'diagram-pane', 'hooks', 'mermaid.ts'), /return `\$\{root\}\/([\w-]+)`/, 'the mod’s cache folder')[0],
   ...(() => {
-    const pane = read('diagram-plugin', 'hooks', 'pane.tsx')
+    const pane = read('plugins', 'diagram-pane', 'hooks', 'pane.tsx')
     const [panes, job] = match(pane, /`\$\{await cacheDir\(\$\)\}\/(\w+)\/(job-\$\{job\}\.json)`/, 'the mod’s job file')
     const [tmux] = match(pane, /`\$\{await cacheDir\(\$\)\}\/panes\/(\$\{socket\}-\$\{pane\.replace\('%', ''\)\}\.json)`/, 'the mod’s tmux file')
     return { panes, job, tmux }

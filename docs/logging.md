@@ -94,7 +94,7 @@ program.
 | Part | Module | Use |
 |---|---|---|
 | Node | `backend/core/log.ts` | `const log = logger('tray'); log.info('approval ran', { id, ok, ms })` |
-| The plugin's hooks | `hub-plugin/lib/ts/log.ts` | `const LOG = logger('approval_guard'); LOG.warn('contract unreadable', { err: e })` |
+| The plugin's hooks | `plugins/dominus/lib/ts/log.ts` | `const LOG = logger('approval_guard'); LOG.warn('contract unreadable', { err: e })` |
 | Bash | `backend/bin/lib/log.sh` | `ah_log warn tray "poll failed" exit "$?"` |
 
 The plugin keeps a logger of its own because Claude Code runs the hooks

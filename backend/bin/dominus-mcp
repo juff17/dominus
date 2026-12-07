@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # dominus-mcp (mcp/server.ts): the stdio MCP server Claude Code starts for
-# each session from the dominus plugin (hub-plugin/.claude-plugin/plugin.json). exec, so
+# each session from the dominus plugin (plugins/dominus/.claude-plugin/plugin.json). exec, so
 # Claude Code stays its parent: the server names it to dominusd as its
 # caller.
 

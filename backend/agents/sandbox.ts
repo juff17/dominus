@@ -29,7 +29,7 @@ export const SANDBOX_FILE = fileURLToPath(new URL('./sandbox.json', import.meta.
 // closed but .claude, where agents' worktrees are, and .git, which a commit
 // in a worktree writes; of those, what runs or is read as settings is closed
 // too. LIVE holds whether or not the folder can be read.
-const LIVE = ['backend', 'ghostty', 'theme', 'hub-plugin', 'diagram-plugin', 'plasmoid', 'install', 'install.sh', 'desktop', 'package.json', 'node_modules', '.pre-commit-config.yaml', 'test.sh', 'tests']
+const LIVE = ['backend', 'ghostty', 'theme', 'plugins', 'plasmoid', 'install', 'install.sh', 'desktop', 'package.json', 'node_modules', '.pre-commit-config.yaml', 'test.sh', 'tests']
 const OPEN = ['.claude', '.git']
 const CLOSED_INSIDE = ['.git/hooks', '.git/config', '.claude/settings.json', '.claude/settings.local.json']
 const real = (p: string): string => (existsSync(p) ? realpathSync(p) : p)

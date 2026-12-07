@@ -1,7 +1,7 @@
 // The jira kind: a tester's or worker's comment is posted by dominusd
 // itself, exactly as approved, with its screenshots. Jira is a fake fetch
 // that records every request; nothing reaches a real site. Ported from the
-// Jira cases of hub-plugin's test_skill_approvals.py.
+// Jira cases of the dominus plugin's test_skill_approvals.py.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'

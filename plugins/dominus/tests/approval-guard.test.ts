@@ -12,7 +12,7 @@ import { fileURLToPath } from 'node:url'
 
 
 type Box = { root: string; home: string; runtime: string; state: string; env: Record<string, string>; cleanup(): void }
-const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
 
 type Env = Record<string, string>
 type Input = Record<string, unknown>
@@ -190,7 +190,7 @@ test('round three false blocks go through', t => {
       'find / -type f -size +100M 2>/dev/null',
       'find ~ -maxdepth 2 -type f -exec grep -l foo {} +',
       'cp tests/fixtures/api-tokens.json /tmp/',
-      'XDG_STATE_HOME=$(mktemp -d) python3 -m pytest hub-plugin/tests -k approval',
+      'XDG_STATE_HOME=$(mktemp -d) python3 -m pytest plugins/dominus/tests -k approval',
     ],
     'allow',
   )

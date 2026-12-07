@@ -8,7 +8,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.." || exit 1
 version() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p'; }
 status=0
-for plugin in hub-plugin diagram-plugin; do
+for plugin in plugins/dominus plugins/diagram-pane; do
   manifest=$plugin/.claude-plugin/plugin.json
   # Its skills are markdown too, so only the README is left out.
   changed=$(git diff --cached --name-only -- "$plugin" ":(exclude)$plugin/tests" ":(exclude)$plugin/evals" ":(exclude)$manifest" ":(exclude)$plugin/README.md" | head -1)

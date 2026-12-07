@@ -1,5 +1,5 @@
 // The hub's skills (pr-babysit, pipeline-watch, log-watcher, todo) come from
-// its own Claude Code plugin, hub-plugin/, where a prompt names a skill as
+// its own Claude Code plugin, plugins/dominus/, where a prompt names a skill as
 // /dominus:<skill>. Sessions started before the plugin named them bare
 // (/pr-babysit), so what reads a prompt back accepts both.
 

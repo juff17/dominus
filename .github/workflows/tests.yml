@@ -30,10 +30,10 @@ jobs:
         with:
           node-version: "26"
       - run: npm ci
-      # backend/, plasmoid/tray/, install/ and the tests' .mjs. diagram-plugin isn't checked
+      # backend/, plasmoid/tray/, install/ and the tests' .mjs. plugins/diagram-pane isn't checked
       # here: its types ('claude-code', .claude-plugin/types/) are written by
       # Claude Code when a session loads the mod (claude --plugin-dir
-      # diagram-plugin), and no CLI command writes them, so run
+      # plugins/diagram-pane), and no CLI command writes them, so run
       # `npm run typecheck:diagrams` locally after that.
       - run: npm run typecheck
 
@@ -117,5 +117,5 @@ jobs:
       - uses: actions/checkout@v4
       - run: curl -fsSL https://claude.ai/install.sh | bash
       - run: echo "$HOME/.local/bin" >> "$GITHUB_PATH"
-      - run: claude plugin validate diagram-plugin
+      - run: claude plugin validate plugins/diagram-pane
       - run: ./test.sh mods

@@ -64,7 +64,7 @@ repos:
         entry: ./test.sh contract
         language: system
         pass_filenames: false
-        files: ^(backend/|ghostty/|theme/|tests/|plasmoid/|install|hub-plugin/)
+        files: ^(backend/|ghostty/|theme/|tests/|plasmoid/|install|plugins/dominus/)
         exclude: \.md$
       # dominusd end to end against docs/api/openapi.yaml: a few seconds. The
       # desktop suite takes minutes and runs in CI only.
@@ -81,18 +81,18 @@ repos:
         entry: tests/plugin-version.sh
         language: system
         pass_filenames: false
-        files: ^(hub-plugin|diagram-plugin)/
+        files: ^plugins/
       - id: test-hub
         name: tests (hub plugin)
         entry: ./test.sh hub
         language: system
         pass_filenames: false
-        files: ^(hub-plugin/|backend/bin/lib/log\.sh$)
+        files: ^(plugins/dominus/|backend/bin/lib/log\.sh$)
         exclude: \.md$
       - id: test-mods
         name: tests (mods)
         entry: ./test.sh mods
         language: system
         pass_filenames: false
-        files: ^diagram-plugin/
+        files: ^plugins/diagram-pane/
         exclude: \.md$

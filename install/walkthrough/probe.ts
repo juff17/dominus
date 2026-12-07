@@ -8,11 +8,11 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { CHROME } from '../../diagram-plugin/hooks/chrome.ts'
+import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
-const DIAGRAM_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'diagram-plugin')
+const DIAGRAM_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'plugins', 'diagram-pane')
 // mermaid.ts renders with it; puppeteer's own Chrome isn't downloaded.
 export { CHROME }
 

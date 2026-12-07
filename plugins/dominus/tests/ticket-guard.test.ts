@@ -12,7 +12,7 @@ import { type TestContext, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
 type Box = { root: string; env: Record<string, string>; cleanup(): void }
-const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../../tests/harness.mjs', import.meta.url).href)
 
 type Input = Record<string, unknown>
 type Out = { hookSpecificOutput: { hookEventName: string; permissionDecision: string; permissionDecisionReason: string } } | null

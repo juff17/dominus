@@ -56,8 +56,8 @@ function each(fn) {
 }
 
 test('the plugin’s copies of contract.json are the same file, and contract.sh is what contract.ts makes of it', () => {
-  // The plugin's TypeScript reads its own copy (hub-plugin/lib/ts/contract.ts).
-  assert.deepEqual(JSON.parse(readFileSync(join(REPO, 'hub-plugin', 'lib', 'contract.json'), 'utf8')), contract)
+  // The plugin's TypeScript reads its own copy (plugins/dominus/lib/ts/contract.ts).
+  assert.deepEqual(JSON.parse(readFileSync(join(REPO, 'plugins', 'dominus', 'lib', 'contract.json'), 'utf8')), contract)
   const box = sandbox('shared-paths-sh')
   try {
     const r = spawnSync(process.execPath, [join(CONF, 'core', 'contract.ts'), 'sh'], { env: box.env, encoding: 'utf8' })
@@ -104,9 +104,9 @@ console.log(JSON.stringify({
   })
 })
 
-test('the plugin’s TypeScript (hub-plugin/lib/ts) resolves what the JSON says', () => {
+test('the plugin’s TypeScript (plugins/dominus/lib/ts) resolves what the JSON says', () => {
   each((name, env, want) => {
-    const m = f => JSON.stringify(join(REPO, 'hub-plugin', 'lib', 'ts', f))
+    const m = f => JSON.stringify(join(REPO, 'plugins', 'dominus', 'lib', 'ts', f))
     const got = nodeJson(
       { env },
       `const c = await import(${m('contract.ts')})
@@ -156,7 +156,7 @@ ah_log_dir; printf 'users.logs=%s\\n' "$REPLY"`
 // the plugin. Their own settings line must still give the same file.
 test('the settings path the per-turn hook and the plugin hook work out is the contract’s', () => {
   const lineOf = path => readFileSync(path, 'utf8').split('\n').find(l => l.startsWith('settings='))
-  const scripts = [join(BIN, 'dominus-claude-ping'), join(REPO, 'hub-plugin', 'hooks', 'fetch-before-worktree.sh')]
+  const scripts = [join(BIN, 'dominus-claude-ping'), join(REPO, 'plugins', 'dominus', 'hooks', 'fetch-before-worktree.sh')]
   each((name, env, want) => {
     for (const path of scripts) {
       const line = lineOf(path)

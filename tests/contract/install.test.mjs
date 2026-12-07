@@ -99,7 +99,7 @@ test('approved, it installs what is missing in order, with one sudo, then links 
       'claude plugin install diagram-pane@dominus --scope user',
       ...TOOLKITS,
     ])
-    assert.ok(calls.includes(`npm ran in ${join(REPO, 'diagram-plugin')} skip=1`), calls.join('\n'))
+    assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')} skip=1`), calls.join('\n'))
     const surface = join(box.home, '.config', 'ghostty', 'bin', 'ghostty-surface')
     assert.equal(readlinkSync(surface), join(REPO, 'ghostty', 'bin', 'ghostty-surface'))
     const widget = join(box.home, '.local', 'share', 'plasma', 'plasmoids', 'dev.dotfiles.agents')

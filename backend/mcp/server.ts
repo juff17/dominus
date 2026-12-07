@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // dominus-mcp: the stdio MCP server Claude Code starts for each session from
-// the dominus plugin (hub-plugin/.claude-plugin/plugin.json, through bin/dominus-mcp). It is
+// the dominus plugin (plugins/dominus/.claude-plugin/plugin.json, through bin/dominus-mcp). It is
 // how an agent reaches Dominus: it reads state, proposes actions, writes
 // tray notes and manages todos, through the tools in tools.ts and nothing
 // else, calling dominusd with mcp.token, which can never approve for the

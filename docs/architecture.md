@@ -38,7 +38,7 @@ diagram-pane mod's files for the desktop app's Diagrams, and closes one by
 leaving a request the mod takes, never by writing the mod's file.
 
 `mcp/` is `dominus-mcp`, the stdio MCP server Claude Code starts for each
-session from the dominus plugin (`hub-plugin/.claude-plugin/plugin.json`,
+session from the dominus plugin (`plugins/dominus/.claude-plugin/plugin.json`,
 `mcpServers`, running `bin/dominus-mcp`). It is the only way an agent
 reaches Dominus, through the tools in `mcp/tools.ts` and nothing else. It
 sits above every layer beside `daemon/` and `bin/`, and imports no
@@ -241,7 +241,7 @@ pre-commit run it too). The settings are in `tsconfig.json`, with `strict` on.
   contract test holds each to the theme.
 - **A tracker:** an adapter beside `services/tickets/jira.ts` that fills
   `tracker.ts`'s types, a value of `tickets.provider`, and a reference file
-  for the ticket-work skill (`hub-plugin/skills/ticket-work/references/`).
+  for the ticket-work skill (`plugins/dominus/skills/ticket-work/references/`).
   The desktop's Tickets, the hand-off and the skill read only the neutral types.
 - **An API route:** a `route(method, path, scope, handler)` in the daemon
   file for its feature, listed in `daemon/dominusd.ts`'s `routes()`, and the
@@ -286,15 +286,15 @@ through one of the readers below rather than spelling the names out:
 
 - Node through `core/contract.ts` (`dir`, `file`, `socket`), which
   `core/paths.ts`, `settings.ts`, `log.ts` and the rest use.
-- The plugin's TypeScript hooks through `hub-plugin/lib/ts/contract.ts`,
-  which reads `hub-plugin/lib/contract.json`, a copy of the JSON, since
+- The plugin's TypeScript hooks through `plugins/dominus/lib/ts/contract.ts`,
+  which reads `plugins/dominus/lib/contract.json`, a copy of the JSON, since
   Claude Code runs the plugin from a copy of its own folder, which can't
   import `backend/`.
 - The shell through `bin/lib/contract.sh`, which `dominus-lib.sh` and
   `log.sh` source. It is made from the JSON by `node backend/core/contract.ts
   sh`, so sourcing it runs no other program.
 
-To add or move one, edit `contract.json`, copy it to `hub-plugin/lib/`, and
+To add or move one, edit `contract.json`, copy it to `plugins/dominus/lib/`, and
 make `contract.sh` again.
 `tests/contract/shared-paths.test.mjs` fails until all of them agree, and
 runs every reader in the same environments to check they resolve the same
@@ -302,7 +302,7 @@ paths.
 
 A few places spell a name themselves, as they can't load a reader:
 
-- `bin/dominus-claude-ping` and `hub-plugin/hooks/fetch-before-worktree.sh`
+- `bin/dominus-claude-ping` and `plugins/dominus/hooks/fetch-before-worktree.sh`
   work out the settings file: the first runs at the end of every turn, the
   second from Claude Code's copy of the plugin.
 - `bin/dominus-claude-start` and `bin/dominus-claude-ping` check the tab
@@ -317,7 +317,7 @@ A few places spell a name themselves, as they can't load a reader:
   `~/.local/state/agent-hub`.
 
 `shared-paths.test.mjs` checks each of these against the contract too. The
-diagram-pane mod (`diagram-plugin/`) runs inside Claude Code and spells its
+diagram-pane mod (`plugins/diagram-pane/`) runs inside Claude Code and spells its
 own cache and log folders; `diagram-panes.test.mjs` checks the pane folder
 it shares with dominusd.
 
@@ -330,7 +330,7 @@ something already installed:
   files are named for (`~/.config/dominus/`, the `dominus` plugin and marketplace).
 - **Agent Hub** is Dominus's old name; `agent-hub` still names its state,
   runtime and log folders (`~/.local/state/agent-hub/`,
-  `$XDG_RUNTIME_DIR/agent-hub/`), and `hub-plugin/` the plugin's folder.
+  `$XDG_RUNTIME_DIR/agent-hub/`), and `plugins/dominus/` the plugin's folder.
 - **ghostty-layout** is the Ghostty workspace's layout socket and its runtime
   and log folders. Dominus's cache of where node and claude are,
   `~/.cache/ghostty-layout/`, keeps the name it had.
@@ -418,6 +418,6 @@ put in one.
 |---|---|---|
 | next to each module, `*.test.ts` (and in `install/walkthrough/`, `plasmoid/tray/`, `desktop/src/`) | unit tests | `./test.sh unit` |
 | `tests/contract/` | files different parts must agree on: the Ghostty workspace's keys, colours, settings keys, log format, layers, text paths, script paths, the workspace's isolation; and `install.sh` against stub sudo, apt, snap and claude | `./test.sh contract` |
-| `hub-plugin/`, `*.test.ts` | the plugin's TypeScript hooks and the code they share (`hub-plugin/lib/ts/`) | `./test.sh hub` |
+| `plugins/dominus/`, `*.test.ts` | the plugin's TypeScript hooks and the code they share (`plugins/dominus/lib/ts/`) | `./test.sh hub` |
 | `tests/e2e/` | dominusd end to end: every route called against a fake world (claude, gh, glab, Jira), every answer checked against `docs/api/openapi.yaml` | `./test.sh api` |
 | `desktop/tests/` | the desktop app end to end: each screen used through Playwright, and what it did checked in the fake world | `./test.sh desktop` |

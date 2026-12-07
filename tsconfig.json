@@ -16,5 +16,5 @@
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["backend/**/*.ts", "plasmoid/tray/**/*.ts", "theme/**/*.ts", "install/**/*.ts", "hub-plugin/**/*.ts"]
+  "include": ["backend/**/*.ts", "plasmoid/tray/**/*.ts", "theme/**/*.ts", "install/**/*.ts", "plugins/dominus/**/*.ts"]
 }

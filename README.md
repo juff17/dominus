@@ -17,8 +17,8 @@ server.
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here; see [`ghostty/README.md`](ghostty/README.md) | `~/.config/ghostty/`, file by file |
 | [`plasmoid/`](plasmoid) | the KDE Agents panel widget (QML) and its bridge to `dominusd` (`plasmoid/tray/`); KDE only, installed only when picked | `~/.local/share/plasma/plasmoids/`, as one folder |
-| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server; see [The plugin](docs/dominus.md#the-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
-| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
+| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server; see [The plugin](docs/dominus.md#the-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and what runs after linking | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
@@ -49,7 +49,7 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
   settings, skills and other plugins aren't touched.
 - **Live.** The Ghostty files are symlinks into this checkout, and `~/.local/share/dominus` is a
   link to it, so edits apply at once. The plugin
-  is a copy Claude Code makes when it installs it: after a pull that changes `hub-plugin/` (a new
+  is a copy Claude Code makes when it installs it: after a pull that changes `plugins/dominus/` (a new
   skill or hook), run `./install.sh` again, which updates it, then restart Claude Code or run
   `/reload-plugins`. Install from the main checkout, not a worktree.
 - **Safe.** A file of yours in the way is moved to `~/.local/state/dominus/backups/<timestamp>/`,
@@ -60,7 +60,7 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
   `DOMINUS_BACKUP=/path` (backup root).
 
 The plugin's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
-Elastic, added by hand once per machine ([elastic.md](hub-plugin/skills/log-watcher/references/elastic.md)).
+Elastic, added by hand once per machine ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 Claude Code sends no desktop notifications: what needs you
 shows in the desktop app and the Agents widget (see [docs/dominus.md](docs/dominus.md#agents-widget)).
 
@@ -140,7 +140,7 @@ same server at user scope, and Dominus and its skills accept either one.
 export `KIBANA_API_KEY`, an API key allowed to create short URLs. Every agent's shell then sees
 it, so leave it unset unless you want short links. The Elastic MCP connector holds its own key,
 with `feature_agentBuilder.read` and read access to the log indices
-([elastic.md](hub-plugin/skills/log-watcher/references/elastic.md)).
+([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 
 ## Tests
 
@@ -157,8 +157,8 @@ Run every suite before committing a change, agents included:
 | `contract` | `tests/contract`: what the Node, shell, tmux and QML sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
-| `hub` | the plugin's TypeScript hooks and the code they share, `hub-plugin/**/*.test.ts` | `node --test`, nothing to install |
-| `mods` | the diagram-pane mod's `diagram-plugin/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
+| `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, nothing to install |
+| `mods` | the diagram-pane mod's `plugins/diagram-pane/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
@@ -187,7 +187,7 @@ The linter configs leave out rules the existing code breaks on purpose; each con
 runs the lint hooks in its `lint` job, and the type check and the `unit`, `contract`, `api`,
 `desktop`, `hub` and `mods` suites in their own jobs. On CI a contract test that needs jq or tmux fails rather
 than skip when one is missing. The diagram-pane mod's types come from Claude Code when a session
-loads it (`claude --plugin-dir diagram-plugin`), so `npm run typecheck:diagrams` runs only
+loads it (`claude --plugin-dir plugins/diagram-pane`), so `npm run typecheck:diagrams` runs only
 locally, after that.
 
 ## History

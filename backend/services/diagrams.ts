@@ -49,7 +49,7 @@ export function paneState(json: unknown): PaneState | undefined {
 
 // A close leaves a request in <pane file>.closed/, one empty file named for
 // the diagram's id, which the mod takes on its next change
-// (diagram-plugin/hooks/pane.tsx): it drops those tabs, writes the pane file
+// (plugins/diagram-pane/hooks/pane.tsx): it drops those tabs, writes the pane file
 // again, then removes the requests it took. A request never writes the pane
 // file, which the mod writes too, so neither can undo the other: a diagram
 // the mod adds meanwhile stays, and a close it hasn't taken yet is only

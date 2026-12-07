@@ -9,8 +9,8 @@ import { fileURLToPath } from 'node:url'
 import { REPO } from '../../harness.mjs'
 
 export const HERE = dirname(fileURLToPath(import.meta.url))
-export const SCRIPTS = join(REPO, 'hub-plugin', 'skills', 'pr-babysit', 'scripts')
-export const LOGGER = join(REPO, 'hub-plugin', 'skills', 'log-watcher', 'scripts')
+export const SCRIPTS = join(REPO, 'plugins', 'dominus', 'skills', 'pr-babysit', 'scripts')
+export const LOGGER = join(REPO, 'plugins', 'dominus', 'skills', 'log-watcher', 'scripts')
 export const PLASMOID = join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui')
 
 export const stubDir = box => {
