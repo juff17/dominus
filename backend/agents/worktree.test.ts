@@ -54,3 +54,9 @@ test("a ticket's branch without a worktree gets one, and a reviewer with nothing
   const made = await ticketWorktree(io, repo, 'TB-21', null)
   assert.deepEqual(made, { path: join(repo, '.claude', 'worktrees', 'TB-21-done'), branch: 'TB-21-done' })
 })
+
+test("a checkout with the ticket's branch out is the answer itself, as git won't add a second worktree for it", async t => {
+  const repo = await repoWithCommit(t)
+  await git(repo, 'checkout', '-q', '-b', 'TB-21-here')
+  assert.deepEqual(await ticketWorktree(io, repo, 'TB-21', null), { path: repo, branch: 'TB-21-here' })
+})

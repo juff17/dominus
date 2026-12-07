@@ -7,6 +7,7 @@
 
 import { type ChildProcess, type SpawnOptions, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
@@ -93,6 +94,10 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
 const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)
 // None yet, or broken: start without it.
 const readJson = (file: string): unknown => readJsonFile(file, log)
+
+// A repo's own checkout, where .git is a folder. In a worktree it's a file,
+// and worktrees made from there would nest inside it.
+const isRepo = (dir: string): boolean => statSync(join(dir, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false
 
 // What's kept between dominusd's runs: the last board, for the board it was,
 // and when the MCP was last found.
@@ -500,19 +505,29 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     let cwd = repo ?? folder
     const run = roleSettings(v, role)
     const lines = factLines(facts, role !== Role.Work)
-    // A sandboxed agent can't start in Dominus's own checkout, nor add a
-    // worktree to it (agents/worktree.ts): it starts in the ticket's
-    // worktree, found or made first. Only a worker makes a new branch.
+    // A reviewer or tester reads the ticket's branch, and the repo's own
+    // checkout may have any branch out, one that changes as you work, so
+    // it starts in the ticket's worktree, found or made first. A sandboxed
+    // worker in Dominus's own checkout does too, since it can't start
+    // there nor add a worktree to it (agents/worktree.ts). Only a worker
+    // makes a new branch. A reviewer or tester with no branch found starts
+    // in the repo, where its skill finds the change and reads it in a
+    // worktree of its own.
     const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
     const hub: string[] = []
-    if (run.sandbox && isCheckout(cwd)) {
+    const guarded = run.sandbox && isCheckout(cwd)
+    if (guarded || (role !== Role.Work && isRepo(cwd))) {
       const fresh = role === Role.Work ? `${ticket.key}-${slug(ticket.title)}` : null
       const made = await ticketWorktree({ run: io.run, log }, cwd, ticket.key, fresh)
-      if (!made) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
-      if ('err' in made) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: made.err }) }))
-      where.push(`Worktree: ${tilde(made.path)} (branch ${made.branch})`)
-      hub.push(MADE_WORKTREE)
-      cwd = made.path
+      if (!made && guarded) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
+      if (made && 'err' in made) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: made.err }) }))
+      if (made) {
+        where.push(`Worktree: ${tilde(made.path)} (branch ${made.branch})`)
+        // The checkout itself may be the one with the branch out: it's
+        // the user's, not one made for this agent.
+        if (made.path !== realpathSync(cwd)) hub.push(MADE_WORKTREE)
+        cwd = made.path
+      }
     }
     const spec: TicketSpec = {
       kind: 'ticket',

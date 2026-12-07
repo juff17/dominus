@@ -49,11 +49,20 @@ The diff is `git diff origin/<base>...<branch>`.
 
 ## 2. Get to the code
 
-With `--fix`, work in the branch's worktree. If it has none, make one with
-`git worktree add .claude/worktrees/<branch> <branch>`. Either way, enter it
-with EnterWorktree. Never fix in the user's own checkout.
+Work in the branch's worktree in either mode, never in the user's own
+checkout: it may have another branch out, or switch while you read. If the
+hub started you in it (`Worktree:`), you're there already.
 
-With `--feedback`, read the code without changing anything.
+With `--fix`, if the branch has no worktree, make one with
+`git worktree add .claude/worktrees/<branch> <branch>`, then enter it with
+EnterWorktree.
+
+With `--feedback`, if the branch has no worktree, make a detached one, so no
+branch is made, with `git worktree add --detach .claude/worktrees/review-<branch> <ref>`.
+`<ref>` is the PR's head, `origin/<branch>`, or the local branch for a
+ticket's branch only on this machine. Enter it with EnterWorktree. If it
+was there from an earlier review, run `git checkout --detach <ref>` in it,
+so you read the latest. Then read the code without changing anything.
 
 ## 3. Read what the change is for
 

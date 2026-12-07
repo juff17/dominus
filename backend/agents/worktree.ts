@@ -47,17 +47,23 @@ const holdsKey = (key: string) => {
 // The worktree for a ticket in the checkout, as ticket-work's step 5 would
 // find or make it: one whose branch holds the key, else a worktree for such
 // a branch (local, then origin's), else, given `fresh`, a new branch of that
-// name. null when there's nothing to start in and no `fresh`.
+// name. null when there's nothing to start in and no `fresh`. A checkout
+// that has the branch out itself is the answer too (`path` is then the
+// checkout), since git won't add a second worktree for that branch.
 export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: string | null): Promise<Made | null> {
   const repo = realpathSync(cwd)
   const has = holdsKey(key)
   const list = await io.run(['git', '-C', repo, 'worktree', 'list', '--porcelain'])
   if (!list.ok) return { err: (list.err || list.out).trim() }
+  let own: { path: string; branch: string } | null = null
   for (const entry of list.out.split('\n\n')) {
     const path = entry.match(/^worktree (.+)$/m)?.[1]
     const branch = entry.match(/^branch refs\/heads\/(.+)$/m)?.[1]
-    if (path && branch && path !== repo && has(branch)) return { path, branch }
+    if (!path || !branch || !has(branch)) continue
+    if (path !== repo) return { path, branch }
+    own = { path, branch }
   }
+  if (own) return own
   const refs = await io.run(['git', '-C', repo, 'for-each-ref', '--format=%(refname)', 'refs/heads', 'refs/remotes/origin'])
   if (!refs.ok) return { err: (refs.err || refs.out).trim() }
   const names = refs.out.split('\n').filter(Boolean)

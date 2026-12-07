@@ -317,6 +317,40 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   assert.equal(spawned.length, n)
 })
 
+// A reviewer in the repo's own checkout read whatever branch it had out,
+// which another ticket's agent may have switched.
+test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, and in the repo when it has no branch", async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const repo = join(dir, 'payouts')
+  mkdirSync(join(repo, '.git'), { recursive: true })
+  const real = realpathSync(repo)
+  const tree = join(real, '.claude', 'worktrees', 'ENG-1-retry')
+  const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, 'tickets.folder': repo }) as Settings
+  w.run = async args => ({ ok: true, out: args.includes('list') ? `worktree ${real}\nHEAD 0\nbranch refs/heads/main\n\nworktree ${tree}\nHEAD 1\nbranch refs/heads/ENG-1-retry\n` : '', err: '', exit: 0 })
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  await fx.refresh()
+  for (const role of ['review', 'test'] as const) {
+    const r = await fx.start(BOARD.unassigned[0], role, false)
+    assert.equal(r.tone, 'ok', r.message)
+    assert.equal(spawned.at(-1)?.cwd, tree)
+    assert.ok(!spawned.at(-1)?.args.includes('--settings'), 'the sandbox is off')
+    const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
+    assert.ok(prompt.includes(`Worktree: ${tree} (branch ENG-1-retry)`))
+    assert.match(prompt.at(-1) ?? '', /You start in your own worktree, made for this task/)
+  }
+  // ENG-2 has no branch: the skill finds the change from the repo.
+  const r = await fx.start(BOARD.unassigned[1], 'review', false)
+  assert.equal(r.tone, 'ok', r.message)
+  assert.equal(spawned.at(-1)?.cwd, repo)
+  assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Worktree: '))
+  // A worker makes its own worktree with its skill.
+  await fx.start(BOARD.unassigned[0], 'work', true)
+  assert.equal(spawned.at(-1)?.cwd, repo)
+})
+
 test('an agent refused for an untrusted folder says how to trust it', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
