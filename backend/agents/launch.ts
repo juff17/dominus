@@ -61,7 +61,8 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 're
 // factLines), one each, then your instructions for that role
 // (~/.config/dominus/prompts/<ticket|review|test>.md). A tester always runs
 // with --chrome, for the browser it tests in.
-export type TicketSpec = SpecBase & { kind: 'ticket'; url: string; lines: string[]; role?: Role; fix?: boolean }
+// `hub` is sentences the code adds for this agent, as a task's are.
+export type TicketSpec = SpecBase & { kind: 'ticket'; url: string; lines: string[]; role?: Role; fix?: boolean; hub?: string[] }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec
 
 // Every agent runs in the background: `claude --bg`, which prints its id and
@@ -143,7 +144,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   }
   if (spec.kind === 'ticket') {
     const role = spec.role ?? Role.Work
-    const own = [spec.sandbox && SANDBOX, oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
+    const own = [spec.sandbox && SANDBOX, ...(spec.hub ?? []), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
     const prompt = [`${skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }

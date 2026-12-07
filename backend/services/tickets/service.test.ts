@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -282,6 +282,38 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   await fx.start(BOARD.unassigned[1], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, folder)
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Folder: ${folder}`))
+})
+
+// TB-21: a sandboxed worker on a Dominus ticket was refused, as its repo is
+// Dominus's own checkout. It starts in the ticket's worktree, made first.
+test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's worktree", async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const checkout = realpathSync(join(import.meta.dirname, '..', '..', '..'))
+  const made = join(checkout, '.claude', 'worktrees', 'ENG-1-eng-1-title')
+  const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, 'tickets.folder': checkout, 'tickets.handoff.sandbox': true, 'tickets.review.sandbox': true }) as Settings
+  const ran: string[][] = []
+  w.run = async args => {
+    ran.push(args)
+    return { ok: true, out: args.includes('list') ? `worktree ${checkout}\nHEAD 0\nbranch refs/heads/main\n` : '', err: '', exit: 0 }
+  }
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  await fx.refresh()
+  const r = await fx.start(BOARD.unassigned[0], 'work', true)
+  assert.equal(r.tone, 'ok', r.message)
+  assert.deepEqual(ran.at(-1), ['git', '-C', checkout, 'worktree', 'add', '-b', 'ENG-1-eng-1-title', made, 'HEAD'])
+  assert.equal(spawned.at(-1)?.cwd, made)
+  const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
+  assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (branch ENG-1-eng-1-title)')))
+  assert.match(prompt.at(-1) ?? '', /You start in your own worktree, made for this task/)
+  // A reviewer has no branch to review yet, so it isn't started.
+  const n = spawned.length
+  const review = await fx.start(BOARD.unassigned[1], 'review', false)
+  assert.equal(review.tone, 'bad')
+  assert.match(review.message, /^ENG-2: a sandboxed reviewer can't start in Dominus itself/)
+  assert.equal(spawned.length, n)
 })
 
 test('an agent refused for an untrusted folder says how to trust it', async t => {

@@ -53,6 +53,9 @@ From the hub: <the user's instructions for ticket agents>
   the status ids that count as that column. It may read `none found`.
 - **Repo** is the repo the hub picked, and the current directory. In its
   place, **Folder** holds the user's repos, and you pick the repo (step 5).
+- **Worktree**, after Repo, is the ticket's worktree and branch, which the
+  hub found or made before it started you there: the current directory.
+  The sandbox keeps you from making another, so skip step 5 and work in it.
 
 The hub read these when the ticket was started, so read the ticket again before
 you act on them (step 2).

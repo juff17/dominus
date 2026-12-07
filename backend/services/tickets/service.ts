@@ -30,6 +30,9 @@ import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
+import { isCheckout } from '../../agents/sandbox.ts'
+import { ticketWorktree } from '../../agents/worktree.ts'
+import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 
 const log = logger('tickets')
 
@@ -487,9 +490,23 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
     const facts = handoffFacts(tr.id, configOf(io.env(), v).site, ticket, s.me, b)
     const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
-    const cwd = repo ?? folder
+    let cwd = repo ?? folder
     const run = roleSettings(v, role)
     const lines = factLines(facts, role !== Role.Work)
+    // A sandboxed agent can't start in Dominus's own checkout, nor add a
+    // worktree to it (agents/worktree.ts): it starts in the ticket's
+    // worktree, found or made first. Only a worker makes a new branch.
+    const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
+    const hub: string[] = []
+    if (run.sandbox && isCheckout(cwd)) {
+      const fresh = role === Role.Work ? `${ticket.key}-${slug(ticket.title)}` : null
+      const made = await ticketWorktree({ run: io.run, log }, cwd, ticket.key, fresh)
+      if (!made) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
+      if ('err' in made) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: made.err }) }))
+      where.push(`Worktree: ${tilde(made.path)} (branch ${made.branch})`)
+      hub.push(MADE_WORKTREE)
+      cwd = made.path
+    }
     const spec: TicketSpec = {
       kind: 'ticket',
       role,
@@ -500,7 +517,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       effort: run.effort,
       sandbox: run.sandbox,
       url: ticket.url,
-      lines: [...lines, repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`],
+      lines: [...lines, ...where],
+      hub,
       // The worker keeps the name it always had, so its card finds it.
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }

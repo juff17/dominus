@@ -1021,6 +1021,7 @@
       "starting": "Starting a {role} on {key}…",
       "startFailed": "{key}: the agent didn't start: {err}",
       "untrusted": "{key}: Claude Code doesn't trust {dir} yet. Run claude there once and accept, then start it again",
+      "noBranch": "{key}: a sandboxed {role} can't start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
       "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent"
     },
     "roles": {

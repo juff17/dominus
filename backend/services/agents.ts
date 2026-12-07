@@ -14,6 +14,7 @@ import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
 import { type BgSpawn, type LaunchSpec, type TaskSpec, launch } from '../agents/launch.ts'
 import { isCheckout } from '../agents/sandbox.ts'
+import { newWorktree } from '../agents/worktree.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
 import { answerKey, permissionTool, promptShown, sessionWaiting } from '../agents/permission.ts'
 import type { StopWorld } from '../agents/stop.ts'
@@ -23,9 +24,7 @@ import { brief, clean } from '../core/plain.ts'
 import type { RunResult, Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
-import { existsSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import { startInBackground } from './launch.ts'
 import { type Check, type Result, bad, info, ok, warn } from './result.ts'
 
@@ -286,27 +285,12 @@ export function agentServices(w: AgentWorld): AgentServices {
   const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, w)
 
   // A sandboxed agent can't start in Dominus's own checkout (sandboxRefusal),
-  // but one asked to work in its own worktree needn't: its worktree is made
-  // first, where EnterWorktree puts one, from what the checkout has out, and
-  // it starts there. A name taken by a folder or branch gets -2, -3 and on.
+  // but one asked to work in its own worktree needn't: agents/worktree.ts
+  // makes it first, and it starts there.
   async function madeWorktree(spec: TaskSpec, name: string): Promise<{ spec: TaskSpec } | { err: string }> {
-    const repo = realpathSync(spec.cwd)
-    let err = ''
-    for (let n = 1; n <= 9; n++) {
-      const dir = n === 1 ? name : `${name}-${n}`
-      const path = join(repo, '.claude', 'worktrees', dir)
-      if (existsSync(path)) continue
-      const branch = `worktree-${dir}`
-      const r = await w.run(['git', '-C', repo, 'worktree', 'add', '-b', branch, path, 'HEAD'])
-      if (r.ok) {
-        w.log.info('agent worktree made', { id: name, path, branch })
-        return { spec: { ...spec, cwd: path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] } }
-      }
-      err = (r.err || r.out).trim()
-      if (!/already exists/.test(err)) break
-    }
-    w.log.error('agent worktree not made', { id: name, err })
-    return { err: err || 'every name is taken' }
+    const made = await newWorktree(w, spec.cwd, name, dir => `worktree-${dir}`)
+    if ('err' in made) return made
+    return { spec: { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] } }
   }
 
   // claude --bg prints the job's id and returns. `jobId` is '' unless it ran.
