@@ -61,6 +61,23 @@ test('the branch base lists everything since main, committed or not, new files t
   )
 })
 
+test("a sandbox's empty stand-in for an ignored folder isn't a new file", async () => {
+  const { dir } = repo()
+  writeFileSync(join(dir, '.gitignore'), '.idea/\n')
+  writeFileSync(join(dir, '.idea'), '')
+  mkdirSync(join(dir, '.claude'))
+  writeFileSync(join(dir, '.claude', 'skills'), '')
+  writeFileSync(join(dir, 'empty.txt'), '')
+  writeFileSync(join(dir, '.git', 'info', 'exclude'), '.claude/skills/\n')
+  const c = await changesOf(gitAsync, dir, { base: 'work' })
+  assert.deepEqual(
+    c.files.map(f => f.path),
+    ['.gitignore', 'empty.txt', 'link', 'new.txt', 'src/b.txt'],
+  )
+  assert.equal(c.counts.work, 5)
+  assert.equal((await fileDiffOf(gitAsync, dir, '.idea', { base: 'work' })).diff, '')
+})
+
 test('the uncommitted base and one commit each list their own files', async () => {
   const { dir, git } = repo()
   const work = await changesOf(gitAsync, dir, { base: 'work' })

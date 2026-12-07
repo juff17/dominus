@@ -131,10 +131,37 @@ async function rangeOf(w: Where, base: Base): Promise<{ from: string; to: string
 
 const diffArgs = (what: string[], from: string, to: string, space: boolean): string[] => ['diff', '--no-textconv', '-M', '-z', ...what, ...(space ? ['-w'] : []), END, from, ...(to ? [to] : [])]
 
-// The files git lists as untracked, those .gitignore leaves out aside.
+// The files git lists as untracked, those .gitignore leaves out aside. The
+// sandbox leaves empty files at paths it hides (.idea), which a folder
+// pattern (.idea/) doesn't match, so those are checked as folders.
 async function untracked(w: Where): Promise<string[]> {
   const out = await w.git(w.root, ['ls-files', '--others', '--exclude-standard', '-z'])
-  return out.split('\0').filter(Boolean).slice(0, MAX_UNTRACKED)
+  const paths = out.split('\0').filter(Boolean).slice(0, MAX_UNTRACKED)
+  const empty = (await eachLimited(paths, async p => ((await isEmpty(join(w.root, p))) ? `${p}/` : ''))).filter(Boolean)
+  if (!empty.length) return paths
+  const asFolders = await ignoredOf(w, empty)
+  return paths.filter(p => !asFolders.has(`${p}/`))
+}
+
+// Inside a sandbox the empty file reads as /dev/null.
+async function isEmpty(full: string): Promise<boolean> {
+  try {
+    const st = await lstat(full)
+    return st.size === 0 && (st.isFile() || st.isCharacterDevice())
+  } catch (err) {
+    if (log.enabled('debug')) log.debug('untracked file unread', { path: full, err: errorMessage(err) })
+    return false
+  }
+}
+
+// No -z: it needs stdin. A name git quotes stays listed.
+async function ignoredOf(w: Where, paths: string[]): Promise<Set<string>> {
+  try {
+    return new Set((await w.git(w.root, ['-c', 'core.quotePath=false', 'check-ignore', '--no-index', '--', ...paths])).split('\n').filter(Boolean))
+  } catch (err) {
+    if (isGitFailure(err) && err.exit === 1) return new Set()
+    throw err
+  }
 }
 
 // An untracked file's text as git would show it: a link's target, or the
