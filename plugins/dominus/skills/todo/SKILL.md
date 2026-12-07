@@ -68,12 +68,15 @@ Search only to find the repo. Don't start on the item.
 
 ## Adding
 
-Call `add_todo` with `title`, `category`, `folder`, and `type` and `note`
-when the item has them.
+Call `add_todo` with a list of `todos`, each with `title`, `category`,
+`folder`, and `type` and `note` when the item has them.
 
-When the user lists several items, add each one with its own call. After
-adding, say in one line what you added, its id and repo, for example
-"Added `k3f` (follow-up, dotfiles): Add a test for the /settings fix".
+When the user lists several items, pass them all in one call, not one call
+per item. It answers one line per todo, in the order given: `added` with its
+id and repo, or `not added` and why. After adding, say in one line per item
+what you added, its id and repo, for example "Added `k3f` (follow-up,
+dotfiles): Add a test for the /settings fix", and tell the user which ones
+weren't added.
 
 ## Filing from the Todo screen
 

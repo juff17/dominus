@@ -263,6 +263,63 @@ test('withdraw_proposal with one id is one withdraw, a hand-back too; with none 
   assert.match((await callTool(api, 'withdraw_proposal', { id: '5-push-handed' })).content[0].text, /ids is required/)
 })
 
+test('add_todo adds each todo through the one add route and answers its id and repo in order, not the records', async () => {
+  let n = 0
+  const api = fakeApi({
+    'POST /v1/todos': () => {
+      const body = api.calls.at(-1)?.body as { title: string; category?: string }
+      if (body.category === 'nope') return { status: 422, body: { type: 'invalid', title: 'Not a category', status: 422, errors: [{ field: 'category', message: 'unknown' }] } }
+      if (!body.title) return { status: 422, body: { type: 'invalid', title: 'title is required', status: 422 } }
+      n++
+      return { status: 201, body: { id: `t${n}`, repo: n === 1 ? 'dominus' : 'none', title: 'A long record', origin: {} } }
+    },
+  })
+  const r = await callTool(api, 'add_todo', {
+    todos: [{ title: 'One', category: 'bug', folder: '/r', note: 'n' }, { title: 'Bad', category: 'nope' }, { title: '' }, 'x', { title: 'T', repo: 'r' }, { category: 'bug' }, { title: 'Two', type: 'chore' }],
+  })
+  assert.equal(r.isError, false)
+  assert.equal(
+    r.content[0].text,
+    [
+      '1: added t1 in dominus',
+      '2: not added: Not a category (422 invalid); category: unknown',
+      '3: not added: title is required (422 invalid)',
+      '4: not added: a todo is an object',
+      "5: not added: repo is not one of this tool's arguments",
+      '6: not added: title is required',
+      '7: added t2 in none',
+    ].join('\n'),
+  )
+  assert.deepEqual(
+    api.calls.map(c => [c.method, c.path, c.body]),
+    [
+      ['POST', '/v1/todos', { title: 'One', category: 'bug', note: 'n', folder: '/r' }],
+      ['POST', '/v1/todos', { title: 'Bad', category: 'nope' }],
+      ['POST', '/v1/todos', { title: '' }],
+      ['POST', '/v1/todos', { title: 'Two', type: 'chore' }],
+    ],
+  )
+  const one = await callTool(api, 'add_todo', { todos: [{ title: 'Alone' }] })
+  assert.deepEqual([one.isError, one.content[0].text], [false, '1: added t3 in none'])
+  assert.equal((await callTool(api, 'add_todo', { todos: [{ title: 'Bad', category: 'nope' }] })).isError, true)
+  assert.equal((await callTool(api, 'add_todo', { todos: [] })).isError, true)
+  assert.match((await callTool(api, 'add_todo', { title: 'Old shape' })).content[0].text, /todos is required/)
+})
+
+test('add_todo with dominusd unreachable says so for that todo and the rest, keeping the ones already added', async () => {
+  let n = 0
+  const api: Api = {
+    call: async () => {
+      if (n++ === 0) return { status: 201, body: { id: 'a1', repo: 'r' } }
+      throw new Unreachable('dominusd is not running')
+    },
+  }
+  const r = await callTool(api, 'add_todo', { todos: [{ title: 'A' }, { title: 'B' }, { title: 'C' }] })
+  assert.equal(r.isError, false)
+  assert.equal(r.content[0].text, '1: added a1 in r\n2: not added: dominusd is not running\n3: not added: dominusd is not running')
+  assert.equal(n, 2)
+})
+
 test('wait_for_proposal polls until settled, says when it is gone, and gives up at its time', async () => {
   let n = 0
   const states = [{ status: 'pending' }, { status: 'pending', isRunning: true }, { status: 'done', isRunning: false, result: { isOk: true } }]

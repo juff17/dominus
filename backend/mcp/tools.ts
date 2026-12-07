@@ -247,6 +247,51 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
 
 const IDS = (description: string): Schema => ({ type: 'array', items: ID, minItems: 1, description })
 
+// ------------------------------------------------------------ todos
+
+const TODO = obj(
+  {
+    title: prop('The todo', { minLength: 1 }),
+    category: prop('One of the categories list_todos names'),
+    type: prop('One of the types list_todos names'),
+    note: prop('More detail'),
+    folder: prop('The folder it belongs to (default: the default folder in Settings)'),
+  },
+  ['title'],
+)
+
+// Each todo on its own through the one add route, as proposeComments does
+// with comments: one line per todo in the order given, its new id and repo or
+// why not, rather than each todo's record. An error only when none was added.
+async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
+  const todos = args.todos as unknown[]
+  if (!todos.length) return { text: 'todos must hold at least one todo', isError: true }
+  const lines: string[] = []
+  let added = 0
+  for (const [i, t] of todos.entries()) {
+    const head = `${i + 1}:`
+    const bad = isObj(t) ? argsProblem(TODO, t) : 'a todo is an object'
+    if (bad) {
+      lines.push(`${head} not added: ${bad}`)
+      continue
+    }
+    let r: ApiReply
+    try {
+      r = await cx.api.call(OPS.addTodo.method, OPS.addTodo.path, some(t as Args, ['title', 'category', 'type', 'note', 'folder']))
+    } catch (err) {
+      if (!(err instanceof Unreachable)) throw err
+      for (let n = i + 1; n <= todos.length; n++) lines.push(`${n}: not added: ${err.message}`)
+      break
+    }
+    if (r.status >= 200 && r.status < 300) {
+      const todo = r.body as { id?: string; repo?: string }
+      added++
+      lines.push(`${head} added ${todo.id} in ${todo.repo}`)
+    } else lines.push(`${head} not added: ${problemText(r, OPS.addTodo).replaceAll('\n', '; ')}`)
+  }
+  return { text: lines.join('\n'), ...(added ? {} : { isError: true }) }
+}
+
 // ------------------------------------------------------------ the tools
 
 export const TOOLS: readonly Tool[] = [
@@ -365,13 +410,15 @@ export const TOOLS: readonly Tool[] = [
   apiTool('dismiss_note', 'Dismiss one of your own tray notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
 
   // Todos
-  apiTool(
-    'add_todo',
-    "Add an item to the user's todo list, only when they asked for it.",
-    obj({ title: prop('The todo'), category: prop('One of the categories list_todos names'), type: prop('One of the types list_todos names'), note: prop('More detail'), folder: prop('The folder it belongs to (default: the default folder in Settings)') }, ['title']),
-    OPS.addTodo,
-    a => ({ body: some(a, ['title', 'category', 'type', 'note', 'folder']) }),
-  ),
+  {
+    name: 'add_todo',
+    description:
+      "Add items to the user's todo list, only when they asked for them: every todo given, in one call. Says for each, in the order given, its new id and repo, or why it wasn't added.",
+    inputSchema: obj({ todos: { type: 'array', items: TODO, minItems: 1, description: 'The todos to add' } }, ['todos']),
+    isReadOnly: false,
+    op: OPS.addTodo,
+    run: addTodos,
+  },
   apiTool(
     'edit_todo',
     'Change a todo the user asked you to change.',
