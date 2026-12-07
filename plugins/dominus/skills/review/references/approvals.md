@@ -70,9 +70,11 @@ Then call `get_proposal` with each id. Each has a `title` and a `status`.
 | `failed` | GitHub or GitLab refused it, often for a line outside the diff. `result.message` says why |
 
 A failed comment stays in the tray. Move it to a changed line and propose it
-again, then withdraw the failed one with `withdraw_proposal`: a comment on
-another line is a new proposal, which doesn't replace it. Or leave it for the
-user to dismiss.
+again: a comment on another line is a new proposal, which doesn't replace the
+failed one. Once every failed comment is proposed again, withdraw all the
+failed ones in one `withdraw_proposal` call, with their ids in `ids`. It
+answers one line per id, and an id it couldn't withdraw says why. Or leave
+them for the user to dismiss.
 
 In the report, say how many you proposed, how many were posted or rejected,
 which are still waiting, and any that failed.

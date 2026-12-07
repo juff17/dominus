@@ -156,38 +156,40 @@ async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
   }
 }
 
-// ------------------------------------------------------------ todos
+// ------------------------------------------------------------ lists of ids
 
 const ID_RE = new RegExp(String(ID.pattern))
 
-// Each id on its own through the one-todo route (no batch route, so the MCP
-// token's routes stay as they are), one line per id rather than each todo's
-// record. An error only when none was marked done. dominusd unreachable
-// stops the rest, which would fail the same way.
-async function finishTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
+type EachId = { what: string; op: Op; path: (id: string) => string; body?: unknown; did: string; didNot: string; listedBy: string }
+
+// Each id on its own through the one-thing route (no batch route, so the MCP
+// token's routes stay as they are), one line per id rather than each
+// record. An error only when none went through. dominusd unreachable stops
+// the rest, which would fail the same way.
+async function eachId(args: Args, cx: ToolContext, e: EachId): Promise<ToolResult> {
   const ids = [...new Set((args.ids as unknown[]).map(String))]
-  if (!ids.length) return { text: 'ids must name at least one todo', isError: true }
+  if (!ids.length) return { text: `ids must name at least one ${e.what}`, isError: true }
   const lines: string[] = []
-  let done = 0
+  let ok = 0
   for (const [i, id] of ids.entries()) {
     if (!ID_RE.test(id)) {
-      lines.push(`${id}: not done: not a todo id; use the id list_todos gives`)
+      lines.push(`${id}: ${e.didNot}: not a ${e.what} id; use the id ${e.listedBy} gives`)
       continue
     }
     let r: ApiReply
     try {
-      r = await cx.api.call(OPS.changeTodo.method, `/v1/todos/${enc(id)}`, { isDone: true })
+      r = await cx.api.call(e.op.method, e.path(enc(id)), e.body)
     } catch (err) {
       if (!(err instanceof Unreachable)) throw err
-      for (const rest of ids.slice(i)) lines.push(`${rest}: not done: ${err.message}`)
+      for (const rest of ids.slice(i)) lines.push(`${rest}: ${e.didNot}: ${err.message}`)
       break
     }
     if (r.status >= 200 && r.status < 300) {
-      done++
-      lines.push(`${id}: done`)
-    } else lines.push(`${id}: not done: ${problemText(r, OPS.changeTodo).replaceAll('\n', '; ')}`)
+      ok++
+      lines.push(`${id}: ${e.did}`)
+    } else lines.push(`${id}: ${e.didNot}: ${problemText(r, e.op).replaceAll('\n', '; ')}`)
   }
-  return { text: lines.join('\n'), ...(done ? {} : { isError: true }) }
+  return { text: lines.join('\n'), ...(ok ? {} : { isError: true }) }
 }
 
 // ------------------------------------------------------------ review comments
@@ -242,6 +244,8 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
   }
   return { text: lines.join('\n'), ...(proposed ? {} : { isError: true }) }
 }
+
+const IDS = (description: string): Schema => ({ type: 'array', items: ID, minItems: 1, description })
 
 // ------------------------------------------------------------ the tools
 
@@ -333,13 +337,15 @@ export const TOOLS: readonly Tool[] = [
     op: OPS.getProposal,
     run: waitFor,
   },
-  apiTool(
-    'withdraw_proposal',
-    'Withdraw one of your proposals, waiting or failed, so the user no longer sees it; or take a hand-back once you have done it. Nothing is sent.',
-    obj({ id: ID }, ['id']),
-    OPS.withdrawProposal,
-    a => ({ path: `/v1/proposals/${enc(String(a.id))}/withdraw` }),
-  ),
+  {
+    name: 'withdraw_proposal',
+    description:
+      'Withdraw your proposals, waiting or failed, so the user no longer sees them; or take a hand-back once you have done it. Every id given, in one call. Nothing is sent. Says for each id whether it was withdrawn, and why not.',
+    inputSchema: obj({ ids: IDS('The proposals to withdraw, as list_my_proposals or the propose tool gave their ids') }, ['ids']),
+    isReadOnly: false,
+    op: OPS.withdrawProposal,
+    run: (args, cx) => eachId(args, cx, { what: 'proposal', op: OPS.withdrawProposal, path: id => `/v1/proposals/${id}/withdraw`, did: 'withdrawn', didNot: 'not withdrawn', listedBy: 'list_my_proposals' }),
+  },
   apiTool(
     'approve_my_proposal',
     "Approve one of your own proposals, only where the user's Settings > Approvals sets its kind to agent. It runs exactly what you proposed and says how it went.",
@@ -376,10 +382,10 @@ export const TOOLS: readonly Tool[] = [
   {
     name: 'finish_todo',
     description: 'Mark todos done, when the user says they are: every id given, in one call. Says for each id whether it was marked done, and why not.',
-    inputSchema: obj({ ids: { type: 'array', items: ID, minItems: 1, description: 'The todos to mark done, as list_todos gave their ids' } }, ['ids']),
+    inputSchema: obj({ ids: IDS('The todos to mark done, as list_todos gave their ids') }, ['ids']),
     isReadOnly: false,
     op: OPS.changeTodo,
-    run: finishTodos,
+    run: (args, cx) => eachId(args, cx, { what: 'todo', op: OPS.changeTodo, path: id => `/v1/todos/${id}`, body: { isDone: true }, did: 'done', didNot: 'not done', listedBy: 'list_todos' }),
   },
 
   // Forge

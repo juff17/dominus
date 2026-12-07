@@ -110,7 +110,7 @@ test("dominusd's problems come back as tool errors in words; a route it lacks ye
   const bad = await callTool(api, 'add_note', { title: 't', message: 'm' })
   assert.equal(bad.isError, true)
   assert.match(bad.content[0].text, /at most 120 characters \(422 invalid\)\ntitle: too long/)
-  assert.match((await callTool(api, 'withdraw_proposal', { id: '9-x' })).content[0].text, /doesn't serve POST \/v1\/proposals\/\{proposalId\}\/withdraw yet/)
+  assert.match((await callTool(api, 'withdraw_proposal', { ids: ['9-x'] })).content[0].text, /9-x: not withdrawn: dominusd doesn't serve POST \/v1\/proposals\/\{proposalId\}\/withdraw yet/)
   assert.match((await callTool(api, 'get_proposal', { id: '9-x' })).content[0].text, /gone/)
 })
 
@@ -226,6 +226,41 @@ test('propose_comment with dominusd unreachable says so for that comment and the
   assert.equal(r.isError, false)
   assert.equal(r.content[0].text, '1. a:1: proposed 1-comment-a, policy ask\n2. a:2: not proposed: dominusd is not running\n3. a:3: not proposed: dominusd is not running')
   assert.equal(n, 2)
+})
+
+test('withdraw_proposal withdraws each id through the one-proposal route, reporting the ones it can not and still withdrawing the rest', async () => {
+  const api = fakeApi({
+    'POST /v1/proposals/1-comment-a/withdraw': { status: 204, body: null },
+    'POST /v1/proposals/2-comment-b/withdraw': { status: 204, body: null },
+    'POST /v1/proposals/3-push-c/withdraw': { status: 404, body: { type: 'not-found', title: 'That proposal is gone', status: 404 } },
+    'POST /v1/proposals/4-reply-d/withdraw': { status: 403, body: { type: 'forbidden', title: "That proposal isn't yours", status: 403 } },
+  })
+  const r = await callTool(api, 'withdraw_proposal', { ids: ['1-comment-a', '3-push-c', '4-reply-d', '2-comment-b', '1-comment-a', 'a/b'] })
+  assert.equal(r.isError, false)
+  assert.equal(
+    r.content[0].text,
+    [
+      '1-comment-a: withdrawn',
+      '3-push-c: not withdrawn: That proposal is gone (404 not-found)',
+      "4-reply-d: not withdrawn: That proposal isn't yours (403 forbidden)",
+      '2-comment-b: withdrawn',
+      'a/b: not withdrawn: not a proposal id; use the id list_my_proposals gives',
+    ].join('\n'),
+  )
+  assert.deepEqual(
+    api.calls.map(c => [c.method, c.path, c.body]),
+    ['1-comment-a', '3-push-c', '4-reply-d', '2-comment-b'].map(id => ['POST', `/v1/proposals/${id}/withdraw`, undefined]),
+  )
+})
+
+test('withdraw_proposal with one id is one withdraw, a hand-back too; with none withdrawn it is an error', async () => {
+  const api = fakeApi({ 'POST /v1/proposals/5-push-handed/withdraw': { status: 204, body: null } })
+  const one = await callTool(api, 'withdraw_proposal', { ids: ['5-push-handed'] })
+  assert.deepEqual([one.isError, one.content[0].text], [false, '5-push-handed: withdrawn'])
+  assert.deepEqual(api.calls.map(c => [c.method, c.path]), [['POST', '/v1/proposals/5-push-handed/withdraw']])
+  assert.equal((await callTool(api, 'withdraw_proposal', { ids: ['9-gone'] })).isError, true)
+  assert.equal((await callTool(api, 'withdraw_proposal', { ids: [] })).isError, true)
+  assert.match((await callTool(api, 'withdraw_proposal', { id: '5-push-handed' })).content[0].text, /ids is required/)
 })
 
 test('wait_for_proposal polls until settled, says when it is gone, and gives up at its time', async () => {
