@@ -10,6 +10,11 @@ export const OWN_WORKTREE =
 // one asked for its own worktree in Dominus's checkout, services/agents.ts).
 export const MADE_WORKTREE = 'You start in your own worktree, made for this task: do all the work in it, and make no other.'
 
+// For a ticket agent the hub started in the worktree of the ticket's
+// existing branch (services/tickets), so it carries on rather than starts over.
+export const FOUND_WORKTREE =
+  "You start in the worktree of this ticket's existing branch, which I found: carry on from the work already on it, do all the work there, and make no other."
+
 // Excluded commands match only when nothing is chained to them, and the
 // sandbox's placeholders at the worktree root make git add -A fail.
 // Throwaway scripts stay out of what gets staged. A push or a new PR goes

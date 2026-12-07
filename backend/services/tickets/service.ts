@@ -33,7 +33,7 @@ import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
-import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
+import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
 
 const log = logger('tickets')
 
@@ -505,28 +505,31 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     let cwd = repo ?? folder
     const run = roleSettings(v, role)
     const lines = factLines(facts, role !== Role.Work)
-    // A reviewer or tester reads the ticket's branch, and the repo's own
-    // checkout may have any branch out, one that changes as you work, so
-    // it starts in the ticket's worktree, found or made first. A sandboxed
-    // worker in Dominus's own checkout does too, since it can't start
-    // there nor add a worktree to it (agents/worktree.ts). Only a worker
-    // makes a new branch. A reviewer or tester with no branch found starts
-    // in the repo, where its skill finds the change and reads it in a
-    // worktree of its own.
+    // An agent in a repo starts in the worktree of the ticket's earlier
+    // branch, when there is one, and carries on there. A reviewer or tester
+    // with none starts in the repo, where its skill finds the change and
+    // reads it in a worktree of its own. A worker with none starts there
+    // too and makes its branch from origin's default, not whatever the
+    // checkout has out. A sandboxed agent can't start in Dominus's own
+    // checkout, nor add a worktree to it (agents/worktree.ts), so there it
+    // must have one: a worker gets a new branch, made here.
     const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
     const hub: string[] = []
     const guarded = run.sandbox && isCheckout(cwd)
-    if (guarded || (role !== Role.Work && isRepo(cwd))) {
-      const fresh = role === Role.Work ? `${ticket.key}-${slug(ticket.title)}` : null
-      const made = await ticketWorktree({ run: io.run, log }, cwd, ticket.key, fresh)
-      if (!made && guarded) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
-      if (made && 'err' in made) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: made.err }) }))
-      if (made) {
-        where.push(`Worktree: ${tilde(made.path)} (branch ${made.branch})`)
+    if (guarded || isRepo(cwd)) {
+      const fresh = guarded && role === Role.Work ? `${ticket.key}-${slug(ticket.title)}` : null
+      const tree = await ticketWorktree({ run: io.run, log }, cwd, ticket.key, fresh)
+      if (!tree && guarded) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
+      if (tree && 'err' in tree) {
+        if (guarded || role !== Role.Work) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: tree.err }) }))
+        // ticket-work looks for the branch itself from the repo.
+        log.warn('ticket worktree lookup failed', { id: ticket.key, role, path: cwd, err: tree.err })
+      } else if (tree) {
+        where.push(`Worktree: ${tilde(tree.path)} (${tree.found ? 'existing' : 'new'} branch ${tree.branch})`)
         // The checkout itself may be the one with the branch out: it's
         // the user's, not one made for this agent.
-        if (made.path !== realpathSync(cwd)) hub.push(MADE_WORKTREE)
-        cwd = made.path
+        if (tree.path !== realpathSync(cwd)) hub.push(tree.found ? FOUND_WORKTREE : MADE_WORKTREE)
+        cwd = tree.path
       }
     }
     const spec: TicketSpec = {

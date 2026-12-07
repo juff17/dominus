@@ -53,12 +53,22 @@ From the hub: <the user's instructions for ticket agents>
   the status ids that count as that column. It may read `none found`.
 - **Repo** is the repo the hub picked, and the current directory. In its
   place, **Folder** holds the user's repos, and you pick the repo (step 5).
-- **Worktree**, after Repo, is the ticket's worktree and branch, which the
-  hub found or made before it started you there: the current directory.
-  The sandbox keeps you from making another, so skip step 5 and work in it.
+- **Worktree**, after Repo, is the ticket's worktree and branch, and the
+  current directory. `existing branch` means the hub found earlier work on
+  the ticket there, so carry on from it. `new branch` means the hub made it.
+  Either way skip step 5 and work in it.
 
 The hub read these when the ticket was started, so read the ticket again before
 you act on them (step 2).
+
+Say where you start in one line as soon as you know it: at once when the
+facts hold Worktree, else when step 5 is done. Name the branch and its
+worktree, and say whether it's earlier work you carry on, with the number of
+commits it has past the default branch, or a new branch. For example "Found
+`ENG-412-retry-failed-payouts` with 3 commits in its worktree, carrying on
+there" or "No earlier work on ENG-412, started `ENG-412-retry-failed-payouts`".
+On an existing branch, fetch first and take what its remote has that it
+lacks with `git pull --ff-only`. If that can't fast-forward, say so and ask.
 
 Asked in chat instead ("work on ENG-412"), there is no facts block. Take the
 ticket from the user's key or link, and ask for one if they gave neither.
@@ -155,17 +165,19 @@ to 3 and run the git commands below in it with plain `git`, leaving out
    git -C <repo> branch -a -i --list '*<KEY>*'
    ```
 
-   If one exists, ask with AskUserQuestion: "Continue in `<branch>`" (one
-   option per branch found, at most three) or "Start fresh".
-   - **Continue** in a worktree that exists: EnterWorktree with its path.
-     A branch without a worktree, local or only on the remote:
+   If one exists, carry on in it without asking. Of several, take the one
+   with a worktree, else the one with the newest commit, and name the others
+   when you say where you start.
+   - A worktree that exists: EnterWorktree with its path.
+   - A branch without a worktree, local or only on the remote:
      `git -C <repo> worktree add .claude/worktrees/<branch> <branch>`, then
      EnterWorktree with that path.
-   - **Start fresh** uses the branch `<KEY>-<slug>-2` (or `-3`, and on, if
-     that is taken too), made as below.
-5. **Make the worktree.** Exactly one repo and nothing earlier, or Start
-   fresh: branch from the default branch as it is on the remote, so the
-   user's own checkout is never touched.
+
+   Start a new branch over earlier work only when the user asks. It is
+   `<KEY>-<slug>-2` (or `-3`, and on, if that is taken too), made as below.
+5. **Make the worktree.** Exactly one repo and nothing earlier, or the user
+   asked for a new branch: branch from the default branch as it is on the
+   remote, so the user's own checkout is never touched.
 
    ```bash
    git -C <repo> fetch --quiet origin

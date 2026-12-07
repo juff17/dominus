@@ -24,9 +24,18 @@ git worktree list | grep -i <KEY>
 git branch -a -i --list '*<KEY>*'
 ```
 
+With `Worktree:` in the prompt, that is the branch, and you need not look.
 With `Folder:`, look for that branch in each git repo under the folder, up
-to three levels down. If no branch or several turn up, ask with
-AskUserQuestion, one option per candidate.
+to three levels down. Of several, take the one with a worktree, else the one
+with the newest commit. If none turns up, ask with AskUserQuestion.
 
 For a PR or MR link, take its head branch and base from `gh pr view` or
 `glab mr view`. For a branch, compare it with `origin/<default>`.
+
+## Say what you found
+
+Before going on, say in one line which branch you're on and where: its
+worktree, found or made, or the repo you read it from. Give the number of
+commits it has past its base, and name any other branches that matched. For
+example "Found `ENG-412-retry-failed-payouts` with 3 commits in its worktree,
+reviewing it there".

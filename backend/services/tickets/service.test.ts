@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import type { ChildProcess } from 'node:child_process'
+import { type ChildProcess, execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsService } from './service.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
@@ -307,7 +308,7 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   assert.deepEqual(ran.at(-1), ['git', '-C', checkout, 'worktree', 'add', '-b', 'ENG-1-eng-1-title', made, 'HEAD'])
   assert.equal(spawned.at(-1)?.cwd, made)
   const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
-  assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (branch ENG-1-eng-1-title)')))
+  assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (new branch ENG-1-eng-1-title)')))
   assert.match(prompt.at(-1) ?? '', /You start in your own worktree, made for this task/)
   // A reviewer has no branch to review yet, so it isn't started.
   const n = spawned.length
@@ -338,17 +339,52 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
     assert.equal(spawned.at(-1)?.cwd, tree)
     assert.ok(!spawned.at(-1)?.args.includes('--settings'), 'the sandbox is off')
     const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
-    assert.ok(prompt.includes(`Worktree: ${tree} (branch ENG-1-retry)`))
-    assert.match(prompt.at(-1) ?? '', /You start in your own worktree, made for this task/)
+    assert.ok(prompt.includes(`Worktree: ${tree} (existing branch ENG-1-retry)`))
+    assert.match(prompt.at(-1) ?? '', /You start in the worktree of this ticket's existing branch/)
   }
   // ENG-2 has no branch: the skill finds the change from the repo.
   const r = await fx.start(BOARD.unassigned[1], 'review', false)
   assert.equal(r.tone, 'ok', r.message)
   assert.equal(spawned.at(-1)?.cwd, repo)
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Worktree: '))
-  // A worker makes its own worktree with its skill.
+  // A worker carries on in the branch's worktree too.
+  await fx.start(BOARD.unassigned[0], 'work', true)
+  assert.equal(spawned.at(-1)?.cwd, tree)
+})
+
+// An agent started on a ticket that has a branch already carries on there
+// rather than starting over, and is told it found it.
+test("an agent on a ticket with an earlier branch in its repo starts in that branch's worktree", async t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tickets-')))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const repo = join(dir, 'payouts')
+  mkdirSync(repo)
+  const git = (...args: string[]) => execFileSync('git', ['-C', repo, ...args], { stdio: 'ignore' })
+  git('init', '-q', '-b', 'main')
+  git('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'first')
+  const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, 'tickets.folder': repo, 'tickets.findRepo': true }) as Settings
+  w.run = async args => {
+    if (args[0] === 'git') return run(args)
+    return { ok: true, out: JSON.stringify({ structured_output: { repo, sure: true, candidates: [repo] } }), err: '', exit: 0 }
+  }
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  await fx.refresh()
+  // No branch yet: the worker starts in the repo and makes its own.
   await fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, repo)
+  assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Worktree: '))
+  git('branch', 'eng-1-retry-payouts')
+  const tree = join(repo, '.claude', 'worktrees', 'eng-1-retry-payouts')
+  for (const role of ['work', 'review', 'test'] as const) {
+    const r = await fx.start(BOARD.unassigned[0], role, true)
+    assert.equal(r.tone, 'ok', r.message)
+    assert.equal(spawned.at(-1)?.cwd, tree)
+    const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
+    assert.ok(prompt.includes(`Worktree: ${tree} (existing branch eng-1-retry-payouts)`), prompt.join('\n'))
+    assert.match(prompt.at(-1) ?? '', /You start in the worktree of this ticket's existing branch, which I found/)
+  }
 })
 
 test('an agent refused for an untrusted folder says how to trust it', async t => {

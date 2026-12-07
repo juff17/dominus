@@ -38,8 +38,9 @@ From the hub: <the user's instructions for reviewers>
 
 `Repo:` is the repo to review. `Folder:` in its place holds the user's
 repos, and you pick the one the ticket belongs to (step 1). `Worktree:`,
-after `Repo:`, is the branch's worktree, which the hub found or made and
-started you in: it is the branch to review, and the worktree step 2 wants.
+after `Repo:`, is the worktree of the ticket's existing branch, which the hub
+found and started you in: it is the branch to review, and the worktree step
+2 wants.
 
 ## 1. Find the change
 
