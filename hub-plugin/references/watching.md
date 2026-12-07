@@ -32,7 +32,7 @@ its `[watch] resumed` line.
 
 Keep re-arming until the skill's own last event, `[unwatched]`, or the user
 says stop. A watch that runs for hours is fine. After `[unwatched]`, never
-re-arm: the user stopped the watch from the Monitors popup.
+re-arm: the user stopped the watch from the desktop app's Monitors.
 
 ## Never `git stash`
 

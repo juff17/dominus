@@ -24,7 +24,7 @@ Rectangle {
 
     signal act(string action, string id)
     signal openLink(string url)
-    signal openHub()
+    signal openDesktop()
     signal close()
 
     readonly property var sections: [
@@ -377,9 +377,9 @@ Rectangle {
                     text: "Meta+A"
                 }
                 ActButton {
-                    label: inbox.say("openHub") + " ↗"
+                    label: inbox.say("openDesktop") + " ↗"
                     look: "link"
-                    onClicked: inbox.openHub()
+                    onClicked: inbox.openDesktop()
                 }
             }
 

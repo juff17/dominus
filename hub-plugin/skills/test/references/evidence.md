@@ -38,7 +38,7 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
    end.
 2. Propose it for approval with the
    `mcp__plugin_dominus_dominus__propose_jira` tool. It shows in the Agents
-   tray and Alt+A, where the user posts, edits or rejects it. Approving posts
+   tray and the desktop app's Approvals, where the user posts, edits or rejects it. Approving posts
    it: the hub attaches the screenshots and posts exactly the approved text
    itself. You never post to the ticket, and the comment tools are denied to
    you.
@@ -52,13 +52,13 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
    you approve Jira comments yourself with `approve_my_proposal`. Read the
    comment once more first, and never use it on one they rejected.
 3. Ask one AskUserQuestion: header "Jira", question "The Jira comment for
-   <KEY> is waiting in Alt+A. Done?", options "Done", "Stop". Then read the
+   <KEY> is waiting for your approval. Done?", options "Done", "Stop". Then read the
    proposal with the `get_proposal` tool and act on its `status`.
 
    | `status` | Do |
    | --- | --- |
    | `done` | The hub posted it. Put its `result.url` in the report |
-   | `failed` | The post failed. Put its `result.message` in the report; the user can approve it again in Alt+A once that's fixed (a token without the comment scopes, say) |
+   | `failed` | The post failed. Put its `result.message` in the report; the user can approve it again in the desktop app once that's fixed (a token without the comment scopes, say) |
    | `rejected` | Nothing was posted. Say so in the report |
    | `pending` | It's still waiting. Say so in the report and leave it |
 

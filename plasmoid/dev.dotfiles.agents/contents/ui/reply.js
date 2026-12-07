@@ -1,4 +1,4 @@
-// Reading what `ghostty-hub tray` printed, and how often to ask, apart from
+// Reading what dominus-tray printed, and how often to ask, apart from
 // the QML so a test can run it (tests/contract/widget.test.mjs).
 .pragma library
 
@@ -14,7 +14,7 @@ var IDLE_POLL_MS = 10000
 // stand in until they load, and for good if the tray command can't run.
 var FALLBACK = {
     title: "Agents",
-    openHub: "Open hub",
+    openDesktop: "Open Dominus",
     nothingRunning: "Nothing running",
     allQuiet: "All quiet. No agent is running.",
     actFailed: "The tray command failed: {err}",

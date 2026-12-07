@@ -1,6 +1,6 @@
 // The folders and files the hub's parts share, from lib/contract.json: a copy
-// of ghostty/core/contract.json, since Claude Code runs this plugin from a
-// copy of its own folder, which can't import ghostty/.
+// of backend/core/contract.json, since Claude Code runs this plugin from a
+// copy of its own folder, which can't import backend/.
 // tests/contract/shared-paths.test.mjs holds the copy to the original.
 //
 // Paths are joined as Python's os.path.join does, without collapsing `..`:

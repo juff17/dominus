@@ -4,6 +4,7 @@
 
 # where installs before ~/.config/dominus/prompts kept your instructions for agents
 ghostty/prompts/*.md
+backend/prompts/*.md
 
 # your tracker credentials, copied from .env.example at install
 .env

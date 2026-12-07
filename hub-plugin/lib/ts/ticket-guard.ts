@@ -5,7 +5,7 @@
 // reason the model reads.
 //
 // A ticket session is one whose first prompt holds /dominus:ticket-work,
-// which is how the Tickets popup (Alt+J) starts it. Review and test sessions
+// which is how the desktop app's Tickets screen starts it. Review and test sessions
 // (/dominus:review, /dominus:test) only read the ticket: they may not move or
 // edit it. None of them posts a comment: a comment is proposed, and the hub
 // posts exactly the approved text itself, so every comment tool is denied.

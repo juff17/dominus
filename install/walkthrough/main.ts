@@ -14,11 +14,12 @@
 
 import { writeFileSync } from 'node:fs'
 
-import { errorMessage, logger } from '../../ghostty/core/log.ts'
-import { ACCENT, BOLD, P, fg } from '../../ghostty/tui/palette.ts'
-import { load, set } from '../../ghostty/settings/settings.ts'
-import { row } from '../../ghostty/settings/catalog.ts'
+import { errorMessage, logger } from '../../backend/core/log.ts'
+import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
+import { load, set } from '../../backend/settings/settings.ts'
+import { row } from '../../backend/settings/catalog.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
+import { readHeader, writeHeader } from './layout.ts'
 import { type Current, type Picked, type Prompts, runPages } from './pages.ts'
 import { type Line, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
 import { plasma6, probe } from './probe.ts'
@@ -27,13 +28,13 @@ const log = logger('install')
 const RESET = '\x1b[0m'
 const c = (hex: string, s: string): string => `${fg(hex)}${s}\x1b[39m`
 
-// The hub's palette (tui/palette.ts), in the theme colour.
+// The hub's palette (core/palette.ts), in the theme colour.
 const theme = {
   prefix: { idle: c(ACCENT, '?'), done: c(P.green, '✔') },
   icon: { checked: c(ACCENT, '◉'), unchecked: c(P.overlay2, '◯'), cursor: c(ACCENT, '❯') },
   style: {
     highlight: (s: string) => c(ACCENT, s),
-    description: (s: string) => c(P.sub, s),
+    description: (s: string) => c(P.subtext0, s),
     disabled: (s: string) => c(P.overlay2, s),
     answer: (s: string) => c(ACCENT, s),
     keysHelpTip: (keys: [string, string][]) =>
@@ -61,7 +62,7 @@ const screen = {
   page(n: number, of: number, notes: string[] = []) {
     if (tty) process.stdout.write('\x1b[2J\x1b[H')
     out(c(P.overlay2, `dominus setup  ·  page ${n} of ${of}`))
-    for (const note of notes) out(c(P.sub, note))
+    for (const note of notes) out(c(P.subtext0, note))
     out()
   },
 }
@@ -69,7 +70,7 @@ const screen = {
 function current(saved: Answers, desktop: boolean): Current {
   const s = load()
   return {
-    header: s['layout.header'],
+    header: readHeader(),
     // Plasma not seen (over SSH, from a text console, plasmashell can't
     // answer) keeps the answer given before, rather than unlinking it.
     widget: saved.widget ?? desktop,
@@ -87,7 +88,6 @@ const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.han
 // Only what changed, so a setting left alone keeps following its default.
 function savePicked(now: Current, picked: Picked): void {
   const changes: [string, unknown, unknown][] = [
-    ['layout.header', now.header, picked.header],
     ['editor.app', now.editor, picked.editor],
     ['hub.restartStopped', now.restartStopped, picked.restartStopped],
     ['general.folder', now.folder, picked.folder],
@@ -95,12 +95,15 @@ function savePicked(now: Current, picked: Picked): void {
     ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
+  // The Ghostty workspace keeps its own: written whatever it was, so the
+  // file is there for ghostty-surface from the first run.
+  writeHeader(picked.header)
 }
 
 function draw(line: Line): string {
   const parts = [line.tone === 'head' ? `${BOLD}${line.text}${RESET}` : line.tone === 'dim' ? c(P.overlay2, line.text) : line.text]
   if (line.dim) parts.push(c(P.overlay2, line.dim))
-  if (line.size) parts.push(c(P.sub, line.size))
+  if (line.size) parts.push(c(P.subtext0, line.size))
   return parts.join('  ')
 }
 

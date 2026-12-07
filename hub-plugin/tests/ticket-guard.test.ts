@@ -213,7 +213,7 @@ test('the hook runs on both execute tools, through the Node shim', () => {
   assert.ok(entry)
   // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
   // Its own failure lets the call through, as a guard of one move should.
-  assert.ok(entry.hooks.some(h => h.command === '$HOME/.config/ghostty/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.ts || true'))
+  assert.ok(entry.hooks.some(h => h.command === '$HOME/.local/share/dominus/backend/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.ts || true'))
   for (const tool of ['executeWrite', 'executeDestructive']) assert.match(`mcp__plugin_atlassian_atlassian__${tool}`, new RegExp(`^(?:${entry.matcher})$`))
 })
 

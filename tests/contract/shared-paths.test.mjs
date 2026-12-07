@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, REPO, sandbox } from '../harness.mjs'
+import { BIN, CONF, GHOSTTY, REPO, sandbox } from '../harness.mjs'
 import { nodeJson } from '../fixtures/shell/lib.mjs'
 
 const JSON_PATH = join(CONF, 'core', 'contract.json')
@@ -62,7 +62,7 @@ test('the plugin’s copies of contract.json are the same file, and contract.sh 
   try {
     const r = spawnSync(process.execPath, [join(CONF, 'core', 'contract.ts'), 'sh'], { env: box.env, encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
-    assert.equal(readFileSync(join(BIN, 'lib', 'contract.sh'), 'utf8'), r.stdout, 'run `node ghostty/core/contract.ts sh > ghostty/bin/lib/contract.sh`')
+    assert.equal(readFileSync(join(BIN, 'lib', 'contract.sh'), 'utf8'), r.stdout, 'run `node backend/core/contract.ts sh > backend/bin/lib/contract.sh`')
   } finally {
     box.cleanup()
   }
@@ -85,19 +85,16 @@ console.log(JSON.stringify({
   dirs: pick(${JSON.stringify(Object.keys(contract.dirs))}, c.dir),
   files: pick(${JSON.stringify(Object.keys(contract.files))}, c.file),
   sockets: pick(${JSON.stringify(Object.keys(contract.sockets))}, c.socket),
-  users: { run: paths.RUN, layoutRun: paths.LAYOUT_RUN, tabChanged: paths.TAB_CHANGED, claude: paths.CLAUDE_FILE,
-    tabs: paths.TABS_SOCKET, layout: paths.LAYOUT_SOCKET, settings: settings.settingsFile(), logs: log.logDir(),
+  users: { run: paths.RUN, claude: paths.CLAUDE_FILE,
+    tabs: paths.TABS_SOCKET, settings: settings.settingsFile(), logs: log.logDir(),
     todos: todo.STORE, images: images.imagesDir('todo'), recents: prefs.storePaths().recents },
 }))`,
     )
     assert.deepEqual({ dirs: got.dirs, files: got.files, sockets: got.sockets }, want, name)
     assert.deepEqual(got.users, {
       run: want.dirs.run,
-      layoutRun: want.dirs.layoutRun,
-      tabChanged: want.files.tabChanged,
       claude: want.files.claude,
       tabs: want.sockets.tabs,
-      layout: want.sockets.layout,
       settings: want.files.settings,
       logs: want.files.logs,
       todos: want.files.todos,
@@ -131,18 +128,17 @@ test('shell: contract.sh and the libraries that source it resolve what the JSON 
   const vars = { dirs: contract.dirs, files: contract.files }
   const shName = n => `AH_${n.replace(/[A-Z]/g, c => `_${c}`).toUpperCase()}`
   each((name, env, want) => {
-    // ghostty-lib.sh as every bin/ script sources it, then what it set.
+    // dominus-lib.sh as every bin/ script sources it, then what it set.
     const lines = [
       ...Object.keys(vars.dirs).map(n => `dirs.${n}=$${shName(n)}`),
       ...Object.keys(vars.files).map(n => `files.${n}=$${shName(n)}`),
       'sockets.tabs=$AH_TABS_SOCKET',
-      'sockets.layout=$AH_LAYOUT_SOCKET',
       'users.cache=$AH_LAYOUT_CACHE',
     ]
-    const script = `source "$GHOSTTY_CONF/bin/ghostty-lib.sh" || exit 9
+    const script = `source "$DOMINUS_LIB" || exit 9
 printf '%s\\n' ${lines.map(l => `"${l}"`).join(' ')}
 ah_log_dir; printf 'users.logs=%s\\n' "$REPLY"`
-    const r = spawnSync('bash', ['-c', script], { env: { ...env, GHOSTTY_CONF: CONF }, encoding: 'utf8' })
+    const r = spawnSync('bash', ['-c', script], { env: { ...env, DOMINUS_LIB: join(BIN, 'dominus-lib.sh') }, encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
     const got = { dirs: {}, files: {}, sockets: {}, users: {} }
     for (const line of r.stdout.trim().split('\n')) {
@@ -160,7 +156,7 @@ ah_log_dir; printf 'users.logs=%s\\n' "$REPLY"`
 // the plugin. Their own settings line must still give the same file.
 test('the settings path the per-turn hook and the plugin hook work out is the contract’s', () => {
   const lineOf = path => readFileSync(path, 'utf8').split('\n').find(l => l.startsWith('settings='))
-  const scripts = [join(BIN, 'ghostty-claude-ping'), join(REPO, 'hub-plugin', 'hooks', 'fetch-before-worktree.sh')]
+  const scripts = [join(BIN, 'dominus-claude-ping'), join(REPO, 'hub-plugin', 'hooks', 'fetch-before-worktree.sh')]
   each((name, env, want) => {
     for (const path of scripts) {
       const line = lineOf(path)
@@ -171,33 +167,20 @@ test('the settings path the per-turn hook and the plugin hook work out is the co
   })
 })
 
-// ghostty-claude-start looks at $TMUX before it sources the libraries, so it
-// spells the socket's name itself.
-test('the session-start hook’s tab socket is the contract’s', () => {
-  const start = readFileSync(join(BIN, 'ghostty-claude-start'), 'utf8')
+// The Claude Code hooks look at $TMUX before they source the libraries, so
+// they spell the socket's name themselves. The Ghostty workspace names the
+// same server by its own variable, with the same default.
+test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s', () => {
   const tabs = contract.sockets.tabs
-  assert.ok(start.includes(`\${${tabs.env}:-${tabs.default}}`), 'ghostty-claude-start checks the tab socket the contract names')
+  for (const hook of ['dominus-claude-start', 'dominus-claude-ping'])
+    assert.ok(readFileSync(join(BIN, hook), 'utf8').includes(`\${${tabs.env}:-${tabs.default}}`), `${hook} checks the tab socket the contract names`)
+  assert.match(readFileSync(join(GHOSTTY, 'bin', 'lib', 'workspace.sh'), 'utf8'), new RegExp(`^GL_TABS_SOCKET=\\$\\{GHOSTTY_TABS_SOCKET:-${tabs.default}\\}$`, 'm'))
 })
 
-test('tmux.conf touches the tab-changed file, and the sandbox protects the state folder the contract names', () => {
-  // tmux hands run-shell's command to sh with the \\ gone.
-  const conf = readFileSync(join(CONF, 'tmux.conf'), 'utf8')
-  const touches = [...conf.matchAll(/touch \\"(.+?)\\"'/g)].map(m => m[1].replaceAll('\\', ''))
-  assert.ok(touches.length > 0, 'tmux.conf touches a file')
-  each((name, env, want) => {
-    for (const path of touches) {
-      const r = spawnSync('sh', ['-c', `printf %s "${path}"`], { env, encoding: 'utf8' })
-      assert.equal(r.stdout, want.files.tabChanged, name)
-    }
-  })
-  const box = sandbox('shared-paths-tmux')
-  try {
-    // The sandbox's paths are written as ~/…, as Claude Code reads them.
-    const state = `${contract.dirs.state.fallback}/${contract.dirs.state.name}`
-    const sandboxJson = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
-    assert.ok(sandboxJson.allowWrite.includes(state))
-    assert.ok(sandboxJson.denyWrite.includes(`${state}/${contract.files.settings.path}`))
-  } finally {
-    box.cleanup()
-  }
+test('the sandbox protects the state folder the contract names', () => {
+  // The sandbox's paths are written as ~/…, as Claude Code reads them.
+  const state = `${contract.dirs.state.fallback}/${contract.dirs.state.name}`
+  const sandboxJson = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
+  assert.ok(sandboxJson.allowWrite.includes(state))
+  assert.ok(sandboxJson.denyWrite.includes(`${state}/${contract.files.settings.path}`))
 })

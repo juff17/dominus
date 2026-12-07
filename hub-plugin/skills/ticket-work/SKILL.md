@@ -6,7 +6,7 @@ description: >
   column, find the one repo it belongs in, make a worktree on a branch
   named for the ticket, plan, build and test the change there, commit it
   locally, then ask whether to review it or open an MR. Use when a prompt
-  from the hub's Tickets popup (Alt+J) holds `/dominus:ticket-work <link>`
+  from the desktop app's Tickets screen holds `/dominus:ticket-work <link>`
   and a block of ticket facts (Ticket, Link, Site, Assign to, Unassigned,
   Started column, Board, and Repo or Folder), or when the user asks to "work on
   ENG-412", "pick up this ticket", "start on <ticket link>" or "do ticket
@@ -26,7 +26,7 @@ once (step 4). The tracker's tool names and shapes are in
 
 ## The hand-off
 
-The Tickets popup (Alt+J) starts this session in the ticket's repo when its
+The desktop app's Tickets screen starts this session in the ticket's repo when its
 repo finder is sure which one it is, and in the folder that holds the user's
 repos when it isn't. Its prompt looks like this (the last line is the user's own
 instructions for ticket agents, which the hub pastes in, and may
@@ -54,7 +54,7 @@ From the hub: <the user's instructions for ticket agents>
 - **Repo** is the repo the hub picked, and the current directory. In its
   place, **Folder** holds the user's repos, and you pick the repo (step 5).
 
-The hub read these when the popup was open, so read the ticket again before
+The hub read these when the ticket was started, so read the ticket again before
 you act on them (step 2).
 
 Asked in chat instead ("work on ENG-412"), there is no facts block. Take the
@@ -78,7 +78,7 @@ fails because the user is signed out, ask with AskUserQuestion:
 
 Then stop until they answer. On "Done, check again", look once more; if the
 tools are still missing, say they may need to start the ticket again from
-the popup, and stop.
+the desktop app's Tickets, and stop.
 
 ## 2. Read the ticket
 
@@ -222,7 +222,7 @@ Then:
 - Never post a comment yourself. When the user asks for one, propose it with
   the `mcp__plugin_dominus_dominus__propose_jira` tool (`ticket` the key,
   `body` the comment in Markdown), and the hub posts exactly the text they
-  approve. It shows in Alt+A and the Agents tray. Tell the user it's waiting
+  approve. It shows in the desktop app's Approvals and the Agents tray. Tell the user it's waiting
   there. One waits at a time: proposing another replaces the one still
   waiting. The `wait_for_proposal` tool, given the answer's `id`, tells you
   how it went. When the answer's `policy` is `agent`, the user has let you

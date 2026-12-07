@@ -2,7 +2,7 @@
 # Runs every test suite in the repo. Each suite still runs when an earlier one fails,
 # and the exit code is non-zero if any did.
 #   ./test.sh            all suites
-#   ./test.sh ghostty    just these: ghostty, contract, api, desktop, hub, mods
+#   ./test.sh unit       just these: unit, contract, api, desktop, hub, mods
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 1
@@ -15,8 +15,8 @@ ROOT=$PWD
 unset $(git rev-parse --local-env-vars)
 # A git hook gets whatever node is on PATH, often the system's, which can't run
 # TypeScript. Then the one install.sh would pick goes first (lib/node.sh).
-# shellcheck source=ghostty/bin/lib/node.sh
-source "$ROOT/ghostty/bin/lib/node.sh"
+# shellcheck source=backend/bin/lib/node.sh
+source "$ROOT/backend/bin/lib/node.sh"
 if NODE=$(usable_node); then
   PATH="${NODE%/*}:$PATH"
 else
@@ -24,7 +24,6 @@ else
 fi
 # Run from Claude, every log line and state file would carry its session.
 unset CLAUDE_CODE_SESSION_ID
-GHOSTTY=ghostty
 # Code under test logs (docs/logging.md); keep that out of your real logs.
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR
@@ -33,7 +32,7 @@ trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 # Node expands the quoted glob itself, through every folder.
 # The install walkthrough's unit tests run with them, and the desktop app's
 # own (its end-to-end tests are the desktop suite): same runner, same Node.
-suite_ghostty() { node --test "$GHOSTTY/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }
+suite_unit() { node --test "backend/**/*.test.ts" "plasmoid/tray/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }
 # The files different parts (Node, shell, QML) must agree on.
 suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
 # dominusd end to end, in a fake world, every response checked against
@@ -64,13 +63,13 @@ suite_mods() {
 }
 
 suites=("$@")
-[ ${#suites[@]} -eq 0 ] && suites=(ghostty contract api desktop hub mods)
+[ ${#suites[@]} -eq 0 ] && suites=(unit contract api desktop hub mods)
 
 failed=()
 for suite in "${suites[@]}"; do
   case $suite in
-    ghostty | contract | api | desktop | hub | mods) ;;
-    *) echo "unknown suite: $suite (ghostty, contract, api, desktop, hub, mods)" >&2; exit 2 ;;
+    unit | contract | api | desktop | hub | mods) ;;
+    *) echo "unknown suite: $suite (unit, contract, api, desktop, hub, mods)" >&2; exit 2 ;;
   esac
   echo "== $suite"
   "suite_$suite" || failed+=("$suite")

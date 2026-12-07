@@ -1,7 +1,6 @@
 {
   "dirs": {
     "run": { "env": "XDG_RUNTIME_DIR", "fallback": "/tmp", "name": "agent-hub" },
-    "layoutRun": { "env": "XDG_RUNTIME_DIR", "fallback": "/tmp", "name": "ghostty-layout" },
     "state": { "env": "XDG_STATE_HOME", "fallback": "~/.local/state", "name": "agent-hub" },
     "cache": { "env": "XDG_CACHE_HOME", "fallback": "~/.cache", "name": "agent-hub" },
     "layoutCache": { "env": "XDG_CACHE_HOME", "fallback": "~/.cache", "name": "ghostty-layout" }
@@ -20,11 +19,9 @@
     "mcpToken": { "dir": "run", "path": "mcp.token", "override": "DOMINUS_MCP_TOKEN_FILE" },
     "apiTokens": { "dir": "state", "path": "api-tokens.json" },
     "dominusdPid": { "dir": "run", "path": "dominusd.pid" },
-    "tabChanged": { "dir": "layoutRun", "path": "tab-changed" },
     "claude": { "dir": "layoutCache", "path": "claude" }
   },
   "sockets": {
-    "tabs": { "env": "AGENT_HUB_TABS_SOCKET", "default": "ghostty" },
-    "layout": { "env": "GHOSTTY_LAYOUT_SOCKET", "default": "ghostty-layout" }
+    "tabs": { "env": "AGENT_HUB_TABS_SOCKET", "default": "ghostty" }
   }
 }

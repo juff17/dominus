@@ -1,7 +1,7 @@
 // The approval guard's rules (hooks/approval-guard.ts runs them on each
 // PreToolUse of Bash and the file tools). A proposal goes out under the
-// user's name only once the user approves it in the Agents tray, the Alt+A
-// popup or the desktop app, and dominusd runs it, outside Claude. An agent
+// user's name only once the user approves it in the Agents tray or the
+// desktop app, and dominusd runs it, outside Claude. An agent
 // that could reach dominusd's API with the user's token, or rewrite the
 // settings that say which proposals approve themselves, would skip the user.
 //
@@ -68,7 +68,7 @@ export const LOG = logger('approval_guard')
 export const API_REASON =
   "dominusd's API socket and tokens are the user's: an agent doesn't call the API. Use the dominus MCP " +
   'tools (propose_reply, propose_jira and the rest), and leave approvals to the user in the Agents tray or ' +
-  'the Alt+A popup.'
+  "the desktop app's Approvals."
 export const JIRA_REASON =
   "The Jira token in .env is the hub's, for posting what the user approves: an agent never reads it or " +
   'posts to Jira itself. Propose the comment with the dominus MCP tool propose_jira, and the hub posts ' +

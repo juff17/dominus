@@ -49,7 +49,7 @@ remote clients.
 
 ### 3b. A services layer (before 7 and 8)
 
-- **What it adds:** `ghostty/services/` as a new layer 5. Apps move to 6, and
+- **What it adds:** `backend/services/` as a new layer 5. Apps move to 6, and
   `bin`/`daemon` to 7.
 - **Imports:** services import `core`, `settings` and `agents`, never `tui`.
 - **Results:** every function returns `{isOk, tone, message, code?, data?}`.
@@ -151,7 +151,7 @@ remote clients.
 
 Replaced by `.claude/docs/specs/dominus-mcp/spec.md`, which is built.
 
-- **What it is:** `ghostty/mcp/`, a stdio server listed in the dominus
+- **What it is:** `backend/mcp/`, a stdio server listed in the dominus
   plugin's `.mcp.json`. It uses an agent token: `read` plus a safe part of
   `act`.
 - **Tools:**
@@ -182,7 +182,7 @@ Replaced by `.claude/docs/specs/dominus-mcp/spec.md`, which is built.
     Settings.
 - **`local` routes** are marked `x-local-only`, and the gateway refuses them.
 - **Terminal stream:** `GET /v1/agents/{id}/terminal/stream` as a WebSocket.
-  `ptybridge.py` moves into `ghostty/core/`. There is a view-only mode.
+  `ptybridge.py` moves into `backend/core/`. There is a view-only mode.
 - **Payload size:**
   - ETag/304 on the snapshot and the tray;
   - gzip at the gateway;

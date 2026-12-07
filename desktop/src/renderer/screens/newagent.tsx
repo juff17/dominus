@@ -4,15 +4,14 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { autoFocus, ICON, Icon, Scrim, Seg, Switch, Thumbs, usePasted } from '../ui.tsx'
-import { sandboxMode, sandboxed } from '../../../../ghostty/agents/sandbox-policy.ts'
-import { EFFORTS, fitEffort, modelEfforts } from '../../../../ghostty/settings/models.ts'
+import { sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
+import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
 type Choice = { value: string; label: string }
 type Row = { key: string; value: unknown; choices?: Choice[] }
 type SettingsView = { sections: { id: string; rows: Row[] }[] }
 // What each field offers is what its Settings row offers (settings/
-// catalog.ts, models.ts): a model added there shows here, as in the TUI's
-// New agent. These stand in only until the settings are read.
+// catalog.ts, models.ts): a model added there shows here. These stand in only until the settings are read.
 const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', ...EFFORTS] }
 const choicesOf = (view: SettingsView | null, key: string, fallback: string[]): Choice[] =>
   view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.choices ?? fallback.map(value => ({ value, label: value }))
@@ -24,15 +23,13 @@ export function NewAgent() {
   const folders = useApi<{ folders: { path: string; isGitRepo: boolean; branch: string | null }[] }>('/v1/folders?limit=8')
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
   // Pasted images show as thumbnails under the task, never as [Image #n]
-  // typed into it: that placeholder is the TUI's, whose text box can't show
-  // a picture. Each is sent as long as its thumbnail stays.
+  // typed into it. Each is sent as long as its thumbnail stays.
   const { images, paste, remove } = usePasted('agent')
   const [runsIn, setRunsIn] = useState<'select' | 'default'>('select')
   // As it shows in the field, ~ for home: what you type is kept as typed
   // (dominusd expands the ~), never rewritten under the caret.
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
-  // A branch for each Runs in, as New agent in the hub keeps them
-  // (newagent.ts otherBranch): Default starts on Current branch, as the
+  // A branch for each Runs in: Default starts on Current branch, as the
   // default folder may not be a repo (home, when none is set).
   type Branch = 'worktree' | 'current'
   const [branches, setBranches] = useState<Record<'select' | 'default', Branch>>({ select: 'worktree', default: 'current' })
@@ -53,7 +50,7 @@ export function NewAgent() {
   const keyOf = useIdempotencyKey()
   const [defaultFolder, setDefaultFolder] = useState('')
 
-  // The form starts from the New agent settings, as the TUI's does: once.
+  // The form starts from the New agent settings, once.
   // Settings are read again after any action anywhere, and the choices made
   // in the form since must stand.
   const started = useRef(false)

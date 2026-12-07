@@ -267,7 +267,7 @@ test('the API socket and tokens are out of reach', t => {
 
 test('searching code for the API files goes through', t => {
   const g = guard(t)
-  expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls ghostty/daemon', 'echo the api'], 'allow')
+  expectAll(g, ['grep -rn api.token ghostty/', "rg 'api\\.sock' docs", 'git grep api.token', 'ls backend/daemon', 'echo the api'], 'allow')
 })
 
 test('settings that approve by themselves are out of an agent’s reach', t => {
@@ -316,7 +316,7 @@ test('the file tools cannot read or write the API tokens or socket', t => {
     assert.equal(g.hook('', tool, { [field]: '/home/u/.local/state/agent-hub/api-tokens.json' }), want, tool)
     assert.equal(g.hook('', tool, { [field]: '/run/user/1000/agent-hub/api.sock' }), 'deny', tool)
   }
-  assert.equal(g.hook('', 'Read', { file_path: '/home/u/projects/dominus/ghostty/core/token.ts' }), 'allow')
+  assert.equal(g.hook('', 'Read', { file_path: '/home/u/projects/dominus/backend/core/token.ts' }), 'allow')
   assert.equal(g.hook('', 'Grep', { pattern: 'x' }), 'allow', 'no path, the working folder')
   // The folder they're in, searched whole.
   assert.equal(g.hook('', 'Grep', { pattern: '.', path: join(g.run, 'agent-hub') }), 'deny')
@@ -411,7 +411,7 @@ test('it is registered for Bash and the file tools, through the Node shim', () =
     const commands = entries.filter(e => e.matcher.split('|').includes(tool)).flatMap(e => e.hooks.map(h => h.command))
     // And a shim that can't run blocks the call rather than let it through.
     // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
-    assert.ok(commands.some(c => c.startsWith('$HOME/.config/ghostty/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.ts ||') && c.endsWith('exit 2; }')), tool)
+    assert.ok(commands.some(c => c.startsWith('$HOME/.local/share/dominus/backend/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/approval-guard.ts ||') && c.endsWith('exit 2; }')), tool)
   }
 })
 

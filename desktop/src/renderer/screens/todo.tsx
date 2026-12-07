@@ -15,7 +15,7 @@ const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Ag
   const id = t.handoff?.agentId
   return id ? agents.find(a => a.id === id) : undefined
 }
-// Done today is since midnight, as the TUI's list counts it (todos/store.ts arrange).
+// Done today is since midnight.
 const startOfDay = (now = Date.now()) => new Date(now).setHours(0, 0, 0, 0)
 
 export function TodoScreen() {

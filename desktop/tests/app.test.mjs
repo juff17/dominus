@@ -107,7 +107,7 @@ test('a card opens its session: the sidebar as it was, live terminal, inspector'
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
   // Only its toggle folds the sidebar.
   assert.equal(await page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width), 232)
-  // The terminal runs ghostty-hub attach, which runs the fake claude attach.
+  // The terminal runs dominus-attach, which runs the fake claude attach.
   await until('the attached terminal', async () => /attached to job-perm/.test(await page.getByTestId('terminal').innerText()))
   await page.getByTestId('terminal').click()
   await page.keyboard.type('yes please')
@@ -127,8 +127,8 @@ test('the Shell tab opens your shell in the agent’s folder', async () => {
   assert.match(await term.innerText(), /projects\/api/)
 })
 
-// The shell is the agent's terminal on the tab server, as the hub's
-// Ctrl+Shift+T popup's is: leaving lets go of it, and nothing asks.
+// The shell is the agent's terminal on the tab server: leaving lets go of
+// it, and nothing asks.
 test('leaving the shell keeps it: the Shell tab again finds it as it was', async () => {
   const term = page.getByTestId('terminal')
   await term.click()
@@ -145,7 +145,7 @@ test('leaving the shell keeps it: the Shell tab again finds it as it was', async
   await page.keyboard.type('echo $KEPT\n')
   await until('the same shell', async () => /still-42/.test(await term.innerText()))
   // One tmux session holds it, named for the agent's job.
-  assert.equal((await d.get('/v1/agents/s-perm/shell')).body.argv[2], 'job-perm')
+  assert.equal((await d.get('/v1/agents/s-perm/shell')).body.argv[1], 'job-perm')
 })
 
 // The tmux the terminal attaches an agent through, on a socket of the
@@ -490,7 +490,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Log watcher' }).click()
   const form = page.locator('form[aria-label="New log watcher"]')
   await form.waitFor()
-  // As in the TUI, a remote environment's logs aren't Docker's.
+  // A remote environment's logs aren't Docker's.
   await form.getByRole('radio', { name: 'qa', exact: true }).click()
   assert.equal(await form.getByRole('radio', { name: /Docker/ }).isDisabled(), true)
   await form.getByRole('radio', { name: 'local', exact: true }).click()
@@ -517,7 +517,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   })
 })
 
-test('Stop offers only what the hub would: not on a busy agent, and a monitor asks first', async () => {
+test('Stop is not offered on a busy agent, and a monitor asks first', async () => {
   await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
   const stop = page.getByRole('button', { name: 'Stop', exact: true })
@@ -534,7 +534,7 @@ test('Stop offers only what the hub would: not on a busy agent, and a monitor as
 
 test('tickets: the sprint board from Jira, a ticket’s drawer, starting its worker', async () => {
   await nav('tickets')
-  // The first look reads the board, as opening Alt+J does: no Refresh.
+  // The first look reads the board: no Refresh.
   await page.locator('[data-ticket=ENG-1]').waitFor()
   assert.match(await page.locator('main[aria-label=Tickets] header').innerText(), /Payments/)
   await page.locator('[data-ticket=ENG-1]').click()
@@ -565,7 +565,7 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await picker.waitFor({ state: 'detached' })
 })
 
-test('tickets: with no Jira token, setup says what is missing, as Alt+J does', async () => {
+test('tickets: with no Jira token, setup says what is missing', async () => {
   // A second app, on a world whose .env has no token.
   const s = await launch({ prepare: x => delete x.env.JIRA_API_TOKEN })
   try {
@@ -648,7 +648,7 @@ test('× on a session row stops it, and Don’t ask again stops the next without
   const stops = () => w.calls('claude-calls').filter(c => c.args[0] === 'stop' && c.args[1] === 'job-done').length
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
-  // A busy agent has no ×, as x in the hub refuses it. A row's × shows
+  // A busy agent has no ×. A row's × shows
   // while it has the keys, as it does under the pointer.
   await side.locator('[data-agent=s-work]').focus()
   assert.equal(await page.getByRole('button', { name: 'Stop parser' }).count(), 0)

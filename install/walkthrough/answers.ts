@@ -6,7 +6,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { isRecord, readJsonFile, writeAtomic } from '../../ghostty/core/json.ts'
+import { isRecord, readJsonFile, writeAtomic } from '../../backend/core/json.ts'
 
 export type Answers = {
   // The pages have been through once; later runs skip them unless

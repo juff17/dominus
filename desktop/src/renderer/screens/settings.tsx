@@ -1,5 +1,5 @@
-// Settings: every setting the TUI's Settings panel has, from the same file.
-// A change here shows in the TUI and the tray at once.
+// Settings: every setting dominusd has, from its one file. A change here
+// shows in the tray at once.
 
 import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
@@ -11,7 +11,7 @@ type Row = {
   head?: string
   label?: string
   sub?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'key' | 'prompt' | string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | string
   choices?: Choice[]
   min?: number
   max?: number
@@ -41,21 +41,15 @@ export function Settings() {
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   // Whether dominusd took it.
   const change = async (key: string, value: unknown): Promise<boolean> => {
-    const r = await call<{ warning: string | null }>('PATCH', '/v1/settings', { [key]: value })
-    const res = messageOf(r)
+    const res = messageOf(await call('PATCH', '/v1/settings', { [key]: value }))
     if (!res.isOk) say(res)
-    else if (r.body.warning) say({ isOk: false, message: r.body.warning })
     reload()
     return res.isOk
   }
   // One reset for everything, in General, in place of one on every row.
   const resetAll = async () => {
-    if (!(await ask('Put every setting back to its default? The TUI, the tray and this app all change at once. Your instructions are kept.', 'Reset all', true))) return
-    // Keybinds go back too: one tmux or Ghostty didn't take is said, as a
-    // change's is.
-    const r = await act('DELETE', '/v1/settings')
-    const warning = (r.body as { warning?: string | null } | null)?.warning
-    if (r.isOk && warning) say({ isOk: false, message: warning })
+    if (!(await ask('Put every setting back to its default? The tray and this app both change at once. Your instructions are kept.', 'Reset all', true))) return
+    await act('DELETE', '/v1/settings')
     reload()
   }
   return (
@@ -107,7 +101,7 @@ export function Settings() {
           <>
             <h2 style={{ fontSize: 18 }}>{sec.name}</h2>
             <span class="sub" style={{ marginBottom: 10 }}>
-              {sec.where || 'The TUI, the tray and this app read the same file, so a change here shows everywhere at once.'}
+              {sec.where || 'The tray and this app read the same file, so a change here shows in both at once.'}
             </span>
             {sec.rows.map((r, i) =>
               r.head ? (

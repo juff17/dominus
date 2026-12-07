@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF } from '../harness.mjs'
-import { BOUND_ROUTES } from '../../ghostty/daemon/auth.ts'
+import { BOUND_ROUTES } from '../../backend/daemon/auth.ts'
 import { request } from 'node:http'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
@@ -145,25 +145,25 @@ test('answer: a background agent has no prompt on screen to answer; one not aski
   assert.equal(changed.body.type, 'changed')
 })
 
-test('go and the hub: with no workspace running, each says so and raises nothing', async () => {
+test('go and the desktop app: with neither there, each says so and raises nothing', async () => {
   const r = await post('/v1/agents/s-done/go')
   assert.equal(r.body.isOk, false)
   assert.ok(r.body.message)
-  const hub = (await post('/v1/layout/hub')).body
-  assert.equal(hub.isOk, false)
-  assert.equal(hub.shouldRaise, false)
-  assert.ok(hub.message)
+  const desktop = (await post('/v1/desktop/open')).body
+  assert.equal(typeof desktop.isOk, 'boolean')
+  assert.ok(desktop.message)
 })
 
 test('terminal and transcript', async () => {
   const t = (await get('/v1/agents/s-perm/terminal')).body
-  assert.deepEqual(t.argv.slice(-2), ['attach', 'job-perm'])
+  assert.match(t.argv[0], /bin\/dominus-attach$/)
+  assert.deepEqual(t.argv.slice(1), ['job-perm'])
   // The Shell tab: the agent's own terminal, named for its job, in its folder.
   const sh = (await get('/v1/agents/s-perm/shell')).body
-  assert.match(sh.argv[0], /bin\/ghostty-term$/)
-  assert.deepEqual(sh.argv.slice(1, 3), ['--desktop', 'job-perm'])
-  assert.equal(sh.argv[3], sh.cwd)
-  assert.match(sh.argv[4], /^desk-shell-/)
+  assert.match(sh.argv[0], /bin\/dominus-term$/)
+  assert.equal(sh.argv[1], 'job-perm')
+  assert.equal(sh.argv[2], sh.cwd)
+  assert.match(sh.argv[3], /^desk-shell-/)
   const page = (await get('/v1/agents/s-done/transcript')).body
   assert.equal(page.turns[0].role, 'assistant')
   assert.match(page.turns[0].text, /Fixed/)
@@ -432,30 +432,6 @@ test('pipelines, their gates, and watching one', async () => {
   }
 })
 
-test('Alt+M’s client reads the lists back as the popup draws them', async () => {
-  const { pipesOverApi, prsOverApi, sourcesOverApi } = await import('../../ghostty/services/monitors/client.ts')
-  const c = { ensure: async () => true, call: (method, path, body) => call(method, path, body) }
-  const r = await prsOverApi(c, false)
-  const prs = r.data ?? assert.fail(r.message)
-  const listed = (await get('/v1/prs')).body
-  assert.deepEqual(
-    prs.hosts.flatMap(h => h.prs.map(p => p.url)).sort(),
-    listed.prs.map(p => p.url).sort(),
-  )
-  assert.ok(prs.hosts.every(h => typeof h.ok === 'boolean' && typeof h.me === 'string'))
-  assert.equal(prs.checkouts.size, listed.prs.filter(p => p.clone).length)
-  const rp = await pipesOverApi(c, false)
-  const pipes = rp.data ?? assert.fail(rp.message)
-  assert.equal(pipes.hosts.flatMap(h => h.pipes).length, (await get('/v1/pipelines')).body.pipelines.length)
-  const folder = join(w.root, 'projects', 'api')
-  const rb = await sourcesOverApi(c, folder)
-  const blocked = rb.data ?? assert.fail(rb.message)
-  assert.deepEqual(
-    Object.keys(blocked).sort(),
-    (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body.sources.filter(s => !s.isAvailable).map(s => s.id).sort(),
-  )
-})
-
 test('logs: where they can be read from, and starting a watcher', async () => {
   const folder = join(w.root, 'projects', 'api')
   const s = (await get(`/v1/logs/sources?folder=${encodeURIComponent(folder)}`)).body
@@ -521,7 +497,7 @@ test('todos: list, add, change, finish, delete', async () => {
   assert.equal(changed.body.note, 'the yaml')
   assert.ok(changed.body.doneAt)
   assert.equal((await patch(`/v1/todos/${id}`, { isDone: false })).body.doneAt, null)
-  // The Todo pane's edit sends every field back, a type of none as null.
+  // An edit that sends every field back, a type of none as null.
   const cleared = await patch(`/v1/todos/${id}`, { title: 'Check the API docs', category: 'docs', type: null, note: 'the yaml' })
   assert.equal(cleared.status, 200)
   assert.equal(cleared.body.type, null)
@@ -602,22 +578,14 @@ test('settings: read, change, refuse, reset', async () => {
   assert.ok(row)
   const changed = (await patch('/v1/settings', { 'newAgent.task.model': 'sonnet' })).body
   assert.equal(changed.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, 'sonnet')
-  assert.equal(changed.warning, null)
   const bad = await patch('/v1/settings', { 'newAgent.task.model': 'sonnet', 'todo.keepDone': 'lots' })
   assert.equal(bad.status, 422)
   assert.equal(bad.body.errors[0].field, 'todo.keepDone')
   assert.equal((await patch('/v1/settings', { 'no.such': 1 })).status, 422)
   assert.equal((await patch('/v1/settings', {})).status, 422)
-  // Another key's binding is refused before anything reaches tmux or Ghostty.
-  const keys = s.sections.flatMap(x => x.rows).filter(r => r.type === 'key' && r.kind === 'alt')
-  const taken = await patch('/v1/settings', { [keys[0].key]: keys[1].value })
-  assert.equal(taken.status, 409)
-  // A change that's refused saves nothing: the model below stays as it was.
-  const both = await patch('/v1/settings', { 'newAgent.task.model': 'haiku', [keys[0].key]: 'alt+z', [keys[1].key]: 'alt+z' })
-  assert.equal(both.status, 409)
+  // A change that's refused saves nothing: the model stays as it was.
   const now = (await get('/v1/settings')).body.sections.flatMap(x => x.rows)
   assert.equal(now.find(r => r.key === 'newAgent.task.model').value, 'sonnet')
-  assert.equal(now.find(r => r.key === keys[0].key).value, keys[0].value)
   const reset = (await del('/v1/settings/newAgent.task.model')).body
   assert.equal(reset.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model').value, row.default)
   assert.equal((await del('/v1/settings/no.such')).status, 404)
@@ -630,7 +598,7 @@ test('settings: read, change, refuse, reset', async () => {
   )
 })
 
-test('prompts and the keymap', async () => {
+test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
   assert.deepEqual(prompts.map(p => p.id), ['task', 'todo-handoff', 'ticket', 'review', 'test'])
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
@@ -638,8 +606,6 @@ test('prompts and the keymap', async () => {
   assert.equal((await get('/v1/prompts')).body.prompts.find(p => p.id === 'review').body, 'Be brief.\n')
   assert.equal((await put('/v1/prompts/nope', { body: 'x' })).status, 404)
   assert.equal((await put('/v1/prompts/task', {})).status, 422)
-  const keymap = (await get('/v1/keymap')).body.sections
-  assert.ok(keymap.some(s => s.keys.length > 0))
 })
 
 // ------------------------------------------------------------ media and tray

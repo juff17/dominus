@@ -41,7 +41,7 @@ export type Agent = {
   // The board lane dominusd puts it in (agents/board.ts laneOf), null for a
   // watcher needing nothing.
   lane: State | null
-  // Where it runs, as the TUI's card says it.
+  // Where it runs, as dominusd words it.
   where: string
   // In Done with this many changed files not yet marked Viewed.
   toReview?: number
@@ -240,8 +240,7 @@ export async function act(method: string, path: string, body?: unknown, once?: I
 // confirm() as a native box, out of the theme, and with no display at all
 // (headless) it crashes. A new question answers the open one no. `skip` is
 // the setting that turns the question off: the dialog then offers "Don't
-// ask again", and a yes with it ticked turns that setting off, as a in the
-// hub's footer does (hub/actions.ts dontAsk).
+// ask again", and a yes with it ticked turns that setting off.
 export type Question = { text: string; yes: string; isDanger: boolean; skip?: string; answer: (yes: boolean, remember?: boolean) => void }
 let question: Question | null = null
 const questionListeners = new Set<() => void>()
@@ -282,9 +281,8 @@ export function useQuestion(): Question | null {
   return question
 }
 
-// Stops a monitor once the user says yes (unless hub.askStopMonitor is off),
-// with the question x asks in the hub. dominusd doesn't ask again: it takes
-// the call as the answer.
+// Stops a monitor once the user says yes (unless hub.askStopMonitor is off).
+// dominusd doesn't ask again: it takes the call as the answer.
 export function stopMonitor(m: Pick<Monitor, 'key' | 'description'>, owner: string): Promise<Result | null> {
   return onlyOne(`stop:${m.key}`, async () => {
     const s = await call<SettingsRows>('GET', '/v1/settings')

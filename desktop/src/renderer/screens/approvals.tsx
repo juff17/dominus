@@ -153,8 +153,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
   const [file, setFile] = useState<string | null>(null)
-  // The file on screen is asked for on its own (?path=), as Alt+A does: the
-  // whole diff is cut at 1 MB, and a file past the cut would read as having
+  // The file on screen is asked for on its own (?path=): the whole diff is cut at 1 MB, and a file past the cut would read as having
   // no changes, and count as seen.
   const one = useApi<Diff>(fetched?.push && file ? `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(file)}` : null, [fetched?.push?.head])
   useEffect(() => {

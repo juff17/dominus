@@ -6,12 +6,31 @@
 # dry-run target).
 set -e
 
+repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
+
+# ~/.local/share/dominus is this checkout, as one link: the plugin's hooks
+# and MCP server, its skills and the Agents widget run the backend's scripts
+# through it (~/.local/share/dominus/backend/bin/…), and find the install's
+# .env beside it. Anything else there goes to the backups.
+data="$DEST/.local/share"
+mkdir -p "$data"
+if [ -e "$data/dominus" ] && [ ! -L "$data/dominus" ]; then
+  mkdir -p "$BACKUP_ROOT"
+  mv "$data/dominus" "$BACKUP_ROOT/dominus"
+  echo "  backup  ~/.local/share/dominus -> ${BACKUP_ROOT/#$HOME/\~}/dominus"
+fi
+if [ "$(readlink "$data/dominus" 2>/dev/null)" = "$repo" ]; then
+  echo "  ok      ~/.local/share/dominus"
+else
+  ln -sfn "$repo" "$data/dominus"
+  echo "  link    ~/.local/share/dominus (this checkout)"
+fi
+
 # The Agents panel widget is linked as one folder, not file by file like
 # ghostty/: Plasma refuses a widget whose files are links that lead outside
 # its folder ("path traversal"), and then says the package doesn't exist.
 # DOMINUS_WIDGET=off (the walkthrough's answer, or no Plasma 6) leaves it
 # out, and takes away the link to it made before.
-repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 widgets="$DEST/.local/share/plasma/plasmoids"
 widget="$widgets/dev.dotfiles.agents"
 if [ "${DOMINUS_WIDGET:-on}" != off ]; then
@@ -40,15 +59,15 @@ elif [ -L "$widget" ] && [ "$(readlink "$widget")" = "$repo/plasmoid/dev.dotfile
   echo "  unlink  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (turned off)"
 fi
 
-source "$repo/ghostty/bin/ghostty-lib.sh"
+source "$repo/backend/bin/dominus-lib.sh"
 
-copy_prompt_examples "$repo/ghostty/prompts" "$PROMPTS_DEST"
+copy_prompt_examples "$repo/backend/prompts" "$PROMPTS_DEST"
 echo "  copied  any missing prompts/*.md from their .example to ${PROMPTS_DEST/#$HOME/\~}"
 copy_env_example "$repo" "$ENV_DEST"
 
 # A dominusd already running keeps serving the code it started with: it is
-# stopped, and the next client to ask (the tray, a hub, the app) starts the
-# new one. Only while that pid is still a dominusd, and never in a dry run.
+# stopped, and the next client to ask (the tray, the app) starts the new
+# one. Only while that pid is still a dominusd, and never in a dry run.
 if [ "$DEST" = "$HOME" ] && pid=$(cat "$AH_DOMINUSD_PID" 2>/dev/null) &&
   tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q 'daemon/dominusd\.ts'; then
   kill "$pid" && echo "  stopped dominusd ($pid): the next client starts the new one"
@@ -58,6 +77,9 @@ fi
 [ "$DEST" = "$HOME" ] && rm -f "$AH_API.failed"
 
 [ "$DEST" = "$HOME" ] && pgrep -x ghostty >/dev/null || exit 0
+
+# The Ghostty workspace's own window records (ghostty/bin/lib/workspace.sh).
+source "$repo/ghostty/bin/lib/workspace.sh"
 
 if state=$(state_dir); then
   windows >>"$state/known"

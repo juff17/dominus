@@ -143,7 +143,7 @@ paths:
       x-scope: approve
       x-change: |
         Same contract. dominusd now runs the kind's action itself
-        (ghostty/services/proposals/), not the proposal's approval.py. A
+        (backend/services/proposals/), not the proposal's approval.py. A
         proposal written by an older version, with a `script` and no kind
         dominusd knows, fails with "proposed by an older version; ask its
         agent to propose it again".

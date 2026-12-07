@@ -1,0 +1,27 @@
+{
+  "dirs": {
+    "run": { "env": "XDG_RUNTIME_DIR", "fallback": "/tmp", "name": "agent-hub" },
+    "state": { "env": "XDG_STATE_HOME", "fallback": "~/.local/state", "name": "agent-hub" },
+    "cache": { "env": "XDG_CACHE_HOME", "fallback": "~/.cache", "name": "agent-hub" },
+    "layoutCache": { "env": "XDG_CACHE_HOME", "fallback": "~/.cache", "name": "ghostty-layout" }
+  },
+  "files": {
+    "settings": { "dir": "state", "path": "settings.json", "override": "AGENT_HUB_SETTINGS" },
+    "logs": { "dir": "state", "path": "logs", "override": "AGENT_HUB_LOG_DIR" },
+    "todos": { "dir": "state", "path": "todos.json", "override": "TODO_FILE" },
+    "images": { "dir": "state", "path": "images", "override": "AGENT_HUB_IMAGES" },
+    "recents": { "dir": "cache", "path": "recents.json" },
+    "approvals": { "dir": "run", "path": "approvals" },
+    "notes": { "dir": "run", "path": "notes" },
+    "stopRequests": { "dir": "run", "path": "stop-requests" },
+    "api": { "dir": "run", "path": "api.sock", "override": "DOMINUS_API_SOCKET" },
+    "apiToken": { "dir": "run", "path": "api.token", "override": "DOMINUS_API_TOKEN_FILE" },
+    "mcpToken": { "dir": "run", "path": "mcp.token", "override": "DOMINUS_MCP_TOKEN_FILE" },
+    "apiTokens": { "dir": "state", "path": "api-tokens.json" },
+    "dominusdPid": { "dir": "run", "path": "dominusd.pid" },
+    "claude": { "dir": "layoutCache", "path": "claude" }
+  },
+  "sockets": {
+    "tabs": { "env": "AGENT_HUB_TABS_SOCKET", "default": "ghostty" }
+  }
+}

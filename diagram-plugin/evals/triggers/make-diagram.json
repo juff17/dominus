@@ -1,10 +1,10 @@
 [
  {
-  "query": "draw how a todo hand-off flows from the viewer to a new agent",
+  "query": "draw how a todo hand-off flows from the desktop app to a new agent",
   "should_trigger": true
  },
  {
-  "query": "can you visualize the hub's lanes and what moves an agent between them",
+  "query": "can you visualize the board's lanes and what moves an agent between them",
   "should_trigger": true
  },
  {
@@ -28,7 +28,7 @@
   "should_trigger": true
  },
  {
-  "query": "add a mermaid diagram to docs/ghostty.md showing the layout",
+  "query": "add a mermaid diagram to ghostty/README.md showing the layout",
   "should_trigger": false
  },
  {
@@ -40,7 +40,7 @@
   "should_trigger": false
  },
  {
-  "query": "what does the dv command do",
+  "query": "what does the dominus-term command do",
   "should_trigger": false
  }
 ]

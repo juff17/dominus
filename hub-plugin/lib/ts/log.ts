@@ -3,7 +3,7 @@
 //   <UTC time> <LEVEL> <component>: <message> <json fields>
 //
 // appended to $XDG_STATE_HOME/agent-hub/logs/<component>.log, the same lines
-// ghostty/core/log.ts writes. It never writes to stdout or stderr: a hook's
+// backend/core/log.ts writes. It never writes to stdout or stderr: a hook's
 // stdout is its decision for Claude Code. A log that can't be written is
 // dropped rather than break the hook.
 

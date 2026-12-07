@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
-import { errorMessage, logger } from '../../../ghostty/core/log.ts'
+import { errorMessage, logger } from '../../../backend/core/log.ts'
 
 const log = logger('desktop')
 

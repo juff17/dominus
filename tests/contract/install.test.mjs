@@ -193,9 +193,10 @@ test('--links only links: no questions, sudo or installers', () => {
   }
 })
 
-test('the tests in ghostty/ are not linked, and a link made to one before is removed', () => {
-  const old = join('core', 'log.test.ts')
-  assert.ok(existsSync(join(REPO, 'ghostty', old)), `${old} is there to link`)
+test('a link into ghostty/ whose file has gone is removed, and ~/.local/share/dominus is this checkout', () => {
+  // The backend lived in ghostty/ before 2026-12, linked file by file.
+  const old = join('core', 'log.ts')
+  assert.ok(!existsSync(join(REPO, 'ghostty', old)), `${old} has moved out`)
   const { r, box } = install(['--links'], {
     before: b => {
       mkdirSync(join(b.home, '.config', 'ghostty', 'core'), { recursive: true })
@@ -205,8 +206,9 @@ test('the tests in ghostty/ are not linked, and a link made to one before is rem
   try {
     assert.equal(r.status, 0, r.stderr)
     const linked = tree(join(box.home, '.config', 'ghostty'))
-    assert.deepEqual(linked.filter(f => f.endsWith('.test.ts')), [])
-    assert.ok(linked.includes(join('core', 'log.ts')))
+    assert.ok(!linked.includes(old), 'the dangling link is gone')
+    assert.ok(linked.includes(join('bin', 'ghostty-surface')))
+    assert.equal(readlinkSync(join(box.home, '.local', 'share', 'dominus')), REPO)
   } finally {
     box.cleanup()
   }
@@ -379,11 +381,11 @@ test('a folder in ~/.config/ghostty linked elsewhere is refused, and nothing is 
       before: b => {
         mkdirSync(elsewhere)
         mkdirSync(join(b.home, '.config', 'ghostty'), { recursive: true })
-        symlinkSync(elsewhere, join(b.home, '.config', 'ghostty', 'viewer'))
+        symlinkSync(elsewhere, join(b.home, '.config', 'ghostty', 'bin'))
       },
     })
     assert.equal(r.status, 1)
-    assert.match(r.stderr, /viewer is a link to .*elsewhere/)
+    assert.match(r.stderr, /bin is a link to .*elsewhere/)
     assert.deepEqual(readdirSync(elsewhere), [])
   } finally {
     box.cleanup()
@@ -396,7 +398,7 @@ test('a .env whose last line has no newline gets the missing keys on lines of th
     const root = join(box.root, 'repo')
     box.write(join(root, '.env.example'), 'JIRA_SITE=\nJIRA_TOKEN=\n')
     const env = box.write(join(root, '.env'), 'JIRA_SITE=acme')
-    const lib = join(REPO, 'ghostty', 'bin', 'ghostty-lib.sh')
+    const lib = join(REPO, 'backend', 'bin', 'dominus-lib.sh')
     const r = spawnSync('bash', ['-c', 'source "$1"; copy_env_example "$2" "$3"', 'bash', lib, root, env], { env: box.env, encoding: 'utf8' })
     assert.equal(r.status, 0, r.stderr)
     assert.equal(readFileSync(env, 'utf8'), 'JIRA_SITE=acme\nJIRA_TOKEN=\n')

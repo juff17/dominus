@@ -1,4 +1,4 @@
-// What the proposal kinds' tests (ghostty/services/proposals/*.test.ts)
+// What the proposal kinds' tests (backend/services/proposals/*.test.ts)
 // share: a fake gh and glab answering from routes, an Exec that sends gh and
 // glab to it and git to the real git, a clock, and the repo the push tests
 // push from.
@@ -15,8 +15,8 @@ import { spawnSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { type RunResult, run } from '../../../ghostty/core/proc.ts'
-import type { Clock, Exec } from '../../../ghostty/services/proposals/types.ts'
+import { type RunResult, run } from '../../../backend/core/proc.ts'
+import type { Clock, Exec } from '../../../backend/services/proposals/types.ts'
 
 export type Call = { cli: string; method: string; path: string; argv: string[]; fields: Record<string, string> }
 

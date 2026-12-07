@@ -60,8 +60,7 @@ export function Diagrams() {
                       {d.title}
                     </span>
                   </button>
-                  {/* Closed as x in the diagram viewer closes it: gone from the
-                      list everywhere, its picture kept on disk. No question:
+                  {/* Closed: gone from the list everywhere, its picture kept on disk. No question:
                       nothing is lost. */}
                   <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove from the list (the picture is kept)" onClick={() => void act('DELETE', `/v1/agents/${enc(g.agent.id)}/diagrams/${enc(d.id)}`)}>
                     <Icon d={ICON.close} size={13} width={2} />

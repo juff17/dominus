@@ -1,10 +1,9 @@
-// Contract: every Settings key read outside Node (the bin/ scripts' `setting`,
-// popup_opens, the hooks' jq, the tray widget) exists in settings/catalog.ts
-// with the type and values its reader expects. A script's fallback is used when
-// Node can't answer, so it should be the default.
+// Contract: every Settings key read outside Node (dominus-editor's and the
+// hooks' jq, the tray widget) exists in settings/catalog.ts with the type and
+// values its reader expects, and a reader's fallback is the default.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync, statSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
@@ -13,55 +12,43 @@ import { PLASMOID, needs, nodeJson } from '../fixtures/shell/lib.mjs'
 
 const settings = await import(join(CONF, 'settings/catalog.ts'))
 const read = f => readFileSync(f, 'utf8')
-const scripts = readdirSync(BIN).filter(f => statSync(join(BIN, f)).isFile())
-const libs = readdirSync(join(BIN, 'lib')).filter(f => f.endsWith('.sh')).sort().map(f => `lib/${f}`)
+const EDITOR = join(BIN, 'dominus-editor')
 
-// [script, key, env var or '', fallback], from lines that aren't comments.
-const calls = [...scripts, ...libs].flatMap(s =>
-  read(join(BIN, s))
-    .split('\n')
-    .filter(l => !/^\s*#/.test(l))
-    .flatMap(l => [...l.matchAll(/\bsetting ([\w.]+) (''|\w+) ([\w.+-]+)/g)].map(m => [s, m[1], m[2] === "''" ? '' : m[2], m[3]])),
-)
+// dominus-editor's `setting <key> <fallback>` calls, from lines that aren't comments.
+const calls = read(EDITOR)
+  .split('\n')
+  .filter(l => !/^\s*#/.test(l))
+  .flatMap(l => [...l.matchAll(/\bsetting ([\w.]+) ([\w.+-]+)/g)].map(m => [m[1], m[2]]))
 
-test('the scan finds the shell’s setting calls, and each reads its key through settings.ts', () => {
-  // The scripts known to read Settings, so a scan that stops matching shows here.
-  const readers = new Set(calls.map(([script]) => script))
-  for (const script of ['ghostty-editor', 'ghostty-surface', 'ghostty-term', 'lib/layout.sh']) assert.ok(readers.has(script), `no setting call found in ${script}`)
-  const box = sandbox('contract-settings')
+test('each key dominus-editor reads exists as a choice, its fallback the default', () => {
+  assert.deepEqual(calls.map(([key]) => key), ['editor.app', 'editor.window', 'editor.open'])
+  for (const [key, fallback] of calls) {
+    const r = settings.row(key)
+    assert.ok(r, `dominus-editor reads ${key}, which settings.ts doesn't have`)
+    assert.equal(r.type, 'choice', key)
+    assert.equal(String(r.default), fallback, `${key}'s fallback`)
+  }
+})
+
+test('dominus-editor’s setting reads the saved value, else the fallback', { skip: needs('jq') }, () => {
+  const box = sandbox('contract-editor')
   try {
-    // A value unlike its default where there's one, so the answer can only have
-    // come through Node. A choice with one value (editor.app) has no other.
-    const other = row =>
-      row.type === 'number' ? row.max : row.type === 'bool' ? !row.default : row.type === 'choice' ? (row.choices.find(c => c.value !== row.default)?.value ?? row.default) : row.default
-    box.settings(Object.fromEntries(calls.map(([, key]) => [key, other(settings.row(key))])))
-    for (const [script, key, , fallback] of calls) {
-      const r = spawnSync('bash', ['-c', 'source "$1"; setting "$2" "" "$3"', 'bash', join(BIN, 'ghostty-lib.sh'), key, fallback], { env: box.env, encoding: 'utf8' })
-      assert.equal(r.stdout.trim(), String(other(settings.row(key))), `${script}: setting ${key}`)
+    const fn = read(EDITOR).match(/^setting\(\) \{\n[\s\S]*?^\}$/m)?.[0]
+    assert.ok(fn, 'dominus-editor defines setting()')
+    const run = values => {
+      box.settings(values)
+      return spawnSync('bash', ['-c', `${fn}\nsetting editor.window default`], { env: { ...box.env, AH_SETTINGS: box.env.AGENT_HUB_SETTINGS }, encoding: 'utf8' }).stdout.trim()
     }
+    assert.equal(run({}), 'default')
+    assert.equal(run({ 'editor.window': 'reuse' }), 'reuse')
   } finally {
     box.cleanup()
   }
 })
 
-const ONOFF = new Set(['layout.header'])
-
-test('each key a script reads exists, with the type it uses and its fallback as the default', () => {
-  for (const [script, key, , fallback] of calls) {
-    const r = settings.row(key)
-    assert.ok(r, `${script} reads ${key}, which settings.ts doesn't have`)
-    // Sizes go into tmux as numbers (-w N%, -l N), the layout's on/off
-    // parts are compared with false, a key is shown as its label, and the
-    // rest are compared as words.
-    const type = ONOFF.has(key) ? 'bool' : key.startsWith('layout.') ? 'number' : key.startsWith('keys.') ? 'key' : 'choice'
-    assert.equal(r.type, type, key)
-    assert.equal(String(r.default), fallback, `${script}: ${key}'s fallback`)
-  }
-})
-
 test('the values the scripts compare a choice with are its choices', () => {
   const values = key => settings.row(key).choices.map(c => c.value)
-  const editor = read(join(BIN, 'ghostty-editor'))
+  const editor = read(EDITOR)
   const named = [...editor.matchAll(/\b(\w+)\) name=/g)].map(m => m[1])
   assert.deepEqual(named, ['code'])
   assert.deepEqual(values('editor.app'), named)
@@ -103,8 +90,8 @@ function readsBool(script, key) {
   ])
 }
 
-test('ghostty-claude-ping’s jq reads tray.tabBell with the same default', { skip: needs('jq') }, () => {
-  readsBool(join(BIN, 'ghostty-claude-ping'), 'tray.tabBell')
+test('dominus-claude-ping’s jq reads tray.tabBell with the same default', { skip: needs('jq') }, () => {
+  readsBool(join(BIN, 'dominus-claude-ping'), 'tray.tabBell')
 })
 
 test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', { skip: needs('jq') }, () => {

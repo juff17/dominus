@@ -1,7 +1,7 @@
 # Live tail: Docker and kubectl
 
 Watch logs as they are written, from local Docker or a Kubernetes cluster.
-`$HOME/.config/ghostty/bin/dominus-watch-logs` streams, filters,
+`$HOME/.local/share/dominus/backend/bin/dominus-watch-logs` streams, filters,
 de-duplicates and rate limits the logs, and reconnects when containers
 restart or pods roll. It runs under the
 **Monitor** tool so only the lines worth acting on reach the conversation.
@@ -62,7 +62,7 @@ Quote every regex in single quotes.
 
 ```
 Monitor(
-  command: "$HOME/.config/ghostty/bin/dominus-watch-logs docker api worker --match 'order synced to ledger'",
+  command: "$HOME/.local/share/dominus/backend/bin/dominus-watch-logs docker api worker --match 'order synced to ledger'",
   description: "errors in api, worker (local docker)",
   timeout_ms: 1800000,
 )
@@ -71,7 +71,7 @@ Monitor(
 Kubernetes:
 
 ```
-$HOME/.config/ghostty/bin/dominus-watch-logs k8s --context staging-eu -n payments \
+$HOME/.local/share/dominus/backend/bin/dominus-watch-logs k8s --context staging-eu -n payments \
   --deployment payments-api --since 10m
 ```
 
@@ -121,7 +121,7 @@ Tell the user in 2 or 3 bullets: what is watched, where, and which patterns
   ([reporting.md](reporting.md), "Watch summary").
 - If the user changes what to watch, stop the monitor and start a new one.
 
-## Started from the Monitors popup
+## Started from the desktop app's Monitors
 
 The prompt is `/log-watcher watch` followed by `Environment:`, `Source:`,
 `Folder:`, `Level:`, `For:` and `Watch for:` lines (SKILL.md shows it).

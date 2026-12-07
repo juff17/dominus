@@ -84,7 +84,7 @@ export function Tickets() {
                             <span>{c.name}</span>
                             <span class="pill">{cards.length}</span>
                           </span>
-                          {/* Done folds to a count unless Settings › Tickets says show it, as Alt+J. */}
+                          {/* Done folds to a count unless Settings › Tickets says show it. */}
                           {(c.phase !== 'done' || data.showDone) &&
                             cards.map(t => {
                               const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
@@ -131,7 +131,7 @@ export function Tickets() {
 
 const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
 
-// The lines to put in .env, as Alt+J shows them: fixed text, never the file's
+// The lines to put in .env: fixed text, never the file's
 // own values.
 const ENV_TEMPLATE = [
   '# in .env (install copied it from .env.example):',
@@ -152,7 +152,7 @@ const MARK = {
   wait: { glyph: '…', color: 'var(--subtext0)' },
 }
 
-// Setup, the way Alt+J's setup screen walks it: the .env keys, the board, the
+// Setup walks the .env keys, the board, the
 // Atlassian MCP and a test call, until there's a board to show.
 function Setup({ v, pick }: { v: View; pick: () => void }) {
   const u = v.setup

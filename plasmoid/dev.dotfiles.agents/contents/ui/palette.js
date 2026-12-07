@@ -1,4 +1,4 @@
-// Verdigris, the hub's palette (tui/palette.ts), so the tray reads as part of it.
+// Verdigris, the hub's palette (core/palette.ts), so the tray reads as part of it.
 .pragma library
 
 var crust = "#0a0b0b"
@@ -19,11 +19,11 @@ var green = "#a6e35f"
 var mauve = "#bb9ee2"
 var rose = "#d98bc4"
 
-// The theme colour, ACCENT in the hub's tui/palette.ts: the outlines and links
+// The theme colour, ACCENT in the hub's core/palette.ts: the outlines and links
 // that open something. tests/contract/colours.test.mjs holds it equal.
 var accent = patina
 
-// Each section's colour, as on the hub's board and rail.
+// Each section's colour, as on the desktop app's Board.
 var section = { you: peach, broke: red, work: blue, watch: rose, done: green }
 // The faint wash behind rows that need you, #AARRGGBB at about 8%.
 var tint = { you: "#14ffa04d", broke: "#14f2647e" }

@@ -1,0 +1,206 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, utimesSync, writeFileSync } from 'node:fs'
+import { homedir, tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, valid } from './settings.ts'
+import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
+import { type FixedLine, isSetting } from './rows.ts'
+
+const fresh = () => join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json')
+const shownAs = (id: string, label: string) =>
+  SECTIONS.find(s => s.id === id)!
+    .rows.filter(isSetting)
+    .find(r => r.label === label)!
+
+test('keys are unique and every default is a valid value', () => {
+  assert.equal(new Set(ROWS.map(r => r.key)).size, ROWS.length)
+  for (const r of ROWS) assert.ok(valid(r, r.default), r.key)
+  for (const s of SECTIONS) assert.ok(s.rows.some(isSetting), s.name)
+})
+
+test('no file reads as every default', () => {
+  const values = load(fresh())
+  for (const r of ROWS) assert.deepEqual(values[r.key], r.default)
+})
+
+test('a bad or unknown value reads as the default', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'newAgent.task.model': 'gpt', 'todo.keepDone': 99, 'tray.foldDone': 'yes', 'hub.broke': ['failed', 'boom'] }))
+  const v = load(file)
+  assert.equal(v['newAgent.task.model'], 'opus')
+  assert.equal(v['todo.keepDone'], 7)
+  assert.equal(v['tray.foldDone'], true)
+  assert.deepEqual(v['hub.broke'], row('hub.broke').default)
+})
+
+test('a broken file reads as every default', () => {
+  const file = fresh()
+  writeFileSync(file, '{ not json')
+  assert.equal(load(file)['prBabysit.interval'], 60)
+})
+
+test('set refuses a file that is there but no JSON object, and leaves it as it is', () => {
+  for (const body of ['{ "todo.keepDone": 4, }', '[1, 2]', 'null']) {
+    const file = fresh()
+    writeFileSync(file, body)
+    assert.throws(() => set('prBabysit.interval', 120, file), /settings\.json is broken/)
+    assert.equal(readFileSync(file, 'utf8'), body)
+  }
+  // A file that isn't there yet is only empty.
+  const file = fresh()
+  set('prBabysit.interval', 120, file)
+  assert.equal(load(file)['prBabysit.interval'], 120)
+})
+
+test('a file replaced within one clock tick is read again', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'todo.keepDone': 3 }))
+  utimesSync(file, 1000, 1000)
+  assert.equal(load(file)['todo.keepDone'], 3)
+  // Another process's set(): a new file renamed in, with the same mtime.
+  const tmp = `${file}.other.tmp`
+  writeFileSync(tmp, JSON.stringify({ 'todo.keepDone': 4 }))
+  utimesSync(tmp, 1000, 1000)
+  renameSync(tmp, file)
+  assert.equal(load(file)['todo.keepDone'], 4)
+})
+
+test('set saves only changed values, and keeps keys it does not know', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'some.future.key': 1 }))
+  set('prBabysit.interval', 120, file)
+  assert.equal(load(file)['prBabysit.interval'], 120)
+  set('newAgent.task.model', 'sonnet', file)
+  reset('prBabysit.interval', file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'some.future.key': 1, 'newAgent.task.model': 'sonnet' })
+  assert.throws(() => set('prBabysit.interval', 5, file))
+  assert.throws(() => set('no.such.key' as SettingKey, 1, file))
+})
+
+test('set holds a lock from its read to its write, and takes over one a writer that died left', () => {
+  const file = fresh()
+  const lock = `${file}.lock`
+  // Left by a writer that died ten seconds ago.
+  mkdirSync(lock)
+  const then = (Date.now() - 10_000) / 1000
+  utimesSync(lock, then, then)
+  set('prBabysit.interval', 120, file)
+  assert.equal(load(file)['prBabysit.interval'], 120)
+  assert.equal(existsSync(lock), false, 'released once written')
+})
+
+test('every section starts with a heading', () => {
+  for (const s of SECTIONS) {
+    const first = s.rows[0]
+    assert.ok('head' in first && first.head, s.name)
+  }
+})
+
+test('an alias row is its setting under another name, in another section', () => {
+  const file = fresh()
+  const babysit = shownAs('prs', 'Auto push changes')
+  assert.equal(babysit.key, 'approvals.push')
+  assert.deepEqual(babysit.choices, row('approvals.push').choices)
+  set(babysit.key, 'auto', file)
+  assert.equal(load(file)['approvals.push'], 'auto')
+  assert.equal(ROWS.filter(r => r.key === 'approvals.push').length, 1)
+})
+
+test('fixed rows show a value but are not settings', () => {
+  const fixed = SECTIONS.flatMap(s => s.rows).filter((r): r is FixedLine => 'fixed' in r && Boolean(r.fixed))
+  assert.ok(fixed.some(r => r.label === 'Shortcut' && r.fixed === 'Meta+A'))
+  for (const r of fixed) assert.equal((r as { key?: string }).key, undefined)
+})
+
+test('hosts: names typed comma or space apart, a scheme or path dropped; anything else isn’t a host', () => {
+  assert.deepEqual(parseHosts('github.com, https://GHE.corp.example/x  ghe.corp.example'), ['github.com', 'ghe.corp.example'])
+  assert.deepEqual(parseHosts('gitlab.example.com:8443'), ['gitlab.example.com:8443'])
+  assert.deepEqual(parseHosts(''), [])
+  assert.equal(parseHosts('not a/host'), null)
+  assert.equal(parseHosts('bad_host.com'), null)
+  const r = row('monitors.gitlabHosts')
+  assert.equal(valid(r, ['a.example', 'a.example']), false, 'each once')
+  assert.equal(valid(r, Array.from({ length: 9 }, (_, i) => `h${i}.example`)), false, 'no more than eight')
+})
+
+test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its own settings', () => {
+  const sec = SECTIONS.find(s => s.id === 'monitors')!
+  assert.deepEqual(
+    sec.rows.filter(r => 'head' in r).map(r => ('head' in r ? r.head : '')),
+    ['Running', 'Key'],
+  )
+  const expected: Record<string, string[]> = {
+    prs: ['newAgent.pr.model', 'newAgent.pr.effort', 'newAgent.pr.mode', 'newAgent.pr.chrome'],
+    pipelines: ['monitors.pipelines.model', 'monitors.pipelines.effort'],
+    logs: ['newAgent.logs.model', 'newAgent.logs.effort', 'newAgent.logs.mode', 'newAgent.logs.chrome'],
+  }
+  for (const [id, list] of Object.entries(expected)) {
+    const keys = SECTIONS.find(s => s.id === id)!.rows.filter(isSetting).map(r => r.key)
+    for (const k of list) {
+      assert.ok(keys.includes(k as never), `${k} in ${id}`)
+      const elsewhere = SECTIONS.filter(x => x.id !== id && x.rows.some(r => isSetting(r) && r.key === k))
+      assert.deepEqual(elsewhere.map(x => x.id), [], `${k} shows only in ${id}`)
+    }
+  }
+  assert.equal(row('newAgent.logs.model').default, 'haiku')
+  assert.equal(row('newAgent.logs.effort').default, 'low')
+  assert.equal(row('monitors.pipelines.model').default, 'haiku')
+})
+
+test('a list: words comma apart, each once and matching its row; too many or a bad one isn’t taken', () => {
+  const projects = row('monitors.pipelines.projects')
+  assert.deepEqual(parseList(projects, ' gitlab.example.com/platform/api, github.com/jl/dotfiles ,, gitlab.example.com/platform/api'), ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'])
+  assert.deepEqual(parseList(projects, ''), [])
+  assert.equal(parseList(projects, 'platform/api'), null, 'a project names its host')
+  const refs = row('monitors.pipelines.refs')
+  assert.deepEqual(parseList(refs, 'default branch, v*, release/*'), ['default branch', 'v*', 'release/*'])
+  assert.equal(parseList(refs, 'two words'), null)
+  const prot = row('monitors.logs.protected')
+  assert.deepEqual(parseList(prot, 'eu, prod-*, us-?'), ['eu', 'prod-*', 'us-?'])
+  assert.deepEqual(row('monitors.logs.protected').default, [], 'none ask first')
+  assert.equal(valid(prot, Array.from({ length: 13 }, (_, i) => `c${i}`)), false, 'no more than twelve')
+  assert.equal(valid(prot, ['a', 'a']), false, 'each once')
+})
+
+test('Environments always has local: typed without it, it goes first; a saved list without it isn’t taken', () => {
+  const envs = row('monitors.logs.envs')
+  assert.deepEqual(parseList(envs, 'qa, eu'), ['local', 'qa', 'eu'])
+  assert.deepEqual(parseList(envs, 'eu, local'), ['eu', 'local'], 'where you put it')
+  assert.deepEqual(parseList(envs, ''), ['local'])
+  assert.equal(parseList(envs, 'qa-*'), null, 'a name, not a pattern')
+  assert.equal(valid(envs, ['qa']), false)
+  assert.equal(valid(envs, ['local']), true)
+})
+
+test('Reset to defaults clears every setting and keeps a key that is not one; a broken file is replaced', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'general.folder': '~/work', 'todo.keepDone': 3, 'todo.handoff.defaultRepo': '~/a', 'future.key': 1 }))
+  resetAll(file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'future.key': 1 })
+  assert.equal(load(file)['general.folder'], '')
+  writeFileSync(file, '{ broken')
+  resetAll(file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {})
+})
+
+test('Default folder is General’s, first; Todo’s old Default repo carries over until it’s saved', () => {
+  assert.equal(SECTIONS[0].id, 'general')
+  const file = fresh()
+  assert.equal(defaultFolderSetting(load(file)), '~', 'none set')
+  writeFileSync(file, JSON.stringify({ 'todo.handoff.defaultRepo': '~/projects/personal' }))
+  assert.equal(load(file)['general.folder'], '~/projects/personal')
+  set('general.folder', '~/work', file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'general.folder': '~/work' }, 'the old key goes')
+  writeFileSync(file, JSON.stringify({ 'todo.handoff.defaultRepo': '~/a' }))
+  reset('general.folder', file)
+  assert.equal(load(file)['general.folder'], '', 'reset stays reset')
+})
+
+test('an agent with no folder starts in the Default folder, or home when it isn’t on disk', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'folder-'))
+  const v = { ...load(fresh()), 'general.folder': dir }
+  assert.equal(defaultFolder(v), dir)
+  assert.equal(defaultFolder({ ...v, 'general.folder': join(dir, 'gone') }), homedir())
+})

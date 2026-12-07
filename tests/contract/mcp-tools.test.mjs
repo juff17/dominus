@@ -1,4 +1,4 @@
-// Contract: the Dominus MCP server's tools (ghostty/mcp/tools.ts) are its one
+// Contract: the Dominus MCP server's tools (backend/mcp/tools.ts) are its one
 // allowlist. Each names a dominusd operation that docs/api/openapi.yaml has
 // at the same method and path, needing read, act or propose: never approve, admin,
 // spawn, local or terminal. Each is a route the MCP server's token may call

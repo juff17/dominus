@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# The Agents widget's command (tray.ts): what the widget shows and does,
+# through dominusd's API, as JSON on stdout.
+#   dominus-tray <snapshot|seen|act|desktop|text|watch> [args]
+# KDE starts it with the desktop's PATH, which often lacks a Node that runs
+# TypeScript, so it's found the way the backend's scripts find it.
+
+here=$(dirname "$(readlink -f "$0")")
+# shellcheck source=../../backend/bin/dominus-lib.sh
+source "$here/../../backend/bin/dominus-lib.sh"
+
+# find_node has logged why; 127, as for a command not found.
+find_node || exit 127
+exec "$NODE" "$here/tray.ts" "$@"

@@ -1,8 +1,8 @@
 // Contract between the watchers (services/watchers/, pipeline-watch and
-// pr-babysit) and the Alt+M Pipelines view (services/monitors/pipelines.ts):
+// pr-babysit) and Monitors' Pipelines view (services/monitors/pipelines.ts):
 // the same jobs get the same job and stage states on both sides. The job
 // states are one function both call; a stage's state the watchers roll up
-// themselves (forge.ts stages()), which must agree with Alt+M's stageOf.
+// themselves (forge.ts stages()), which must agree with Monitors' stageOf.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -37,17 +37,17 @@ const STAGES = [
   ['optional-still-running', [['success', false], ['running', true]]],
 ]
 
-test('the watchers and Alt+M give each GitHub job the same state', () => {
+test('the watchers and Monitors give each GitHub job the same state', () => {
   assert.deepEqual(
     GITHUB.map(([status, conclusion]) => GitHub.checkStatus({ status, conclusion })),
     GITHUB.map(([s, c]) => githubJobState(s, c ?? '')),
   )
 })
 
-// Alt+M calls a stage's state passed; the watchers' rollup says it the
-// same, and leaves out a stage whose jobs were all skipped, which Alt+M
+// Monitors calls a stage's state passed; the watchers' rollup says it the
+// same, and leaves out a stage whose jobs were all skipped, which Monitors
 // draws skipped.
-test('the watchers and Alt+M give each GitLab stage the same state', () => {
+test('the watchers and Monitors give each GitLab stage the same state', () => {
   const watcher = name => {
     const jobs = STAGES.find(([n]) => n === name)?.[1] ?? []
     const checks = jobs.map(([s, o], i) => ({ id: i, name: `j${i}`, group: name, job: `j${i}`, status: gitlabJobState(s), url: '', waited: 0, allow_failure: o }))

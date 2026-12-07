@@ -59,7 +59,7 @@ async function resize($: EngineInterface, file: string, geometry: string) {
 // which replaces a link rather than follow it. It's made in the data
 // folder, in home as the cache is, so that rename is one: from /tmp (its own
 // file system here) mv would delete the pane file, then write it anew, and
-// dv would see it gone in between. Where that can't be made, /tmp will do.
+// dominusd would see it gone in between. Where that can't be made, /tmp will do.
 export async function scratch($: EngineInterface): Promise<string | null> {
   const data = (await $.env.get('XDG_DATA_HOME')) || `${await $.env.get('HOME')}/.local/share`
   const near = await $.process.run(['sh', '-c', 'mkdir -p -- "$1" && mktemp -d -p "$1" render.XXXXXXXX', 'sh', `${data}/claude-diagram-pane/tmp`])
@@ -117,7 +117,7 @@ export async function renderMermaid(
 
 // Shrinks a PNG to what the pane takes, and gives its size. Without
 // ImageMagick a big PNG stays as drawn: the pane may refuse it, and the
-// Ghostty viewer shows it as it is.
+// desktop app shows it as it is.
 export async function fitPng($: EngineInterface, output: string) {
   let { base64 } = await $.fs.read(output, { as: 'bytes' })
   const { width, height } = pngSize(base64)

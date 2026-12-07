@@ -6,10 +6,10 @@ import { spawn } from 'node:child_process'
 import { basename, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
-import { envFromExample } from '../../../ghostty/core/editor.ts'
-import { envFile } from '../../../ghostty/settings/env.ts'
-import { errorMessage, logger } from '../../../ghostty/core/log.ts'
-import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../ghostty/core/windows.ts'
+import { envFromExample } from '../../../backend/core/editor.ts'
+import { envFile } from '../../../backend/settings/env.ts'
+import { errorMessage, logger } from '../../../backend/core/log.ts'
+import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
 import { call, follow } from './api.ts'
 import * as pty from './pty.ts'
 
@@ -143,11 +143,11 @@ async function openUrl(url: string): Promise<string> {
   })
 }
 ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(url) : 'not a web link'))
-// The editor Alt+E opens, through Alt+E's own script: Settings › Editor's
+// The editor, through dominus-editor: Settings › Editor's
 // app, whether the repo's root or the folder opens, and in which window. An
 // editor reuses a window that has the folder open; the front is ours to
 // bring it to.
-const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'ghostty', 'bin', 'ghostty-editor')
+const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'backend', 'bin', 'dominus-editor')
 ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor('--dir', path)))
 // A changed file at a line, from a session's Changes tab.
 ipcMain.handle('open:file', (_e, path: unknown, line: unknown) => (!isPath(path) ? 'not a path' : inEditor('--file', path, Number.isInteger(line) && (line as number) > 0 ? (line as number) : 0)))

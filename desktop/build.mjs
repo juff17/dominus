@@ -1,5 +1,5 @@
 // Bundles the desktop app into dist/: the main process (which takes the
-// hub's logger and file contract from ghostty/core, so it logs and finds
+// hub's logger and file contract from backend/core, so it logs and finds
 // dominusd's socket as every other part does), the preload, and the
 // renderer with its HTML, CSS and xterm's CSS.
 

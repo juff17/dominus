@@ -2,10 +2,10 @@
 name: todo
 description: >-
   Add, file, list, finish or change items on the user's todo list, the one the
-  Ghostty viewer's Todo mode shows across every repo. Use when the user runs
+  desktop app's Todo screen shows across every repo. Use when the user runs
   /todo, or asks to add a todo, note something for later, "remind me to…",
   "put that on the list", asks what's on their todo list, or says a todo is
-  done; and when the Todo pane sends a message to file. Only add items the
+  done; and when the Todo screen sends a message to file. Only add items the
   user asked for; never add them unprompted.
 ---
 
@@ -14,7 +14,7 @@ description: >-
 The list lives in one file shared by every repo. Change it only through
 Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`:
 `list_todos`, `add_todo`, `edit_todo` and `finish_todo`. A filing from the
-Todo pane is the one exception (Filing from the Todo pane). When you add an
+Todo screen is the one exception (Filing from the Todo screen). When you add an
 item, Dominus records the repo, branch and worktree of the folder you give
 it. Don't pass any of that in.
 
@@ -75,17 +75,17 @@ When the user lists several items, add each one with its own call. After
 adding, say in one line what you added, its id and repo, for example
 "Added `k3f` (follow-up, dotfiles): Add a test for the /settings fix".
 
-## Filing from the Todo pane
+## Filing from the Todo screen
 
-The Todo pane sends a message like "File this todo from the Todo pane as
+The Todo screen sends a message like "File this todo from the Todo screen as
 filing `<id>`. It was typed in … . The message: …". The pane already shows an
 item with that id and a spinner. You fill it in instead of adding a new one.
 
 1. Write the title, category, type and note from the message (Writing an
    item), and pick the repo (Picking the repo). Where it was typed is only
    where the user was, not the answer. The only commands you can run are
-   `~/.config/ghostty/bin/ghostty-todo repos` (the candidate repos, one
-   `name<TAB>path` a line), `ghostty-todo add` and `ls`. Search with the
+   `~/.local/share/dominus/backend/bin/dominus-todo repos` (the candidate repos, one
+   `name<TAB>path` a line), `dominus-todo add` and `ls`. Search with the
    Grep, Glob and Read tools, not shell commands like git, grep or find. A
    command that's denied changes nothing else: carry on and file the item.
    When the message has images (`[Image #n]`, their paths given before it),
@@ -94,7 +94,7 @@ item with that id and a spinner. You fill it in instead of adding a new one.
 2. Run this once:
 
    ```bash
-   ~/.config/ghostty/bin/ghostty-todo add --filing <id> --dir <repo path or none> --cat <category> [--type <type>] [--note "<note>"] <title>
+   ~/.local/share/dominus/backend/bin/dominus-todo add --filing <id> --dir <repo path or none> --cat <category> [--type <type>] [--note "<note>"] <title>
    ```
 
 3. Then stop. There's no one to reply to and nothing else to do.

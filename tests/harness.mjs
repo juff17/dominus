@@ -14,9 +14,10 @@ import { fileURLToPath } from 'node:url'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
 export const REPO = join(HERE, '..')
-export const CONF = join(REPO, 'ghostty')
-export const VIEWER = join(CONF, 'viewer')
+// The backend, and the Ghostty workspace beside it.
+export const CONF = join(REPO, 'backend')
 export const BIN = join(CONF, 'bin')
+export const GHOSTTY = join(REPO, 'ghostty')
 
 let serial = 0
 
@@ -46,9 +47,10 @@ export function sandbox(name = 'test') {
     CLAUDE_CONFIG_DIR: claude,
     AGENT_HUB_SETTINGS: join(state, 'agent-hub', 'settings.json'),
     AGENT_HUB_TABS_SOCKET: `test-tabs-${tag}`,
+    GHOSTTY_TABS_SOCKET: `test-tabs-${tag}`,
     GHOSTTY_LAYOUT_SOCKET: `test-layout-${tag}`,
+    GHOSTTY_LOG_DIR: join(state, 'ghostty-layout', 'logs'),
     TODO_FILE: join(state, 'agent-hub', 'todos.json'),
-    GHOSTTY_CONF: CONF,
     TERM: 'xterm-256color',
     COLORTERM: 'truecolor',
     LANG: 'C.UTF-8',

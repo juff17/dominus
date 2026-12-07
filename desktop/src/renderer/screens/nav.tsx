@@ -5,7 +5,7 @@ import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
 
-// The TUI rail's gear, the same pixels as the app's icon.
+// The gear, the same pixels as the app's icon.
 const GEAR_PATH = artPath(GEAR)
 
 type Tone = 'peach' | 'rose' | 'grey'

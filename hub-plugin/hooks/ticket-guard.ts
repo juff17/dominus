@@ -3,7 +3,7 @@
 // started for a ticket to its skill's tracker rules. The rules are
 // lib/ts/ticket-guard.ts's.
 //
-// hooks.json runs it through ghostty/bin/dominus-hook. stdout is the
+// hooks.json runs it through backend/bin/dominus-hook. stdout is the
 // decision for Claude Code, so nothing else is written there.
 
 import { readFileSync, writeSync } from 'node:fs'

@@ -20,7 +20,7 @@ jobs:
       # The test hooks and the type check are skipped here; the jobs below run them.
       - run: pre-commit run --all-files --show-diff-on-failure
         env:
-          SKIP: typecheck,test-ghostty,test-contract,test-api,test-hub,test-mods
+          SKIP: typecheck,test-unit,test-contract,test-api,test-hub,test-mods
 
   typecheck:
     runs-on: ubuntu-latest
@@ -30,7 +30,7 @@ jobs:
         with:
           node-version: "26"
       - run: npm ci
-      # ghostty/, install/ and the tests' .mjs. diagram-plugin isn't checked
+      # backend/, plasmoid/tray/, install/ and the tests' .mjs. diagram-plugin isn't checked
       # here: its types ('claude-code', .claude-plugin/types/) are written by
       # Claude Code when a session loads the mod (claude --plugin-dir
       # diagram-plugin), and no CLI command writes them, so run
@@ -46,14 +46,14 @@ jobs:
           node-version: "26"
       - run: ./test.sh hub
 
-  ghostty:
+  unit:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
-      - run: ./test.sh ghostty
+      - run: ./test.sh unit
 
   contract:
     runs-on: ubuntu-latest

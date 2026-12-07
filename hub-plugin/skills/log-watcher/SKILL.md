@@ -28,16 +28,16 @@ the general rules below throughout.
 
 | Tool | Does |
 |------|------|
-| `$HOME/.config/ghostty/bin/dominus-watch-logs` | Streams Docker or kubectl logs, filters, de-duplicates, rate limits, reconnects. Runs under the Monitor tool. |
+| `$HOME/.local/share/dominus/backend/bin/dominus-watch-logs` | Streams Docker or kubectl logs, filters, de-duplicates, rate limits, reconnects. Runs under the Monitor tool. |
 | `mcp__plugin_dominus_dominus__log_change_markers` | Lists log messages added on the current branch, as regexes to watch for. |
 | `mcp__plugin_dominus_dominus__kibana_discover_link` | Builds a Kibana Discover link pinned to an absolute time range, and optionally a short link. |
 
 A watch often leads to the other two: errors seen in a remote watch can be
 shared as links or deep-dived. Offer that in one line when it fits.
 
-## Started from the Monitors popup (Alt+M)
+## Started from the desktop app's Monitors
 
-The popup starts a watch with exactly this prompt:
+Monitors starts a watch with exactly this prompt:
 
 ```
 /log-watcher watch
@@ -72,7 +72,7 @@ When the prompt starts this way:
 - Stop after `For` with a watch summary.
 
 The steps are in [references/live-tail.md](references/live-tail.md),
-"Started from the Monitors popup".
+"Started from the desktop app's Monitors".
 
 ## General rules
 

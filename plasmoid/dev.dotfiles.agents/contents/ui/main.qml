@@ -1,5 +1,5 @@
-// Everything the widget shows and does goes through `ghostty-hub tray`
-// (tray/tray.ts). AGENT_TRAY_HUB points it at another ghostty-hub, for
+// Everything the widget shows and does goes through dominus-tray
+// (plasmoid/tray/tray.ts). AGENT_TRAY_CMD points it at another one, for
 // testing.
 import QtQuick
 import QtQuick.Layouts
@@ -30,8 +30,7 @@ PlasmoidItem {
     property bool started: false
     property string message: ""
     property bool messageOk: true
-    // By command: { kind, call } and, for an act, its row's id and whether
-    // Ghostty was raised already.
+    // By command: { kind, call } and, for an act, its row's id.
     property var pending: ({})
     // Ids of rows whose act is running, or has answered but no snapshot
     // begun since has landed: the inbox ignores their keys and buttons.
@@ -70,7 +69,7 @@ PlasmoidItem {
     }
     property int calls: 0
 
-    readonly property string hub: "\"${AGENT_TRAY_HUB:-$HOME/.config/ghostty/bin/ghostty-hub}\""
+    readonly property string trayCmd: "\"${AGENT_TRAY_CMD:-$HOME/.local/share/dominus/plasmoid/tray/dominus-tray}\""
 
     preferredRepresentation: compactRepresentation
     toolTipMainText: say("title")
@@ -86,7 +85,7 @@ PlasmoidItem {
     function tray(kind, args, extra, limitMs) {
         calls += 1
         const limit = limitMs ? "timeout -k " + snapKillMs / 1000 + " " + Math.ceil(limitMs / 1000) + " " : ""
-        const cmd = limit + hub + " tray " + args + " #" + calls
+        const cmd = limit + trayCmd + " " + args + " #" + calls
         pending[cmd] = Object.assign({ kind: kind, call: calls }, extra || {})
         exec.connectSource(cmd)
         return cmd
@@ -200,15 +199,10 @@ PlasmoidItem {
     function startAct(action, id) {
         if (busy[id]) return
         setBusy([id], true)
-        // Review and Edit open Monitors on the proposal, and the tray command returns
-        // only once it closes: Ghostty comes to the front now, or the popup
-        // would open behind whatever is there.
-        const raised = action === "review" || action === "edit"
-        if (raised) {
-            raiseGhostty("")
-            root.expanded = false
-        }
-        tray("act", "act " + action + " " + quote(id), { id: id, raised: raised })
+        // Review and Edit open the desktop app's Approvals, which comes to the
+        // front itself.
+        if (action === "review" || action === "edit") root.expanded = false
+        tray("act", "act " + action + " " + quote(id), { id: id })
     }
 
     function acted(call, data, err) {
@@ -217,7 +211,7 @@ PlasmoidItem {
             showMessage(say("actFailed", { err: err }), false)
         } else {
             showMessage(data.message || "", !!data.ok)
-            if (data.raise && !call.raised) {
+            if (data.raise) {
                 raiseGhostty(data.layout || "")
                 root.expanded = false
             }
@@ -309,7 +303,7 @@ PlasmoidItem {
 
     // Only the panel can raise a window on Wayland, so the tray command
     // switches the tab and this raises it. Without a `layout`, the Ghostty
-    // window used last, which is the client tmux puts a popup in.
+    // window used last.
     function raiseGhostty(layout) {
         const found = ghosttyTasks()
         if (!found.length) return
@@ -433,7 +427,7 @@ PlasmoidItem {
         stale: root.stale
         busy: root.busy
         onAct: (action, id) => root.startAct(action, id)
-        onOpenHub: root.tray("act", "hub")
+        onOpenDesktop: root.tray("act", "desktop")
         // In the browser: only a web address, which tray.ts already checked.
         onOpenLink: url => {
             if (/^https?:\/\//.test(url)) Qt.openUrlExternally(url)

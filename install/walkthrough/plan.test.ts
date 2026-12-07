@@ -119,7 +119,7 @@ test('the review lists each step and totals what apt fetches', () => {
     '  claude',
     'Claude Code plugins claude plugin install',
     "  dominus the hub's skills and hooks",
-    '  diagram-pane for Alt+D Diagrams, with mermaid-cli from npm',
+    "  diagram-pane for the desktop app's Diagrams, with mermaid-cli from npm",
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
     '  playwright from claude-plugins-official, for the tester’s browser',
     '',

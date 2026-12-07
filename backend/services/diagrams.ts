@@ -1,0 +1,143 @@
+// The diagrams the diagram-pane mod writes: one JSON file per tmux pane or
+// background job, listing that session's diagrams as PNGs. dominusd reads
+// them here.
+
+import { closeSync, constants, lstatSync, lutimesSync, mkdirSync, openSync, readdirSync, realpathSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { basename, extname, join } from 'node:path'
+import { errCode } from '../core/log.ts'
+
+// Where the mod keeps those files.
+export const panesDir = (env: NodeJS.ProcessEnv = process.env): string => `${env.XDG_CACHE_HOME || `${homedir()}/.cache`}/claude-diagram-pane/panes`
+
+// A picture's size in pixels.
+export type Image = { width: number; height: number }
+export type Diagram = Image & { title: string; file: string }
+// `more` is whatever else the mod keeps there (its session), which a close
+// writes back as it was.
+export type PaneState = { diagrams: Diagram[]; current?: number; [more: string]: unknown }
+
+// The mod's file for a tmux pane, `%12` on socket `s` being `s-12.json`.
+export const paneFile = (panes: string, socket: string, pane: string): string => `${panes}/${socket}-${pane.replace('%', '')}.json`
+
+// The mod's file for a background job, which runs outside tmux.
+export const jobFile = (panes: string, job: string): string => `${panes}/job-${job}.json`
+
+const isDiagram = (d: unknown): d is Diagram =>
+  typeof d === 'object' &&
+  d !== null &&
+  'title' in d &&
+  typeof d.title === 'string' &&
+  'file' in d &&
+  typeof d.file === 'string' &&
+  'width' in d &&
+  typeof d.width === 'number' &&
+  'height' in d &&
+  typeof d.height === 'number'
+
+// Each diagram is kept whole, with fields dominusd doesn't read, for a
+// close to write back.
+export function paneState(json: unknown): PaneState | undefined {
+  if (typeof json !== 'object' || json === null || !('diagrams' in json)) return undefined
+  const { diagrams } = json
+  if (!Array.isArray(diagrams) || !diagrams.every(isDiagram)) return undefined
+  const current = 'current' in json && typeof json.current === 'number' ? json.current : undefined
+  return { ...json, diagrams, current }
+}
+
+// ------------------------------------------------------------ closing
+
+// A close leaves a request in <pane file>.closed/, one empty file named for
+// the diagram's id, which the mod takes on its next change
+// (diagram-plugin/hooks/pane.tsx): it drops those tabs, writes the pane file
+// again, then removes the requests it took. A request never writes the pane
+// file, which the mod writes too, so neither can undo the other: a diagram
+// the mod adds meanwhile stays, and a close it hasn't taken yet is only
+// waiting.
+// Every reader leaves out what waits to close.
+export const closesDir = (paneFile: string): string => `${paneFile.replace(/\.json$/, '')}.closed`
+
+// The id as a file name: no slash, and no dots, so never . or ..
+export const closeName = (id: string): string => encodeURIComponent(id).replace(/\./g, '%2E')
+
+export const idOf = (d: Diagram): string | undefined => {
+  const id: unknown = (d as { id?: unknown }).id
+  return typeof id === 'string' && id ? id : undefined
+}
+
+// The ids waiting to close; none when there's no folder.
+export function closing(paneFile: string): Set<string> {
+  let names: string[]
+  try {
+    names = readdirSync(closesDir(paneFile))
+  } catch (err) {
+    if (errCode(err) === 'ENOENT' || errCode(err) === 'ENOTDIR') return new Set()
+    throw err
+  }
+  return new Set(
+    names.flatMap(n => {
+      try {
+        return [decodeURIComponent(n)]
+      } catch {
+        // Not one a close wrote.
+        return []
+      }
+    }),
+  )
+}
+
+// Whether the mod that writes this file takes close requests (0.5 on): it
+// says so in the file. An older one's tabs are closed by rewriting the file.
+export const takesCloses = (s: PaneState): boolean => s.closes === 1
+
+// Throws when the request can't be written. The pane file's time is moved
+// too, so whatever watches the folder reads it again; its contents stay
+// the mod's.
+export function askClose(paneFile: string, id: string): void {
+  const dir = closesDir(paneFile)
+  mkdirSync(dir, { recursive: true })
+  // The folder is one a sandboxed agent can write: a link there would have
+  // the request made wherever it points.
+  if (lstatSync(dir).isSymbolicLink()) throw new Error(`${dir} is a link`)
+  // Made empty if it isn't there, and never through a link: the folder is
+  // one an agent can write, and a link there truncated would be any file of
+  // yours. One swapped for a link after the check above has an empty file
+  // made elsewhere, which harms nothing; it's said, and not taken back, as a
+  // removal by path could then follow a second swap to a file of yours.
+  const want = realpathSync(dir)
+  closeSync(openSync(join(dir, closeName(id)), constants.O_WRONLY | constants.O_CREAT | constants.O_NOFOLLOW | constants.O_NONBLOCK, 0o644))
+  if (realpathSync(dir) !== want || lstatSync(dir).isSymbolicLink()) throw new Error(`${dir} was swapped for a link`)
+  const now = new Date()
+  try {
+    lutimesSync(paneFile, now, now)
+  } catch (err) {
+    // Gone meanwhile (its session ended): the request waits for nothing.
+    if (errCode(err) !== 'ENOENT') throw err
+  }
+}
+
+// The list less what waits to close, the same diagram current where it
+// stays.
+export function withoutClosing<S extends PaneState>(state: S, waiting: ReadonlySet<string>): S {
+  if (!waiting.size) return state
+  const at = state.diagrams[state.current ?? 0]
+  const diagrams = state.diagrams.filter(d => !waiting.has(idOf(d) ?? '\0'))
+  const kept = at ? diagrams.indexOf(at) : -1
+  const current = Math.max(0, kept >= 0 ? kept : Math.min(state.current ?? 0, diagrams.length - 1))
+  return { ...state, diagrams, current }
+}
+
+// A diagram's id where dominusd serves it: its picture's file name, which
+// the mod gives each one once.
+export const pictureId = (d: Diagram): string => basename(d.file, extname(d.file))
+
+// The list without the diagram `id`, the same one current where it stays.
+// Only the listing goes: the picture stays on disk. undefined when it isn't there.
+export function withoutDiagram<S extends PaneState>(state: S, id: string): S | undefined {
+  const at = state.diagrams.findIndex(d => pictureId(d) === id)
+  if (at < 0) return undefined
+  const index = state.current ?? 0
+  const diagrams = state.diagrams.filter((_, n) => n !== at)
+  const current = Math.max(0, Math.min(at < index ? index - 1 : index, diagrams.length - 1))
+  return { ...state, diagrams, current }
+}

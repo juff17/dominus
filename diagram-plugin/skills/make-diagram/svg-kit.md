@@ -232,7 +232,7 @@ Three columns, two rows, no arrows over the top, so PY = 88. Gutters are
   </defs>
   <rect width="994" height="336" fill="#161818"/>
   <text x="40" y="40" font-family="DejaVu Sans, sans-serif" font-size="18" font-weight="600" fill="#d9e9e3">How an approval reaches you</text>
-  <text x="40" y="62" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#a2bdb5">Nothing leaves the machine until you approve it in the tray or Alt+A.</text>
+  <text x="40" y="62" font-family="DejaVu Sans, sans-serif" font-size="12.5" fill="#a2bdb5">Nothing leaves the machine until you approve it in the tray or the desktop app.</text>
 
   <g fill="#101212" stroke="#262b2a">
     <rect x="24" y="88" width="220" height="216" rx="14"/>
@@ -257,7 +257,7 @@ Three columns, two rows, no arrows over the top, so PY = 88. Gutters are
     <text x="54" y="245">approval.py</text>
     <text x="431" y="157">Proposals</text>
     <text x="780" y="157">Tray widget</text>
-    <text x="780" y="245">Alt+A popup</text>
+    <text x="780" y="245">Desktop app</text>
   </g>
   <g font-family="JetBrains Mono, monospace" font-size="11.5" fill="#a2bdb5">
     <text x="54" y="176">wants to push</text>

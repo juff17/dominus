@@ -1,6 +1,5 @@
-// The layers of docs/architecture.md: a module imports only from its own
-// layer or the ones below, and apps never import each other: what two
-// share is in services/. Tests may import anything.
+// The layers of docs/architecture.md: a backend module imports only from its
+// own layer or the ones below. Tests may import anything.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
@@ -9,10 +8,9 @@ import { test } from 'node:test'
 import { CONF } from '../harness.mjs'
 
 // bin/lib holds the typed parts of the entry scripts, above every layer.
-// mcp/ is the MCP server, a client of dominusd beside it.
-// services/ is the code every client shares (the hub, the tray, the
-// viewers, dominusd); it never draws, so it takes nothing from tui/.
-const LAYER = { core: 1, settings: 2, tui: 3, agents: 4, services: 5, hub: 6, tray: 6, viewer: 6, bin: 7, daemon: 7, mcp: 7 }
+// dominusd (daemon/) and the MCP server (mcp/) sit there too: services/ is
+// the code they share.
+const LAYER = { core: 1, settings: 2, agents: 3, services: 4, bin: 5, daemon: 5, mcp: 5 }
 
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 
@@ -32,28 +30,16 @@ test('every module is in a known layer', () => {
   assert.deepEqual(unknown, [])
 })
 
-test('imports point down the layers, never between apps, and never from services to the terminal kit', () => {
+test('imports point down the layers', () => {
   const bad = []
   for (const file of modules) {
     const top = file.split('/')[0]
     for (const target of imports(file)) {
       const to = target.split('/')[0]
+      // The theme (theme/verdigris.json) is data every part reads.
+      if (target.startsWith('../theme/')) continue
       if (!(to in LAYER)) bad.push(`${file} imports ${target}, outside every layer`)
       else if (LAYER[to] > LAYER[top]) bad.push(`${file} (${top}) imports ${target} (${to}), a layer up`)
-      else if (LAYER[top] === 6 && LAYER[to] === 6 && to !== top) bad.push(`${file} (${top}) imports ${target}, another app`)
-      else if (top === 'services' && to === 'tui') bad.push(`${file} imports ${target}: services draw nothing`)
-    }
-  }
-  assert.deepEqual(bad, [])
-})
-
-// dominusd runs only services/ and below, never an app's screen code: the
-// apps are its clients.
-test('dominusd imports no app code', () => {
-  const bad = []
-  for (const file of modules.filter(f => f.startsWith('daemon/'))) {
-    for (const target of imports(file)) {
-      if (['hub', 'tray', 'viewer', 'tui'].includes(target.split('/')[0])) bad.push(`${file} imports ${target}`)
     }
   }
   assert.deepEqual(bad, [])
@@ -61,11 +47,11 @@ test('dominusd imports no app code', () => {
 
 // The MCP server reaches dominusd only through its API, with its own token:
 // importing dominusd's code would be a way round the caller check.
-test('the MCP server imports no dominusd or app code', () => {
+test('the MCP server imports no dominusd code', () => {
   const bad = []
   for (const file of modules.filter(f => f.startsWith('mcp/'))) {
     for (const target of imports(file)) {
-      if (['daemon', 'hub', 'tray', 'viewer', 'tui'].includes(target.split('/')[0])) bad.push(`${file} imports ${target}`)
+      if (target.split('/')[0] === 'daemon') bad.push(`${file} imports ${target}`)
     }
   }
   assert.deepEqual(bad, [])

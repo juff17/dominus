@@ -38,7 +38,7 @@ status (`status:` id) can't be retried from here: give its URL.
 
 ## Manual, approval, and stuck jobs
 
-These need a person. Propose them, and the tray and Alt+A show them at once.
+These need a person. Propose them, and the tray and the desktop app show them at once.
 
 - GitLab manual job: `propose_manual` with `jobId`, `jobName` and
   `jobStage`. Settings may play it on its own. A job whose name or stage

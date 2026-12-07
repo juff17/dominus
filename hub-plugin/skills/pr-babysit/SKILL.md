@@ -6,7 +6,7 @@ description: >
   or stuck jobs, rebase locally when the branch falls behind or conflicts,
   and triage new review comments, fixing the obvious ones as local commits.
   Pushes, replies, retries and manual jobs are proposed for the user to
-  approve in the Agents tray or the Alt+A popup. Uses gh or glab, logged in
+  approve in the Agents tray or the desktop app. Uses gh or glab, logged in
   with gh auth login / glab auth login. Use when the user wants to babysit, watch,
   monitor, or keep an eye on a PR or MR, its pipeline or CI, or its review
   comments. A pipeline with no PR or MR (a branch, a tag, an Actions run or
@@ -20,10 +20,10 @@ A watcher polls the PR/MR and runs under the **Monitor** tool, so the
 conversation only hears about changes worth acting on. Do not poll the host
 yourself in a loop.
 
-- `$HOME/.config/ghostty/bin/dominus-watch-pr <url>`: polls pipeline, merge
+- `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url>`: polls pipeline, merge
   state, reviews, and comments, and prints one line per new event. It
   remembers what it reported, so re-arming it never repeats an event.
-- `$HOME/.config/ghostty/bin/dominus-watch-pr <url> --set KEY=VALUE ...`: saves a fact this babysit
+- `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set KEY=VALUE ...`: saves a fact this babysit
   must not lose (`lease_sha`, `worktree`, `clone`) and exits. The watcher
   prints the saved facts on its `[watch]` line, so they come back on every
   re-arm.
@@ -34,8 +34,8 @@ Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`, do the rest:
   the user to this session. There are no desktop pop-ups.
 - `propose_reply`, `propose_push`, `propose_retry`, `propose_manual`,
   `propose_deploy` and `propose_move`: ask the user to approve one action
-  that goes out under their name. It shows in the Alt+A popup and the Agents
-  tray, and runs exactly as proposed once approved (step 6).
+  that goes out under their name. It shows in the desktop app's Approvals
+  and the Agents tray, and runs exactly as proposed once approved (step 6).
 - `list_my_proposals`, `get_proposal` and `withdraw_proposal`: read and
   withdraw this session's own proposals.
 
@@ -73,7 +73,7 @@ The watcher and the proposals share this session's id by themselves.
 
 ### Attach options
 
-A babysit started from the Monitors popup (Alt+M) has its options after the
+A babysit started from the desktop app's Monitors has its options after the
 URL, and may end with the user's brief in a paragraph of its own, for
 example:
 
@@ -115,7 +115,7 @@ Run this from the user's clone of the repo (or pass `-C <clone>`):
 
 ```
 Monitor(
-  command: "$HOME/.config/ghostty/bin/dominus-watch-pr <url> -C <clone>",
+  command: "$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> -C <clone>",
   description: "PR !123 pipeline, rebase state, comments",
   timeout_ms: 1800000,
 )
@@ -144,8 +144,8 @@ Monitor(
   user changes them; the latest one holds.
 - Options: `--interval` (seconds between polls) and `--stuck-after` (minutes
   a job may wait for a runner). Leave them off: their defaults (60 and 30)
-  come from the hub's Settings panel, under PR babysit.
-- `$HOME/.config/ghostty/bin/dominus-watch-pr <url> -C <clone> --once` prints the current state,
+  come from the desktop app's Settings, under PR babysit.
+- `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> -C <clone> --once` prints the current state,
   including all open comments, without the lock or saving state. Use it to
   answer "how is the PR doing?".
 
@@ -174,7 +174,7 @@ one; it may be the user's or another babysitter's.
 5. Record the head sha as `lease_sha`. It is what the user's push compares
    against, so nobody else's pushes get overwritten.
 6. Save these facts, so they outlive this conversation's memory:
-   `$HOME/.config/ghostty/bin/dominus-watch-pr <url> --set lease_sha=<head sha> --set worktree=<absolute worktree path> --set clone=<absolute clone path>`.
+   `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set lease_sha=<head sha> --set worktree=<absolute worktree path> --set clone=<absolute clone path>`.
    It answers `[saved] ...` with what is now saved.
 7. Find the repo's lint and unit test commands (Makefile, package.json,
    pyproject, CI config). Every fix and rebase is checked with them.
@@ -195,7 +195,7 @@ which is refused if anyone pushed to the PR since `lease_sha`. The user's
 own local copy of `<branch>` is not updated by this; they `git pull` it if
 they use it. For a fork, the push must go to the fork's remote, not the PR
 repo's: add it if the clone lacks it (`git remote add fork <url>`), then save
-it with `$HOME/.config/ghostty/bin/dominus-watch-pr <url> --set remote=<fork remote>` before
+it with `$HOME/.local/share/dominus/backend/bin/dominus-watch-pr <url> --set remote=<fork remote>` before
 proposing a push. The watcher keeps the base branch on the PR repo's remote,
 so the push lists only the branch's own commits.
 

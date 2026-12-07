@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+# An agent's own terminal, for the desktop app's Shell tab:
+#   dominus-term <agent> <dir> <view>
+# It is a session of its own on the tab server, term-<agent>, named for the
+# agent's job id (or tab<N> for a tab with no job, services/agents.ts
+# termAgent), made in <dir> the first time. The desktop attaches through a
+# session named <view>, grouped with it, which ends when the desktop lets go:
+# the shell stays, so leaving the Shell tab and coming back finds the same
+# one. Closing the agent ends it (services/agents.ts close).
+#
+# Its window carries the agent's id (@term_agent), which stays with it if it
+# is moved to a Ghostty tab, so the agent's terminal is found there too.
+
+source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
+
+agent=${1:-} dir=${2:-} view=${3:-}
+if [[ -z $agent || -z $view ]]; then
+  sed -n '2,3s/^# \{0,1\}//p' "$0"
+  exit 2
+fi
+name=term-$agent
+[[ -d $dir ]] || dir=$HOME
+
+# The session gets its shell outside any tmux. The tab server ends a session
+# with no client (destroy-unattached), so one made detached ends as soon as
+# it's made, unless the same command turns that off. The lock goes no
+# further than this run: a tab server this starts would inherit it and hold
+# it for good.
+new_session() {
+  (
+    unset TMUX TMUX_PANE
+    exec {LOCK_FD}>&-
+    tab_server new-session -d -P -F '#{window_id}' -s "$name" -c "$dir" \; set -t "=$name:" destroy-unattached off
+  )
+}
+
+# ensure_session: the agent's terminal session, made if it isn't there,
+# under the lock. Sets how (reopened, tab or new) and wid, its window.
+ensure_session() {
+  local made err
+  if tab_server has-session -t "=$name" 2>/dev/null; then
+    how=reopened
+    wid=$(tab_server display -p -t "=$name:" '#{window_id}' 2>/dev/null)
+    return 0
+  fi
+  # The agent's terminal as a Ghostty tab: a window with its id outside a
+  # term- session.
+  wid=$(tab_server list-windows -a -F '#{window_id} #{session_name} #{@term_agent}' 2>/dev/null |
+    awk -v agent="$agent" '$3 == agent && $2 !~ /^term-/ { print $1; exit }')
+  if [[ -n $wid ]]; then
+    how=tab
+    # A new session comes with a window of its own; the tab's takes its place.
+    if ! made=$(new_session 2>&1) || ! err=$(tab_server link-window -s "$wid" -t "=$name:" \; kill-window -t "$made" 2>&1); then
+      ah_log error term "terminal not opened" id "$name" window "$wid" err "${err:-$made}"
+      tab_server kill-session -t "=$name" 2>/dev/null
+      return 1
+    fi
+    return 0
+  fi
+  how=new
+  if ! wid=$(new_session 2>&1) || ! err=$(tab_server set -w -t "$wid" @term_agent "$agent" 2>&1); then
+    ah_log error term "terminal not opened" id "$name" err "${err:-$wid}"
+    tab_server kill-session -t "=$name" 2>/dev/null
+    return 1
+  fi
+}
+
+# One run at a time per terminal: a second open while the first is still
+# looking would fail to make the same session, and its clean-up would kill
+# the first's. Without flock it goes on regardless after saying so.
+mkdir -p "$AH_RUN" 2>/dev/null
+exec {LOCK_FD}>"$AH_RUN/$name.lock"
+flock -w 5 "$LOCK_FD" 2>/dev/null || ah_log warn term "terminal not locked" id "$name"
+ensure_session || exit 1
+exec {LOCK_FD}>&-
+ah_log info term "terminal opened" id "$name" view "$view" window "$wid" how "$how"
+unset TMUX TMUX_PANE
+# Its key table is the root one, so Esc goes to the shell rather than
+# detaching, and its copies go out as OSC 52, which the desktop's terminal
+# takes to the clipboard. Not exec: tab_server is a function.
+tab_server new-session -t "=$name" -s "$view" \; set destroy-unattached on \; set status off

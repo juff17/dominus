@@ -39,7 +39,7 @@ export const PAGES = 5
 export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
-  'Always installed: Agent Hub (the hub, its rail, the tray and dominusd, in Ghostty with tmux)',
+  'Always installed: Agent Hub (dominusd, the tray and the Ghostty workspace with tmux)',
   'and the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
 ]
 
@@ -63,7 +63,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   })
 
   screen.page(2, PAGES)
-  const editor = await ask.select({ message: 'Editor that Alt+E opens', choices: now.editors, default: now.editor })
+  const editor = await ask.select({ message: 'Editor that the desktop app opens', choices: now.editors, default: now.editor })
 
   screen.page(3, PAGES, ['Background agents left with no process, as after a reboot: restarted once each per login.'])
   const restartStopped = await ask.confirm({ message: 'Restart stopped background agents after a reboot?', default: now.restartStopped })

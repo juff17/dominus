@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
-import { fitEffort, modelEfforts } from '../../../../ghostty/settings/models.ts'
+import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
 const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
 const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
@@ -18,7 +18,7 @@ type Attach = { model: string; effort: string; watch: { pipeline: boolean; comme
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
 type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
 type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
-// A gate skipped in Alt+M or here waits for no one.
+// A skipped gate waits for no one.
 const waitingGates = (p: Pipeline): Gate[] => p.gates.filter(g => !g.isSkipped)
 
 const TABS = [
@@ -36,7 +36,7 @@ export function Monitors() {
   const pipes = useApi<PipeList>('/v1/pipelines')
   const { snapshot } = useLive()
   const live = running.data?.monitors.filter(m => m.group !== 'ended') ?? []
-  // dominusd counts them as Alt+M does: no skipped gate, no aged pipeline.
+  // dominusd counts them: no skipped gate, no aged pipeline.
   const gates = pipes.data?.waiting ?? 0
   const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.counts.proposals ?? 0
@@ -243,8 +243,7 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
   const [model, setModel] = useState('sonnet')
   const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
-  // The drawer starts as Settings › Monitors says, as Alt+M's does:
-  // dominusd sends the defaults and the choices with the list.
+  // The drawer starts as Settings › Monitors says: dominusd sends the defaults and the choices with the list.
   const attach = data?.attach
   const seeded = useRef(false)
   useEffect(() => {
@@ -438,12 +437,12 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   const keyOf = useIdempotencyKey()
   const [q, setQ] = useState('')
   // Settings › Monitors' "pipelines from PR monitors", which says whether
-  // dominusd reads those at all, as Alt+M's box does: not this window's own.
+  // dominusd reads those at all: not this window's own.
   const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
   const fromPrs = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.pipelines.fromPrs')?.value !== false
   const setFromPrs = (on: boolean) => void act('PATCH', '/v1/settings', { 'monitors.pipelines.fromPrs': on })
   // What this window hid, newest last, for Undo: hiding is dominusd's
-  // dismiss, so Alt+M hides it too.
+  // dismiss, so it stays hidden.
   const [hidden, setHidden] = useState<string[]>([])
   const [link, setLink] = useState('')
   if (!data) return <Empty>Reading pipelines…</Empty>
@@ -578,7 +577,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
 type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; protectedEnvs: string[]; levels: string[]; fors: string[]; models: string[]; efforts: string[]; defaults: { level: string; for: string; model: string; effort: string } }
 const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elastic' }
 // Local logs are Docker's; every other environment's are a cluster's or
-// Elastic's (viewer/monitors/logs/state.ts sourcesFor). No environment yet
+// Elastic's. No environment yet
 // rules nothing out.
 const fitsEnv = (env: string, source: string) => !env || (env === 'local' ? source === 'docker' : source !== 'docker')
 
@@ -614,7 +613,7 @@ function LogsView() {
   }, [d])
   const preview = useMemo(() => ['/log-watcher watch', `Environment: ${env || '—'}`, `Source: ${source ? SOURCE_NAME[source] : '—'}`, `Folder: ${home(folder)}`, `Level: ${level}`, `For: ${forTime}`, '', 'Watch for:', watchFor || '—'].join('\n'), [env, source, folder, level, forTime, watchFor])
   if (!d) return <Empty>Reading where logs can come from…</Empty>
-  // As the TUI's sourcesFor: a choice of environment keeps the source only
+  // A choice of environment keeps the source only
   // if it can read that environment, else takes the first one that can.
   const pickEnv = (e: string) => {
     setEnv(e)

@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Closing a tab (--close), from layout.conf, tmux.conf's × on a tab, and
-# the hub.
+# Closing a tab (--close), from layout.conf's Ctrl+Shift+X and tmux.conf's
+# × on a tab.
 #   ghostty-tabs --close <tabs> [<tab>] [keep]
 #                                        close tab <tab> of <tabs> (its number
 #                                        or window id; the active tab when
-#                                        empty), see close_tab in lib/tabs.sh
+#                                        empty), see close_tab in lib/workspace.sh
 
-source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
+source "$(dirname "$(readlink -f "$0")")/lib/workspace.sh"
 
 case ${1:-} in
 --close)

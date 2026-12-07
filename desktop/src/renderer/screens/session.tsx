@@ -15,12 +15,12 @@ const GROUPS: [State, string][] = [
   ['idle', 'IDLE'],
 ]
 
-// Like x in the hub, only a Done or Idle agent closes: a busy one would
+// Only a Done or Idle agent closes: a busy one would
 // lose what it's doing. One outside the layout closes where it runs.
 const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
 const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
 
-// Stop in the header and × on a row: the hub's x (hub/board.ts
+// Stop in the header and × on a row: dominusd's close (services/agents.ts
 // closeQuestion), monitors and all. Settings › App › Hub › Ask before
 // stopping a background agent turns the question off for a background
 // agent; a tab that closes takes its scrollback, so that always asks.
@@ -60,7 +60,7 @@ export function Session() {
   const a = usePinned(agents, 'agentId')
   // An agent that ends (quit in its tab) while its shell shows keeps its
   // view, and the shell, until you leave: the shell may run a dev server.
-  // One closed from here or the hub takes its shell with it, which ends
+  // One closed, here or elsewhere, takes its shell with it, which ends
   // the view's terminal and so the view.
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
@@ -204,7 +204,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               Restart
             </button>
           ) : (
-            // Like x in the hub, only a Done or Idle agent in the hub closes.
+            // Only a Done or Idle agent closes.
             <button
               type="button"
               class="b b-danger"
@@ -286,9 +286,8 @@ function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boo
   return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} onTyper={onTyper} />
 }
 
-// The Shell tab: the agent's own terminal on the tab server, the one the hub's
-// Ctrl+Shift+T popup shows (bin/ghostty-term --desktop), made in its folder
-// the first time. Leaving lets go of it and what runs in it carries on;
+// The Shell tab: the agent's own terminal on the tab server (bin/dominus-term),
+// made in its folder the first time. Leaving lets go of it and what runs in it carries on;
 // closing the agent ends it. Asked for once per opening: the folder it was
 // made in stays its own, as the agent moves on (EnterWorktree).
 function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {

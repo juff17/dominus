@@ -2,7 +2,7 @@
 // dominusd's API socket or tokens, the Settings file or the hub's Jira
 // token. The rules are lib/ts/approval-guard.ts's.
 //
-// hooks.json runs it through ghostty/bin/dominus-hook, the Node that runs
+// hooks.json runs it through backend/bin/dominus-hook, the Node that runs
 // TypeScript. stdout is the decision for Claude Code, so nothing else is
 // written there. Any error of its own denies: a hook that fails lets the
 // command run.

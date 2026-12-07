@@ -4,11 +4,10 @@ info:
   version: 1.0.0
   summary: The API every Dominus client shares, the desktop app first.
   description: |
-    dominusd (`ghostty/daemon/dominusd.ts`) serves this over HTTP on a Unix
+    dominusd (`backend/daemon/dominusd.ts`) serves this over HTTP on a Unix
     socket, `$XDG_RUNTIME_DIR/agent-hub/api.sock` (mode 0600), never on a TCP
-    port. It watches the agents itself, once a second, as the hub and the
-    rails see them, and what it does to them runs the same code as the hub's
-    keys, the popups and the tray's buttons.
+    port. It watches the agents itself, once a second, and what it does to
+    them runs the same code as the tray's buttons.
 
     - Times are epoch milliseconds.
     - Every error is a problem details object (RFC 9457) with
@@ -41,7 +40,7 @@ info:
       `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
       sees and changes only its own agent's proposals and notes: another's
       is left out of a list, and asked for by id it's `404`. Your token is
-      not caller-bound, so the TUI, the tray and the desktop app see
+      not caller-bound, so the tray and the desktop app see
       everything.
     - Any `POST`, `PATCH` or `DELETE` may send an `Idempotency-Key` (1 to 200
       printable characters, such as a UUID). Sent again within an hour with
@@ -309,11 +308,11 @@ paths:
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
 
-  /v1/layout/hub:
+  /v1/desktop/open:
     post:
-      operationId: showHub
+      operationId: openDesktop
       x-scope: local
-      summary: Show the hub's window in the newest Ghostty window, as the tray's hub button does
+      summary: Start the desktop app, or bring its window forward, as the Agents widget's Dominus button does
       tags: [Agents]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -322,7 +321,7 @@ paths:
           description: How it went
           content:
             application/json:
-              schema: { $ref: '#/components/schemas/Shown' }
+              schema: { $ref: '#/components/schemas/ActionResult' }
 
   /v1/agents/{agentId}/seen:
     post:
@@ -345,7 +344,7 @@ paths:
     post:
       operationId: closeAgent
       x-scope: act
-      summary: Close an agent's tab or end its background job, as the hub's x does
+      summary: Close an agent's tab or end its background job, as the desktop app's Stop does
       description: Refused (409) while it works or needs you.
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
@@ -413,8 +412,8 @@ paths:
       x-scope: local
       summary: The command a terminal runs to show the agent's own shell
       description: |
-        The agent's terminal on the tab server, the one the hub's
-        Ctrl+Shift+T popup shows, made in its folder if it isn't there.
+        The agent's own terminal on the tab server, made in its folder if it
+        isn't there, and kept when the view lets go.
         The command attaches through a session of its own that ends when
         the terminal running it does, so the shell, and what runs in it,
         stays for the next time. Closing the agent ends it. The desktop
@@ -583,8 +582,8 @@ paths:
     delete:
       operationId: closeDiagram
       x-scope: act
-      summary: Close a diagram, as x in the diagram viewer does
-      description: It leaves the agent's list everywhere (the app, the viewer, the pane); its picture stays on disk.
+      summary: Close a diagram, as the desktop app's Diagrams does
+      description: It leaves the agent's list everywhere (the app, the pane); its picture stays on disk.
       tags: [Media]
       parameters:
         - { $ref: '#/components/parameters/AgentId' }
@@ -660,7 +659,7 @@ paths:
 
         What happens next follows Settings > Approvals for the kind
         (`policy` in the response):
-        - `ask`: it waits in Alt+A, the tray and the desktop app.
+        - `ask`: it waits in the tray and the desktop app.
         - `agent`: it waits as with `ask`, and the proposing agent may also
           approve it itself with `POST /v1/proposals/{proposalId}/self-approve`.
         - `auto`: dominusd approves it at once, as if you had.
@@ -830,9 +829,9 @@ paths:
       description: |
         `body` replaces an editable proposal's text (a reply, a comment).
         `drop` leaves those commits out of a push. `always` approves this
-        kind from now on, as the Approve always button and the TUI's A do.
+        kind from now on, as the Approve always button does.
 
-        dominusd runs the kind's action itself (`ghostty/services/proposals/`).
+        dominusd runs the kind's action itself (`backend/services/proposals/`).
         A proposal a Python skill's approval.py wrote (it names a `script`) is
         still settled by that script, until stage 7 of the Dominus MCP spec.
       tags: [Proposals]
@@ -874,7 +873,7 @@ paths:
     get:
       operationId: listMonitors
       x-scope: read
-      summary: Every monitor agents run, as the Monitors popup's Running view
+      summary: Every monitor agents run, as Monitors' Running view
       tags: [Monitors]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1401,20 +1400,13 @@ paths:
           description: The settings after the change
           content:
             application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/Settings' }
-                  - type: object
-                    required: [warning]
-                    properties:
-                      warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
-        '409': { $ref: '#/components/responses/Problem' }
+              schema: { $ref: '#/components/schemas/Settings' }
         '422': { $ref: '#/components/responses/Problem' }
     delete:
       operationId: resetSettings
       x-scope: admin
       summary: Put every setting back to its default
-      description: Your instructions (the prompt files) are kept. The keybinds are handed to tmux and Ghostty again.
+      description: Your instructions (the prompt files) are kept.
       tags: [Settings]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1423,13 +1415,7 @@ paths:
           description: The settings after the reset
           content:
             application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/Settings' }
-                  - type: object
-                    required: [warning]
-                    properties:
-                      warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
+              schema: { $ref: '#/components/schemas/Settings' }
 
   /v1/settings/{key}:
     delete:
@@ -1446,15 +1432,8 @@ paths:
           description: The settings after the reset
           content:
             application/json:
-              schema:
-                allOf:
-                  - { $ref: '#/components/schemas/Settings' }
-                  - type: object
-                    required: [warning]
-                    properties:
-                      warning: { type: [string, 'null'], description: Why tmux or Ghostty didn't take a keybind up }
+              schema: { $ref: '#/components/schemas/Settings' }
         '404': { $ref: '#/components/responses/Problem' }
-        '409': { $ref: '#/components/responses/Problem' }
 
   /v1/prompts:
     get:
@@ -1503,43 +1482,6 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
-  /v1/keymap:
-    get:
-      operationId: getKeymap
-      x-scope: read
-      summary: Every key of the terminal hub, by where it works, as Help shows them
-      tags: [Settings]
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: The keymap
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [sections]
-                properties:
-                  sections:
-                    type: array
-                    items:
-                      type: object
-                      required: [id, name, where, keys]
-                      properties:
-                        id: { type: string }
-                        name: { type: string }
-                        where: { type: string }
-                        keys:
-                          type: array
-                          items:
-                            type: object
-                            required: [key, what, rare]
-                            properties:
-                              key: { type: string }
-                              what: { type: string }
-                              rare: { type: boolean }
-
-  # ------------------------------------------------------------ media
   /v1/images:
     post:
       operationId: saveImage
@@ -1782,7 +1724,7 @@ components:
       type: object
       required: [type, title, status]
       properties:
-        type: { type: string, description: 'A short slug: not-found, invalid, already-settled, cannot-close, key-taken, has-agent, forbidden, unknown-caller…' }
+        type: { type: string, description: 'A short slug: not-found, invalid, already-settled, cannot-close, has-agent, forbidden, unknown-caller…' }
         title: { type: string, description: Readable, ready to show }
         status: { type: integer }
         detail: { type: string }
@@ -1921,7 +1863,7 @@ components:
           type: [string, 'null']
           enum: [needs, working, done, idle, null]
           description: The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.
-        where: { type: string, description: "Where it runs, in the TUI's words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
+        where: { type: string, description: "Where it runs, in words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
 
     Monitor:
@@ -2479,7 +2421,7 @@ components:
         failed: { type: string }
         at: { type: number }
         settledAt: { type: number, description: "When one that ended did: what Keep finished counts from" }
-        isAged: { type: boolean, description: "Ended without failing longer ago than Settings › Monitors › Keep finished: a list leaves it out, as Alt+M does" }
+        isAged: { type: boolean, description: "Ended without failing longer ago than Settings › Monitors › Keep finished: a list leaves it out" }
         pr: { type: string }
         prRef: { type: string }
 
@@ -2634,7 +2576,7 @@ components:
               id: { type: string }
               name: { type: string }
               where: { type: string }
-              group: { type: string, description: 'The group the section is listed under (App, Agents, Monitors, TUI)' }
+              group: { type: string, description: 'The group the section is listed under (App, Agents, Monitors)' }
               rows:
                 type: array
                 description: |

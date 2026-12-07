@@ -2,7 +2,7 @@
   "name": "dominus",
   "private": true,
   "type": "module",
-  "description": "Node runs ghostty/ as it is. @inquirer/prompts is for install.sh's walkthrough; the dev tools check the code.",
+  "description": "Node runs backend/ as it is. @inquirer/prompts is for install.sh's walkthrough; the dev tools check the code.",
   "engines": {
     "node": ">=26"
   },

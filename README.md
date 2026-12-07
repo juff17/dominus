@@ -1,29 +1,32 @@
 # Dominus
 
-A home for your Claude Code agents. A Ghostty + tmux layout keeps a hub of
-every running session (what each one is doing, what needs you, the monitors
-they armed) beside your terminal tabs. A Plasma panel widget raises what
-needs you, and a viewer pane holds files, diffs, diagrams and a todo list.
-It also carries what the hub needs from Claude Code, as one plugin: its skills
-and hooks.
+A home for your Claude Code agents. A desktop app shows every running
+session (what each one is doing, what needs you, the monitors they armed),
+your PRs and pipelines, the approvals agents propose, your Jira board and a
+todo list, all from one backend, `dominusd`. A Plasma panel widget raises what
+needs you. A Ghostty workspace (btop above tmux tabs) is where Claude's tabs
+run, and the desktop app shows and attaches to them. It also carries what
+Dominus needs from Claude Code, as one plugin: its skills, hooks and MCP
+server.
 
 ## Layout
 
 | Folder | What's in it | Installed to |
 |---|---|---|
-| [`ghostty/`](ghostty) | the layout's config, and the hub, rail, tray, viewer and `dominusd` (Node.js); see [`docs/architecture.md`](docs/architecture.md) | `~/.config/ghostty/`, file by file |
-| [`plasmoid/`](plasmoid) | the Agents panel widget (QML) | `~/.local/share/plasma/plasmoids/`, as one folder |
-| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: the hub's skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server (`ghostty/mcp/`) agents reach the hub through; see [The hub plugin](docs/ghostty.md#the-hub-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
-| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws `Alt+D` Diagrams, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
-| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` like the TUI; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
-| [`theme/`](theme) | the Verdigris palette (`verdigris.json`) the TUI and the desktop app both draw from | |
+| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js); see [`docs/architecture.md`](docs/architecture.md) | run from the checkout, through `~/.local/share/dominus`, a link to it |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh --desktop` |
+| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here; see [`ghostty/README.md`](ghostty/README.md) | `~/.config/ghostty/`, file by file |
+| [`plasmoid/`](plasmoid) | the KDE Agents panel widget (QML) and its bridge to `dominusd` (`plasmoid/tray/`); KDE only, installed only when picked | `~/.local/share/plasma/plasmoids/`, as one folder |
+| [`hub-plugin/`](hub-plugin) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server; see [The plugin](docs/dominus.md#the-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`diagram-plugin/`](diagram-plugin) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
+| [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and what runs after linking | |
-| [`tests/`](tests) | contract tests, and the fixtures and golden screens unit tests share | |
-| [`docs/`](docs) | [what it does](docs/ghostty.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md), and `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)) | |
+| [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
+| [`docs/`](docs) | [what it does](docs/dominus.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md), and `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)) | |
 
 ## Install
 
-Ubuntu or Kubuntu, with Node.js 26 or later (the hub, tray and viewer run on it; fnm works).
+Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; fnm works).
 
 ```bash
 ./install.sh                  # asks what to set up (first time), shows what it'll install, installs on yes
@@ -32,18 +35,20 @@ Ubuntu or Kubuntu, with Node.js 26 or later (the hub, tray and viewer run on it;
 ./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
 ```
 
-- **Asks first, installs after.** A short walkthrough (Inquirer, in the hub's colours) asks five
-  things: the optional parts (the btop Header and the KDE widget under Plasma 6), the
-  editor Alt+E opens (VS Code), whether to restart stopped agents after a reboot, the
-  default folder, and whether the agents the hub starts run in Claude Code's sandbox. Agent Hub and its plugin are always installed. Then a review lists, like apt,
+- **Asks first, installs after.** A short walkthrough (Inquirer, in the Verdigris colours) asks five
+  things: the optional parts (the btop header of the Ghostty workspace and the KDE widget under
+  Plasma 6), the editor the desktop app opens folders in (VS Code), whether to restart stopped agents after a reboot, the
+  default folder, and whether the agents Dominus starts run in Claude Code's sandbox. Dominus and its plugin are always installed. Then a review lists, like apt,
   what's missing: packages with versions and sizes, Claude Code, the plugins. Nothing is
   installed until you say yes, and sudo asks once.
-- **Answers are kept.** The hub's own settings go to its Settings (change them there later); the
-  rest to `~/.config/dominus/install.json`. A later run asks nothing and only installs what's
+- **Answers are kept.** Dominus's own settings go to its Settings (change them in the desktop app
+  later), the btop header to `~/.config/ghostty/layout.env`, and the rest to
+  `~/.config/dominus/install.json`. A later run asks nothing and only installs what's
   missing.
 - **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` plugin and the two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your
   settings, skills and other plugins aren't touched.
-- **Live.** The Ghostty files are symlinks into this checkout, so edits apply at once. The plugin
+- **Live.** The Ghostty files are symlinks into this checkout, and `~/.local/share/dominus` is a
+  link to it, so edits apply at once. The plugin
   is a copy Claude Code makes when it installs it: after a pull that changes `hub-plugin/` (a new
   skill or hook), run `./install.sh` again, which updates it, then restart Claude Code or run
   `/reload-plugins`. Install from the main checkout, not a worktree.
@@ -54,24 +59,24 @@ Ubuntu or Kubuntu, with Node.js 26 or later (the hub, tray and viewer run on it;
 - Overrides: `DOMINUS_TARGET=/path` with `--links` (a dry run that writes only under this, in place of `$HOME`) ·
   `DOMINUS_BACKUP=/path` (backup root).
 
-The hub's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
+The plugin's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
 Elastic, added by hand once per machine ([elastic.md](hub-plugin/skills/log-watcher/references/elastic.md)).
 Claude Code sends no desktop notifications: what needs you
-shows in the Agents widget (see [docs/ghostty.md](docs/ghostty.md#agents-widget)).
+shows in the desktop app and the Agents widget (see [docs/dominus.md](docs/dominus.md#agents-widget)).
 
 ## Tokens
 
 Everything that talks to GitHub or GitLab runs the `gh` or `glab` CLI (`gh api …`,
-`glab api …`), so it uses the CLI's own login. The hub keeps no tokens, and reads one only
+`glab api …`), so it uses the CLI's own login. Dominus keeps no tokens, and reads one only
 for Jira, from `.env`, to fetch your board (below). Log each CLI in to every host you list in
-Settings → Monitors:
+Settings › Monitors:
 
 ```bash
 gh auth login                                   # github.com; add --hostname for GitHub Enterprise
 glab auth login --use-keyring                   # gitlab.com; add --hostname for a self-managed GitLab
 ```
 
-`gh` keeps its token in the system keyring, and `glab` does too with `--use-keyring`. Settings →
+`gh` keeps its token in the system keyring, and `glab` does too with `--use-keyring`. Settings ›
 Monitors shows ✓ by each host the CLI can reach. Don't also export `GH_TOKEN`, `GITHUB_TOKEN`
 or `GITLAB_TOKEN` from your shell profile. Both CLIs prefer them over the login, and every agent's
 shell would then hold the token, where one `env` puts it in a transcript.
@@ -81,24 +86,24 @@ everything. For a narrower token, make one and pass it with `gh auth login --wit
 
 | Feature | Fine-grained token | Classic token |
 |---|---|---|
-| Monitors (Alt+M): your PRs, reviews and pipelines | Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read | `repo`, `read:org` |
+| Monitors: your PRs, reviews and pipelines | Metadata, Contents, Pull requests, Checks, Commit statuses, Actions: Read | `repo`, `read:org` |
 | pipeline-watch, and pr-babysit's watching | the same, Read | `repo` |
 | pr-babysit approvals: replies to review comments | Pull requests: Read and write | `repo` |
 | Retrying a job, approving a workflow run, cancelling a stuck run | Actions: Read and write | `repo` |
-| Approving a deployment (pr-babysit, Alt+M) | Deployments: Read and write, and you must be one of the environment's reviewers | `repo` |
+| Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment's reviewers | `repo` |
 
 A fine-grained token covers one owner (you or one organisation), so PRs in other owners'
 repos won't show. Use a classic token or the browser login when you work across several.
 
 **GitLab.** A personal access token with `api` covers everything: replies, retrying and playing
-jobs, and approving from Alt+M. `read_api` is enough if you only watch (Monitors, pipeline-watch,
-pr-babysit without approvals). `glab auth login` asks for `api` and `write_repository`. The hub
+jobs, and approving from Monitors. `read_api` is enough if you only watch (Monitors, pipeline-watch,
+pr-babysit without approvals). `glab auth login` asks for `api` and `write_repository`. Dominus
 doesn't need `write_repository`: pushes run plain `git push` with your git credentials (an SSH
 key or a credential helper), for GitHub too.
 
-**Jira (optional, for Alt+J).** Tickets shows your team's sprint board and reads it itself, with an
+**Jira (optional, for Tickets).** Tickets shows your team's sprint board and reads it itself, with an
 API token. The same token posts the comments you approve (a tester's evidence, a comment you asked
-a ticket agent for): agents only propose them, and the hub posts exactly the approved text. Install copies `.env.example` to `.env` at the repo root (git ignores it,
+a ticket agent for): agents only propose them, and Dominus posts exactly the approved text. Install copies `.env.example` to `.env` at the repo root (git ignores it,
 and it's kept at 0600); open it and fill in `JIRA_SITE`, `JIRA_EMAIL` and `JIRA_API_TOKEN`. Make
 the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
 as a token with scopes, and tick these:
@@ -117,10 +122,10 @@ write:attachment:jira                  # their screenshots
 ```
 
 A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch and
-posting an approved comment read `.env`; Settings → Tickets and Alt+J's setup screen show whether each value is set, never the
-value, and nothing logs it. Tokens expire within a year, and Alt+J says when Jira refuses one.
+posting an approved comment read `.env`; Settings › Tickets and Tickets' setup screen show whether each value is set, never the
+value, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
-started column) go through the Atlassian MCP server, which holds its own login, and the hub denies
+started column) go through the Atlassian MCP server, which holds its own login, and Dominus denies
 them its comment tools. Add it at user
 scope: ticket agents start in the ticket's repo, and a server added for one folder only loads there.
 
@@ -129,7 +134,7 @@ claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com
 ```
 
 Or install Atlassian's plugin with `/plugin install atlassian-mcp@anthropic-plugin-directory`, then `/mcp` to sign in. It's the
-same server at user scope, and the hub and its skills accept either one.
+same server at user scope, and Dominus and its skills accept either one.
 
 **Kibana (optional).** log-watcher's Discover links need no token. For short `/r/s/…` links,
 export `KIBANA_API_KEY`, an API key allowed to create short URLs. Every agent's shell then sees
@@ -143,16 +148,16 @@ Run every suite before committing a change, agents included:
 
 ```bash
 ./test.sh                # every suite
-./test.sh ghostty contract    # one or more of: ghostty, contract, api, desktop, hub, mods
+./test.sh unit contract       # one or more of: unit, contract, api, desktop, hub, mods
 ```
 
 | Suite | Covers | Runner |
 |---|---|---|
-| `ghostty` | unit tests beside each `ghostty/**/*.ts` | `node --test`, nothing to install |
-| `contract` | `tests/contract`: what the Node, shell and QML sides must agree on | `node --test` |
+| `unit` | unit tests beside each `backend/**/*.ts`, the tray's, the install walkthrough's and the desktop app's own | `node --test`, nothing to install |
+| `contract` | `tests/contract`: what the Node, shell, tmux and QML sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
-| `hub` | the hub plugin's TypeScript hooks and the code they share, `hub-plugin/**/*.test.ts` | `node --test`, nothing to install |
+| `hub` | the plugin's TypeScript hooks and the code they share, `hub-plugin/**/*.test.ts` | `node --test`, nothing to install |
 | `mods` | the diagram-pane mod's `diagram-plugin/hooks/*.test.tsx` | `claude plugin test` (no login needed), skipped when `claude` isn't installed, except on CI |
 
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
@@ -175,11 +180,11 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `ruff check` | Python: the desktop app's `desktop/src/main/ptybridge.py`, the one Python file | [`ruff.toml`](ruff.toml) |
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
-| `typecheck (tsc)` | the types in `ghostty/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
-| `tests (ghostty / contract / api / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged; `desktop` takes minutes, so only CI runs it | |
+| `typecheck (tsc)` | the types in `backend/`, `plasmoid/tray/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
+| `tests (unit / contract / api / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged; `desktop` takes minutes, so only CI runs it | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
-runs the lint hooks in its `lint` job, and the type check and the `ghostty`, `contract`, `api`,
+runs the lint hooks in its `lint` job, and the type check and the `unit`, `contract`, `api`,
 `desktop`, `hub` and `mods` suites in their own jobs. On CI a contract test that needs jq or tmux fails rather
 than skip when one is missing. The diagram-pane mod's types come from Claude Code when a session
 loads it (`claude --plugin-dir diagram-plugin`), so `npm run typecheck:diagrams` runs only

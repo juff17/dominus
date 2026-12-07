@@ -1,0 +1,92 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import type { Agent } from '../agents/classify.ts'
+import type { RunResult } from '../core/proc.ts'
+import { type AgentWorld, agentServices } from './agents.ts'
+
+type Call = string[]
+const okRun = (out = ''): RunResult => ({ ok: true, out, err: '', exit: 0 })
+const failRun = (err: string): RunResult => ({ ok: false, out: '', err, exit: 1 })
+
+// A world that records every program and tab-server call. `answer` gives a
+// call's result by its words; anything else succeeds with no output.
+function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = () => undefined) {
+  const calls: Call[] = []
+  const record = (call: Call) => {
+    calls.push(call)
+    return answer(call) ?? okRun()
+  }
+  const w = {
+    run: async (args: string[]) => record(['run', ...args]),
+    tabs: async (...args: string[]) => record(['tabs', ...args]),
+    spawn: () => assert.fail('nothing is started'),
+    claude: '/bin/claude',
+    claudeDir: '/c',
+    agents: () => agents,
+    now: () => 0,
+    log: { enabled: () => false, debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+    processes: () => [],
+    kill: () => {},
+    markStopped: () => {},
+  } as unknown as AgentWorld
+  return { svc: agentServices(w), calls }
+}
+
+const pane = { pane: '%4', session: 'ghostty-1', win: 1, window: '@5', tab: 2, pid: 1, looked: false }
+const agent = (extra: Partial<Agent>): Agent => ({ id: 'fin', title: 'Run the suite', state: 'done', pane: null, jobId: null, monitors: [], ...extra }) as unknown as Agent
+
+test('closing a tab closes it on the tab server, and its terminal with it', async () => {
+  const a = agent({ pane })
+  const { svc, calls } = world([a], c => (c[1] === 'list-windows' ? okRun('@5\tghostty-1\t2\t/p\n@6\tghostty-1\t2\t/p\n') : undefined))
+  const r = await svc.close(a, 'tab 2')
+  assert.equal(r.isOk, true, r.message)
+  assert.deepEqual(calls.slice(1), [
+    ['tabs', 'kill-window', '-t', '@5'],
+    ['tabs', 'kill-session', '-t', '=term-tab4'],
+  ])
+})
+
+test('a window’s last tab gets a fresh one in its folder first, so the window stays open', async () => {
+  const a = agent({ pane })
+  const { svc, calls } = world([a], c => (c[1] === 'list-windows' ? okRun('@5\tghostty-1\t1\t/home/u/repo\n') : undefined))
+  await svc.close(a, 'tab 2')
+  assert.deepEqual(calls.slice(1, 3), [
+    ['tabs', 'new-window', '-d', '-t', '=ghostty-1:', '-c', '/home/u/repo'],
+    ['tabs', 'kill-window', '-t', '@5'],
+  ])
+})
+
+test('closing a background agent stops its job', async () => {
+  const a = agent({ jobId: 'job3' })
+  const { svc, calls } = world([a])
+  const r = await svc.close(a, 'bg')
+  assert.equal(r.message, 'Stopped Run the suite; claude attach job3 resumes it')
+  assert.deepEqual(calls, [
+    ['run', '/bin/claude', 'stop', 'job3'],
+    ['tabs', 'kill-session', '-t', '=term-job3'],
+  ])
+})
+
+test('a job that died mid-turn is removed with claude rm, as claude stop leaves it listed', async () => {
+  const failed = agent({ jobId: 'job3', stopped: true, failed: true })
+  const { svc, calls } = world([failed])
+  const r = await svc.close(failed, 'bg')
+  assert.deepEqual(calls, [
+    ['run', '/bin/claude', 'rm', 'job3'],
+    ['tabs', 'kill-session', '-t', '=term-job3'],
+  ])
+  assert.equal(r.message, 'Removed Run the suite; claude --resume still lists its conversation')
+  const bad = world([failed], c => (c.includes('rm') ? failRun('has unpushed commits\n') : undefined))
+  const no = await bad.svc.close(failed, 'bg')
+  assert.deepEqual(bad.calls, [['run', '/bin/claude', 'rm', 'job3']])
+  assert.equal(no.message, "Couldn't close Run the suite: has unpushed commits")
+})
+
+test('a working agent isn’t closed', async () => {
+  const a = agent({ jobId: 'job3', state: 'working' })
+  const { svc, calls } = world([a])
+  const r = await svc.close(a, 'bg')
+  assert.equal(r.isOk, false)
+  assert.deepEqual(calls, [])
+})

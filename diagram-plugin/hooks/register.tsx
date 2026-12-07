@@ -10,9 +10,8 @@ const PANE = 'diagram'
 const TITLE = 'Diagram'
 const TOOL = 'mcp__diagram-pane__show'
 const SVG_TOOL = 'mcp__diagram-pane__show_svg'
-// 'ghostty' leaves diagrams to the Ghostty layout's viewer (dv, in dominus's ghostty/),
-// which reads the panes' diagram files, and never opens the pane on its own; 'claude' opens
-// the pane beside the chat.
+// 'ghostty' leaves diagrams to the Dominus desktop app, whose dominusd reads the panes'
+// diagram files, and never opens the pane on its own; 'claude' opens the pane beside the chat.
 const VIEWER = 'ghostty' as 'claude' | 'ghostty'
 
 async function openPane($: EngineInterface, focus = false) {
@@ -155,6 +154,6 @@ export const register: Register = on => {
 async function showDiagram($: EngineInterface, diagram: Diagram) {
   const count = await addDiagram($, diagram)
   if (VIEWER === 'claude') await openPane($)
-  const where = VIEWER === 'claude' ? 'the diagram pane' : 'the Ghostty viewer'
+  const where = VIEWER === 'claude' ? 'the diagram pane' : "the Dominus app's Diagrams"
   return `Shown in ${where} as "${diagram.title}" (${count} of ${count}).`
 }

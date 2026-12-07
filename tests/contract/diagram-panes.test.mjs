@@ -1,7 +1,7 @@
 // Contract: the diagram-pane mod (diagram-plugin/) writes its pane files where
-// the viewer's Diagrams mode (ghostty/viewer/diagrams/) reads them, under the
-// same names. The mod runs inside Claude Code and the viewer in Node, so each
-// side is read as text: the cache root and its fallback, the folder, and the
+// dominusd (backend/services/diagrams.ts) reads them for the desktop app,
+// under the same names. The mod runs inside Claude Code and dominusd in Node,
+// so each side is read as text: the cache root and its fallback, the folder, and the
 // two file names (diagram-plugin/README.md, under Pane files).
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -29,21 +29,21 @@ const MOD = {
   })(),
 }
 
-const VIEWER = (() => {
-  const names = read('ghostty', 'services', 'diagrams.ts')
-  const [env, fallback, dir, panes] = match(names, /export const panesDir = .*?=> `\$\{env\.(\w+) \|\| `\$\{homedir\(\)\}\/([\w.]+)`\}\/([\w-]+)\/(\w+)`/, 'the viewer’s panes folder')
-  const [tmux] = match(names, /export const paneFile = [^=]+=> `\$\{panes\}\/(\$\{socket\}-\$\{pane\.replace\('%', ''\)\}\.json)`/, 'the viewer’s tmux file')
-  const [job] = match(names, /export const jobFile = [^=]+=> `\$\{panes\}\/(job-\$\{job\}\.json)`/, 'the viewer’s job file')
+const READER = (() => {
+  const names = read('backend', 'services', 'diagrams.ts')
+  const [env, fallback, dir, panes] = match(names, /export const panesDir = .*?=> `\$\{env\.(\w+) \|\| `\$\{homedir\(\)\}\/([\w.]+)`\}\/([\w-]+)\/(\w+)`/, 'dominusd’s panes folder')
+  const [tmux] = match(names, /export const paneFile = [^=]+=> `\$\{panes\}\/(\$\{socket\}-\$\{pane\.replace\('%', ''\)\}\.json)`/, 'dominusd’s tmux file')
+  const [job] = match(names, /export const jobFile = [^=]+=> `\$\{panes\}\/(job-\$\{job\}\.json)`/, 'dominusd’s job file')
   return { root: [env, fallback], dir, panes, tmux, job }
 })()
 
-test('the mod writes pane files in the folder the viewer reads', () => {
-  assert.deepEqual(MOD.root, VIEWER.root, 'the cache root and its fallback under HOME')
-  assert.equal(MOD.dir, VIEWER.dir)
-  assert.equal(MOD.panes, VIEWER.panes)
+test('the mod writes pane files in the folder dominusd reads', () => {
+  assert.deepEqual(MOD.root, READER.root, 'the cache root and its fallback under HOME')
+  assert.equal(MOD.dir, READER.dir)
+  assert.equal(MOD.panes, READER.panes)
 })
 
-test('the mod and the viewer name a tmux pane’s file and a job’s file alike', () => {
-  assert.equal(MOD.tmux, VIEWER.tmux)
-  assert.equal(MOD.job, VIEWER.job)
+test('the mod and dominusd name a tmux pane’s file and a job’s file alike', () => {
+  assert.equal(MOD.tmux, READER.tmux)
+  assert.equal(MOD.job, READER.job)
 })

@@ -14,11 +14,11 @@
 #
 # The walkthrough (install/walkthrough, Node with @inquirer/prompts) has five
 # pages: the optional parts (the btop header, the KDE widget),
-# the editor Alt+E opens, restarting stopped agents, the default folder, and
+# the editor the desktop app opens, restarting stopped agents, the default folder, and
 # whether the agents the hub starts run in Claude Code's sandbox.
 # Agent Hub itself, and the skills and hooks it needs from Claude Code (the
 # dominus plugin in hub-plugin/), are always installed, with the diagram-pane
-# plugin (diagram-plugin/) for Alt+D's diagrams. Answers go to the
+# plugin (diagram-plugin/) for the desktop app's Diagrams. Answers go to the
 # hub's Settings and to ~/.config/dominus/install.json, so a later run asks
 # nothing. Nothing is installed until you approve the review, and your own
 # Claude settings are never touched.
@@ -57,9 +57,9 @@ fi
 BACKUP_ROOT="${DOMINUS_BACKUP:-$STATE_HOME/dominus/backups}/$(date +%Y%m%d%H%M%S)"
 export DEST BACKUP_ROOT PROMPTS_DEST ENV_DEST
 CONFIG="$HERE/ghostty"
-# usable_node, the same pick as the hub's (lib/node.sh).
-# shellcheck source=ghostty/bin/lib/node.sh
-source "$CONFIG/bin/lib/node.sh"
+# usable_node, the same pick as the backend's (lib/node.sh).
+# shellcheck source=backend/bin/lib/node.sh
+source "$HERE/backend/bin/lib/node.sh"
 CONFIG_DEST="$DEST/.config/ghostty"
 # Where the dotfiles repo kept this config, to recognise links left from it.
 LEGACY='*/modules/ghostty/home/.config/ghostty/*'
@@ -157,11 +157,11 @@ link_ghostty() { # link_ghostty <on|off: the KDE widget>
   local f
   own_config_dest
   unfold_dirs
-  # A .example is copied by after-link.sh, not linked. Tests aren't needed
-  # at run time, and a link made to one before is pruned.
+  # A .example is copied by after-link.sh, not linked. Tests and the README
+  # aren't needed at run time, and a link made to one before is pruned.
   while IFS= read -r -d '' f; do
     place "$f" "${f#"$CONFIG"/}"
-  done < <(find "$CONFIG" -type f ! -name '.gitkeep' ! -name '*.example' ! -name "$DEV_ONLY" -print0)
+  done < <(find "$CONFIG" -type f ! -name '.gitkeep' ! -name '*.example' ! -name 'README.md' ! -name "$DEV_ONLY" -print0)
   prune
   DOMINUS_WIDGET=$1 bash "$HERE/install/after-link.sh"
 }
@@ -430,7 +430,7 @@ main() {
   run_walkthrough "$plan"
   read_plan "$plan"
   install_system
-  echo "==> [hub] link -> $DEST"
+  echo "==> [dominus] link -> $DEST"
   link_ghostty "$widget"
   install_plugins
   echo "==> Done"

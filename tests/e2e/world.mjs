@@ -14,7 +14,7 @@ import { dirname, join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CONF, REPO, sandbox } from '../harness.mjs'
 
-const FORGE = join(REPO, 'tests/fixtures/viewer/monitors/fake-forge.mjs')
+const FORGE = join(REPO, 'tests/fixtures/forge/fake-forge.mjs')
 const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000000' + '1f15c4890000000d49444154789c63f8cfc0f01f0005000201a5d2a1b20000000049454e44ae426082', 'hex')
 
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
@@ -207,6 +207,8 @@ export async function world() {
     FAKE_FORGE_CALLS: join(root, 'forge-calls'),
     AGENT_HUB_CLAUDE: join(bin, 'claude'),
     DOMINUS_ENV_FILE: envFile,
+    // No desktop app here, so opening it says so rather than starting yours.
+    DOMINUS_DESKTOP_APP: join(root, 'no-desktop'),
     JIRA_SITE: `http://127.0.0.1:${jira.address().port}`,
     JIRA_EMAIL: 'me@example.com',
     JIRA_API_TOKEN: 'not-a-real-token',

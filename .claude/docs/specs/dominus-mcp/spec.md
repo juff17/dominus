@@ -11,7 +11,7 @@ Agents reach Dominus today through Python scripts in `hub-plugin/`. A skill prop
 We are building three things:
 
 1. **`dominus-mcp`**: a stdio MCP server in the dominus plugin. It is the only way an agent reaches Dominus. Through it an agent reads state, proposes actions, writes notes and manages todos. It uses a token that can never approve.
-2. **Proposals in dominusd**: creating and settling every proposal kind moves into `ghostty/services/proposals/` in TypeScript. dominusd becomes the only writer of proposal and note files.
+2. **Proposals in dominusd**: creating and settling every proposal kind moves into `backend/services/proposals/` in TypeScript. dominusd becomes the only writer of proposal and note files.
 3. **No Python in the plugin**: the watchers, the two PreToolUse hooks and the log helpers are ported to TypeScript. `hub-plugin/lib/py/` and every `scripts/*.py` are deleted.
 
 ## Goals
@@ -19,7 +19,7 @@ We are building three things:
 - Agents use typed MCP tools, not script paths, for everything they ask of Dominus.
 - An agent approves only what you let it. Settings > Approvals gives each kind a new policy, `agent`, which lets the proposing agent approve its own proposals of that kind. It is off for every kind until you turn it on, and only you can: agents still can't change settings, answer, or start anything. dominusd, the token's scopes and the MCP tool allowlist each enforce it.
 - An agent sees and changes only its own proposals and notes.
-- One language and one copy of every rule: proposals, notes, forge calls and watchers share `ghostty/services/`.
+- One language and one copy of every rule: proposals, notes, forge calls and watchers share `backend/services/`.
 - Sandboxed agents no longer need write access to the run directory. Today `sandbox.json` doesn't grant it, so `approval.py propose` and `notify.sh` can fail inside the sandbox.
 
 ## Non-goals
@@ -33,7 +33,7 @@ We are building three things:
 
 ## Context and scale
 
-- **Brownfield.** dominusd (`ghostty/daemon/`) serves the API on `$XDG_RUNTIME_DIR/agent-hub/api.sock`. It has scoped tokens (`daemon/auth.ts`), idempotency keys and `?wait=true`. Proposals and notes are files in the run directory, read every second.
+- **Brownfield.** dominusd (`backend/daemon/`) serves the API on `$XDG_RUNTIME_DIR/agent-hub/api.sock`. It has scoped tokens (`daemon/auth.ts`), idempotency keys and `?wait=true`. Proposals and notes are files in the run directory, read every second.
 - **The Python being replaced** is about 5,000 lines:
   - the watchers `watch_pr.py` (718 lines), `watch_pipeline.py` (387) and `watch_logs.py` (557);
   - three `approval.py` files (624 lines together);
@@ -74,7 +74,7 @@ flowchart LR
     W[Watchers<br/>under Monitor]
     H[PreToolUse hooks]
   end
-  M[dominus-mcp<br/>ghostty/mcp, stdio]
+  M[dominus-mcp<br/>backend/mcp, stdio]
   subgraph D[dominusd]
     R[API routes]
     S[services/proposals<br/>services/notes]
@@ -95,8 +95,8 @@ flowchart LR
 ```
 
 - **dominus-mcp.**
-  - It is `ghostty/mcp/`, a new app-level layer beside `daemon/`.
-  - The dominus plugin lists it in its `plugin.json` `mcpServers` as `${HOME}/.config/ghostty/bin/dominus-mcp`. It lives in `ghostty/` rather than the plugin folder, because the plugin's cached copy can't import `ghostty/`. The hooks already call `ghostty/bin` this way.
+  - It is `backend/mcp/`, a new app-level layer beside `daemon/`.
+  - The dominus plugin lists it in its `plugin.json` `mcpServers` as `${HOME}/.local/share/dominus/backend/bin/dominus-mcp`. It lives in `ghostty/` rather than the plugin folder, because the plugin's cached copy can't import `ghostty/`. The hooks already call `ghostty/bin` this way.
   - It speaks JSON-RPC 2.0 over stdio, handling `initialize`, `ping`, `tools/list` and `tools/call` and nothing more.
   - It finds its caller from its parent process (Claude Code) and sends that pid as `Dominus-Caller` on every request.
   - It reads `mcp.token` for each call, so it survives a dominusd restart. It starts dominusd through `core/api.ts`'s `ensureApi`.
@@ -224,7 +224,7 @@ flowchart TD
 
 ## MCP tools
 
-One allowlist in `ghostty/mcp/tools.ts`. Each tool names the operationId it calls, and a contract test fails if any of those operations needs a scope other than `read`, `act` or `propose`.
+One allowlist in `backend/mcp/tools.ts`. Each tool names the operationId it calls, and a contract test fails if any of those operations needs a scope other than `read`, `act` or `propose`.
 
 | Group | Tools | Calls |
 |---|---|---|
@@ -277,7 +277,7 @@ flowchart LR
    - Parity tests against the Python.
 3. **Notes.** `services/notes` and `POST /v1/notes`, plus the own-only `DELETE`. Can run alongside stage 2.
 4. **dominus-mcp.**
-   - Add `ghostty/mcp/` (framing, caller discovery, the tool allowlist, every tool) and the `ghostty/bin` shim.
+   - Add `backend/mcp/` (framing, caller discovery, the tool allowlist, every tool) and the `ghostty/bin` shim.
    - Add the server to the plugin's `plugin.json` (`mcpServers`), and allow `mcp__plugin_dominus_dominus__*` in `sandbox.json`.
    - Builds against a fake dominusd until stages 2 and 3 land.
 5. **Skills use the MCP.** Rewrite the SKILL.md files of pr-babysit, review, test, todo, log-watcher and pipeline-watch to call the tools. `notify.sh` and every `approval.py propose` call go.

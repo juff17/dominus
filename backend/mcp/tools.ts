@@ -1,0 +1,347 @@
+// Every tool the Dominus MCP server offers, and nothing else: the one
+// allowlist. Each tool names the dominusd operation it calls (docs/api/
+// openapi.yaml), or none
+// when it runs here. tests/contract/mcp-tools.test.mjs fails when a tool's
+// operation needs any scope but read, act or propose, or isn't a route the
+// MCP server's token may call (daemon/auth.ts BOUND_ROUTES).
+//
+// One tool per proposal kind, with flat fields: models fill those more
+// reliably than one tool whose body is a oneOf.
+
+import { setTimeout as sleep } from 'node:timers/promises'
+import type { ApiReply } from '../core/api.ts'
+import type { Api } from './client.ts'
+import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
+
+type Schema = Record<string, unknown>
+export type Args = Record<string, unknown>
+export type ToolResult = { text: string; isError?: boolean }
+export type Op = { id: string; method: string; path: string }
+export type ToolContext = { api: Api; sleep: (ms: number) => Promise<unknown>; now: () => number }
+export type Tool = {
+  name: string
+  description: string
+  inputSchema: Schema
+  // Only reads: what MCP clients may run without asking.
+  isReadOnly: boolean
+  op: Op | null
+  run: (args: Args, cx: ToolContext) => Promise<ToolResult>
+}
+
+// ------------------------------------------------------------ schemas
+
+const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false })
+const prop = (description: string, extra: Schema = {}): Schema => ({ type: 'string', description, ...extra })
+const PR_URL = prop('The GitHub PR or GitLab MR link', { format: 'uri' })
+const SHA = { pattern: '^[0-9a-f]{7,64}$' }
+const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
+
+// ------------------------------------------------------------ results
+
+const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
+
+type Problem = { type?: string; title?: string; detail?: string; errors?: { field: string; message: string }[] }
+
+// A problem in words the agent can act on.
+export function problemText(r: ApiReply, op: Op): string {
+  const p = (typeof r.body === 'object' && r.body ? r.body : {}) as Problem
+  if (r.status === 404 && p.title === 'No such route') return `dominusd doesn't serve ${op.method} ${op.path} yet: it needs a newer Dominus`
+  const errors = (p.errors ?? []).map(e => `${e.field}: ${e.message}`)
+  return [`${p.title ?? `dominusd answered ${r.status}`}${p.type ? ` (${r.status} ${p.type})` : ''}`, p.detail, ...errors].filter(Boolean).join('\n')
+}
+
+const reply = (r: ApiReply, op: Op): ToolResult => (r.status >= 200 && r.status < 300 ? { text: r.status === 204 ? 'Done.' : pretty(r.body) } : { text: problemText(r, op), isError: true })
+
+const enc = encodeURIComponent
+
+// A tool that is one dominusd call. `ask` makes the path (from `op.path`,
+// its {params} filled) and the body from the arguments.
+function apiTool(name: string, description: string, inputSchema: Schema, op: Op, ask: (a: Args) => { path?: string; body?: unknown } = () => ({})): Tool {
+  return {
+    name,
+    description,
+    inputSchema,
+    isReadOnly: op.method === 'GET',
+    op,
+    run: async (args, cx) => {
+      const { path = op.path, body } = ask(args)
+      return reply(await cx.api.call(op.method, path, body), op)
+    },
+  }
+}
+
+const OPS = {
+  listAgents: { id: 'listAgents', method: 'GET', path: '/v1/agents' },
+  listMonitors: { id: 'listMonitors', method: 'GET', path: '/v1/monitors' },
+  listPrs: { id: 'listPrs', method: 'GET', path: '/v1/prs' },
+  refreshPrs: { id: 'refreshPrs', method: 'POST', path: '/v1/prs/refresh' },
+  listPipelines: { id: 'listPipelines', method: 'GET', path: '/v1/pipelines' },
+  getTickets: { id: 'getTickets', method: 'GET', path: '/v1/tickets' },
+  listTodos: { id: 'listTodos', method: 'GET', path: '/v1/todos' },
+  addTodo: { id: 'addTodo', method: 'POST', path: '/v1/todos' },
+  changeTodo: { id: 'changeTodo', method: 'PATCH', path: '/v1/todos/{todoId}' },
+  getSettings: { id: 'getSettings', method: 'GET', path: '/v1/settings' },
+  listProposals: { id: 'listProposals', method: 'GET', path: '/v1/proposals' },
+  getProposal: { id: 'getProposal', method: 'GET', path: '/v1/proposals/{proposalId}' },
+  createProposal: { id: 'createProposal', method: 'POST', path: '/v1/proposals' },
+  withdrawProposal: { id: 'withdrawProposal', method: 'POST', path: '/v1/proposals/{proposalId}/withdraw' },
+  selfApproveProposal: { id: 'selfApproveProposal', method: 'POST', path: '/v1/proposals/{proposalId}/self-approve' },
+  createNote: { id: 'createNote', method: 'POST', path: '/v1/notes' },
+  dismissNote: { id: 'dismissNote', method: 'DELETE', path: '/v1/notes/{noteId}' },
+} as const satisfies Record<string, Op>
+
+// Only the fields given, so an absent one stays absent.
+const some = (a: Args, keys: string[]): Args => Object.fromEntries(keys.filter(k => a[k] !== undefined).map(k => [k, a[k]]))
+
+const PROPOSED = ' It waits for the user in the desktop app and the Agents tray (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
+
+const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool =>
+  apiTool(
+    `propose_${kind}`,
+    `${description}${PROPOSED}`,
+    obj(
+      {
+        prUrl: PR_URL,
+        jobId: prop('The job id, or run:<run id> for a GitHub deployment'),
+        jobName: prop("The job's name"),
+        jobStage: prop("The job's stage, if the forge has stages"),
+        ...(kind === 'retry' ? { reason: prop('Why it should run again, shown with it') } : {}),
+      },
+      ['prUrl', 'jobId', 'jobName'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind, prUrl: a.prUrl, job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
+  )
+
+// ------------------------------------------------------------ waiting
+
+export const WAIT_MOST_S = 600
+export const POLL_MS = 2000
+
+// Until the proposal is settled (done, rejected, failed or handed back, and
+// no approval of it running) or gone, polling every 2 s: dominusd has no
+// route that waits.
+async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
+  const id = String(args.id)
+  const most = Math.min(WAIT_MOST_S, Math.max(1, Number(args.timeoutSeconds ?? WAIT_MOST_S))) * 1000
+  const end = cx.now() + most
+  const path = `/v1/proposals/${enc(id)}`
+  for (;;) {
+    const r = await cx.api.call('GET', path)
+    if (r.status === 404) return { text: `Proposal ${id} is gone: withdrawn, dismissed by the user, or replaced by a newer one.`, isError: true }
+    if (r.status !== 200) return reply(r, OPS.getProposal)
+    const p = r.body as { status?: string; isRunning?: boolean }
+    if (p.status !== 'pending' && !p.isRunning) return { text: pretty(r.body) }
+    if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${pretty(r.body)}` }
+    await cx.sleep(POLL_MS)
+  }
+}
+
+// ------------------------------------------------------------ the tools
+
+export const TOOLS: readonly Tool[] = [
+  // Read
+  apiTool('list_agents', 'Every agent Dominus watches: its name, state, lane, folder and branch.', obj({}), OPS.listAgents),
+  apiTool('list_monitors', 'The monitors running (PR babysitters, pipeline and log watchers), and their latest events.', obj({}), OPS.listMonitors),
+  apiTool('list_prs', "The user's open PRs and MRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
+  apiTool('list_pipelines', 'The pipelines Dominus follows, their stages and gates.', obj({}), OPS.listPipelines),
+  apiTool('list_tickets', "The tickets on the user's board.", obj({}), OPS.getTickets),
+  apiTool('list_todos', "The user's todo list, across every repo.", obj({ includeDone: { type: 'boolean', description: 'Also the finished ones (default true)' } }), OPS.listTodos, a => ({
+    path: a.includeDone === false ? '/v1/todos?done=false' : '/v1/todos',
+  })),
+  apiTool('get_settings', "Dominus's settings, Settings > Approvals among them. Only the user can change them.", obj({}), OPS.getSettings),
+
+  // Propose
+  apiTool(
+    'propose_reply',
+    `Propose a reply to a PR or MR review comment.${PROPOSED}`,
+    obj(
+      {
+        prUrl: PR_URL,
+        threadId: prop("The comment's id from the watcher's [comment] event", { pattern: '^(rc|ic|rv|note):[0-9]+$' }),
+        body: prop('The reply, as it will be posted'),
+        commit: prop('The commit the reply points to, if any', SHA),
+        briefing: prop("Why this needs the user's call, shown above the reply"),
+      },
+      ['prUrl', 'threadId', 'body'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind: 'reply', ...some(a, ['prUrl', 'threadId', 'body', 'commit', 'briefing']) } }),
+  ),
+  apiTool(
+    'propose_push',
+    `Propose pushing a worktree's branch to its PR, with a lease, so nothing pushed since is overwritten.${PROPOSED}`,
+    obj(
+      {
+        prUrl: PR_URL,
+        worktree: prop('Absolute path of the git worktree whose branch is pushed'),
+        checks: { type: 'array', description: 'Local checks you ran, shown in the push review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
+        commitNotes: { type: 'array', description: 'A line per commit, shown next to it', items: obj({ sha: prop('The commit', SHA), note: prop('The line') }, ['sha', 'note']) },
+      },
+      ['prUrl', 'worktree'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes']) } }),
+  ),
+  jobTool('retry', 'Propose retrying a failed CI job.'),
+  jobTool('manual', 'Propose running a manual CI job.'),
+  jobTool('deploy', 'Propose approving a protected deployment. It always asks the user.'),
+  apiTool(
+    'propose_move',
+    `Propose rebasing the PR branch onto a commit. Once approved it is handed back: you do the rebase, then withdraw_proposal.${PROPOSED}`,
+    obj({ prUrl: PR_URL, onto: prop('The commit to rebase onto', SHA) }, ['prUrl', 'onto']),
+    OPS.createProposal,
+    a => ({ body: { kind: 'move', ...some(a, ['prUrl', 'onto']) } }),
+  ),
+  apiTool(
+    'propose_comment',
+    `Propose an inline review comment on a PR or MR.${PROPOSED}`,
+    obj(
+      {
+        prUrl: PR_URL,
+        path: prop("The file's path in the PR's diff"),
+        line: { type: 'integer', minimum: 1, description: 'The line' },
+        side: { type: 'string', enum: ['new', 'old'], description: 'Which side of the diff (default new)' },
+        body: prop('The comment, as it will be posted'),
+      },
+      ['prUrl', 'path', 'line', 'body'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind: 'comment', ...some(a, ['prUrl', 'path', 'line', 'side', 'body']) } }),
+  ),
+  apiTool(
+    'propose_jira',
+    `Propose a comment with screenshots on a Jira ticket. Once approved, Dominus posts it itself: never post to the ticket yourself.${PROPOSED}`,
+    obj(
+      {
+        ticket: prop('The ticket key', { pattern: '^[A-Z][A-Z0-9]+-[0-9]+$' }),
+        body: prop('The comment'),
+        images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots, in order. Dominus keeps its own copies' },
+      },
+      ['ticket', 'body'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind: 'jira', ...some(a, ['ticket', 'body', 'images']) } }),
+  ),
+
+  // Own proposals
+  apiTool('list_my_proposals', 'Your own proposals: waiting, failed, and handed back to you.', obj({}), OPS.listProposals),
+  apiTool('get_proposal', 'One of your proposals whole, settled ones too.', obj({ id: ID }, ['id']), OPS.getProposal, a => ({ path: `/v1/proposals/${enc(String(a.id))}` })),
+  {
+    name: 'wait_for_proposal',
+    description: `Wait until one of your proposals is settled (done, rejected, failed or handed back to you) or gone, up to ${WAIT_MOST_S} s, and say how it went.`,
+    inputSchema: obj({ id: ID, timeoutSeconds: { type: 'integer', minimum: 1, maximum: WAIT_MOST_S, description: `How long to wait at most (default ${WAIT_MOST_S})` } }, ['id']),
+    isReadOnly: true,
+    op: OPS.getProposal,
+    run: waitFor,
+  },
+  apiTool(
+    'withdraw_proposal',
+    'Withdraw one of your proposals, waiting or failed, so the user no longer sees it; or take a hand-back once you have done it. Nothing is sent.',
+    obj({ id: ID }, ['id']),
+    OPS.withdrawProposal,
+    a => ({ path: `/v1/proposals/${enc(String(a.id))}/withdraw` }),
+  ),
+  apiTool(
+    'approve_my_proposal',
+    "Approve one of your own proposals, only where the user's Settings > Approvals sets its kind to agent. It runs exactly what you proposed and says how it went.",
+    obj({ id: ID }, ['id']),
+    OPS.selfApproveProposal,
+    a => ({ path: `/v1/proposals/${enc(String(a.id))}/self-approve?wait=true` }),
+  ),
+
+  // Notes
+  apiTool(
+    'add_note',
+    'Put a "needs you" row in the Agents tray for this session, when something needs the user. Its Go button brings them here.',
+    obj({ title: prop("What it's about, such as acme/api !412", { minLength: 1, maxLength: 120 }), message: prop('One line: what needs them', { minLength: 1, maxLength: 500 }) }, ['title', 'message']),
+    OPS.createNote,
+    a => ({ body: some(a, ['title', 'message']) }),
+  ),
+  apiTool('dismiss_note', 'Dismiss one of your own tray notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
+
+  // Todos
+  apiTool(
+    'add_todo',
+    "Add an item to the user's todo list, only when they asked for it.",
+    obj({ title: prop('The todo'), category: prop('One of the categories list_todos names'), type: prop('One of the types list_todos names'), note: prop('More detail'), folder: prop('The folder it belongs to (default: the default folder in Settings)') }, ['title']),
+    OPS.addTodo,
+    a => ({ body: some(a, ['title', 'category', 'type', 'note', 'folder']) }),
+  ),
+  apiTool(
+    'edit_todo',
+    'Change a todo the user asked you to change.',
+    obj({ id: ID, title: prop('The todo'), category: prop('One of the categories list_todos names'), type: prop('One of the types list_todos names'), note: prop('More detail') }, ['id']),
+    OPS.changeTodo,
+    a => ({ path: `/v1/todos/${enc(String(a.id))}`, body: some(a, ['title', 'category', 'type', 'note']) }),
+  ),
+  apiTool('finish_todo', 'Mark a todo done, when the user says it is.', obj({ id: ID }, ['id']), OPS.changeTodo, a => ({ path: `/v1/todos/${enc(String(a.id))}`, body: { isDone: true } })),
+
+  // Forge
+  apiTool('refresh_prs', 'Read every PR and pipeline from the forges again now, and say how it went.', obj({}), OPS.refreshPrs, () => ({ path: '/v1/prs/refresh?wait=true' })),
+
+  // Logs
+  {
+    name: 'log_change_markers',
+    description:
+      "The log messages a branch adds since its merge base (committed, uncommitted and in new files), each as the longest fixed text of the message and a regex for it: what to watch the service's logs for to see the change run.",
+    inputSchema: obj({ folder: prop('Absolute path of the git work tree'), base: prop('The base branch (default: origin HEAD, else main or master)') }, ['folder']),
+    isReadOnly: true,
+    op: null,
+    run: async args => {
+      try {
+        const found = await changeMarkers(String(args.folder), args.base === undefined ? undefined : String(args.base))
+        return { text: found.length ? pretty(found) : 'The branch adds no log calls.' }
+      } catch (err) {
+        if (err instanceof MarkerError) return { text: err.message, isError: true }
+        throw err
+      }
+    },
+  },
+  {
+    name: 'kibana_discover_link',
+    description: 'A Kibana Discover link pinned to absolute start and end times, so it shows the same logs whenever it is opened. With short, also a short link through the Kibana API, using the KIBANA_API_KEY this server was started with.',
+    inputSchema: obj(
+      {
+        kibana: prop('The Kibana base URL, http:// or https://'),
+        from: prop('Start, ISO 8601 (2026-10-08T14:02:00Z); no zone means UTC'),
+        to: prop('End, ISO 8601'),
+        esql: prop('An ES|QL query (or kql)'),
+        kql: prop('A KQL query, with dataView (or esql)'),
+        dataView: prop("The data view's saved object id, for kql"),
+        space: prop('The Kibana space, if not the default'),
+        columns: { type: 'array', items: { type: 'string' }, description: 'Columns to show, for kql' },
+        short: { type: 'boolean', description: 'Also make a short link' },
+      },
+      ['kibana', 'from', 'to'],
+    ),
+    isReadOnly: true,
+    op: null,
+    run: async args => {
+      const ask = {
+        kibana: String(args.kibana),
+        from: String(args.from),
+        to: String(args.to),
+        ...(args.esql !== undefined ? { esql: String(args.esql) } : {}),
+        ...(args.kql !== undefined ? { kql: String(args.kql) } : {}),
+        ...(args.dataView !== undefined ? { dataView: String(args.dataView) } : {}),
+        ...(args.space !== undefined ? { space: String(args.space) } : {}),
+        ...(Array.isArray(args.columns) ? { columns: args.columns.map(String) } : {}),
+      }
+      try {
+        const range = timeRange(ask)
+        const link = fullLink(ask, range)
+        if (!args.short) return { text: link }
+        const s = await shortLink(ask, range)
+        return { text: 'link' in s ? `${link}\n${s.link}` : `${link}\n(${s.err})` }
+      } catch (err) {
+        if (err instanceof LinkError) return { text: err.message, isError: true }
+        throw err
+      }
+    },
+  },
+]
+
+export const toolNamed = (name: string): Tool | undefined => TOOLS.find(t => t.name === name)
+
+export const defaultContext = (api: Api): ToolContext => ({ api, sleep, now: Date.now })

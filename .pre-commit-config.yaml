@@ -26,7 +26,7 @@ repos:
   - repo: https://github.com/shellcheck-py/shellcheck-py
     rev: v0.11.0.1-1
     hooks:
-      # -x with SCRIPTDIR follows each bin/ script into ghostty-lib.sh and lib/,
+      # -x with SCRIPTDIR follows each bin/ script into its lib.sh and lib/,
       # so a variable used one way there and another here is caught.
       - id: shellcheck
         args: [--severity=warning, --external-sources, --source-path=SCRIPTDIR]
@@ -41,29 +41,30 @@ repos:
   - repo: local
     hooks:
       # Checks the whole program, not the staged files, since a change to one
-      # module can break the types of another: ghostty/ and install/, then the
-      # tests' .mjs (tests/tsconfig.json, from their JSDoc). Needs `npm install` once.
+      # module can break the types of another: backend/, plasmoid/tray/ and
+      # install/, then the tests' .mjs (tests/tsconfig.json, from their JSDoc).
+      # Needs `npm install` once.
       - id: typecheck
         name: typecheck (tsc)
         entry: npm run --silent typecheck
         language: system
         pass_filenames: false
-        files: ^((ghostty|install)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
-      - id: test-ghostty
-        name: tests (ghostty)
-        entry: ./test.sh ghostty
+        files: ^((backend|plasmoid/tray|theme|install)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
+      - id: test-unit
+        name: tests (unit)
+        entry: ./test.sh unit
         language: system
         pass_filenames: false
-        # The unit tests also read layout.conf, the bin/ shell, and the shared
-        # fixtures, goldens and harness.
-        files: ^(ghostty/|install/walkthrough/|tests/(harness\.mjs|fixtures/|golden/))
+        # The unit tests also read the bin/ shell, and the shared fixtures and
+        # harness.
+        files: ^(backend/|plasmoid/tray/|theme/|install/walkthrough/|desktop/src/|tests/(harness\.mjs|fixtures/))
         exclude: \.md$
       - id: test-contract
         name: tests (contract)
         entry: ./test.sh contract
         language: system
         pass_filenames: false
-        files: ^(ghostty/|tests/|plasmoid/|install|hub-plugin/)
+        files: ^(backend/|ghostty/|theme/|tests/|plasmoid/|install|hub-plugin/)
         exclude: \.md$
       # dominusd end to end against docs/api/openapi.yaml: a few seconds. The
       # desktop suite takes minutes and runs in CI only.
@@ -72,7 +73,7 @@ repos:
         entry: ./test.sh api
         language: system
         pass_filenames: false
-        files: ^(ghostty/|docs/api/|tests/(e2e/|harness\.mjs|fixtures/))
+        files: ^(backend/|docs/api/|tests/(e2e/|harness\.mjs|fixtures/))
         exclude: \.md$
       # A plugin's change reaches Claude Code only with a new version.
       - id: plugin-version
@@ -86,7 +87,7 @@ repos:
         entry: ./test.sh hub
         language: system
         pass_filenames: false
-        files: ^(hub-plugin/|ghostty/bin/lib/log\.sh$)
+        files: ^(hub-plugin/|backend/bin/lib/log\.sh$)
         exclude: \.md$
       - id: test-mods
         name: tests (mods)

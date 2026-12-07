@@ -1,6 +1,6 @@
 // Contract: the KDE widget (plasmoid/) and the inbox it reads (services/inbox/). The
 // widget's section keys and button actions are the tray's, and reply.js,
-// which reads what `ghostty-hub tray` prints, does what main.qml relies on.
+// which reads what `dominus-tray` prints, does what main.qml relies on.
 // reply.js is QML's JavaScript (.pragma library), run here in a vm context of
 // its own; the tray's files are read as text, so nothing of it loads.
 import assert from 'node:assert/strict'

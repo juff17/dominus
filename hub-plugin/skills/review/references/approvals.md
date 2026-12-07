@@ -1,7 +1,7 @@
 # Proposing comments for approval
 
 Every comment on someone else's PR goes through the user. You propose it,
-and they approve it in the Agents tray or Alt+A, edited or as it is.
+and they approve it in the Agents tray or the desktop app, edited or as it is.
 Approving posts that one comment, on its line, as the user. Never post a
 comment any other way.
 
@@ -52,7 +52,7 @@ use it on a comment the user rejected.
 Once every comment is proposed, ask one AskUserQuestion:
 
 - Header: "Comments"
-- Question: "<n> comments are waiting in Alt+A. Done?"
+- Question: "<n> comments are waiting for your approval. Done?"
 - Options: "Done", "Stop"
 
 Then call `get_proposal` with each id. Each has a `title` and a `status`.

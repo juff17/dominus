@@ -8,7 +8,7 @@
 # and `ghostty-surface tabs <window> <dir>` for the tab session.
 # Any failure falls through to your shell, so a terminal always opens.
 
-source "$(dirname "$(readlink -f "$0")")/ghostty-lib.sh"
+source "$(dirname "$(readlink -f "$0")")/lib/workspace.sh"
 SELF="$GHOSTTY_CONF/bin/ghostty-surface"
 
 run_shell() { exec "${SHELL:-/bin/sh}"; }
@@ -19,13 +19,13 @@ run_layout() {
   local win=$1 session="layout-$1" rows cols tabs top top_height
   read -r rows cols < <(stty size </dev/tty) || return
   top_height=$(top_rows)
-  # Settings › Layout: the btop header can be left out.
+  # The btop header can be left out (GHOSTTY_HEADER=0, layout.env).
   local header
-  header=$(setting layout.header '' true)
+  header=$(workspace_setting HEADER 1)
   # One with a client is a live window's, which two surfaces claiming the same
   # number would otherwise close; leave it be and give this one a shell.
   if [[ -n $(layout list-clients -t "=$session" 2>/dev/null) ]]; then
-    ah_log error "$AH_COMPONENT" "window already laid out" win "$win"
+    gl_log error "window already laid out" win "$win"
     return 1
   fi
   # Left over from an earlier Ghostty process that reused the window number.
@@ -33,8 +33,8 @@ run_layout() {
   layout new-session -d -s "$session" -x "$cols" -y "$rows" -c "$PWD" \
     "$SELF" tabs "$win" "$PWD" || { pane_failed "$?" tabs "$win"; return; }
   tabs=$(layout display -p -t "$session" '#{pane_id}')
-  layout set -t "$session" @tabs "$tabs"
-  if [[ $header != false ]]; then
+  layout rename-window -t "$tabs" work
+  if [[ $header != 0 && $header != false ]]; then
     top=$(layout split-window -d -v -b -f -l "$top_height" -t "$tabs" \
       -P -F '#{pane_id}' "$SELF" top) || { pane_failed "$?" top "$win"; return; }
     layout set -p -t "$top" @top 1
@@ -43,10 +43,7 @@ run_layout() {
     # window manager has maximized it since the size above was read.
     layout set-hook -t "$session" window-resized "resize-pane -t $top -y $top_height"
   fi
-  # The rail and the hub window; this replaces the hook above with one that
-  # also keeps the rails' width.
-  add_hub "$win"
-  exec tmux -L "$AH_LAYOUT_SOCKET" attach-session -t "$session"
+  exec tmux -L "$GL_LAYOUT_SOCKET" attach-session -t "$session"
 }
 
 # btop, started again whenever it exits, so quitting it by accident doesn't
@@ -72,26 +69,20 @@ run_top() {
 }
 
 # The tab session, nested in the outer tmux. When it ends (its last tab
-# closed), the window closes with it, and so do the tabs opened from its hub
-# (hub_tabs in lib/tabs.sh). tmux.conf's session-closed hook does the same
-# (run_closed), for when this pane is hung up before it gets here.
+# closed), the window closes with it. tmux.conf's session-closed hook does the
+# same (run_closed), for when this pane is hung up before it gets here.
 run_tabs() {
   unset TMUX TMUX_PANE
   tab_server new-session -A -s "ghostty-$1" -c "$2"
-  tab_server kill-session -t "=hubtabs-$1" 2>/dev/null
   layout kill-session -t "=layout-$1"
   exit
 }
 
 # A tab session ended (tmux.conf's session-closed hook). When it was window
-# <n>'s workspace, ghostty-<n>, its hub tabs and its layout go too: closing
-# the window through Ghostty kills run_tabs before it can, which would leave
-# hubtabs-<n>, and every Claude in it, running unseen, for the next
-# window <n> to take on.
+# <n>'s workspace, ghostty-<n>, its layout goes too: closing the window
+# through Ghostty kills run_tabs before it can.
 run_closed() {
   session_window "$1" ghostty- || exit 0
-  tab_server kill-session -t "=hubtabs-$WIN" 2>/dev/null &&
-    ah_log info "$AH_COMPONENT" "hub tabs closed" win "$WIN"
   layout kill-session -t "=layout-$WIN" 2>/dev/null
   exit 0
 }
@@ -103,7 +94,7 @@ new_window() {
   local state known win
   state=$(state_dir) || return 1
   {
-    flock -w 5 9 2>/dev/null || ah_log warn "$AH_COMPONENT" "window claim not locked" path "$state/known.lock"
+    flock -w 5 9 2>/dev/null || gl_log warn "window claim not locked" path "$state/known.lock"
     touch "$state/known"
     known=$(cat "$state/known")
     for win in $(windows); do

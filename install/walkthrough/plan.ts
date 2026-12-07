@@ -46,7 +46,7 @@ export type Plan = {
   byHand: string[]
   claude: boolean
   plugin: boolean
-  // Alt+D Diagrams: diagram-pane's npm packages, then the plugin
+  // Diagrams: diagram-pane's npm packages, then the plugin
   // unless it's installed already (then it's in refresh).
   diagrams: boolean
   // This repo's plugins installed already, updated on every run: Claude Code
@@ -66,8 +66,8 @@ export const ALWAYS = ['ghostty', 'tmux', 'jq']
 export const SANDBOX = ['bubblewrap', 'socat']
 // The Header runs btop.
 export const HEADER = ['btop']
-// The diagram viewer (Alt+D) and the diagram pane shrink a PNG too big to
-// show with ImageMagick (magick, or convert from 6).
+// The diagram pane shrinks a PNG too big to show with ImageMagick (magick,
+// or convert from 6).
 export const DIAGRAMS = ['imagemagick']
 
 // This repo's plugins, from its marketplace (.claude-plugin/marketplace.json).
@@ -155,7 +155,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: 'head' }, { text: '  claude' })
   if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: 'head' })
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
-  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for Alt+D Diagrams, with mermaid-cli from npm' })
+  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for the desktop app\'s Diagrams, with mermaid-cli from npm' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)
   if (known.length) {

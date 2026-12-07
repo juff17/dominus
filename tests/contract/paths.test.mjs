@@ -1,18 +1,19 @@
-// Contract: every bin/ script and viewer/hub module that a config file, a
-// script, a hub module, the tray widget or a Claude Code hook names is there,
-// and the scripts are executable.
+// Contract: every script a config file, a script, a module, the tray widget,
+// a Claude Code hook or a skill names is there, and is executable. The
+// backend's scripts are named through ~/.local/share/dominus (the link
+// install makes to the checkout), the Ghostty workspace's through
+// ~/.config/ghostty; and the workspace names nothing of the backend's, so it
+// can live in a repo of its own.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, REPO, sandbox } from '../harness.mjs'
+import { BIN, CONF, GHOSTTY, REPO, sandbox } from '../harness.mjs'
 
 const read = f => readFileSync(f, 'utf8')
-// Programs only: bin/lib/ holds sourced helpers of its own.
-const scripts = readdirSync(BIN, { withFileTypes: true }).filter(d => d.isFile()).map(d => d.name).sort()
-const libs = readdirSync(join(BIN, 'lib')).filter(f => f.endsWith('.sh')).sort().map(f => `lib/${f}`)
+const files = dir => readdirSync(dir, { withFileTypes: true }).filter(d => d.isFile()).map(d => d.name).sort()
 const executable = f => (statSync(f).mode & 0o111) === 0o111
 const exists = f => {
   try {
@@ -22,50 +23,46 @@ const exists = f => {
     return false
   }
 }
+const GHOSTTY_BIN = join(GHOSTTY, 'bin')
+const TRAY = join(REPO, 'plasmoid', 'tray')
+const tree = dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(f => statSync(join(dir, f)).isFile())
 
-// [where it's named, path under CONF]
+// [where it's named, path under the repo]
 function references() {
   const refs = []
   const add = (where, rel) => refs.push([where, rel])
+  // The Ghostty workspace: its configs and scripts name its own bin/.
   for (const conf of ['layout.conf', 'tmux.conf'])
-    for (const m of read(join(CONF, conf)).matchAll(/#\{@conf\}\/(bin\/[\w.-]+)/g)) add(conf, m[1])
-  for (const s of [...scripts, ...libs]) {
+    for (const m of read(join(GHOSTTY, conf)).matchAll(/#\{@conf\}\/(bin\/[\w.-]+)/g)) add(`ghostty/${conf}`, `ghostty/${m[1]}`)
+  for (const m of read(join(GHOSTTY, 'config.ghostty')).matchAll(/~\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('ghostty/config.ghostty', `ghostty/${m[1]}`)
+  for (const s of files(GHOSTTY_BIN))
+    for (const m of read(join(GHOSTTY_BIN, s)).matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`ghostty/bin/${s}`, `ghostty/bin/${m[1]}`)
+  // The backend's scripts: what they source and start.
+  for (const s of [...files(BIN), ...files(join(BIN, 'lib')).map(f => `lib/${f}`)]) {
     const text = read(join(BIN, s))
-    for (const m of text.matchAll(/\$(?:GHOSTTY_CONF|\{GHOSTTY_CONF\}|conf)\/((?:bin|viewer|hub|tray|agents|settings|tui|core|daemon)(?:\/[\w.-]+)+)/g))
-      add(`bin/${s}`, m[1])
-    // ghostty-hub's forever <module>: "$GHOSTTY_CONF/hub/$1".
-    for (const m of text.matchAll(/^\s*forever ([\w/.-]+\.ts)/gm)) add(`bin/${s}`, `hub/${m[1]}`)
-    // lib/core.sh's popup <client> <w> <h> <border> [-d <dir>] <script>: "$GHOSTTY_CONF/bin/$1".
-    for (const m of text.matchAll(/^\s*popup "\$\w+" \S+ \S+ "#[0-9a-f]{6}" (?:-d "\$\w+" )?([\w.-]+)/gm)) add(`bin/${s}`, `bin/${m[1]}`)
-    // A file sourced by the path of the script itself.
-    for (const m of text.matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`bin/${s}`, `bin/${m[1]}`)
+    for (const m of text.matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`backend/bin/${s}`, `backend/bin/${m[1]}`)
+    for (const m of text.matchAll(/\$DOMINUS_BACKEND\/((?:bin|core|daemon|mcp|services|settings|agents)(?:\/[\w.-]+)+)/g)) add(`backend/bin/${s}`, `backend/${m[1]}`)
   }
-  const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' })
-    .filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts') && !f.startsWith('bin/'))
-    .map(f => [dirname(f), basename(f)])
-  for (const [dir, f] of modules) {
-      const text = read(join(CONF, dir, f))
-      // core/paths.ts: bin('x') and conf('path').
-      for (const m of text.matchAll(/\bbin\('([\w.-]+)'\)/g)) add(`${dir}/${f}`, `bin/${m[1]}`)
-      for (const m of text.matchAll(/\bconf\('([\w./-]+)'\)/g)) add(`${dir}/${f}`, m[1])
-      for (const m of text.matchAll(/join\((?:CONF|HERE), (?:'\.\.', )?'bin', '([\w.-]+)'\)/g)) add(`${dir}/${f}`, `bin/${m[1]}`)
-      for (const m of text.matchAll(/\bpopup\('([\w.-]+)'/g)) add(`${dir}/${f}`, `bin/${m[1]}`)
-      for (const m of text.matchAll(/'\.\.\/bin\/([\w.-]+)'/g)) add(`${dir}/${f}`, `bin/${m[1]}`)
-      for (const m of text.matchAll(/'\.config\/ghostty\/(bin\/[\w.-]+)'/g)) add(`${dir}/${f}`, m[1])
-    }
-  for (const m of read(join(CONF, 'config.ghostty')).matchAll(/~\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('config.ghostty', m[1])
-  const qml = join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui', 'main.qml')
-  for (const m of read(qml).matchAll(/\$HOME\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('plasmoid main.qml', m[1])
-  const hooks = join(REPO, 'hub-plugin', 'hooks', 'hooks.json')
-  for (const m of read(hooks).matchAll(/\$HOME\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('hub-plugin hooks.json', m[1])
-  // The watchers the plugin's skills run under Monitor.
-  const skills = join(REPO, 'hub-plugin', 'skills')
-  for (const f of readdirSync(skills, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.md'))) {
-    for (const m of read(join(skills, f)).matchAll(/(?:~|\$HOME)\/\.config\/ghostty\/(bin\/dominus-[\w.-]+)/g)) add(`hub-plugin skills/${f}`, m[1])
+  for (const m of read(join(TRAY, 'dominus-tray')).matchAll(/\$here\/([\w./-]+)/g)) add('plasmoid/tray/dominus-tray', join('plasmoid/tray', m[1]))
+  // The backend's modules: bin('x') and conf('path').
+  for (const f of tree(CONF).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
+    const text = read(join(CONF, f))
+    for (const m of text.matchAll(/\bbin\('([\w.-]+)'\)/g)) add(`backend/${f}`, `backend/bin/${m[1]}`)
   }
-  // The MCP server Claude Code starts for each session.
-  const manifest = join(REPO, 'hub-plugin', '.claude-plugin', 'plugin.json')
-  for (const m of read(manifest).matchAll(/\$\{HOME\}\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('hub-plugin plugin.json', m[1])
+  const desktop = join(REPO, 'desktop', 'src', 'main')
+  for (const f of files(desktop)) for (const m of read(join(desktop, f)).matchAll(/'backend', 'bin', '([\w.-]+)'/g)) add(`desktop/src/main/${f}`, `backend/bin/${m[1]}`)
+  // Everything named through the checkout link.
+  const linked = [
+    ['hub-plugin hooks.json', join(REPO, 'hub-plugin', 'hooks', 'hooks.json')],
+    ['hub-plugin plugin.json', join(REPO, 'hub-plugin', '.claude-plugin', 'plugin.json')],
+    ['plasmoid main.qml', join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui', 'main.qml')],
+    ['backend core/prompts/todo-handoff.ts', join(CONF, 'core', 'prompts', 'todo-handoff.ts')],
+    ['backend services/todos/store.ts', join(CONF, 'services', 'todos', 'store.ts')],
+    ...tree(join(REPO, 'hub-plugin', 'skills'))
+      .filter(f => f.endsWith('.md'))
+      .map(f => [`hub-plugin skills/${f}`, join(REPO, 'hub-plugin', 'skills', f)]),
+  ]
+  for (const [where, f] of linked) for (const m of read(f).matchAll(/\.local\/share\/dominus\/([\w./-]+[\w-])/g)) add(where, m[1])
   return refs
 }
 
@@ -76,15 +73,19 @@ test('the scan finds references in every kind of file that names one', () => {
   // each kind of place must still yield a reference to a file of the kind it names.
   const from = where => REFS.filter(([w]) => w === where || w.startsWith(where)).map(r => r[1])
   const kinds = {
-    'layout.conf': /^bin\/ghostty-/,
-    'tmux.conf': /^bin\/ghostty-/,
-    'config.ghostty': /^bin\/ghostty-/,
-    'plasmoid main.qml': /^bin\/ghostty-hub$/,
-    'hub-plugin hooks.json': /^bin\/ghostty-/,
-    'bin/ghostty-hub': /^hub\/.+\.ts$/,
-    'bin/ghostty-lib.sh': /^bin\/lib\/\w+\.sh$/,
-    'bin/lib/core.sh': /^settings\/settings\.ts$/,
-    'services/': /^bin\/ghostty-/,
+    'ghostty/config.ghostty': /^ghostty\/bin\/ghostty-surface$/,
+    'ghostty/layout.conf': /^ghostty\/bin\/ghostty-tabs$/,
+    'ghostty/tmux.conf': /^ghostty\/bin\/ghostty-surface$/,
+    'ghostty/bin/': /^ghostty\/bin\/lib\/workspace\.sh$/,
+    'backend/bin/dominusd': /^backend\/daemon\/dominusd\.ts$/,
+    'backend/bin/dominus-lib.sh': /^backend\/bin\/lib\/core\.sh$/,
+    'backend/daemon/': /^backend\/bin\/dominus-term$/,
+    'desktop/src/main/': /^backend\/bin\/dominus-editor$/,
+    'plasmoid/tray/dominus-tray': /^plasmoid\/tray\/tray\.ts$/,
+    'plasmoid main.qml': /^plasmoid\/tray\/dominus-tray$/,
+    'hub-plugin hooks.json': /^backend\/bin\/dominus-hook$/,
+    'hub-plugin plugin.json': /^backend\/bin\/dominus-mcp$/,
+    'hub-plugin skills/': /^backend\/bin\/dominus-watch-pr$/,
   }
   for (const [where, kind] of Object.entries(kinds)) {
     const found = from(where)
@@ -92,65 +93,44 @@ test('the scan finds references in every kind of file that names one', () => {
   }
 })
 
-test('every referenced file exists, and every referenced bin/ program is executable', () => {
+test('every referenced file exists, and every referenced program is executable', () => {
   for (const [where, rel] of REFS) {
-    const file = join(CONF, rel)
+    const file = join(REPO, rel)
     assert.ok(exists(file), `${where} names ${rel}, which isn't there`)
-    if (rel.startsWith('bin/') && !rel.endsWith('.sh')) assert.ok(executable(file), `${rel} (named in ${where}) isn't executable`)
+    if (/(^|\/)bin\/[^/]+$|dominus-tray$/.test(rel) && !rel.endsWith('.sh')) assert.ok(executable(file), `${rel} (named in ${where}) isn't executable`)
   }
 })
 
-test('every program in bin/ is executable and named somewhere; ghostty-lib.sh is only sourced', () => {
+test('every program in a bin/ is executable and named somewhere; the libraries are only sourced', () => {
   const named = new Set(REFS.map(r => r[1]))
-  for (const s of scripts) {
-    assert.ok(named.has(`bin/${s}`), `nothing names bin/${s}`)
-    if (s === 'ghostty-lib.sh') assert.equal(executable(join(BIN, s)), false)
-    else assert.ok(executable(join(BIN, s)), `bin/${s}`)
+  for (const [dir, rel] of [
+    [BIN, 'backend/bin'],
+    [GHOSTTY_BIN, 'ghostty/bin'],
+  ]) {
+    for (const s of files(dir)) {
+      assert.ok(named.has(`${rel}/${s}`), `nothing names ${rel}/${s}`)
+      if (s.endsWith('.sh')) assert.equal(executable(join(dir, s)), false, `${rel}/${s}`)
+      else assert.ok(executable(join(dir, s)), `${rel}/${s}`)
+    }
   }
 })
 
-test('every bin/ script that sources ghostty-lib.sh finds it beside its own real path', () => {
-  const sourcing = scripts.filter(s => read(join(BIN, s)).includes('ghostty-lib.sh"'))
-  assert.deepEqual(sourcing, [
-    'dominus-hook',
-    'dominus-mcp',
-    'dominus-watch-logs',
-    'dominus-watch-pipeline',
-    'dominus-watch-pr',
-    'dominusd',
-    'ghostty-backdrop',
-    'ghostty-claude-start',
-    'ghostty-diagrams',
-    'ghostty-editor',
-    'ghostty-help',
-    'ghostty-hub',
-    'ghostty-keys',
-    'ghostty-monitors',
-    'ghostty-settings',
-    'ghostty-surface',
-    'ghostty-tabs',
-    'ghostty-term',
-    'ghostty-tickets',
-    'ghostty-todo-panel',
-  ])
-  for (const s of sourcing) assert.match(read(join(BIN, s)), /^source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/ghostty-lib\.sh"$/m)
-})
-
-test('lib/core.sh’s setting reads a value through settings.ts, and falls back without one', () => {
-  const box = sandbox('contract-paths')
-  try {
-    box.settings({ 'editor.window': 'new' })
-    const setting = (...args) =>
-      spawnSync('bash', ['-c', 'source "$1"; shift; setting "$@"', 'bash', join(BIN, 'ghostty-lib.sh'), ...args], { env: box.env, encoding: 'utf8' })
-    assert.equal(setting('editor.window', '', 'default').stdout, 'new\n')
-    assert.equal(setting('no.such.key', '', 'fallback').stdout, 'fallback\n')
-  } finally {
-    box.cleanup()
+test('the Ghostty workspace names nothing outside ghostty/, and the backend runs nothing of it', () => {
+  for (const f of tree(GHOSTTY).filter(f => !f.endsWith('.md'))) {
+    const text = read(join(GHOSTTY, f))
+    // Comments may name Dominus; no line may reach into it.
+    const code = text
+      .split('\n')
+      .filter(l => !/^\s*#/.test(l))
+      .join('\n')
+    assert.doesNotMatch(code, /backend\/|\.local\/share\/dominus|dominus-|AGENT_HUB_/, `ghostty/${f}`)
   }
+  for (const f of tree(CONF).filter(f => !f.endsWith('.test.ts')))
+    assert.doesNotMatch(read(join(CONF, f)), /ghostty-(surface|tabs)|bin\/lib\/workspace\.sh/, `backend/${f}`)
 })
 
-// ghostty-hub attach asks Node, and the shell when no Node fits: both must
-// find the same claude.
+// dominus-attach asks Node, and the shell when no Node fits: both must find
+// the same claude.
 test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', () => {
   const box = sandbox('contract-paths')
   try {
@@ -163,8 +143,8 @@ test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', (
     const onPath = fake(join(home, 'bin', 'claude'))
     const saved = fake(join(home, 'saved', 'claude'))
     const env = { ...box.env, PATH: '/usr/bin:/bin' }
-    const shell = extra =>
-      spawnSync('/bin/bash', ['-c', 'source "$1"; claude_bin', 'bash', join(BIN, 'ghostty-lib.sh')], { env: { ...env, ...extra }, encoding: 'utf8' }).stdout
+    const lib = join(BIN, 'dominus-lib.sh')
+    const shell = extra => spawnSync('/bin/bash', ['-c', 'source "$1"; claude_bin', 'bash', lib], { env: { ...env, ...extra }, encoding: 'utf8' }).stdout
     const node = extra => spawnSync(process.execPath, [join(CONF, 'core/paths.ts'), 'claude'], { env: { ...env, ...extra }, encoding: 'utf8' }).stdout
     const both = (extra, want) => {
       assert.equal(shell(extra), `${want}\n`)
@@ -173,7 +153,7 @@ test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', (
     both({ PATH: `${dirname(onPath)}:/usr/bin:/bin` }, onPath)
     both({ AGENT_HUB_CLAUDE: '/opt/claude' }, '/opt/claude')
     // The one the tab session saved, where contract.json puts it.
-    const file = spawnSync('/bin/bash', ['-c', 'source "$1"; echo "$AH_CLAUDE"', 'bash', join(BIN, 'ghostty-lib.sh')], { env, encoding: 'utf8' }).stdout.trim()
+    const file = spawnSync('/bin/bash', ['-c', 'source "$1"; echo "$AH_CLAUDE"', 'bash', lib], { env, encoding: 'utf8' }).stdout.trim()
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${saved}\n`)
     both({}, saved)
@@ -182,20 +162,4 @@ test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', (
   } finally {
     box.cleanup()
   }
-})
-
-test('ghostty-keys --tmux writes the layout’s keys through keybinds.ts', () => {
-  // --tmux only: the Ghostty half would signal running Ghosttys to reload.
-  const box = sandbox('contract-paths')
-  try {
-    const r = spawnSync('bash', [join(BIN, 'ghostty-keys'), '--tmux'], { env: box.env, encoding: 'utf8' })
-    assert.equal(r.status, 0, r.stderr)
-    assert.match(readFileSync(join(dirname(box.env.AGENT_HUB_SETTINGS), 'keys.tmux.conf'), 'utf8'), /bind/)
-  } finally {
-    box.cleanup()
-  }
-})
-
-test('the modules the scripts start are there', () => {
-  assert.ok(exists(join(CONF, 'daemon/dominusd.ts')), 'the hub and the tray start daemon/dominusd.ts')
 })

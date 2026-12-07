@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { parse } from 'yaml'
 
-import { ACTIONS } from '../../ghostty/services/inbox/rows.ts'
-import { SOURCES } from '../../ghostty/services/monitors/sources.ts'
+import { ACTIONS } from '../../backend/services/inbox/rows.ts'
+import { SOURCES } from '../../backend/services/monitors/sources.ts'
 import { REPO } from '../harness.mjs'
 
 const spec = parse(readFileSync(join(REPO, 'docs/api/openapi.yaml'), 'utf8'))

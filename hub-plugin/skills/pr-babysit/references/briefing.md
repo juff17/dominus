@@ -58,7 +58,7 @@ them), and are never reused, so the user can say "retry 8" or "drop 2".
 | Tag | Meaning |
 |-----|---------|
 | **Address** | I changed code and committed it locally; the push is proposed |
-| **Reply** | A reply: `**Reply**: "<10 to 20 words>"`, nothing else. Say "(proposed)" when it waits in Alt+A |
+| **Reply** | A reply: `**Reply**: "<10 to 20 words>"`, nothing else. Say "(proposed)" when it waits for approval |
 | **Approve** | A job waits for approval; proposed when it can be |
 | **Retry** | Looks flaky; a retry is proposed |
 | **Decide** | Needs the user's judgment; give the facts and my recommendation |
@@ -75,7 +75,7 @@ approves it, or on its own when Settings say replies post.
 
 After the items, one plain line per thing the user can do:
 
-- Proposals waiting: `Waiting in Alt+A: push, 2 replies.` They're also in the Agents tray.
+- Proposals waiting: `Waiting for approval: push, 2 replies.` They're in the desktop app's Approvals and the Agents tray.
 - Something I can do for them that isn't a proposal, as a question:
   `Want me to cancel it?`, `Want me to keep it or drop it?`
 
@@ -94,7 +94,7 @@ Failed job, fixed:
    > `test_subtract`: AssertionError: -2 != 2
    - **Address**: `subtract` returned `b - a`. It now returns `a - b`. lint ✓ tests ✓
 
-Committed locally. Waiting in Alt+A: push.
+Committed locally. Waiting for approval: push.
 ```
 
 Failed job, flaky (Retry) or unclear (Decide):
@@ -107,7 +107,7 @@ Failed job, flaky (Retry) or unclear (Decide):
    > make: *** [Makefile:4: lint] Error 2
    - **Decide**: there's no error in the log before `make` exits. I'd retry it once.
 
-Waiting in Alt+A: retry.
+Waiting for approval: retry.
 ```
 
 Approval waiting, and a stuck job:
@@ -119,7 +119,7 @@ Approval waiting, and a stuck job:
 10. [approval · environment Approval](<run url>)
     - **Approve**: the `approval` job is waiting for a reviewer.
 
-Waiting in Alt+A: approve the deployment.
+Waiting for approval: approve the deployment.
 ```
 
 ```
@@ -155,7 +155,7 @@ as comment items.
     > Why not use `operator.sub` here?
     - **Reply**: "Plain `a - b` is clearer than `operator.sub` here and needs no import, so I kept it."
 
-Committed locally. Waiting in Alt+A: push.
+Committed locally. Waiting for approval: push.
 ```
 
 Rebases:
@@ -167,7 +167,7 @@ Rebases:
     > `calc/__init__.py`: main renamed `values` to `nums` in `mean`. This PR added a `ValueError` check.
     - **Push**: kept both. The check now uses `nums`. lint ✓ tests ✓
 
-Rebased locally. Waiting in Alt+A: push.
+Rebased locally. Waiting for approval: push.
 ```
 
 A clean rebase has no quote: `- **Push**: no conflicts. lint ✓ tests ✓`.
@@ -190,7 +190,7 @@ Someone pushed over local commits:
 17. [PR updated to `a41c0e2` by @alice](<pr url>)
     - **Decide**: my local commits for 7 and 12 are based on the old head `8b1d731`. Pushing them now would overwrite @alice's commit.
 
-Waiting in Alt+A: move my commits onto `a41c0e2`.
+Waiting for approval: move my commits onto `a41c0e2`.
 ```
 
 ## Messages with no action needed

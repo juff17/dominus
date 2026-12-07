@@ -159,13 +159,13 @@ async function save($: EngineInterface) {
 }
 
 // A background job (`claude --bg`) runs outside tmux; its job folder's name
-// is the job id dominusd and the hub know it by.
+// is the job id dominusd knows it by.
 async function jobId($: EngineInterface) {
   const dir = await $.env.get('CLAUDE_JOB_DIR')
   return dir ? dir.replace(/\/+$/, '').split('/').pop() || undefined : undefined
 }
 
-// The Ghostty layout's viewer (dv, in dominus's ghostty/) runs outside Claude Code,
+// dominusd, which serves the desktop app's Diagrams, runs outside Claude Code,
 // so it reads the tabs from a file per tmux pane, or per background job,
 // beside the PNGs. Named for the tmux socket too, as pane ids repeat across
 // servers. Its format is in the README.
@@ -204,7 +204,7 @@ async function publish($: EngineInterface, cleared = false): Promise<boolean> {
     const owner = await fileOwner($, file)
     if (owner.session && owner.session !== session && owner.tabs) return false
   }
-  // closes: 1 tells dv this mod takes close requests (takeCloses).
+  // closes: 1 tells dominusd this mod takes close requests (takeCloses).
   const state = { session, diagrams: list, current: await read($, current), closes: 1 }
   // Written in a folder of its own, then moved in: the panes folder is one a
   // sandboxed agent can write, and a pane file it swapped for a link would
@@ -228,8 +228,8 @@ async function publish($: EngineInterface, cleared = false): Promise<boolean> {
   }
 }
 
-// dv closes a tab by leaving a request in <pane file>.closed/, an empty file
-// named for the diagram's id (ghostty/services/diagrams.ts askClose), never by
+// dominusd closes a tab by leaving a request in <pane file>.closed/, an empty file
+// named for the diagram's id (backend/services/diagrams.ts askClose), never by
 // writing the pane file this writes too, so neither undoes the other. Taken
 // before a change: those tabs go, the pane file is written again, then the
 // requests taken go. One that comes meanwhile waits for the next change.
@@ -284,9 +284,9 @@ async function takeCloses($: EngineInterface, file: string) {
   log($, 'info', 'viewer closes taken', { count: names.length, closed: before.length - list.length })
 }
 
-// An older dv closed tabs by rewriting the pane file, which the mod can't
+// An older viewer closed tabs by rewriting the pane file, which the mod can't
 // watch, so a change starts from the tabs the file says this session still
-// has, after the closes dv asked for.
+// has, after the closes dominusd asked for.
 async function syncFromViewer($: EngineInterface) {
   const file = await paneFile($)
   if (!file) return
@@ -323,14 +323,14 @@ export async function restore($: EngineInterface) {
   return list.length
 }
 
-// Before a change: the session's own tabs, less any dv closed.
+// Before a change: the session's own tabs, less any dominusd closed.
 async function prepare($: EngineInterface) {
   if (loadedSession !== (await $.session.id())) await restore($)
   await syncFromViewer($)
 }
 
 // Saves the ending session's tabs for a resume. A tab's pane file goes when the
-// session does, so dv shows nothing for that tab; a /clear or a resume goes on
+// session does, so dominusd shows nothing for that tab; a /clear or a resume goes on
 // in the same pane, so the file empties instead and the next change loads the
 // new session's tabs. A job's file stays while its job does: the hub still
 // lists a finished job, and its diagrams with it.

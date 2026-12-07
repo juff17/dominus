@@ -36,8 +36,8 @@ The tray and then the TUI move onto the same API, so that all three clients show
 
 ## Context and scale
 
-- **Brownfield (before this work).** agentd (`ghostty/agents/agentd.ts`) ticks once a second (`TICK_MS`). It writes `$XDG_RUNTIME_DIR/agent-hub/state.json`. It exits 15 s after its last client leaves.
-- **The other stores**, all named in `ghostty/core/contract.json`:
+- **Brownfield (before this work).** agentd (`backend/agents/agentd.ts`) ticks once a second (`TICK_MS`). It writes `$XDG_RUNTIME_DIR/agent-hub/state.json`. It exits 15 s after its last client leaves.
+- **The other stores**, all named in `backend/core/contract.json`:
   - `settings.json`, `todos.json` and `images/` in the state directory;
   - `approvals/`, `notes/` and `stop-requests/` in the run directory.
   - Since the state audit, dominusd's own marks that should outlast a login (`reviewed/`, `tray.json`, the minted tokens' `api-tokens.json`) are in the state directory.
@@ -54,8 +54,8 @@ The tray and then the TUI move onto the same API, so that all three clients show
   - `ghostty/` runs as type-stripped TypeScript on Node 26 with no build step, and dominusd keeps that.
   - `desktop/` needs a bundler for its renderer, so it has its own `package.json` and build. The no-build rule doesn't apply there.
 - **Layers:** `tests/contract/layers.test.mjs` enforces them.
-  - dominusd's API server is a new app-level layer in `ghostty/` (`ghostty/daemon/`), level with hub, tray and viewer.
-  - `desktop/`'s renderer imports only pure, browser-safe modules from `ghostty/` (the context window's share, the rail gear's art); its main process uses `ghostty/core/` (api.ts, the client every app shares, with contract.ts and log.ts).
+  - dominusd's API server is a new app-level layer in `ghostty/` (`backend/daemon/`), level with hub, tray and viewer.
+  - `desktop/`'s renderer imports only pure, browser-safe modules from `ghostty/` (the context window's share, the rail gear's art); its main process uses `backend/core/` (api.ts, the client every app shares, with contract.ts and log.ts).
 
 ## Glossary
 
@@ -81,8 +81,8 @@ flowchart LR
     Desk[Desktop app<br/>desktop/ Electron]
   end
   subgraph dominusd
-    API[API server<br/>ghostty/daemon]
-    Tick[tick<br/>ghostty/agents]
+    API[API server<br/>backend/daemon]
+    Tick[tick<br/>backend/agents]
     Act[actions<br/>launch, answer, stop,<br/>proposals, forge, Jira]
   end
   Files[(state.json, approvals/,<br/>settings.json, todos.json)]
@@ -102,11 +102,11 @@ flowchart LR
   Theme -. generates .-> TUI & Tray & Desk
 ```
 
-- **What dominusd does.** It runs the agent watch (`daemon/watch.ts`) and adds two things: an HTTP server with server-sent events on `api.sock`, and the shared actions in `ghostty/services/` (backend-plan.md stage 3b), which every route calls. The old copies in the tray and the popups are deleted.
+- **What dominusd does.** It runs the agent watch (`daemon/watch.ts`) and adds two things: an HTTP server with server-sent events on `api.sock`, and the shared actions in `backend/services/` (backend-plan.md stage 3b), which every route calls. The old copies in the tray and the popups are deleted.
 - **The socket.**
   - It is `$XDG_RUNTIME_DIR/agent-hub/api.sock` with mode 0600, and the run directory is already 0700.
   - `contract.json` gains a `sockets.api` entry, so every language finds it the same way.
-  - The agent sandbox (`ghostty/agents/sandbox.json`) denies the socket, so a sandboxed agent can't approve its own proposal.
+  - The agent sandbox (`backend/agents/sandbox.json`) denies the socket, so a sandboxed agent can't approve its own proposal.
 - **Lifetime.** An open event stream counts as a client, so dominusd stays up while the desktop app is open. `core/api.ts`'s `ensureApi` starts it, for every client, one start at a time.
 - **The Electron app.**
   - The main process connects to the socket, because a renderer can't open Unix sockets. It hands the renderer typed calls and events over IPC.
@@ -119,7 +119,7 @@ flowchart LR
   - A generator writes `theme.conf`, the yazi theme, the tray's `palette.js`, `config.ghostty` and `desktop/`'s CSS variables.
   - The colours contract test changes to check every copy against the JSON instead of `palette.ts`.
 - **Words.**
-  - The desktop renderer reads `ghostty/core/text.json` at build time, so every word on screen still lives in one file.
+  - The desktop renderer reads `backend/core/text.json` at build time, so every word on screen still lives in one file.
   - API error `title`s come from the same file.
 
 ## API
@@ -258,7 +258,7 @@ sequenceDiagram
 
 ### Start an agent
 
-`POST /v1/agents` runs the same `launch()` plan the TUI's New agent uses (`ghostty/agents/launch.ts`): `claude --bg --name --model --permission-mode --effort [--chrome] [--settings sandbox]`, in a new worktree first if one was asked for.
+`POST /v1/agents` runs the same `launch()` plan the TUI's New agent uses (`backend/agents/launch.ts`): `claude --bg --name --model --permission-mode --effort [--chrome] [--settings sandbox]`, in a new worktree first if one was asked for.
 
 - It returns `202` as soon as the launch starts.
 - When `claude` exits non-zero or doesn't report within its timeout, the `actionResult` carries its message and no agent appears.
@@ -317,7 +317,7 @@ flowchart LR
    - An open socket keeps it alive, and the sandbox denies the socket.
    - `state.json` was still written, so the TUI and tray didn't notice. Once every client moved, it went: the watch's state lives in dominusd's memory.
 3. **Core actions.**
-   - Move the action code down into `ghostty/agents/` and serve the stage-3 endpoints.
+   - Move the action code down into `backend/agents/` and serve the stage-3 endpoints.
    - The tray and TUI still call those functions directly.
    - Can run alongside stage 4, which builds against fixtures until this lands.
 4. **Desktop, core loop: the first release.**
@@ -337,4 +337,4 @@ flowchart LR
 | Which renderer framework for `desktop/`: React with Vite, or plain TS with lit-html? Electron and the API don't depend on the choice. | juff17, before stage 4 |
 | ~~Is denying `api.sock` in the sandbox enough?~~ Decided: every call needs a token, minted at each start beside the socket (mode 0600); settling a proposal needs a scope minted tokens never get. | juff17 |
 | Does the Pipelines screen's Run or Skip on a manual gate go through a `manual` proposal, as agents propose them today, or call the forge directly? The spec assumes a proposal, so one path runs jobs. | juff17, before stage 5 |
-| Where does the Session's transcript come from: the JSONL transcript parsed by dominusd (`ghostty/agents/transcript.ts`), or `claude` itself? The spec assumes the JSONL. | Whoever builds stage 3 |
+| Where does the Session's transcript come from: the JSONL transcript parsed by dominusd (`backend/agents/transcript.ts`), or `claude` itself? The spec assumes the JSONL. | Whoever builds stage 3 |

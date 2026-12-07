@@ -47,7 +47,7 @@ const SCRATCH = '/tmp/diagram-pane.test'
 // Every render succeeds as a 720x860 PNG unless `exitCode` says otherwise.
 // `tmux` runs the session in pane %5 of the ghostty socket, `job` as background
 // job ab12cd34; `listed` is the panes folder and `jobs` the job folders there;
-// `closes` is each folder of close requests dv left, by its path.
+// `closes` is each folder of close requests dominusd left, by its path.
 const fakeRenders = (
   on: On,
   {
@@ -346,11 +346,11 @@ test('the log view lists what happened', async ($, on) => {
   await ui.unmount()
 })
 
-test('with the Ghostty viewer a diagram does not open the pane', async ($, on) => {
+test("with VIEWER 'ghostty' a diagram does not open the pane", async ($, on) => {
   const { opens } = fakeRenders(on)
 
   const call = await show($, 'Loop')
-  expect(call.result).toContain('the Ghostty viewer')
+  expect(call.result).toContain("the Dominus app's Diagrams")
   expect(opens()).toBe(0)
 })
 
@@ -376,7 +376,7 @@ test('in tmux the tabs go to a file for the pane, named for its session', async 
   expect(state.diagrams.map((d: { title: string }) => d.title)).toEqual(['Loop'])
 })
 
-test('a tab the viewer closed stays closed', async ($, on) => {
+test('a tab an older viewer closed stays closed', async ($, on) => {
   const files: Record<string, string> = {}
   const { written } = fakeRenders(on, { tmux: true, files })
 
@@ -390,7 +390,7 @@ test('a tab the viewer closed stays closed', async ($, on) => {
   expect(titles).toEqual(['Second', 'Third'])
 })
 
-test('a tab dv asked to close goes on the next change, and the request with it', async ($, on) => {
+test('a tab dominusd asked to close goes on the next change, and the request with it', async ($, on) => {
   const closes: Record<string, string[]> = {}
   const { written, ran } = fakeRenders(on, { tmux: true, closes })
 

@@ -2,8 +2,8 @@
 // A card only opens its agent; answering happens in the session.
 
 import { useState } from 'preact/hooks'
-import { ownBranch } from '../../../../ghostty/agents/place.ts'
-import { contextPct } from '../../../../ghostty/settings/context.ts'
+import { ownBranch } from '../../../../backend/agents/place.ts'
+import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
@@ -32,11 +32,11 @@ export function AgentName({ a }: { a: Agent }) {
 // ctx is the tokens the agent's last turn read; this is its share of the
 // model's window.
 export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
-// How long a card has been as it is, as the TUI's cards count it
-// (hub/view.ts): a working agent since its state began, any other since
-// what it shows now began (the prompt it waits on, the reply it gave).
+// How long a card has been as it is: a working agent since its state began,
+// any other since what it shows now began (the prompt it waits on, the reply
+// it gave).
 export const ageOf = (a: Agent): number => (a.state === 'working' ? a.stateSince : a.since)
-// dominusd's words, the TUI's card's.
+// dominusd's words.
 export const whereOf = (a: Agent): string => a.where
 const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'pipeline-watch': 'PIPE', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
@@ -61,9 +61,9 @@ export function Board() {
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
-  // The lanes dominusd gives (Agent.lane), as the TUI and its counts have
-  // them: a watcher only in Needs you, there whatever it asks. Ordered as
-  // the TUI orders them (agents/board.ts): what waits longest first in
+  // The lanes dominusd gives (Agent.lane): a watcher only in Needs you,
+  // there whatever it asks. Ordered as agents/board.ts orders them: what
+  // waits longest first in
   // Needs you and Idle, newest first in Working and Done. A card a monitor
   // raised is drawn as that monitor's.
   const oldestFirst = (l: Lane) => l === 'needs' || l === 'idle'
@@ -87,7 +87,7 @@ export function Board() {
       </button>
     )
   }
-  // Every card in a lane, as the TUI counts them: a watcher that needs you too.
+  // Every card in a lane: a watcher that needs you too.
   const tasks = snapshot.agents.filter(a => a.lane !== null).length
   return (
     <main class="main" aria-label="Board">

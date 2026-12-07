@@ -17,7 +17,7 @@ the top of `hooks/register.tsx`.
 
 | `VIEWER`            | Where diagrams show                                                                                                   |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| `'ghostty'` (default) | dv, the diagram viewer in the left pane of the Ghostty layout. The in-chat pane never opens on its own. |
+| `'ghostty'` (default) | The Dominus desktop app's Diagrams screen, which dominusd fills from the pane files below. The in-chat pane never opens on its own. |
 | `'claude'`          | The pane inside Claude Code, opened each time a diagram is drawn and on resume when tabs were saved.                  |
 
 Both modes render every diagram. The tabs belong to the session that drew
@@ -28,24 +28,20 @@ under a key of its own (`session:<id>`), so sessions saving at once don't
 overwrite each other; one that drew nothing keeps no record.
 `/diagram-pane` opens the in-chat pane in either mode.
 
-dv lives in this repo's `ghostty/viewer/`, not in the mod. In the Ghostty
-layout `Alt+D` opens it in a window of its own (`~/.config/ghostty/bin/ghostty-diagrams`),
-showing the active tab's diagrams. Outside that layout, with `'ghostty'` set, nothing shows a diagram until you run
-`/diagram-pane` or start dv yourself; it then shows the tabs written last:
-
-```sh
-node ~/.config/ghostty/viewer/diagrams/diagram-view.ts
-```
+With `'ghostty'` set, dominusd (`backend/services/diagrams.ts` in dominus)
+reads the pane files and the desktop app shows each agent's diagrams under
+it. Without the desktop app, nothing shows a diagram until you run
+`/diagram-pane`.
 
 ## Pane files
 
-dv reads only these, so they're the contract between the mod and dv. A session
+dominusd reads only these, so they're the contract between the mod and dominusd. A session
 running in tmux writes its tabs to
 `$XDG_CACHE_HOME/claude-diagram-pane/panes/<socket>-<pane>.json` (default
 `~/.cache/...`): `<socket>` is the tmux socket's name, `<pane>` the pane id
 without its `%`, so `ghostty-12.json`. A background job (`claude --bg`, which
 runs outside tmux, with `CLAUDE_JOB_DIR` set) writes `panes/job-<id>.json`
-instead, `<id>` being its job folder's name, which dominusd and the hub call its
+instead, `<id>` being its job folder's name, which dominusd calls its
 `jobId`. Each change rewrites it whole. A tmux session deletes its file when it
 exits, if the file is its own; a session with no tabs leaves another session's
 tabs in it as they are (a `claude -p` run from an agent's shell shares its
@@ -69,28 +65,28 @@ files of jobs whose folder is gone. Outside both, nothing is written.
 - `current`: the index of the tab Claude last drew or showed.
 - `closes`: 1 when the mod takes close requests (below); a file without it is an older mod's.
 
-dv closes a tab by leaving a request beside the file: an empty file named
+dominusd closes a tab (the desktop app's ×) by leaving a request beside the file: an empty file named
 for the diagram's `id` (URL-encoded, dots too) in `<socket>-<pane>.closed/`.
 It never writes the pane file, which the mod writes too, so neither can undo
 the other. The mod can't watch either, so before each change it takes the
 requests: it drops those tabs, writes the pane file again, then deletes the
-requests it took. Until then dv and dominusd leave those tabs out. A file
-written before the tab server started (an earlier server's, its pane number
-reused) is an ended session's, and dv shows none of it.
+requests it took. Until then dominusd leaves those tabs out. It shows nothing
+from a file whose `session` isn't the agent's (an ended session's, its pane
+number reused).
 
-An older dv wrote the file back without the tab; the mod still keeps only the
+An older viewer wrote the file back without the tab; the mod still keeps only the
 tabs the file lists, when `session` is its own.
 
-Changing these fields breaks dv; change `ghostty/viewer/diagrams/state.ts` and
-`diagram.ts` with them. `tests/contract/diagram-panes.test.mjs` checks that
+Changing these fields breaks dominusd; change `backend/services/diagrams.ts`
+with them. `tests/contract/diagram-panes.test.mjs` checks that
 both sides use the same folder and file names.
 
 ## Rendering
 
 mermaid-cli (from npm) draws each diagram with the system's Google Chrome
 (`hooks/chrome.ts`). A PNG over 2048 pixels a side, or 2 MiB, is shrunk with
-ImageMagick, `magick` or else `convert`, which `install.sh` installs with the
-Side panel. Without either it stays as drawn, and the log says so.
+ImageMagick, `magick` or else `convert`, which `install.sh` installs.
+Without either it stays as drawn, and the log says so.
 
 ## Logs
 
