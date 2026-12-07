@@ -113,10 +113,10 @@ test("dominusd's problems come back as tool errors in words; a route it lacks ye
   assert.match((await callTool(api, 'get_proposal', { id: '9-x' })).content[0].text, /gone/)
 })
 
-test('paths name the thing acted on, escaped; finish_todo marks it done; refresh and self-approve wait for the result', async () => {
+test('paths name the thing acted on, escaped; finish_todo marks a list of one done; refresh and self-approve wait for the result', async () => {
   const api = fakeApi()
   await callTool(api, 'dismiss_note', { id: '17-42' })
-  await callTool(api, 'finish_todo', { id: 'a1' })
+  await callTool(api, 'finish_todo', { ids: ['a1'] })
   await callTool(api, 'list_todos', { includeDone: false })
   await callTool(api, 'refresh_prs', {})
   await callTool(api, 'approve_my_proposal', { id: '1-push-x' })
@@ -130,6 +130,40 @@ test('paths name the thing acted on, escaped; finish_todo marks it done; refresh
       ['POST', '/v1/proposals/1-push-x/self-approve?wait=true', undefined],
     ],
   )
+})
+
+test('finish_todo marks each id done through the one-todo route and answers one line per id, not the records', async () => {
+  const record = { status: 200, body: { id: 'x', title: 'A long record', isDone: true, origin: { repo: 'r' } } }
+  const api = fakeApi({
+    'PATCH /v1/todos/a1': record,
+    'PATCH /v1/todos/b2': record,
+    'PATCH /v1/todos/zz': { status: 404, body: { type: 'not-found', title: 'That todo is gone', status: 404 } },
+  })
+  const r = await callTool(api, 'finish_todo', { ids: ['a1', 'zz', 'b2', 'a1', '../x'] })
+  assert.equal(r.isError, false)
+  assert.equal(r.content[0].text, ['a1: done', 'zz: not done: That todo is gone (404 not-found)', 'b2: done', '../x: not done: not a todo id; use the id list_todos gives'].join('\n'))
+  assert.deepEqual(
+    api.calls.map(c => [c.method, c.path, c.body]),
+    ['a1', 'zz', 'b2'].map(id => ['PATCH', `/v1/todos/${id}`, { isDone: true }]),
+  )
+  const none = await callTool(api, 'finish_todo', { ids: ['zz'] })
+  assert.equal(none.isError, true)
+  assert.equal((await callTool(api, 'finish_todo', { ids: [] })).isError, true)
+  assert.match((await callTool(api, 'finish_todo', { id: 'a1' })).content[0].text, /ids is required/)
+})
+
+test('finish_todo with dominusd unreachable says so for that id and the rest, keeping the ones already done', async () => {
+  let n = 0
+  const api: Api = {
+    call: async () => {
+      if (n++ === 0) return { status: 200, body: {} }
+      throw new Unreachable('dominusd is not running')
+    },
+  }
+  const r = await callTool(api, 'finish_todo', { ids: ['a1', 'b2', 'c3'] })
+  assert.equal(r.isError, false)
+  assert.equal(r.content[0].text, 'a1: done\nb2: not done: dominusd is not running\nc3: not done: dominusd is not running')
+  assert.equal(n, 2)
 })
 
 test('wait_for_proposal polls until settled, says when it is gone, and gives up at its time', async () => {

@@ -103,7 +103,10 @@ item with that id and a spinner. You fill it in instead of adding a new one.
 
 - `list_todos` lists every repo's items. Pass `includeDone: false` for the
   open ones only. Show this repo's unless the user asks for all.
-- `finish_todo` with an item's `id` marks it done.
+- `finish_todo` with a list of `ids` marks each one done. To close several
+  items, pass all their ids in one call, not one call per item. It answers
+  one line per id: `done`, or `not done` and why. Tell the user which ones
+  weren't done.
 - `edit_todo` with an `id` changes its `title`, `category`, `type` or
   `note`.
 

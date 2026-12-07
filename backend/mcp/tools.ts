@@ -10,7 +10,7 @@
 
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ApiReply } from '../core/api.ts'
-import type { Api } from './client.ts'
+import { type Api, Unreachable } from './client.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 type Schema = Record<string, unknown>
@@ -135,6 +135,40 @@ async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
     if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${pretty(r.body)}` }
     await cx.sleep(POLL_MS)
   }
+}
+
+// ------------------------------------------------------------ todos
+
+const ID_RE = new RegExp(String(ID.pattern))
+
+// Each id on its own through the one-todo route (no batch route, so the MCP
+// token's routes stay as they are), one line per id rather than each todo's
+// record. An error only when none was marked done. dominusd unreachable
+// stops the rest, which would fail the same way.
+async function finishTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
+  const ids = [...new Set((args.ids as unknown[]).map(String))]
+  if (!ids.length) return { text: 'ids must name at least one todo', isError: true }
+  const lines: string[] = []
+  let done = 0
+  for (const [i, id] of ids.entries()) {
+    if (!ID_RE.test(id)) {
+      lines.push(`${id}: not done: not a todo id; use the id list_todos gives`)
+      continue
+    }
+    let r: ApiReply
+    try {
+      r = await cx.api.call(OPS.changeTodo.method, `/v1/todos/${enc(id)}`, { isDone: true })
+    } catch (err) {
+      if (!(err instanceof Unreachable)) throw err
+      for (const rest of ids.slice(i)) lines.push(`${rest}: not done: ${err.message}`)
+      break
+    }
+    if (r.status >= 200 && r.status < 300) {
+      done++
+      lines.push(`${id}: done`)
+    } else lines.push(`${id}: not done: ${problemText(r, OPS.changeTodo).replaceAll('\n', '; ')}`)
+  }
+  return { text: lines.join('\n'), ...(done ? {} : { isError: true }) }
 }
 
 // ------------------------------------------------------------ the tools
@@ -275,7 +309,14 @@ export const TOOLS: readonly Tool[] = [
     OPS.changeTodo,
     a => ({ path: `/v1/todos/${enc(String(a.id))}`, body: some(a, ['title', 'category', 'type', 'note']) }),
   ),
-  apiTool('finish_todo', 'Mark a todo done, when the user says it is.', obj({ id: ID }, ['id']), OPS.changeTodo, a => ({ path: `/v1/todos/${enc(String(a.id))}`, body: { isDone: true } })),
+  {
+    name: 'finish_todo',
+    description: 'Mark todos done, when the user says they are: every id given, in one call. Says for each id whether it was marked done, and why not.',
+    inputSchema: obj({ ids: { type: 'array', items: ID, minItems: 1, description: 'The todos to mark done, as list_todos gave their ids' } }, ['ids']),
+    isReadOnly: false,
+    op: OPS.changeTodo,
+    run: finishTodos,
+  },
 
   // Forge
   apiTool('refresh_prs', 'Read every PR and pipeline from the forges again now, and say how it went.', obj({}), OPS.refreshPrs, () => ({ path: '/v1/prs/refresh?wait=true' })),
