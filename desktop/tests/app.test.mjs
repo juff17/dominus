@@ -406,19 +406,47 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   await t.escape()
 })
 
+// A push's files are all stacked in one scroller; each can be ticked
+// Viewed once its end has been on screen. Scrolls each one through to its
+// end and ticks it, which folds it.
+const readEveryFile = async () => {
+  const files = page.locator('section[aria-label=Diff] [data-diff-file]')
+  const n = await files.count()
+  for (let i = 0; i < n; i++) {
+    await files.nth(i).scrollIntoViewIfNeeded()
+    const end = files.nth(i).locator('.ap-end')
+    await end.waitFor({ state: 'attached' })
+    await end.scrollIntoViewIfNeeded()
+    const box = files.nth(i).getByRole('checkbox', { name: 'Viewed' })
+    await until('Viewed to unlock', async () => !(await box.isDisabled()))
+    await box.check()
+    assert.equal(await files.nth(i).locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false', 'Viewed folds the file')
+  }
+  return n
+}
+
 test('approvals: a push is read whole before it runs, a reply is edited, one is rejected, a failed one dismissed', async () => {
   await nav('approvals')
   await page.locator('[data-proposal="1001-push-gad"]').click()
   await page.getByTestId('proposal-title').waitFor()
-  await page.getByTestId('diff').waitFor()
+  await page.getByTestId('diff').first().waitFor()
   const push = page.getByRole('button', { name: 'Push', exact: true })
-  const files = page.locator('section[aria-label=Diff] button[aria-pressed]')
+  const files = page.locator('section[aria-label=Diff] [data-diff-file]')
   const n = await files.count()
   assert.ok(n >= 1)
-  if (n > 1) assert.equal(await push.isDisabled(), true)
-  for (let i = 0; i < n; i++) await files.nth(i).click()
+  assert.equal(await push.isDisabled(), true)
+  // A file folds shut on its header and opens again.
+  const fold = files.first().locator('button[aria-expanded]')
+  await fold.click()
+  assert.equal(await fold.getAttribute('aria-expanded'), 'false')
+  assert.equal(await files.first().getByTestId('diff').count(), 0)
+  await fold.click()
+  await files.first().getByTestId('diff').waitFor()
   await shot('approvals-push')
-  await until('Push to unlock once every file was seen', async () => !(await push.isDisabled()))
+  // On screen isn't enough: each file is ticked Viewed.
+  assert.equal(await push.isDisabled(), true)
+  await readEveryFile()
+  await until('Push to unlock once every file was viewed', async () => !(await push.isDisabled()))
   await push.click()
   await until('1001 pushed', async () => (await d.get('/v1/proposals/1001-push-gad')).body.status === 'done')
   const landed = spawnSync('git', ['-C', w.origin, 'rev-parse', 'refs/heads/jl/sync-retry'], { encoding: 'utf8' }).stdout.trim()
@@ -462,8 +490,8 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await page.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
   // Locked from the first frame: while its diff loads nothing has been seen.
   assert.equal(await push.isDisabled(), true)
-  await page.getByTestId('diff').waitFor()
-  for (let i = 0; i < (await files.count()); i++) await files.nth(i).click()
+  await page.getByTestId('diff').first().waitFor()
+  await readEveryFile()
   await until('Push to unlock', async () => !(await push.isDisabled()))
   await push.click()
   await page.locator('.banner').filter({ hasText: 'This failed' }).waitFor()

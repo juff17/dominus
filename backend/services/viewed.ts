@@ -10,6 +10,7 @@ import { lstat, readFile, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeAtomic } from '../core/json.ts'
 import { errCode, logger, warnOnce } from '../core/log.ts'
+import type { Git } from './diff.ts'
 
 const log = logger('dominusd')
 
@@ -87,4 +88,21 @@ export async function sigOf(root: string, path: string): Promise<string> {
   if (hashed.size >= MAX_KEPT) hashed.clear()
   hashed.set(full, { size: st.size, mtimeMs: st.mtimeMs, sig })
   return sig
+}
+
+// The sig of each of a push's files whose copy in the worktree is still as
+// the push has it at `head`, as the agent's Changes tab marks it there: a
+// file marked Viewed in Changes counts in the push review, and the other
+// way round. A file the worktree has changed since has none, nor one the
+// push deletes that's back in the worktree, untracked.
+export async function headSigs(git: Git, worktree: string, head: string, files: readonly { path: string; status: string }[]): Promise<Map<string, string>> {
+  const root = (await git(worktree, ['rev-parse', '--show-toplevel'])).trim()
+  const moved = new Set((await git(root, ['diff', '--name-only', '--no-renames', '-z', '--end-of-options', head, '--'])).split('\0').filter(Boolean))
+  const sigs = new Map<string, string>()
+  for (const f of files) {
+    if (moved.has(f.path)) continue
+    const sig = await sigOf(root, f.path)
+    if ((f.status === 'D') === (sig === 'gone')) sigs.set(f.path, sig)
+  }
+  return sigs
 }

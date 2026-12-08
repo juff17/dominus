@@ -172,7 +172,7 @@ export function realClock(seconds: number, now = () => performance.now()): Clock
   }
 }
 
-const runExec: Exec = (args, opts = {}) => runGroup(args, { ...(opts.cwd ? { cwd: opts.cwd } : {}), timeout: opts.timeoutMs ?? 120_000, ...(opts.env ? { env: opts.env } : {}) })
+export const runExec: Exec = (args, opts = {}) => runGroup(args, { ...(opts.cwd ? { cwd: opts.cwd } : {}), timeout: opts.timeoutMs ?? 120_000, ...(opts.env ? { env: opts.env } : {}) })
 
 export const realWorld = (kind: (name: string) => Kind | undefined): World => ({
   store: fileStore(),

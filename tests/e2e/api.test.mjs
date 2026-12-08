@@ -321,6 +321,30 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.doesNotMatch(file.diff, /sync\.js/)
   assert.equal((await get('/v1/proposals/1001-push-gad/diff?path=nope.js')).body.diff, '')
   assert.equal((await get('/v1/proposals/1002-reply-ci/diff')).status, 422)
+
+  // Viewed as the file is at the push's head, kept with the proposing
+  // agent's Changes marks: lost once the worktree changes it.
+  assert.deepEqual(whole.files.map(f => f.viewed), [false, false])
+  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js' })).body, { path: 'log.js', viewed: true })
+  const viewedNow = async () => (await get('/v1/proposals/1001-push-gad/diff')).body.files.filter(f => f.viewed).map(f => f.path)
+  assert.deepEqual(await viewedNow(), ['log.js'])
+  const log = join(w.root, 'projects', 'gad', 'log.js')
+  const kept = readFileSync(log, 'utf8')
+  writeFileSync(log, 'changed since\n')
+  try {
+    assert.deepEqual(await viewedNow(), [])
+    assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js' })).status, 409)
+  } finally {
+    writeFileSync(log, kept)
+  }
+  assert.deepEqual(await viewedNow(), ['log.js'])
+  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js', viewed: false })).body, { path: 'log.js', viewed: false })
+  assert.deepEqual(await viewedNow(), [])
+  // Only a file the push changes, of a push.
+  assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { path: '../api/x' })).status, 422)
+  assert.equal((await put('/v1/proposals/1001-push-gad/viewed', {})).status, 422)
+  assert.equal((await put('/v1/proposals/1002-reply-ci/viewed', { path: 'x' })).status, 422)
+  assert.equal((await put('/v1/proposals/nope/viewed', { path: 'x' })).status, 404)
   assert.equal((await get('/v1/proposals/nope')).status, 404)
   assert.equal((await get('/v1/proposals/nope/diff')).status, 404)
 })

@@ -243,3 +243,18 @@ table.grid tbody tr:hover { background: #1f2625; }
   .cd-files { width: 180px; }
   .cd-menu { width: min(380px, calc(100% - 36px)); }
 }
+
+/* Approvals' push diff (screens/approvals.tsx): every file stacked, each
+   folding shut on its header, the file list beside them as Changes has it. */
+.ap-tree { background: var(--crust); }
+.ap-file { border: 1px solid var(--surface0); border-radius: 10px; background: var(--crust); overflow: clip; }
+/* Its header stays at the top while its file scrolls under it. */
+.ap-fhead { position: sticky; top: 0; z-index: 1; }
+.ap-fold { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.ap-file .cd-scroll { overflow: visible; }
+div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(--overlay1); }
+.ap-end { height: 1px; }
+.cd-check:has(input:disabled) { opacity: .5; }
+@container screen (max-width: 1199px) {
+  .ap-tree { display: none; }
+}

@@ -734,7 +734,12 @@ paths:
       operationId: getProposal
       x-scope: read
       summary: A proposal whole, settled ones too
-      description: A caller-bound token gets 404 for another agent's proposal, as if it didn't exist.
+      description: |
+        A caller-bound token gets 404 for another agent's proposal, as if it
+        didn't exist. An open that's still waiting lists its commits past the
+        base as the worktree's `<remote>/<base>` is now, not as it was when it
+        was proposed: once the base has commits the branch was built on, they
+        leave the list (and the diff), as they leave the PR.
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }, { $ref: '#/components/parameters/Caller' }]
       responses:
@@ -769,6 +774,10 @@ paths:
         - { $ref: '#/components/parameters/ProposalId' }
         - { in: query, name: commit, schema: { type: string }, description: One commit's sha; left out, the whole push }
         - { in: query, name: path, schema: { type: string }, description: "One file's diff (its old path too, for a rename); left out, every file's. The file list is always whole" }
+      description: |
+        The whole push's file list, with neither commit nor path, says of each
+        file whether it's marked Viewed in the proposing agent's Changes marks
+        as it is at the push's head (`PUT /v1/proposals/{proposalId}/viewed`).
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -778,6 +787,47 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Diff' }
         '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/proposals/{proposalId}/viewed:
+    put:
+      operationId: markProposalFileViewed
+      x-scope: act
+      summary: Mark one of a push's files Viewed, or not, as it is at the push's head
+      description: |
+        The mark goes with the proposing agent's Changes marks
+        (`PUT /v1/agents/{agentId}/changes/viewed`), so the file shows Viewed
+        in its Changes tab too, and counts as not viewed once it changes.
+        Only a file the push changes, and only while the worktree still holds
+        it as the push's head does (409 once it has changed since).
+      tags: [Proposals]
+      parameters: [{ $ref: '#/components/parameters/ProposalId' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [path]
+              properties:
+                path: { type: string, description: The file, as the push's file list names it }
+                viewed: { type: boolean, default: true, description: false takes the mark off }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Marked
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, viewed]
+                properties:
+                  path: { type: string }
+                  viewed: { type: boolean }
+        '400': { $ref: '#/components/responses/Problem' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
   /v1/proposals/{proposalId}/withdraw:
@@ -2227,6 +2277,7 @@ components:
               add: { type: integer }
               del: { type: integer }
               binary: { type: boolean }
+              viewed: { type: boolean, description: 'Marked Viewed as the file is at the push''s head: on a push''s whole file list only' }
         diff: { type: string, description: Unified diff text }
         isCut: { type: boolean, description: The text stopped at 1 MB }
 

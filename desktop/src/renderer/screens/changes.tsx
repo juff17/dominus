@@ -6,7 +6,8 @@
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
-import { type InlineRow, type Line, type Side, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
+import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
+import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf } from '../diffview.tsx'
 import { Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
@@ -28,47 +29,6 @@ export type ChangeView = { base?: string; space: boolean }
 
 export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${enc(id)}/changes?${new URLSearchParams({ ...(v.base ? { base: v.base } : {}), ...(v.space ? { space: 'true' } : {}) })}`
 
-const STATUS: Record<string, [string, string]> = {
-  M: ['var(--yellow)', 'Modified'],
-  A: ['var(--green)', 'Added'],
-  D: ['var(--red)', 'Deleted'],
-  R: ['var(--blue)', 'Renamed'],
-  C: ['var(--blue)', 'Copied'],
-  U: ['var(--peach)', 'Conflicted'],
-  T: ['var(--yellow)', 'Type changed'],
-}
-const statusOf = (f: ChangeFile): [string, string, string] => {
-  const letter = STATUS[f.status] ? f.status : 'M'
-  const [color, name] = STATUS[letter]
-  return [letter, color, f.untracked ? 'Added, not yet tracked' : name]
-}
-
-// Side by side or inline, kept for the whole app.
-const LAYOUT_KEY = 'dominus.changes.layout'
-type Layout = 'split' | 'inline'
-const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === 'inline' ? 'inline' : 'split')
-// The diff's width, at least, for side by side: each side's text gets about
-// a third of it.
-const SPLIT_MIN = 640
-
-const split = (p: string): [string, string] => {
-  const i = p.lastIndexOf('/') + 1
-  return [p.slice(0, i), p.slice(i)]
-}
-
-// The files grouped by folder, folders first as the tree shows them, files
-// at the top of the repo last: the order j and k go through.
-type TreeRow = { dir: string } | { file: ChangeFile; inDir: boolean }
-function treeOf(files: readonly ChangeFile[]): TreeRow[] {
-  const byDir = new Map<string, ChangeFile[]>()
-  for (const f of files) {
-    const [dir] = split(f.path)
-    byDir.set(dir, [...(byDir.get(dir) ?? []), f])
-  }
-  const dirs = [...byDir.keys()].sort((a, b) => (!a ? 1 : !b ? -1 : a.localeCompare(b)))
-  return dirs.flatMap(dir => [...(dir ? [{ dir: dir.replace(/\/$/, '') }] : []), ...(byDir.get(dir) ?? []).map(file => ({ file, inDir: Boolean(dir) }))])
-}
-
 // A key typed into a field is the field's; a ticked box (Viewed) takes none.
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
 
@@ -76,7 +36,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const c = list.data
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
-    localStorage.setItem(LAYOUT_KEY, l)
+    saveLayout(l)
     setLayoutState(l)
   }
   const [picker, setPicker] = useState(false)
@@ -267,17 +227,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
         +
       </button>
     ) : null
-  const sideOf = (s: Side, i: number, right: boolean) =>
-    s ? (
-      <div class={`cd-side ${s.kind === 'del' ? 'cd-del' : s.kind === 'add' ? 'cd-add' : ''}`}>
-        <span class="cd-n">{s.num}</span>
-        <span class="cd-sign">{s.kind === 'del' ? '−' : s.kind === 'add' ? '+' : ''}</span>
-        <span class="cd-t">{s.text}</span>
-        {right && plus(noteLine(rows[i]))}
-      </div>
-    ) : (
-      <div class="cd-side cd-fill" />
-    )
   const noteForm = () =>
     note && (
       <div class="cd-note">
@@ -342,14 +291,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           {files(c.files.length)} · <b class="mono" style={{ color: 'var(--green)' }}>+{add}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{del}</b>
         </span>
         <span class="grow" />
-        <div class="box" role="radiogroup" aria-label="Diff layout">
-          {(['split', 'inline'] as const).map(l => (
-            // biome-ignore lint/a11y/useSemanticElements: a segmented control, as Seg in ui.tsx
-            <button type="button" key={l} class="seg" role="radio" aria-checked={layout === l} disabled={narrow && l === 'split'} title={narrow && l === 'split' ? 'Too narrow here: shown inline until the window is wider' : undefined} onClick={() => setLayout(l)}>
-              {l === 'split' ? 'Side by side' : 'Inline'}
-            </button>
-          ))}
-        </div>
+        <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
         <button type="button" class="b" aria-label="Previous change" title="Previous change (p)" onClick={() => step(-1)}>
           ↑
         </button>
@@ -413,18 +355,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
       ) : (
         <div class="cd-frame">
           <nav class="cd-files" aria-label="Changed files">
-            {tree.map(r =>
-              'dir' in r ? (
-                <span key={`d:${r.dir}`} class="cd-dir">
-                  <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--overlay1)', strokeWidth: 2, strokeLinejoin: 'round' }}>
-                    <path d="M3 6.5h6l2 2h10v10H3z" />
-                  </svg>
-                  {r.dir}
-                </span>
-              ) : (
-                <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === path} isViewed={isViewed(r.file)} pick={() => open(r.file)} />
-              ),
-            )}
+            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === path} isDone={isViewed(r.file)} pick={() => open(r.file)} />))}
             <span class="cd-keys">n p next change · j k next file</span>
           </nav>
 
@@ -468,45 +399,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                   ) : !parsed.hunks.length ? (
                     <div class="empty">{file.old ? `Renamed from ${file.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
                   ) : (
-                    rows.map((r, i) => {
-                      const key = `${r.kind}:${i}`
-                      if (r.kind === 'hunk')
-                        return (
-                          <div key={key} class="cd-hunk" data-row={i}>
-                            {r.text}
-                          </div>
-                        )
-                      if (r.kind === 'gap')
-                        return (
-                          <button key={key} type="button" class="cd-gap" data-row={i} onClick={() => openGap(r.key)}>
-                            ⋯ Show {r.count} unchanged {r.count === 1 ? 'line' : 'lines'}
-                          </button>
-                        )
-                      const curCls = i === curRow ? 'cd-cur' : ''
-                      const row =
-                        r.kind === 'pair' ? (
-                          <div class={`cd-pair ${curCls}`} data-row={i}>
-                            {sideOf(r.left, i, false)}
-                            {sideOf(r.right, i, true)}
-                          </div>
-                        ) : (
-                          <div class={`cd-line ${r.line.kind === 'del' ? 'cd-del' : r.line.kind === 'add' ? 'cd-add' : ''} ${curCls}`} data-row={i}>
-                            <span class="cd-n">{r.line.o ?? ''}</span>
-                            <span class="cd-n">{r.line.n ?? ''}</span>
-                            <span class="cd-sign" style={{ width: 16 }}>
-                              {r.line.kind === 'del' ? '−' : r.line.kind === 'add' ? '+' : ''}
-                            </span>
-                            <span class="cd-t">{r.line.text}</span>
-                            {plus(noteLine(r))}
-                          </div>
-                        )
-                      return (
-                        <div key={key}>
-                          {row}
-                          {isNoteRow(r) && noteForm()}
-                        </div>
-                      )
-                    })
+                    <DiffRows rows={rows} cur={curRow} onGap={openGap} plus={plus} after={r => isNoteRow(r) && noteForm()} />
                   )}
                   {shownDiff?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
                 </div>
@@ -521,29 +414,5 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
         </div>
       )}
     </div>
-  )
-}
-
-function FileRow({ f, inDir, on, isViewed, pick }: { f: ChangeFile; inDir: boolean; on: boolean; isViewed: boolean; pick: () => void }) {
-  const [letter, color, statusName] = statusOf(f)
-  const [, name] = split(f.path)
-  return (
-    <button type="button" class={`cd-file ${isViewed ? 'viewed' : ''}`} aria-current={on} onClick={pick} style={{ paddingLeft: inDir ? 26 : 8 }} title={f.old ? `${f.old} → ${f.path}` : f.path}>
-      <span class="ellipsis grow" style={{ textDecoration: letter === 'D' ? 'line-through' : 'none' }}>
-        {isViewed ? '✓ ' : ''}
-        {name}
-      </span>
-      {f.binary ? (
-        <span class="sub">bin</span>
-      ) : (
-        <>
-          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span>
-          <span style={{ color: f.del ? 'var(--red)' : 'var(--surface2)' }}>−{f.del ?? 0}</span>
-        </>
-      )}
-      <span class="st" style={{ color }} title={statusName}>
-        {letter}
-      </span>
-    </button>
   )
 }

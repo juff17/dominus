@@ -150,6 +150,27 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   }
 }
 
+// ------------------------------------------------------------ reviewing
+
+type Where = { worktree?: unknown; remote?: unknown; base?: unknown; head?: unknown; [field: string]: unknown }
+const baseRefOf = (p: Where): string => `refs/remotes/${text(p.remote) || 'origin'}/${text(p.base)}`
+
+// An open's review as the base is now, rather than as it was when it was
+// proposed: the commits past <remote>/<base> and where the branch leaves
+// it. Once the base has what the branch was built on (pushed from here, or
+// fetched after a merge elsewhere), those commits leave the review, as they
+// leave the PR. Nothing that runs on approval reads these.
+export async function openReview(cx: Caller, p: Where): Promise<{ from: string; commits: CommitInfo[] }> {
+  const wt = text(p.worktree)
+  const shas = words(await git(cx, wt, 'rev-list', '--reverse', '--end-of-options', text(p.head), `^${baseRefOf(p)}`))
+  const commits: CommitInfo[] = []
+  for (const sha of shas) commits.push(await commitInfo(cx, wt, sha))
+  return { from: await openFrom(cx, p), commits }
+}
+
+// Where the branch leaves the base now: what the review's diff is from.
+export const openFrom = (cx: Caller, p: Where): Promise<string> => git(cx, text(p.worktree), 'merge-base', '--end-of-options', baseRefOf(p), text(p.head))
+
 // ------------------------------------------------------------ approving
 
 const repoFrom = (p: Stored): Repo => {

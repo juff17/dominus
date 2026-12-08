@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { open } from './open.ts'
+import { open, openReview } from './open.ts'
 import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, ProposeCx, RunCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -71,8 +71,26 @@ function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = 
   }
   const runCx: RunCx = { exec, fetch: noFetch, clock: clock(), env: {} }
   const approve = (p: Stored) => open.run(p, runCx)
-  return { root, remote, wt, forge, propose, approve }
+  return { root, remote, wt, forge, propose, approve, exec }
 }
+
+test('its review is read against the base as it is now: commits the base has since leave it', async t => {
+  const b = box(t)
+  const p = await b.propose({})
+  const [first, head] = (p.commits as { sha: string }[]).map(c => c.sha)
+  const now = () => openReview({ exec: b.exec }, p)
+  assert.deepEqual((await now()).commits.map(c => c.sha), [first, head])
+  // The first commit pushed to main from this worktree: its origin/main moves.
+  git(b.wt, 'push', '-q', 'origin', `${first}:refs/heads/main`)
+  const after = await now()
+  assert.deepEqual([after.from, after.commits.map(c => c.sha)], [first, [head]])
+  // Merged elsewhere: seen once the worktree has fetched it.
+  git(b.wt, 'push', '-q', 'origin', `${head}:refs/heads/elsewhere`)
+  git(b.remote, 'update-ref', 'refs/heads/main', head)
+  assert.deepEqual((await now()).commits.map(c => c.sha), [head])
+  git(b.wt, 'fetch', '-q', 'origin')
+  assert.deepEqual(await now(), { from: head, commits: [] })
+})
 
 test('it lists the branch’s commits, then pushes them and opens the PR with the title and body shown', async t => {
   const b = box(t)

@@ -12,9 +12,14 @@ import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
+import { runExec } from '../services/proposals/engine.ts'
+import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
 import { ProposeError, type Who } from '../services/proposals/types.ts'
 import type { Agent } from '../agents/classify.ts'
+import { VIEWED } from '../core/paths.ts'
+import { sessionOf } from '../services/inbox/approvals.ts'
+import { headSigs, markViewed, viewedOf } from '../services/viewed.ts'
 import { ownsProposal } from './caller.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
@@ -72,6 +77,12 @@ function waiting(id: string): Proposal {
 }
 
 
+// An open still waiting is reviewed against its base as it is now: once the
+// base has the commits the branch was built on, they leave the review.
+// Settled, it's shown as it was.
+const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === 'pending' || p.status === 'failed')
+const git = { exec: runExec }
+
 // The diff of a push, all of it or one commit. git's complaint is a 422.
 export async function pushDiff(p: Proposal, from: string, to: string, path = '') {
   const cwd = String(p.worktree ?? '')
@@ -81,6 +92,18 @@ export async function pushDiff(p: Proposal, from: string, to: string, path = '')
   } catch (err) {
     throw new Problem(422, 'git-failed', errorMessage(err))
   }
+}
+
+// Whose Changes tab a push's Viewed marks are shared with: the agent that
+// proposed it, by its session even once it has ended.
+const markerOf = (p: Proposal, ctx: Context): string => sessionOf(p, ctx.agents())?.id ?? p.claude_session ?? ''
+
+// The whole push's diff, from where it leaves to its head: an open's from
+// where its branch leaves the base now (as stored, when that can't be read).
+async function wholeDiff(p: Proposal, path = '') {
+  let from = (p.kind === 'open' ? p.from : p.lease) ?? ''
+  if (isLive(p)) from = await openFrom(git, p).catch(() => from)
+  return pushDiff(p, from, p.head ?? '', path)
 }
 
 // A refusal from the engine as the API answers it.
@@ -119,11 +142,19 @@ export function proposalRoutes(ctx: Context): Route[] {
     // Every field of each, for a client that reviews them whole.
     route('GET', '/v1/proposal-records', 'read', () => ok({ proposals: readProposals().map(proposalRecord) })),
 
-    route('GET', '/v1/proposals/{proposalId}', 'read', req => {
+    route('GET', '/v1/proposals/{proposalId}', 'read', async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
       // Another agent's is, to a caller-bound token, as if it weren't there.
       if (!p || (req.caller && !ownsProposal(req.caller, p, ctx.agents()))) throw notFound(t('tray.act.approvalGone'))
-      return ok(fullProposal(p, ctx))
+      const full = fullProposal(p, ctx)
+      if (!isLive(p) || !full.push) return ok(full)
+      try {
+        const { commits } = await openReview(git, p)
+        return ok({ ...full, push: { ...full.push, commits } })
+      } catch (err) {
+        ctx.log.warn('open review unread', { id: p.id, err: errorMessage(err) })
+        return ok(full)
+      }
     }),
 
     route('GET', '/v1/proposals/{proposalId}/diff', 'read', async req => {
@@ -134,7 +165,45 @@ export function proposalRoutes(ctx: Context): Route[] {
       // A commit's id, nothing git could read as an option or a range.
       if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
       const path = req.query.get('path') ?? ''
-      return ok(await (sha ? pushDiff(p, `${sha}^`, sha, path) : pushDiff(p, (p.kind === 'open' ? p.from : p.lease) ?? '', p.head ?? '', path)))
+      if (sha) return ok(await pushDiff(p, `${sha}^`, sha, path))
+      const d = await wholeDiff(p, path)
+      if (path) return ok(d)
+      // Each file Viewed or not, as its agent's Changes tab has it. Unread,
+      // nothing is viewed and the review goes on.
+      const id = markerOf(p, ctx)
+      const marks = id ? viewedOf(VIEWED, id) : {}
+      const sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', d.files).catch((err: unknown) => {
+        ctx.log.warn('viewed marks unread', { id: p.id, err: errorMessage(err) })
+        return new Map<string, string>()
+      })
+      return ok({ ...d, files: d.files.map(f => ({ ...f, viewed: sigs.has(f.path) && marks[f.path] === sigs.get(f.path) })) })
+    }),
+
+    // Marked in the proposing agent's Changes marks, as the file is at the
+    // push's head: so it shows Viewed in that agent's Changes tab too, and
+    // once it changes it counts as not viewed. Only a file the push changes.
+    route('PUT', '/v1/proposals/{proposalId}/viewed', 'act', async req => {
+      const p = readProposals().find(x => x.id === req.params.proposalId)
+      if (!p) throw notFound(t('tray.act.approvalGone'))
+      if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
+      const o = objectBody(await req.body())
+      const path = str(o, 'path', { required: true }) ?? ''
+      const viewed = bool(o, 'viewed') ?? true
+      const f = (await wholeDiff(p)).files.find(x => x.path === path)
+      if (!f) throw new Problem(422, 'not-changed', t('desktop.api.notInPush', { path }))
+      const id = markerOf(p, ctx)
+      if (!id) throw notFound(t('tray.act.approvalGone'))
+      let sig: string | null = null
+      if (viewed) {
+        const sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', [f]).catch((err: unknown) => {
+          throw new Problem(422, 'git-failed', errorMessage(err))
+        })
+        sig = sigs.get(path) ?? null
+        if (sig === null) throw conflict('changed-since', t('desktop.api.changedSince', { path }))
+      }
+      markViewed(VIEWED, id, path, sig)
+      ctx.log.info('file viewed', { id, proposal: p.id, path, viewed })
+      return ok({ path, viewed })
     }),
 
     route('POST', '/v1/proposals/{proposalId}/approve', 'approve', async req => {

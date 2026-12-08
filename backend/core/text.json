@@ -1075,6 +1075,8 @@
       "badBase": "base must be work, branch or a commit's id.",
       "noPath": "path is required: the file whose diff to read.",
       "notChanged": "{path} isn't one of the files this agent changed.",
+      "notInPush": "{path} isn't one of the files this push changes.",
+      "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can't be kept.",
       "noFolderOf": "{title} has no folder to read changes from."
     }
   },

@@ -2,7 +2,9 @@
 // before it runs. A push's diff must all have been on screen first.
 
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, openAgent, opened, useApi, useLive, usePinned } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
+import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
+import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf } from '../diffview.tsx'
 import { Empty } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 
@@ -24,7 +26,9 @@ type Proposal = ProposalSummary & {
   job: { name?: string; stage?: string; reason?: string } | null
   onto: string | null
 }
-type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean }
+// viewed: marked Viewed in the proposing agent's Changes tab, or here, as
+// the file is at the push's head (dominusd keeps the marks).
+type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
 
 const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢' }
@@ -145,10 +149,14 @@ const prRef = (pr: PrRef) => pr.ref ?? (pr.number != null && pr.number !== '' ? 
 // Edited reply bodies by proposal, so looking at another proposal and coming
 // back keeps what was typed. Dropped once the proposal is approved or turned down.
 const drafts = new Map<string, string>()
+// A push's files seen (on screen to their end) and ticked Viewed, by
+// proposal, for the head they were read at: looking at another proposal and
+// coming back keeps them, a new head starts over.
+const marks = new Map<string, { head: string; seen: Set<string>; viewed: Set<string> }>()
 
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
-  const { data: fetched, error } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
+  const { data: fetched, error, reload } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
   const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
   const setBody = (text: string) => {
     drafts.set(id, text)
@@ -156,29 +164,109 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   }
   const [drop, setDrop] = useState<Set<string>>(new Set())
   const [seen, setSeen] = useState<Set<string>>(new Set())
+  const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
+  // The list of files. Each file's diff is asked for on its own (?path=)
+  // as it nears the screen: the whole diff is cut at 1 MB, and a file past
+  // the cut would read as having no changes, and count as seen.
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
-  const [file, setFile] = useState<string | null>(null)
-  // The file on screen is asked for on its own (?path=): the whole diff is cut at 1 MB, and a file past the cut would read as having
-  // no changes, and count as seen.
-  const one = useApi<Diff>(fetched?.push && file ? `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(file)}` : null, [fetched?.push?.head])
+  const tree = useMemo(() => treeOf(files), [diff.data])
+  const order = tree.flatMap(r => ('file' in r ? [r.file] : []))
+  // Files folded shut, by hand or by ticking Viewed. One shut before its end
+  // was on screen isn't seen.
+  const [shut, setShut] = useState<Set<string>>(new Set())
+  const [layout, setLayoutState] = useState<Layout>(savedLayout)
+  const setLayout = (l: Layout) => {
+    saveLayout(l)
+    setLayoutState(l)
+  }
+  // The scroller the files sit in: what their observers watch.
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
+  const [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
+  const [narrow, setNarrow] = useState(false)
+  useEffect(() => {
+    if (!diffBox) return
+    const ro = new ResizeObserver(() => setNarrow(diffBox.clientWidth > 0 && diffBox.clientWidth < SPLIT_MIN))
+    ro.observe(diffBox)
+    return () => ro.disconnect()
+  }, [diffBox])
+  // The file at the top of the scroller, lit in the tree.
+  const [atTop, setAtTop] = useState<string | null>(null)
+  const frame = useRef(0)
+  const onScroll = () => {
+    if (frame.current || !scroller) return
+    frame.current = requestAnimationFrame(() => {
+      frame.current = 0
+      const top = scroller.getBoundingClientRect().top
+      let at: string | null = null
+      for (const el of scroller.querySelectorAll<HTMLElement>('[data-diff-file]')) {
+        if (el.getBoundingClientRect().top - top > 40) break
+        at = el.dataset.diffFile ?? null
+      }
+      setAtTop(at)
+    })
+  }
+  useEffect(() => () => cancelAnimationFrame(frame.current), [])
+  const jump = (path: string) => {
+    setShut(s => new Set([...s].filter(x => x !== path)))
+    requestAnimationFrame(() => scroller?.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)?.scrollIntoView({ block: 'start' }))
+  }
   useEffect(() => {
     if (fetched && body === null) setBodyState(fetched.body ?? '')
   }, [fetched])
+  // An open's commits are read against its base as it is now: back in the
+  // window after pushing the base from a terminal, they're read again.
+  const readAgain = useRef(() => {})
+  readAgain.current = () => {
+    reload()
+    diff.reload()
+  }
   useEffect(() => {
-    if (files.length && !file) setFile(files[0].path)
-  }, [diff.data])
-  // Seen once its own diff, of this head, is on screen: not when it's
-  // picked, and not while the old head's diff is still up as it loads.
-  useEffect(() => {
-    if (file && one.data && !one.error && !one.isLoading) setSeen(s => new Set([...s, file]))
-  }, [one.data, one.isLoading])
+    const onFocus = () => readAgain.current()
+    window.addEventListener('focus', onFocus)
+    return () => window.removeEventListener('focus', onFocus)
+  }, [])
   // A new head is a new diff: what was seen of the old one doesn't count.
+  const head = fetched?.push?.head ?? ''
   useEffect(() => {
-    setSeen(new Set())
-    setFile(null)
-  }, [fetched?.push?.head])
+    const m = marks.get(id)
+    const kept = m && m.head === head ? m : null
+    setSeen(kept?.seen ?? new Set())
+    setViewed(kept?.viewed ?? new Set())
+    setShut(new Set(kept?.viewed ?? []))
+  }, [head])
+  useEffect(() => {
+    if (head) marks.set(id, { head, seen, viewed })
+  }, [seen, viewed])
+  // The marks dominusd keeps, once a head: ticked and folded. Read again
+  // later, they'd fold back a file opened since. The list for the old head
+  // stays up while the new one loads, so it's taken only once it's this head's.
+  const synced = useRef('')
+  useEffect(() => {
+    if (!diff.data || diff.data.to !== head || synced.current === head) return
+    synced.current = head
+    const kept = diff.data.files.filter(f => f.viewed).map(f => f.path)
+    setViewed(v => new Set([...v, ...kept]))
+    setShut(s => new Set([...s, ...kept]))
+  }, [diff.data, head])
+  // Viewed folds the file, as in Changes and on GitHub. Folded while its
+  // header was stuck at the top, the file goes back to where it starts, so
+  // the next one is in view rather than wherever the shorter page lands.
+  const markViewed = (path: string, on: boolean) => {
+    setViewed(v => (on ? new Set([...v, path]) : new Set([...v].filter(x => x !== path))))
+    setShut(s => (on ? new Set([...s, path]) : new Set([...s].filter(x => x !== path))))
+    // Kept with the agent's Changes marks. Not kept, it still counts here.
+    void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { path, viewed: on }).then(r => {
+      const m = messageOf(r)
+      if (!m.isOk) say({ isOk: false, message: `${splitPath(path)[1]} is ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
+    })
+    if (!on || !scroller) return
+    requestAnimationFrame(() => {
+      const el = scroller.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)
+      if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' })
+    })
+  }
   // Only a pending push drops commits: Approve on a failed one tries it
   // again, so what was unticked before it failed goes.
   useEffect(() => {
@@ -193,9 +281,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const p = now ? { ...fetched, isRunning: now.isRunning, status: now.status } : fetched
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
-  // A push unlocks once its diff has loaded and every file of it has been
-  // on screen. While the diff loads, or when it can't, nothing has been seen.
-  const allSeen = !p.push || (!!diff.data && !diff.error && files.every(f => seen.has(f.path)))
+  // A push unlocks once its diff has loaded and every file of it is ticked
+  // Viewed, which a file can be once it's been on screen to its end. While
+  // the diff loads, or when it can't, nothing has been viewed.
+  const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
   const failed = p.status === 'failed'
   // One request at a time, however fast the clicks: state alone lets a
   // second through before it re-renders.
@@ -221,6 +310,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   // minutes, and you may have gone to a terminal meanwhile.
   const next = () => {
     drafts.delete(id)
+    marks.delete(id)
     if (currentNav().route.screen !== 'approvals' || currentNav().route.id !== id) return
     const after = list[i + 1] ?? list[i - 1]
     go({ screen: 'approvals', id: after && after.id !== id ? after.id : undefined })
@@ -255,10 +345,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once all of it has been on screen.'}</span>
           ) : p.push && files.length ? (
             <>
-              <span style={{ color: allSeen ? 'var(--green)' : 'var(--yellow)' }}>
-                {files.filter(f => seen.has(f.path)).length} of {files.length} files seen.
+              <span style={{ color: allViewed ? 'var(--green)' : 'var(--yellow)' }}>
+                {files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.
               </span>{' '}
-              {allSeen ? '' : 'Approve unlocks once all of it has been on screen.'}
+              {allViewed ? '' : 'Approve unlocks once every file is ticked Viewed.'}
             </>
           ) : (
             ''
@@ -285,128 +375,152 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           </button>
         )}
         {p.canAlways && (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning || !allSeen} onClick={() => void approve(true)}>
+          <button type="button" class="b b-line" disabled={busy || p.isRunning || !allViewed} onClick={() => void approve(true)}>
             Approve always
           </button>
         )}
-        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allSeen || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
+        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allViewed || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
           {p.isRunning || busy ? 'Running…' : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
         </button>
       </div>
-      <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {failed && <div class="banner">This failed: {p.result?.message ?? 'no reason given'}. Approve tries it again; Dismiss drops it.</div>}
-        {p.briefing && (
-          <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
-            <span class="lbl">Why it asks</span>
-            <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{typeof p.briefing === 'string' ? p.briefing : JSON.stringify(p.briefing)}</div>
-          </div>
+      <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
+        {p.push && order.length > 1 && (
+          <nav class="cd-files ap-tree" aria-label="Changed files">
+            {tree.map(r => ('dir' in r ? <DirRow key={`d:${r.dir}`} dir={r.dir} /> : <FileRow key={r.file.path} f={r.file} inDir={r.inDir} on={r.file.path === atTop} isDone={viewed.has(r.file.path)} pick={() => jump(r.file.path)} />))}
+          </nav>
         )}
-        {p.thread?.body && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span class="lbl">
-              {p.thread.author ? `@${p.thread.author}` : 'The thread'}
-              {p.thread.where ? ` · ${p.thread.where}` : ''}
-            </span>
-            <div class="quote" style={{ color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
-              {p.thread.body}
+        <div ref={setScroller} onScroll={onScroll} class="stack" style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
+          {failed && <div class="banner">This failed: {p.result?.message ?? 'no reason given'}. Approve tries it again; Dismiss drops it.</div>}
+          {p.briefing && (
+            <div style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
+              <span class="lbl">Why it asks</span>
+              <div style={{ marginTop: 4, whiteSpace: 'pre-wrap' }}>{typeof p.briefing === 'string' ? p.briefing : JSON.stringify(p.briefing)}</div>
             </div>
-          </div>
-        )}
-        {p.comment && <Place comment={p.comment} cwd={agent?.cwd} mr={isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
-        {p.open && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span class="lbl">{isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}</span>
-            <b data-testid="open-title">{p.open.title}</b>
-          </div>
-        )}
-        {p.body !== null && !p.comment && (
-          <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <span class="lbl">{p.isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
-            <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
-          </label>
-        )}
-        {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
-        {p.job && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <span class="lbl">Job</span>
-            <span>
-              <b>{p.job.name}</b>
-              {p.job.stage ? <span class="sub"> · stage {p.job.stage}</span> : null}
-              {p.job.reason ? <span class="sub"> · {p.job.reason}</span> : null}
-            </span>
-          </div>
-        )}
-        {p.push && (
-          <>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-              <section aria-label="Commits" style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <h3 style={{ fontSize: 13 }}>
-                  Commits{' '}
-                  {!p.open && (
-                    <span class="sub" style={{ fontWeight: 400 }}>
-                      · untick one to drop it; the babysitter rebuilds and proposes again
+          )}
+          {p.thread?.body && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span class="lbl">
+                {p.thread.author ? `@${p.thread.author}` : 'The thread'}
+                {p.thread.where ? ` · ${p.thread.where}` : ''}
+              </span>
+              <div class="quote" style={{ color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
+                {p.thread.body}
+              </div>
+            </div>
+          )}
+          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} mr={isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
+          {p.open && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span class="lbl">{isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}</span>
+              <b data-testid="open-title">{p.open.title}</b>
+            </div>
+          )}
+          {p.body !== null && !p.comment && (
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span class="lbl">{p.isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
+              <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
+            </label>
+          )}
+          {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
+          {p.job && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <span class="lbl">Job</span>
+              <span>
+                <b>{p.job.name}</b>
+                {p.job.stage ? <span class="sub"> · stage {p.job.stage}</span> : null}
+                {p.job.reason ? <span class="sub"> · {p.job.reason}</span> : null}
+              </span>
+            </div>
+          )}
+          {p.push && (
+            <>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
+                <section aria-label="Commits" style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+                  <h3 style={{ fontSize: 13 }}>
+                    Commits{' '}
+                    {!p.open && (
+                      <span class="sub" style={{ fontWeight: 400 }}>
+                        · untick one to drop it; the babysitter rebuilds and proposes again
+                      </span>
+                    )}
+                  </h3>
+                  {p.push.commits.map(c => (
+                    <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
+                      <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
+                      <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
+                        {c.sha.slice(0, 7)}
+                      </span>
+                      <span class="ellipsis grow">{c.subject}</span>
+                      <span class="mono" style={{ fontSize: 11 }}>
+                        <span style={{ color: 'var(--green)' }}>+{c.added ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{c.removed ?? 0}</span>
+                      </span>
+                    </label>
+                  ))}
+                </section>
+                <section aria-label="Checks" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <h3 style={{ fontSize: 13 }}>Before it runs</h3>
+                  {(p.push.checks ?? []).map(c => (
+                    <span key={c.name} style={{ display: 'flex', gap: 8 }}>
+                      <span style={{ color: c.ok ? 'var(--green)' : 'var(--red)' }}>{c.ok ? '✓' : '✗'}</span>
+                      {c.name}
                     </span>
-                  )}
-                </h3>
-                {p.push.commits.map(c => (
-                  <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
-                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
-                    <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
-                      {c.sha.slice(0, 7)}
-                    </span>
-                    <span class="ellipsis grow">{c.subject}</span>
-                    <span class="mono" style={{ fontSize: 11 }}>
-                      <span style={{ color: 'var(--green)' }}>+{c.added ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{c.removed ?? 0}</span>
-                    </span>
-                  </label>
-                ))}
-              </section>
-              <section aria-label="Checks" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                <h3 style={{ fontSize: 13 }}>Before it runs</h3>
-                {(p.push.checks ?? []).map(c => (
-                  <span key={c.name} style={{ display: 'flex', gap: 8 }}>
-                    <span style={{ color: c.ok ? 'var(--green)' : 'var(--red)' }}>{c.ok ? '✓' : '✗'}</span>
-                    {c.name}
-                  </span>
-                ))}
-                <span style={{ display: 'flex', gap: 8 }}>
-                  <span class="sub">○</span>
-                  {p.push.lease ? `Remote checked against the lease, ${p.push.lease.slice(0, 7)}` : `Refused if ${p.push.branch} appears on the remote first`}
-                </span>
-                {p.open && (
+                  ))}
                   <span style={{ display: 'flex', gap: 8 }}>
                     <span class="sub">○</span>
-                    Then opens the {isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}, unless one is open already
+                    {p.push.lease ? `Remote checked against the lease, ${p.push.lease.slice(0, 7)}` : `Refused if ${p.push.branch} appears on the remote first`}
                   </span>
-                )}
-                <span style={{ display: 'flex', gap: 8 }}>
-                  <span class="sub">○</span>
-                  {p.push.removes?.length ? `Takes ${p.push.removes.length} commit${p.push.removes.length > 1 ? 's' : ''} off the remote` : 'Takes nothing off the remote'}
-                </span>
-                <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
-                  {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
-                </code>
-              </section>
-            </div>
-            <section aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, border: '1px solid var(--surface0)', overflow: 'hidden' }}>
-              <div style={{ display: 'flex', gap: 6, padding: 8, background: 'var(--mantle)', borderBottom: '1px solid var(--surface0)', flexWrap: 'wrap' }}>
-                {files.map(f => {
-                  const on = f.path === file
-                  return (
-                    <button type="button" key={f.path} aria-pressed={on} onClick={() => setFile(f.path)} class="mono" style={{ height: 28, padding: '0 10px', borderRadius: 7, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface0)'}`, background: on ? '#1f2625' : 'transparent', fontSize: 11.5, display: 'flex', alignItems: 'center', gap: 8 }}>
-                      {seen.has(f.path) ? '✓' : '○'} {f.path} <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span>
-                      <span style={{ color: 'var(--red)' }}>−{f.del ?? 0}</span>
-                    </button>
-                  )
-                })}
-                {diff.error && <span class="sub">{diff.error}</span>}
+                  {p.open && (
+                    <span style={{ display: 'flex', gap: 8 }}>
+                      <span class="sub">○</span>
+                      Then opens the {isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}, unless one is open already
+                    </span>
+                  )}
+                  <span style={{ display: 'flex', gap: 8 }}>
+                    <span class="sub">○</span>
+                    {p.push.removes?.length ? `Takes ${p.push.removes.length} commit${p.push.removes.length > 1 ? 's' : ''} off the remote` : 'Takes nothing off the remote'}
+                  </span>
+                  <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
+                    {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
+                  </code>
+                </section>
               </div>
-              {one.error && <span class="sub" style={{ padding: 8 }}>{one.error}</span>}
-              {file && one.data && <SideBySide text={one.data.diff} path={file} />}
-              {one.data?.isCut && <span class="sub" style={{ padding: 8 }}>This file's diff was cut at 1 MB.</span>}
-            </section>
-          </>
-        )}
+              <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+                  <h3 style={{ fontSize: 13 }}>
+                    Files changed{' '}
+                    <span class="sub" style={{ fontWeight: 400 }}>
+                      · {files.length} {files.length === 1 ? 'file' : 'files'} <b class="mono" style={{ color: 'var(--green)' }}>+{files.reduce((n, f) => n + (f.add ?? 0), 0)}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{files.reduce((n, f) => n + (f.del ?? 0), 0)}</b>
+                    </span>
+                  </h3>
+                  <span class="grow" />
+                  {diff.error && <span class="sub">{diff.error}</span>}
+                  {files.length > 1 && (
+                    <button type="button" class="b b-line" onClick={() => setShut(shut.size ? new Set() : new Set(files.map(f => f.path)))}>
+                      {shut.size ? 'Expand all' : 'Collapse all'}
+                    </button>
+                  )}
+                  <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
+                </div>
+                {order.map(f => (
+                  <FileDiff
+                    key={`${p.push?.head}:${diff.data?.from}:${f.path}`}
+                    id={id}
+                    head={p.push?.head ?? ''}
+                    f={f}
+                    layout={narrow ? 'inline' : layout}
+                    root={scroller}
+                    isShut={shut.has(f.path)}
+                    toggle={() => setShut(s => (s.has(f.path) ? new Set([...s].filter(x => x !== f.path)) : new Set([...s, f.path])))}
+                    isSeen={seen.has(f.path)}
+                    onSeen={() => setSeen(s => (s.has(f.path) ? s : new Set([...s, f.path])))}
+                    isViewed={viewed.has(f.path)}
+                    setViewed={on => markViewed(f.path, on)}
+                  />
+                ))}
+              </section>
+            </>
+          )}
+        </div>
       </div>
     </section>
   )
@@ -463,70 +577,76 @@ function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Co
   )
 }
 
-// One file of a unified diff, removed lines on the left and added ones on
-// the right, each run of changes paired up row by row.
-type Line = { n: number | ''; t: string; k: '' | 'add' | 'del' }
-function SideBySide({ text, path }: { text: string; path: string }) {
-  const rows = useMemo(() => {
-    const parts = text.split(/^diff --git /m).filter(Boolean)
-    // The text is this file's alone (asked for by path); a name git quotes
-    // (non-ASCII) wouldn't match its header.
-    const part = parts.length === 1 ? parts[0] : (parts.find(p => p.split('\n')[0].endsWith(` b/${path}`)) ?? '')
-    const left: Line[] = []
-    const right: Line[] = []
-    let ln = 0
-    let rn = 0
-    let dels: Line[] = []
-    let adds: Line[] = []
-    const flush = () => {
-      const n = Math.max(dels.length, adds.length)
-      for (let i = 0; i < n; i++) {
-        left.push(dels[i] ?? { n: '', t: '', k: '' })
-        right.push(adds[i] ?? { n: '', t: '', k: '' })
-      }
-      dels = []
-      adds = []
-    }
-    for (const line of part.split('\n')) {
-      const h = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line)
-      if (h) {
-        flush()
-        if (left.length) {
-          left.push({ n: '', t: '⋯', k: '' })
-          right.push({ n: '', t: '⋯', k: '' })
-        }
-        ln = Number(h[1])
-        rn = Number(h[2])
-        continue
-      }
-      if (!ln && !rn) continue
-      if (line.startsWith('-')) dels.push({ n: ln++, t: line.slice(1), k: 'del' })
-      else if (line.startsWith('+')) adds.push({ n: rn++, t: line.slice(1), k: 'add' })
-      else if (line.startsWith(' ')) {
-        flush()
-        left.push({ n: ln++, t: line.slice(1), k: '' })
-        right.push({ n: rn++, t: line.slice(1), k: '' })
-      }
-    }
-    flush()
-    return { left, right }
-  }, [text, path])
-  if (!rows.left.length) return <Empty>No text changes in this file.</Empty>
-  const col = (lines: Line[]) => (
-    <div class="stack" style={{ display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'auto' }}>
-      {lines.map((l, i) => (
-        <span key={i} class={`ln ${l.k}`}>
-          <span class="n">{l.n}</span>
-          <span>{l.t}</span>
-        </span>
-      ))}
-    </div>
-  )
+// One file of the push, folded shut on a click of its header. Its diff is
+// read once it nears the screen, and it counts as seen once its end has
+// been on screen: a file that's never been scrolled through hasn't been
+// read, and can't be ticked Viewed.
+function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, isViewed, setViewed }: { id: string; head: string; f: DiffFile; layout: Layout; root: HTMLElement | null; isShut: boolean; toggle: () => void; isSeen: boolean; onSeen: () => void; isViewed: boolean; setViewed: (on: boolean) => void }) {
+  const box = useRef<HTMLElement>(null)
+  const end = useRef<HTMLDivElement>(null)
+  const [isNear, setNear] = useState(false)
+  useEffect(() => {
+    const el = box.current
+    if (!el || !root || isNear) return
+    const io = new IntersectionObserver(es => es.some(e => e.isIntersecting) && setNear(true), { root, rootMargin: '600px 0px' })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [root, isNear])
+  const d = useApi<Diff>(isNear ? `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(f.path)}` : null, [head])
+  const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
+  const rows = useMemo(() => (layout === 'split' ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
+  const isRead = Boolean(d.data) && !d.error
+  useEffect(() => {
+    const el = end.current
+    if (!el || !root || !isRead || isShut || isSeen) return
+    const io = new IntersectionObserver(es => es.some(e => e.isIntersecting) && onSeen(), { root })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [root, isRead, isShut, isSeen])
+  const [dir, name] = splitPath(f.path)
+  const [, color, statusName] = statusOf(f)
   return (
-    <div class="diff" data-testid="diff">
-      <div style={{ borderRight: '1px solid #1d2120', minWidth: 0 }}>{col(rows.left)}</div>
-      {col(rows.right)}
-    </div>
+    <section ref={box} class="ap-file" data-diff-file={f.path} aria-label={f.path}>
+      <div class="cd-head ap-fhead">
+        <button type="button" class="ap-fold" aria-expanded={!isShut} onClick={toggle} title={f.old ? `${f.old} → ${f.path}` : f.path}>
+          <span class="sub" style={{ width: 12 }}>
+            {isShut ? '▸' : '▾'}
+          </span>
+          <span class="mono ellipsis" style={{ fontSize: 12.5 }}>
+            <span class="muted">{dir}</span>
+            <b>{name}</b>
+          </span>
+        </button>
+        <span class="chip" style={{ color, fontFamily: 'var(--font-ui)' }}>
+          {statusName}
+        </span>
+        <span class="mono" style={{ fontWeight: 700, fontSize: 12 }}>
+          <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{f.del ?? 0}</span>
+        </span>
+        <span class="grow" />
+        <label class="cd-check" title={isSeen || isViewed ? undefined : 'Scroll to the end of the file first'}>
+          <input type="checkbox" checked={isViewed} disabled={!isSeen && !isViewed} onChange={e => setViewed((e.target as HTMLInputElement).checked)} />
+          Viewed
+        </label>
+      </div>
+      {!isShut && (
+        <div class="cd-scroll" data-testid="diff">
+          {d.error && !d.data ? (
+            <div class="empty">{d.error}</div>
+          ) : !d.data ? (
+            <div class="empty">Reading the diff…</div>
+          ) : parsed.isBinary || f.binary ? (
+            <div class="empty">A binary file: it changed, and there's no text to show.</div>
+          ) : !parsed.hunks.length ? (
+            <div class="empty">{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
+          ) : (
+            <DiffRows rows={rows} />
+          )}
+          {d.data?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
+          {isRead && <div ref={end} class="ap-end" />}
+        </div>
+      )}
+    </section>
   )
 }
 

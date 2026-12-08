@@ -292,7 +292,7 @@ const STATES = [
     async () => {
       await t.nav('approvals')
       await page.locator('[data-proposal="1001-push-gad"]').click()
-      await page.getByTestId('diff').waitFor()
+      await page.getByTestId('diff').first().waitFor()
     },
   ],
   [
