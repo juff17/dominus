@@ -2729,7 +2729,8 @@ components:
                   A setting (key, type, label, sub, default, value, and its
                   type's own fields: choices, min/max/step/unit…), or a line
                   shown with them: a heading, a prompt file, a fixed value or
-                  an environment variable.
+                  an environment variable. A hosts row's `when` names the
+                  on/off setting that must be on for it to show.
                 items: { type: object }
 
     Prompt:

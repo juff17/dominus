@@ -125,6 +125,51 @@ test('hosts: names typed comma or space apart, a scheme or path dropped; anythin
   assert.equal(valid(r, Array.from({ length: 9 }, (_, i) => `h${i}.example`)), false, 'no more than eight')
 })
 
+test('forges: GitHub on with github.com and GitLab off, by default and after a reset', () => {
+  const file = fresh()
+  let v = load(file)
+  assert.equal(v['monitors.github'], true)
+  assert.deepEqual(v['monitors.githubHosts'], ['github.com'])
+  assert.equal(v['monitors.gitlab'], false)
+  set('monitors.gitlab', true, file)
+  set('monitors.gitlabHosts', ['gl.example'], file)
+  set('monitors.github', false, file)
+  v = resetAll(file)
+  assert.equal(v['monitors.github'], true)
+  assert.equal(v['monitors.gitlab'], false)
+})
+
+test('forges: switching one off keeps its hosts, and back on restores them', () => {
+  const file = fresh()
+  set('monitors.gitlab', true, file)
+  set('monitors.gitlabHosts', ['gl.example'], file)
+  set('monitors.gitlab', false, file)
+  assert.equal(load(file)['monitors.gitlab'], false, 'off stays off though its hosts are listed')
+  assert.deepEqual(load(file)['monitors.gitlabHosts'], ['gl.example'])
+  set('monitors.gitlab', true, file)
+  assert.equal(load(file)['monitors.gitlab'], true)
+  assert.deepEqual(load(file)['monitors.gitlabHosts'], ['gl.example'])
+})
+
+test('forges: a file from before the switches with GitLab hosts reads GitLab on, and keeps it on another write', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'monitors.gitlabHosts': ['gl.example'] }))
+  let v = load(file)
+  assert.equal(v['monitors.gitlab'], true)
+  assert.equal(v['monitors.github'], true, 'GitHub stays as it was asked before')
+  set('tray.foldDone', false, file)
+  assert.equal(JSON.parse(readFileSync(file, 'utf8'))['monitors.gitlab'], true)
+  writeFileSync(file, JSON.stringify({ 'monitors.gitlabHosts': [] }))
+  v = load(file)
+  assert.equal(v['monitors.gitlab'], false, 'no GitLab hosts: off')
+})
+
+test('forges: each hosts row names the switch that shows it', () => {
+  assert.equal(row('monitors.githubHosts').when, 'monitors.github')
+  assert.equal(row('monitors.gitlabHosts').when, 'monitors.gitlab')
+  for (const k of ['monitors.github', 'monitors.gitlab'] as const) assert.equal(row(k).type, 'bool')
+})
+
 test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its own settings', () => {
   const sec = SECTIONS.find(s => s.id === 'monitors')!
   assert.deepEqual(

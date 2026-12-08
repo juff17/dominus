@@ -11,6 +11,7 @@ import { logger } from '../core/log.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { attachedFile } from '../services/monitors/attach.ts'
+import { inUse } from '../services/monitors/cache.ts'
 import { readProposals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
@@ -68,22 +69,27 @@ export function prsView(m: Monitors) {
       .map(r => [sameUrl(r.pr!.url), r.key]),
   )
   const d = m.data
+  // A forge switched off shows nothing from the moment it's off, not from
+  // the next fetch.
+  const hosts = inUse(d.hosts, settings())
   return {
-    hosts: d.hosts.map(hostView),
-    counts: roleCounts(d.hosts, true),
+    hosts: hosts.map(hostView),
+    counts: roleCounts(hosts, true),
     isRefreshing: d.refreshing,
     // The attach drawer's choices and Settings' defaults for them: no client
     // keeps its own.
     attach: { ...attachDefaults(settings()), models: [...MODEL_IDS], efforts: effortChoices() },
     // `gitlab` is the cache's own bookkeeping, not the PR.
-    prs: d.hosts.flatMap(h => h.prs.map(({ gitlab: _, ...pr }) => ({ ...pr, monitorKey: watched.get(sameUrl(pr.url)) ?? null, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null }))),
+    prs: hosts.flatMap(h => h.prs.map(({ gitlab: _, ...pr }) => ({ ...pr, monitorKey: watched.get(sameUrl(pr.url)) ?? null, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null }))),
   }
 }
 
 export function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
-  const keepMs = keepMsOf(settings()['monitors.pipelines.keepFinished'])
-  const pipelines = p.hosts.flatMap(h =>
+  const v = settings()
+  const keepMs = keepMsOf(v['monitors.pipelines.keepFinished'])
+  const hosts = inUse(p.hosts, v)
+  const pipelines = hosts.flatMap(h =>
     h.pipes
       .filter(pipe => !p.dismissed.has(pipeKey(pipe)))
       .map(pipe => ({
@@ -96,11 +102,11 @@ export function pipesView(m: Monitors, now = Date.now()) {
       })),
   )
   return {
-    hosts: p.hosts.map(hostView),
+    hosts: hosts.map(hostView),
     isRefreshing: p.refreshing,
     dismissed: [...p.dismissed],
     // Gates waiting for you, skipped ones and aged pipelines' left out.
-    waiting: p.hosts.flatMap(h => h.pipes.filter(pipe => !p.dismissed.has(pipeKey(pipe)) && shownPipe(pipe, { skipped: p.skipped, keepMs, now }))).reduce((n, pipe) => n + shownGates(pipe, p.skipped).length, 0),
+    waiting: hosts.flatMap(h => h.pipes.filter(pipe => !p.dismissed.has(pipeKey(pipe)) && shownPipe(pipe, { skipped: p.skipped, keepMs, now }))).reduce((n, pipe) => n + shownGates(pipe, p.skipped).length, 0),
     pipelines,
   }
 }
@@ -179,7 +185,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   // The minute too: a finished pipeline ages out as time passes.
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
-    return [p.refreshing, p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], settings()['monitors.pipelines.keepFinished'], Math.floor(Date.now() / 60_000)]
+    return [p.refreshing, p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
   })
   return [
     route('GET', '/v1/monitors', 'read', () => ok(runningView(m))),

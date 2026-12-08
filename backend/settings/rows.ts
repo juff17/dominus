@@ -15,7 +15,9 @@ export type BoolRow<K extends string = string> = Row<K, 'bool', boolean>
 export type FlagsRow<K extends string = string> = Row<K, 'flags', string[]> & { choices: Choice[] }
 // `empty` is what the panel shows for '' (a default the reader fills in).
 export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir: boolean; empty: string }
-export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab' }
+// `when` is the on/off setting that must be on for the list to show and
+// be read.
+export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab'; when: string }
 // `empty` is what the panel shows for none.
 export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string }
 // One line of text, '' for none. `empty` is what the panel shows for ''.
@@ -73,7 +75,7 @@ export const flags = <K extends string>(key: K, choices: readonly string[], def:
 // '' is none.
 type FileOptions = { dir?: boolean }
 export const file = <K extends string>(key: K, { dir = false }: FileOptions = {}): FileRow<K> => ({ key, ...named(key), type: 'file', dir, empty: words(key).empty ?? '', default: '' })
-export const hosts = <K extends string>(key: K, cli: HostsRow['cli'], def: string[]): HostsRow<K> => ({ key, ...named(key), type: 'hosts', cli, default: def })
+export const hosts = <K extends string>(key: K, cli: HostsRow['cli'], def: string[], when: string): HostsRow<K> => ({ key, ...named(key), type: 'hosts', cli, when, default: def })
 // `keep` is in the list always: typing it out or clearing the row leaves it.
 type ListOptions = { item: RegExp; max?: number; keep?: string[] }
 export const list = <K extends string>(key: K, def: string[], { item, max = 12, keep = [] }: ListOptions): ListRow<K> => ({ key, ...named(key), type: 'list', item, max, keep, empty: words(key).empty ?? '', default: def })

@@ -188,8 +188,14 @@ const DEFINED = [
   ]),
   define('prs', 'monitors', [
     head('prs'),
-    hosts('monitors.githubHosts', 'gh', ['github.com']),
-    hosts('monitors.gitlabHosts', 'glab', []),
+    // Each forge on or off, both at once if you use both: one that's off
+    // isn't asked and hides its hosts, which stay saved for when it's back
+    // on. GitLab's starts on for a file that already lists its hosts
+    // (settings.ts DERIVED).
+    bool('monitors.github', true),
+    hosts('monitors.githubHosts', 'gh', ['github.com'], 'monitors.github'),
+    bool('monitors.gitlab', false),
+    hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
     flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
     choice('monitors.until', UNTIL, 'merged'),
     head('agent'),

@@ -13,10 +13,19 @@ import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 
 const log = logger('monitors')
 
-export const configuredHosts = (v: Pick<Settings, 'monitors.githubHosts' | 'monitors.gitlabHosts'>): { forge: ForgeId; host: string }[] => [
-  ...v['monitors.githubHosts'].map(host => ({ forge: 'gh' as const, host })),
-  ...v['monitors.gitlabHosts'].map(host => ({ forge: 'gl' as const, host })),
+export type HostSettings = Pick<Settings, 'monitors.github' | 'monitors.githubHosts' | 'monitors.gitlab' | 'monitors.gitlabHosts'>
+
+// Only a forge that's switched on is asked; its hosts stay saved while it's off.
+export const configuredHosts = (v: HostSettings): { forge: ForgeId; host: string }[] => [
+  ...(v['monitors.github'] ? v['monitors.githubHosts'] : []).map(host => ({ forge: 'gh' as const, host })),
+  ...(v['monitors.gitlab'] ? v['monitors.gitlabHosts'] : []).map(host => ({ forge: 'gl' as const, host })),
 ]
+
+// What a host switched off since the last fetch still had is left out.
+export const inUse = <H extends { forge: string; host: string }>(hosts: readonly H[], v: HostSettings): H[] => {
+  const want = configuredHosts(v)
+  return hosts.filter(h => want.some(x => x.forge === h.forge && x.host === h.host))
+}
 
 // What it keeps, in one file: the PR list, and the
 // pipelines with the gates you skipped and the pipelines you dismissed.
@@ -58,7 +67,7 @@ export function writeCache(file: string, s: Cached): void {
 // With no projects in Settings, a host's are those of the open PRs it
 // lists. The PRs a running pr-babysit monitor watches are added on top.
 export function pipeQueries(
-  v: Pick<Settings, 'monitors.githubHosts' | 'monitors.gitlabHosts' | 'monitors.pipelines.projects' | 'monitors.pipelines.refs'>,
+  v: HostSettings & Pick<Settings, 'monitors.pipelines.projects' | 'monitors.pipelines.refs'>,
   prHosts: readonly HostResult[],
   running: readonly RunRow[],
   fromPrs: boolean,

@@ -23,6 +23,8 @@ type Row = {
   // never sent), and a fixed fact such as the tray's shortcut.
   env?: string
   fixed?: string
+  // The on/off setting that has to be on for this row to show (a forge's hosts).
+  when?: string
 }
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string }
@@ -38,7 +40,9 @@ export function Settings() {
   if (!data) return <Empty>Reading settings…</Empty>
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
-  const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
+  const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
+  const shown = (r: Row) => !r.when || values.get(r.when) !== false
+  const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   // Whether dominusd took it.
   const change = async (key: string, value: unknown): Promise<boolean> => {
     const res = messageOf(await call('PATCH', '/v1/settings', { [key]: value }))
@@ -103,7 +107,7 @@ export function Settings() {
             <span class="sub" style={{ marginBottom: 10 }}>
               {sec.where || 'The tray and this app read the same file, so a change here shows in both at once.'}
             </span>
-            {sec.rows.map((r, i) =>
+            {sec.rows.filter(shown).map((r, i) =>
               r.head ? (
                 <h3 key={`h${i}`} style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>
                   {r.head}

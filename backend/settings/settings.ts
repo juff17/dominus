@@ -104,9 +104,19 @@ const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.f
 const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
+// A setting added later whose value, in a file written before it, follows
+// from what that file holds: GitLab is on where GitLab hosts were set,
+// since every host listed was asked before it could be switched off.
+const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
+  'monitors.gitlab': s => (Array.isArray(s['monitors.gitlabHosts']) && s['monitors.gitlabHosts'].length ? true : undefined),
+}
+const derived = (saved: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(DERIVED).flatMap(([key, of]) => (key in saved || of(saved) === undefined ? [] : [[key, of(saved)]])))
+
 const raw = (file: string): Record<string, unknown> => {
-  const saved = readObject(file)
-  return { ...renamed(saved), ...saved }
+  const read = readObject(file)
+  const saved = { ...renamed(read), ...read }
+  return { ...derived(saved), ...saved }
 }
 
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
@@ -177,7 +187,9 @@ function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])
   let saved: Record<string, unknown>
   try {
     const strict = readObjectStrict(file)
-    saved = { ...renamed(strict), ...strict }
+    const base = { ...renamed(strict), ...strict }
+    // Written out, so what it reads as now no longer hangs on the other keys.
+    saved = { ...derived(base), ...base }
     for (const from of Object.keys(RENAMED)) delete saved[from]
   } catch (e) {
     throw new Error(`${basename(file)} is broken, fix it by hand first: ${errorMessage(e)}`, { cause: e })
@@ -185,6 +197,11 @@ function change(rows: readonly (readonly [SettingRow, SettingKey, SettingValue])
   for (const [r, key, value] of rows) {
     if (same(value, r.default)) delete saved[key]
     else saved[key] = value
+  }
+  // A default left out would read back as the derived value instead.
+  for (const [, key, value] of rows) {
+    const d = derived(saved)
+    if (key in d && !same(d[key], value)) saved[key] = value
   }
   writeJson(file, saved)
 }

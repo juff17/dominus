@@ -22,7 +22,7 @@ import { defaultFolder, load as loadSettings } from '../../settings/settings.ts'
 import { startInBackground } from '../launch.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { type AttachOptions, type Attached, BRIEF_LABEL, attachLine, attachedFile, monitorsDir, readAttached, recordAttached } from './attach.ts'
-import { configuredHosts, pipeQueries, readCache, writeCache } from './cache.ts'
+import { configuredHosts, inUse, pipeQueries, readCache, writeCache } from './cache.ts'
 import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from './logs.ts'
@@ -128,12 +128,11 @@ function serial(work: () => Promise<void>): () => Promise<void> {
 
 export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], proposals: () => readonly Proposal[]): Monitors {
   const cached = readCache(w.cacheFile)
-  const want = configuredHosts(w.settings())
   const d: MonitorsData = {
-    hosts: cached.prs.filter(h => want.some(x => sameHost(x, h))),
+    hosts: inUse(cached.prs, w.settings()),
     refreshing: false,
     pipes: {
-      hosts: cached.pipes.hosts.filter(h => want.some(x => sameHost(x, h))),
+      hosts: inUse(cached.pipes.hosts, w.settings()),
       skipped: cached.pipes.skipped,
       dismissed: new Set(cached.pipes.dismissed),
       refreshing: false,

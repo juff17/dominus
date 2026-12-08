@@ -11,7 +11,7 @@ process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-model-'))
 
 const { monitors } = await import('./model.ts')
-const { configuredHosts, pipeQueries, readCache } = await import('./cache.ts')
+const { configuredHosts, inUse, pipeQueries, readCache } = await import('./cache.ts')
 const { runRows } = await import('./rows.ts')
 const { load } = await import('../../settings/settings.ts')
 const SHARED = (await import('../../agents/shared-settings.ts')).agentSettings(false, false)
@@ -142,11 +142,24 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
   }
 })
 
-test('the hosts: GitHub’s then GitLab’s', () => {
-  assert.deepEqual(configuredHosts({ 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }), [
-    { forge: 'gh', host: 'github.com' },
-    { forge: 'gl', host: 'gl.example' },
-  ])
+test('the hosts asked: each switched-on forge’s, GitHub’s then GitLab’s', () => {
+  const lists = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }
+  const gh = { forge: 'gh', host: 'github.com' }
+  const gl = { forge: 'gl', host: 'gl.example' }
+  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': true, 'monitors.gitlab': true }), [gh, gl])
+  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': true, 'monitors.gitlab': false }), [gh])
+  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': false, 'monitors.gitlab': true }), [gl])
+  assert.deepEqual(configuredHosts({ ...lists, 'monitors.github': false, 'monitors.gitlab': false }), [])
+})
+
+test('a forge switched off shows nothing it fetched, at once', () => {
+  const both = [
+    { forge: 'gh', host: 'github.com', n: 1 },
+    { forge: 'gl', host: 'gl.example', n: 2 },
+  ]
+  const lists = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gl.example'] }
+  assert.deepEqual(inUse(both, { ...lists, 'monitors.github': false, 'monitors.gitlab': true }), [both[1]])
+  assert.deepEqual(inUse(both, { ...lists, 'monitors.github': true, 'monitors.gitlab': false }), [both[0]])
 })
 
 test('starting PRs runs claude --bg in each one’s clone with the options in its prompt, records them, and says which it couldn’t', async () => {
@@ -219,7 +232,7 @@ test('without the dominus plugin no monitor is started, and it says to install i
 
 test('the pipelines to fetch: Settings’ projects per host, else its open PRs’ projects, and the PRs monitors watch', () => {
   const running = runRows([AGENT], [], '', [])
-  const v = { 'monitors.githubHosts': ['github.com'], 'monitors.gitlabHosts': ['gitlab.example.com'], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'] }
+  const v = { 'monitors.github': true, 'monitors.githubHosts': ['github.com'], 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.example.com'], 'monitors.pipelines.projects': [], 'monitors.pipelines.refs': ['default branch', 'v*'] }
   assert.deepEqual(pipeQueries(v, [host([PR, OTHER])], running, true), [
     {
       forge: 'gh',
@@ -238,6 +251,9 @@ test('the pipelines to fetch: Settings’ projects per host, else its open PRs�
       ['gitlab.example.com', ['platform/api'], 0],
     ],
   )
+  // A forge switched off has no pipelines asked for, even of projects named.
+  const glOff = pipeQueries({ ...v, 'monitors.gitlab': false, 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }, [], running, false)
+  assert.deepEqual(glOff.map(q => q.host), ['github.com'])
 })
 
 test('a gate runs through the client, says so, and the pipelines are fetched again', async () => {

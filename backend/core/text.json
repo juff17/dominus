@@ -542,6 +542,14 @@
           "folder": "tab’s folder"
         }
       },
+      "monitors.github": {
+        "label": "GitHub",
+        "sub": "ask GitHub for PRs and pipelines; off hides its hosts and keeps them"
+      },
+      "monitors.gitlab": {
+        "label": "GitLab",
+        "sub": "ask GitLab for MRs and pipelines; off hides its hosts and keeps them"
+      },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
         "sub": "gh reads each; ✓ when gh is installed and logged in there (gh auth login); ↵ to change"
