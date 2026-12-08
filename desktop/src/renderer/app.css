@@ -258,3 +258,22 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 @container screen (max-width: 1199px) {
   .ap-tree { display: none; }
 }
+/* The Changes tab's code, coloured by highlight.js (highlight.worker.ts) in
+   the theme's own colours. They stay readable on the faint added and removed
+   backgrounds, which show through. */
+.cd-t .hljs-keyword, .cd-t .hljs-selector-tag { color: var(--mauve); }
+.cd-t .hljs-built_in, .cd-t .hljs-variable.language_ { color: var(--sky); }
+.cd-t .hljs-type, .cd-t .hljs-title.class_, .cd-t .hljs-selector-class, .cd-t .hljs-selector-id { color: var(--yellow); }
+.cd-t .hljs-title, .cd-t .hljs-title.function_, .cd-t .hljs-section, .cd-t .hljs-attr { color: var(--blue); }
+.cd-t .hljs-string, .cd-t .hljs-char, .cd-t .hljs-code, .cd-t .hljs-addition { color: var(--green); }
+.cd-t .hljs-number, .cd-t .hljs-literal, .cd-t .hljs-symbol { color: var(--peach); }
+.cd-t .hljs-regexp, .cd-t .hljs-meta, .cd-t .hljs-template-tag, .cd-t .hljs-template-variable { color: var(--pink); }
+.cd-t .hljs-comment, .cd-t .hljs-quote { color: var(--overlay1); font-style: italic; }
+.cd-t .hljs-doctag { color: var(--rose); }
+.cd-t .hljs-name, .cd-t .hljs-tag, .cd-t .hljs-link { color: var(--patina); }
+.cd-t .hljs-attribute, .cd-t .hljs-selector-attr, .cd-t .hljs-selector-pseudo, .cd-t .hljs-property { color: var(--sapphire); }
+.cd-t .hljs-bullet, .cd-t .hljs-params { color: var(--subtext1); }
+.cd-t .hljs-deletion { color: var(--red); }
+.cd-t .hljs-subst, .cd-t .hljs-variable { color: var(--text); }
+.cd-t .hljs-section, .cd-t .hljs-strong { font-weight: 700; }
+.cd-t .hljs-emphasis { font-style: italic; }

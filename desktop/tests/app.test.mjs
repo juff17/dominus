@@ -296,6 +296,57 @@ test('Changes: the files against main, side by side or inline, another base, key
   }
 })
 
+// Uncommitted work in api: a change deep in a TypeScript doc comment, a
+// script known only by its shebang, and a file in no language.
+test('Changes: code coloured by its language, from the whole file, plain where unknown', async () => {
+  const api = join(w.root, 'projects', 'api')
+  const git = (...a) => {
+    const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
+    assert.equal(r.status, 0, r.stderr)
+  }
+  const doc = n => ['const a = 1', '/**', ...Array.from({ length: 20 }, (_, i) => (i + 1 === n ? ' * changed doc' : ` * doc ${i + 1}`)), ' */', 'export const b = "two"', ''].join('\n')
+  writeFileSync(join(api, 'a.ts'), doc(0))
+  git('add', '.')
+  git('commit', '-qm', 'Start')
+  writeFileSync(join(api, 'a.ts'), doc(15))
+  mkdirSync(join(api, 'bin'), { recursive: true })
+  writeFileSync(join(api, 'bin', 'run'), '#!/usr/bin/env bash\necho "hi"\n')
+  writeFileSync(join(api, 'notes.xyz'), 'if "plain" then\n')
+  try {
+    await nav('session')
+    await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+    await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
+    await page.getByRole('tab', { name: /^Changes/ }).click()
+    const ch = page.getByTestId('changes')
+    const files = ch.locator('nav[aria-label="Changed files"]')
+    const body = page.getByTestId('diff-body')
+    const open = async (name, text) => {
+      await files.getByRole('button', { name }).click()
+      await until(`${name} open`, async () => text.test(await body.innerText()))
+    }
+    for (const layout of ['Side by side', 'Inline']) {
+      await ch.getByRole('radio', { name: layout }).click()
+      // The hunk starts inside the comment: its lines are still the comment's.
+      await open(/a\.ts/, /changed doc/)
+      await until(`a.ts coloured, ${layout}`, async () => (await body.locator('.cd-add .hljs-comment').filter({ hasText: 'changed doc' }).count()) === 1)
+      assert.ok(await body.locator('.cd-del .hljs-comment').filter({ hasText: 'doc 15' }).count())
+      assert.ok(await body.locator('.hljs-comment').filter({ hasText: 'doc 13' }).count())
+      // No extension: the shebang says it's shell.
+      await open(/run/, /echo/)
+      await until(`bin/run coloured, ${layout}`, async () => (await body.locator('.cd-add .hljs-string').filter({ hasText: '"hi"' }).count()) === 1)
+      // No language: plain text, and no error.
+      await open(/notes\.xyz/, /plain/)
+      assert.equal(await body.locator('.cd-t span').count(), 0)
+    }
+    await open(/a\.ts/, /changed doc/)
+    await shot('changes-coloured')
+    assert.equal(await page.locator('.banner[role=alert]').count(), 0)
+  } finally {
+    for (const f of ['a.ts', 'bin', 'notes.xyz', '.git']) rmSync(join(api, f), { recursive: true, force: true })
+    spawnSync('git', ['init', '-q', api])
+  }
+})
+
 test('New agent starts a background agent with what the form says', async () => {
   await nav('board')
   await page.getByRole('button', { name: 'New agent' }).click()

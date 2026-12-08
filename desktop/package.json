@@ -22,6 +22,7 @@
     "@xterm/xterm": "6.0.0",
     "electron": "45.5.0",
     "esbuild": "0.28.2",
+    "highlight.js": "11.11.1",
     "preact": "11.2.0",
     "typescript": "7.0.2"
   }

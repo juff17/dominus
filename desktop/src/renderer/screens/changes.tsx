@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
 import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf } from '../diffview.tsx'
+import { type Coloured, colourFiles, filesOf, langOf } from '../highlight.ts'
 import { Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
@@ -31,6 +32,9 @@ export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${
 
 // A key typed into a field is the field's; a ticked box (Viewed) takes none.
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
+
+// The highlighter failing is said once, not for every file after.
+let saidColourFail = false
 
 export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
   const c = list.data
@@ -84,6 +88,36 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     setFull(({ [path]: _, ...rest }) => rest)
     say({ isOk: false, message: `${split(path)[1]} is too big to show whole: its unchanged lines stay folded` })
   }, [diff.data])
+  // The colours come from the old and new files whole (a line deep in a
+  // comment is coloured as one), read from the whole-file diff: the one
+  // shown once a gap is open, else a read of its own.
+  const wholeRead = useApi<FileDiff>(diffPath && !opens ? `${diffPath}&full=true` : null, [a.cmd, a.state, tick])
+  const wholeText = opens ? diff.data?.diff : wholeRead.data?.diff
+  const [colours, setColours] = useState<{ key: string; old?: Coloured; new?: Coloured } | null>(null)
+  useEffect(() => {
+    if (wholeText === undefined || !path) return
+    const key = sameRead
+    const files = filesOf(parseHunks(wholeText))
+    const lang = langOf(path, files.new.split('\n', 1)[0] || files.old.split('\n', 1)[0])
+    if (!lang) {
+      setColours({ key })
+      return
+    }
+    let gone = false
+    colourFiles(lang, [files.old, files.new]).then(
+      ([o, n]) => !gone && setColours({ key, old: o, new: n }),
+      (err: Error) => {
+        if (gone) return
+        setColours({ key })
+        if (!saidColourFail) say({ isOk: false, message: `Couldn't colour the code, so it shows plain: ${err.message}` })
+        saidColourFail = true
+      },
+    )
+    return () => {
+      gone = true
+    }
+  }, [wholeText, sameRead])
+  const shownColours = colours?.key === sameRead ? colours : null
   const rows: (SplitRow | InlineRow)[] = useMemo(() => (shownLayout === 'split' ? splitRows(parsed, isFull, opens) : inlineRows(parsed, isFull, opens)), [parsed, shownLayout, isFull, opens])
   const starts = useMemo(() => changeStarts(rows), [rows])
   const marks = useMemo(() => marksOf(rows), [rows])
@@ -399,7 +433,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                   ) : !parsed.hunks.length ? (
                     <div class="empty">{file.old ? `Renamed from ${file.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
                   ) : (
-                    <DiffRows rows={rows} cur={curRow} onGap={openGap} plus={plus} after={r => isNoteRow(r) && noteForm()} />
+                    <DiffRows rows={rows} colours={shownColours} cur={curRow} onGap={openGap} plus={plus} after={r => isNoteRow(r) && noteForm()} />
                   )}
                   {shownDiff?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
                 </div>

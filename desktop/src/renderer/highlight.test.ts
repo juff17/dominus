@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { parseHunks } from './diffrows.ts'
+import { filesOf, langOf, linesOfHtml, tokensFor } from './highlight.ts'
+
+test('langOf: the language from the name, the extension, then the shebang', () => {
+  const cases: [string, string, string | null][] = [
+    ['src/a.ts', '', 'typescript'],
+    ['src/App.TSX', '', 'typescript'],
+    ['a.jsx', '', 'javascript'],
+    ['tool.py', '', 'python'],
+    ['main.go', '', 'go'],
+    ['lib.rs', '', 'rust'],
+    ['Main.java', '', 'java'],
+    ['x.rb', '', 'ruby'],
+    ['install.sh', '', 'bash'],
+    ['package.json', '', 'json'],
+    ['ci.yml', '', 'yaml'],
+    ['Cargo.toml', '', 'ini'],
+    ['README.md', '', 'markdown'],
+    ['index.html', '', 'xml'],
+    ['app.css', '', 'css'],
+    ['q.sql', '', 'sql'],
+    ['Dockerfile', '', 'dockerfile'],
+    ['deploy/Dockerfile.prod', '', 'dockerfile'],
+    ['Gemfile', '', 'ruby'],
+    ['Makefile', '', 'makefile'],
+    // No extension: the shebang says.
+    ['bin/run', '#!/usr/bin/env bash', 'bash'],
+    ['bin/run', '#!/bin/sh -e', 'bash'],
+    ['bin/run', '#!/usr/bin/env -S python3.12 -u', 'python'],
+    ['bin/run', '#!/usr/bin/env node', 'javascript'],
+    // An extension it doesn't know is plain, whatever the first line.
+    ['notes.xyz', '#!/usr/bin/env bash', null],
+    ['bin/run', 'no shebang', null],
+    ['bin/run', '#!/usr/bin/env perl', null],
+    ['LICENSE', '', null],
+  ]
+  for (const [path, first, want] of cases) assert.equal(langOf(path, first), want, `${path} ${first}`)
+})
+
+test('filesOf: the old and new files rebuilt from a whole-file diff', () => {
+  const p = parseHunks('diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@\n /*\n- old\n+ new\n */\n x\n')
+  assert.deepEqual(filesOf(p), { old: '/*\n old\n*/\nx', new: '/*\n new\n*/\nx' })
+  // A new file has no old side.
+  assert.deepEqual(filesOf(parseHunks('@@ -0,0 +1,2 @@\n+a\n+b\n')), { old: '', new: 'a\nb' })
+})
+
+test('linesOfHtml: spans open across a newline go on into the next line, innermost class first', () => {
+  const html = '<span class="hljs-keyword">const</span> a = <span class="hljs-comment">/* one\ntwo &amp; <span class="hljs-doctag">@x</span>\nthree */</span> &lt;b&gt;\n\n'
+  assert.deepEqual(linesOfHtml(html), [
+    [
+      ['const', 'hljs-keyword'],
+      [' a = ', ''],
+      ['/* one', 'hljs-comment'],
+    ],
+    [
+      ['two & ', 'hljs-comment'],
+      ['@x', 'hljs-doctag'],
+    ],
+    [
+      ['three */', 'hljs-comment'],
+      [' <b>', ''],
+    ],
+    [],
+    [],
+  ])
+})
+
+test("tokensFor: a line's tokens only when they spell its text", () => {
+  const lines = linesOfHtml('<span class="hljs-string">"a"</span>\n')
+  assert.deepEqual(tokensFor(lines, 1, '"a"'), [['"a"', 'hljs-string']])
+  assert.deepEqual(tokensFor(lines, 2, ''), [])
+  assert.equal(tokensFor(lines, 1, '"b"'), null)
+  assert.equal(tokensFor(lines, 9, '"a"'), null)
+  assert.equal(tokensFor(lines, null, '"a"'), null)
+  assert.equal(tokensFor(undefined, 1, '"a"'), null)
+})
