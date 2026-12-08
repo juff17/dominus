@@ -17,6 +17,10 @@ export const EFFORT = ['default', ...EFFORTS] as const
 const ASK_AGENT = ['ask', 'agent', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
 const TRAY_SECTIONS = ['you', 'broke', 'work', 'watch', 'done']
+// How code is coloured in the desktop's diffs: Dominus's own Verdigris
+// colours, or one of highlight.js's dark schemes (desktop codecolours.ts
+// has the same list).
+export const CODE_COLOURS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
 const SOUNDS = ['message-new-instant', 'bell', 'complete', 'dialog-warning', 'message', 'custom'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.model`, MODEL, model),
@@ -54,6 +58,8 @@ const DEFINED = [
     // and its test holds the two to the same).
     choice('sandbox.agents', ['each', 'all', 'none'], 'each'),
     bool('sandbox.localSockets', false),
+    head('appearance'),
+    choice('general.codeColours', CODE_COLOURS, 'dominus'),
   ]),
   define('tray', 'app', [
     head('panelChip'),

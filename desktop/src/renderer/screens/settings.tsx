@@ -179,6 +179,17 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
+  // Past six, a bar of choices wraps over lines: a list instead.
+  if (r.type === 'choice' && r.choices && r.choices.length > 6)
+    return (
+      <select class="field" aria-label={label} value={String(r.value)} onChange={e => void change((e.target as HTMLSelectElement).value)}>
+        {r.choices.map(c => (
+          <option key={c.value} value={c.value}>
+            {c.label}
+          </option>
+        ))}
+      </select>
+    )
   if (r.type === 'choice' && r.choices) return <Seg label={label} value={String(r.value)} options={r.choices.map(c => c.value)} names={Object.fromEntries(r.choices.map(c => [c.value, c.label]))} onChange={v => void change(v)} />
   if (r.type === 'number' && r.min !== undefined && r.max !== undefined && r.max - r.min <= 8) {
     const opts = Array.from({ length: r.max - r.min + 1 }, (_, i) => String((r.min as number) + i))

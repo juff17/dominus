@@ -6,7 +6,9 @@ import { render } from 'preact'
 // dropped; compat's hook adds the px, as the screens' styles expect.
 import 'preact/compat'
 import { useEffect } from 'preact/hooks'
-import { currentNav, openDialog, startLive, useFailures, useLive, useNav, useQuestion, useToast } from './api.ts'
+import { currentNav, openDialog, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { schemeOf } from './codecolours.ts'
+import { showCodeColours } from './codethemes.ts'
 import { Approvals } from './screens/approvals.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
@@ -25,6 +27,8 @@ const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals:
 
 function App() {
   const { route, dialog } = useNav()
+  const codeColours = useSetting('general.codeColours')
+  useEffect(() => showCodeColours(schemeOf(codeColours)), [codeColours])
   const { isUp, isDown, snapshot } = useLive()
   const failed = useFailures()
   const toast = useToast()

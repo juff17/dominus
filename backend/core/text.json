@@ -11,7 +11,8 @@
         "where": "what every part of Dominus shares",
         "heads": {
           "folders": "Folders",
-          "sandbox": "Sandbox"
+          "sandbox": "Sandbox",
+          "appearance": "Appearance"
         }
       },
       "newAgent": {
@@ -179,6 +180,23 @@
       "sandbox.localSockets": {
         "label": "Allow local sockets",
         "sub": "lets sandboxed agents reach Unix sockets on this computer, such as a local database's, and also the tab server's tmux, through which an agent could run commands outside the sandbox; Linux can't allow one socket alone, so it's all of them or none"
+      },
+      "general.codeColours": {
+        "label": "Code colours",
+        "sub": "how code is coloured in the desktop app's diffs, as in an editor's colour theme",
+        "choices": {
+          "dominus": "Dominus",
+          "github-dark": "GitHub Dark",
+          "github-dark-dimmed": "GitHub Dark Dimmed",
+          "one-dark": "One Dark",
+          "vs-dark": "VS Code Dark+",
+          "monokai": "Monokai",
+          "dracula": "Dracula",
+          "nord": "Nord",
+          "tokyo-night": "Tokyo Night",
+          "gruvbox-dark": "Gruvbox Dark",
+          "solarized-dark": "Solarized Dark"
+        }
       },
       "general.folder": {
         "label": "Default folder",

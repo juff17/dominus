@@ -92,12 +92,14 @@ export const gitAsync: Git = (cwd, args) =>
 // anywhere), so git is told the options ended.
 const END = '--end-of-options'
 
-export async function changeOf(git: Git, cwd: string, from: string, to: string, path = '') {
+// With `full`, one file's diff has the whole file as context: what its code
+// is coloured from.
+export async function changeOf(git: Git, cwd: string, from: string, to: string, path = '', full = false) {
   const counts = parseNumstat(await git(cwd, ['diff', '--no-textconv', '--numstat', '-M', '-z', END, from, to]))
   const files = parseNameStatus(await git(cwd, ['diff', '--no-textconv', '--name-status', '-M', '-z', END, from, to])).map(f => ({ ...f, ...counts.get(f.path) }))
   const one = files.find(f => f.path === path)
   const only = one ? ['--', one.path, ...(one.old ? [one.old] : [])] : []
-  const text = path && !one ? '' : await git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', '--no-textconv', END, from, to, ...only])
+  const text = path && !one ? '' : await git(cwd, ['diff', '-M', '--no-color', '--no-ext-diff', '--no-textconv', ...(one && full ? ['-U1000000'] : []), END, from, to, ...only])
   const cut = text.length > 1 << 20
   return { from, to, files, diff: cut ? text.slice(0, 1 << 20) : text, isCut: cut }
 }

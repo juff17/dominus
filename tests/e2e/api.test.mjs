@@ -320,6 +320,8 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   assert.match(file.diff, /\+export const log/)
   assert.doesNotMatch(file.diff, /sync\.js/)
   assert.equal((await get('/v1/proposals/1001-push-gad/diff?path=nope.js')).body.diff, '')
+  // The whole file as context, which its code is coloured from.
+  assert.match((await get('/v1/proposals/1001-push-gad/diff?path=sync.js&full=true')).body.diff, /^@@ -1,3 \+1,7 @@$/m)
   assert.equal((await get('/v1/proposals/1002-reply-ci/diff')).status, 422)
 
   // Viewed as the file is at the push's head, kept with the proposing

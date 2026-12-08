@@ -84,11 +84,11 @@ const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === 'pen
 const git = { exec: runExec }
 
 // The diff of a push, all of it or one commit. git's complaint is a 422.
-export async function pushDiff(p: Proposal, from: string, to: string, path = '') {
+export async function pushDiff(p: Proposal, from: string, to: string, path = '', full = false) {
   const cwd = String(p.worktree ?? '')
   if (!cwd || !from || !to) throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
   try {
-    return await changeOf(gitAsync, cwd, from, to, path)
+    return await changeOf(gitAsync, cwd, from, to, path, full)
   } catch (err) {
     throw new Problem(422, 'git-failed', errorMessage(err))
   }
@@ -100,10 +100,10 @@ const markerOf = (p: Proposal, ctx: Context): string => sessionOf(p, ctx.agents(
 
 // The whole push's diff, from where it leaves to its head: an open's from
 // where its branch leaves the base now (as stored, when that can't be read).
-async function wholeDiff(p: Proposal, path = '') {
+async function wholeDiff(p: Proposal, path = '', full = false) {
   let from = (p.kind === 'open' ? p.from : p.lease) ?? ''
   if (isLive(p)) from = await openFrom(git, p).catch(() => from)
-  return pushDiff(p, from, p.head ?? '', path)
+  return pushDiff(p, from, p.head ?? '', path, full)
 }
 
 // A refusal from the engine as the API answers it.
@@ -165,8 +165,9 @@ export function proposalRoutes(ctx: Context): Route[] {
       // A commit's id, nothing git could read as an option or a range.
       if (sha !== null && !/^[0-9a-f]{4,64}$/i.test(sha)) throw invalid('commit', t('desktop.api.notCommit'))
       const path = req.query.get('path') ?? ''
-      if (sha) return ok(await pushDiff(p, `${sha}^`, sha, path))
-      const d = await wholeDiff(p, path)
+      const full = req.query.get('full') === 'true'
+      if (sha) return ok(await pushDiff(p, `${sha}^`, sha, path, full))
+      const d = await wholeDiff(p, path, full)
       if (path) return ok(d)
       // Each file Viewed or not, as its agent's Changes tab has it. Unread,
       // nothing is viewed and the review goes on.

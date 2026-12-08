@@ -99,6 +99,8 @@ h2, h3 { margin: 0; }
 .field input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 12px; }
 /* A text field shows it has the keys by its border, as .textarea does. */
 .field:focus, .field:focus-within { border-color: var(--patina); }
+select.field { color: var(--text); font: 12.5px var(--font-ui); outline: none; }
+select.field option { background: var(--base); color: var(--text); }
 .textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--crust); border: 1px solid var(--surface1); outline: none; resize: vertical; font: 13px/20px var(--font-ui); }
 .textarea:focus { border-color: var(--patina); }
 .lbl { color: var(--subtext0); font-size: 12px; font-weight: 500; }
@@ -259,21 +261,22 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
   .ap-tree { display: none; }
 }
 /* The Changes tab's code, coloured by highlight.js (highlight.worker.ts) in
-   the theme's own colours. They stay readable on the faint added and removed
-   backgrounds, which show through. */
-.cd-t .hljs-keyword, .cd-t .hljs-selector-tag { color: var(--mauve); }
-.cd-t .hljs-built_in, .cd-t .hljs-variable.language_ { color: var(--sky); }
-.cd-t .hljs-type, .cd-t .hljs-title.class_, .cd-t .hljs-selector-class, .cd-t .hljs-selector-id { color: var(--yellow); }
-.cd-t .hljs-title, .cd-t .hljs-title.function_, .cd-t .hljs-section, .cd-t .hljs-attr { color: var(--blue); }
-.cd-t .hljs-string, .cd-t .hljs-char, .cd-t .hljs-code, .cd-t .hljs-addition { color: var(--green); }
-.cd-t .hljs-number, .cd-t .hljs-literal, .cd-t .hljs-symbol { color: var(--peach); }
-.cd-t .hljs-regexp, .cd-t .hljs-meta, .cd-t .hljs-template-tag, .cd-t .hljs-template-variable { color: var(--pink); }
-.cd-t .hljs-comment, .cd-t .hljs-quote { color: var(--overlay1); font-style: italic; }
-.cd-t .hljs-doctag { color: var(--rose); }
-.cd-t .hljs-name, .cd-t .hljs-tag, .cd-t .hljs-link { color: var(--patina); }
-.cd-t .hljs-attribute, .cd-t .hljs-selector-attr, .cd-t .hljs-selector-pseudo, .cd-t .hljs-property { color: var(--sapphire); }
-.cd-t .hljs-bullet, .cd-t .hljs-params { color: var(--subtext1); }
-.cd-t .hljs-deletion { color: var(--red); }
-.cd-t .hljs-subst, .cd-t .hljs-variable { color: var(--text); }
-.cd-t .hljs-section, .cd-t .hljs-strong { font-weight: 700; }
-.cd-t .hljs-emphasis { font-style: italic; }
+   the theme's own colours, Settings › General › Code colours' default
+   (codecolours.ts adds the other schemes). They stay readable on the faint
+   added and removed backgrounds, which show through. */
+[data-code="dominus"] .cd-t .hljs-keyword, [data-code="dominus"] .cd-t .hljs-selector-tag { color: var(--mauve); }
+[data-code="dominus"] .cd-t .hljs-built_in, [data-code="dominus"] .cd-t .hljs-variable.language_ { color: var(--sky); }
+[data-code="dominus"] .cd-t .hljs-type, [data-code="dominus"] .cd-t .hljs-title.class_, [data-code="dominus"] .cd-t .hljs-selector-class, [data-code="dominus"] .cd-t .hljs-selector-id { color: var(--yellow); }
+[data-code="dominus"] .cd-t .hljs-title, [data-code="dominus"] .cd-t .hljs-title.function_, [data-code="dominus"] .cd-t .hljs-section, [data-code="dominus"] .cd-t .hljs-attr { color: var(--blue); }
+[data-code="dominus"] .cd-t .hljs-string, [data-code="dominus"] .cd-t .hljs-char, [data-code="dominus"] .cd-t .hljs-code, [data-code="dominus"] .cd-t .hljs-addition { color: var(--green); }
+[data-code="dominus"] .cd-t .hljs-number, [data-code="dominus"] .cd-t .hljs-literal, [data-code="dominus"] .cd-t .hljs-symbol { color: var(--peach); }
+[data-code="dominus"] .cd-t .hljs-regexp, [data-code="dominus"] .cd-t .hljs-meta, [data-code="dominus"] .cd-t .hljs-template-tag, [data-code="dominus"] .cd-t .hljs-template-variable { color: var(--pink); }
+[data-code="dominus"] .cd-t .hljs-comment, [data-code="dominus"] .cd-t .hljs-quote { color: var(--overlay1); font-style: italic; }
+[data-code="dominus"] .cd-t .hljs-doctag { color: var(--rose); }
+[data-code="dominus"] .cd-t .hljs-name, [data-code="dominus"] .cd-t .hljs-tag, [data-code="dominus"] .cd-t .hljs-link { color: var(--patina); }
+[data-code="dominus"] .cd-t .hljs-attribute, [data-code="dominus"] .cd-t .hljs-selector-attr, [data-code="dominus"] .cd-t .hljs-selector-pseudo, [data-code="dominus"] .cd-t .hljs-property { color: var(--sapphire); }
+[data-code="dominus"] .cd-t .hljs-bullet, [data-code="dominus"] .cd-t .hljs-params { color: var(--subtext1); }
+[data-code="dominus"] .cd-t .hljs-deletion { color: var(--red); }
+[data-code="dominus"] .cd-t .hljs-subst, [data-code="dominus"] .cd-t .hljs-variable { color: var(--text); }
+[data-code="dominus"] .cd-t .hljs-section, [data-code="dominus"] .cd-t .hljs-strong { font-weight: 700; }
+[data-code="dominus"] .cd-t .hljs-emphasis { font-style: italic; }

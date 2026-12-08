@@ -24,6 +24,8 @@ await Promise.all([
     format: 'esm',
     jsx: 'automatic',
     jsxImportSource: 'preact',
+    // highlight.js's colour schemes, as text to scope (codethemes.ts).
+    loader: { '.css': 'text' },
   }),
   // The Changes tab's highlighter, run as the page's Web Worker.
   build({ ...common, entryPoints: [join(HERE, 'src/renderer/highlight.worker.ts')], outfile: join(OUT, 'highlight.worker.js'), platform: 'browser', format: 'iife' }),

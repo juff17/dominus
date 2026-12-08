@@ -774,6 +774,7 @@ paths:
         - { $ref: '#/components/parameters/ProposalId' }
         - { in: query, name: commit, schema: { type: string }, description: One commit's sha; left out, the whole push }
         - { in: query, name: path, schema: { type: string }, description: "One file's diff (its old path too, for a rename); left out, every file's. The file list is always whole" }
+        - { in: query, name: full, schema: { type: boolean }, description: "With path, the whole file as context: what its code is coloured from" }
       description: |
         The whole push's file list, with neither commit nor path, says of each
         file whether it's marked Viewed in the proposing agent's Changes marks

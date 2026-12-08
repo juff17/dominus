@@ -2,8 +2,10 @@
 // folder, and one file's rows side by side or inline.
 
 import type { ComponentChildren } from 'preact'
-import { type InlineRow, type Line, type Side, type SplitRow, noteLine } from './diffrows.ts'
-import { type Coloured, type Token, tokensFor } from './highlight.ts'
+import { useEffect, useState } from 'preact/hooks'
+import { say } from './api.ts'
+import { type InlineRow, type Line, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
+import { type Coloured, type Token, colourFiles, filesOf, langOf, tokensFor } from './highlight.ts'
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
 
@@ -169,4 +171,41 @@ export function LayoutSeg({ layout, narrow, setLayout }: { layout: Layout; narro
       ))}
     </div>
   )
+}
+
+// Said once: a highlighter that won't load fails every file alike.
+let saidColourFail = false
+
+export type Colours = { old?: Coloured; new?: Coloured }
+
+// A file's code in its language's colours, as DiffRows takes them. They come
+// from the old and new files whole (a line deep in a comment is coloured as
+// one), read from its whole-file diff (`full=true`). `read` names what that
+// diff is of (the file, and what it's against): colours of another read
+// never show.
+export function useColours(path: string | null, wholeText: string | undefined, read: string): Colours | null {
+  const [colours, setColours] = useState<(Colours & { read: string }) | null>(null)
+  useEffect(() => {
+    if (wholeText === undefined || !path) return
+    const files = filesOf(parseHunks(wholeText))
+    const lang = langOf(path, files.new.split('\n', 1)[0] || files.old.split('\n', 1)[0])
+    if (!lang) {
+      setColours({ read })
+      return
+    }
+    let gone = false
+    colourFiles(lang, [files.old, files.new]).then(
+      ([o, n]) => !gone && setColours({ read, old: o, new: n }),
+      (err: Error) => {
+        if (gone) return
+        setColours({ read })
+        if (!saidColourFail) say({ isOk: false, message: `Couldn't colour the code, so it shows plain: ${err.message}` })
+        saidColourFail = true
+      },
+    )
+    return () => {
+      gone = true
+    }
+  }, [wholeText, read])
+  return colours?.read === read ? colours : null
 }

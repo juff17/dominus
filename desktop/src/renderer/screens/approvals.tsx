@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
-import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf } from '../diffview.tsx'
+import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColours } from '../diffview.tsx'
 import { Empty } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 
@@ -20,7 +20,7 @@ type Proposal = ProposalSummary & {
   // A comment's reason, for you alone: never posted.
   context: string | null
   alwaysSetting: string | null
-  push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[]; removes?: Commit[]; checks?: { ok: boolean; name: string }[] } | null
+  push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
   // A new PR or MR: its push is in `push`, from where the branch left `base`.
   open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string } | null
@@ -457,28 +457,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                     </label>
                   ))}
                 </section>
-                <section aria-label="Checks" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <h3 style={{ fontSize: 13 }}>Before it runs</h3>
-                  {(p.push.checks ?? []).map(c => (
-                    <span key={c.name} style={{ display: 'flex', gap: 8 }}>
-                      <span style={{ color: c.ok ? 'var(--green)' : 'var(--red)' }}>{c.ok ? '✓' : '✗'}</span>
-                      {c.name}
-                    </span>
-                  ))}
-                  <span style={{ display: 'flex', gap: 8 }}>
-                    <span class="sub">○</span>
-                    {p.push.lease ? `Remote checked against the lease, ${p.push.lease.slice(0, 7)}` : `Refused if ${p.push.branch} appears on the remote first`}
-                  </span>
-                  {p.open && (
-                    <span style={{ display: 'flex', gap: 8 }}>
-                      <span class="sub">○</span>
-                      Then opens the {isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}, unless one is open already
-                    </span>
-                  )}
-                  <span style={{ display: 'flex', gap: 8 }}>
-                    <span class="sub">○</span>
-                    {p.push.removes?.length ? `Takes ${p.push.removes.length} commit${p.push.removes.length > 1 ? 's' : ''} off the remote` : 'Takes nothing off the remote'}
-                  </span>
+                <section aria-label="Command" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                  <h3 style={{ fontSize: 13 }}>Command</h3>
                   <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
                     {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
                   </code>
@@ -592,7 +572,11 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, i
     io.observe(el)
     return () => io.disconnect()
   }, [root, isNear])
-  const d = useApi<Diff>(isNear ? `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(f.path)}` : null, [head])
+  const url = `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(f.path)}`
+  const d = useApi<Diff>(isNear ? url : null, [head])
+  // Coloured as the Changes tab colours it, from the whole file.
+  const whole = useApi<Diff>(isNear && !f.binary ? `${url}&full=true` : null, [head])
+  const colours = useColours(f.path, whole.data?.diff, `${head}:${f.path}`)
   const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
   const rows = useMemo(() => (layout === 'split' ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
   const isRead = Boolean(d.data) && !d.error
@@ -640,7 +624,7 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, i
           ) : !parsed.hunks.length ? (
             <div class="empty">{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
           ) : (
-            <DiffRows rows={rows} />
+            <DiffRows rows={rows} colours={colours} />
           )}
           {d.data?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
           {isRead && <div ref={end} class="ap-end" />}
