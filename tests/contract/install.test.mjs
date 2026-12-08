@@ -386,7 +386,14 @@ function desktopCheckout() {
   )
   box.write(join(checkout, 'theme', 'dominus.svg'), '<svg/>')
   const pack = '[ "$1" = pack ] && { [ -n "$FAIL_PACK" ] && exit 1; t=$(mktemp -d); mkdir "$t/package"; cp -r package.json dist "$t/package/"; for d; do :; done; tar -czf "$d/dominus-desktop.tgz" -C "$t" package; }; :'
-  const bin = stubs(box, { npm: `${STUBS.npm}\n${pack}`, sudo: ':', kbuildsycoca6: ':', 'dbus-send': ':' })
+  const bin = stubs(box, {
+    npm: `${STUBS.npm}\n${pack}`,
+    sudo: ':',
+    // The session's data dirs differ from this shell's, as a terminal's can (Nix).
+    systemctl: '[ "$1 $2" = "--user show-environment" ] && printf "HOME=/h\\nXDG_DATA_DIRS=/session/share:/usr/share\\n"',
+    kbuildsycoca6: 'echo "kbuildsycoca6 dirs=$XDG_DATA_DIRS" >> "$LOG"',
+    'dbus-send': ':',
+  })
   const log = join(box.root, 'calls.log')
   const run = (step, version, env = {}) => {
     box.write(join(desktop, 'package.json'), `${JSON.stringify({ name: 'dominus-desktop', version, main: 'dist/main.js', files: ['dist'] })}\n`)
@@ -398,11 +405,11 @@ function desktopCheckout() {
   const steps = () => readFileSync(log, 'utf8').trim().split('\n').filter(l => l.startsWith('npm ci') || l.startsWith('npm ran') || l === 'built')
   const root = join(box.home, ...INSTALLED)
   const current = () => realpathSync(join(root, 'current'))
-  return { box, checkout, desktop, run, steps, root, current }
+  return { box, checkout, desktop, run, steps, root, current, log }
 }
 
 test('install_desktop runs npm ci only to install, builds every time, and installs a copy the app menu starts', () => {
-  const { box, checkout, desktop, run, steps, root, current } = desktopCheckout()
+  const { box, checkout, desktop, run, steps, root, current, log } = desktopCheckout()
   try {
     let r = run('install', '0.1.0')
     assert.equal(r.status, 0, r.stderr + r.stdout)
@@ -412,6 +419,8 @@ test('install_desktop runs npm ci only to install, builds every time, and instal
     assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), new RegExp(`^Exec="${runner}"$`, 'm'))
     assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), /^StartupWMClass=dominus-desktop$/m)
     assert.equal(readlinkSync(join(box.home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'dominus.svg')), join(checkout, 'theme', 'dominus.svg'))
+    // The app menu's launcher cache is rebuilt, the one for the session's data dirs.
+    assert.ok(readFileSync(log, 'utf8').includes('kbuildsycoca6 dirs=/session/share:/usr/share\n'), readFileSync(log, 'utf8'))
     // The copy holds the packed app and Electron, outside the checkout.
     const first = current()
     assert.ok(first.startsWith(join(root, 'versions', '0.1.0-')), first)

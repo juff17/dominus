@@ -307,6 +307,16 @@ EOF
   chmod +x "$root/dominus-desktop"
 }
 
+# The XDG_DATA_DIRS the app menu (plasmashell) runs with, as systemd started
+# it, else this shell's. KDE keeps one launcher cache per value, and a
+# terminal's can differ (Nix adds its own), so a rebuild with this shell's
+# leaves the app menu's cache, and the Exec it runs, as they were.
+session_data_dirs() {
+  local dirs
+  dirs=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_DATA_DIRS=//p')
+  printf '%s\n' "${dirs:-${XDG_DATA_DIRS-}}"
+}
+
 # The desktop app: Electron and the rest from npm into desktop/node_modules, a
 # build into desktop/dist, then that build installed as a new version beside
 # the one in use, and a launcher in the app menu that runs it. It talks to
@@ -370,8 +380,8 @@ Categories=Development;
 EOF
   # KDE reads launchers from a cache that can lag behind the file, and its
   # apps keep icons they've drawn: until both refresh, the taskbar and the
-  # app menu show the old icon.
-  if command -v kbuildsycoca6 >/dev/null && ! kbuildsycoca6 >/dev/null 2>&1; then
+  # app menu show the old icon, and the app menu runs the old Exec.
+  if command -v kbuildsycoca6 >/dev/null && ! XDG_DATA_DIRS=$(session_data_dirs) kbuildsycoca6 >/dev/null 2>&1; then
     echo "KDE's app cache didn't refresh: run kbuildsycoca6 to see the new icon" >&2
   fi
   if command -v dbus-send >/dev/null && ! dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null; then
