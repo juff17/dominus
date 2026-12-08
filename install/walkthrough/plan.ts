@@ -6,7 +6,7 @@ import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 // install.sh does.
 
 export type Choices = {
-  // The desktop app, built in desktop/ and added to the app menu.
+  // The desktop app, built from desktop/, installed, and added to the app menu.
   desktop: boolean
   // The KDE tray widget; it can only be on under Plasma 6.
   widget: boolean
@@ -37,17 +37,19 @@ export type Probe = {
   chrome: boolean
   // Which of TOOLKITS are installed, at user scope.
   toolkits: readonly string[]
-  // The desktop app is built from this checkout and in the app menu: its npm
-  // packages are current, Electron's binary is there, the launcher runs it.
+  // The desktop app is installed and in the app menu: its npm packages are
+  // current here, Electron's binary is there, a version is installed, and
+  // the launcher runs it.
   desktop: boolean
   // Ubuntu lets Electron sandbox itself only under an AppArmor profile, and
-  // there's none for this checkout's Electron yet.
+  // there's none for the installed versions' Electron yet.
   apparmor: boolean
 }
 
-// What install.sh does with the desktop app: install (npm ci, then build),
-// build only (its packages are current, so nothing to approve), take its
-// launcher away (not picked), or leave it as it is (--links).
+// What install.sh does with the desktop app: install (npm ci, then build and
+// install that build as a new version), build only (the same without npm ci:
+// its packages are current, so nothing to approve), take its launcher and
+// installed copy away (not picked), or leave it as it is (--links).
 export type DesktopStep = 'install' | 'build' | 'off' | 'keep'
 
 export type Plan = {
@@ -167,7 +169,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
   if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for the desktop app\'s Diagrams, with mermaid-cli from npm' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
   if (p.desktop === 'install') {
-    lines.push({ text: 'Desktop app', dim: 'built in desktop/', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' }, { text: '  Dominus in the app menu', dim: '~/.local/share/applications' })
+    lines.push({ text: 'Desktop app', dim: 'built from desktop/, installed in ~/.local/share/dominus-desktop', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' }, { text: '  Dominus in the app menu', dim: '~/.local/share/applications' })
     if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: '/etc/apparmor.d/dominus, so Electron can start (sudo)' })
   }
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)

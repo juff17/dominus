@@ -210,11 +210,19 @@ it lists what's missing the way apt does: `tmux`, `jq` and `imagemagick`
 always, Claude Code, the plugin, the `diagram-pane` plugin, and the desktop
 app (`install/walkthrough/plan.ts`). It installs nothing until you approve.
 
-The desktop app is installed into the checkout: `npm ci` in `desktop/`, a
-build into `desktop/dist`, and `~/.local/share/applications/dominus.desktop`,
-which runs it from there. Once its packages are current, a later run only
-builds it again, with nothing to approve; unticked, its launcher is taken
-away. `./install.sh --desktop` does the desktop app alone.
+The desktop app is built in the checkout (`npm ci` in `desktop/`, a build
+into `desktop/dist`) and installed as a copy outside it, in
+`~/.local/share/dominus-desktop`: `npm pack` of `desktop/` and Electron's
+binary folder, one folder per version, with `current` naming the one in use.
+`~/.local/share/applications/dominus.desktop` runs that copy, so editing
+`desktop/` or switching branch changes nothing until the next update. Once its
+packages are current, a later run only builds and installs it again, with
+nothing to approve; unticked, its launcher and the installed copy are taken
+away. `./install.sh --desktop` does the desktop app alone, and is how to
+update it: it prints the version it replaced and the one it installed. A
+failed build leaves the version in use as it was. An open window keeps
+running its version (the one replaced is kept); the new one starts at the
+next launch.
 
 `./install.sh --links` makes the links (`install/links.sh`):
 

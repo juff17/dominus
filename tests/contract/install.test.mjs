@@ -5,7 +5,7 @@
 // depend on what this machine has. The links go into the sandbox's home.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -95,7 +95,7 @@ test('with no answers yet, the desktop app is picked, and the review lists it', 
   try {
     assert.equal(r.status, 0, r.stderr)
     // The review's colours aside.
-    assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^Desktop app {2}built in desktop\/$/m)
+    assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^Desktop app {2}built from desktop\/, installed in ~\/\.local\/share\/dominus-desktop$/m)
     assert.deepEqual(changes(calls), [])
   } finally {
     box.cleanup()
@@ -341,49 +341,133 @@ test('a dominus marketplace from another checkout is said, and re-read rather th
 })
 
 const LAUNCHER = ['.local', 'share', 'applications', 'dominus.desktop']
+const INSTALLED = ['.local', 'share', 'dominus-desktop']
 
-test('the desktop app turned off takes its launcher away, only when it runs this checkout', () => {
-  const ours = `[Desktop Entry]\nExec="${join(REPO, 'desktop', 'node_modules', 'electron', 'dist', 'electron')}" "${join(REPO, 'desktop')}"\n`
+test('the desktop app turned off takes its launcher away when it is ours, and the installed copy too', () => {
+  const old = `[Desktop Entry]\nExec="${join(REPO, 'desktop', 'node_modules', 'electron', 'dist', 'electron')}" "${join(REPO, 'desktop')}"\n`
   const elsewhere = '[Desktop Entry]\nExec="/elsewhere/desktop/electron"\n'
-  for (const { launcher, kept } of [{ launcher: ours, kept: false }, { launcher: elsewhere, kept: true }]) {
-    const { r, box } = install(['--yes'], { before: b => b.write(join(b.home, ...LAUNCHER), launcher) })
+  const cases = [
+    { launcher: old, kept: false },
+    { launcher: elsewhere, kept: true },
+    { launcher: home => `[Desktop Entry]\nExec="${join(home, ...INSTALLED, 'dominus-desktop')}"\n`, kept: false },
+  ]
+  for (const { launcher, kept } of cases) {
+    const { r, box } = install(['--yes'], {
+      before: b => {
+        b.write(join(b.home, ...LAUNCHER), typeof launcher === 'function' ? launcher(b.home) : launcher)
+        b.write(join(b.home, ...INSTALLED, 'versions', '0.1.0-1', 'app', 'package.json'), '{}')
+      },
+    })
     try {
       assert.equal(r.status, 0, r.stderr + r.stdout)
-      assert.equal(existsSync(join(box.home, ...LAUNCHER)), kept, launcher)
+      assert.equal(existsSync(join(box.home, ...LAUNCHER)), kept, String(launcher))
+      assert.ok(!existsSync(join(box.home, ...INSTALLED)), 'the installed copy is removed')
     } finally {
       box.cleanup()
     }
   }
 })
 
-test('install_desktop runs npm ci only to install, builds every time, and puts Dominus in the app menu', () => {
-  // A checkout with Electron's binary in place, so nothing is fetched, and a
-  // build that leaves a mark; AppArmor's steps go to the sudo stub.
+// A checkout whose desktop/ builds (build.mjs leaves a mark, or fails when
+// $FAIL_BUILD is set) and packs (the npm stub packs package.json and dist/ as
+// npm pack would, or fails when $FAIL_PACK is set), with Electron's binary in place so nothing is fetched.
+// AppArmor's steps go to the sudo stub. run(step, version) sets package.json's
+// version, then calls install_desktop by itself.
+function desktopCheckout() {
   const box = sandbox('install')
+  const checkout = join(box.root, 'checkout')
+  const desktop = join(checkout, 'desktop')
+  const electron = box.write(join(desktop, 'node_modules', 'electron', 'dist', 'electron'), '#!/bin/sh\necho "electron $*"\n')
+  chmodSync(electron, 0o755)
+  box.write(join(desktop, 'node_modules', 'electron', 'dist', 'version'), '45.5.0')
+  box.write(
+    join(desktop, 'build.mjs'),
+    "import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'\nif (process.env.FAIL_BUILD) { console.error('build broke'); process.exit(1) }\nmkdirSync('dist', { recursive: true })\nwriteFileSync('dist/main.js', '// built\\n')\nappendFileSync(process.env.LOG, 'built\\n')\n",
+  )
+  box.write(join(checkout, 'theme', 'dominus.svg'), '<svg/>')
+  const pack = '[ "$1" = pack ] && { [ -n "$FAIL_PACK" ] && exit 1; t=$(mktemp -d); mkdir "$t/package"; cp -r package.json dist "$t/package/"; for d; do :; done; tar -czf "$d/dominus-desktop.tgz" -C "$t" package; }; :'
+  const bin = stubs(box, { npm: `${STUBS.npm}\n${pack}`, sudo: ':', kbuildsycoca6: ':', 'dbus-send': ':' })
+  const log = join(box.root, 'calls.log')
+  const run = (step, version, env = {}) => {
+    box.write(join(desktop, 'package.json'), `${JSON.stringify({ name: 'dominus-desktop', version, main: 'dist/main.js', files: ['dist'] })}\n`)
+    return spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3 DEST=$4 ENV_DEST=$2/.env; install_desktop "$5"', 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
+      env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin`, ...env },
+      encoding: 'utf8',
+    })
+  }
+  const steps = () => readFileSync(log, 'utf8').trim().split('\n').filter(l => l.startsWith('npm ci') || l.startsWith('npm ran') || l === 'built')
+  const root = join(box.home, ...INSTALLED)
+  const current = () => realpathSync(join(root, 'current'))
+  return { box, checkout, desktop, run, steps, root, current }
+}
+
+test('install_desktop runs npm ci only to install, builds every time, and installs a copy the app menu starts', () => {
+  const { box, checkout, desktop, run, steps, root, current } = desktopCheckout()
   try {
-    const checkout = join(box.root, 'checkout')
-    const electron = box.write(join(checkout, 'desktop', 'node_modules', 'electron', 'dist', 'electron'), '#!/bin/sh\n')
-    chmodSync(electron, 0o755)
-    box.write(join(checkout, 'desktop', 'build.mjs'), "import { appendFileSync } from 'node:fs'\nappendFileSync(process.env.LOG, 'built\\n')\n")
-    box.write(join(checkout, 'theme', 'dominus.svg'), '<svg/>')
-    const bin = stubs(box, { npm: STUBS.npm, sudo: ':', kbuildsycoca6: ':', 'dbus-send': ':' })
-    const log = join(box.root, 'calls.log')
-    const run = step =>
-      spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3 DEST=$4; install_desktop "$5"', 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
-        env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin` },
-        encoding: 'utf8',
-      })
-    const steps = () => readFileSync(log, 'utf8').trim().split('\n').filter(l => l.startsWith('npm') || l === 'built')
-    const desktop = join(checkout, 'desktop')
-    let r = run('install')
+    let r = run('install', '0.1.0')
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop} skip=`, 'built'])
-    const launcher = readFileSync(join(box.home, ...LAUNCHER), 'utf8')
-    assert.match(launcher, new RegExp(`^Exec="${electron}" "${desktop}"$`, 'm'))
+    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop} skip=`, 'built', `npm ran in ${desktop} skip=`])
+    assert.match(r.stdout, /Dominus desktop 0\.1\.0 is in the app menu/)
+    const runner = join(root, 'dominus-desktop')
+    assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), new RegExp(`^Exec="${runner}"$`, 'm'))
+    assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), /^StartupWMClass=dominus-desktop$/m)
     assert.equal(readlinkSync(join(box.home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'dominus.svg')), join(checkout, 'theme', 'dominus.svg'))
-    r = run('build')
+    // The copy holds the packed app and Electron, outside the checkout.
+    const first = current()
+    assert.ok(first.startsWith(join(root, 'versions', '0.1.0-')), first)
+    assert.equal(readFileSync(join(first, 'app', 'dist', 'main.js'), 'utf8'), '// built\n')
+    assert.equal(JSON.parse(readFileSync(join(first, 'app', 'package.json'), 'utf8')).version, '0.1.0')
+    // The launcher's script starts that version by its real folder, with this checkout for dominusd.
+    const started = spawnSync(runner, ['--x'], { env: { ...box.env, PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
+    assert.equal(started.stdout, `electron ${join(first, 'app')} --x\n`, started.stderr)
+    assert.match(readFileSync(runner, 'utf8'), new RegExp(`DOMINUS_REPO="\\$\\{DOMINUS_REPO:-${checkout}\\}"`))
+    // Editing the checkout changes nothing installed.
+    box.write(join(desktop, 'dist', 'main.js'), '// edited\n')
+    assert.equal(readFileSync(join(current(), 'app', 'dist', 'main.js'), 'utf8'), '// built\n')
+
+    r = run('build', '0.2.0')
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.deepEqual(steps().slice(3), ['built'], 'build alone: no npm ci')
+    assert.deepEqual(steps().slice(4), ['built', `npm ran in ${desktop} skip=`], 'build alone: no npm ci')
+    assert.match(r.stdout, /Dominus desktop 0\.1\.0 -> 0\.2\.0/)
+    const second = current()
+    assert.ok(second.startsWith(join(root, 'versions', '0.2.0-')), second)
+    // The same Electron is linked, not copied; the version replaced stays for a window still open on it.
+    assert.equal(statSync(join(second, 'electron', 'electron')).ino, statSync(join(first, 'electron', 'electron')).ino)
+    assert.ok(existsSync(first), 'the replaced version stays')
+
+    r = run('build', '0.3.0')
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.deepEqual(readdirSync(join(root, 'versions')).map(v => v.replace(/-.*/, '')).sort(), ['0.2.0', '0.3.0'], 'older ones go')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a failed build leaves the installed version in place and fails with the build error', () => {
+  const { box, run, root, current } = desktopCheckout()
+  try {
+    assert.equal(run('install', '0.1.0').status, 0)
+    const before = current()
+    const r = run('build', '0.2.0', { FAIL_BUILD: '1' })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /build broke/)
+    assert.equal(current(), before)
+    assert.deepEqual(readdirSync(join(root, 'versions')), [before.split('/').pop()])
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a failed pack leaves the installed version in place and nothing half made', () => {
+  const { box, run, root, current } = desktopCheckout()
+  try {
+    assert.equal(run('install', '0.1.0').status, 0)
+    const before = current()
+    const r = run('build', '0.2.0', { FAIL_PACK: '1' })
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /the version in use \(0\.1\.0\) is left as it was/)
+    assert.equal(current(), before)
+    assert.deepEqual(readdirSync(join(root, 'versions')), [before.split('/').pop()])
   } finally {
     box.cleanup()
   }

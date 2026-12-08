@@ -122,7 +122,7 @@ test('the review lists each step and totals what apt fetches', () => {
     "  diagram-pane for the desktop app's Diagrams, with mermaid-cli from npm",
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
     '  playwright from claude-plugins-official, for the tester’s browser',
-    'Desktop app built in desktop/',
+    'Desktop app built from desktop/, installed in ~/.local/share/dominus-desktop',
     '  Electron and its npm packages npm ci',
     '  Dominus in the app menu ~/.local/share/applications',
     '',

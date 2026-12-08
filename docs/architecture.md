@@ -385,14 +385,18 @@ that's open but not the one its window shows can't be seen, so that link
 opens a second tab.
 
 `./install.sh` (with the walkthrough's Desktop app ticked) or
-`./install.sh --desktop` installs its npm packages, builds it, and adds
+`./install.sh --desktop` installs its npm packages, builds it, installs the
+build as a versioned copy in `~/.local/share/dominus-desktop` (so the app
+menu runs that, not the checkout; `--desktop` again is the update), and adds
 Dominus to the app menu with its icon: the Dominus gear
 (`theme/gear-art.ts`), which `theme/build.mjs` draws into
 `theme/dominus.svg`. The Agents widget uses the same icon.
 On Ubuntu 23.10 and later it also asks for sudo once, to write
 `/etc/apparmor.d/dominus`: Ubuntu lets Electron make the user namespaces its
 sandbox is built on only under a profile, and without one Electron aborts at
-start.
+start. The profile names every installed version's Electron with a glob
+(`~/.local/share/dominus-desktop/versions/*/electron/electron`), so an update
+needs no sudo.
 
 Every call carries the token dominusd writes beside its socket at each start
 (`api.token`, readable by you alone), so trying the API by hand is:

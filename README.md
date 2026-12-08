@@ -14,7 +14,7 @@ server.
 | Folder | What's in it | Installed to |
 |---|---|---|
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js); see [`docs/architecture.md`](docs/architecture.md) | run from the checkout, through `~/.local/share/dominus`, a link to it |
-| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built in place and added to the app menu by `./install.sh` when picked, or `./install.sh --desktop` |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built here and installed as a versioned copy in `~/.local/share/dominus-desktop` by `./install.sh` when picked; `./install.sh --desktop` updates it |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here; see [`ghostty/README.md`](ghostty/README.md) | not by `./install.sh`: [link it yourself](ghostty/README.md#install) |
 | [`plasmoid/`](plasmoid) | the KDE Agents panel widget (QML) and its bridge to `dominusd` (`plasmoid/tray/`); KDE only, installed only when picked | `~/.local/share/plasma/plasmoids/`, as one folder |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server; see [The plugin](docs/dominus.md#the-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
@@ -33,7 +33,7 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
 ./install.sh --reconfigure    # asks every page again
 ./install.sh --yes            # approves the review for you (no terminal)
 ./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
-./install.sh --desktop        # only the desktop app: npm ci, a build, the app menu entry
+./install.sh --desktop        # only the desktop app, and how to update it: a build, installed as a new version
 ```
 
 - **Asks first, installs after.** A short walkthrough (Inquirer, in the Verdigris colours) first asks
@@ -46,15 +46,22 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
   desktop app's AppArmor profile).
 - **Answers are kept.** Dominus's own settings go to its Settings (change them in the desktop app
   later), and the rest to `~/.config/dominus/install.json`. A later run asks nothing (unless a
-  question was added since), only installs what's missing, and builds the desktop app again.
-  Unticking the desktop app takes it out of the app menu.
+  question was added since), only installs what's missing, and builds and installs the desktop
+  app again. Unticking the desktop app takes it out of the app menu and removes the installed copy.
 - **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` plugin and the two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your
   settings, skills and other plugins aren't touched.
 - **Live.** `~/.local/share/dominus` is a link to this checkout, so edits to the backend apply at
-  once; the desktop app runs a build, which `./install.sh` makes again. The plugin
+  once. The desktop app is a copy, not the checkout (below). The plugin
   is a copy Claude Code makes when it installs it: after a pull that changes `plugins/dominus/` (a new
   skill or hook), run `./install.sh` again, which updates it, then restart Claude Code or run
   `/reload-plugins`. Install from the main checkout, not a worktree.
+- **The desktop app is a versioned copy.** It's built here and installed in
+  `~/.local/share/dominus-desktop` (one folder per `version` in `desktop/package.json`), and the
+  app menu starts that copy, so editing `desktop/` or switching branch doesn't change it. To
+  update it after a pull, run `./install.sh --desktop`: it builds this checkout, installs the
+  build, and prints the old and new version. A failed build leaves the installed version as it
+  was. An open window keeps running; the new version starts the next time you open Dominus. It
+  runs on Electron's own Node, so switching Node with fnm doesn't affect it.
 - **Safe.** A folder of yours in the way (at `~/.local/share/dominus` or the widget's) is moved to
   `~/.local/state/dominus/backups/<timestamp>/`, outside the checkout so `git clean` can't take
   it. `~/.config/ghostty` isn't touched: the Ghostty workspace installs on its own.

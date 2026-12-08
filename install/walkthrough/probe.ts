@@ -15,10 +15,15 @@ export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const DIAGRAM_DIR = join(REPO, 'plugins', 'diagram-pane')
 const DESKTOP_DIR = join(REPO, 'desktop')
-// What install.sh's install_desktop leaves: Electron's binary, and the
-// launcher in the app menu that runs it on this checkout.
+// What install.sh's install_desktop leaves: Electron's binary in this
+// checkout, the installed copy with the script that starts its version in
+// use, and the launcher in the app menu that runs that script.
 export const ELECTRON = join(DESKTOP_DIR, 'node_modules', 'electron', 'dist', 'electron')
+export const desktopRoot = (): string => join(homedir(), '.local', 'share', 'dominus-desktop')
+export const runnerFile = (): string => join(desktopRoot(), 'dominus-desktop')
 export const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
+// The AppArmor profile attaches to every installed version's Electron.
+export const electronGlob = (): string => join(desktopRoot(), 'versions', '*', 'electron', 'electron')
 const PROFILE = '/etc/apparmor.d/dominus'
 // mermaid.ts renders with it; puppeteer's own Chrome isn't downloaded.
 export { CHROME }
@@ -85,16 +90,19 @@ const read = (file: string): string => {
   }
 }
 
-// Built from this checkout and in the app menu. dist/ isn't asked about:
-// every run builds it again.
+// Its packages current here, installed, and in the app menu. dist/ isn't
+// asked about: every run builds it again and installs that.
 export const desktopReady = (): boolean =>
-  packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) && read(launcherFile()).includes(`"${ELECTRON}"`)
+  packagesCurrent(DESKTOP_DIR) &&
+  existsSync(ELECTRON) &&
+  existsSync(join(desktopRoot(), 'current', 'electron', 'electron')) &&
+  read(launcherFile()).includes(`"${runnerFile()}"`)
 
 // Ubuntu 23.10 and later let a program make user namespaces only under an
-// AppArmor profile that allows it; install.sh writes one naming this
-// checkout's Electron.
+// AppArmor profile that allows it; install.sh writes one naming the installed
+// versions' Electron.
 export const needsProfile = (): boolean =>
-  read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(PROFILE).includes(`"${ELECTRON}"`)
+  read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(PROFILE).includes(`"${electronGlob()}"`)
 
 // apt with no package lists yet (a fresh cloud or container image, before
 // apt update) knows no package at all; an unreadable folder isn't taken for

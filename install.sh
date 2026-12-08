@@ -7,10 +7,13 @@
 #   ./install.sh --reconfigure   asks every page again
 #   ./install.sh --yes           says yes to the review for you (no terminal)
 #   ./install.sh --links         only the links: no questions, sudo or installers
-#   ./install.sh --desktop       only the desktop app (desktop/): its npm
-#                                packages, a build, Dominus in the app menu,
-#                                and on Ubuntu the AppArmor profile Electron
-#                                needs to start (sudo, once)
+#   ./install.sh --desktop       only the desktop app (desktop/), and how to
+#                                update it: its npm packages when they
+#                                changed, a build, that build installed as a
+#                                new version in ~/.local/share/dominus-desktop
+#                                (old and new version printed), Dominus in the
+#                                app menu, and on Ubuntu the AppArmor profile
+#                                Electron needs to start (sudo, once)
 #
 # The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
 # what to install: the desktop app, and under KDE Plasma 6 the tray widget.
@@ -231,16 +234,92 @@ install_plugins() {
   for t in "${toolkits[@]}"; do install_toolkit "$t"; done
 }
 
-# The desktop app: Electron and the rest from npm into desktop/node_modules,
-# a build into desktop/dist, and a launcher in the app menu that runs it from
-# this checkout. It talks to dominusd, which it starts when it isn't running.
-# The window says it is dominus.desktop (package.json's desktopName, Wayland)
-# and dominus-desktop (its X11 class), so a launcher pinned to the taskbar
-# and the running window are one entry. With build, its packages are current
-# (the walkthrough looked), so only the build runs again, for this checkout's
-# code as it is now.
+# The installed desktop app: a copy outside this checkout, so editing
+# desktop/ or switching branch changes nothing in the app menu until the next
+# install or update. Each version gets a folder of its own:
+#   versions/<version>-<stamp>/app       desktop/ as npm pack makes it (package.json, dist/)
+#   versions/<version>-<stamp>/electron  Electron's binary folder, from desktop/node_modules
+#   current                              a link to the version in use
+#   dominus-desktop                      what the launcher runs: current's version
+# Electron runs the bundle on its own Node, so which Node is active later
+# doesn't matter; Node only builds it.
+desktop_root() { printf '%s\n' "$DEST/.local/share/dominus-desktop"; }
+
+# installed_desktop_version: the version current names, or nothing.
+installed_desktop_version() {
+  local pkg
+  pkg=$(desktop_root)/current/app/package.json
+  if [[ -f $pkg ]]; then "$NODE" -p 'require(process.argv[1]).version' "$pkg"; fi
+}
+
+# stage_desktop <dir>: this checkout's build, packed and unpacked into dir/app,
+# and Electron's binary folder into dir/electron. The same Electron as the
+# version in use is hard-linked from it, so an update with no new Electron
+# copies nothing big; a version folder is never written to after this.
+stage_desktop() {
+  local src=$HERE/desktop out=$1 prev tgz
+  # Called from an if, where set -e is off, so each step says it failed.
+  mkdir -p "$out/pack" "$out/app" || return 1
+  (cd "$src" && PATH="$PATH:$(dirname "$NODE")" npm pack --silent --pack-destination "$out/pack" >/dev/null) || return 1
+  tgz=("$out"/pack/*.tgz)
+  tar -xzf "${tgz[0]}" -C "$out/app" --strip-components=1 || return 1
+  rm -r "$out/pack" || return 1
+  prev=$(desktop_root)/current/electron
+  if [[ -f $prev/version && $(cat "$prev/version") == "$(cat "$src/node_modules/electron/dist/version" 2>/dev/null)" ]]; then
+    cp -al "$(readlink -f "$prev")" "$out/electron"
+  else
+    cp -a "$src/node_modules/electron/dist" "$out/electron"
+  fi
+}
+
+# switch_desktop <version folder>: points current at it in one rename, then
+# keeps only it and the one it replaced. That one may still be running: an
+# open window keeps its own files, since the launcher starts a version by its
+# real folder, and the new version runs at the next launch.
+switch_desktop() {
+  local root versions keep v
+  root=$(desktop_root)
+  versions=$root/versions
+  keep=$(readlink -f "$root/current" 2>/dev/null || true)
+  ln -sfn "versions/${1##*/}" "$root/current.new"
+  mv -T "$root/current.new" "$root/current"
+  for v in "$versions"/*/; do
+    v=${v%/}
+    [[ $v == "$1" || $v == "$keep" ]] || rm -rf "$v"
+  done
+}
+
+# The launcher's script: the version current names, by its real folder, with
+# the checkout the app starts dominusd from and the .env it reads.
+write_desktop_runner() {
+  local root
+  root=$(desktop_root)
+  cat >"$root/dominus-desktop" <<EOF
+#!/bin/sh
+# Written by dominus's install.sh: starts the installed desktop app.
+v=\$(readlink -e "$root/current") || {
+  echo "dominus-desktop: nothing installed in $root: run ./install.sh --desktop in $HERE" >&2
+  exit 1
+}
+export DOMINUS_REPO="\${DOMINUS_REPO:-$HERE}" DOMINUS_ENV_FILE="\${DOMINUS_ENV_FILE:-$ENV_DEST}"
+exec "\$v/electron/electron" "\$v/app" "\$@"
+EOF
+  chmod +x "$root/dominus-desktop"
+}
+
+# The desktop app: Electron and the rest from npm into desktop/node_modules, a
+# build into desktop/dist, then that build installed as a new version beside
+# the one in use, and a launcher in the app menu that runs it. It talks to
+# dominusd, which it starts from this checkout when it isn't running. The
+# window says it is dominus.desktop (package.json's desktopName, Wayland) and
+# dominus-desktop (its X11 class), so a launcher pinned to the taskbar and the
+# running window are one entry. With build, its packages are current (the
+# walkthrough looked), so only the build runs again. A failed step leaves the
+# version in use as it was, and fails.
 install_desktop() { # install_desktop <install|build>
   local dir=$HERE/desktop apps=$DEST/.local/share/applications icons=$DEST/.local/share/icons/hicolor/scalable/apps
+  local root old new version_dir
+  root=$(desktop_root)
   if [[ $1 == install ]]; then
     echo "==> [desktop] npm ci"
     # Any npm will do, so one on PATH goes first, as for diagram-pane.
@@ -258,7 +337,21 @@ install_desktop() { # install_desktop <install|build>
     echo "Electron's binary isn't in $dir/node_modules/electron/dist: run node node_modules/electron/install.js there and look at what it says" >&2
     return 1
   fi
-  allow_electron_sandbox "$dir/node_modules/electron/dist/electron" || return 1
+  old=$(installed_desktop_version)
+  new=$("$NODE" -p 'require(process.argv[1]).version' "$dir/package.json")
+  echo "==> [desktop] install $new -> $root"
+  # Staged in a folder of its own, which current names only once it's whole;
+  # one a failed run leaves behind goes when the next run switches.
+  mkdir -p "$root/versions"
+  version_dir=$(mktemp -d "$root/versions/$new-$(date +%Y%m%d%H%M%S)-XXXX")
+  chmod 755 "$version_dir"
+  if ! stage_desktop "$version_dir" || ! allow_electron_sandbox "$root/versions/*/electron/electron"; then
+    rm -rf "$version_dir"
+    echo "Couldn't install the desktop app: the version in use (${old:-none}) is left as it was" >&2
+    return 1
+  fi
+  write_desktop_runner
+  switch_desktop "$version_dir"
   # The icon goes in the icon theme, named, because the taskbar looks a
   # window's icon up by name and doesn't always take a file path. A link, so
   # a new icon from theme/build.mjs needs no install.
@@ -269,7 +362,7 @@ install_desktop() { # install_desktop <install|build>
 Type=Application
 Name=Dominus
 Comment=Your Claude agents, monitors and approvals
-Exec="$dir/node_modules/electron/dist/electron" "$dir"
+Exec="$root/dominus-desktop"
 Icon=dominus
 Terminal=false
 StartupWMClass=dominus-desktop
@@ -284,25 +377,36 @@ EOF
   if command -v dbus-send >/dev/null && ! dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null; then
     echo "KDE wasn't told the icon changed: log out and in to see it" >&2
   fi
-  echo "==> Done: Dominus is in the app menu ($apps/dominus.desktop)"
+  if [[ -z $old ]]; then
+    echo "==> Done: Dominus desktop $new is in the app menu ($apps/dominus.desktop)"
+  else
+    echo "==> Done: Dominus desktop $old -> $new (an open window runs $old until you start it again)"
+  fi
 }
 
-# The desktop app not picked: its launcher goes, if it's this checkout's.
-# desktop/node_modules and dist stay, gitignored in the checkout.
+# The desktop app not picked: its launcher goes, if it's this install's (or
+# one that ran this checkout's desktop/, from before it was installed as a
+# copy), and so does the installed copy.
 remove_desktop() {
-  local launcher=$DEST/.local/share/applications/dominus.desktop
-  grep -qsF "\"$HERE/desktop/" "$launcher" || return 0
-  rm "$launcher"
-  echo "  unlink  ~/.local/share/applications/dominus.desktop (the desktop app is turned off)"
+  local launcher=$DEST/.local/share/applications/dominus.desktop root
+  root=$(desktop_root)
+  if grep -qsF -e "\"$HERE/desktop/" -e "\"$root/" "$launcher"; then
+    rm "$launcher"
+    echo "  unlink  ~/.local/share/applications/dominus.desktop (the desktop app is turned off)"
+  fi
+  if [[ -d $root ]]; then
+    rm -rf "$root"
+    echo "  remove  ~/.local/share/dominus-desktop (the desktop app is turned off)"
+  fi
 }
 
 # Ubuntu 23.10 and later let a program make user namespaces, which Electron's
 # sandbox is built on, only under an AppArmor profile that allows them.
 # Without one Electron falls back to chrome-sandbox, which must be setuid
 # root, and aborts at start, so the launcher does nothing. This writes the
-# allow-all profile Ubuntu ships for VS Code and Obsidian, for this checkout's
-# Electron; npm ci puts the binary back at the same path, so it lasts.
-allow_electron_sandbox() {
+# allow-all profile Ubuntu ships for VS Code and Obsidian, attached to every
+# installed version's Electron by a glob, so an update needs no sudo.
+allow_electron_sandbox() { # allow_electron_sandbox <path or glob of the binary>
   local bin=$1 profile=/etc/apparmor.d/dominus
   [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]] || return 0
   if grep -qsF "\"$bin\"" "$profile"; then return 0; fi
@@ -333,7 +437,13 @@ main() {
     exit 1
   fi
   if [[ $mode == desktop ]]; then
-    install_desktop install
+    # npm ci again only when package-lock.json changed since it last ran
+    # (npm writes its own copy into node_modules), as the walkthrough does.
+    if [[ $HERE/desktop/node_modules/.package-lock.json -nt $HERE/desktop/package-lock.json ]]; then
+      install_desktop build
+    else
+      install_desktop install
+    fi
     return
   fi
   plan=$(mktemp "${TMPDIR:-/tmp}/dominus-plan.XXXXXX")
