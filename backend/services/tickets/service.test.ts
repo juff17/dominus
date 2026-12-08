@@ -81,6 +81,10 @@ function fakeWorld(dir: string) {
 const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', team: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
 
+// Every agent gets --settings (the shared settings); a sandboxed one's hold
+// the sandbox's rules too.
+const sandboxedArgs = (args: readonly string[] = []): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
+
 test('a refresh fetches the board and caches it for the next opening', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -197,7 +201,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
   await fx.start(BOARD.unassigned[0], 'work', true)
   const bg = spawned.find(x => x.cmd === 'claude')
   assert.ok(bg)
-  assert.ok(!bg.args.includes('--settings'), 'the sandbox is off by default')
+  assert.ok(!sandboxedArgs(bg.args), 'the sandbox is off by default')
   const argv = bg.args.join(' ')
   assert.ok(!argv.includes('secret-token'))
   assert.deepEqual(bg.args.slice(0, 3), ['--bg', '--name', 'ENG-1-eng-1-title'])
@@ -277,7 +281,7 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   await fx.start(BOARD.unassigned[0], 'work', true)
   assert.match(scouted[0].at(-1) ?? '', /The work:\nENG-1: ENG-1 title\nComponents: payouts\n\nRetry payouts that failed/)
   assert.equal(spawned.at(-1)?.cwd, payouts)
-  assert.ok(spawned.at(-1)?.args.includes('--settings'), 'Run in the sandbox is on')
+  assert.ok(sandboxedArgs(spawned.at(-1)?.args), 'Run in the sandbox is on')
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Repo: ${payouts}`))
   assert.match(spawned.at(-1)?.args.at(-1) ?? '', /\nFrom the hub: Your shell commands run in a sandbox\./)
   sure = false
@@ -337,7 +341,7 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
     const r = await fx.start(BOARD.unassigned[0], role, false)
     assert.equal(r.tone, 'ok', r.message)
     assert.equal(spawned.at(-1)?.cwd, tree)
-    assert.ok(!spawned.at(-1)?.args.includes('--settings'), 'the sandbox is off')
+    assert.ok(!sandboxedArgs(spawned.at(-1)?.args), 'the sandbox is off')
     const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
     assert.ok(prompt.includes(`Worktree: ${tree} (existing branch ENG-1-retry)`))
     assert.match(prompt.at(-1) ?? '', /You start in the worktree of this ticket's existing branch/)

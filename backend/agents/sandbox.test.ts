@@ -69,7 +69,8 @@ test('a sandboxed agent may not write the checkout the hub runs from, nor the lo
   assert.equal(s.env.AGENT_HUB_LOG_DIR, undefined)
 })
 
-const settingsOf = (argv: string[]) => argv[argv.indexOf('--settings') + 1]
+const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
+const SANDBOX = JSON.parse(SANDBOX_SETTINGS).sandbox
 
 // A deny on a missing path would leave an empty file in its place while each
 // sandboxed command runs: what the denies name is made first, never over
@@ -123,11 +124,11 @@ test('a sandboxed agent never starts in a folder that holds home or this checkou
 
 test('a sandboxed agent follows Settings › General › Allow local sockets, and a spec can say otherwise', () => {
   const task = { kind: 'task', cwd: '/p', prompt: 'go', sandbox: true } as const
-  assert.equal(settingsOf(launch(task).argv), SANDBOX_SETTINGS, 'off by default')
+  assert.deepEqual(settingsOf(launch(task).argv).sandbox, SANDBOX, 'off by default')
   writeFileSync(process.env.AGENT_HUB_SETTINGS!, JSON.stringify({ 'sandbox.localSockets': true }))
-  assert.equal(JSON.parse(settingsOf(launch(task).argv)).sandbox.network.allowAllUnixSockets, true)
-  assert.equal(settingsOf(launch({ ...task, localSockets: false }).argv), SANDBOX_SETTINGS)
-  // An agent outside the sandbox gets no settings, sockets or not.
-  assert.ok(!launch({ ...task, sandbox: false }).argv.includes('--settings'))
+  assert.equal(settingsOf(launch(task).argv).sandbox.network.allowAllUnixSockets, true)
+  assert.deepEqual(settingsOf(launch({ ...task, localSockets: false }).argv).sandbox, SANDBOX)
+  // An agent outside the sandbox gets no sandbox rules, sockets or not.
+  assert.equal(settingsOf(launch({ ...task, sandbox: false }).argv).sandbox, undefined)
   writeFileSync(process.env.AGENT_HUB_SETTINGS!, '{}')
 })

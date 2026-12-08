@@ -10,7 +10,8 @@ import { HUB, type PromptId, compose, instructions, withTyped } from '../setting
 import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
-import { sandboxRefusal, sandboxSettings } from './sandbox.ts'
+import { sandboxRefusal } from './sandbox.ts'
+import { agentSettings } from './shared-settings.ts'
 
 // `model`, `mode` and `effort` are claude's --model, --permission-mode and
 // --effort, left out at 'default'. `images` are those pasted into the
@@ -68,8 +69,8 @@ export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec
 // Every agent runs in the background: `claude --bg`, which prints its id and
 // returns. The desktop app's Session screen shows it with `claude attach`.
 // `refused` says why it mustn't start (sandboxRefusal); startInBackground
-// doesn't then run it.
-export type LaunchPlan = { cwd: string; argv: string[]; name: string; refused?: string }
+// doesn't then run it. `sandboxed` says it runs in Claude Code's sandbox.
+export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; refused?: string }
 
 export const slug = (s: string): string =>
   String(s)
@@ -125,9 +126,14 @@ function options(spec: LaunchSpec): string[] {
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
   if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')
-  if (spec.sandbox && spec.kind !== 'monitor') opts.push('--settings', sandboxSettings(spec.localSockets ?? settings()['sandbox.localSockets']))
+  // Every agent gets the shared settings (shared-settings.ts); a sandboxed
+  // one gets them merged with the sandbox's rules, in the one --settings.
+  opts.push('--settings', agentSettings(sandboxed(spec), spec.localSockets ?? settings()['sandbox.localSockets']))
   return opts
 }
+
+// Monitors never run in the sandbox (sandbox.ts says why).
+const sandboxed = (spec: LaunchSpec): boolean => Boolean(spec.sandbox) && spec.kind !== 'monitor'
 
 function job(spec: LaunchSpec): { prompt: string; name: string } {
   const mon = spec.kind === 'monitor' ? monitor(spec.skill) : undefined
@@ -168,9 +174,10 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   const { prompt: told, name } = job(spec)
   // A prompt that starts with - would read as an option.
   const prompt = told.startsWith('-') ? ` ${told}` : told
-  const refused = opts.includes('--settings') ? sandboxRefusal(spec.cwd) : null
+  const sandbox = sandboxed(spec)
+  const refused = sandbox ? sandboxRefusal(spec.cwd) : null
   const named = spec.kind === 'task' ? [] : ['--name', name]
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, ...(refused ? { refused } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, sandboxed: sandbox, ...(refused ? { refused } : {}) }
 }
 
 // The job id claude --bg printed ("backgrounded · 4bf9ec39", then hints like

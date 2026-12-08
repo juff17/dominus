@@ -47,7 +47,7 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
     return { err: plan.refused, ran: false, out: '', name: plan.name, jobId: '' }
   }
   // What the sandbox's denies name, made first (agents/sandbox.ts MADE).
-  if (plan.argv.includes('--settings')) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
+  if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
   const { exit, out, error } = await startBg(w.spawn, w.claude, plan, cwd)
   if (error) {
     w.log.error(said.failed, { id: what.id, cmd, err: error.message })

@@ -110,12 +110,16 @@ export function prepareSandbox(warn: (path: string, err: unknown) => void = () =
 // settings go as JSON on the command line rather than a file, so nothing a
 // sandboxed agent can write is read by the next one's claude. A second
 // --settings file wouldn't do: claude reads only one.
+export type SandboxSettings = typeof sandboxFile & { env: Record<string, string> }
 export function sandboxSettings(localSockets: boolean): string {
-  const s: typeof sandboxFile & { env: Record<string, string> } = structuredClone(sandboxFile)
+  return JSON.stringify(sandboxRules(localSockets))
+}
+export function sandboxRules(localSockets: boolean): SandboxSettings {
+  const s: SandboxSettings = structuredClone(sandboxFile)
   if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
   const checkout = real(dirname(CONF))
   s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...checkoutDenies(checkout)]
   s.env = { ...s.env, AGENT_HUB_SANDBOX_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
-  return JSON.stringify(s)
+  return s
 }
 export const SANDBOX_SETTINGS = sandboxSettings(false)

@@ -7,6 +7,9 @@ import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification
 import { counts, lanes, monitorsOf, watches } from './board.ts'
 import { jobIdOf, launch } from './launch.ts'
 import { SANDBOX_SETTINGS } from './sandbox.ts'
+import { agentSettings } from './shared-settings.ts'
+
+const SHARED = agentSettings(false, false)
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
 import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
@@ -567,10 +570,10 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
 
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
   const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
-  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', "fix the user's page"])
+  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', '--settings', SHARED, "fix the user's page"])
   assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
   const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
-  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', 'write docs'])
+  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', '--settings', SHARED, 'write docs'])
   const bw = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true })
   assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
   assert.ok(!bw.argv.includes('--name'))
@@ -599,7 +602,7 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/u/gad/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', '--settings', SHARED, '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
   // Monitors' attach options go after the target, on one line.
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'until: merged;\n brief: be  quick ' })
   assert.equal(attached.argv.at(-1), '/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick')
@@ -632,11 +635,14 @@ test('clean strips escape sequences from other people\'s text', () => {
 })
 
 test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
-  const settings = (argv: string[]) => argv[argv.indexOf('--settings') + 1]
-  assert.ok(!launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.includes('--settings'))
-  assert.equal(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv), SANDBOX_SETTINGS)
-  assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], sandbox: true }).argv), SANDBOX_SETTINGS)
-  assert.ok(!launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true }).argv.includes('--settings'))
+  const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
+  const rules = JSON.parse(SANDBOX_SETTINGS).sandbox
+  assert.equal(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).sandbox, undefined)
+  assert.deepEqual(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).sandbox, rules)
+  assert.deepEqual(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], sandbox: true }).argv).sandbox, rules)
+  const mon = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true })
+  assert.equal(settings(mon.argv).sandbox, undefined)
+  assert.equal(mon.sandboxed, false)
   const told = launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv.at(-1) ?? ''
   assert.match(told, /^From the hub: Your shell commands run in a sandbox\..*\n\nMy prompt:\ngo$/s, 'the rules go first, the prompt last')
   assert.ok(!(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1) ?? '').includes(SANDBOX), 'no rules without the sandbox')
