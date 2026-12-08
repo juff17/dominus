@@ -1,10 +1,10 @@
 import { spawn as nodeSpawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import type { Agent } from '../agents/classify.ts'
 import { logger } from '../core/log.ts'
-import { conf } from '../core/paths.ts'
 import type { DetachedSpawn } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
@@ -17,12 +17,13 @@ const servers = tmuxOf({ log })
 // (ghostty/layout.conf's set-titles-string).
 export type Shown = { ok: boolean; message: string; raise?: boolean; layout?: string }
 export type Reachable = Pick<Agent, 'id' | 'title' | 'pane' | 'jobId'>
-export type DesktopOptions = { electron?: string; app?: string; spawn?: DetachedSpawn }
+export type DesktopOptions = { launcher?: string; spawn?: DetachedSpawn }
 
-// The desktop app as ./install.sh --desktop builds it, in this checkout.
+// The launcher of the copy ./install.sh --desktop installs, as the app menu
+// runs it. Not this checkout's desktop/: AppArmor lets only the installed
+// Electron make its sandbox, so the checkout's aborts at start.
 // DOMINUS_DESKTOP_APP moves it, so tests never start the real one.
-const DESKTOP = process.env.DOMINUS_DESKTOP_APP || join(conf('..'), 'desktop')
-const ELECTRON = join(DESKTOP, 'node_modules', 'electron', 'dist', 'electron')
+const LAUNCHER = process.env.DOMINUS_DESKTOP_APP || join(homedir(), '.local', 'share', 'dominus-desktop', 'dominus-desktop')
 
 // Takes you to the agent: a tab is shown in its Ghostty window, and an agent
 // with no tab (a background one) in the desktop app.
@@ -44,11 +45,11 @@ async function goToTab(a: Reachable, pane: NonNullable<Reachable['pane']>): Prom
 // Starts the desktop app, or brings its window forward when it runs: it
 // keeps one instance, and a second start hands over to it. Answers before
 // the window shows.
-export function openDesktop(message = t('tray.go.desktop'), { electron = ELECTRON, app = DESKTOP, spawn = nodeSpawn }: DesktopOptions = {}): Shown {
-  if (!existsSync(electron)) return { ok: false, message: t('tray.go.noDesktop') }
-  const child = spawn(electron, [app], { detached: true, stdio: 'ignore' })
-  child.on('error', err => log.error('desktop not started', { cmd: [electron, app], err }))
+export function openDesktop(message = t('tray.go.desktop'), { launcher = LAUNCHER, spawn = nodeSpawn }: DesktopOptions = {}): Shown {
+  if (!existsSync(launcher)) return { ok: false, message: t('tray.go.noDesktop') }
+  const child = spawn(launcher, [], { detached: true, stdio: 'ignore' })
+  child.on('error', err => log.error('desktop not started', { cmd: [launcher], err }))
   child.unref()
-  log.info('desktop opened', { cmd: [electron, app] })
+  log.info('desktop opened', { cmd: [launcher] })
   return { ok: true, message }
 }
