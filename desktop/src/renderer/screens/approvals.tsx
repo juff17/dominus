@@ -12,7 +12,9 @@ type Proposal = ProposalSummary & {
   body: string | null
   briefing: string | null
   thread: { author?: string; body?: string; where?: string; url?: string } | null
-  comment: { path: string; line: number; side?: string; sha?: string } | null
+  // url: its line in the PR's diff on the web; around: the diff lines
+  // around it, when they could be read as it was proposed.
+  comment: Comment | null
   // A comment's reason, for you alone: never posted.
   context: string | null
   alwaysSetting: string | null
@@ -245,6 +247,52 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           →
         </button>
       </header>
+      {/* The actions sit above what they act on, so Reject is in view without
+          scrolling past a long body or diff. */}
+      <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
+        <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
+          {p.push && !diff.data ? (
+            <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once all of it has been on screen.'}</span>
+          ) : p.push && files.length ? (
+            <>
+              <span style={{ color: allSeen ? 'var(--green)' : 'var(--yellow)' }}>
+                {files.filter(f => seen.has(f.path)).length} of {files.length} files seen.
+              </span>{' '}
+              {allSeen ? '' : 'Approve unlocks once all of it has been on screen.'}
+            </>
+          ) : (
+            ''
+          )}
+        </span>
+        {agent && (
+          <button type="button" class="b b-line" onClick={() => openAgent(agent)}>
+            Go to session
+          </button>
+        )}
+        {/* A comment's card links its own line instead. */}
+        {p.pr?.url && !p.comment && (
+          <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
+            PR ↗
+          </button>
+        )}
+        {failed ? (
+          <button type="button" class="b b-line" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
+            Dismiss
+          </button>
+        ) : (
+          <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
+            Reject
+          </button>
+        )}
+        {p.canAlways && (
+          <button type="button" class="b b-line" disabled={busy || p.isRunning || !allSeen} onClick={() => void approve(true)}>
+            Approve always
+          </button>
+        )}
+        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allSeen || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
+          {p.isRunning || busy ? 'Running…' : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
+        </button>
+      </div>
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {failed && <div class="banner">This failed: {p.result?.message ?? 'no reason given'}. Approve tries it again; Dismiss drops it.</div>}
         {p.briefing && (
@@ -264,14 +312,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             </div>
           </div>
         )}
-        {p.comment && <CommentPlace pr={p.pr} comment={p.comment} />}
+        {p.comment && <Place comment={p.comment} cwd={agent?.cwd} mr={isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
         {p.open && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <span class="lbl">{isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}</span>
             <b data-testid="open-title">{p.open.title}</b>
           </div>
         )}
-        {p.body !== null && (
+        {p.body !== null && !p.comment && (
           <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             <span class="lbl">{p.isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
             <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
@@ -360,49 +408,57 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           </>
         )}
       </div>
-      <footer style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '12px 22px', borderTop: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
-        <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
-          {p.push && !diff.data ? (
-            <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once all of it has been on screen.'}</span>
-          ) : p.push && files.length ? (
-            <>
-              <span style={{ color: allSeen ? 'var(--green)' : 'var(--yellow)' }}>
-                {files.filter(f => seen.has(f.path)).length} of {files.length} files seen.
-              </span>{' '}
-              {allSeen ? '' : 'Approve unlocks once all of it has been on screen.'}
-            </>
-          ) : (
-            ''
-          )}
+    </section>
+  )
+}
+
+type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: boolean }
+type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
+
+// Where a review comment goes: the diff lines around its line, the comment
+// drawn under that line as the PR will show it (edited there), and the file
+// and the line to open, so it's plain what those open.
+function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Comment; cwd?: string; mr: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
+  const lines = c.around ?? []
+  const at = lines.findIndex(l => l.at)
+  const row = (l: ContextLine, i: number) => (
+    <span key={i} class={`ln ${l.kind}`} style={l.at ? { boxShadow: 'inset 3px 0 var(--patina)' } : undefined}>
+      <span class="n">{l.old ?? ''}</span>
+      <span class="n">{l.new ?? ''}</span>
+      <span style={{ width: 14, flexShrink: 0 }}>{l.kind === 'add' ? '+' : l.kind === 'del' ? '−' : ' '}</span>
+      <span>{l.text}</span>
+    </span>
+  )
+  return (
+    <section aria-label="Where it goes" data-testid="comment-place" style={{ display: 'flex', flexDirection: 'column', borderRadius: 12, border: '1px solid var(--surface0)', overflow: 'hidden' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '8px 8px 8px 12px', background: 'var(--mantle)', borderBottom: '1px solid var(--surface0)' }}>
+        <span class="lbl">Where it goes</span>
+        <span class="mono ellipsis grow" style={{ fontSize: 12 }}>
+          {c.path} · line {c.line}
+          {c.side === 'LEFT' ? ' of the old file' : ''}
         </span>
-        {agent && (
-          <button type="button" class="b b-line" onClick={() => openAgent(agent)}>
-            Go to session
-          </button>
-        )}
-        {p.pr?.url && (
-          <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
-            PR ↗
-          </button>
-        )}
-        {failed ? (
-          <button type="button" class="b b-line" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
-            Dismiss
-          </button>
-        ) : (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
-            Reject
-          </button>
-        )}
-        {p.canAlways && (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning || !allSeen} onClick={() => void approve(true)}>
-            Approve always
-          </button>
-        )}
-        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allSeen || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
-          {p.isRunning || busy ? 'Running…' : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
+        {/* The file in the proposing session's checkout: with the session
+            gone there's no knowing which checkout it read. */}
+        <button type="button" class="b b-line" disabled={!cwd} title={cwd ? undefined : 'Its session is gone, so there is no checkout to open'} onClick={() => cwd && void D().open.file(`${cwd.replace(/\/+$/, '')}/${c.path}`, c.line).then(opened)}>
+          Open file in editor
         </button>
-      </footer>
+        {c.url && (
+          <button type="button" class="b b-line" onClick={() => void D().open.url(c.url as string).then(opened)}>
+            Open line in {mr} ↗
+          </button>
+        )}
+      </div>
+      <div class="diff" style={{ display: 'flex', flexDirection: 'column', padding: '6px 0' }}>
+        {lines.slice(0, at + 1).map(row)}
+        <div style={{ margin: lines.length ? '6px 12px 8px 102px' : '6px 12px', padding: '10px 12px', borderRadius: 10, border: '1px solid var(--patina)', background: 'var(--base)', display: 'flex', flexDirection: 'column', gap: 8, fontFamily: 'var(--font-ui)', whiteSpace: 'normal' }}>
+          <span class="sub" style={{ fontSize: 12 }}>
+            {lines.length ? `Your comment on line ${c.line}` : `Your comment on line ${c.line} (the diff around it wasn't read)`}
+            {isEditable ? ' · edit it before you post' : ''}
+          </span>
+          <textarea class="textarea" aria-label="Body" rows={4} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
+        </div>
+        {lines.slice(at + 1).map((l, i) => row(l, at + 1 + i))}
+      </div>
     </section>
   )
 }
@@ -476,31 +532,13 @@ function SideBySide({ text, path }: { text: string; path: string }) {
 
 const openLink = (url: string) => void D().open.url(url).then(opened)
 
-// Where the comment goes: its line on the forge, at the commit it was read
-// on. A line of the old file is on the base's side, which that commit
-// doesn't show, so it stays text.
-function CommentPlace({ pr, comment }: { pr: Proposal['pr']; comment: NonNullable<Proposal['comment']> }) {
-  const where = `${comment.path}:${comment.line}`
-  const url = comment.side === 'LEFT' ? null : codeUrl(pr, comment.sha, comment.path, comment.line)
-  return url ? (
-    <button type="button" class="link mono" style={{ fontSize: 12, alignSelf: 'flex-start', color: 'var(--blue)' }} title={url} onClick={() => openLink(url)}>
-      {where} ↗
-    </button>
-  ) : (
-    <span class="mono sub" style={{ fontSize: 12 }}>
-      {where}
-      {comment.side === 'LEFT' ? ' (old file)' : ''}
-    </span>
-  )
-}
-
 // Why the agent makes the comment, for you alone: never posted. The code
 // it names opens on the forge at the commit the comment was read on.
 function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: string }) {
   const parts = useMemo(() => pieces(text, (path, start, end) => codeUrl(pr, sha, path, start, end)), [text, pr?.url, sha])
   return (
     <div data-testid="comment-context" style={{ padding: '10px 12px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
-      <span class="lbl">Why it comments · only you see this, it isn't posted</span>
+      <span class="lbl">Why</span>
       <div style={{ marginTop: 4, whiteSpace: 'pre-wrap', lineHeight: '20px' }}>
         {parts.map((x, i) =>
           x.url ? (

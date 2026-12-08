@@ -12,13 +12,15 @@
 // unrouted POST prints nothing.
 
 import { spawnSync } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { type RunResult, run } from '../../../backend/core/proc.ts'
 import type { Clock, Exec } from '../../../backend/services/proposals/types.ts'
 
-export type Call = { cli: string; method: string; path: string; argv: string[]; fields: Record<string, string> }
+// `json` is the body an --input file held, read as the call ran (the file
+// is gone after).
+export type Call = { cli: string; method: string; path: string; argv: string[]; fields: Record<string, string>; json?: unknown }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const ok = (out: string): RunResult => ({ ok: true, out, err: '', exit: 0 })
@@ -32,9 +34,14 @@ export function fakeForge(routes: Record<string, unknown> = {}) {
     let method = 'GET'
     let path: string | null = null
     const fields: Record<string, string> = {}
+    let json: unknown
     for (let i = 0; i < rest.length; i++) {
       const a = rest[i]
-      if (a === '--hostname' || a === '-X' || a === '--method') {
+      if (a === '--input') {
+        json = JSON.parse(readFileSync(rest[i + 1], 'utf8'))
+        i++
+      } else if (a === '-H' || a === '--header') i++
+      else if (a === '--hostname' || a === '-X' || a === '--method') {
         if (a !== '--hostname') method = rest[i + 1]
         i++
       } else if (a === '-f' || a === '-F' || a === '--raw-field' || a === '--field') {
@@ -44,7 +51,7 @@ export function fakeForge(routes: Record<string, unknown> = {}) {
         i++
       } else if (path === null) path = a
     }
-    calls.push({ cli, method, path: path ?? '', argv, fields })
+    calls.push({ cli, method, path: path ?? '', argv, fields, ...(json === undefined ? {} : { json }) })
     let r: unknown = MISSING
     for (const key of [`${method} ${path}`, path ?? '']) {
       if (Object.hasOwn(routes, key)) {

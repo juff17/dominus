@@ -4,6 +4,7 @@
 // fail when a route dominusd serves is missing from the spec, or the spec
 // names one nobody called.
 
+import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -68,9 +69,9 @@ test('health and the snapshot: every agent in its state, the proposals and the n
   assert.equal(byId['s-stopped'].isStopped, true)
   assert.equal(byId['s-mon'].monitors.length, 1)
   assert.equal(byId['s-mon'].isWatcher, true)
-  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail', '1006-comment-gad'])
+  assert.deepEqual(s.proposals.map(p => p.id).sort(), ['1001-push-gad', '1002-reply-ci', '1003-retry', '1004-push-fail', '1006-comment-gad', '1007-comment-ci'])
   assert.equal(s.notes[0].title, 'Pipeline passed')
-  assert.equal(s.counts.proposals, 5)
+  assert.equal(s.counts.proposals, 6)
   // Handed back: shown apart, not counted.
   assert.deepEqual(s.handed.map(p => [p.id, p.status, p.agentId]), [['1005-jira-handed', 'handed', 's-mon']])
   assert.equal((await get('/v1/agents')).body.agents.length, s.agents.length)
@@ -297,7 +298,10 @@ test('close: refused while it works; an idle background agent is ended', async (
 
 test('proposals: listed, read whole, and a push’s diff whole or by commit', async () => {
   const list = (await get('/v1/proposals')).body.proposals
-  assert.equal(list.length, 5)
+  assert.equal(list.length, 6)
+  // A comment says where its line is in the MR's diff on the web.
+  const sha1 = createHash('sha1').update('.gitlab-ci.yml').digest('hex')
+  assert.equal((await get('/v1/proposals/1007-comment-ci')).body.comment.url, `https://gitlab.example.com/jl/ci-playground/-/merge_requests/128/diffs#${sha1}_10_12`)
   const comment = (await get('/v1/proposals/1006-comment-gad')).body
   assert.deepEqual([comment.context, comment.comment.sha], ['The caller at lib/run.js:10-12 already retries. See https://example.com/retries.', 'abc1234'])
   assert.equal((await get('/v1/proposals/1001-push-gad')).body.context, null)

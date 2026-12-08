@@ -329,6 +329,24 @@ export async function world() {
     thread: { id: 'note:12', author: 'amy', where: '.gitlab-ci.yml:12', body: 'Cache it per branch?' },
     body: 'Done: the image is cached per branch.',
   })
+  // A reviewer's comment on a line of an MR's diff.
+  proposal({
+    id: '1007-comment-ci',
+    kind: 'comment',
+    at: min(4),
+    title: 'Comment on .gitlab-ci.yml:12',
+    claude_session: 's-mon',
+    key: 'comment:RIGHT:.gitlab-ci.yml:12:0123456789ab',
+    pr: { key: 'gitlab.example.com/jl/ci-playground#128', url: 'https://gitlab.example.com/jl/ci-playground/-/merge_requests/128', host: 'gitlab.example.com', project: 'jl/ci-playground', number: 128, forge: 'gitlab', repo: 'ci-playground', ref: '!128' },
+    comment: { path: '.gitlab-ci.yml', line: 12, side: 'RIGHT', sha: 'h1', refs: { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }, lines: [10, 12],
+      around: [
+        { old: 9, new: 11, kind: '', text: 'build:' },
+        { old: 10, new: 12, kind: '', text: '  cache: {', at: true },
+        { old: null, new: 13, kind: 'add', text: '    key: $CI_COMMIT_REF_SLUG' },
+      ],
+    },
+    body: '[nit] Cache the image per branch.',
+  })
   proposal({ id: '1003-retry', kind: 'retry', at: min(3), title: 'Retry test:unit on !128', claude_session: 's-mon', job: { name: 'test:unit', url: 'https://gitlab.example.com/g/r/-/jobs/9' } })
   proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jl/broken', claude_session: 's-mon', worktree: gad, lease: shas.lease, head: shas.head, commits: [] })
   // A reviewer's comment, with its context for the user alone.

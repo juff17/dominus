@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { comment, keptLine } from './review.ts'
+import { comment, commentLink, excerpt, keptLine } from './review.ts'
 import type { Fetch, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -69,15 +69,13 @@ test('a GitLab comment posts on the diff it was read on, not the newest', async 
   b.forge.reset()
   await b.approve(p)
   assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${MR}/discussions`]])
-  assert.deepEqual(b.forge.posts()[0].fields, {
+  // One JSON body with position an object: glab's -f 'position[x]=v' would
+  // send flat keys GitLab ignores, posting a plain comment off the diff.
+  const [post] = b.forge.posts()
+  assert.deepEqual(post.fields, {})
+  assert.deepEqual(post.json, {
     body: 'Off by one?',
-    'position[position_type]': 'text',
-    'position[base_sha]': 'b1',
-    'position[start_sha]': 's1',
-    'position[head_sha]': 'h1',
-    'position[new_path]': 'a.py',
-    'position[old_path]': 'a.py',
-    'position[new_line]': '7',
+    position: { position_type: 'text', base_sha: 'b1', start_sha: 's1', head_sha: 'h1', new_path: 'a.py', old_path: 'a.py', new_line: 7 },
   })
 })
 
@@ -89,10 +87,10 @@ test('a GitLab comment on a kept line names both its lines and a renamed file’
   const c = p.comment as Record<string, unknown>
   assert.deepEqual([c.lines, c.old_path, c.new_path], [[12, 15], 'old.py', 'a.py'], 'keep = 4: old line 12, new line 15')
   await b.approve(p)
-  const fields = b.forge.posts()[0].fields
+  const position = (b.forge.posts()[0].json as { position: Record<string, unknown> }).position
   assert.deepEqual(
-    ['position[old_path]', 'position[new_path]', 'position[old_line]', 'position[new_line]'].map(k => fields[k]),
-    ['old.py', 'a.py', '12', '15'],
+    ['old_path', 'new_path', 'old_line', 'new_line'].map(k => position[k]),
+    ['old.py', 'a.py', 12, 15],
   )
   // No /diffs (a GitLab before 15.7): proposed as before, on the line alone.
   b.forge.serve({ [`${MR}/diffs?per_page=100&page=1`]: { _exit: 1, _stderr: 'HTTP 404: Not Found' } })
@@ -157,4 +155,39 @@ test('a proposal that names no version of the diff is not posted', async () => {
   const p = { id: 'p1', kind: 'comment', status: 'pending', at: 1, session: 's', title: '', key: '', body: 'x', comment: { path: 'a.py', line: 1, side: 'RIGHT' }, pr: { key: 'gitlab.com/g/gad#5', url: GL_URL, number: 5, forge: 'gitlab', repo: 'gad', ref: '!5' } }
   await assert.rejects(b.approve(p), /names no version of the MR's diff/)
   assert.deepEqual(b.forge.posts(), [])
+})
+
+test('commentLink: the line in the PR diff on GitHub, the file or kept line in the MR diff on GitLab', () => {
+  const sha256 = createHash('sha256').update('src/a.py').digest('hex')
+  const sha1 = createHash('sha1').update('src/a.py').digest('hex')
+  assert.equal(commentLink({ pr: { url: `${URL}/files` }, comment: { path: 'src/a.py', line: 4, side: 'RIGHT' } }), `${URL}/files#diff-${sha256}R4`)
+  assert.equal(commentLink({ pr: { url: URL }, comment: { path: 'src/a.py', line: 4, side: 'LEFT' } }), `${URL}/files#diff-${sha256}L4`)
+  assert.equal(commentLink({ pr: { url: GL_URL }, comment: { path: 'src/a.py', line: 4, side: 'RIGHT' } }), `${GL_URL}/diffs#${sha1}`)
+  assert.equal(commentLink({ pr: { url: GL_URL }, comment: { path: 'old.py', new_path: 'src/a.py', line: 4, side: 'RIGHT', lines: [2, 4] } }), `${GL_URL}/diffs#${sha1}_2_4`)
+  assert.equal(commentLink({ pr: null, comment: { path: 'a', line: 1 } }), null)
+})
+
+test('excerpt: the comment’s line and three either side, within its hunk', () => {
+  const diff = '@@ -10,4 +12,5 @@ def f():\n ctx = 1\n-old = 2\n+new = 2\n+more = 3\n keep = 4\n@@ -40,2 +43,2 @@\n far = 1\n away = 2\n'
+  assert.deepEqual(excerpt(diff, 14, 'RIGHT'), [
+    { old: 10, new: 12, kind: '', text: 'ctx = 1' },
+    { old: 11, new: null, kind: 'del', text: 'old = 2' },
+    { old: null, new: 13, kind: 'add', text: 'new = 2' },
+    { old: null, new: 14, kind: 'add', text: 'more = 3', at: true },
+    { old: 12, new: 15, kind: '', text: 'keep = 4' },
+  ])
+  assert.deepEqual(excerpt(diff, 11, 'LEFT', 1)?.map(l => [l.text, l.at ?? false]), [['ctx = 1', false], ['old = 2', true], ['new = 2', false]])
+  assert.deepEqual(excerpt(diff, 44, 'RIGHT')?.map(l => l.text), ['far = 1', 'away = 2'])
+  assert.equal(excerpt(diff, 30, 'RIGHT'), null)
+})
+
+test('a comment keeps the lines around it, from the PR’s patch or the MR’s diff', async () => {
+  const patch = '@@ -1,2 +1,3 @@\n a\n+b\n c\n'
+  const gh = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } }, 'repos/u/gad/pulls/91/files?per_page=100&page=1': [{ filename: 'x.py', patch }] })
+  const p = await gh.propose({ prUrl: URL, path: 'x.py', line: 2, body: 'Why b?' })
+  assert.deepEqual((p.comment as { around: unknown[] }).around.map(l => (l as { text: string }).text), ['a', 'b', 'c'])
+  const read = { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }
+  const gl = box({ [MR]: { sha: 'h1', diff_refs: read }, [`${MR}/diffs?per_page=100&page=1`]: [{ old_path: 'x.py', new_path: 'x.py', diff: patch }] })
+  const q = await gl.propose({ prUrl: GL_URL, path: 'x.py', line: 2, body: 'Why b?' })
+  assert.deepEqual((q.comment as { around: { at?: true }[] }).around.map(l => l.at ?? false), [false, true, false])
 })

@@ -2153,7 +2153,25 @@ components:
             body: { type: [string, 'null'] }
             briefing: { type: ['object', 'string', 'null'] }
             thread: { type: ['object', 'null'] }
-            comment: { type: ['object', 'null'] }
+            comment:
+              type: ['object', 'null']
+              description: A review comment's place in the diff, as it was proposed
+              properties:
+                path: { type: string }
+                line: { type: integer }
+                url: { type: ['string', 'null'], description: "The comment's line in the PR's or MR's diff on the web (its file, for a GitLab line the change added or removed)" }
+                around:
+                  type: array
+                  description: The diff lines around the comment, up to three either side within its hunk, as read when it was proposed; absent when they could not be read
+                  items:
+                    type: object
+                    required: [old, new, kind, text]
+                    properties:
+                      old: { type: ['integer', 'null'] }
+                      new: { type: ['integer', 'null'] }
+                      kind: { type: string, enum: ['add', 'del', ''] }
+                      text: { type: string }
+                      at: { type: boolean, description: The comment's own line }
             context: { type: [string, 'null'], description: "A comment's reason, for you only: never posted" }
             alwaysSetting: { type: [string, 'null'], description: The setting Approve always changes }
             push:

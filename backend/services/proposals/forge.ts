@@ -5,6 +5,10 @@
 // the Exec the kind was handed (dominusd's process groups, a test's fake),
 // never spawned here.
 
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
 import { ApiError, AuthError, type Call, type Repo, api, cliCall, commitParents, loginHint, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
 import { logger } from '../../core/log.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
@@ -103,6 +107,24 @@ export async function send(cx: Sender, f: Repo, path: string, method = 'POST', f
   for (const [k, v] of Object.entries(typed)) cmd.push('-F', `${k}=${text(v)}`)
   const out = await call(cx)(cmd)
   return out.trim() ? JSON.parse(out) : null
+}
+
+// A call whose body is JSON with objects in it, such as a GitLab diff
+// comment's `position`. glab has no key[sub]=v syntax: -f 'position[x]=v'
+// sends a key literally named "position[x]", which GitLab ignores, posting
+// the comment as a plain one. The body goes in a file of its own (exec has
+// no stdin), removed once the call is done.
+export async function sendJson(cx: Sender, f: Repo, path: string, body: Record<string, unknown>, method = 'POST'): Promise<unknown> {
+  cx.clock.inTime('sending it')
+  const dir = mkdtempSync(join(tmpdir(), 'dominus-body-'))
+  try {
+    const file = join(dir, 'body.json')
+    writeFileSync(file, JSON.stringify(body), { mode: 0o600 })
+    const out = await call(cx)([f.cli, 'api', '--hostname', f.host, '-X', method, path, '-H', 'Content-Type: application/json', '--input', file])
+    return out.trim() ? JSON.parse(out) : null
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 }
 
 // Whether a pipeline on `ref` at `sha` tests MR `iid`'s head commit `head`.

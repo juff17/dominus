@@ -4,8 +4,8 @@
 import { createHash } from 'node:crypto'
 
 import { isRecord, rec, str } from '../../core/json.ts'
-import { ApiError, AuthError, type Repo, api } from '../../core/forge.ts'
-import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send } from './forge.ts'
+import { ApiError, AuthError, type Repo, api, parsePrUrl } from '../../core/forge.ts'
+import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
 import type { Kind, ProposeCx, Ran, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -50,10 +50,71 @@ export function keptLine(diff: string, line: number, side: Side): [number, numbe
   return null
 }
 
+// A diff line as the review shows it around a comment: its numbers in the
+// old and new file (null on the side it isn't), what the change did to it,
+// and whether it's the comment's own line.
+export type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: true }
+
+const CONTEXT = 3
+const MOST_TEXT = 400
+
+// The comment's line and up to `n` lines either side of it, from one file's
+// unified diff, within its hunk; null for a line the diff doesn't hold.
+export function excerpt(diff: string, line: number, side: Side, n = CONTEXT): ContextLine[] | null {
+  const hunks: ContextLine[][] = []
+  let old = 0
+  let now = 0
+  for (const text of lines(diff)) {
+    const m = HUNK.exec(text)
+    if (m) {
+      old = Number(m[1])
+      now = Number(m[2])
+      hunks.push([])
+      continue
+    }
+    const hunk = hunks.at(-1)
+    if (!hunk || text.startsWith('\\')) continue
+    const body = Array.from(text.slice(1)).slice(0, MOST_TEXT).join('')
+    if (text.startsWith('+')) hunk.push({ old: null, new: now++, kind: 'add', text: body })
+    else if (text.startsWith('-')) hunk.push({ old: old++, new: null, kind: 'del', text: body })
+    else hunk.push({ old: old++, new: now++, kind: '', text: body })
+  }
+  for (const hunk of hunks) {
+    const i = hunk.findIndex(l => (side === 'RIGHT' ? l.new : l.old) === line)
+    if (i < 0) continue
+    return hunk.slice(Math.max(0, i - n), i + n + 1).map((l, j) => (j === Math.min(i, n) ? { ...l, at: true } : l))
+  }
+  return null
+}
+
+// The lines around the comment on GitHub, from the PR's files' patches;
+// nothing when they can't be read or the line isn't in them.
+async function githubContext(cx: Caller, f: Repo, number: number, path: string, line: number, side: Side): Promise<Record<string, unknown>> {
+  for (let page = 1; page <= 30; page++) {
+    let files: unknown
+    try {
+      files = await api(call(cx), f, `repos/${f.project}/pulls/${number}/files?per_page=100&page=${page}`)
+    } catch (err) {
+      if (!(err instanceof ApiError || err instanceof AuthError)) throw err
+      log.warn('pr files not read', { url: `repos/${f.project}/pulls/${number}`, err })
+      return {}
+    }
+    if (!Array.isArray(files)) return {}
+    for (const file of files) {
+      if (!isRecord(file) || file.filename !== path) continue
+      const around = excerpt(file.patch ? String(file.patch) : '', line, side)
+      return around ? { around } : {}
+    }
+    if (files.length < 100) return {}
+  }
+  return {}
+}
+
 // Where GitLab places the comment in the MR's diff: the file's old and new
 // paths (a renamed file's differ), and both lines for one the change kept,
-// without which GitLab refuses it ("line_code can't be blank"). Nothing more
-// when the file or line isn't in the diff: the post says why.
+// without which GitLab refuses it ("line_code can't be blank"), and the
+// lines around it for the review. Nothing more when the file or line isn't
+// in the diff: the post says why.
 async function gitlabPlace(cx: Caller, f: Repo, number: number, path: string, line: number, side: Side): Promise<Record<string, unknown>> {
   for (let page = 1; page <= 10; page++) {
     let files: unknown
@@ -69,8 +130,10 @@ async function gitlabPlace(cx: Caller, f: Repo, number: number, path: string, li
     if (!Array.isArray(files)) return {}
     for (const file of files) {
       if (!isRecord(file) || (side === 'RIGHT' ? file.new_path : file.old_path) !== path) continue
-      const kept = keptLine(file.diff ? String(file.diff) : '', line, side)
-      return { old_path: file.old_path || path, new_path: file.new_path || path, ...(kept ? { lines: kept } : {}) }
+      const diff = file.diff ? String(file.diff) : ''
+      const kept = keptLine(diff, line, side)
+      const around = excerpt(diff, line, side)
+      return { old_path: file.old_path || path, new_path: file.new_path || path, ...(kept ? { lines: kept } : {}), ...(around ? { around } : {}) }
     }
     if (files.length < 100) return {}
   }
@@ -90,7 +153,7 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
   const pr = prInfo(url)
   const { repo: f, number } = parseUrl(url)
   const comment: Record<string, unknown> = { path, line, side, ...(await pinned(cx, f, number)) }
-  if (f.kind !== 'github') Object.assign(comment, await gitlabPlace(cx, f, number, path, line, side))
+  Object.assign(comment, f.kind === 'github' ? await githubContext(cx, f, number, path, line, side) : await gitlabPlace(cx, f, number, path, line, side))
   // Two different comments on one line are two proposals; the same one
   // proposed again replaces the first.
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
@@ -111,24 +174,38 @@ async function runComment(p: Stored, cx: Sender): Promise<Ran> {
     if (!refs.head_sha) throw new Error("The proposal names no version of the MR's diff; propose the comment again")
     const line = c.side === 'RIGHT' ? 'new_line' : 'old_line'
     const kept = Array.isArray(c.lines) && c.lines.length ? c.lines : null
-    await send(
-      cx,
-      f,
-      `${proj(f)}/merge_requests/${number}/discussions`,
-      'POST',
-      {
-        body,
-        'position[position_type]': 'text',
-        'position[base_sha]': refs.base_sha,
-        'position[start_sha]': refs.start_sha,
-        'position[head_sha]': refs.head_sha,
-        'position[new_path]': c.new_path || c.path,
-        'position[old_path]': c.old_path || c.path,
-      },
-      kept ? { 'position[old_line]': kept[0], 'position[new_line]': kept[1] } : { [`position[${line}]`]: c.line },
-    )
+    const position = {
+      position_type: 'text',
+      base_sha: refs.base_sha,
+      start_sha: refs.start_sha,
+      head_sha: refs.head_sha,
+      new_path: c.new_path || c.path,
+      old_path: c.old_path || c.path,
+      ...(kept ? { old_line: kept[0], new_line: kept[1] } : { [line]: c.line }),
+    }
+    await sendJson(cx, f, `${proj(f)}/merge_requests/${number}/discussions`, { body, position })
   }
   return { message: `Posted the comment on ${str(c.path)}:${String(c.line)}` }
+}
+
+// The comment's line in the PR's or MR's diff on the web, or null for a
+// proposal that names no PR. GitHub anchors a line as diff-<sha256 of the
+// path>R<line> (L on the old side). GitLab anchors a file by the sha1 of its
+// path, and a kept line as <that>_<old>_<new>; an added or removed line's
+// anchor isn't derivable here, so the link goes to its file.
+export function commentLink(p: { pr?: { url?: unknown } | null; comment?: unknown }): string | null {
+  const parsed = parsePrUrl(String(p.pr?.url ?? ''))
+  const c = rec(p.comment)
+  if (!parsed || typeof c.path !== 'string') return null
+  const { repo: f, number } = parsed
+  const path = String(c.new_path || c.path)
+  if (f.kind === 'github') {
+    const hash = createHash('sha256').update(path, 'utf8').digest('hex')
+    return `https://${f.host}/${f.project}/pull/${number}/files#diff-${hash}${c.side === 'LEFT' ? 'L' : 'R'}${String(c.line)}`
+  }
+  const hash = createHash('sha1').update(path, 'utf8').digest('hex')
+  const kept = Array.isArray(c.lines) && c.lines.length === 2 ? `_${c.lines[0]}_${c.lines[1]}` : ''
+  return `https://${f.host}/${f.project}/-/merge_requests/${number}/diffs#${hash}${kept}`
 }
 
 export const comment: Kind = {

@@ -7,6 +7,7 @@
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, beforeEach, test } from 'node:test'
@@ -436,6 +437,22 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   const reply = await until('1002 posted', async () => w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a))))
   assert.ok(reply.includes('body=Fixed in the next commit, thanks.'))
 
+  // A review comment: the actions sit above it, it's drawn under its line,
+  // and that line opens in the editor or in the MR. Rejected from the top bar.
+  await page.locator('[data-proposal="1007-comment-ci"]').click()
+  await page.getByTestId('comment-place').waitFor()
+  const bar = await page.getByRole('toolbar', { name: 'Actions' }).boundingBox()
+  const bodyBox = await page.getByLabel('Body').boundingBox()
+  assert.ok(bar && bodyBox && bar.y < bodyBox.y, 'the actions are above the body')
+  assert.equal(await page.getByRole('button', { name: 'Open file in editor' }).isDisabled(), false)
+  await page.getByRole('button', { name: 'Open line in MR ↗' }).waitFor()
+  // The comment sits under its line, among the lines around it.
+  assert.match(await page.getByTestId('comment-place').innerText(), /cache: \{[\s\S]*Your comment on line 12[\s\S]*key: \$CI_COMMIT_REF_SLUG/)
+  assert.equal(await page.getByRole('toolbar', { name: 'Actions' }).getByRole('button', { name: /PR ↗|MR ↗/ }).count(), 0, 'one link to the MR, the line’s')
+  await shot('approvals-comment-mr')
+  await page.getByRole('button', { name: 'Reject' }).click()
+  await until('1007 rejected', async () => (await d.get('/v1/proposals/1007-comment-ci')).body.status === 'rejected')
+
   await page.locator('[data-proposal="1003-retry"]').click()
   await page.getByRole('button', { name: 'Reject' }).click()
   await until('1003 rejected', async () => (await d.get('/v1/proposals/1003-retry')).body.status === 'rejected')
@@ -466,16 +483,17 @@ test('approvals: a comment shows its context under it, its code and links openin
   await page.locator('[data-proposal="1006-comment-gad"]').click()
   const context = page.getByTestId('comment-context')
   await context.waitFor()
-  assert.match(await context.innerText(), /only you see this, it isn't posted\s+The caller at lib\/run\.js:10-12 already retries\./)
+  assert.match(await context.innerText(), /^Why\s+The caller at lib\/run\.js:10-12 already retries\./i)
   await shot('approvals-comment')
   await context.getByRole('link', { name: 'lib/run.js:10-12' }).click()
   await context.getByRole('link', { name: 'https://example.com/retries' }).click()
-  await page.getByRole('button', { name: 'src/sync.js:4 ↗' }).click()
+  // The comment's own link opens its line in the PR's diff.
+  await page.getByRole('button', { name: 'Open line in PR ↗' }).click()
   const urls = await until('the links opened', async () => {
     const all = await t.app.evaluate(() => globalThis.openedUrls ?? [])
     return all.length >= 3 && all
   })
-  assert.deepEqual(urls.slice(-3), ['https://github.com/jl/gad/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', 'https://github.com/jl/gad/blob/abc1234/src/sync.js#L4'])
+  assert.deepEqual(urls.slice(-3), ['https://github.com/jl/gad/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', `https://github.com/jl/gad/pull/77/files#diff-${createHash('sha256').update('src/sync.js').digest('hex')}R4`])
   // Read only: the context is no part of what gets posted.
   assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
 })

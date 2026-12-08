@@ -56,7 +56,8 @@ still says "Saved". The error branch at src/upload/save.ts:58-64 never clears it
 Other screens await first, as src/profile/Form.tsx:40 does.
 ```
 
-Propose at most about 15, the ones that matter, with duplicates merged.
+Propose every finding, with no limit on how many, and duplicates merged.
+The user rejects the ones they don't want.
 
 The answer has one line per comment, in the order given:
 `3. src/api.ts:42: proposed <id>, policy <policy>`, or

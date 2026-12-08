@@ -16,7 +16,8 @@ be. A paragraph is the most any comment gets.
 - Phrase a real question as a question.
 - Link the existing helper or pattern instead of explaining it.
 - Never paste a whole rewrite, every occurrence, or your reasoning.
-- When the PR has many nits, send the three that matter most.
+- Send every finding, nits included. The user rejects the ones they don't
+  want in Approvals.
 
 ## Examples
 

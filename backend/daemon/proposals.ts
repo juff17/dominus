@@ -12,6 +12,7 @@ import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
+import { commentLink } from '../services/proposals/review.ts'
 import { ProposeError, type Who } from '../services/proposals/types.ts'
 import type { Agent } from '../agents/classify.ts'
 import { ownsProposal } from './caller.ts'
@@ -27,7 +28,8 @@ export function fullProposal(p: Proposal, ctx: Context) {
     body: p.body ?? null,
     briefing: p.briefing ?? null,
     thread: p.thread ?? null,
-    comment: p.comment ?? null,
+    // Where the comment's line is in the PR's diff on the web, as `url`.
+    comment: p.comment ? { ...(p.comment as object), url: commentLink(p) } : null,
     context: p.context ?? null,
     alwaysSetting: alwaysSetting(p)?.[0] ?? null,
     // An open pushes too: its review is a push's, from where the branch

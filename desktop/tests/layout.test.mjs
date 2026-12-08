@@ -303,6 +303,13 @@ const STATES = [
     },
   ],
   [
+    'approvals, a review comment',
+    async () => {
+      await page.locator('[data-proposal="1007-comment-ci"]').click()
+      await page.getByTestId('comment-place').waitFor()
+    },
+  ],
+  [
     'tickets, with a ticket open',
     async () => {
       await t.nav('tickets')
