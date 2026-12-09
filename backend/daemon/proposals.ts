@@ -20,10 +20,10 @@ import { ProposeError, type Who } from '../services/proposals/types.ts'
 import type { Agent } from '../agents/classify.ts'
 import { VIEWED } from '../core/paths.ts'
 import { sessionOf } from '../services/inbox/approvals.ts'
-import { headSigs, markViewed, viewedOf } from '../services/viewed.ts'
+import { headSigs, markAllViewed, viewedOf } from '../services/viewed.ts'
 import { ownsProposal } from './caller.ts'
 import { type Context, actionBody as body } from './context.ts'
-import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
+import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBody, ok, pathsOf, route, str, strings } from './http.ts'
 
 // A proposal as the API shows it whole: its summary, and the parts of the
 // file the review needs.
@@ -197,29 +197,34 @@ export function proposalRoutes(ctx: Context): Route[] {
 
     // Marked in the proposing agent's Changes marks, as the file is at the
     // push's head: so it shows Viewed in that agent's Changes tab too, and
-    // once it changes it counts as not viewed. Only a file the push changes.
+    // once it changes it counts as not viewed. Only files the push changes.
+    // Several at once are all marked or none.
     route('PUT', '/v1/proposals/{proposalId}/viewed', 'act', async req => {
       const p = readProposals().find(x => x.id === req.params.proposalId)
       if (!p) throw notFound(t('tray.act.approvalGone'))
       if (p.kind !== 'push' && p.kind !== 'open') throw new Problem(422, 'no-diff', t('desktop.api.noDiff'))
       const o = objectBody(await req.body())
-      const path = str(o, 'path', { required: true }) ?? ''
+      const { paths, isList } = pathsOf(o)
       const viewed = bool(o, 'viewed') ?? true
-      const f = (await wholeDiff(p)).files.find(x => x.path === path)
-      if (!f) throw new Problem(422, 'not-changed', t('desktop.api.notInPush', { path }))
+      const pushed = (await wholeDiff(p)).files
+      const files = paths.map(path => {
+        const f = pushed.find(x => x.path === path)
+        if (!f) throw new Problem(422, 'not-changed', t('desktop.api.notInPush', { path }))
+        return f
+      })
       const id = markerOf(p, ctx)
       if (!id) throw notFound(t('tray.act.approvalGone'))
-      let sig: string | null = null
+      let sigs = new Map<string, string | null>(paths.map(path => [path, null]))
       if (viewed) {
-        const sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', [f]).catch((err: unknown) => {
+        sigs = await headSigs(gitAsync, String(p.worktree ?? ''), p.head ?? '', files).catch((err: unknown) => {
           throw new Problem(422, 'git-failed', errorMessage(err))
         })
-        sig = sigs.get(path) ?? null
-        if (sig === null) throw conflict('changed-since', t('desktop.api.changedSince', { path }))
+        const moved = paths.find(path => !sigs.has(path))
+        if (moved !== undefined) throw conflict('changed-since', t('desktop.api.changedSince', { path: moved }))
       }
-      markViewed(VIEWED, id, path, sig)
-      ctx.log.info('file viewed', { id, proposal: p.id, path, viewed })
-      return ok({ path, viewed })
+      markAllViewed(VIEWED, id, sigs)
+      ctx.log.info('file viewed', { id, proposal: p.id, ...(isList ? { paths } : { path: paths[0] }), viewed })
+      return ok(isList ? { paths, viewed } : { path: paths[0], viewed })
     }),
 
     route('POST', '/v1/proposals/{proposalId}/approve', 'approve', async req => {

@@ -9,9 +9,9 @@ import { VIEWED } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { type Base, ChangesError, changesOf, fileDiffOf, isCommit, reviewFiles } from '../services/changes.ts'
 import { gitAsync } from '../services/diff.ts'
-import { markViewed, sigOf, viewedOf } from '../services/viewed.ts'
+import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
-import { Problem, type Route, bool, invalid, notFound, objectBody, ok, route, str } from './http.ts'
+import { Problem, type Route, bool, invalid, notFound, objectBody, ok, pathsOf, route } from './http.ts'
 
 // A base the request names: work, branch, or a commit's id, nothing git
 // could read as an option or a range. Left out, the default (the branch,
@@ -54,12 +54,12 @@ export function changeRoutes(ctx: Context): Route[] {
     }),
 
     // Marked as the file is now: once it changes it counts as not viewed.
-    // Only a file the base lists, so a path from a request never names
-    // another file to read.
+    // Only files the base lists, so a path from a request never names
+    // another file to read. Several at once are all marked or none.
     route('PUT', '/v1/agents/{agentId}/changes/viewed', 'act', async req => {
       const a = agent(req.params.agentId)
       const o = objectBody(await req.body())
-      const path = str(o, 'path', { required: true }) ?? ''
+      const { paths: asked, isList } = pathsOf(o)
       const viewed = bool(o, 'viewed') ?? true
       const base = o.base === undefined || o.base === null ? undefined : baseOf(new URLSearchParams({ base: String(o.base) }))
       const { root, paths } = await read(async () => {
@@ -67,10 +67,12 @@ export function changeRoutes(ctx: Context): Route[] {
         const c = await changesOf(gitAsync, a.cwd, { base })
         return { root: c.root, paths: c.files.map(f => f.path) }
       })
-      if (!paths.includes(path)) throw new Problem(422, 'not-changed', t('desktop.api.notChanged', { path }))
-      markViewed(VIEWED, a.id, path, viewed ? await sigOf(root, path) : null)
-      ctx.log.info('file viewed', { id: a.id, path, viewed })
-      return ok({ path, viewed })
+      const stray = asked.find(p => !paths.includes(p))
+      if (stray !== undefined) throw new Problem(422, 'not-changed', t('desktop.api.notChanged', { path: stray }))
+      const sigs = new Map(await Promise.all(asked.map(async p => [p, viewed ? await sigOf(root, p) : null] as const)))
+      markAllViewed(VIEWED, a.id, sigs)
+      ctx.log.info('file viewed', { id: a.id, ...(isList ? { paths: asked } : { path: asked[0] }), viewed })
+      return ok(isList ? { paths: asked, viewed } : { path: asked[0], viewed })
     }),
 
     route('GET', '/v1/agents/{agentId}/changes/diff', 'read', async req => {

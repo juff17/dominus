@@ -2,7 +2,7 @@
 // folder, and one file's rows side by side or inline.
 
 import type { ComponentChildren } from 'preact'
-import { useEffect, useState } from 'preact/hooks'
+import { useEffect, useRef, useState } from 'preact/hooks'
 import { say } from './api.ts'
 import { type InlineRow, type Line, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
 import { type Coloured, type Token, colourFiles, filesOf, langOf, tokensFor } from './highlight.ts'
@@ -84,6 +84,23 @@ export function FileRow({ f, inDir, on, isDone, pick }: { f: TreeFile; inDir: bo
         {letter}
       </span>
     </button>
+  )
+}
+
+// Ticks every file Viewed at once, or takes every tick off. Half ticked
+// while only some are, and a click on it then ticks the rest.
+export function AllViewed({ done, total, set }: { done: number; total: number; set: (on: boolean) => void }) {
+  const box = useRef<HTMLInputElement>(null)
+  const isAll = total > 0 && done >= total
+  const isSome = done > 0 && !isAll
+  useEffect(() => {
+    if (box.current) box.current.indeterminate = isSome
+  }, [isSome])
+  return (
+    <label class="cd-check" title={isAll ? 'Untick every file' : 'Tick every file Viewed'}>
+      <input ref={box} type="checkbox" checked={isAll} disabled={!total} onChange={e => set((e.target as HTMLInputElement).checked)} />
+      All viewed
+    </label>
   )
 }
 

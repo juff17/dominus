@@ -213,6 +213,15 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
     assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: '../web/x' })).status, 422)
     assert.equal((await put('/v1/agents/s-done/changes/viewed', {})).status, 422)
     assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', base: '--output=/tmp/x' })).status, 422)
+    // Several at once (All viewed): all of them or none.
+    assert.equal((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js', '../web/x'] })).status, 422)
+    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
+    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js'] })).body, { paths: ['login.js'], viewed: true })
+    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, true)
+    assert.deepEqual((await put('/v1/agents/s-done/changes/viewed', { paths: ['login.js'], viewed: false })).body, { paths: ['login.js'], viewed: false })
+    assert.equal((await get('/v1/agents/s-done/changes')).body.files[0].viewed, false)
+    assert.equal((await put('/v1/agents/s-done/changes/viewed', { paths: [] })).status, 422)
+    assert.equal((await put('/v1/agents/s-done/changes/viewed', { path: 'login.js', paths: ['login.js'] })).status, 422)
   } finally {
     rmSync(file)
   }
@@ -373,6 +382,19 @@ test('proposals: listed, read whole, and a push’s diff whole or by commit', as
   }
   assert.deepEqual(await viewedNow(), ['log.js'])
   assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { path: 'log.js', viewed: false })).body, { path: 'log.js', viewed: false })
+  assert.deepEqual(await viewedNow(), [])
+  // Several at once (All viewed): all of them or none.
+  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['log.js', 'sync.js'] })).body, { paths: ['log.js', 'sync.js'], viewed: true })
+  assert.deepEqual((await viewedNow()).sort(), ['log.js', 'sync.js'])
+  assert.deepEqual((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['log.js', 'sync.js'], viewed: false })).body, { paths: ['log.js', 'sync.js'], viewed: false })
+  writeFileSync(log, 'changed since\n')
+  try {
+    assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['sync.js', 'log.js'] })).status, 409)
+  } finally {
+    writeFileSync(log, kept)
+  }
+  assert.deepEqual(await viewedNow(), [])
+  assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { paths: ['sync.js', '../api/x'] })).status, 422)
   assert.deepEqual(await viewedNow(), [])
   // Only a file the push changes, of a push.
   assert.equal((await put('/v1/proposals/1001-push-gad/viewed', { path: '../api/x' })).status, 422)

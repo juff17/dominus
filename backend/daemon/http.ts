@@ -209,6 +209,17 @@ export function strings(o: Obj, key: string): string[] | undefined {
   return v
 }
 
+// The files a Viewed mark is for: one as `path`, or several as `paths`.
+// isList: they came as `paths`, so the reply names them that way.
+export function pathsOf(o: Obj): { paths: string[]; isList: boolean } {
+  const list = strings(o, 'paths')
+  if (list === undefined) return { paths: [str(o, 'path', { required: true }) ?? ''], isList: false }
+  if (o.path !== undefined && o.path !== null) throw invalid('paths', 'Give path or paths, not both')
+  if (!list.length) throw invalid('paths', 'paths must not be empty')
+  if (list.some(p => !p.trim())) throw invalid('paths', 'paths must not hold an empty path')
+  return { paths: [...new Set(list)], isList: true }
+}
+
 // ------------------------------------------------------------ events
 
 // One open text/event-stream. `send` writes an event; a client gone is

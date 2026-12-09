@@ -1,11 +1,12 @@
 // Approvals: what agents propose to do under your name, read in full
-// before it runs. A push's diff must all have been on screen first.
+// before it runs. A push's files must all be ticked Viewed first: each once
+// it has been on screen to its end, or every one at once with All viewed.
 
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
-import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColours } from '../diffview.tsx'
+import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColours } from '../diffview.tsx'
 import { Empty, ICON, Icon, Scrim, autoFocus } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 
@@ -270,6 +271,19 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' })
     })
   }
+  // All viewed ticks every file at once, scrolled through or not, and folds
+  // them all; unticked, they all open again. One request for them all.
+  const markAllViewed = (on: boolean) => {
+    const paths = files.filter(f => viewed.has(f.path) !== on).map(f => f.path)
+    if (!paths.length) return
+    const change = (s: Set<string>) => (on ? new Set([...s, ...paths]) : new Set([...s].filter(x => !paths.includes(x))))
+    setViewed(change)
+    setShut(change)
+    void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { paths, viewed: on }).then(r => {
+      const m = messageOf(r)
+      if (!m.isOk) say({ isOk: false, message: `The files are ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
+    })
+  }
   // Only a pending push drops commits: Approve on a failed one tries it
   // again, so what was unticked before it failed goes.
   useEffect(() => {
@@ -285,8 +299,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
   // A push unlocks once its diff has loaded and every file of it is ticked
-  // Viewed, which a file can be once it's been on screen to its end. While
-  // the diff loads, or when it can't, nothing has been viewed.
+  // Viewed, which a file can be once it's been on screen to its end, or
+  // with All viewed. While the diff loads, or when it can't, nothing has
+  // been viewed.
   const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
   const failed = p.status === 'failed'
   // One request at a time, however fast the clicks: state alone lets a
@@ -479,9 +494,12 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   <span class="grow" />
                   {diff.error && <span class="sub">{diff.error}</span>}
                   {files.length > 1 && (
-                    <button type="button" class="b b-line" onClick={() => setShut(shut.size ? new Set() : new Set(files.map(f => f.path)))}>
-                      {shut.size ? 'Expand all' : 'Collapse all'}
-                    </button>
+                    <>
+                      <AllViewed done={files.filter(f => viewed.has(f.path)).length} total={files.length} set={markAllViewed} />
+                      <button type="button" class="b b-line" onClick={() => setShut(shut.size ? new Set() : new Set(files.map(f => f.path)))}>
+                        {shut.size ? 'Expand all' : 'Collapse all'}
+                      </button>
+                    </>
                   )}
                   <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
                 </div>

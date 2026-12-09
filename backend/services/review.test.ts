@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 import { reviewChecker } from './review.ts'
-import { markViewed, sigOf, viewedOf } from './viewed.ts'
+import { markAllViewed, markViewed, sigOf, viewedOf } from './viewed.ts'
 
 const dirs: string[] = []
 after(() => {
@@ -91,4 +91,27 @@ test('a path is only ever a key in the marks', () => {
   assert.equal(v.__proto__, 'file:x')
   assert.equal(v.constructor, 'file:y')
   assert.equal(viewedOf(marks, 'nobody').toString, undefined)
+})
+
+test('several files are marked in one write, and a null takes one off', () => {
+  const marks = temp('viewed-')
+  markViewed(marks, 's1', 'kept.txt', 'file:k')
+  markAllViewed(
+    marks,
+    's1',
+    new Map([
+      ['a.txt', 'file:a'],
+      ['b.txt', 'file:b'],
+    ]),
+  )
+  assert.deepEqual({ ...viewedOf(marks, 's1') }, { 'kept.txt': 'file:k', 'a.txt': 'file:a', 'b.txt': 'file:b' })
+  markAllViewed(
+    marks,
+    's1',
+    new Map([
+      ['a.txt', null],
+      ['b.txt', null],
+    ]),
+  )
+  assert.deepEqual({ ...viewedOf(marks, 's1') }, { 'kept.txt': 'file:k' })
 })

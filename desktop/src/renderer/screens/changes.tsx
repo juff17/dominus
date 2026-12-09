@@ -7,7 +7,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
-import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColours } from '../diffview.tsx'
+import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColours } from '../diffview.tsx'
 import { Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
@@ -213,6 +213,21 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     setPicker(false)
     setFull({})
   }
+  // All viewed: one request for every file whose tick changes.
+  const markAllViewed = (on: boolean) => {
+    const paths = order.filter(f => isViewed(f) !== on).map(f => f.path)
+    if (!paths.length) return
+    setTicked(t => ({ ...t, ...Object.fromEntries(paths.map(p => [p, on])) }))
+    setPeek(null)
+    void call('PUT', `/v1/agents/${enc(a.id)}/changes/viewed`, { paths, viewed: on, ...(view.base ? { base: view.base } : {}) }).then(r => {
+      const m = messageOf(r)
+      if (!m.isOk) {
+        say({ isOk: false, message: `Couldn't ${on ? 'mark every file viewed' : 'untick every file'}: ${m.message}` })
+        setTicked(t => Object.fromEntries(Object.entries(t).filter(([p]) => !paths.includes(p))))
+      }
+      reload()
+    })
+  }
   const files = (n: number) => `${n} ${n === 1 ? 'file' : 'files'}`
   const curRow = cur >= 0 ? starts[cur] : -1
   const lineAt = (i: number): number => {
@@ -297,6 +312,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           {files(c.files.length)} · <b class="mono" style={{ color: 'var(--green)' }}>+{add}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{del}</b>
         </span>
         <span class="grow" />
+        {order.length > 1 && <AllViewed done={order.filter(isViewed).length} total={order.length} set={markAllViewed} />}
         <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
         <button type="button" class="b" aria-label="Previous change" title="Previous change (p)" onClick={() => step(-1)}>
           ↑

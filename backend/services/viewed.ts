@@ -47,9 +47,16 @@ export function viewedAt(dir: string, id: string): number {
 // Marks one file viewed as `sig` has it, or not viewed with null. Throws
 // when it can't be written, so the caller can say so.
 export function markViewed(dir: string, id: string, path: string, sig: string | null): void {
+  markAllViewed(dir, id, new Map([[path, sig]]))
+}
+
+// markViewed for several files in one write: all of them are marked or none.
+export function markAllViewed(dir: string, id: string, sigs: ReadonlyMap<string, string | null>): void {
   const marks = viewedOf(dir, id)
-  if (sig === null) delete marks[path]
-  else marks[path] = sig
+  for (const [path, sig] of sigs) {
+    if (sig === null) delete marks[path]
+    else marks[path] = sig
+  }
   writeAtomic(fileOf(dir, id), `${JSON.stringify(marks)}\n`)
 }
 
