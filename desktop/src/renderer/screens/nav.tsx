@@ -49,7 +49,9 @@ export function Nav() {
       'WATCH',
       [
         item('monitors', 'Monitors', ICON.monitors, c?.watching ? `◉ ${c.watching}` : '', 'rose'),
-        item('approvals', 'Approvals', ICON.approvals, c?.proposals ? String(c.proposals) : '', 'peach'),
+        // The proposals and the notes: what the tray lists as needing you, less
+        // the agents the Board shows.
+        item('approvals', 'Approvals', ICON.approvals, c && c.proposals + c.notes ? String(c.proposals + c.notes) : '', 'peach'),
       ],
     ],
     ['WORK', [item('tickets', 'Tickets', ICON.tickets, ''), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, '')]],

@@ -848,6 +848,8 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
   try {
     const all = (await get('/v1/snapshot')).body
     assert.ok(all.proposals.some(p => p.id === '1009-reply-perm'))
+    // Its agent, found as the tray finds it, for Approvals' Go.
+    assert.equal(all.notes.find(n => n.file === 'note-perm')?.agentId, 's-perm')
     const mine = (await call('GET', '/v1/snapshot', undefined, mcp)).body
     assert.equal(mine.agents.length, all.agents.length)
     assert.deepEqual(mine.counts, all.counts)

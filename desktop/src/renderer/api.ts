@@ -61,7 +61,8 @@ export type ProposalSummary = {
   canAlways: boolean
   result: { isOk: boolean; message: string; at: number } | null
 }
-export type Note = { file: string; title: string; message: string; session: string; at: number }
+// `agentId`: the session it's from, as the tray finds it; null once that's gone.
+export type Note = { file: string; title: string; message: string; session: string; at: number; agentId: string | null }
 export type Snapshot = {
   at: number
   agents: Agent[]
@@ -498,12 +499,14 @@ export function useNav(): Nav {
 }
 
 // Opening an agent: a finished one's reply counts as read once it's open.
-export function openAgent(a: Agent, tab?: string): void {
+// Whether it opened.
+export function openAgent(a: Agent, tab?: string): Promise<boolean> {
   // Read only once it's opened: No to "Close the shell?" leaves it as it was.
-  void go({ screen: 'session', agentId: a.id, tab }).then(opened => {
-    if (!opened) return
+  return go({ screen: 'session', agentId: a.id, tab }).then(opened => {
+    if (!opened) return false
     if (a.state === 'done') void call('POST', `/v1/agents/${encodeURIComponent(a.id)}/seen`)
     setNav({ lastAgent: a.id })
+    return true
   })
 }
 

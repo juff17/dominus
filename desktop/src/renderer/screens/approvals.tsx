@@ -52,6 +52,10 @@ export function Approvals() {
   // Approved here or elsewhere and handed back: a babysitter moving its
   // commits. Shown so they don't just vanish.
   const handed = snapshot?.handed ?? []
+  // What agents and watchers left for you to read (a pipeline that ended, a
+  // manual job waiting): the tray lists them under Needs you too, so both
+  // show the same, and dismissing one here takes it off the tray.
+  const notes = snapshot?.notes ?? []
   const chosen = usePinned(list, 'id')
   const title = (p: ProposalSummary) => snapshot?.agents.find(a => a.id === p.agentId)?.title ?? ''
   const groups = new Map<string, ProposalSummary[]>()
@@ -100,7 +104,49 @@ export function Approvals() {
             })}
           </div>
         ))}
-        {!list.length && <Empty>Nothing is waiting for you.</Empty>}
+        {notes.length > 0 && (
+          <div data-testid="notes" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: list.length ? 12 : 0 }}>
+            <span class="sub" style={{ padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+              NOTES FROM YOUR AGENTS
+            </span>
+            {notes.map(n => {
+              const agent = snapshot?.agents.find(a => a.id === n.agentId)
+              const drop = () => act('DELETE', `/v1/notes/${enc(n.file)}`)
+              return (
+                <div key={n.file} data-note={n.file} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8, alignItems: 'center' }}>
+                  <span class="glyph-box" style={{ background: 'rgba(255, 160, 77, 0.14)', color: 'var(--peach)' }}>
+                    ▲
+                  </span>
+                  <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
+                    <span class="ellipsis" style={{ fontWeight: 600 }} title={n.message}>
+                      {n.message}
+                    </span>
+                    <span class="ellipsis sub" style={{ fontSize: 11.5 }} title={n.title}>
+                      {[n.title, agent?.title].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <span class="sub" style={{ fontSize: 11 }}>
+                    {ago(n.at)}
+                  </span>
+                  {agent && (
+                    // As the tray's Go: once you're there, it's read.
+                    <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() =>
+                        void openAgent(agent).then(opened => {
+                          if (opened) void drop()
+                        })
+                      }>
+                      Go
+                    </button>
+                  )}
+                  <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() => void drop()}>
+                    Dismiss
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        {!list.length && !notes.length && <Empty>Nothing is waiting for you.</Empty>}
         {handed.length > 0 && (
           <div data-testid="handed" style={{ display: 'flex', flexDirection: 'column', gap: 2, marginTop: 12 }}>
             <span class="sub" style={{ padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>

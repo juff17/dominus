@@ -11,6 +11,7 @@ import type { AgentdState } from '../agents/tick.ts'
 import { staleness } from './inbox/inbox.ts'
 import { type Note, readNotes } from './inbox/items.ts'
 import { sessionOf } from './inbox/approvals.ts'
+import { agentOf } from './inbox/rows.ts'
 import { canAlways } from './proposals.ts'
 
 // `lane` is the board lane the agent shows in (agents/board.ts lanes()),
@@ -36,6 +37,10 @@ export type ProposalSummary = {
   result: { isOk: boolean; message: string; at: number } | null
 }
 
+// A note an agent or a watcher left (services/notes.ts). `agentId` is the
+// session it's from, as the tray finds it, null when that's gone.
+export type ApiNote = Note & { agentId: string | null }
+
 export type Snapshot = {
   at: number
   agents: ApiAgent[]
@@ -44,7 +49,8 @@ export type Snapshot = {
   // Approved and handed back to their sessions, which do them now: shown as
   // waiting on the session, and not counted.
   handed: ProposalSummary[]
-  notes: Note[]
+  // The tray lists these under Needs you, and Approvals beside the proposals.
+  notes: ApiNote[]
   stale: string
   // A version of each resource a client fetches apart from the snapshot,
   // keyed by its path (a * is one path segment): when one changes, a client
@@ -78,7 +84,7 @@ export function buildSnapshot(state: AgentdState | null, readProposals: () => Pr
     .map(p => summary(p, list))
     .sort((a, b) => b.at - a.at)
   const props = all.filter(waitsOnYou)
-  const notes = readNotes()
+  const notes = readNotes().map(n => ({ ...n, agentId: agentOf(list, n.session, n.pane, n.tmux)?.id ?? null }))
   const c = counts(list)
   return {
     at: state?.at ?? 0,

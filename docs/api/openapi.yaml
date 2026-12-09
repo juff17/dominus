@@ -2013,7 +2013,7 @@ components:
 
     Note:
       type: object
-      required: [file, title, message, session, at]
+      required: [file, title, message, session, at, agentId]
       properties:
         file: { type: string, description: The note's id }
         title: { type: string }
@@ -2022,6 +2022,7 @@ components:
         pane: { type: string }
         tmux: { type: string }
         at: { type: number }
+        agentId: { type: [string, 'null'], description: "The agent it's from, as the tray finds it; null when its session is gone" }
 
     NoteCreated:
       type: object
