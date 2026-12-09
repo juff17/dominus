@@ -256,7 +256,6 @@ table.grid tbody tr:hover { background: #1f2625; }
 .ap-fold { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .ap-file .cd-scroll { overflow: visible; }
 div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(--overlay1); }
-.ap-end { height: 1px; }
 .cd-check:has(input:disabled) { opacity: .5; }
 @container screen (max-width: 1199px) {
   .ap-tree { display: none; }

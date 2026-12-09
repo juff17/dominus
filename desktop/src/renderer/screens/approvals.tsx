@@ -1,6 +1,6 @@
 // Approvals: what agents propose to do under your name, read in full
-// before it runs. A push's files must all be ticked Viewed first: each once
-// it has been on screen to its end, or every one at once with All viewed.
+// before it runs. A push's files must all be ticked Viewed first, one by
+// one or every one at once with All viewed.
 
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
@@ -206,10 +206,10 @@ const prRef = (pr: PrRef) => pr.ref ?? (pr.number != null && pr.number !== '' ? 
 // Edited reply bodies by proposal, so looking at another proposal and coming
 // back keeps what was typed. Dropped once the proposal is approved or turned down.
 const drafts = new Map<string, string>()
-// A push's files seen (on screen to their end) and ticked Viewed, by
-// proposal, for the head they were read at: looking at another proposal and
-// coming back keeps them, a new head starts over.
-const marks = new Map<string, { head: string; seen: Set<string>; viewed: Set<string> }>()
+// A push's files ticked Viewed, by proposal, for the head they were read
+// at: looking at another proposal and coming back keeps them, a new head
+// starts over.
+const marks = new Map<string, { head: string; viewed: Set<string> }>()
 
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
@@ -220,18 +220,16 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     setBodyState(text)
   }
   const [drop, setDrop] = useState<Set<string>>(new Set())
-  const [seen, setSeen] = useState<Set<string>>(new Set())
   const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
   // The list of files. Each file's diff is asked for on its own (?path=)
   // as it nears the screen: the whole diff is cut at 1 MB, and a file past
-  // the cut would read as having no changes, and count as seen.
+  // the cut would read as having no changes.
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
   const tree = useMemo(() => treeOf(files), [diff.data])
   const order = tree.flatMap(r => ('file' in r ? [r.file] : []))
-  // Files folded shut, by hand or by ticking Viewed. One shut before its end
-  // was on screen isn't seen.
+  // Files folded shut, by hand or by ticking Viewed.
   const [shut, setShut] = useState<Set<string>>(new Set())
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
@@ -284,18 +282,17 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
-  // A new head is a new diff: what was seen of the old one doesn't count.
+  // A new head is a new diff: what was viewed of the old one doesn't count.
   const head = fetched?.push?.head ?? ''
   useEffect(() => {
     const m = marks.get(id)
     const kept = m && m.head === head ? m : null
-    setSeen(kept?.seen ?? new Set())
     setViewed(kept?.viewed ?? new Set())
     setShut(new Set(kept?.viewed ?? []))
   }, [head])
   useEffect(() => {
-    if (head) marks.set(id, { head, seen, viewed })
-  }, [seen, viewed])
+    if (head) marks.set(id, { head, viewed })
+  }, [viewed])
   // The marks dominusd keeps, once a head: ticked and folded. Read again
   // later, they'd fold back a file opened since. The list for the old head
   // stays up while the new one loads, so it's taken only once it's this head's.
@@ -352,9 +349,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
   // A push unlocks once its diff has loaded and every file of it is ticked
-  // Viewed, which a file can be once it's been on screen to its end, or
-  // with All viewed. While the diff loads, or when it can't, nothing has
-  // been viewed.
+  // Viewed. While the diff loads, or when it can't, nothing has been viewed.
   const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
   const failed = p.status === 'failed'
   // One request at a time, however fast the clicks: state alone lets a
@@ -413,7 +408,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
         <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
           {p.push && !diff.data ? (
-            <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once all of it has been on screen.'}</span>
+            <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once every file is ticked Viewed.'}</span>
           ) : p.push && files.length ? (
             <>
               <span style={{ color: allViewed ? 'var(--green)' : 'var(--yellow)' }}>
@@ -595,8 +590,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                     root={scroller}
                     isShut={shut.has(f.path)}
                     toggle={() => setShut(s => (s.has(f.path) ? new Set([...s].filter(x => x !== f.path)) : new Set([...s, f.path])))}
-                    isSeen={seen.has(f.path)}
-                    onSeen={() => setSeen(s => (s.has(f.path) ? s : new Set([...s, f.path])))}
                     isViewed={viewed.has(f.path)}
                     setViewed={on => markViewed(f.path, on)}
                   />
@@ -755,12 +748,9 @@ function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Co
 }
 
 // One file of the push, folded shut on a click of its header. Its diff is
-// read once it nears the screen, and it counts as seen once its end has
-// been on screen: a file that's never been scrolled through hasn't been
-// read, and can't be ticked Viewed.
-function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, isViewed, setViewed }: { id: string; head: string; f: DiffFile; layout: Layout; root: HTMLElement | null; isShut: boolean; toggle: () => void; isSeen: boolean; onSeen: () => void; isViewed: boolean; setViewed: (on: boolean) => void }) {
+// read once it nears the screen. It can be ticked Viewed at any time.
+function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setViewed }: { id: string; head: string; f: DiffFile; layout: Layout; root: HTMLElement | null; isShut: boolean; toggle: () => void; isViewed: boolean; setViewed: (on: boolean) => void }) {
   const box = useRef<HTMLElement>(null)
-  const end = useRef<HTMLDivElement>(null)
   const [isNear, setNear] = useState(false)
   useEffect(() => {
     const el = box.current
@@ -776,14 +766,6 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, i
   const colours = useColours(f.path, whole.data?.diff, `${head}:${f.path}`)
   const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
   const rows = useMemo(() => (layout === 'split' ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
-  const isRead = Boolean(d.data) && !d.error
-  useEffect(() => {
-    const el = end.current
-    if (!el || !root || !isRead || isShut || isSeen) return
-    const io = new IntersectionObserver(es => es.some(e => e.isIntersecting) && onSeen(), { root })
-    io.observe(el)
-    return () => io.disconnect()
-  }, [root, isRead, isShut, isSeen])
   const [dir, name] = splitPath(f.path)
   const [, color, statusName] = statusOf(f)
   return (
@@ -805,8 +787,8 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, i
           <span style={{ color: 'var(--green)' }}>+{f.add ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{f.del ?? 0}</span>
         </span>
         <span class="grow" />
-        <label class="cd-check" title={isSeen || isViewed ? undefined : 'Scroll to the end of the file first'}>
-          <input type="checkbox" checked={isViewed} disabled={!isSeen && !isViewed} onChange={e => setViewed((e.target as HTMLInputElement).checked)} />
+        <label class="cd-check">
+          <input type="checkbox" checked={isViewed} onChange={e => setViewed((e.target as HTMLInputElement).checked)} />
           Viewed
         </label>
       </div>
@@ -824,7 +806,6 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isSeen, onSeen, i
             <DiffRows rows={rows} colours={colours} />
           )}
           {d.data?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
-          {isRead && <div ref={end} class="ap-end" />}
         </div>
       )}
     </section>

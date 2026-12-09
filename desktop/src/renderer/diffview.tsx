@@ -62,7 +62,7 @@ export function DirRow({ dir }: { dir: string }) {
   )
 }
 
-// isDone: viewed in Changes, seen in Approvals. It's ticked and dimmed.
+// isDone: ticked Viewed, in Changes or Approvals. It's ticked and dimmed.
 export function FileRow({ f, inDir, on, isDone, pick }: { f: TreeFile; inDir: boolean; on: boolean; isDone: boolean; pick: () => void }) {
   const [letter, color, statusName] = statusOf(f)
   const [, name] = splitPath(f.path)

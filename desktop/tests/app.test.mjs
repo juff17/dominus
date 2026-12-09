@@ -458,18 +458,15 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
 })
 
 // A push's files are all stacked in one scroller; each can be ticked
-// Viewed once its end has been on screen. Scrolls each one through to its
-// end and ticks it, which folds it.
+// Viewed at any time, without scrolling through it. Ticks each one, which
+// folds it.
 const readEveryFile = async () => {
   const files = page.locator('section[aria-label=Diff] [data-diff-file]')
   const n = await files.count()
   for (let i = 0; i < n; i++) {
     await files.nth(i).scrollIntoViewIfNeeded()
-    const end = files.nth(i).locator('.ap-end')
-    await end.waitFor({ state: 'attached' })
-    await end.scrollIntoViewIfNeeded()
     const box = files.nth(i).getByRole('checkbox', { name: 'Viewed' })
-    await until('Viewed to unlock', async () => !(await box.isDisabled()))
+    assert.equal(await box.isDisabled(), false, 'Viewed ticks without scrolling to the end')
     await box.check()
     assert.equal(await files.nth(i).locator('button[aria-expanded]').getAttribute('aria-expanded'), 'false', 'Viewed folds the file')
   }
