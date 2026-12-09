@@ -71,16 +71,24 @@ export function prsView(m: Monitors) {
   const d = m.data
   // A forge switched off shows nothing from the moment it's off, not from
   // the next fetch.
-  const hosts = inUse(d.hosts, settings())
+  const v = settings()
+  const hosts = inUse(d.hosts, v)
+  // Why a PR due a monitor of its own has none yet, while the switch is on.
+  const waits = (url: string, monitorKey: string | null): string | null => (v['monitors.autoStart'] && !monitorKey ? (d.autoWaits.get(sameUrl(url)) ?? null) : null)
   return {
     hosts: hosts.map(hostView),
     counts: roleCounts(hosts, true),
     isRefreshing: d.refreshing,
     // The attach drawer's choices and Settings' defaults for them: no client
     // keeps its own.
-    attach: { ...attachDefaults(settings()), models: [...MODEL_IDS], efforts: effortChoices() },
+    attach: { ...attachDefaults(v), models: [...MODEL_IDS], efforts: effortChoices() },
     // `gitlab` is the cache's own bookkeeping, not the PR.
-    prs: hosts.flatMap(h => h.prs.map(({ gitlab: _, ...pr }) => ({ ...pr, monitorKey: watched.get(sameUrl(pr.url)) ?? null, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null }))),
+    prs: hosts.flatMap(h =>
+      h.prs.map(({ gitlab: _, ...pr }) => {
+        const monitorKey = watched.get(sameUrl(pr.url)) ?? null
+        return { ...pr, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey) }
+      }),
+    ),
   }
 }
 
@@ -181,7 +189,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
   // The log form's environments and their protection come from Settings.
   ctx.resource('/v1/logs/sources', () => fileVersion(settingsFile()))
-  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, watched(), proposals(), fileVersion(settingsFile())])
+  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile())])
   // The minute too: a finished pipeline ages out as time passes.
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes

@@ -27,7 +27,8 @@ import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from './logs.ts'
 import { type Gate, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
-import { type RunRow, refLabel, runRows } from './rows.ts'
+import { attachDefaults } from './options.ts'
+import { type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
 import { type Blocked, blockedSources, kubeconfigs } from './sources.ts'
 
 const log = logger('monitors')
@@ -76,6 +77,9 @@ export type MonitorsData = {
   attached: Attached
   // repoKey → the clone a PR monitor starts in.
   checkouts: Map<string, string>
+  // sameUrl → why a PR due a monitor of its own has none yet (no clone, or
+  // claude didn't start). It's tried again on the next refresh.
+  autoWaits: Map<string, string>
 }
 
 export type Monitors = {
@@ -86,6 +90,7 @@ export type Monitors = {
   // which starts once this one is done, so what it hands back is never
   // older than the call. refresh() fetches the PRs, then the pipelines,
   // which need them.
+  // Then starts the monitors Settings › PRs asks for on their own.
   refresh: () => Promise<void>
   refreshPipes: () => Promise<void>
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
@@ -139,6 +144,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     },
     attached: readAttached(w.attachedFile, log),
     checkouts: new Map(),
+    autoWaits: new Map(),
   }
   // Keys of the monitors being started, so a second ask leaves it to the first.
   const starting = new Set<string>()
@@ -226,7 +232,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     }
   }
 
-  function startPr(pr: Pr, o: AttachOptions, images: readonly Image[]): Promise<string> {
+  function startPr(pr: Pr, o: AttachOptions, images: readonly Image[], auto: boolean): Promise<string> {
     const cwd = d.checkouts.get(repoKey(pr.host, pr.repo))
     if (!cwd) return Promise.resolve(t('monitors.notes.noCheckout', { repo: pr.repo }))
     const v = w.settings()
@@ -245,26 +251,27 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
         typed: { label: BRIEF_LABEL, text: o.brief },
       },
       pr.url,
-      { until: o.until },
+      { until: o.until, ...(auto ? { auto: true } : {}) },
     )
   }
 
-  async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = []): Promise<Result> {
+  type Launched = { started: Pr[]; failed: { pr: Pr; err: string }[]; busy: number }
+
+  // Starts each PR not already starting, and records the ones that did.
+  async function launchPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[], auto: boolean): Promise<Launched> {
     const prs = all.filter(pr => !starting.has(pr.url))
-    if (!prs.length) return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: all.length }) }
+    const out: Launched = { started: [], failed: [], busy: all.length - prs.length }
     for (const pr of prs) starting.add(pr.url)
     try {
-      const started: Pr[] = []
-      const failed: string[] = []
       for (const pr of prs) {
-        const err = await startPr(pr, o, images)
-        if (err) failed.push(`${refLabel(pr.forge, pr.repo, pr.number)}: ${err}`)
-        else started.push(pr)
+        const err = await startPr(pr, o, images, auto)
+        if (err) out.failed.push({ pr, err })
+        else out.started.push(pr)
       }
-      if (started.length) {
+      if (out.started.length) {
         try {
           d.attached = recordAttached(
-            started.map(p => p.url),
+            out.started.map(p => p.url),
             o,
             w.now(),
             w.attachedFile,
@@ -273,14 +280,52 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           log.warn('attach records not written', { path: w.attachedFile, err: errorMessage(err) })
         }
       }
-      const refs = started.map(p => `${p.forge === 'gh' ? '#' : '!'}${p.number}`).join(', ')
-      const said = started.length ? t('monitors.notes.started', { n: started.length, refs }) : ''
-      if (!failed.length) return ok(said)
-      return { ...bad([said, t('monitors.notes.startFailed', { what: failed.join('; ') })].filter(Boolean).join(' · ')), isOk: started.length > 0 }
+      return out
     } finally {
       for (const pr of prs) starting.delete(pr.url)
     }
   }
+
+  async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = []): Promise<Result> {
+    const { started, failed, busy } = await launchPrs(all, o, images, false)
+    if (busy === all.length) return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: all.length }) }
+    const refs = started.map(p => `${p.forge === 'gh' ? '#' : '!'}${p.number}`).join(', ')
+    const said = started.length ? t('monitors.notes.started', { n: started.length, refs }) : ''
+    if (!failed.length) return ok(said)
+    const what = failed.map(f => `${refLabel(f.pr.forge, f.pr.repo, f.pr.number)}: ${f.err}`).join('; ')
+    return { ...bad([said, t('monitors.notes.startFailed', { what })].filter(Boolean).join(' · ')), isOk: started.length > 0 }
+  }
+
+  // With Settings' switch on, a babysit for each of your open PRs younger
+  // than its days that never had one: none watching or ended in Running,
+  // and no attach record, which a start by hand or on its own leaves. So a
+  // monitor you stopped isn't started again. One that couldn't start waits
+  // with its reason and is tried on the next refresh.
+  async function autoStartPrs(): Promise<void> {
+    const v = w.settings()
+    if (!v['monitors.autoStart']) {
+      d.autoWaits = new Map()
+      return
+    }
+    const maxMs = v['monitors.autoStartDays'] * 24 * 3600 * 1000
+    const had = new Set([
+      ...running()
+        .filter(r => r.pr && !r.standIn)
+        .map(r => sameUrl(r.pr!.url)),
+      ...Object.keys(d.attached).map(sameUrl),
+    ])
+    const due = inUse(d.hosts, v)
+      .flatMap(h => h.prs)
+      .filter(pr => pr.mine && pr.createdAt > 0 && w.now() - pr.createdAt < maxMs && !had.has(sameUrl(pr.url)))
+    const waits = new Map<string, string>()
+    if (due.length) {
+      log.debug('monitors auto-starting', { n: due.length })
+      const { failed } = await launchPrs(due, { ...attachDefaults(v), brief: '' }, [], true)
+      for (const f of failed) waits.set(sameUrl(f.pr.url), f.err)
+    }
+    d.autoWaits = waits
+  }
+  const autoStart = serial(autoStartPrs)
 
   // The project's clone, when one was found, else Settings' Default folder.
   function cloneOf(target: string): string {
@@ -356,6 +401,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     findClones,
     refresh: async () => {
       await refreshPrs()
+      await autoStart().catch(err => log.error('monitors not auto-started', { err: errorMessage(err) }))
       await refreshPipes()
     },
     refreshPipes,

@@ -249,3 +249,11 @@ test('an agent with no folder starts in the Default folder, or home when it isnâ
   assert.equal(defaultFolder(v), dir)
   assert.equal(defaultFolder({ ...v, 'general.folder': join(dir, 'gone') }), homedir())
 })
+
+test('auto-start: off by default, with 7 days, at most 30 so an attach record outlives every PR it covers', () => {
+  const v = load(fresh())
+  assert.equal(v['monitors.autoStart'], false)
+  assert.equal(v['monitors.autoStartDays'], 7)
+  const days = row('monitors.autoStartDays')
+  assert.deepEqual([days.type, days.min, days.max], ['number', 1, 30])
+})
