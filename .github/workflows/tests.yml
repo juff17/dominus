@@ -53,6 +53,9 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
+      # The desktop app's unit tests read highlight.js's style files.
+      - run: npm ci
+        working-directory: desktop
       - run: ./test.sh unit
 
   contract:
