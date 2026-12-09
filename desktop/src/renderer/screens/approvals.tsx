@@ -72,17 +72,22 @@ export function Approvals() {
             {rows.map(p => {
               const on = p.id === chosen?.id
               const bad = p.status === 'failed'
+              // Ticket or branch and what it does first, so the cut-off end
+              // is the detail; the PR's number leads the second line.
+              const h = p.headline
+              const top = h ? `${h.subject} · ${h.action}` : p.title
+              const sub = h ? [h.ref, h.detail].filter(Boolean).join(' · ') || p.kind : p.kind
               return (
                 <button type="button" key={p.id} class={`link row ${on ? 'sel' : ''}`} data-proposal={p.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'approvals', id: p.id })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
                   <span class="glyph-box" style={{ background: bad ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: bad ? 'var(--red)' : 'var(--peach)' }}>
                     {bad ? '✗' : (GLYPH[p.kind] ?? '▲')}
                   </span>
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <span class="ellipsis" style={{ fontWeight: 600 }}>
-                      {p.title}
+                    <span class="ellipsis" style={{ fontWeight: 600 }} title={p.title}>
+                      {top}
                     </span>
                     <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
-                      {bad ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : p.kind}
+                      {bad ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : sub}
                     </span>
                   </span>
                   <span class="sub" style={{ fontSize: 11 }}>

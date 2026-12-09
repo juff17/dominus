@@ -24,6 +24,7 @@ import { errCode, errorMessage } from '../../core/log.ts'
 import { envFile, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraLogin, JiraFailed, browseUrl, cloudBase, jiraCall, trimSite } from '../tickets/jira.ts'
 import { lines, log, text as asText } from './forge.ts'
+import { headed } from './headline.ts'
 import type { Clock, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -470,7 +471,7 @@ async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const n = copies.length
   return {
     kind: 'jira',
-    title: `Comment on ${pr.number}${n ? ` with ${n} screenshot${n !== 1 ? 's' : ''}` : ''}`,
+    ...headed({ subject: String(pr.number), action: 'Jira comment', detail: n ? `${n} screenshot${n !== 1 ? 's' : ''}` : '' }),
     // One pending comment per session: a tester's evidence proposed again
     // replaces its own, never a worker's comment on the same ticket.
     key: `jira:${who.session}`,

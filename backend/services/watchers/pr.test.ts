@@ -145,20 +145,37 @@ describe('report', () => {
     ])
   })
 
-  test('behind is told when it starts or the host starts requiring a rebase', () => {
+  test('behind is told when it starts, each time it falls further behind, and when the host starts requiring a rebase', () => {
     const st = fresh()
     const seq: [number, boolean | null, string[]][] = [
       [0, false, []],
       [2, false, ['[behind] feat is 2 commit(s) behind main']],
+      [3, false, ['[behind] feat is 3 commit(s) behind main']],
       [3, false, []],
       [3, true, ['[behind] feat is 3 commit(s) behind main, and the host requires a rebase before merge']],
       [3, null, []],
       [3, true, []],
+      [2, true, []],
       [0, false, []],
       [1, false, ['[behind] feat is 1 commit(s) behind main']],
       [0, true, ['[behind] feat is 0 commit(s) behind main, and the host requires a rebase before merge']],
     ]
     for (const [behind, rebase, want] of seq) assert.deepEqual(poll(snap({ behind, needs_rebase: rebase, conflict: false }), st), want, `${behind} ${rebase}`)
+  })
+
+  test('a push that lands while the base moved on is told behind again, so the babysitter rebases once more', () => {
+    const st = fresh()
+    assert.deepEqual(poll(snap({ sha: A, behind: 3, needs_rebase: false, conflict: false }), st), ['[behind] feat is 3 commit(s) behind main'])
+    assert.deepEqual(poll(snap({ sha: B, behind: 1, needs_rebase: false, conflict: false }), st), ['[push] head moved to bbbbbbbb', '[behind] feat is 1 commit(s) behind main'])
+    assert.deepEqual(poll(snap({ sha: B, behind: 1, needs_rebase: false, conflict: false }), st), [])
+  })
+
+  test('a state saved before the count and head were kept tells nothing new until it falls further behind', () => {
+    const st = fresh()
+    poll(snap({ sha: A }), st)
+    st.lagging = [true, false]
+    assert.deepEqual(poll(snap({ sha: A, behind: 2, needs_rebase: false, conflict: false }), st), [])
+    assert.deepEqual(poll(snap({ sha: A, behind: 3, needs_rebase: false, conflict: false }), st), ['[behind] feat is 3 commit(s) behind main'])
   })
 
   test('the comment line, a long body, no body', () => {
@@ -210,7 +227,7 @@ describe('report', () => {
       events: [`${A}:3:failed`, `${A}:4:stuck`, 'review:rv:1'],
       sha: A,
       conflict: true,
-      lagging: [true, false],
+      lagging: [true, false, 2, A],
       resolved: [],
     })
     const again = loadPrState(path)

@@ -14,6 +14,7 @@ import { existsSync, statSync } from 'node:fs'
 import { type ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
 import { type CommitInfo, checksOf, commitInfo, lfsFirst, midRebase, pushArgs, pushCommand, remoteHead } from './babysit.ts'
+import { headed, subjectOf } from './headline.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -139,7 +140,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const plan = { worktree: wt, remote, branch, local: branch, base, from, lease, head, commits, checks, removes: [] }
   return {
     kind: 'open',
-    title: `Open ${noun(f)}: ${title}`,
+    ...headed({ subject: subjectOf(branch, prOf(f, branch)), action: `Open ${noun(f)}`, detail: title }),
     key: 'open',
     pr: prOf(f, branch),
     ...plan,

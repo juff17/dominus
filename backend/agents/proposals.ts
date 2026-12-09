@@ -41,6 +41,11 @@ export type Proposal = {
   status: ProposalStatus
   at?: number
   title?: string
+  // The title's parts (services/proposals/headline.ts): what it's about,
+  // what it does and the rest. Not on a proposal from before them.
+  subject?: string
+  action?: string
+  detail?: string
   // Written by a Python skill before stage 7 of the Dominus MCP spec: such a
   // file is read, and settled by dominusd when it knows its kind.
   script?: string
@@ -149,7 +154,7 @@ export function readProposals(dir = APPROVALS): Proposal[] {
 // The fields read as text everywhere (a pane, $TMUX, a session id) dropped
 // when they aren't: one file with "tmux": 1 would otherwise throw in every
 // snapshot dominusd builds, and take it down with it.
-const TEXT_FIELDS = ['title', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
+const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
 // Lists of records (a push's commits, a reply's checks), records (the PR, a
 // thread, a job) and lists of text (screenshots): one of another shape is
 // dropped, as is a list's item that isn't a record.

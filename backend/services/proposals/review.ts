@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto'
 import { isRecord, rec, str } from '../../core/json.ts'
 import { ApiError, AuthError, type Repo, api, parsePrUrl } from '../../core/forge.ts'
 import { type Caller, type Sender, call, forgeOf, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, sendJson } from './forge.ts'
+import { headed, prBranch, subjectOf } from './headline.ts'
 import type { Kind, ProposeCx, Ran, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -159,7 +160,8 @@ async function buildComment(req: Record<string, unknown>, _who: Who, cx: Propose
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
   // The context is the user's alone: it isn't part of the key, so the same
   // comment proposed again with new context still replaces the first.
-  return { kind: 'comment', title: `Comment on ${path}:${line}`, key: `comment:${side}:${path}:${line}:${digest}`, pr, comment, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
+  const head = headed({ subject: subjectOf(await prBranch(cx, url), pr), action: 'Comment', detail: `${path}:${line}` })
+  return { kind: 'comment', ...head, key: `comment:${side}:${path}:${line}:${digest}`, pr, comment, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
 }
 
 // One review comment on one line of the PR's diff, as the user.

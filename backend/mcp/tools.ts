@@ -335,11 +335,12 @@ export const TOOLS: readonly Tool[] = [
         worktree: prop('Absolute path of the git worktree whose branch is pushed'),
         checks: { type: 'array', description: 'Local checks you ran, shown in the push review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
         commitNotes: { type: 'array', description: 'A line per commit, shown next to it', items: obj({ sha: prop('The commit', SHA), note: prop('The line') }, ['sha', 'note']) },
+        reason: { type: 'string', enum: ['ci', 'review', 'work'], description: "Why it pushes, shown in its title: ci (fixes a failing pipeline), review (addresses review comments), work (anything else, the default). A rebase is told from git; don't name it" },
       },
       ['prUrl', 'worktree'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes']) } }),
+    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason']) } }),
   ),
   apiTool(
     'propose_open',

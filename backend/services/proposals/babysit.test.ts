@@ -112,7 +112,7 @@ test('a reply holds the thread it answers, as the forge has it, and posts exactl
     { kind: p.kind, title: p.title, key: p.key, where: p.where, body: p.body, thread: p.thread },
     {
       kind: 'reply',
-      title: 'Reply to @alice on src/auth.py:42',
+      title: 'gad #91 · Reply: @alice on src/auth.py:42',
       key: 'reply:rc:55',
       where: 'gad #91',
       body: 'Fixed in 3f9a1c2.',
@@ -145,7 +145,7 @@ test('a reply to a later comment in a thread goes to the thread’s first', asyn
 test('a conversation comment or a review is answered with a new comment', async t => {
   const b = box(t, { 'repos/u/gad/issues/comments/9': { user: { login: 'bob' }, body: 'Why?' }, 'repos/u/gad/pulls/91/reviews/3': { user: { login: 'amy' }, body: 'LGTM?' } })
   const p = await b.propose({ kind: 'reply', prUrl: GH_URL, threadId: 'ic:9', body: '@bob because.' })
-  assert.deepEqual([p.title, (p.thread as Record<string, unknown>).url], ['Reply to @bob', GH_URL])
+  assert.deepEqual([p.title, (p.thread as Record<string, unknown>).url], ['gad #91 · Reply: @bob', GH_URL])
   await b.approve(p)
   const review = await b.propose({ kind: 'reply', prUrl: GH_URL, threadId: 'rv:3', body: 'Thanks.' })
   await b.approve(review)
@@ -169,7 +169,7 @@ test('a GitLab reply finds its discussion and posts there', async t => {
     ],
   })
   const p = await b.propose({ kind: 'reply', prUrl: GL_URL, threadId: 'note:301', body: 'Done in 3f9a1c2.' })
-  assert.equal(p.title, 'Reply to @alice on src/api/list.py:42')
+  assert.equal(p.title, 'gad !91 · Reply: @alice on src/api/list.py:42')
   // A GitLab note has no URL of its own: the MR's stands in.
   assert.deepEqual(p.thread, { id: 'note:301', author: 'alice', where: 'src/api/list.py:42', body: 'This loads every row.', url: GL_URL })
   assert.deepEqual([p.pr.ref, p.pr.forge, p.pr.repo, p.where], ['!91', 'gitlab', 'gad', 'gad !91'])
@@ -197,7 +197,7 @@ test('only a comment id from a [comment] event is one, and a general GitLab note
   for (const cid of ['rc:301', 'note:abc', '301'])
     await assert.rejects(b.propose({ kind: 'reply', prUrl: GL_URL, threadId: cid, body: 'x' }), refused('invalid', `Not a comment id from a [comment] event: ${cid}`))
   const p = await b.propose({ kind: 'reply', prUrl: GL_URL, threadId: 'note:5', body: 'Friday.' })
-  assert.equal(p.title, 'Reply to @carol')
+  assert.equal(p.title, 'gad !91 · Reply: @carol')
   await assert.rejects(b.propose({ kind: 'reply', prUrl: GH_URL, threadId: 'rc:55' }), refused('invalid', /needs threadId and body/))
   await assert.rejects(b.propose({ kind: 'reply', prUrl: 'https://example.com/x', threadId: 'rc:55', body: 'x' }), refused('invalid', /Not a PR or MR link/))
 })
@@ -250,7 +250,7 @@ test('a GitLab retry takes the job’s facts and retries on approval', async t =
   const b = box(t, { [`${GL_PROJ}/jobs/12`]: { id: 12, name: 'lint', stage: 'test', commit: { id: GL_SHA } }, [MRS]: { iid: 91, sha: GL_SHA } })
   const p = await b.propose({ kind: 'retry', prUrl: GL_URL, job: { id: '12', name: 'whatever' }, reason: 'runner lost' })
   assert.deepEqual(p.job, { id: '12', name: 'lint', reason: 'runner lost', stage: 'test', sha: GL_SHA })
-  assert.deepEqual([p.title, p.key, p.where], ['Retry lint', 'retry:12', 'gad !91'])
+  assert.deepEqual([p.title, p.key, p.where], ['gad !91 · Retry job: lint', 'retry:12', 'gad !91'])
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Retried lint' })
   assert.deepEqual(b.forge.paths(), [
@@ -292,7 +292,7 @@ test('a merged-results pipeline’s job is held to the MR head it tests', async 
 test('a GitLab manual job that deploys always asks, and plays once approved', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/15`]: { name: 'deploy:staging', stage: 'deploy', commit: { id: GL_SHA } }, [MRS]: { sha: GL_SHA } })
   const p = await b.propose({ kind: 'manual', prUrl: GL_URL, job: { id: '15', name: 'deploy:staging', stage: 'deploy' } })
-  assert.deepEqual([p.kind, p.title], ['manual', 'Run deploy:staging'])
+  assert.deepEqual([p.kind, p.title], ['manual', 'gad !91 · Run job: deploy:staging'])
   assert.equal(mustAsk(p, b.cx), true)
   assert.deepEqual(await b.approve(p), { message: 'Started deploy:staging' })
   assert.equal(b.forge.posts()[0].path, `${GL_PROJ}/jobs/15/play`)
@@ -307,7 +307,7 @@ test('the job’s real name and stage decide whether it deploys, never the agent
 test('a GitLab deploy is a play', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/17`]: { name: 'ship', stage: 'release' } })
   const p = await b.propose({ kind: 'deploy', prUrl: GL_URL, job: { id: '17', name: 'ship' } })
-  assert.equal(p.title, 'Approve ship')
+  assert.equal(p.title, 'gad !91 · Deploy: ship')
   assert.deepEqual(await b.approve(p), { message: 'Started ship' })
   assert.equal(b.forge.posts()[0].path, `${GL_PROJ}/jobs/17/play`)
 })
@@ -321,7 +321,7 @@ const GH_JOBS = {
 test('a GitHub manual workflow run is a deployment, approved as a run', async t => {
   const b = box(t, GH_JOBS)
   const p = await b.propose({ kind: 'manual', prUrl: GH_URL, job: { id: 'run:900', name: 'Fork CI' } })
-  assert.deepEqual([p.kind, p.title, p.key], ['deploy', 'Approve Fork CI', 'deploy:run:900'])
+  assert.deepEqual([p.kind, p.title, p.key], ['deploy', 'gad #91 · Deploy: Fork CI', 'deploy:run:900'])
   assert.deepEqual(p.job, { id: 'run:900', name: 'Fork CI', reason: '', stage: '', sha: GH_SHA, run_id: '900' })
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Approved workflow run Fork CI' })
@@ -335,7 +335,7 @@ test('a GitHub retry reruns the job under its real name', async t => {
   const b = box(t, GH_JOBS)
   const p = await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '77', name: 'x' } })
   assert.deepEqual(p.job, { id: '77', name: 'unit', reason: '', stage: '', sha: GH_SHA, run_id: 5 })
-  assert.equal(p.title, 'Retry unit')
+  assert.equal(p.title, 'gad #91 · Retry job: unit')
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Retried unit' })
   assert.deepEqual(b.forge.paths(), [
@@ -372,7 +372,7 @@ const pendingOf = (...envs: [number, string, boolean][]) => ({
 test('only environments the user can approve are proposed, and approved in order of their ids', async t => {
   const b = box(t, { 'repos/u/gad/actions/jobs/5': { name: 'deploy', run_id: 9 }, ...pendingOf([3, 'qa', true], [1, 'staging', true], [2, 'production', false]) })
   const p = await b.propose({ kind: 'deploy', prUrl: GH_URL, job: { id: '5', name: 'deploy' } })
-  assert.equal(p.title, 'Approve deploy (qa, staging)')
+  assert.equal(p.title, 'gad #91 · Deploy: deploy (qa, staging)')
   assert.deepEqual((p.job as Record<string, unknown>).environments, [
     { id: 3, name: 'qa' },
     { id: 1, name: 'staging' },
@@ -405,7 +405,7 @@ test('a deployment nobody can approve, or with no run, is not proposed; a GitHub
   await assert.rejects(b.propose({ kind: 'manual', prUrl: GH_URL, job: { id: '6', name: 'e2e' } }), refused('invalid', /Nothing you can approve/))
   b.forge.serve({ 'repos/u/gad/actions/jobs/5': { name: 'e2e', run_id: 9 }, ...pendingOf([3, 'qa', true]) })
   const p = await b.propose({ kind: 'manual', prUrl: GH_URL, job: { id: '5', name: 'e2e' } })
-  assert.deepEqual([p.kind, p.title], ['deploy', 'Approve e2e (qa)'])
+  assert.deepEqual([p.kind, p.title], ['deploy', 'gad #91 · Deploy: e2e (qa)'])
 })
 
 test('what a deployment waited on changing since it was proposed approves nothing', async t => {
@@ -442,7 +442,7 @@ test('a token that may not approve deployments says what it needs', async t => {
 test('a retry or manual job that deploys always asks, and a retry asks once it ran on its own on this PR', async t => {
   const b = box(t, { 'repos/u/gad/actions/jobs/80': { name: 'deploy-prod', head_sha: '' }, 'repos/u/gad/actions/jobs/77': { name: 'test:integration' }, 'repos/u/gad/actions/jobs/78': { name: 'test:integration' } })
   const deploying = await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '80', name: 'harmless' } })
-  assert.equal(deploying.title, 'Retry deploy-prod')
+  assert.equal(deploying.title, 'gad #91 · Retry job: deploy-prod')
   assert.equal(mustAsk(deploying, b.cx), true)
   const first = await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '77', name: 'test:integration' } })
   assert.equal(mustAsk(first, b.cx), false)
@@ -472,7 +472,7 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
     ],
     commitNotes: [{ sha: head.slice(0, 7), note: '#9 @bob' }],
   })
-  assert.deepEqual([p.title, p.key, p.where, p.head, p.lease, p.remote_head], ['Push 2 commits to feat', 'push', 'gad #91', head, lease, lease])
+  assert.deepEqual([p.title, p.key, p.where, p.head, p.lease, p.remote_head], ['feat · Push: 2 commits', 'push', 'gad #91', head, lease, lease])
   assert.deepEqual([p.worktree, p.remote, p.branch, p.base, p.base_remote, p.local], [clone, 'origin', 'feat', '', '', 'babysit/91'])
   const commits = p.commits as Record<string, unknown>[]
   assert.deepEqual(
@@ -609,7 +609,7 @@ test('with no babysit, a push to a PR from its own repo reads the branch and the
   const cx = { ...b.cx, exec: asGithub }
   const built = await kindOf('push').build({ kind: 'push', prUrl: GH_URL, worktree: clone }, { ...who, session: 'ticket' }, cx)
   const p = { ...built, id: 'p1', status: 'pending', at: 1, session: 'ticket' } as Stored
-  assert.deepEqual([p.branch, p.remote, p.lease, p.worktree, p.title], ['feat', 'origin', lease, clone, 'Push 2 commits to feat'])
+  assert.deepEqual([p.branch, p.remote, p.lease, p.worktree, p.title], ['feat', 'origin', lease, clone, 'feat · Push: 2 commits'])
   await b.approve(p, 170, asGithub)
   assert.equal(git(remote, 'rev-parse', 'feat'), git(clone, 'rev-parse', 'HEAD'))
   // A fork's PR is the babysitter's to push to.
@@ -630,7 +630,7 @@ test('a push that takes commits off the branch shows them and always asks', asyn
     (p.removes as { subject: string }[]).map(c => c.subject),
     ['base'],
   )
-  assert.equal(p.title, 'Push 1 commit to feat')
+  assert.equal(p.title, 'feat · Push: 1 commit')
   assert.equal(mustAsk(p, b.cx), true)
 })
 
@@ -647,8 +647,45 @@ test('moving commits is always the session’s job', async t => {
   const b = box(t)
   const { clone, lease } = pushable(b)
   const p = await b.propose({ kind: 'move', prUrl: GH_URL, onto: 'abc1234' })
-  assert.deepEqual([p.title, p.key, p.onto, p.lease, p.worktree, p.local], ['Move 2 local commits onto abc1234', 'move', 'abc1234', lease, clone, 'babysit/91'])
+  assert.deepEqual([p.title, p.key, p.onto, p.lease, p.worktree, p.local], ['feat · Move: 2 local commits onto abc1234', 'move', 'abc1234', lease, clone, 'babysit/91'])
   assert.deepEqual(handBack(p, []), { message: 'Approved: the session moves its commits onto abc1234' })
   await assert.rejects(b.propose({ kind: 'move', prUrl: GH_URL }), refused('invalid', /needs onto/))
   await assert.rejects(b.propose({ kind: 'move', prUrl: GH_URL, onto: 'HEAD~1' }), refused('invalid', /needs a commit sha/))
+})
+
+// -------------------------------------------------------- titles
+
+test('a push says why in its title: a rebase from git, the rest from its reason; the subject is the ticket in its branch', async t => {
+  const b = box(t)
+  const { clone, lease } = pushable(b)
+  b.notes({ lease_sha: lease, worktree: clone, branch: 'TB-39-read-only', remote: 'origin', base: 'main', base_remote: 'origin' })
+  git(clone, 'push', '-q', 'origin', `${lease}:refs/heads/main`)
+  git(clone, 'fetch', '-q', 'origin')
+  const push = (reason?: string) => b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, ...(reason ? { reason } : {}) })
+  assert.equal((await push()).title, 'TB-39 · Push: 2 commits')
+  assert.equal((await push('ci')).title, 'TB-39 · Fix CI: 2 commits')
+  const review = await push('review')
+  assert.deepEqual([review.title, review.subject, review.action, review.detail, review.reason], ['TB-39 · Address review: 2 commits', 'TB-39', 'Address review', '2 commits', 'review'])
+  await assert.rejects(push('rebase'), refused('invalid', /reason is one of ci, review, work/))
+
+  // Its two commits reach the PR; then main moves on by three commits, and
+  // the branch is rebased onto it.
+  git(clone, 'push', '-q', 'origin', 'HEAD:feat')
+  b.notes({ lease_sha: git(clone, 'rev-parse', 'HEAD'), worktree: clone, branch: 'TB-39-read-only', remote: 'origin', base: 'main', base_remote: 'origin' })
+  const other = join(b.root, 'other')
+  git(b.root, 'clone', '-q', '-b', 'main', join(b.root, 'remote.git'), other)
+  for (const i of [1, 2, 3]) {
+    writeFileSync(join(other, `main${i}.txt`), `${i}\n`)
+    git(other, 'add', '.')
+    git(other, 'commit', '-qm', `main ${i}`)
+  }
+  git(other, 'push', '-q', 'origin', 'main')
+  git(clone, 'fetch', '-q', 'origin')
+  git(clone, 'rebase', '-q', 'origin/main')
+  assert.equal((await push('review')).title, 'TB-39 · Rebase: onto main (+3), 2 commits', 'a rebase alone is a rebase, whatever the reason')
+  writeFileSync(join(clone, 'new.py'), 'x = 1\n')
+  git(clone, 'add', '.')
+  git(clone, 'commit', '-qm', 'address review')
+  assert.equal((await push('review')).title, 'TB-39 · Rebase + address review: 1 new commit, onto main (+3)')
+  assert.equal((await push()).title, 'TB-39 · Rebase + push: 1 new commit, onto main (+3)')
 })

@@ -208,7 +208,7 @@ so the push lists only the branch's own commits.
 | `[stuck]` | A job has waited for a runner longer than `--stuck-after` | One chat line. The tray already shows the stuck job, so no notification |
 | `[stage]` | Every job in one stage finished. On GitLab a stage; on GitHub the part of the check name before ` / ` | Chat line only, no desktop notification |
 | `[pipeline]` | All checks for the head commit finished: passed, failed, or canceled (none failed, at least one canceled) | Notify with the result |
-| `[behind]` | The base branch moved ahead; may say the host requires a rebase | [references/rebase.md](references/rebase.md) |
+| `[behind]` | The base branch moved ahead; may say the host requires a rebase. Comes again while it stays behind and falls further behind | [references/rebase.md](references/rebase.md) |
 | `[conflict]` | The branch conflicts with the base | [references/rebase.md](references/rebase.md) |
 | `[comment]` | New comment, inline note, or review summary | [references/feedback.md](references/feedback.md) |
 | `[review]` | Approved or changes requested | Note it for the briefing; notify on changes requested |
@@ -265,7 +265,7 @@ tool takes `prUrl`, the PR/MR link.
 | Kind | When | Tool and arguments |
 |------|------|--------------------|
 | `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it) and `briefing` (why it needs the user's call) |
-| `push` | Fix or rebase commits are ready and lint and tests pass | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, and optionally `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
+| `push` | Fix or rebase commits are ready and lint and tests pass | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), and optionally `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
 | `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_retry`: `jobId`, `jobName`, `reason` (why it looks flaky) |
 | `manual` | A `[manual]` job is waiting on GitLab | `propose_manual`: `jobId`, `jobName`, `jobStage` |
 | `deploy` | A `[manual]` deployment or workflow approval is waiting on GitHub | `propose_deploy`: `jobId`, `jobName` |
@@ -277,6 +277,8 @@ tool takes `prUrl`, the PR/MR link.
 - A push takes its commits, lease, branch and remote from the saved facts and
   the worktree, which must be clean. Pass a check for each one you ran, with
   its result. A commit note labels a commit with the comment it addresses.
+  The `reason` names the push in Approvals (Fix CI, Address review); a
+  rebase is seen from git, so don't pass a reason for one alone.
 - The answer has the proposal's `id` and `policy`. `ask` means it waits for
   the user. `auto` means Settings let it run at once (the briefing marks it
   auto). An error says why it was refused: `kind-off` means Settings turn

@@ -80,7 +80,7 @@ test('approving posts the approved text and its screenshots, from dominusd’s o
   const b = box(t)
   const fake = b.jira()
   const p = await b.propose({ body: 'Tested on 3f9a1c2: 12/12 pass.', images: [b.shot] })
-  assert.deepEqual([p.kind, p.title, p.key, p.where, p.body], ['jira', 'Comment on ENG-412 with 1 screenshot', 'jira:test-ENG-412', 'ENG-412', 'Tested on 3f9a1c2: 12/12 pass.'])
+  assert.deepEqual([p.kind, p.title, p.key, p.where, p.body], ['jira', 'ENG-412 · Jira comment: 1 screenshot', 'jira:test-ENG-412', 'ENG-412', 'Tested on 3f9a1c2: 12/12 pass.'])
   assert.deepEqual(p.pr, { key: 'jira:ENG-412', url: 'https://acme.atlassian.net/browse/ENG-412', number: 'ENG-412', forge: 'jira', repo: 'ENG-412', ref: '' })
   const [copy] = p.images as string[]
   assert.ok(copy.startsWith(join(b.root, 'state', 'agent-hub', 'images', 'proposals')), copy)
@@ -222,7 +222,7 @@ test('screenshots that share a name are told apart, copies and all', async t => 
   writeFileSync(join(second, '01-upload.png'), PNG)
   const fake = b.jira()
   const p = await b.propose({ body: 'Both.', images: [b.shot, join(second, '01-upload.png')] })
-  assert.equal(p.title, 'Comment on ENG-412 with 2 screenshots')
+  assert.equal(p.title, 'ENG-412 · Jira comment: 2 screenshots')
   assert.deepEqual((p.images as string[]).map(i => basename(i)), ['01-upload.png', '01-upload.png'])
   await b.approve(p)
   const uploads = fake.calls.filter(c => c.url.endsWith('/attachments')).map(c => Buffer.from(c.body as Uint8Array).toString('latin1'))

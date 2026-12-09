@@ -423,11 +423,19 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
   }
   const lagging = filled(behind) || filled(rebase)
   if (rebase !== null) {
-    const prev = Array.isArray(state.lagging) && state.lagging.length ? state.lagging : [false, false]
-    if (!(prev.length === 2 && prev[0] === lagging && prev[1] === rebase)) {
-      if (lagging) emit('behind', `${show(snap.branch)} is ${show(behind)} commit(s) behind ${show(snap.base)}${filled(rebase) ? ', and the host requires a rebase before merge' : ''}`)
-      state.lagging = [lagging, rebase]
-    }
+    // [lagging, rebase, behind, head] as last told. Told again while it
+    // stays behind, whenever it falls further behind or its head moves (a
+    // push landed, but the base had moved on meanwhile): each time the
+    // babysitter rebases onto the newest base, and its new push replaces
+    // the one waiting. A state from before the last two counts as told now.
+    const prev = Array.isArray(state.lagging) ? state.lagging : []
+    const [wasLagging = false, wasRebase = false] = prev
+    const toldBehind = prev.length >= 4 ? prev[2] : behind
+    const toldSha = prev.length >= 4 ? prev[3] : sha
+    const flipped = lagging !== wasLagging || rebase !== wasRebase
+    const further = lagging && (Number(behind ?? 0) > Number(toldBehind ?? 0) || sha !== toldSha)
+    if (lagging && (flipped || further)) emit('behind', `${show(snap.branch)} is ${show(behind)} commit(s) behind ${show(snap.base)}${filled(rebase) ? ', and the host requires a rebase before merge' : ''}`)
+    state.lagging = [lagging, rebase, behind, sha]
   }
 
   const blocking = snap.checks.filter(c => !c.allow_failure)

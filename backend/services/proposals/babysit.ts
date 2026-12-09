@@ -16,6 +16,7 @@ import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
 import { ApiError, MERGE_REF, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, testsHead, text, words } from './forge.ts'
+import { PUSH_REASONS, type PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
 import type { HandBack, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -249,12 +250,13 @@ async function buildReply(req: Record<string, unknown>, who: Who, cx: ProposeCx)
   const thread = await fetchComment(cx, url, threadId)
   const out: Record<string, unknown> = { thread, body }
   if (briefing) out.briefing = briefing
-  const title = `Reply to @${text(thread.author)}${thread.where ? ` on ${text(thread.where)}` : ''}`
+  const subject = subjectOf(notes.branch || (await prBranch(cx, url)), pr)
+  const head = headed({ subject, action: 'Reply', detail: `@${text(thread.author)}${thread.where ? ` on ${text(thread.where)}` : ''}` })
   if (commit !== undefined && commit !== null && commit !== '') {
     if (!notes.worktree) throw invalid('commit needs the worktree saved with the watcher (--set worktree=...)', 'commit')
     out.commit = await commitInfo(cx, notes.worktree, shaOf(commit, 'commit'))
   }
-  return { kind: 'reply', title, key: `reply:${threadId}`, pr, ...out, where: whereOf(pr) }
+  return { kind: 'reply', ...head, key: `reply:${threadId}`, pr, ...out, where: whereOf(pr) }
 }
 
 async function buildMove(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
@@ -264,7 +266,8 @@ async function buildMove(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   if (!req.onto) throw invalid("A move needs onto, the PR's new head", 'onto')
   const onto = shaOf(req.onto, 'onto')
   const count = Number((await git(cx, facts.worktree, 'rev-list', '--count', `${facts.lease}..HEAD`)) || 0)
-  return { kind: 'move', title: `Move ${count} local commit${plural(count)} onto ${onto.slice(0, 7)}`, key: 'move', pr, ...facts, onto, where: whereOf(pr) }
+  const head = headed({ subject: subjectOf(facts.branch, pr), action: 'Move', detail: `${count} local commit${plural(count)} onto ${onto.slice(0, 7)}` })
+  return { kind: 'move', ...head, key: 'move', pr, ...facts, onto, where: whereOf(pr) }
 }
 
 // The push's worktree, as the request names it: a git worktree's own folder,
@@ -318,6 +321,12 @@ export function checksOf(v: unknown): CheckIn[] {
   return v as CheckIn[]
 }
 
+function reasonOf(v: unknown): PushReason {
+  if (v === undefined || v === null || v === '') return 'work'
+  if (typeof v !== 'string' || !(PUSH_REASONS as readonly string[]).includes(v)) throw invalid(`reason is one of ${PUSH_REASONS.join(', ')}`, 'reason')
+  return v as PushReason
+}
+
 function commitNotesOf(v: unknown): NoteIn[] {
   if (v === undefined || v === null) return []
   if (!Array.isArray(v) || !v.every(n => isRecord(n) && typeof n.sha === 'string' && n.sha && typeof n.note === 'string')) throw invalid('commitNotes is a list of {sha, note}', 'commitNotes')
@@ -329,6 +338,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const pr = prInfo(url)
   const checksIn = checksOf(req.checks)
   const notesIn = commitNotesOf(req.commitNotes)
+  const reason = reasonOf(req.reason)
   const saved = savedNotes(cx.env, url, who.session)
   pushWorktree(req, saved)
   const notes = Object.keys(saved).length ? saved : await forgeNotes(cx, url, req.worktree as string)
@@ -366,10 +376,13 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   // None for a plain push, the old commits after a rebase.
   const removes: CommitInfo[] = []
   for (const sha of words(await git(cx, wt, 'rev-list', `${head}..${lease}`))) removes.push(await commitInfo(cx, wt, sha))
-  const n = shas.length
-  const title = `Push ${n} commit${plural(n)} to ${facts.branch}${base ? `, rebased onto ${base} newer commit${plural(base)} of its base` : ''}`
+  // After a rebase, the commits whose change the old branch didn't have
+  // (git cherry's +): a rebase alone has none.
+  const added = base ? new Set(lines(await git(cx, wt, 'cherry', lease, head)).flatMap(l => (l.startsWith('+ ') ? [l.slice(2)] : []))) : new Set<string>()
+  const fresh = shas.filter(sha => added.has(sha)).length
+  const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
-  return { kind: 'push', title, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 // The token lacks the right; a 403 for a rate limit isn't that, and passes.
@@ -427,7 +440,7 @@ async function jobFacts(cx: Caller, url: string, jid: string, kind: JobKind): Pr
   return Object.fromEntries(Object.entries(facts).filter(([k, v]) => (v !== null && v !== undefined && v !== '') || k === 'stage'))
 }
 
-async function buildJob(req: Record<string, unknown>, _who: Who, cx: ProposeCx) {
+async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const url = prUrlOf(req)
   const pr = prInfo(url)
   let kind = req.kind as JobKind
@@ -443,9 +456,10 @@ async function buildJob(req: Record<string, unknown>, _who: Who, cx: ProposeCx) 
   if (id.startsWith('status:')) throw invalid(`${name} is an outside CI status; it can only be rerun from its own page`, 'job')
   if (id.startsWith('run:') && kind !== 'deploy') throw invalid('A run: id is a workflow waiting for approval: propose it as manual or deploy', 'job')
   const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, url, id, kind)) }
-  const verb = { retry: 'Retry', manual: 'Run', deploy: 'Approve' }[kind]
+  const action = { retry: 'Retry job', manual: 'Run job', deploy: 'Deploy' }[kind]
   const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
-  return { kind, title: `${verb} ${text(stored.name)}${envs ? ` (${envs})` : ''}`, key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
+  const subject = subjectOf(savedNotes(cx.env, url, who.session).branch || (await prBranch(cx, url)), pr)
+  return { kind, ...headed({ subject, action, detail: `${text(stored.name)}${envs ? ` (${envs})` : ''}` }), key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
 }
 
 // ------------------------------------------------------------ the policy

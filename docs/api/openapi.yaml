@@ -2102,6 +2102,11 @@ components:
             properties:
               sha: { type: string, pattern: '^[0-9a-f]{7,64}$' }
               note: { type: string }
+        reason:
+          type: string
+          enum: [ci, review, work]
+          default: work
+          description: 'Why it pushes, shown in its title: Fix CI, Address review, or Push. A rebase is told from git, as Rebase (or Rebase + ... with new commits)'
 
     OpenProposal:
       type: object
@@ -2203,13 +2208,27 @@ components:
 
     ProposalSummary:
       type: object
-      required: [id, kind, status, at, title, agentId, isRunning, isEditable, canAlways, result]
+      required: [id, kind, status, at, title, headline, agentId, isRunning, isEditable, canAlways, result]
       properties:
         id: { type: string }
         kind: { $ref: '#/components/schemas/ProposalKind' }
         status: { type: string, enum: [pending, failed, done, rejected, handed] }
         at: { type: number }
-        title: { type: string }
+        title: { type: string, description: 'The headline in one line: "subject · action: detail"' }
+        headline:
+          type: ['object', 'null']
+          description: |
+            The title in parts. subject is the ticket key in the branch's
+            name, else the branch, else the PR; action says what it does (a
+            push's says why: Rebase, Fix CI, Address review, Push); ref is
+            the PR's or MR's (#3, !128), '' for a Jira ticket. Null on a
+            proposal made before headlines.
+          required: [subject, action, detail, ref]
+          properties:
+            subject: { type: string }
+            action: { type: string }
+            detail: { type: string }
+            ref: { type: string }
         agentId: { type: [string, 'null'] }
         isRunning: { type: boolean }
         isEditable: { type: boolean, description: Its text may be changed before approving }

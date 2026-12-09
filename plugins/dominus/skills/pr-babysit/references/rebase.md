@@ -12,6 +12,11 @@ reviews and pushes.
 | `[behind]` with "host requires a rebase" | Yes |
 | `[behind]` only | As the latest `[settings]` line says. Auto rebase off: no, note the count for the briefing; the user can ask for one. When clean: yes, but on any conflict abort the rebase and ask. Always: yes. |
 
+`[behind]` comes again while the PR stays behind, each time it falls further
+behind or its head moves (your push landed, but the base moved on). Rebase
+again the same way: the new push replaces the one still waiting, so the user
+approves one push onto the newest base.
+
 ## Steps
 
 The base is on the PR repo's own remote, `base_remote` in the `[watch]`

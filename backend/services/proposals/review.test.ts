@@ -37,10 +37,11 @@ function box(routes: Record<string, unknown>) {
 const digest = (body: string): string => createHash('sha256').update(body).digest('hex').slice(0, 12)
 
 test('a comment waits, then posts on its line at the head it was read on, as edited', async () => {
-  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc1234def' } } })
+  const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc1234def', ref: 'TB-39-fix-auth' } } })
   const body = '[nit] Use `Car.Ferrari`.'
   const p = await b.propose({ prUrl: URL, path: 'src/auth.py', line: 42, body })
-  assert.deepEqual([p.kind, p.title, p.where, p.body], ['comment', 'Comment on src/auth.py:42', 'gad #91', body])
+  // Its subject is the ticket in the PR's branch, read from the forge.
+  assert.deepEqual([p.kind, p.title, p.subject, p.action, p.detail, p.where, p.body], ['comment', 'TB-39 · Comment: src/auth.py:42', 'TB-39', 'Comment', 'src/auth.py:42', 'gad #91', body])
   assert.deepEqual(p.comment, { path: 'src/auth.py', line: 42, side: 'RIGHT', sha: 'abc1234def' })
   assert.equal(p.key, `comment:RIGHT:src/auth.py:42:${digest(body)}`)
   assert.equal(comment.isEditable, true)

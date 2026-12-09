@@ -25,6 +25,10 @@ export type ProposalSummary = {
   status: Proposal['status']
   at: number
   title: string
+  // The title in parts, for a card that shows them on two lines; `ref` is
+  // its PR's or MR's (#3, !128), '' for a Jira ticket. Null on a proposal
+  // from before them.
+  headline: { subject: string; action: string; detail: string; ref: string } | null
   agentId: string | null
   isRunning: boolean
   isEditable: boolean
@@ -56,6 +60,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     status: p.status,
     at: p.at ?? 0,
     title: p.title ?? p.kind,
+    headline: p.subject && p.action ? { subject: p.subject, action: p.action, detail: p.detail ?? '', ref: p.pr?.ref ?? '' } : null,
     agentId: sessionOf(p, agents)?.id ?? null,
     isRunning: runningNow(p.running),
     isEditable: editable(p) && waitsOnYou(p),

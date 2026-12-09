@@ -52,6 +52,8 @@ export type ProposalSummary = {
   status: string
   at: number
   title: string
+  // The title in parts; null on a proposal from before them.
+  headline: { subject: string; action: string; detail: string; ref: string } | null
   agentId: string | null
   isRunning: boolean
   isEditable: boolean
