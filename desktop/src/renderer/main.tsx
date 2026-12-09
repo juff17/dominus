@@ -6,7 +6,7 @@ import { render } from 'preact'
 // dropped; compat's hook adds the px, as the screens' styles expect.
 import 'preact/compat'
 import { useEffect } from 'preact/hooks'
-import { currentNav, openDialog, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { currentNav, D, holdToast, openDialog, opened, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolours.ts'
 import { showCodeColours } from './codethemes.ts'
 import { Approvals } from './screens/approvals.tsx'
@@ -22,6 +22,7 @@ import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
 import { AskDialog } from './ui.tsx'
+import { links } from './refs.ts'
 
 const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, settings: Settings }
 
@@ -84,8 +85,24 @@ function App() {
         {dialog === 'palette' && <Palette />}
         {question && <AskDialog key={question.text} q={question} />}
         {toast && (
-          <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast">
-            {toast.message}
+          <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast" onMouseEnter={() => holdToast(true)} onMouseLeave={() => holdToast(false)}>
+            {links(toast.message).map((x, i) =>
+              x.url ? (
+                <a
+                  key={i}
+                  href={x.url}
+                  title={x.url}
+                  onClick={e => {
+                    e.preventDefault()
+                    void D().open.url(x.url as string).then(opened)
+                  }}
+                >
+                  {x.text}
+                </a>
+              ) : (
+                x.text
+              ),
+            )}
           </div>
         )}
       </div>

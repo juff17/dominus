@@ -24,11 +24,13 @@ export function codeUrl(pr: Pr | null, sha: string | undefined, path: string, st
   return `${origin}/${pr.project}/${gitlab ? '-/' : ''}blob/${sha}/${file}${span}`
 }
 
+// A bare URL leaves out parentheses and the punctuation that ends a sentence.
+const URL_SOURCE = String.raw`https?:\/\/[^\s<>()\`]*[^\s<>()\`.,;:!?'"]`
 // One alternation, read left to right: a Markdown link, a code span, a bare
 // URL, then a code reference. A URL's own "host:port" or "file.ts:3" is
 // never read as a reference, as the URL matches first. A reference needs a
 // "/" or a "." in its path, so "note:3" or "step 2:1" stay text.
-const TOKEN = /\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|`([^`\n]+)`|(https?:\/\/[^\s<>()`]*[^\s<>()`.,;:!?'"])|(?<![\w/.:@-])([\w.@-]+(?:\/[\w.@-]+)*):(\d+)(?:-(\d+))?(?![\w])/g
+const TOKEN = new RegExp(String.raw`\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\`([^\`\n]+)\`|(${URL_SOURCE})|(?<![\w/.:@-])([\w.@-]+(?:\/[\w.@-]+)*):(\d+)(?:-(\d+))?(?![\w])`, 'g')
 
 const isPath = (p: string): boolean => /[./]/.test(p) && !/^\.+$/.test(p)
 
@@ -62,5 +64,18 @@ export function pieces(text: string, toCode: (path: string, start: number, end?:
     }
   }
   plain(text.slice(at))
+  return out
+}
+
+// Only the bare URLs in a line, as links: a toast's message.
+export function links(text: string): Piece[] {
+  const out: Piece[] = []
+  let at = 0
+  for (const m of text.matchAll(new RegExp(URL_SOURCE, 'g'))) {
+    if (m.index > at) out.push({ text: text.slice(at, m.index) })
+    out.push({ text: m[0], url: m[0] })
+    at = m.index + m[0].length
+  }
+  if (at < text.length) out.push({ text: text.slice(at) })
   return out
 }

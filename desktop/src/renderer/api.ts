@@ -4,6 +4,7 @@
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Dominus } from '../preload.ts'
+import { type Toast, toasts } from './toasts.ts'
 
 declare global {
   interface Window {
@@ -182,21 +183,12 @@ export const opened = (why: string): void => {
 }
 
 // Toasts: what an action did, for a few seconds.
-type Toast = Result & { id: number }
-let toast: Toast | null = null
 const toastListeners = new Set<() => void>()
-export function say(r: Result): void {
-  if (!r.message) return
-  const t = { ...r, id: Date.now() }
-  toast = t
+const toastLife = toasts(() => {
   for (const l of toastListeners) l()
-  setTimeout(() => {
-    if (toast === t) {
-      toast = null
-      for (const l of toastListeners) l()
-    }
-  }, 5000)
-}
+})
+export const say = toastLife.say
+export const holdToast = toastLife.hold
 export function useToast(): Toast | null {
   const [, set] = useState(0)
   useEffect(() => {
@@ -206,7 +198,7 @@ export function useToast(): Toast | null {
       toastListeners.delete(l)
     }
   }, [])
-  return toast
+  return toastLife.current()
 }
 
 // An action: call, wait for its result, and say how it went.

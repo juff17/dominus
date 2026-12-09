@@ -169,6 +169,7 @@ select.field option { background: var(--base); color: var(--text); }
 .thumb-x:hover { background: var(--red); border-color: var(--red); color: var(--crust); }
 .toast { position: fixed; right: 18px; bottom: 18px; z-index: 30; max-width: 460px; padding: 10px 14px; border-radius: 10px; background: var(--surface0); border: 1px solid var(--surface1); box-shadow: 0 14px 36px rgba(0, 0, 0, .5); }
 .toast.bad { border-color: rgba(242, 100, 126, .6); }
+.toast a { color: var(--blue); overflow-wrap: anywhere; cursor: pointer; }
 .empty { padding: 24px; color: var(--subtext0); text-align: center; }
 .banner { padding: 8px 12px; border-radius: 8px; background: rgba(255, 160, 77, .1); border: 1px solid rgba(255, 160, 77, .4); color: var(--peach); }
 .hit { color: var(--yellow); font-weight: 700; }
