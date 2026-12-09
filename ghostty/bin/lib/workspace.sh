@@ -35,7 +35,7 @@ tab_server() {
 # ------------------------------------------------------------ log
 
 # gl_log <level> <message> [key value]...: one line in <component>.log, as
-# Dominus's logs are written (docs/logging.md): the time, the level, the
+# Dominus's logs are written: the time, the level, the
 # component, a fixed message, then one JSON object. Never to stdout or
 # stderr, which are a terminal's here. A value that looks like a number,
 # true, false or null is written bare; anything else is a JSON string.

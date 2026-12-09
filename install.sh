@@ -26,7 +26,7 @@
 # ~/.config/dominus/install.json, so a later run asks nothing. Nothing is
 # installed until you approve the review, and your own Claude settings are
 # never touched. The Ghostty workspace (ghostty/) isn't installed from here:
-# ghostty/README.md says how.
+# the README says how.
 #
 # Needs Node.js 26 or later (the hub runs on it), on PATH or from fnm.
 #

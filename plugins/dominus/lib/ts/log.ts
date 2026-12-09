@@ -1,4 +1,4 @@
-// The plugin's logger (docs/logging.md): one line per event,
+// The plugin's logger: one line per event,
 //
 //   <UTC time> <LEVEL> <component>: <message> <json fields>
 //

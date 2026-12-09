@@ -2,7 +2,7 @@
 // dominusd (backend/services/diagrams.ts) reads them for the desktop app,
 // under the same names. The mod runs inside Claude Code and dominusd in Node,
 // so each side is read as text: the cache root and its fallback, the folder, and the
-// two file names (plugins/diagram-pane/README.md, under Pane files).
+// two file names.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

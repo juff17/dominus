@@ -1,4 +1,4 @@
-// See docs/logging.md. It never writes to stdout or stderr, which are the
+// One line per event. It never writes to stdout or stderr, which are the
 // TUIs' screens and the tray's JSON, and a log it can't write is dropped
 // rather than break the program.
 

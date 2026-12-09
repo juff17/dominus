@@ -13,16 +13,16 @@ server.
 
 | Folder | What's in it | Installed to |
 |---|---|---|
-| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js); see [`docs/architecture.md`](docs/architecture.md) | run from the checkout, through `~/.local/share/dominus`, a link to it |
-| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd`; see [Desktop app](docs/architecture.md#desktop-app) | built here and installed as a versioned copy in `~/.local/share/dominus-desktop` by `./install.sh` when picked; `./install.sh --desktop` updates it |
-| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here; see [`ghostty/README.md`](ghostty/README.md) | not by `./install.sh`: [link it yourself](ghostty/README.md#install) |
+| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js) | run from the checkout, through `~/.local/share/dominus`, a link to it |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built here and installed as a versioned copy in `~/.local/share/dominus-desktop` by `./install.sh` when picked; `./install.sh --desktop` updates it |
+| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plasmoid/`](plasmoid) | the KDE Agents panel widget (QML) and its bridge to `dominusd` (`plasmoid/tray/`); KDE only, installed only when picked | `~/.local/share/plasma/plasmoids/`, as one folder |
-| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server; see [The plugin](docs/dominus.md#the-plugin) | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and the links it makes (`install/links.sh`) | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
-| [`docs/`](docs) | [what it does](docs/dominus.md), [how the code is laid out](docs/architecture.md), [logging](docs/logging.md), and `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)) | |
+| [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against | |
 
 ## Install
 
@@ -72,7 +72,67 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
 The plugin's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
 Elastic, added by hand once per machine ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 Claude Code sends no desktop notifications: what needs you
-shows in the desktop app and the Agents widget (see [docs/dominus.md](docs/dominus.md#agents-widget)).
+shows in the desktop app and the Agents widget (below).
+
+### Agents widget
+
+With the KDE tray widget ticked, `./install.sh --links` links
+`plasmoid/dev.dotfiles.agents/` to `~/.local/share/plasma/plasmoids/dev.dotfiles.agents`
+as one link (Plasma refuses a widget whose files lead outside its folder). Check that Plasma
+sees it with `kpackagetool6 --type Plasma/Applet --show dev.dotfiles.agents`, then put it in
+the panel once:
+
+1. Right-click an empty part of the panel and choose **Add Widgets…**, then search for **Agents**.
+2. Drag the **Agents** card onto the panel, left of the system tray. It shows as a small chip:
+   `✻2` with two agents working, `○` with none.
+3. Right-click the chip, **Configure Agents…**, **Keyboard Shortcuts**, and set **Meta+A**. Set it
+   there rather than over D-Bus, which can crash KWin.
+
+Plasma loads the widget's files when its panel starts, so after a change restart the panel with
+`systemctl --user restart plasma-plasmashell`. If the chip says the package doesn't exist, the
+folder isn't one link: run `./install.sh --links`, then restart the panel.
+
+### Ghostty workspace
+
+`./install.sh` doesn't install it. Link each file in `ghostty/` into `~/.config/ghostty/`
+yourself, so edits apply live. From the repo's root:
+
+```bash
+mkdir -p ~/.config/ghostty
+cp -rs "$PWD"/ghostty/* ~/.config/ghostty/
+```
+
+A file already in the way is left as it is and `cp` says so: move it aside and run it again. It
+needs `ghostty`, `tmux` and, for the header, `btop`. `~/.config/ghostty/layout.env` holds its
+settings, one `NAME=value` a line: `GHOSTTY_HEADER=0` leaves btop out, and `GHOSTTY_TOP_ROWS`
+(4 to 30, default 10) sets btop's height. A change to `config.ghostty` needs Ghostty to reload
+its config (Ctrl+Shift+,). Dominus finds Claude's tabs on the tmux server `-L ghostty`
+(`GHOSTTY_TABS_SOCKET` moves it, `AGENT_HUB_TABS_SOCKET` on Dominus's side).
+
+### Trying a worktree's changes
+
+`~/.local/share/dominus` points at the main checkout, so the plugin and the widget run its
+backend. To try a worktree's:
+
+- **dominusd:** stop it (`kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`) and start
+  `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the socket. Stop it when
+  you're done, and the next client starts the main checkout's again.
+- **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
+- **The Ghostty workspace:** point the layout's tmux at it with
+  `tmux -L ghostty-layout set -g @conf <worktree>/ghostty`, and back at the main checkout's
+  `ghostty/` when you're done.
+
+### Logs
+
+Every part writes one line per event to `$XDG_STATE_HOME/agent-hub/logs/<component>.log`
+(`~/.local/state/…`, or `$AGENT_HUB_LOG_DIR`): the time, the level, the component, a fixed
+message, then one JSON object. A file past 1 MB is rolled to `<component>.log.1`. The Ghostty
+workspace logs to `~/.local/state/ghostty-layout/logs/`.
+
+```bash
+tail -f ~/.local/state/agent-hub/logs/*.log                  # everything, live
+grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
+```
 
 ## Tokens
 
