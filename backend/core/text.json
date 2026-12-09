@@ -57,7 +57,8 @@
         "where": "the desktop app’s Pipelines view and pipeline-watch monitors",
         "heads": {
           "pipelines": "Pipelines",
-          "agent": "Agent"
+          "agent": "Agent",
+          "yours": "Pipelines you start"
         }
       },
       "approvals": {
@@ -634,6 +635,14 @@
         "label": "Effort",
         "sub": "they run in auto mode, without Chrome"
       },
+      "monitors.pipelines.autoWatch": {
+        "label": "Watch every one",
+        "sub": "a watcher starts on each pipeline or run you trigger on a forge switched on in PRs; not scheduled ones, nor a PR a babysitter watches"
+      },
+      "monitors.pipelines.autoRetry": {
+        "label": "Retry flaky jobs",
+        "sub": "on: a job that failed for a runner, network or timeout is retried once without asking; off: the retry waits in Approvals"
+      },
       "monitors.logs.envs": {
         "label": "Environments",
         "sub": "the Logs form’s envs; local is always one"
@@ -801,6 +810,10 @@
       "comment": "review · comment",
       "general": "review · general comment",
       "open": "{branch} → {base}",
+      "notice": {
+        "released": "fix in released code · {cause}",
+        "setting": "not code · {cause}"
+      },
       "jira": {
         "one": "Jira comment · {n} screenshot",
         "other": "Jira comment · {n} screenshots"

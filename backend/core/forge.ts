@@ -140,6 +140,17 @@ export function parsePrUrl(url: string): { repo: Repo; number: number } | null {
   return null
 }
 
+// The repo and id of a GitLab pipeline or GitHub Actions run link, or null
+// for any other link. A /job/<id> or /attempts/<n> tail is fine.
+export function parsePipelineUrl(url: string): { repo: Repo; id: number } | null {
+  const [host, path] = splitUrl(url) ?? ['', '']
+  const gh = /^([^/]+\/[^/]+)\/actions\/runs\/(\d+)/.exec(path)
+  if (gh) return { repo: repoAt('github', host, gh[1]), id: Number(gh[2]) }
+  const gl = /^(.+?)\/-\/pipelines\/(\d+)/.exec(path)
+  if (gl) return { repo: repoAt('gitlab', host, gl[1]), id: Number(gl[2]) }
+  return null
+}
+
 // [host, project] of a git remote, without its port.
 export function parseRemote(url: string): [string, string] {
   const s = url.trim()

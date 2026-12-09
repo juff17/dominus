@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { BABYSIT_KINDS, handBack, loadNotes, mustAsk, notesPath, pushCommand } from './babysit.ts'
+import { BABYSIT_KINDS, handBack, jobPolicy, loadNotes, mustAsk, notesPath, pushCommand } from './babysit.ts'
 import { parsePrUrl } from '../../core/forge.ts'
 import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored } from './types.ts'
@@ -453,6 +453,57 @@ test('a retry or manual job that deploys always asks, and a retry asks once it r
   // A retry makes a new job id, so "once" is per job name on the PR too.
   b.history.push({ pr: GH_KEY, kind: 'retry', job: '77', name: 'test:integration', ok: true, auto: true })
   assert.equal(mustAsk(await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '78', name: 'test:integration' } }), b.cx), true)
+})
+
+// -------------------------------------------------------- pipelines outside a PR
+
+const GL_PIPE = 'https://gitlab.com/grp/sub/gad/-/pipelines/700'
+const GH_RUN = 'https://github.com/u/gad/actions/runs/5'
+
+test('a job on a pipeline outside a PR names the pipeline, and must be one of its jobs', async t => {
+  const b = box(t, {
+    [`${GL_PROJ}/jobs/12`]: { id: 12, name: 'lint', stage: 'test', commit: { id: GL_SHA }, pipeline: { id: 700, ref: 'main' } },
+    [`${GL_PROJ}/jobs/13`]: { id: 13, name: 'unit', stage: 'test', pipeline: { id: 699 } },
+  })
+  const p = await b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '12', name: 'lint' }, reason: 'runner lost' })
+  assert.deepEqual(p.pr, { key: 'gitlab.com/grp/sub/gad/pipelines/700', url: GL_PIPE, host: 'gitlab.com', project: 'grp/sub/gad', number: 700, forge: 'gitlab', repo: 'gad', ref: 'pipeline #700', isPipeline: true })
+  assert.equal(p.where, 'gad pipeline #700')
+  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '13', name: 'unit' } }), refused('invalid', /isn't one of pipeline 700's/))
+  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, prUrl: GL_URL, job: { id: '12', name: 'lint' } }), refused('invalid', /not both/))
+  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_URL, job: { id: '12', name: 'lint' } }), refused('invalid', /Not a GitLab pipeline/))
+  // No PR head to hold it to: the retry goes straight out.
+  b.forge.reset()
+  assert.deepEqual(await b.approve(p), { message: 'Retried lint' })
+  assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${GL_PROJ}/jobs/12/retry`]])
+})
+
+test('a GitHub run outside a PR retries only its own jobs', async t => {
+  const b = box(t, { ...GH_JOBS, 'repos/u/gad/actions/jobs/78': { name: 'other', run_id: 6 } })
+  const p = await b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '77', name: 'unit' } })
+  assert.deepEqual([p.title, p.where, p.pr.key], ['gad run #5 · Retry job: unit', 'gad run #5', 'github.com/u/gad/pipelines/5'])
+  await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GH_RUN, job: { id: '78', name: 'other' } }), refused('invalid', /isn't one of run 5's/))
+  b.forge.reset()
+  assert.deepEqual(await b.approve(p), { message: 'Retried unit' })
+  assert.deepEqual(b.forge.paths(), [['gh', 'POST', 'repos/u/gad/actions/jobs/77/rerun']])
+})
+
+test('on a pipeline, a retry runs on its own while Retry flaky jobs is on, once a job; a manual job always asks', async t => {
+  const b = box(t, {
+    [`${GL_PROJ}/jobs/12`]: { id: 12, name: 'lint', stage: 'test', pipeline: { id: 700 } },
+    [`${GL_PROJ}/jobs/15`]: { id: 15, name: 'smoke', stage: 'test', pipeline: { id: 700 } },
+  })
+  const retry = await b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '12', name: 'lint' } })
+  assert.equal(jobPolicy(retry, {}), 'auto')
+  assert.equal(jobPolicy(retry, { 'monitors.pipelines.autoRetry': false, 'approvals.retry': 'auto' }), 'ask')
+  assert.equal(mustAsk(retry, b.cx), false)
+  // The same job retried on its own once already: the second asks.
+  b.history.push({ pr: 'gitlab.com/grp/sub/gad/pipelines/700', kind: 'retry', job: '12', name: 'lint', ok: true, auto: true })
+  assert.equal(mustAsk(retry, b.cx), true)
+  // A PR's retry keeps Settings › Approvals'.
+  const onPr = { ...retry, pr: { ...retry.pr, isPipeline: false } } as Stored
+  assert.equal(jobPolicy(onPr, {}), null)
+  const manual = await b.propose({ kind: 'manual', pipelineUrl: GL_PIPE, job: { id: '15', name: 'smoke' } })
+  assert.equal(mustAsk(manual, b.cx), true)
 })
 
 // -------------------------------------------------------- pushes

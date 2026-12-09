@@ -57,6 +57,8 @@ export function fullProposal(p: Proposal, ctx: Context) {
         : null,
     open: p.kind === 'open' ? { title: p.pr_title ?? '', base: p.base ?? '', from: p.from ?? '' } : null,
     job: p.job ?? null,
+    // A notice's: nothing runs, the user reads it and dismisses it.
+    notice: p.kind === 'notice' ? { category: p.category ?? '', cause: p.cause ?? '', fix: p.fix ?? '' } : null,
     onto: p.onto ?? null,
     images: p.images ?? [],
   }

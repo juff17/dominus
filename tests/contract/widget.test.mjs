@@ -74,7 +74,8 @@ test('a cut preview turns the tray’s approve buttons into Review; agent text i
   const approvals = read(join(CONF, 'services', 'inbox', 'approvals.ts'))
   const kinds = /export const APPROVE = \{([^}]*)\}/.exec(approvals)
   assert.ok(kinds, 'APPROVE in approvals.ts')
-  const approve = [...new Set([...kinds[1].matchAll(/: '(\w+)'/g)].map(m => m[1])), 'again'].sort()
+  // A notice's dismiss settles nothing: it isn't an approve action.
+  const approve = [...new Set([...kinds[1].matchAll(/: '(\w+)'/g)].map(m => m[1]).filter(a => a !== 'dismiss')), 'again'].sort()
   assert.deepEqual([...listIn(inbox, 'approves')].sort(), approve, 'the widget swaps every approve action, as APPROVE_ACTIONS lists them')
   assert.doesNotMatch(inbox, /current\.actions\[|model: bs\.item\.actions/, 'keys and buttons both go through actionsOf')
   assert.match(inbox, /text: inbox\.message\n\s+textFormat: Text\.PlainText/)

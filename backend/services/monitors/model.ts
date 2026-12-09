@@ -35,6 +35,10 @@ import { type Blocked, blockedSources, kubeconfigs } from './sources.ts'
 
 const log = logger('monitors')
 
+// What a watcher dominusd started on its own is told (the pipeline-watch
+// skill reads it): it may act on failures, not only report them.
+export const AUTO_LINE = 'Started: automatically, on a pipeline you triggered'
+
 export type MonitorsWorld = {
   forge: ForgeClient
   pipelines: PipelinesClient
@@ -100,6 +104,7 @@ export type Monitors = {
   // the pipelines, which need them. refresh() and refreshForge() then start
   // the monitors Settings › PRs asks for on their own.
   refresh: () => Promise<void>
+  refreshPrs: () => Promise<void>
   refreshPipes: () => Promise<void>
   // One forge's PRs, read now: a PR just opened on it.
   refreshForge: (forge: ForgeId) => Promise<void>
@@ -107,7 +112,9 @@ export type Monitors = {
   // last read. dominusd calls it every few seconds.
   poll: () => void
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
-  watchPipe: (target: string) => Promise<Result>
+  // `auto`: started by dominusd on a pipeline you triggered, which its
+  // watcher is told, rather than by you.
+  watchPipe: (target: string, o?: { auto?: boolean }) => Promise<Result>
   runGate: (pipe: Pipe, gate: Gate) => Promise<Result>
   startLogs: (spec: LogsSpec) => Promise<Result>
   // Hides a gate until it changes, and a pipeline (or shows it again).
@@ -406,7 +413,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     return hit?.[1] ?? ''
   }
 
-  const watchPipe = (target: string): Promise<Result> =>
+  const watchPipe = (target: string, o: { auto?: boolean } = {}): Promise<Result> =>
     once(`pipe:${target}`, async () => {
       // A clone made since the last look is looked for before the watcher
       // starts anywhere else.
@@ -419,7 +426,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           kind: 'monitor',
           skill: 'pipe',
           target,
-          lines: ['Until: finished'],
+          lines: ['Until: finished', ...(o.auto ? [AUTO_LINE] : [])],
           cwd: cloneOf(target) || defaultFolder(v),
           model: v['monitors.pipelines.model'],
           effort: v['monitors.pipelines.effort'],
@@ -477,6 +484,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       void reviews.check(d.hosts, d.checkouts).catch(err => log.error('review agents not checked', { err: errorMessage(err) }))
       await refreshPipes()
     },
+    refreshPrs,
     refreshPipes,
     refreshForge,
     poll,

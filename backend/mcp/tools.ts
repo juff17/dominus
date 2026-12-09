@@ -33,6 +33,7 @@ export type Tool = {
 const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false })
 const prop = (description: string, extra: Schema = {}): Schema => ({ type: 'string', description, ...extra })
 const PR_URL = prop('The GitHub PR or GitLab MR link', { format: 'uri' })
+const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
 
@@ -114,6 +115,8 @@ const some = (a: Args, keys: string[]): Args => Object.fromEntries(keys.filter(k
 
 const PROPOSED = ' It waits for the user in the desktop app and the Agents tray (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
+// A job is on a PR (prUrl) or on a pipeline outside one (pipelineUrl):
+// exactly one of the two, which dominusd checks.
 const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool =>
   apiTool(
     `propose_${kind}`,
@@ -121,15 +124,16 @@ const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool
     obj(
       {
         prUrl: PR_URL,
+        pipelineUrl: PIPELINE_URL,
         jobId: prop('The job id, or run:<run id> for a GitHub deployment'),
         jobName: prop("The job's name"),
         jobStage: prop("The job's stage, if the forge has stages"),
         ...(kind === 'retry' ? { reason: prop('Why it should run again, shown with it') } : {}),
       },
-      ['prUrl', 'jobId', 'jobName'],
+      ['jobId', 'jobName'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind, prUrl: a.prUrl, job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
+    a => ({ body: { kind, ...some(a, ['prUrl', 'pipelineUrl']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
   )
 
 // ------------------------------------------------------------ waiting
@@ -359,9 +363,35 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'remote', 'forge', 'checks']) } }),
   ),
-  jobTool('retry', 'Propose retrying a failed CI job.'),
-  jobTool('manual', 'Propose running a manual CI job.'),
+  jobTool('retry', "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Settings › Pipelines' Retry flaky jobs is on, once per job: a second retry of the same job asks the user."),
+  jobTool('manual', 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
   jobTool('deploy', 'Propose approving a protected deployment. It always asks the user.'),
+  apiTool(
+    'propose_notice',
+    `Tell the user, in Approvals, about a failed job you can neither fix nor retry: one whose fix is a code change in code already merged or being released (category released), or that isn't code at all, such as a project setting, a CI variable or secret, a permission or a quota (category setting). Nothing runs: the user reads it and dismisses it. A newer notice about the same job replaces yours.${PROPOSED}`,
+    obj(
+      {
+        prUrl: PR_URL,
+        pipelineUrl: PIPELINE_URL,
+        category: { type: 'string', enum: ['released', 'setting'], description: 'released: a code change in merged or released code; setting: not code' },
+        jobName: prop("The job's name"),
+        jobId: prop('The job id'),
+        jobUrl: prop("The job's link", { format: 'uri' }),
+        jobStage: prop("The job's stage, if the forge has stages"),
+        cause: prop('The one log line that shows the cause, quoted as the log has it, secrets masked'),
+        fix: prop('The fix you suggest: what to change and where (the file, setting, variable or permission)'),
+      },
+      ['category', 'jobName', 'cause', 'fix'],
+    ),
+    OPS.createProposal,
+    a => ({
+      body: {
+        kind: 'notice',
+        ...some(a, ['prUrl', 'pipelineUrl', 'category', 'cause', 'fix']),
+        job: { name: a.jobName, ...(a.jobId !== undefined ? { id: a.jobId } : {}), ...(a.jobUrl !== undefined ? { url: a.jobUrl } : {}), ...(a.jobStage !== undefined ? { stage: a.jobStage } : {}) },
+      },
+    }),
+  ),
   apiTool(
     'propose_move',
     `Propose rebasing the PR branch onto a commit. Once approved it is handed back: you do the rebase, then withdraw_proposal.${PROPOSED}`,

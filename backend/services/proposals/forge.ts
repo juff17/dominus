@@ -9,7 +9,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-import { ApiError, AuthError, type Call, type Repo, api, cliCall, commitParents, loginHint, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
+import { ApiError, AuthError, type Call, type Repo, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
 import { logger } from '../../core/log.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
@@ -75,9 +75,34 @@ export function prInfo(url: string): PrInfo & { host: string; project: string; n
   }
 }
 
-// The repo a stored proposal is about, from its own link.
+// A pipeline or Actions run outside a PR, as every proposal names it: `key`
+// is host/project/pipelines/<id>, `number` the pipeline's id.
+export function pipeInfo(url: string): PrInfo & { host: string; project: string; number: number } {
+  const parsed = parsePipelineUrl(url)
+  if (!parsed) throw new ProposeError(422, 'invalid', `Not a GitLab pipeline or GitHub Actions run link: ${url}`, 'pipelineUrl')
+  const { repo: f, id } = parsed
+  return {
+    key: `${f.host}/${f.project}/pipelines/${id}`,
+    url,
+    host: f.host,
+    project: f.project,
+    number: id,
+    forge: f.kind,
+    repo: f.project.split('/').at(-1) ?? f.project,
+    ref: `${f.kind === 'github' ? 'run' : 'pipeline'} #${id}`,
+    isPipeline: true,
+  }
+}
+
+// The repo a stored proposal is about, from its own link: a PR's number, or
+// a pipeline's id.
 export function forgeOf(p: Stored): { repo: Repo; number: number } {
-  const parsed = parsePrUrl(String(p.pr?.url ?? ''))
+  const url = String(p.pr?.url ?? '')
+  if (p.pr?.isPipeline) {
+    const pipe = parsePipelineUrl(url)
+    if (pipe) return { repo: pipe.repo, number: pipe.id }
+  }
+  const parsed = parsePrUrl(url)
   if (!parsed) throw new Error('The proposal names no PR or MR; propose it again')
   return parsed
 }
@@ -87,6 +112,15 @@ export function prUrlOf(req: Record<string, unknown>): string {
   const url = req.prUrl
   if (typeof url !== 'string' || !url.trim()) throw new ProposeError(422, 'invalid', 'prUrl must be a GitHub PR or GitLab MR link', 'prUrl')
   return url
+}
+
+// What a job or a notice is about: a PR (prUrl) or a pipeline outside one
+// (pipelineUrl), exactly one of them.
+export function targetOf(req: Record<string, unknown>): PrInfo & { host: string; project: string; number: number } {
+  const has = (k: string) => typeof req[k] === 'string' && (req[k] as string).trim() !== ''
+  if (has('prUrl') && has('pipelineUrl')) throw new ProposeError(422, 'invalid', 'Give prUrl or pipelineUrl, not both', 'pipelineUrl')
+  if (has('pipelineUrl')) return pipeInfo(String(req.pipelineUrl))
+  return prInfo(prUrlOf(req))
 }
 
 export const tokenHint = (p: Pick<Stored, 'pr'>): string => {
@@ -173,7 +207,7 @@ export async function proposing<T>(url: string, fn: () => Promise<T>): Promise<T
   } catch (e) {
     if (e instanceof ProposeError) throw e
     if (e instanceof AuthError) {
-      const parsed = parsePrUrl(url)
+      const parsed = parsePrUrl(url) ?? parsePipelineUrl(url)
       const hint = parsed ? `${loginHint(parsed.repo.cli, parsed.repo.host)} ` : ''
       throw new ProposeError(422, 'forge-failed', `${hint}(${e.message})`)
     }

@@ -15,9 +15,9 @@ import { isAbsolute, join, resolve } from 'node:path'
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
 import { ApiError, MERGE_REF, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
-import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, testsHead, text, words } from './forge.ts'
+import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, targetOf, testsHead, text, words } from './forge.ts'
 import { PUSH_REASONS, type PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
-import type { HandBack, Kind, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
+import type { HandBack, Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
@@ -395,19 +395,24 @@ type JobKind = (typeof JOB_KINDS)[number]
 // and stage (which decide whether it deploys), the commit it runs on, and
 // for a GitHub deployment the environments waiting, which are all that
 // approving it will approve.
-async function jobFacts(cx: Caller, url: string, jid: string, kind: JobKind): Promise<Record<string, unknown>> {
-  const { repo: f, number } = parseUrl(url)
+// On a pipeline outside a PR, the job must be one of that pipeline's (or
+// run's): approving it acts on what the user was shown, nothing else.
+async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind): Promise<Record<string, unknown>> {
+  const { repo: f, number } = forgeOf({ pr: target } as Stored)
+  const pipeline = target.isPipeline ? number : 0
   const facts: Record<string, unknown> = {}
   if (f.kind === 'github') {
     if (jid.startsWith('run:')) {
       const r = rec(await api(call(cx), f, `repos/${f.project}/actions/runs/${jid.slice(4)}`))
       facts.sha = r.head_sha ?? ''
       facts.run_id = jid.slice(4)
+      if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`${jid} isn't run ${pipeline}`, 'job')
     } else {
       const j = rec(await api(call(cx), f, `repos/${f.project}/actions/jobs/${jid}`))
       if (j.name) facts.name = j.name
       facts.sha = j.head_sha ?? ''
       facts.run_id = j.run_id ?? ''
+      if (pipeline && Number(facts.run_id) !== pipeline) throw invalid(`Job ${jid} isn't one of run ${pipeline}'s`, 'job')
       if (kind === 'deploy') {
         if (!facts.run_id) throw invalid(`Nothing you can approve is waiting on ${jid}: GitHub names no workflow run for it`, 'job')
         const pending = await api(call(cx), f, `repos/${f.project}/actions/runs/${text(facts.run_id)}/pending_deployments`)
@@ -428,11 +433,12 @@ async function jobFacts(cx: Caller, url: string, jid: string, kind: JobKind): Pr
     const j = rec(await api(call(cx), f, `${proj(f)}/jobs/${jid}`))
     if (j.name) facts.name = j.name
     if (j.stage) facts.stage = j.stage
+    if (pipeline && Number(rec(j.pipeline).id) !== pipeline) throw invalid(`Job ${jid} isn't one of pipeline ${pipeline}'s`, 'job')
     facts.sha = rec(j.commit).id || rec(j.pipeline).sha || ''
     // A merged-results pipeline's job runs on a merge commit made for the
     // MR: the head it tests is what the run holds it to.
     const ref = rec(j.pipeline).ref || j.ref || ''
-    if (facts.sha && typeof ref === 'string' && MERGE_REF.test(ref)) {
+    if (!pipeline && facts.sha && typeof ref === 'string' && MERGE_REF.test(ref)) {
       const head = await headNow(cx, f, number)
       if (await testsHead(cx, f, number, ref, String(facts.sha), head)) facts.sha = head
     }
@@ -441,8 +447,7 @@ async function jobFacts(cx: Caller, url: string, jid: string, kind: JobKind): Pr
 }
 
 async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
-  const url = prUrlOf(req)
-  const pr = prInfo(url)
+  const pr = targetOf(req)
   let kind = req.kind as JobKind
   if (!JOB_KINDS.includes(kind)) throw invalid('kind must be retry, manual or deploy', 'kind')
   // GitHub's waiting jobs are environment or workflow approvals.
@@ -455,10 +460,13 @@ async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   if (!/^(\d+|run:\d+|status:.+)$/.test(id)) throw invalid(`job.id needs a job id (digits, or run:<digits>), not ${JSON.stringify(id)}`, 'job')
   if (id.startsWith('status:')) throw invalid(`${name} is an outside CI status; it can only be rerun from its own page`, 'job')
   if (id.startsWith('run:') && kind !== 'deploy') throw invalid('A run: id is a workflow waiting for approval: propose it as manual or deploy', 'job')
-  const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, url, id, kind)) }
+  const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, pr, id, kind)) }
   const action = { retry: 'Retry job', manual: 'Run job', deploy: 'Deploy' }[kind]
   const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
-  const subject = subjectOf(savedNotes(cx.env, url, who.session).branch || (await prBranch(cx, url)), pr)
+  // A pipeline outside a PR has no branch of a PR's to name it by.
+  const url = pr.isPipeline ? '' : prUrlOf(req)
+  const branch = url ? savedNotes(cx.env, url, who.session).branch || (await prBranch(cx, url)) : ''
+  const subject = subjectOf(branch, pr)
   return { kind, ...headed({ subject, action, detail: `${text(stored.name)}${envs ? ` (${envs})` : ''}` }), key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
 }
 
@@ -471,6 +479,8 @@ async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
   const job = rec(p.job)
   if ((p.kind === 'manual' || p.kind === 'retry') && DEPLOYS.test(`${text(job.name)} ${text(job.stage)}`)) return true
+  // A pipeline watcher never runs a manual job: it waits for the user.
+  if (p.kind === 'manual' && p.pr.isPipeline) return true
   if (p.kind === 'retry') {
     const retried = cx
       .history()
@@ -558,7 +568,9 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   const kind = p.kind
   const jid = text(job.id)
   const name = text(job.name)
-  if (job.sha) {
+  // A PR's job only runs on the head it was proposed for. A pipeline's is
+  // that pipeline's, whatever its branch has moved on to.
+  if (job.sha && !p.pr.isPipeline) {
     const head = await headNow(cx, f, text(p.pr.number))
     const sha = text(job.sha)
     if (head !== sha) throw new Error(`${name} is from ${sha.slice(0, 7)}, but the PR is at ${head.slice(0, 7)} now; nothing was run`)
@@ -607,7 +619,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
 // ------------------------------------------------------------ the kinds
 
 const built = (build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Record<string, unknown>>): Kind['build'] =>
-  (req, who, cx) => proposing(typeof req.prUrl === 'string' ? req.prUrl : '', () => build(req, who, cx)) as ReturnType<Kind['build']>
+  (req, who, cx) => proposing(typeof req.prUrl === 'string' ? req.prUrl : typeof req.pipelineUrl === 'string' ? req.pipelineUrl : '', () => build(req, who, cx)) as ReturnType<Kind['build']>
 
 const ran = (fn: (p: Stored, cx: Sender) => Promise<Ran>): Kind['run'] => (p: Stored, cx: RunCx) => running(p, () => fn(p, cx))
 
@@ -615,7 +627,16 @@ export const reply: Kind = { kinds: ['reply'], isEditable: true, build: built(bu
 
 export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, handBack, run: ran(runPush) }
 
-export const job: Kind = { kinds: JOB_KINDS, isEditable: false, build: built(buildJob), mustAsk, run: ran(runJob) }
+// A retry on a pipeline outside a PR follows Settings › Pipelines' Retry
+// flaky jobs rather than Approvals': on, it runs without asking (mustAsk
+// still holds a second one, and one that deploys, for the user); off, it
+// waits for the user.
+export function jobPolicy(p: Stored, settings: Record<string, unknown>): 'auto' | 'ask' | null {
+  if (p.kind !== 'retry' || !p.pr.isPipeline) return null
+  return settings['monitors.pipelines.autoRetry'] === false ? 'ask' : 'auto'
+}
+
+export const job: Kind = { kinds: JOB_KINDS, isEditable: false, build: built(buildJob), mustAsk, policy: jobPolicy, run: ran(runJob) }
 
 export const move: Kind = {
   kinds: ['move'],

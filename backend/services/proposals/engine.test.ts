@@ -98,6 +98,21 @@ test('off is refused, deploy and what the kind says must ask always ask, auto ap
   }
 })
 
+test("a kind's own policy goes over Approvals', and what must ask still asks", async () => {
+  const kind = fakeKind({ policy: p => (p.kind === 'retry' ? 'auto' : null) })
+  const { w, done } = world(kind, { 'approvals.retry': 'ask' })
+  try {
+    const e = engine(w)
+    const auto = await e.propose({ kind: 'retry', thing: 1 }, who)
+    assert.equal(auto.policy, 'auto')
+    await auto.started
+    assert.equal((await e.propose({ kind: 'retry', thing: 2, body: 'briefed' }, who)).policy, 'ask')
+    assert.equal((await e.propose({ kind: 'reply', thing: 3 }, who)).policy, 'ask')
+  } finally {
+    done()
+  }
+})
+
 test('approve runs it once, with an edited body, and settles it done or failed; a move is handed back', async () => {
   const kind = fakeKind()
   const { w, done } = world(kind)

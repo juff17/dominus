@@ -11,7 +11,11 @@ import { errorMessage, logger, warnOnce } from '../core/log.ts'
 import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
-import { attachedFile } from '../services/monitors/attach.ts'
+import { join } from 'node:path'
+import { jsonCall } from '../core/forge.ts'
+import { run } from '../core/proc.ts'
+import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
+import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
 import { readProposals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
@@ -67,6 +71,19 @@ export function openMonitors(ctx: Context): Monitors {
     log.info('prs read after open', { id: p.id, forge })
     void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
+  // Every pipeline you trigger gets a watcher, while Settings say so.
+  autoWatcher({
+    settings,
+    hosts: () => m.data.hosts,
+    refreshPrs: m.refreshPrs,
+    running: m.running,
+    checkouts: () => m.data.checkouts,
+    call: forgeCall(jsonCall(run, 30_000)),
+    watch: url => m.watchPipe(url, { auto: true }),
+    file: join(monitorsDir(), 'autowatch.json'),
+    now: Date.now,
+    log,
+  }).start()
   return m
 }
 

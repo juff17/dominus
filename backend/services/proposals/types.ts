@@ -16,8 +16,9 @@ export type Built = Omit<StoredCore, 'id' | 'status' | 'at' | 'session'> & Recor
 
 // A PR, an MR or a Jira ticket as proposals name it. `key` is what the
 // replacement rule and the watchers match on: host/project#number for a PR,
-// jira:<KEY> for a ticket.
-export type PrInfo = { key: string; url: string; host?: string; project?: string; number: string | number; forge: string; repo: string; ref: string }
+// jira:<KEY> for a ticket, host/project/pipelines/<id> for a pipeline or
+// Actions run outside a PR (`isPipeline`, its `number` the pipeline's id).
+export type PrInfo = { key: string; url: string; host?: string; project?: string; number: string | number; forge: string; repo: string; ref: string; isPipeline?: boolean }
 
 // Who proposed it, from dominusd's own record of the caller (never from the
 // request): its Claude Code session, its pane on the tab server ('' for a
@@ -78,6 +79,8 @@ export type Kind = {
   kinds: readonly string[]
   // Whether the user may edit `body` before it's sent.
   isEditable: boolean
+  // Read and dismissed, never approved: a notice.
+  isDismissOnly?: boolean
   // Checks the request's fields (camelCase, as POST /v1/proposals has them,
   // `kind` included), reads from the forge or git what will run, and gives
   // back the stored fields: kind, title, key, pr and the kind's own. Throws
@@ -87,6 +90,9 @@ export type Kind = {
   // deploy-like job, a push that removes commits, a reply with a briefing, a
   // retry already retried on its own once).
   mustAsk?: (p: Stored, cx: ProposeCx) => boolean
+  // A policy of the kind's own for this proposal, over Settings › Approvals'
+  // (mustAsk still wins), or null for Approvals'.
+  policy?: (p: Stored, settings: Record<string, unknown>) => 'auto' | 'ask' | null
   // Settles it without running it, or null to run it. `drop` is the commits
   // the user left out of a push.
   handBack?: (p: Stored, drop: readonly string[]) => HandBack | null

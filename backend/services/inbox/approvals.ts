@@ -1,15 +1,18 @@
 import type { Agent } from '../../agents/classify.ts'
 import { type Proposal, type ProposalCommit, editable } from '../../agents/proposals.ts'
+import { oneLine } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
 import { proposalLink } from './links.ts'
 import { type Action, type ApprovalRow, type Row, agentOf, row } from './rows.ts'
 
-export const APPROVE = { reply: 'post', comment: 'post', general: 'post', jira: 'post', push: 'push', open: 'push', manual: 'run', deploy: 'approve', retry: 'retry', move: 'move' } as const satisfies Record<string, Action>
+// A notice has nothing to approve: its one answer is to dismiss it.
+export const APPROVE = { reply: 'post', comment: 'post', general: 'post', jira: 'post', push: 'push', open: 'push', manual: 'run', deploy: 'approve', retry: 'retry', move: 'move', notice: 'dismiss' } as const satisfies Record<string, Action>
 // A proposal file may hold a kind the tray doesn't know yet.
 export type ProposalKind = keyof typeof APPROVE
 const isKind = (kind: string): kind is ProposalKind => Object.hasOwn(APPROVE, kind)
-export const APPROVE_ACTIONS: ReadonlySet<string> = new Set<Action>([...Object.values(APPROVE), 'again'])
-const GLYPH: Record<ProposalKind, string> = { reply: '↩', comment: '✎', general: '✎', jira: '✎', push: '↑', open: '↑', manual: '▶', deploy: '▶', retry: '✗', move: '⇅' }
+// A notice's dismiss settles nothing, so it isn't one.
+export const APPROVE_ACTIONS: ReadonlySet<string> = new Set<Action>([...Object.values(APPROVE).filter(a => a !== 'dismiss'), 'again'])
+const GLYPH: Record<ProposalKind, string> = { reply: '↩', comment: '✎', general: '✎', jira: '✎', push: '↑', open: '↑', manual: '▶', deploy: '▶', retry: '✗', move: '⇅', notice: '!' }
 export const glyphOf = (kind: string): string => (isKind(kind) ? GLYPH[kind] : '▲')
 // The longest reply the inbox's three-line preview shows whole.
 export const PREVIEW_MOST = 200
@@ -30,6 +33,7 @@ const DETAIL: Record<ProposalKind, (p: Proposal) => string[]> = {
   deploy: () => [t('tray.approval.deployment')],
   retry: p => [p.job?.reason || t('tray.approval.flaky')],
   move: p => [t('tray.approval.onto', { sha: String(p.onto ?? '').slice(0, 7) })],
+  notice: p => [t(p.category === 'released' ? 'tray.approval.notice.released' : 'tray.approval.notice.setting', { cause: oneLine(p.cause ?? '') })],
 }
 
 const OWN_ACTIONS: Record<ProposalKind, Action[]> = {
@@ -43,6 +47,7 @@ const OWN_ACTIONS: Record<ProposalKind, Action[]> = {
   manual: [APPROVE.manual, 'skip'],
   deploy: [APPROVE.deploy, 'skip'],
   move: [APPROVE.move, 'skip'],
+  notice: ['dismiss', 'go'],
 }
 
 // The tray approves only what it shows whole: a reply short enough for its
@@ -85,7 +90,7 @@ export function approvalRow(p: Proposal, agents: readonly Agent[], buttons = tru
   const title = p.kind === 'retry' ? t('tray.approval.retryTitle', { name: p.job?.name ?? '' }) : (p.title ?? '')
   const glyph = glyphOf(p.kind)
   return {
-    ...row(p.kind === 'retry' ? 'broke' : 'you', glyph, `a:${p.id}`, a, title, [where, ...detail].join(' · '), p.at ?? 0, actionsOf(p, Boolean(a), buttons)),
+    ...row(p.kind === 'retry' || p.kind === 'notice' ? 'broke' : 'you', glyph, `a:${p.id}`, a, title, [where, ...detail].join(' · '), p.at ?? 0, actionsOf(p, Boolean(a), buttons)),
     ...base,
     preview: editable(p) ? (p.body ?? '') : '',
   }
