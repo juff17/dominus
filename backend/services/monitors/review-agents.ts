@@ -1,16 +1,3 @@
-// Review agents that start on their own: with Settings › PRs' Start on
-// review requests on, each PR refresh starts one read-only review agent
-// (/dominus:review <PR> --feedback) on every open PR or MR you're asked to
-// review, once. Its comments go to Approvals; it can't change the code
-// (agents/read-only.ts).
-//
-// Once per PR for good: a record per PR it started on is kept in
-// review-agents.json, so a restart or a new push starts no second one
-// (reviewing again after a push is a monitor's job, not this). A PR with no
-// clone on this machine gets none, and Monitors says why; it's looked at
-// again each refresh, since a clone may turn up. A start that failed is
-// tried again after a while rather than every refresh.
-
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -28,16 +15,11 @@ import type { HostResult, Pr } from './forge.ts'
 
 export const reviewAgentsFile = (): string => join(monitorsDir(), 'review-agents.json')
 
-// A failed start is tried again after this.
 export const RETRY_MS = 10 * 60_000
-// Records of PRs long gone are dropped after this.
 const KEEP_MS = 90 * 24 * 3600 * 1000
 
-// By PR address: when its agent started and the job it printed.
 export type Started = Record<string, { at: number; job: string }>
 
-// What Monitors shows on a PR's row: started, no clone, or failed (`note`
-// says why).
 export type ReviewState = { state: 'started' | 'no-clone' | 'failed'; note: string }
 
 const startedOf = (raw: unknown): Started =>
@@ -49,23 +31,17 @@ const startedOf = (raw: unknown): Started =>
 
 export const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started => readStateFile({ file, parse: startedOf, log, unreadable: 'review agent records unreadable' })
 
-// The PRs to start one on now: you're asked to review it, its host was read
-// this time, and none started on it, nor is one starting or failed lately.
 export function reviewsDue(hosts: readonly HostResult[], started: Started, busy: (url: string) => boolean): Pr[] {
   return hosts.filter(h => h.ok).flatMap(h => h.prs.filter(pr => pr.asked && !pr.mine && !started[pr.url] && !busy(pr.url)))
 }
 
-// Where the PR's head is on its forge, for git fetch.
 export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge === 'gh' ? `refs/pull/${pr.number}/head` : `refs/merge-requests/${pr.number}/head`)
 
-// The worktree it reads in, inside the clone, named for the PR.
 export const reviewWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 'head'>): string =>
   join(clone, '.claude', 'worktrees', `review-${pr.forge === 'gh' ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
 
 export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${pr.forge === 'gh' ? '#' : '!'}${pr.number}`
 
-// The agent's launch: the review skill on the PR in feedback mode, in the
-// worktree, read-only over the whole clone.
 export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings): TicketSpec {
   const what = pr.forge === 'gh' ? 'PR' : 'MR'
   return {
@@ -86,7 +62,6 @@ export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string,
 
 export type ReviewAgentsWorld = {
   run: Runner
-  // Starts the plan: '' once it runs, else why not; and the job it printed.
   start: (spec: TicketSpec, id: string) => Promise<{ err: string; jobId: string }>
   settings: () => Settings
   file: string
@@ -95,15 +70,12 @@ export type ReviewAgentsWorld = {
 }
 
 export type ReviewAgents = {
-  // Starts what's due; resolves once each has started or failed.
   check: (hosts: readonly HostResult[], checkouts: ReadonlyMap<string, string>) => Promise<void>
-  // By PR address, for Monitors' rows.
   states: () => Map<string, ReviewState>
 }
 
 export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
   const starting = new Set<string>()
-  // In memory only: what a PR without an agent last met, and when.
   const missed = new Map<string, ReviewState & { at: number }>()
   let started = readStarted(w.file, w.log)
 
@@ -113,7 +85,6 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     return r.out.trim()
   }
 
-  // The remote whose URL is the PR's repo: the clone was found by it.
   async function remoteOf(clone: string, pr: Pr): Promise<string> {
     const want = repoKey(pr.host, pr.repo)
     const lines = (await git(['-C', clone, 'remote', '-v'])).split('\n')
@@ -122,8 +93,6 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     return hit[0]
   }
 
-  // Fetches the PR's head and puts the worktree on it, detached, so no
-  // branch is made; one left from before is moved to the new head.
   async function prepare(clone: string, pr: Pr): Promise<{ worktree: string; sha: string }> {
     const remote = await remoteOf(clone, pr)
     await git(['-C', clone, 'fetch', '--quiet', remote, headRef(pr)])

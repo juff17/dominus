@@ -1,5 +1,3 @@
-// The ring stays while there's something you haven't opened the inbox for;
-// a new ▲ or ✗ fills the chip with its colour for a moment.
 import QtQuick
 import "palette.js" as M
 
@@ -12,7 +10,6 @@ Rectangle {
     property bool flashing: false
     property color flashColor: M.peach
     property int fontSize: 14
-    // The tray command has been failing: the counts are old, so a red ! leads.
     property bool stale: false
 
     readonly property var segs: {
@@ -30,7 +27,6 @@ Rectangle {
     border.color: flashing ? flashColor : ring ? M.peach : "transparent"
     Behavior on color { ColorAnimation { duration: 160 } }
 
-    // The ring's soft outer glow.
     Rectangle {
         z: -1
         anchors.fill: parent

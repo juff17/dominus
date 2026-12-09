@@ -12,8 +12,6 @@ after(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
 
-// A push of three files: one changed, one added, one deleted, committed at
-// head and the worktree left as head has them.
 function pushed() {
   const dir = mkdtempSync(join(tmpdir(), 'viewed-'))
   dirs.push(dir)
@@ -47,11 +45,8 @@ test("a push's files are signed as the Changes tab signs them, while the worktre
   assert.equal(sigs.get('a.txt'), await sigOf(dir, 'a.txt'))
   assert.equal(sigs.get('src/new.txt'), await sigOf(dir, 'src/new.txt'))
   assert.equal(sigs.get('gone.txt'), 'gone')
-  // From a folder under the top, paths are still the repo's.
   assert.equal((await headSigs(gitAsync, join(dir, 'src'), head, FILES)).get('src/new.txt'), sigs.get('src/new.txt'))
 
-  // Changed in the worktree since, or deleted and back untracked: no sig,
-  // so no mark counts or can be made.
   writeFileSync(join(dir, 'a.txt'), 'three\n')
   writeFileSync(join(dir, 'gone.txt'), 'back\n')
   const after = await headSigs(gitAsync, dir, head, FILES)

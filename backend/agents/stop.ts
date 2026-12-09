@@ -1,7 +1,3 @@
-// Ending the monitor's own process group leaves its session and the
-// session's other monitors running. It's marked stopped so it leaves the
-// board at once.
-
 import { type Fields, errCode, errorMessage } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, type Monitor, monitorProcess } from './classify.ts'
@@ -15,7 +11,6 @@ export type StopWorld = {
 
 export type StopTarget = Pick<Monitor, 'task' | 'command'> & { agent: Pick<Agent, 'id' | 'pid'> }
 
-// `unreadable` is why /proc couldn't be read, which the caller logs.
 export type StopResult =
   | { ok: true; pid: number; group: boolean; unreadable?: unknown }
   | { ok: false; reason: 'no process'; unreadable?: unknown }
@@ -32,7 +27,6 @@ export function stopMonitor(m: StopTarget, w: StopWorld): StopResult {
   const why = unreadable === undefined ? {} : { unreadable }
   if (!p) return { ok: false, reason: 'no process', ...why }
   try {
-    // A group of its own: the whole pipeline goes (tail, sleep, grep).
     w.kill(p.pgid === p.pid ? -p.pid : p.pid, 'SIGTERM')
     w.markStopped(m.agent.id, m.task, m.command)
     return { ok: true, pid: p.pid, group: p.pgid === p.pid, ...why }
@@ -41,9 +35,6 @@ export function stopMonitor(m: StopTarget, w: StopWorld): StopResult {
   }
 }
 
-// What a stop tells the user and the log, wherever it came from: the words
-// shown and whether it went (ok), there was nothing to stop (gone) or it
-// failed. `words` name the monitor and its session.
 export type StopTold = { tone: 'ok' | 'gone' | 'failed'; text: string; level: 'info' | 'error'; message: string; fields: Fields }
 export function describeStop(r: StopResult, m: Pick<StopTarget, 'task' | 'agent'>, words: { name: string; title: string }): StopTold {
   const ids = { id: m.agent.id, task: m.task }

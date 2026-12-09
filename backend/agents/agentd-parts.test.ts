@@ -18,19 +18,14 @@ const age = (path: string, ms: number) => {
   utimesSync(path, t, t)
 }
 
-// A /proc/<pid>/stat line: pid (comm) state ppid ... with start time as field 22.
 const stat = ({ comm = 'claude', ppid = 1, start = 4242 }: { comm?: string; ppid?: number; start?: number } = {}) =>
   `123 (${comm}) S ${ppid} ${Array.from({ length: 17 }, (_, i) => i).join(' ')} ${start} 0 0`
-
-// ------------------------------------------------------------ /proc
 
 test('the start time and parent come from after the last paren, even when the name has spaces and parens', () => {
   const s = stat({ comm: 'node (my) tool', ppid: 77, start: 98765 })
   assert.equal(procStart(s), '98765')
   assert.equal(parentPid(s), 77)
 })
-
-// ------------------------------------------------------------ singleton
 
 test('only one copy claims the pid file while it lives', () => {
   const file = join(tmp(), 'agentd.pid')
@@ -59,8 +54,6 @@ test('an empty pid file is left alone while new, as a copy is between creating a
 test('two copies that both took a stale pid file: only the one it names keeps it', () => {
   const file = join(tmp(), 'agentd.pid')
   writeFileSync(file, '100')
-  // A took the stale file over; B, which had read the stale pid too, then
-  // removed A's file and made its own.
   assert.equal(claim(file, 200, () => false), true)
   unlinkSync(file)
   assert.equal(claim(file, 300, pid => pid === 200), true)
@@ -82,16 +75,14 @@ test('release removes the pid file only when it is still ours', () => {
   assert.ok(existsSync(file))
   release(file, 300)
   assert.ok(!existsSync(file))
-  release(file, 300) // already gone: no throw
+  release(file, 300)
 })
-
-// ------------------------------------------------------------ sessions
 
 test("sessions keeps live ones whose process is still the one that wrote the file", () => {
   const dir = tmp()
   writeFileSync(join(dir, 'a.json'), JSON.stringify({ sessionId: 'a', pid: 10, procStart: 4242 }))
   writeFileSync(join(dir, 'reused.json'), JSON.stringify({ sessionId: 'b', pid: 11, procStart: 1 }))
-  writeFileSync(join(dir, 'old.json'), JSON.stringify({ sessionId: 'c', pid: 12 })) // no procStart: trusted
+  writeFileSync(join(dir, 'old.json'), JSON.stringify({ sessionId: 'c', pid: 12 }))
   writeFileSync(join(dir, 'dead.json'), JSON.stringify({ sessionId: 'd', pid: 13 }))
   writeFileSync(join(dir, 'nopid.json'), JSON.stringify({ sessionId: 'e' }))
   writeFileSync(join(dir, 'broken.json'), '{not json')
@@ -116,8 +107,6 @@ test('a session file caught half written keeps its last read a few seconds, then
 test('sessions is empty when the directory is missing', () => {
   assert.deepEqual(sessions(join(tmp(), 'nope')), [])
 })
-
-// ------------------------------------------------------------ transcripts
 
 const line = (e: unknown) => `${JSON.stringify(e)}\n`
 const userLine = (text: string, sec = 1) => line({ type: 'user', timestamp: new Date(sec * 1000).toISOString(), message: { role: 'user', content: text } })
@@ -158,7 +147,6 @@ test('a multibyte character split across two reads still decodes', () => {
   const file = join(projects, '-r', 's.jsonl')
   const text = 'héllo ✻ wörld — 日本語'
   writeFileSync(file, replyLine(text))
-  // 7 bytes a read lands inside several of those characters.
   const r = transcriptReader(projects, 7)
   assert.equal(r.read({ cwd: '/r', sessionId: 's' }).reply!.text, text)
 })
@@ -224,7 +212,6 @@ test('a transcript moved to another project folder (a session entering a worktre
   const t = r.read(s)
   assert.equal(t.reply!.text, 'after the move')
   assert.equal(t.prompt!.text, 'first')
-  // Gone with nowhere found, it's looked for again only after a few seconds.
   unlinkSync(moved)
   assert.equal(r.read(s).reply!.text, 'after the move')
   writeFileSync(file, userLine('back'))
@@ -282,8 +269,6 @@ test('readLines skips request snapshots, lines of other types and broken JSON', 
   assert.equal(t.names.agent, 'bob')
 })
 
-// ------------------------------------------------------------ tmux
-
 type PaneColumns = { index?: number; active?: number; attached?: number; mark?: string; pid?: number }
 const paneLine = (pane: string, session: string, window: string, { index = 1, active = 1, attached = 1, mark = ' ', pid = 500 }: PaneColumns = {}) =>
   [pane, session, window, index, active, attached, mark, pid].join('\t')
@@ -292,7 +277,6 @@ test('a pane belongs to its workspace session over another session it shows in',
   const text = [paneLine('%1', 'term-x', '@5', { active: 0 }), paneLine('%1', 'ghostty-2', '@5', { index: 3, active: 0, pid: 900 }), paneLine('%2', 'term-y', '@6', { index: 4 })].join('\n')
   const map = parsePanes(text).panes
   assert.deepEqual(map.get('%1'), { pane: '%1', session: 'ghostty-2', win: 2, window: '@5', tab: 3, pid: 900, looked: false })
-  // A tab in no workspace has no Ghostty window.
   assert.equal(map.get('%2')!.win, 0)
 })
 
@@ -302,7 +286,6 @@ test('a pane is looked at when its tab is in front of an attached session, from 
       paneLine('%1', 'ghostty-1', '@1', { active: 1, attached: 1 }),
       paneLine('%2', 'ghostty-1', '@2', { active: 0, attached: 1 }),
       paneLine('%3', 'ghostty-1', '@3', { active: 1, attached: 0 }),
-      // In front only in another session, seen after the workspace line.
       paneLine('%4', 'ghostty-1', '@4', { active: 0 }),
       paneLine('%4', 'term-x', '@4', { active: 1 }),
     ].join('\n'),
@@ -338,10 +321,9 @@ test('tabMarkArgs sets the glyph of each agent on its window, the most urgent wh
     { state: 'needs', pane: { window: '@1' } },
     { state: 'working', pane: { window: '@1' } },
     { state: 'idle', pane: { window: '@2' } },
-    { state: 'needs' }, // no pane: no tab to mark
+    { state: 'needs' },
   ]
   const [needs, idle] = [STATE.needs, STATE.idle]
-  // Apart, so a window that closed since the pane list fails only its own.
   assert.deepEqual(tabMarkArgs(agents), [
     ['set', '-w', '-t', '@1', '@agent', needs.glyph, ';', 'set', '-w', '-t', '@1', '@agent_fg', needs.color],
     ['set', '-w', '-t', '@2', '@agent', idle.glyph, ';', 'set', '-w', '-t', '@2', '@agent_fg', idle.color],
@@ -363,7 +345,6 @@ test('tabMarkArgs leaves marks that are already right, clears where the agent le
   assert.deepEqual(tabMarkArgs(agents, new Map([['@1', mark(STATE.working)], ['@9', mark(STATE.done)]])), [
     ['set', '-wu', '-t', '@9', '@agent', ';', 'set', '-wu', '-t', '@9', '@agent_fg'],
   ])
-  // A mark something else changed is put back.
   assert.equal(tabMarkArgs(agents, new Map([['@1', mark(STATE.done)]]))[0][5], STATE.working.glyph)
   assert.deepEqual(tabMarkArgs([], new Map()), [])
 })
@@ -374,17 +355,11 @@ test("paneOf matches a session's tmux to this server's pane only when Claude run
   const parent = (pid: number) => parents[pid]
   const s = (tmux: string, pid = 300) => ({ tmux, pid })
   assert.equal(paneOf(s('ghostty-1:@7.%3'), panes, parent), panes.get('%3'))
-  // Started in an agent's own terminal, whose window then moved to the workspace.
   assert.equal(paneOf(s('term-9:@7.%3'), panes, parent), panes.get('%3'))
-  // A background agent's terminal is named for its job id.
   assert.equal(paneOf(s('term-a1b2-c3_d:@7.%3'), panes, parent), panes.get('%3'))
-  // A pane moved since Claude started (break-pane, join-pane): its process
-  // is still Claude's parent, so it's still Claude's pane.
   assert.equal(paneOf(s('other:@7.%3'), panes, parent), panes.get('%3'))
   assert.equal(paneOf(s('ghostty-1:@8.%3'), panes, parent), panes.get('%3'))
-  // Not under the pane's shell: the same pane id on another tmux server.
   assert.equal(paneOf(s('ghostty-1:@7.%3', 999), panes, parent), null)
-  // Not in tmux, or a malformed value.
   assert.equal(paneOf({ pid: 300 }, panes, parent), null)
   assert.equal(paneOf(s('ghostty-1:@7'), panes, parent), null)
   assert.equal(paneOf(s('ghostty-1:@7.%4'), panes, parent), null)
@@ -399,12 +374,9 @@ test('paneOf gives up when a parent is unreadable or the chain is too deep', () 
     }),
     null,
   )
-  // A chain of 20 processes: past the 16 it walks.
   assert.equal(paneOf({ ...s, pid: 70 }, panes, pid => (pid > 51 ? pid - 1 : 50)), null)
   assert.equal(paneOf({ ...s, pid: 60 }, panes, pid => (pid > 51 ? pid - 1 : 50)), panes.get('%3'))
 })
-
-// ------------------------------------------------------------ monitors
 
 test("coreOf drops the redirect or pipe a monitor's tool added", () => {
   assert.equal(coreOf('python3 watch_pr.py 12 2>&1'), 'python3 watch_pr.py 12')
@@ -429,12 +401,10 @@ test('scanProcs reads every numeric entry, with arguments joined by spaces', () 
   }
   mkdirSync(join(dir, 'self'))
   writeFileSync(join(dir, 'self', 'cmdline'), 'skip')
-  mkdirSync(join(dir, '7')) // a process that exited mid-scan
+  mkdirSync(join(dir, '7'))
   assert.deepEqual(scanProcs(dir)!.sort(), ['init', 'python3 watch.py --pr 12'])
   assert.equal(scanProcs(join(dir, 'missing')), null)
 })
-
-// ------------------------------------------------------------ reviews
 
 test('review touches a file per session and reviews reads back when, for the sessions asked about', () => {
   const dir = tmp()
@@ -444,7 +414,7 @@ test('review touches a file per session and reviews reads back when, for the ses
   assert.deepEqual([...map.keys()], ['s1'])
   assert.ok(Math.abs(map.get('s1')! - Date.now()) < 5000)
   assert.equal(reviews(join(dir, 'missing'), ['s1']).size, 0)
-  review(join(dir, 'missing'), 's2') // no throw
+  review(join(dir, 'missing'), 's2')
 })
 
 test('pruneReviews removes the marks of sessions gone a day, and keeps live and recent ones', () => {

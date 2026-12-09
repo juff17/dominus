@@ -1,6 +1,3 @@
-// New agent: a task, a folder, and what it runs with. It starts in the
-// background, and opens in Session once dominusd sees it.
-
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { autoFocus, ICON, Icon, Scrim, Seg, Switch, Thumbs, usePasted } from '../ui.tsx'
@@ -10,8 +7,6 @@ import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/m
 type Choice = { value: string; label: string }
 type Row = { key: string; value: unknown; choices?: Choice[] }
 type SettingsView = { sections: { id: string; rows: Row[] }[] }
-// What each field offers is what its Settings row offers (settings/
-// catalog.ts, models.ts): a model added there shows here. These stand in only until the settings are read.
 const FALLBACK = { model: ['default'], mode: ['default', 'auto', 'acceptEdits', 'plan'], effort: ['default', ...EFFORTS] }
 const choicesOf = (view: SettingsView | null, key: string, fallback: string[]): Choice[] =>
   view?.sections.flatMap(s => s.rows).find(r => r.key === key)?.choices ?? fallback.map(value => ({ value, label: value }))
@@ -22,15 +17,9 @@ export function NewAgent() {
   const settings = useApi<SettingsView>('/v1/settings')
   const folders = useApi<{ folders: { path: string; isGitRepo: boolean; branch: string | null }[] }>('/v1/folders?limit=8')
   const [prompt, setPrompt] = useState(newAgent?.prompt ?? '')
-  // Pasted images show as thumbnails under the task, never as [Image #n]
-  // typed into it. Each is sent as long as its thumbnail stays.
   const { images, paste, remove } = usePasted('agent')
   const [runsIn, setRunsIn] = useState<'select' | 'default'>('select')
-  // As it shows in the field, ~ for home: what you type is kept as typed
-  // (dominusd expands the ~), never rewritten under the caret.
   const [folder, setFolder] = useState(home(newAgent?.folder ?? ''))
-  // A branch for each Runs in: Default starts on Current branch, as the
-  // default folder may not be a repo (home, when none is set).
   type Branch = 'worktree' | 'current'
   const [branches, setBranches] = useState<Record<'select' | 'default', Branch>>({ select: 'worktree', default: 'current' })
   const branch = branches[runsIn]
@@ -43,16 +32,11 @@ export function NewAgent() {
   const efforts = choicesOf(settings.data, 'newAgent.task.effort', FALLBACK.effort)
   const [chrome, setChrome] = useState(false)
   const [sandbox, setSandbox] = useState(false)
-  // Settings › General › Sandbox: all or none decides for every agent, and
-  // this switch only shows it.
   const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
   const keyOf = useIdempotencyKey()
   const [defaultFolder, setDefaultFolder] = useState('')
 
-  // The form starts from the New agent settings, once.
-  // Settings are read again after any action anywhere, and the choices made
-  // in the form since must stand.
   const started = useRef(false)
   const sending = useRef(false)
   useEffect(() => {
@@ -77,7 +61,6 @@ export function NewAgent() {
   const close = () => openDialog(null)
   const where = runsIn === 'default' ? defaultFolder : folder
   const start = async () => {
-    // A ref, not busy: Ctrl+Enter twice in a frame sees the same render.
     if (!prompt.trim() || !where || !settings.data || sending.current) return
     sending.current = true
     setBusy(true)
@@ -90,7 +73,6 @@ export function NewAgent() {
       hasChrome: chrome,
       isSandboxed: sandbox,
       inWorktree: branch === 'worktree',
-      // Numbered 1, 2… as sent: the agent is told [Image #1] is the first.
       images: images.map(({ path }, i) => ({ n: i + 1, path })),
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
@@ -99,13 +81,7 @@ export function NewAgent() {
     sending.current = false
     setBusy(false)
     if (!res.isOk) return
-    // Only this dialog: closed meanwhile and another opened (a second
-    // prompt being typed), that one stays.
     if (currentNav().dialog === 'newAgent' && currentNav().opened === mine) close()
-    // Opens it once dominusd lists it, by the job the start printed; until
-    // then the board shows it arriving. Not once you've gone elsewhere. Its
-    // title is Claude Code's own, so the name only finds one from a dominusd
-    // that predates jobId.
     const { name, jobId } = (res.body as { name?: string; jobId?: string } | null) ?? {}
     if (!name && !jobId) return
     const isIt = (a: Agent) => (jobId ? a.jobId === jobId : a.title === name)
@@ -114,7 +90,6 @@ export function NewAgent() {
     const look = setInterval(async () => {
       const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
       const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && isIt(a)) : undefined
-      // Not over a question: this comes by itself, up to 20 s later.
       if (found && currentNav().route === from && !asking()) openAgent(found)
       if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
     }, 700)
@@ -224,8 +199,6 @@ export function NewAgent() {
           <button type="button" class="b b-line b-big" onClick={close}>
             Cancel
           </button>
-          {/* Held until Settings are read: what the form sends is then what
-              they say, not its own starting values (sandbox off among them). */}
           <button type="button" class="b b-fill b-big" disabled={busy || !prompt.trim() || !where || !settings.data} onClick={() => void start()}>
             {busy ? 'Starting…' : 'Start agent'}
           </button>

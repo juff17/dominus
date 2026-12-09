@@ -1,8 +1,3 @@
-// Contract: install.sh runs the walkthrough first and installs only what it
-// approved, in order, with one sudo. Every command that would change the
-// machine (sudo, apt-get, snap, curl, claude, npm) is a stub that records its
-// arguments; dpkg-query and apt-cache are stubs too, so the plan doesn't
-// depend on what this machine has. The links go into the sandbox's home.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync } from 'node:fs'
@@ -16,22 +11,17 @@ const STUBS = {
   'apt-get': ':',
   snap: '[ "$1" = list ] && exit 1; :',
   curl: 'echo "echo claude installer ran >> \\"$LOG\\""',
-  // Nothing installed; apt knows each package.
   'dpkg-query': ':',
   'apt-cache': 'printf "Package: %s\\nVersion: 1.0\\nInstalled-Size: 100\\nSize: 2000\\n" "$3"',
   claude: 'case "$*" in *"list --json"*) echo "[]" ;; esac',
   plasmashell: 'echo "plasmashell 6.4.0"',
-  // diagram-pane's packages: where they go, and that puppeteer's Chrome isn't fetched.
   npm: 'echo "npm ran in $(pwd) skip=$PUPPETEER_SKIP_DOWNLOAD" >> "$LOG"',
 }
 
-// Claude Code's installer, as the curl stub hands it to bash: it leaves a
-// claude in ~/.local/bin, which isn't on PATH.
 const CLAUDE_INSTALLER = `mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\\necho "claude $*" >> "$LOG"\\ncase "$*" in *"list --json"*) echo "[]" ;; esac\\n' > "$HOME/.local/bin/claude"
 chmod +x "$HOME/.local/bin/claude"`
 
-// Each stub records its arguments in $LOG, then runs its body; the folder they're in.
 function stubs(box, bodies) {
   const bin = join(box.root, 'stub-bin')
   for (const [name, body] of Object.entries(bodies)) {
@@ -42,14 +32,8 @@ function stubs(box, bodies) {
   return bin
 }
 
-// The walkthrough's saved answers: the desktop app left out, since building
-// it needs this checkout's desktop/node_modules (install_desktop has tests of
-// its own, below).
 const NO_DESKTOP = { asked: true, desktop: false, widget: null }
 
-// `before(box)` runs first, to put things in the way; `env` adds to (or, with
-// undefined, takes from) the sandbox's environment; `answers` are saved
-// before (null: none yet).
 /**
  * @param {string[]} args
  * @param {{ claude?: boolean, more?: Record<string, string | undefined>, env?: Record<string, string | undefined>, before?: (box: ReturnType<typeof sandbox>) => void, box?: ReturnType<typeof sandbox>, answers?: object | null }} [options]
@@ -58,7 +42,6 @@ function install(args, { claude = true, more = {}, env: extra = {}, before, box 
   if (answers) box.write(join(box.config, 'dominus', 'install.json'), `${JSON.stringify({ version: 1, ...answers })}\n`)
   const bin = stubs(box, { ...(claude ? STUBS : { ...STUBS, claude: undefined, curl: `cat <<'EOF'\n${CLAUDE_INSTALLER}\nEOF` }), ...more })
   const log = join(box.root, 'calls.log')
-  // No real yazi, Claude or apt on the way: the stubs, node, and the system's basics.
   const env = { ...box.env, LOG: log, PATH: `${bin}:${dirname(process.execPath)}:/usr/bin:/bin`, ...extra }
   for (const [k, v] of Object.entries(env)) if (v === undefined) delete env[k]
   before?.(box)
@@ -67,14 +50,12 @@ function install(args, { claude = true, more = {}, env: extra = {}, before, box 
   return { r, calls, box }
 }
 
-// The two official plugins the review and test skills call, installed last.
 const TOOLKITS = [
   'claude plugin marketplace add anthropics/claude-plugins-official',
   'claude plugin install pr-review-toolkit@claude-plugins-official --scope user',
   'claude plugin install playwright@claude-plugins-official --scope user',
 ]
 
-// The calls that change the machine; the rest only look.
 const changes = calls => calls.filter(c => /^(sudo|apt-get|snap install|curl|npm ci|claude plugin (install|update|marketplace add))\b/.test(c))
 
 test('without a terminal or --yes, it shows the review and installs nothing', () => {
@@ -94,7 +75,6 @@ test('with no answers yet, the desktop app is picked, and the review lists it', 
   const { r, calls, box } = install([], { answers: null })
   try {
     assert.equal(r.status, 0, r.stderr)
-    // The review's colours aside.
     assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^Desktop app {2}built from desktop\/, installed in ~\/\.local\/share\/dominus-desktop$/m)
     assert.deepEqual(changes(calls), [])
   } finally {
@@ -149,8 +129,6 @@ test('on a machine without Claude Code, its installer runs first and the plugin 
 })
 
 test('the walkthrough’s npm ci keeps the dev tools, since it replaces node_modules whole', () => {
-  // ensure_prompts runs only at a terminal, so it's called by itself, in a
-  // checkout with no node_modules yet.
   const box = sandbox('install')
   try {
     const bin = stubs(box, { npm: STUBS.npm })
@@ -187,7 +165,6 @@ test('every repo plugin installed already is updated on a re-run, diagram-pane t
   try {
     assert.equal(r.status, 0, r.stderr + r.stdout)
     const plugin = changes(calls).filter(c => c.startsWith('claude plugin') && !TOOLKITS.includes(c))
-    // diagram-pane's packages are reinstalled (this checkout's are never current in the test), the plugin only updated.
     assert.deepEqual(plugin, [
       `claude plugin marketplace add ${REPO}`,
       'claude plugin update dominus@dominus --scope user',
@@ -198,7 +175,6 @@ test('every repo plugin installed already is updated on a re-run, diagram-pane t
   }
 })
 
-// Every path under dir, relative to it.
 const tree = dir => readdirSync(dir, { recursive: true }).map(String)
 
 test('--links only links: no questions, sudo or installers', () => {
@@ -244,7 +220,6 @@ test('an unknown argument, or a target without --links, is refused', () => {
 })
 
 const PLASMOIDS = ['.local', 'share', 'plasma', 'plasmoids']
-// The one timestamped folder under a backups root.
 const onlyBackup = root => {
   const stamps = readdirSync(root)
   assert.equal(stamps.length, 1, stamps.join(', '))
@@ -284,7 +259,6 @@ test('a widget folder of your own goes to the backups, so plasmoids/ never holds
 test('a dry run (DOMINUS_TARGET with --links) writes only under the target', () => {
   const box = sandbox('install')
   const target = join(box.root, 'target')
-  // The repo's own .env stands in when DOMINUS_ENV_FILE isn't set, so it's unset here.
   const { r } = install(['--links'], {
     box,
     answers: null,
@@ -368,11 +342,6 @@ test('the desktop app turned off takes its launcher away when it is ours, and th
   }
 })
 
-// A checkout whose desktop/ builds (build.mjs leaves a mark, or fails when
-// $FAIL_BUILD is set) and packs (the npm stub packs package.json and dist/ as
-// npm pack would, or fails when $FAIL_PACK is set), with Electron's binary in place so nothing is fetched.
-// AppArmor's steps go to the sudo stub. run(step, version) sets package.json's
-// version, then calls install_desktop by itself.
 function desktopCheckout() {
   const box = sandbox('install')
   const checkout = join(box.root, 'checkout')
@@ -389,7 +358,6 @@ function desktopCheckout() {
   const bin = stubs(box, {
     npm: `${STUBS.npm}\n${pack}`,
     sudo: ':',
-    // The session's data dirs differ from this shell's, as a terminal's can (Nix).
     systemctl: '[ "$1 $2" = "--user show-environment" ] && printf "HOME=/h\\nXDG_DATA_DIRS=/session/share:/usr/share\\n"',
     kbuildsycoca6: 'echo "kbuildsycoca6 dirs=$XDG_DATA_DIRS" >> "$LOG"',
     'dbus-send': ':',
@@ -419,18 +387,14 @@ test('install_desktop runs npm ci only to install, builds every time, and instal
     assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), new RegExp(`^Exec="${runner}"$`, 'm'))
     assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), /^StartupWMClass=dominus-desktop$/m)
     assert.equal(readlinkSync(join(box.home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'dominus.svg')), join(checkout, 'theme', 'dominus.svg'))
-    // The app menu's launcher cache is rebuilt, the one for the session's data dirs.
     assert.ok(readFileSync(log, 'utf8').includes('kbuildsycoca6 dirs=/session/share:/usr/share\n'), readFileSync(log, 'utf8'))
-    // The copy holds the packed app and Electron, outside the checkout.
     const first = current()
     assert.ok(first.startsWith(join(root, 'versions', '0.1.0-')), first)
     assert.equal(readFileSync(join(first, 'app', 'dist', 'main.js'), 'utf8'), '// built\n')
     assert.equal(JSON.parse(readFileSync(join(first, 'app', 'package.json'), 'utf8')).version, '0.1.0')
-    // The launcher's script starts that version by its real folder, with this checkout for dominusd.
     const started = spawnSync(runner, ['--x'], { env: { ...box.env, PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
     assert.equal(started.stdout, `electron ${join(first, 'app')} --x\n`, started.stderr)
     assert.match(readFileSync(runner, 'utf8'), new RegExp(`DOMINUS_REPO="\\$\\{DOMINUS_REPO:-${checkout}\\}"`))
-    // Editing the checkout changes nothing installed.
     box.write(join(desktop, 'dist', 'main.js'), '// edited\n')
     assert.equal(readFileSync(join(current(), 'app', 'dist', 'main.js'), 'utf8'), '// built\n')
 
@@ -440,7 +404,6 @@ test('install_desktop runs npm ci only to install, builds every time, and instal
     assert.match(r.stdout, /Dominus desktop 0\.1\.0 -> 0\.2\.0/)
     const second = current()
     assert.ok(second.startsWith(join(root, 'versions', '0.2.0-')), second)
-    // The same Electron is linked, not copied; the version replaced stays for a window still open on it.
     assert.equal(statSync(join(second, 'electron', 'electron')).ino, statSync(join(first, 'electron', 'electron')).ino)
     assert.ok(existsSync(first), 'the replaced version stays')
 

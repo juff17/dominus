@@ -17,7 +17,6 @@ const now: Current = {
   sandbox: false,
 }
 
-// Answers each page in turn and records what it was shown.
 function fake(answers: { parts: string[]; editor: string; restart: boolean; folder: string; sandbox?: boolean }) {
   const shown: { pages: string[]; checkbox?: unknown[]; select?: unknown } = { pages: [] }
   const ask: Prompts = {
@@ -30,7 +29,6 @@ function fake(answers: { parts: string[]; editor: string; restart: boolean; fold
       return answers.editor as never
     },
     confirm: async c => (/sandbox/.test(c.message) ? (answers.sandbox ?? false) : answers.restart),
-    // As @inquirer/input does: Enter is the default, and it must pass too.
     input: async c => {
       const v = answers.folder === 'enter' ? c.default : answers.folder
       const ok = c.validate?.(v) ?? true

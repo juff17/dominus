@@ -1,15 +1,7 @@
-// A review comment's context as clickable pieces: the agent names code as
-// path:line or path:start-end and sources as URLs (bare or as Markdown
-// links), and each becomes a link. Code opens on the forge at the commit the
-// comment was read on, so the line is the one the agent meant however the
-// PR moves on.
-
 export type Piece = { text: string; url?: string; isCode?: boolean }
 
 type Pr = { url?: string; project?: string; forge?: string }
 
-// A file's lines on the forge at one commit, or null when the PR's link or
-// the commit isn't known.
 export function codeUrl(pr: Pr | null, sha: string | undefined, path: string, start: number, end?: number): string | null {
   if (!pr?.url || !pr.project || !sha) return null
   let origin: string
@@ -24,12 +16,7 @@ export function codeUrl(pr: Pr | null, sha: string | undefined, path: string, st
   return `${origin}/${pr.project}/${gitlab ? '-/' : ''}blob/${sha}/${file}${span}`
 }
 
-// A bare URL leaves out parentheses and the punctuation that ends a sentence.
 const URL_SOURCE = String.raw`https?:\/\/[^\s<>()\`]*[^\s<>()\`.,;:!?'"]`
-// One alternation, read left to right: a Markdown link, a code span, a bare
-// URL, then a code reference. A URL's own "host:port" or "file.ts:3" is
-// never read as a reference, as the URL matches first. A reference needs a
-// "/" or a "." in its path, so "note:3" or "step 2:1" stay text.
 const TOKEN = new RegExp(String.raw`\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|\`([^\`\n]+)\`|(${URL_SOURCE})|(?<![\w/.:@-])([\w.@-]+(?:\/[\w.@-]+)*):(\d+)(?:-(\d+))?(?![\w])`, 'g')
 
 const isPath = (p: string): boolean => /[./]/.test(p) && !/^\.+$/.test(p)
@@ -57,7 +44,6 @@ export function pieces(text: string, toCode: (path: string, start: number, end?:
     else if (bare) out.push({ text: bare, url: bare })
     else if (path) ref(path, a, b, whole, false)
     else if (span !== undefined) {
-      // A code span that is a reference links whole; any other stays code.
       const one = /^([\w.@/-]+):(\d+)(?:-(\d+))?$/.exec(span)
       if (one) ref(one[1], one[2], one[3], span, true)
       else out.push({ text: span, isCode: true })

@@ -1,19 +1,7 @@
-// Draws a hand-written SVG diagram to a PNG with Chrome, and measures its
-// layout in the same page: labels that overlap each other, sit on a line,
-// cross the edge of a box or run off the picture, boxes that overlap, and
-// lines that run through a box they don't start or end at. The mod returns
-// the problems to the agent, as it returns Mermaid's parse errors.
-//
-//   node svg-render.mjs <in.svg> <out.png> <chrome>
-//
-// Prints one JSON line: { width, height, problems }. Exits 1 with the reason
-// on stderr when the SVG can't be drawn at all.
-
 import { readFileSync } from 'node:fs'
 import puppeteer from 'puppeteer-core'
 
 const [input, output, chrome] = process.argv.slice(2)
-// The PNG's longer side, the most the pane takes, so zooming stays sharp.
 const MAX_SIDE = 2048
 const MAX_PROBLEMS = 12
 
@@ -32,11 +20,6 @@ const [w, h] = [Number(viewBox[3]), Number(viewBox[4])]
 if (!(w > 0 && h > 0)) fail('the viewBox needs a width and height above 0')
 const scale = Math.min(4, MAX_SIDE / Math.max(w, h))
 
-// The checks above read the source as text, which an entity, a space or a
-// CSS @import gets past, and an HTML iframe can ride in a <desc>. This
-// Chrome runs outside the agent's sandbox, so the page itself fetches
-// nothing and runs no script of the SVG's: a CSP says so, and every request
-// but the page's own is turned away.
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
 const browser = await puppeteer.launch({ executablePath: chrome, headless: true })
@@ -50,7 +33,6 @@ try {
     return doc.querySelector('parsererror')?.textContent ?? ''
   }, svg)
   if (parseError) fail(`the SVG doesn't parse: ${parseError.split('\n').slice(0, 2).join(' ')}`)
-  // Drawn at the viewBox's own size, so page pixels are its units.
   const sized = svg.replace(/<svg(\s|>)/, `<svg style="display:block;width:${w}px;height:${h}px"$1`)
   await page.setContent(`<!DOCTYPE html><html><head><meta http-equiv="Content-Security-Policy" content="${CSP}"></head><body style="margin:0;background:transparent">${sized}</body></html>`)
   await page.evaluate(() => document.fonts.ready)
@@ -61,7 +43,6 @@ try {
   await browser.close()
 }
 
-// Runs in the page. Every box is in viewBox units, rounded for the messages.
 function measure({ w, h, ox, oy }) {
   const root = document.querySelector('svg')
   const inDefs = el => el.closest('defs, marker, symbol, clipPath, mask, pattern')
@@ -71,15 +52,11 @@ function measure({ w, h, ox, oy }) {
   }
   const overlap = (a, b, pad = 1) => Math.min(a.r, b.r) - Math.max(a.x, b.x) > pad && Math.min(a.b, b.b) - Math.max(a.y, b.y) > pad
   const inside = (a, b, pad = 1) => a.x >= b.x - pad && a.y >= b.y - pad && a.r <= b.r + pad && a.b <= b.b + pad
-  // Page pixels from the viewBox's corner: its own origin added back, so a
-  // position reads in the units the SVG was written in.
   const at = b => `${Math.round(b.x + ox)},${Math.round(b.y + oy)}`
 
   const texts = [...root.querySelectorAll('text')]
     .filter(t => !inDefs(t) && t.textContent.trim())
     .map(t => ({ text: t.textContent.trim().replace(/\s+/g, ' '), box: rect(t) }))
-  // Boxes: rects, less the background and the masks: a rect drawn behind
-  // one label to hide the line under it.
   const rects = [...root.querySelectorAll('rect')]
     .filter(r => !inDefs(r))
     .map(r => ({ el: r, box: rect(r) }))
@@ -87,14 +64,12 @@ function measure({ w, h, ox, oy }) {
   const isMask = ({ box }) => texts.some(t => inside(box, { x: t.box.x - 16, y: t.box.y - 10, r: t.box.r + 16, b: t.box.b + 10 }, 0))
   const boxes = rects.filter(r => !isMask(r))
   const masks = rects.filter(isMask)
-  // A box is named by the first label inside it, so the agent can find it.
   const name = box => {
     const label = texts.find(t => inside(t.box, box))
     return label ? `the box "${label.text}"` : `the box at ${at(box)}`
   }
   const lines = [...root.querySelectorAll('path, line, polyline')]
     .filter(el => !inDefs(el) && getComputedStyle(el).stroke !== 'none' && (el.tagName !== 'path' || getComputedStyle(el).fill === 'none'))
-  // Points every 3 units along each line, in page pixels.
   const points = el => {
     const total = el.getTotalLength()
     const ctm = el.getScreenCTM()
@@ -107,7 +82,6 @@ function measure({ w, h, ox, oy }) {
     return out
   }
   const sampled = lines.map(el => ({ el, pts: points(el) }))
-  // A mask drawn after a line hides it: the label over it reads cleanly.
   const hidden = (el, p) => masks.some(m => el.compareDocumentPosition(m.el) & Node.DOCUMENT_POSITION_FOLLOWING && p.x >= m.box.x && p.x <= m.box.r && p.y >= m.box.y && p.y <= m.box.b)
   const problems = []
 
@@ -133,10 +107,6 @@ function measure({ w, h, ox, oy }) {
       if (overlap(a, b, 2) && !inside(a, b) && !inside(b, a)) problems.push(`${name(a)} and ${name(b)} overlap`)
     }
   }
-  // A line may start and end inside boxes. It may not pass through a node
-  // on the way: a box its own text mostly fills. Panels and frames (a group,
-  // a lane, a branch round some messages) are mostly empty, and lines cross
-  // them by design.
   const area = b => (b.r - b.x) * (b.b - b.y)
   const isNode = b =>
     !boxes.some(o => o !== b && o.box !== b.box && inside(o.box, b.box)) &&

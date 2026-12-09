@@ -1,13 +1,5 @@
 #!/usr/bin/env bash
-# dominusd (daemon/dominusd.ts): the agent watch, and the API the desktop
-# app and other clients use, on $XDG_RUNTIME_DIR/agent-hub/api.sock.
-# docs/api/openapi.yaml lists it.
-#   dominusd           run until, for a minute, no API client uses it
-#   dominusd --stay    run until stopped
-#   dominusd --once    print one agent state and exit
-
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
-# find_node has logged why; 127, as for a command not found.
 find_node || exit 127
 exec "$NODE" "$DOMINUS_BACKEND/daemon/dominusd.ts" "$@"

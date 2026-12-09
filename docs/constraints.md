@@ -1,0 +1,181 @@
+# Constraints
+
+Rules the code depends on that it can't show by itself. Each one is easy to break by tidying a line that looks removable. Files are named so you can find the code a rule applies to.
+
+## Secrets and tokens
+
+- `backend/services/tickets/jira.ts`, `backend/services/proposals/jira.ts`: the Jira token goes only in a request header. It is never logged, thrown, returned or spread into log fields.
+- `backend/services/tickets/jira.ts`: Jira calls use `redirect: 'manual'`, because following a redirect would send the token to another host and turn a POST into a GET.
+- `backend/services/proposals/jira.ts`: comments go only to ticket links on the hub's own site, because the token may only ever be sent there.
+- `backend/mcp/logs.ts`: KIBANA_API_KEY goes only to an https Kibana, redirects fail, and the request is never returned or logged.
+- `backend/settings/env.ts`, `backend/daemon/tickets.ts`: tracker credentials live only in .env, never in settings.json, argv or a log. The API and UI say only whether each key is set.
+- `backend/bin/lib/core.sh`: the .env made from .env.example is created 0600, because it will hold keys.
+- `backend/core/token.ts`: errors reading api.token log only its path and the reason, never the token.
+- `backend/core/forge.ts`: forge calls never read a token. gh and glab use their own login.
+- `backend/daemon/auth.ts`: api.token and mcp.token stay in the sandbox's read-deny list, and the approval guard keeps denying commands that name them or the socket. Agents must never hold the user's token.
+- `backend/agents/locate.ts`: execFile's error message stays out of the log when stderr is empty, because that message is the whole command, prompt included.
+
+## Git and argv
+
+- `backend/services/diff.ts`, `backend/services/changes.ts`: refs from a request or a proposal file go after `--end-of-options`, because a ref starting with `-` would be read as an option such as `--output=<file>`.
+- `backend/daemon/changes.ts`, `backend/daemon/proposals.ts`: a requested base or commit id is checked so git can't read it as an option or a range.
+- `backend/services/changes.ts`, `backend/daemon/changes.ts`: git on an agent's worktree runs with hooks off and every repo or worktree filter blanked, so the agent's config can't run code in dominusd.
+- `backend/services/diff.ts`: diffs of a proposal's worktree turn off fsmonitor and textconv, because the agent controls that repo's config.
+- `backend/services/proposals/forge.ts`: approval-time git runs outside the sandbox, so fsmonitor, hooks such as pre-push, and `ext::` transports stay disabled.
+- `plugins/dominus/hooks/fetch-before-worktree.sh`: the fetch runs outside the sandbox in a repo the agent can write, so it disables everything repo config can launch (fsmonitor, hooks, `ext::`, a custom upload-pack).
+- `backend/services/diff.ts`: read-only git runs with `GIT_OPTIONAL_LOCKS=0`, so it never takes the index lock and fails an agent's commit running at the same time.
+- `backend/services/monitors/checkout.ts`: the clone finder only reads config files and folder listings. It never runs git in a clone it finds.
+- `backend/services/proposals/babysit.ts`: remotes are accepted only as plain names, commits only as shas and job ids only in their own form, so nothing an agent writes reaches git's argv or an API path as an option.
+- `backend/services/proposals/babysit.ts`: the approved push sends the proposed sha with the lease and pins tags and submodules off, so it runs exactly the command shown.
+- `backend/services/proposals/babysit.ts`: LFS objects are pushed before the branch, because SAFE_GIT disables the pre-push hook that would upload them.
+- `backend/services/changes.ts`, `backend/daemon/changes.ts`: a file's diff and its Viewed mark are served only for a path the base already lists.
+- `backend/mcp/logs.ts`: `git diff` gets explicit options, so the user's diff config (noprefix, mnemonicPrefix, relative, color, external tools) can't change what the parser reads.
+
+## Files agents can write
+
+Sandboxed agents can write the cache and state folders, and dominusd runs outside the sandbox. Anything read or written there is treated as hostile.
+
+- `backend/core/log.ts`, `backend/bin/lib/log.sh`, `plugins/dominus/lib/ts/log.ts`: loggers open only a plain file, never through a link, with O_NONBLOCK, so a planted link or FIFO can't redirect or hang them.
+- `backend/services/watchers/shared.ts`: watcher lock files live under ~/.cache, so a link or FIFO at the path is removed and never opened.
+- `backend/services/diagrams.ts`: a diagram id used as a file name has no slash and no dots. Close requests never write through a link and are never removed by path afterwards.
+- `plugins/diagram-pane/hooks/pane.tsx`: only close requests named for a diagram id are taken, and they are removed by the folder's device and inode, so a link to ~/.ssh can't get files deleted. Pane files are read only if they are plain files.
+- `plugins/diagram-pane/hooks/mermaid.ts`: each render writes in its own scratch folder on the same filesystem and moves finished files in by rename, which replaces a planted link and stays atomic.
+- `backend/daemon/media.ts`: diagrams are served only as a PNG or SVG in the mod's own folder.
+- `backend/daemon/proposals.ts`, `backend/services/proposals/jira.ts`: Jira screenshots upload only when they are real pictures from the test-run folders or the images store, and are served from dominusd's own copy, never a path the proposal names.
+- `backend/services/proposals/babysit.ts`: babysit notes are read only from a plain file and only for known string keys.
+- `backend/agents/proposals.ts`, `backend/agents/orphans.ts`, `backend/services/watchers/babysit.ts`: a proposal id must be a plain name, and a file whose name isn't its id is skipped, so a dismiss or sweep can't remove another file.
+- `backend/agents/proposals.ts`: a proposal field of the wrong type is dropped, because one bad file would otherwise throw in every snapshot and crash dominusd.
+- `backend/services/viewed.ts`: the marks map has no prototype, so any path is only ever a key.
+- `backend/agents/sandbox.ts`: agent settings go as one JSON `--settings` value on the command line, never a file, so nothing an agent writes is read by the next agent's claude.
+- `ghostty/bin/lib/workspace.sh`: layout.env is read as data, never sourced.
+
+## Approvals
+
+- `backend/services/inbox/inbox.ts`, `backend/services/inbox/approvals.ts`: the tray approves only a proposal it shows whole (a short reply, a push that drops nothing), however the action arrives.
+- `backend/services/inbox/inbox.ts`: answering a prompt or settling a proposal needs a token with the approve scope.
+- `backend/services/proposals/types.ts`: settings may make a kind ask but never skip asking. Deploy-like jobs, pushes that drop commits, briefed replies and repeated auto-retries always ask.
+- `backend/services/proposals/types.ts`, `backend/services/proposals/engine.ts`: no step that sends something starts with under 90 s left of the 180 s approval, so nothing goes out after the tray says it stopped.
+- `backend/agents/proposals.ts`: the approval limit stays longer than its slowest step (a two-minute push). An approval runs in its own process group, and the whole group is killed on timeout, so a push can't land late and run twice on retry.
+- `backend/services/proposals/engine.ts`: an approval found with a stale `running` marker is never rerun blind, because it may already have posted.
+- `backend/services/watchers/babysit.ts`: watchers take no lock on proposals, so they check the `running` marker before changing or removing one. Each outcome is told before its proposal is removed, so a watcher stopped in between tells it again.
+- `backend/agents/orphans.ts`: the orphan sweep is skipped when the sessions folder exists but can't be read, and leaves a proposal alone while its approval runs.
+- `backend/core/api.ts`, `plasmoid/tray/tray.ts`, `desktop/src/main/api.ts`: client timeouts for `?wait=true` calls stay longer than the action (3 min approval, 90 s locate), or the client reports a failure that succeeded.
+
+## Hooks and guards
+
+- `plugins/dominus/hooks/approval-guard.ts`, `backend/bin/dominus-hook`: stdout carries only the decision. Any error of the hook's own denies (exit 2), because a hook that fails lets Claude Code run the command. The rules module loads at run time, so a copy missing lib/ still refuses.
+- `plugins/dominus/lib/ts/approval-guard.ts`: sed, awk and xxd stay off the read-only list, because their scripts can write files.
+- `plugins/dominus/lib/ts/fnmatch.ts`, `plugins/dominus/lib/ts/approval-guard.ts`: globs are matched by walking the pattern, never a backtracking RegExp, and on disk only for patterns with few wildcard folders, so agent input can't stall the hook until Claude Code times it out and allows the command.
+- `plugins/dominus/lib/ts/bash.ts`: the lexer caps nesting depth and the guard denies anything deeper.
+- `plugins/dominus/lib/ts/contract.ts`, `plugins/dominus/lib/ts/pypath.ts`: paths are joined like os.path.join without collapsing `..`, and the path helpers copy Python's exact behaviour, because the guard resolves links afterwards and its decisions depend on it. A removed working folder resolves to /.
+- `plugins/dominus/lib/ts/ticket-guard.ts`: the one-move claim is taken under a mkdir lock with stale takeover, so two calls in one turn can't both read "no move yet". executeWrite and executeDestructive are unwrapped, because they can run the move, edit and comment tools by name. Arguments passed as a JSON string are parsed first.
+- `backend/bin/dominus-claude-start`: the SessionStart hook prints nothing, because Claude Code adds what it prints to the session's context. The saved claude path stays the unresolved link, because an update removes the versioned target.
+
+## stdout as a protocol
+
+- `backend/mcp/server.ts`, `backend/bin/dominus-mcp`: stdout is JSON-RPC only, each reply whole on its own line. Logs go to mcp.log. dominus-mcp execs the server so Claude Code stays its parent.
+- `backend/services/watchers/shared.ts`, `backend/bin/dominus-watch-*`: watcher stdout belongs to Claude Code's Monitor. Each event goes to the fd as one whole line, line breaks in forge-supplied names are flattened, and the wrappers exec Node so the Monitor can signal the watcher. SIGTERM exits through `process.exit` so cleanups run.
+- `ghostty/bin/lib/workspace.sh`, `plugins/dominus/lib/ts/log.ts`: logs never go to stdout or stderr there, because those belong to the terminal or the hook decision.
+- `plasmoid/tray/tray.ts`: `act` and `desktop` always print JSON, failures included, because the widget can't parse a stack trace.
+- `backend/core/crash.ts`: crash logging uses uncaughtExceptionMonitor, so Node's own stderr and exit code stay as the bin/ scripts expect.
+
+## Concurrency and ordering
+
+- `backend/services/inbox/items.ts`, `backend/services/todos/store.ts`, `install/walkthrough/answers.ts`: shared JSON files are changed under a lock and written whole through a rename.
+- `backend/core/versions.ts`: every writer of a versioned resource renames a new file into place, because versions come from inode, size and mtime only.
+- `backend/services/todos/store.ts`: a broken store throws instead of reading as empty, so the next write can't overwrite it. The old-store migration runs from the programs that open the store, never on import.
+- `backend/services/todos/store.ts`, `backend/bin/lib/todo-cli.ts`: a recorded pid is signalled only after its command line shows it is still a filer, and the filer writes its final record without its pid.
+- `backend/daemon/dominusd.ts`: only one dominusd starts at a time, and a stale pid file blocks only while that pid is still a dominusd. On a stop the socket and pid file go before in-flight work drains. dominusd chdirs out of the starting client's folder.
+- `backend/daemon/watch.ts`, `install/links.sh`: an old agentd or dominusd is stopped only while that pid is still one, and never in a dry run.
+- `backend/daemon/context.ts`: snapshot versions carry an id unique to each run. publish never throws, because a throw from its timer ends dominusd.
+- `backend/services/monitors/model.ts`, `backend/agents/respawn.ts`: one start runs per monitor key and one `claude respawn` per job at a time.
+- `backend/daemon/monitors.ts`: a PR gets at most one babysitter, counting every spelling of its link, because two would push against each other.
+- `backend/services/monitors/autowatch.ts`: a pipeline is recorded as started before its watcher starts.
+- `backend/services/review.ts`: the change stamp is taken before the marks are read.
+- `backend/bin/dominus-term`: one dominus-term runs per terminal. The lock fd is closed before anything that can start the tab server, and destroy-unattached is turned off in the same new-session command.
+- `ghostty/bin/ghostty-surface`: reading and claiming a window number happen under one lock. A layout session with a client belongs to a live window and is left alone.
+- `backend/agents/tick.ts`, `backend/daemon/agents.ts`: every tmux and `claude stop` call has a time limit. One agent per session id, preferring the one in a tab.
+- `backend/services/agents.ts`: keys go to an agent's pane only while Claude waits and the dialog matches the card's tool call. A second press while the first is checking is refused.
+
+## Claude Code quirks
+
+- `backend/agents/stopped.ts`, `backend/services/agents.ts`: only `claude agents --json --all` lists a job that died mid-turn, and `claude stop` leaves it failed, so `claude rm` follows.
+- `backend/agents/tail.ts`: a transcript moves to the worktree's project folder when the session enters one. Background subagents' prompts are only in their own transcripts.
+- `backend/agents/transcript.ts`: a Monitor's task id is taken only from Claude Code's "Monitor started" result text.
+- `backend/agents/launch.ts`: a prompt starting with `-` gets a leading space. A `claude --bg` run that times out is left running.
+- `backend/agents/locate.ts`, `backend/bin/lib/todo-cli.ts`: single-value options and the prompt go before or after multi-value flags (`--tools`, `--allowedTools`) so those don't swallow them.
+- `backend/agents/sessions.ts`: a session file's last good read is reused for a few seconds after a failed read, because Claude Code rewrites it in place.
+- `backend/agents/worktree.ts`: a sandboxed agent's worktree is made by the hub before it starts, because the sandbox closes .git/worktrees.
+- `backend/settings/catalog.ts`: Allow local sockets is all or nothing, because Claude Code on Linux can't allow sockets by path, tmux servers included.
+- `backend/core/proc.ts`: run() closes stdin, because `claude -p` waits on a stdin that isn't a terminal.
+- `backend/core/prompts/shared.ts`: the images line stays on one line, because a tab agent's command is typed into a shell. The sandbox prompt keeps excluded commands unchained and agents off `git add -A`.
+- `plugins/diagram-pane/hooks/pane.tsx`: a /clear continues under a new session id without session.start. A session with no tabs leaves the pane file alone, because `claude -p` inherits TMUX_PANE. Images go as bytes and keys refresh on every view switch.
+
+## Forges and other tools
+
+- `backend/core/forge.ts`: a failed gh call keeps its stdout, because `gh api graphql` exits 1 on errors with data. A host keeps its port for `--hostname`.
+- `backend/services/watchers/pr.ts`: GitHub's combined status returns only 30, so a commit with more is read whole. GraphQL logins lack REST's `[bot]` suffix. The PR lock file must not end in `.json`.
+- `backend/services/watchers/forge.ts`: GitHub sets `started_at` on queued jobs, so it alone doesn't mean started.
+- `backend/services/proposals/babysit.ts`: GitHub takes a reply only to a thread's first comment.
+- `backend/services/proposals/review.ts`: GitLab diff comments on a kept line need both the old and new line.
+- `backend/services/monitors/forge.ts`: GitLab approvals are re-read on a timer, because an approval may not touch `updated_at`.
+- `backend/services/tickets/jira.ts`: a 400 from a Kanban board's sprint call means "no active sprint".
+- `backend/services/watchers/logs.ts`: `kubectl logs -l` never picks up new pods, so the stream restarts when the pod set changes, and `--tail=-1` stays.
+- `backend/core/procfs.ts`: /proc/<pid>/stat is split at the last `)`.
+- `backend/core/plain.ts`: control stripping covers C1 too, because some terminals read U+009B as ESC [.
+- `backend/settings/settings.ts`: settings.json stays a flat object of non-default values, because Python and QML read it too. Sizes stay whole numbers for tmux.
+
+## Contracts between parts
+
+- `backend/agents/client.ts`: stop requests are written whole, named `<session>.<task>`, in step with `plugins/dominus/lib/py/agent_hub/stops.py`.
+- `backend/mcp/logs.ts`: markers are escaped the way Python's re.escape does.
+- `backend/services/inbox/rows.ts`: the row button list matches the tray route and `openapi.yaml`. Pane ids are matched only on the tab server.
+- `backend/services/monitors/attach.ts`: the "Attach options:" line and prompt labels are parsed by the pr-babysit skill.
+- `backend/settings/prompts.ts`: the hub's paragraph and the user's instructions stay on one line.
+- `backend/services/navigate.ts`, `ghostty/layout.conf`: windows are found by a title holding `layout-<n>` as its own word.
+- `backend/services/watchers/pipeline.ts`: the pipeline watcher reads pr-babysit's "Warn after failed checks" on purpose.
+- `plasmoid/dev.dotfiles.agents/contents/ui/main.qml`: the `count` fallback stays a JSON literal for the settings contract test.
+
+## Desktop app
+
+- `desktop/src/main/main.ts`: the window keeps `sandbox`, `contextIsolation` and no `nodeIntegration`. New windows are denied and only http(s) goes to the browser. Navigation is limited to the app's index.html.
+- `desktop/src/preload.ts`: the preload exposes only named calls, never ipcRenderer or a generic channel.
+- `desktop/src/main/main.ts`: IPC open handlers take only absolute paths, `open:env` opens only `.env` or `DOMINUS_ENV_FILE`, clipboard writes are capped at 1 MB, and the single-instance lock stays. Every pty closes on reload or renderer crash.
+- `backend/services/navigate.ts`: only the installed desktop app is launched, because AppArmor lets only the installed Electron make its sandbox.
+- `desktop/src/main/api.ts`: the bundle stays two folders below the repo root.
+- `desktop/src/main/pty.ts`, `desktop/src/main/ptybridge.py`: the bridge runs with `python3 -I`, streams have error handlers, output goes only to the terminal still holding the id, and the child closes fd 3 before exec.
+- `desktop/src/renderer/screens/terminal.tsx`: terminal ids carry a per-page prefix, OSC 8 links use the custom handler, typed text waits for the program to settle, and a terminal doesn't take focus under a dialog.
+- `desktop/src/renderer/mouse.ts`: tmux's mouse-mode bursts are collapsed and held until whole, or xterm.js leaves tmux in copy mode.
+- `desktop/src/renderer/main.tsx`: `import 'preact/compat'` stays for numeric style values.
+- `desktop/src/renderer/api.ts`: an unanswered start is resent with the same Idempotency-Key and body. The app never calls native confirm().
+- `desktop/src/renderer/ui.tsx`: clipboard images are read before the first await, and the scrim listens for keys in a layout effect.
+- `desktop/src/renderer/toasts.ts`: setTimeout is called bare, not as `timers.set()`, or Electron throws "Illegal invocation".
+- `desktop/src/renderer/screens/approvals.tsx`: each push file's diff is fetched on its own, because the whole diff is cut at 1 MB. A new head resets the seen files.
+- `desktop/src/renderer/screens/settings.tsx`: a number field never sends NaN.
+
+## KDE widget
+
+- `plasmoid/dev.dotfiles.agents/contents/ui/main.qml`: `snap` changes only when the text changed, rows stay busy until a later snapshot lands, one snapshot runs at a time under `timeout -k`, and each exec source gets a unique `#n` suffix because Plasma merges identical commands.
+- `plasmoid/dev.dotfiles.agents/contents/ui/main.qml`: no Object.fromEntries (Qt's JS lacks it), the widget raises the Ghostty window because only the panel can on Wayland, and the popup's min and max height equal its content height.
+- `plasmoid/dev.dotfiles.agents/contents/ui/Inbox.qml`: selection follows a row's id, and a held key never acts on the same row again.
+- `plasmoid/tray/dominus-tray`: Node is found through find_node, because KDE's PATH often lacks one.
+- `install/links.sh`: the widget is linked as one folder and old copies go to backups, because Plasma rejects links out of the package.
+
+## Ghostty and tmux
+
+- `ghostty/tmux.conf`: the tab server has no prefix. Its session-closed hook stays even though run_tabs does the same. The × click range covers the spaces beside it, and mouse bindings pass window numbers through run-shell.
+- `ghostty/bin/lib/workspace.sh`: tabs are looked up in the window list, not `display -t`, which falls back to the active window.
+- `ghostty/bin/ghostty-surface`: btop gets a fresh btop.conf each start.
+- `ghostty/config.ghostty`: the command names the user's shell, or Ghostty drops its shell features.
+- `ghostty/layout.conf`: a detached layout session may end with its window only after it attached.
+
+## Installer, tests and CI
+
+- `install.sh`: backups go outside the checkout. The walkthrough's npm install includes dev tools. stage_desktop runs inside an `if`, so each step checks its own failure. `current` switches by one rename and keeps the old version. npm scripts run for Electron.
+- `backend/bin/lib/core.sh`: old prompt files are copied, never moved.
+- `install/walkthrough/plan.ts`: packages apt has no candidate for stay off the apt-get line.
+- `test.sh`: GIT_DIR and friends from a git hook, and Claude session variables, are unset, and logs go to a temp folder.
+- `tests/fixtures/shell/lib.mjs`: on CI a missing program fails the test instead of skipping it.
+- `desktop/tests/harness.mjs`: after the app closes, Electron's whole process group is killed.
+- `.github/workflows/tests.yml`: apt lists are refreshed before installing.
+- `ruff.toml`: hook Python runs on 3.10, and the rule set is spelled out because pre-commit pins Ruff 0.17.4.

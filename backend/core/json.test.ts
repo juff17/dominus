@@ -21,9 +21,6 @@ test('writeAtomic writes the whole file, owner-only, and leaves no temp file beh
   assert.equal(statSync(join(d, 'shared')).mode & 0o777, 0o644)
 })
 
-// A sandboxed agent may write the hub's state folder: a symlink it plants at
-// the old pid-named temp file must never carry the write, or the rename,
-// anywhere else.
 test('writeAtomic never writes through a symlink planted where the temp file used to be', () => {
   const d = dir()
   const file = join(d, 'settings.json')
@@ -39,14 +36,11 @@ test('writeAtomic never writes through a symlink planted where the temp file use
 test('a writeAtomic that fails leaves no temp file', () => {
   const d = dir()
   const file = join(d, 'settings.json')
-  // A folder where the file should be: the rename fails.
   writeAtomic(join(file, 'inner'), 'x')
   assert.throws(() => writeAtomic(file, 'ours'))
   assert.deepEqual(readdirSync(d), ['settings.json'])
 })
 
-// An agent can put a FIFO where the hub reads (todos.json, a pane file): a
-// plain read would wait for a writer, and dominusd with it.
 test('a FIFO is refused at once, never waited on', () => {
   const fifo = join(dir(), 'todos.json')
   spawnSync('mkfifo', [fifo])

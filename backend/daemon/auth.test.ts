@@ -25,7 +25,6 @@ test('a minted token lasts across a restart until it is revoked; yours is new ea
   assert.deepEqual([...(second.scopesOf(`Bearer ${mcp}`) ?? [])], ['read', 'act'])
   assert.equal(second.scopesOf(`Bearer ${oldYours}`), null)
   assert.deepEqual(second.list().map(t => t.name), ['mcp'])
-  // Minting the name again replaces its token.
   const again = second.mint(['read'], 'mcp')
   assert.equal(second.scopesOf(`Bearer ${mcp}`), null)
   assert.deepEqual([...(second.scopesOf(`Bearer ${again}`) ?? [])], ['read'])
@@ -61,7 +60,6 @@ test("the MCP server's token is new each start, holds read, act and propose, and
   const was = mcp
   tokens(() => {}, memory(), t => void (mcp = t))
   assert.notEqual(mcp, was)
-  // Never listed, so never revoked by name: it goes with the run.
   assert.deepEqual(first.list(), [])
 })
 

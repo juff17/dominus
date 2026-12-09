@@ -65,13 +65,10 @@ test('the async lock rejects with LockHeld once its timeout passes', async () =>
 test('a holder that died is waited out by default, not reported held', () => {
   const path = join(dir(), 'a.lock')
   mkdirSync(path)
-  // Just short of stale: a timeout of staleMs alone would give up first.
   age(path, 150)
   lockSync(path, { staleMs: 200, waitMs: 5, log: quiet })()
 })
 
-// The lock found stale was let go and taken by another between the look and
-// the move aside: that live lock goes back, not removed.
 test('a live lock moved aside by mistake is given back', () => {
   const root = dir()
   const path = join(root, 'a.lock')
@@ -84,8 +81,6 @@ test('a live lock moved aside by mistake is given back', () => {
   assert.deepEqual(readdirSync(root), ['a.lock'])
 })
 
-// A third process takes the lock while the second's is aside: it isn't
-// replaced, and the second's release leaves the third's lock alone.
 test('a live lock aside never goes back over one a third process took meanwhile', () => {
   const root = dir()
   const path = join(root, 'a.lock')

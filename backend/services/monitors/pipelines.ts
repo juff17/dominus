@@ -1,11 +1,3 @@
-// Pipelines from GitLab (glab) and GitHub (gh), and running their gates.
-// GitLab's are pipelines with stages of jobs; GitHub's are workflow runs,
-// each job a stage of its own.
-//
-// A gate is a GitLab manual job (y plays it) or a GitHub deployment waiting
-// on a protected environment (y approves it). Before either, the job or run
-// is read again, and a gate that changed since it was shown is refused.
-
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
@@ -20,14 +12,9 @@ export type StageState = 'passed' | 'failed' | 'running' | 'manual' | 'waiting' 
 export type Stage = { name: string; state: StageState; done: number; total: number }
 export type PipeState = 'running' | 'failed' | 'manual' | 'passed' | 'pending' | 'canceled' | 'skipped'
 
-// `id` is the GitLab job's id or the GitHub environment's; `sha` the commit
-// it was shown for, which y checks again before acting.
 export type GateKind = 'job' | 'deployment'
 export type Gate = { id: string; kind: GateKind; name: string; stage: string; env: string; sha: string; url: string }
 
-// `pr` is the address of the PR or MR it's from ('' for your projects'
-// own), `prRef` its short name (!128, #77). `failed` names the first
-// failed job.
 export type Pipe = {
   forge: ForgeId
   host: string
@@ -42,19 +29,12 @@ export type Pipe = {
   gates: Gate[]
   failed: string
   at: number
-  // When one that ended did (its last update): Keep finished counts from
-  // then, so one that waited days at a gate isn't gone the moment it passes.
   settledAt?: number
   pr: string
   prRef: string
-  // GitLab's updated_at as it read it: a pipeline is taken from the last
-  // refresh only while this hasn't moved (unchanged()).
   updated?: string
 }
 
-// A failure keeps the pipes it had.
-// `missed` names the projects whose part failed this time, so what the
-// cache keeps for them isn't taken for gone.
 export type PipeHost = {
   forge: ForgeId;
   host: string;
@@ -76,21 +56,10 @@ export type PipelinesClient = {
   run: (pipe: Pipe, gate: Gate) => Promise<GateResult>
 }
 
-// ------------------------------------------------------------ names
-
 export const pipeKey = (p: Pick<Pipe, 'forge' | 'host' | 'project' | 'id'>): string => `${p.forge}:${p.host}:${p.project}:${p.id}`.toLowerCase()
 export const gateKey = (p: Pick<Pipe, 'forge' | 'host' | 'project' | 'id'>, g: Pick<Gate, 'kind' | 'id'>): string => `${pipeKey(p)}:${g.kind}:${g.id}`
-// A skipped gate comes back when this changes: another commit, or the job
-// run again (a new id).
 export const gateSig = (g: Gate): string => `${g.id}@${g.sha}`
 
-// ------------------------------------------------------------ what shows
-
-// Which pipelines and gates a list shows, the same in the desktop and
-// dominusd's list: a gate you skipped doesn't wait for you, and only
-// a pipeline that ended without failing ages out, `keepMs` after it ran (0
-// keeps every one). A failed one stays until a newer run replaces it or you
-// dismiss it; one with a gate waiting stays while the gate does.
 export type Showing = { skipped: Readonly<Record<string, string>>; dismissed?: ReadonlySet<string>; keepMs?: number; now?: number }
 
 const AGES: ReadonlySet<PipeState> = new Set(['passed', 'canceled', 'skipped'])
@@ -103,12 +72,10 @@ export function shownPipe(pipe: Pipe, v: Showing): boolean {
   return (v.now ?? Date.now()) - (pipe.settledAt || pipe.at) <= v.keepMs
 }
 
-// Settings › Monitors › Keep finished pipelines, in ms; 0 keeps them all.
 const HOUR = 3600_000
 const KEEP: Record<string, number> = { '6h': 6 * HOUR, '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR }
 export const keepMsOf = (value: string): number => KEEP[value] ?? 0
 
-// A pattern is "default branch", or a glob with * and ?.
 export function refMatches(ref: string, patterns: readonly string[], defaultBranch: string): boolean {
   return patterns.some(p => {
     if (p === 'default branch') return ref === defaultBranch
@@ -117,7 +84,6 @@ export function refMatches(ref: string, patterns: readonly string[], defaultBran
   })
 }
 
-// A pipeline or run address, or [host/]project@ref.
 export type PipeTarget = { url: string; forge: ForgeId | ''; host: string; project: string; ref: string; id: number }
 
 export function parsePipeTarget(text: string): PipeTarget | null {
@@ -129,7 +95,6 @@ export function parsePipeTarget(text: string): PipeTarget | null {
   if (/^https?:\/\//i.test(s)) return null
   const at = /^([\w.:-]+\/)?([\w.-]+(?:\/[\w.-]+)+)@(\S+)$/.exec(s)
   if (!at) return null
-  // A first part with a dot is a host: gitlab.example.com/platform/api@main.
   const [first, ...rest] = `${at[1] ?? ''}${at[2]}`.split('/')
   const host = first.includes('.') && rest.length >= 2 ? first.toLowerCase() : ''
   const project = host ? rest.join('/') : [first, ...rest].join('/')
@@ -141,15 +106,8 @@ export function targetLabel(t: PipeTarget): string {
   return t.ref ? `${project} ${t.ref}` : `${project} #${t.id}`
 }
 
-// ------------------------------------------------------------ parsing
-
-// A job's state, the same on both hosts and the same as the watchers'
-// (services/watchers/forge.ts): tests/contract/pipeline-states.test.mjs holds
-// the two to one another.
 export type JobState = 'running' | 'success' | 'failed' | 'canceled' | 'skipped' | 'manual' | 'pending' | 'waiting'
 
-// Created, scheduled, preparing and waiting_for_resource jobs wait on other
-// jobs, not a runner.
 const GL_JOB: Record<string, JobState> = {
   running: 'running',
   success: 'success',
@@ -162,7 +120,6 @@ const GL_JOB: Record<string, JobState> = {
 }
 export const gitlabJobState = (status: string): JobState => GL_JOB[status] ?? 'waiting'
 
-// An Actions job's status and conclusion.
 const GH_DONE: Record<string, JobState> = {
   success: 'success',
   neutral: 'success',
@@ -178,7 +135,6 @@ export function githubJobState(status: string, conclusion: string): JobState {
   return GH_DONE[conclusion] ?? 'failed'
 }
 
-// Jobs allowed to fail count only when every job in the stage is.
 export function stageOf(jobs: readonly { state: JobState; optional: boolean }[]): StageState {
   const required = jobs.filter(j => !j.optional)
   const counted = required.length ? required : jobs
@@ -208,12 +164,10 @@ const GL_STATE: Record<string, PipeState> = {
 
 const GL_TRIGGER: Record<string, Trigger> = { push: 'push', schedule: 'schedule', merge_request_event: 'mr', web: 'manual', api: 'manual', trigger: 'manual' }
 
-// `tag` says the ref is a tag, which GitLab's pipeline list doesn't.
 export function gitlabPipe(pipeline: unknown, jobs: unknown, host: string, project: string, { tag = false, pr = '', prRef = '' } = {}): Pipe | null {
   const p = rec(pipeline)
   const id = num(p.id)
   if (!id) return null
-  // The API lists the newest job first; stages go in the order they ran.
   const all = list(jobs)
     .map(j => {
       const status = str(j.status)
@@ -263,9 +217,6 @@ const GH_TRIGGER: Record<string, Trigger> = {
   release: 'tag',
 }
 
-// The watchers group a run's jobs by the name before " / " (a reusable
-// workflow), since pr-babysit sums up every check on a PR; one run here has
-// few jobs, so each is drawn as its own stage.
 function githubStage(j: Json): Stage {
   const status = str(j.status)
   const state = stageOf([{ state: githubJobState(status, str(j.conclusion)), optional: false }])
@@ -284,8 +235,6 @@ function githubState(run: Json): PipeState {
   return 'failed'
 }
 
-// `pending` is the run's pending_deployments; only those you may approve
-// become gates.
 export function githubPipe(
   run: unknown,
   jobs: unknown,
@@ -328,8 +277,6 @@ export function githubPipe(
   }
 }
 
-// The newest per key (GitHub keys by ref and workflow), at most `most`.
-// Expects items newest first, as the APIs list them.
 export function latestPerRef<T extends Json>(
   items: readonly T[],
   refOf: (x: T) => string,
@@ -349,8 +296,6 @@ export function latestPerRef<T extends Json>(
   return out
 }
 
-// ------------------------------------------------------------ the client
-
 export type PipelinesClientOptions = {
   run: Runner
   log: Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
@@ -359,24 +304,15 @@ export type PipelinesClientOptions = {
 }
 
 const enc = encodeURIComponent
-// Jobs come 100 a page, and at most this many pages are read for one
-// pipeline or run.
 const PER = 100
 export const JOB_PAGES = 5
 
-// What every fetch and gate shares: one API call (`post`, its fields maybe
-// none, makes it a POST), the log and the clock.
 type Client = {
   call: (forge: ForgeId, host: string, path: string, post?: string[]) => Promise<unknown>
   log: PipelinesClientOptions['log']
   now: () => number
 }
 
-// One project's or PR's part, which may fail alone (a project you can't
-// see, a PR since merged, a timeout): logged, named in `missed`, and what
-// the last fetch had of it kept (`had`), so a gate waiting there doesn't
-// vanish for one bad call. The CLI not running or not logged in fails the
-// whole host.
 async function part<T>(c: Client, what: Json, project: string, missed: string[], fn: () => Promise<T[]>, had: () => T[] = () => []): Promise<T[]> {
   try {
     return await fn()
@@ -388,8 +324,6 @@ async function part<T>(c: Client, what: Json, project: string, missed: string[],
   }
 }
 
-// A pipeline's or run's jobs, every page up to JOB_PAGES; one cut short is
-// logged, and drawn with the jobs it has.
 function jobPages(c: Client, forge: ForgeId, host: string, path: string, id: number, pick: (page: unknown) => unknown[]): Promise<unknown[]> {
   const truncated = (pages: number) => c.log.debug('pages truncated', { forge, host, what: 'jobs', id, pages })
   return restPages(async page => pick(await c.call(forge, host, withPage(path, PER, page))), PER, JOB_PAGES, truncated)
@@ -402,16 +336,12 @@ async function githubJobs(c: Client, host: string, r: string, id: number): Promi
   return { jobs: await jobPages(c, 'gh', host, `${r}/actions/runs/${id}/jobs`, id, page => list(rec(page).jobs)) }
 }
 
-// Lists of pipelines or runs as one, newest first (ids only grow), each once,
-// as the first list has it (a tag list's may be leaner).
 function newestFirst(lists: readonly Json[][]): Json[] {
   const byId = new Map<number, Json>()
   for (const l of lists) for (const x of l) if (!byId.has(num(x.id))) byId.set(num(x.id), x)
   return [...byId.values()].sort((a, b) => num(b.id) - num(a.id))
 }
 
-// The newest 30 alone lose the default branch's and the tags' in a busy
-// repo, where MR or PR pipelines fill them: those are asked for by ref too.
 async function gitlabProject(c: Client, host: string, project: string, refs: readonly string[], before?: PipeHost): Promise<Pipe[]> {
   const p = `projects/${enc(project)}`
   const info = rec(await c.call('gl', host, p))
@@ -429,11 +359,6 @@ async function gitlabProject(c: Client, host: string, project: string, refs: rea
   return pipes.filter((x): x is Pipe => x !== null)
 }
 
-// Once a pipeline has finished or waits on a person, only a change (a retry,
-// a job played) changes its jobs, and the list it came in says that by its
-// updated_at: its status alone doesn't, as one played gate can run and stop
-// at the next, manual again. So the last refresh's is kept, its jobs not read
-// again, only while both match.
 const SETTLED = new Set<PipeState>(['passed', 'failed', 'canceled', 'skipped', 'manual'])
 function unchanged(before: PipeHost | undefined, project: string, pr: string, x: Json): Pipe | null {
   const id = num(x.id)
@@ -502,14 +427,11 @@ async function fetchHost(c: Client, q: PipeQuery, before?: PipeHost): Promise<Pi
     const ms = now() - started
     const { why, err: message, fields } = failure(err)
     log.warn('pipelines not fetched', { forge: q.forge, host: q.host, ms, why, err: message, ...fields })
-    // Missing or auth shows nothing; any other failure keeps what it had.
     const pipes = why === 'failed' ? (before?.pipes ?? []) : []
     return { forge: q.forge, host: q.host, at: before?.at ?? 0, ms, pipes, ok: false, why, err: message }
   }
 }
 
-// GitLab's job must still be manual on the same commit; GitHub's run must
-// still wait on that environment for the same commit.
 async function runGate(c: Client, pipe: Pipe, gate: Gate): Promise<GateResult> {
   const { call, log, now } = c
   const ids = { id: gate.id, kind: gate.kind, pipeline: pipe.id, project: pipe.project, host: pipe.host }
@@ -557,8 +479,6 @@ export function pipelinesClient({ run, log, timeoutMs = 30000, now = Date.now }:
   return { fetch: (q, before) => fetchHost(c, q, before), run: (pipe, gate) => runGate(c, pipe, gate) }
 }
 
-// Whether a key (pipeKey or gateKey) belongs to a host or project this fetch
-// couldn't read: its pipelines weren't seen, so they aren't known to be gone.
 function unseen(hosts: readonly PipeHost[]): (key: string) => boolean {
   const prefixes = hosts.flatMap(h => {
     const host = `${h.forge}:${h.host}:`.toLowerCase()
@@ -567,15 +487,12 @@ function unseen(hosts: readonly PipeHost[]): (key: string) => boolean {
   return key => prefixes.some(p => key.startsWith(p))
 }
 
-// Drops skips whose gate is gone or changed, so the cache doesn't grow.
 export function keptSkips(hosts: readonly PipeHost[], skipped: Readonly<Record<string, string>>): Record<string, string> {
   const live = new Map(hosts.flatMap(h => h.pipes.flatMap(pipe => pipe.gates.map(g => [gateKey(pipe, g), gateSig(g)] as const))))
   const unsure = unseen(hosts)
   return Object.fromEntries(Object.entries(skipped).filter(([k, sig]) => live.get(k) === sig || (!live.has(k) && unsure(k))))
 }
 
-// Kept only while a host still lists them, so the set doesn't grow with
-// every run.
 export function keptDismissed(hosts: readonly PipeHost[], dismissed: ReadonlySet<string>): Set<string> {
   const live = new Set(hosts.flatMap(h => h.pipes.map(pipeKey)))
   const unsure = unseen(hosts)

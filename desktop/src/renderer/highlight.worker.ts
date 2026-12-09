@@ -1,8 +1,3 @@
-// The Changes tab's highlighter, in a Web Worker so a big file colours
-// without holding up the window. It takes whole files and gives back their
-// lines as tokens (highlight.ts), so a line deep in a comment or a string is
-// coloured as part of it.
-
 import hljs from 'highlight.js/lib/core'
 import bash from 'highlight.js/lib/languages/bash'
 import c from 'highlight.js/lib/languages/c'
@@ -38,8 +33,6 @@ import { type Answer, type Ask, type Coloured, linesOfHtml } from './highlight.t
 const LANGUAGES = { bash, c, cpp, csharp, css, diff, dockerfile, go, ini, java, javascript, json, kotlin, less, lua, makefile, markdown, nix, php, python, qml, ruby, rust, scss, sql, swift, typescript, xml, yaml }
 for (const [name, fn] of Object.entries(LANGUAGES)) hljs.registerLanguage(name, fn)
 
-// A file whose language isn't registered comes back as one plain token a
-// line, so the tab shows it as it always has.
 const colour = (text: string, lang: string): Coloured => (hljs.getLanguage(lang) ? linesOfHtml(hljs.highlight(text, { language: lang, ignoreIllegals: true }).value) : text.split('\n').map(l => (l ? [[l, '']] : [])))
 
 self.onmessage = (e: MessageEvent<Ask>) => {

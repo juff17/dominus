@@ -1,15 +1,3 @@
-// Watching every pipeline you start: while Settings › Pipelines' Watch every
-// one is on, dominusd looks every few minutes for the pipelines and Actions
-// runs you triggered (a push, a tag, a merge, a manual run) on the forges
-// switched on in Settings › PRs, and starts a pipeline-watch monitor on each
-// one still running that nothing watches yet. A scheduled one, or one someone
-// else started, isn't yours; a PR's pipeline whose PR a babysitter watches is
-// left to the babysitter.
-//
-// It looks in the projects Settings names, those of your open PRs and those
-// you have a clone of. Each pipeline is started on once: a watcher you stop
-// isn't started again, which `started` (kept in a file) remembers.
-
 import { CLI, type ForgeId, failure } from '../../core/forge.ts'
 import { num, rec, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -22,23 +10,13 @@ import type { HostResult, Pr } from './forge.ts'
 import { parsePipeTarget, pipeKey } from './pipelines.ts'
 import { type RunRow, parsePrUrl, sameUrl } from './rows.ts'
 
-// How often it looks, and how old a pipeline may be and still be watched:
-// one that started before dominusd did, or before the setting went on, is
-// left alone once it's older than this.
 export const EVERY_MS = 2 * 60_000
 export const FRESH_MS = 30 * 60_000
-// What one look starts at most, so a burst of pushes can't start a crowd.
 export const MOST_PER_LOOK = 5
-// How long a started pipeline is remembered.
 const KEEP_MS = 3 * 24 * 3600_000
 
-// A pipeline or run you triggered. `pr` is the PR or MR it's for (its
-// number), 0 for a branch's or a tag's.
 export type Mine = { forge: ForgeId; host: string; project: string; id: number; url: string; ref: string; isLive: boolean; at: number; pr: number }
 
-// ------------------------------------------------------------ reading
-
-// Which runs aren't yours to watch, by how they started.
 const GL_NOT_YOURS = new Set(['schedule', 'parent_pipeline'])
 const GH_NOT_YOURS = new Set(['schedule'])
 const GL_LIVE = new Set(['created', 'waiting_for_resource', 'preparing', 'pending', 'running', 'manual', 'scheduled'])
@@ -79,17 +57,12 @@ export function githubMine(answer: unknown, host: string, project: string, me: s
     .filter(r => r.id && r.url)
 }
 
-// The API path for your recent pipelines or runs in a project.
 export function minePath(forge: ForgeId, project: string, me: string, since: number): string {
   const iso = new Date(since).toISOString()
   if (forge === 'gl') return `projects/${encodeURIComponent(project)}/pipelines?username=${encodeURIComponent(me)}&updated_after=${encodeURIComponent(iso)}&per_page=20`
   return `repos/${project}/actions/runs?actor=${encodeURIComponent(me)}&created=${encodeURIComponent(`>=${iso.slice(0, 19)}Z`)}&per_page=20`
 }
 
-// ------------------------------------------------------------ choosing
-
-// The projects of a host to look in: Settings', your open PRs' and your
-// clones' (checkouts are keyed host/project, lower case).
 export function projectsOf(forge: ForgeId, host: string, configured: readonly string[], prHosts: readonly HostResult[], checkouts: Iterable<string>): string[] {
   const h = host.toLowerCase()
   const bare = h.replace(/:\d+$/, '')
@@ -105,9 +78,6 @@ export function projectsOf(forge: ForgeId, host: string, configured: readonly st
 
 export type Choosing = { running: readonly RunRow[]; prs: readonly Pr[]; started: ReadonlySet<string>; now: number }
 
-// Those to start a watcher on: running, fresh, not started on before, not
-// watched by a pipeline monitor, and not a babysat PR's (its own pipeline,
-// or its branch's).
 export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   const live = c.running.filter(r => r.group !== 'ended' && !r.standIn)
   const piped = new Set(
@@ -129,18 +99,12 @@ export function toWatch(mine: readonly Mine[], c: Choosing): Mine[] {
   )
 }
 
-// ------------------------------------------------------------ remembering
-
 type Started = Record<string, number>
 
 const parseStarted = (v: unknown): Started => Object.fromEntries(Object.entries(rec(rec(v).started)).filter((e): e is [string, number] => typeof e[1] === 'number'))
 
-// ------------------------------------------------------------ the look
-
 export type AutoWatchWorld = {
   settings: () => Settings
-  // The PR list as last fetched (your login on each host, your open PRs),
-  // and fetching it again.
   hosts: () => readonly HostResult[]
   refreshPrs: () => Promise<void>
   running: () => RunRow[]
@@ -153,9 +117,7 @@ export type AutoWatchWorld = {
 }
 
 export type AutoWatcher = {
-  // One look; resolves to the pipelines it started a watcher on.
   look: () => Promise<string[]>
-  // Looks every EVERY_MS until stopped.
   start: () => () => void
 }
 
@@ -168,7 +130,6 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     const wanted = configuredHosts(v)
     if (!wanted.length) return []
     const started = w.now()
-    // Your login on each host comes with the PR list.
     const known = () => w.hosts().filter(h => h.ok && h.me)
     if (wanted.some(x => !known().some(h => h.forge === x.forge && h.host === x.host))) await w.refreshPrs()
     const now = w.now()
@@ -191,7 +152,6 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     const picked = toWatch(found.flat(), { running: w.running(), prs, started: new Set(Object.keys(remembered)), now }).slice(0, MOST_PER_LOOK)
     const done: string[] = []
     for (const m of picked) {
-      // Remembered before it starts: a start that fails isn't tried every look.
       remembered[pipeKey(m)] = now
       try {
         writeStateFile(w.file, { v: 1, started: remembered })
@@ -206,7 +166,6 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
     return done
   }
 
-  // One look at a time: a second while one runs shares it.
   const look = (): Promise<string[]> => {
     looking ??= once()
       .catch(err => {
@@ -229,7 +188,6 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
   }
 }
 
-// gh or glab api, as the pipelines client calls it.
 export const forgeCall =
   (json: (cmd: string[]) => Promise<unknown>) =>
   (forge: ForgeId, host: string, path: string): Promise<unknown> =>

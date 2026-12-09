@@ -180,8 +180,6 @@ describe('--once against a fake gh and glab', () => {
 
 class Stop extends Error {}
 
-// Serves polls[0], then each later one after a sleep. Running out of states
-// ends the watch as a Monitor timeout would.
 async function watch(target: string, polls: Record<string, unknown>[], argv: string[] = []): Promise<[number | 'killed', string[]]> {
   const left = [...polls]
   b.routes(left.shift() ?? {})

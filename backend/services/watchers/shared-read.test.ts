@@ -18,7 +18,6 @@ test('no mark: a host not read, a read failed or too old, a PR not in it, or a P
   assert.deepEqual(sharedMark([host({ forge: 'gl' })], where, V, NOW), { why: 'off' })
   assert.deepEqual(sharedMark([], where, V, NOW), { why: 'off' })
   assert.deepEqual(sharedMark([host({ ok: false, why: 'failed', err: 'down' })], where, V, NOW), { why: 'stale' })
-  // Two intervals and a minute: 180 s for GitHub at 60.
   assert.deepEqual(sharedMark([host({ at: NOW - 180_000 })], where, V, NOW), { mark: 'm1' })
   assert.deepEqual(sharedMark([host({ at: NOW - 180_001 })], where, V, NOW), { why: 'stale' })
   assert.deepEqual(sharedMark([host({ prs: [pr({ number: 92 })] })], where, V, NOW), { why: 'absent' })

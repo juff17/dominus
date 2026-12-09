@@ -1,11 +1,3 @@
-// The notice kind, a pipeline watcher's: a failed job the agent can't fix
-// or retry, for the user to read in Approvals and dismiss. Either the fix is
-// a code change in code already merged or being released (`released`), or
-// it isn't code at all: a setting, a CI variable or secret, a permission or
-// a quota (`setting`). It holds the job, its link, the log line that shows
-// the cause and the fix the agent suggests. Nothing runs: it's only ever
-// dismissed.
-
 import { rec, str } from '../../core/json.ts'
 import { targetOf } from './forge.ts'
 import { type Kind, ProposeError } from './types.ts'
@@ -13,7 +5,6 @@ import { type Kind, ProposeError } from './types.ts'
 export const NOTICE_CATEGORIES = ['released', 'setting'] as const
 export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number]
 
-// Long enough for a log line and a few lines of fix; a whole log isn't one.
 const MOST = 2000
 
 const invalid = (message: string, field: string): ProposeError => new ProposeError(422, 'invalid', message, field)
@@ -48,7 +39,6 @@ export const notice: Kind = {
     return {
       kind: 'notice',
       title: `${name} ${TITLE[cat]}`,
-      // One notice a job on a pipeline: a newer one about it replaces it.
       key: `notice:${name}`,
       pr,
       category: cat,
@@ -57,7 +47,6 @@ export const notice: Kind = {
       fix: field(req, 'fix'),
     }
   },
-  // Settings can't make a notice run on its own: there is nothing to run.
   mustAsk: () => true,
   run: async () => {
     throw new Error('A notice has nothing to run: dismiss it once you have read it')

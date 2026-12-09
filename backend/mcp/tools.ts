@@ -1,13 +1,3 @@
-// Every tool the Dominus MCP server offers, and nothing else: the one
-// allowlist. Each tool names the dominusd operation it calls (docs/api/
-// openapi.yaml), or none
-// when it runs here. tests/contract/mcp-tools.test.mjs fails when a tool's
-// operation needs any scope but read, act or propose, or isn't a route the
-// MCP server's token may call (daemon/auth.ts BOUND_ROUTES).
-//
-// One tool per proposal kind, with flat fields: models fill those more
-// reliably than one tool whose body is a oneOf.
-
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ApiReply } from '../core/api.ts'
 import { type Api, Unreachable } from './client.ts'
@@ -22,13 +12,10 @@ export type Tool = {
   name: string
   description: string
   inputSchema: Schema
-  // Only reads: what MCP clients may run without asking.
   isReadOnly: boolean
   op: Op | null
   run: (args: Args, cx: ToolContext) => Promise<ToolResult>
 }
-
-// ------------------------------------------------------------ schemas
 
 const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false })
 const prop = (description: string, extra: Schema = {}): Schema => ({ type: 'string', description, ...extra })
@@ -39,8 +26,6 @@ const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 
-// What's wrong with a tool's arguments, by its schema's required fields,
-// types and enums; the rest dominusd checks.
 export function argsProblem(schema: Record<string, unknown>, args: Args): string | null {
   const props = (schema.properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>
   for (const k of (schema.required ?? []) as string[]) if (args[k] === undefined || args[k] === null) return `${k} is required`
@@ -56,13 +41,10 @@ export function argsProblem(schema: Record<string, unknown>, args: Args): string
   return null
 }
 
-// ------------------------------------------------------------ results
-
 const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
 type Problem = { type?: string; title?: string; detail?: string; errors?: { field: string; message: string }[] }
 
-// A problem in words the agent can act on.
 export function problemText(r: ApiReply, op: Op): string {
   const p = (typeof r.body === 'object' && r.body ? r.body : {}) as Problem
   if (r.status === 404 && p.title === 'No such route') return `dominusd doesn't serve ${op.method} ${op.path} yet: it needs a newer Dominus`
@@ -74,8 +56,6 @@ const reply = (r: ApiReply, op: Op): ToolResult => (r.status >= 200 && r.status 
 
 const enc = encodeURIComponent
 
-// A tool that is one dominusd call. `ask` makes the path (from `op.path`,
-// its {params} filled) and the body from the arguments.
 function apiTool(name: string, description: string, inputSchema: Schema, op: Op, ask: (a: Args) => { path?: string; body?: unknown } = () => ({})): Tool {
   return {
     name,
@@ -110,13 +90,10 @@ const OPS = {
   dismissNote: { id: 'dismissNote', method: 'DELETE', path: '/v1/notes/{noteId}' },
 } as const satisfies Record<string, Op>
 
-// Only the fields given, so an absent one stays absent.
 const some = (a: Args, keys: string[]): Args => Object.fromEntries(keys.filter(k => a[k] !== undefined).map(k => [k, a[k]]))
 
 const PROPOSED = ' It waits for the user in the desktop app and the Agents tray (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
-// A job is on a PR (prUrl) or on a pipeline outside one (pipelineUrl):
-// exactly one of the two, which dominusd checks.
 const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool =>
   apiTool(
     `propose_${kind}`,
@@ -136,14 +113,9 @@ const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool
     a => ({ body: { kind, ...some(a, ['prUrl', 'pipelineUrl']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
   )
 
-// ------------------------------------------------------------ waiting
-
 export const WAIT_MOST_S = 600
 export const POLL_MS = 2000
 
-// Until the proposal is settled (done, rejected, failed or handed back, and
-// no approval of it running) or gone, polling every 2 s: dominusd has no
-// route that waits.
 async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
   const id = String(args.id)
   const most = Math.min(WAIT_MOST_S, Math.max(1, Number(args.timeoutSeconds ?? WAIT_MOST_S))) * 1000
@@ -160,16 +132,10 @@ async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
   }
 }
 
-// ------------------------------------------------------------ lists of ids
-
 const ID_RE = new RegExp(String(ID.pattern))
 
 type EachId = { what: string; op: Op; path: (id: string) => string; body?: unknown; did: string; didNot: string; listedBy: string }
 
-// Each id on its own through the one-thing route (no batch route, so the MCP
-// token's routes stay as they are), one line per id rather than each
-// record. An error only when none went through. dominusd unreachable stops
-// the rest, which would fail the same way.
 async function eachId(args: Args, cx: ToolContext, e: EachId): Promise<ToolResult> {
   const ids = [...new Set((args.ids as unknown[]).map(String))]
   if (!ids.length) return { text: `ids must name at least one ${e.what}`, isError: true }
@@ -196,8 +162,6 @@ async function eachId(args: Args, cx: ToolContext, e: EachId): Promise<ToolResul
   return { text: lines.join('\n'), ...(ok ? {} : { isError: true }) }
 }
 
-// ------------------------------------------------------------ review comments
-
 const COMMENT = obj(
   {
     prUrl: PR_URL,
@@ -217,12 +181,6 @@ const headOf = (i: number, c: unknown): string => {
   return `${i + 1}.${where}:`
 }
 
-// Each comment its own proposal through the one create route (no batch
-// route, so the MCP token's routes stay as they are), checked on its own so
-// a bad one doesn't stop the rest. One line per comment, in the order
-// given, rather than each proposal's record. An error only when none was
-// proposed. dominusd unreachable stops the rest, which would fail the same
-// way.
 async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult> {
   const comments = args.comments as unknown[]
   if (!comments.length) return { text: 'comments must hold at least one comment', isError: true }
@@ -254,8 +212,6 @@ async function proposeComments(args: Args, cx: ToolContext): Promise<ToolResult>
 
 const IDS = (description: string): Schema => ({ type: 'array', items: ID, minItems: 1, description })
 
-// ------------------------------------------------------------ todos
-
 const TODO = obj(
   {
     title: prop('The todo', { minLength: 1 }),
@@ -267,9 +223,6 @@ const TODO = obj(
   ['title'],
 )
 
-// Each todo on its own through the one add route, as proposeComments does
-// with comments: one line per todo in the order given, its new id and repo or
-// why not, rather than each todo's record. An error only when none was added.
 async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
   const todos = args.todos as unknown[]
   if (!todos.length) return { text: 'todos must hold at least one todo', isError: true }
@@ -299,10 +252,7 @@ async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
   return { text: lines.join('\n'), ...(added ? {} : { isError: true }) }
 }
 
-// ------------------------------------------------------------ the tools
-
 export const TOOLS: readonly Tool[] = [
-  // Read
   apiTool('list_agents', 'Every agent Dominus watches: its name, state, lane, folder and branch.', obj({}), OPS.listAgents),
   apiTool('list_monitors', 'The monitors running (PR babysitters, pipeline and log watchers), and their latest events.', obj({}), OPS.listMonitors),
   apiTool('list_prs', "The user's open PRs and MRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
@@ -313,7 +263,6 @@ export const TOOLS: readonly Tool[] = [
   })),
   apiTool('get_settings', "Dominus's settings, Settings > Approvals among them. Only the user can change them.", obj({}), OPS.getSettings),
 
-  // Propose
   apiTool(
     'propose_reply',
     `Propose a reply to a PR or MR review comment.${PROPOSED}`,
@@ -436,7 +385,6 @@ export const TOOLS: readonly Tool[] = [
     a => ({ body: { kind: 'jira', ...some(a, ['ticket', 'body', 'images']) } }),
   ),
 
-  // Own proposals
   apiTool('list_my_proposals', 'Your own proposals: waiting, failed, and handed back to you.', obj({}), OPS.listProposals),
   apiTool('get_proposal', 'One of your proposals whole, settled ones too.', obj({ id: ID }, ['id']), OPS.getProposal, a => ({ path: `/v1/proposals/${enc(String(a.id))}` })),
   {
@@ -464,7 +412,6 @@ export const TOOLS: readonly Tool[] = [
     a => ({ path: `/v1/proposals/${enc(String(a.id))}/self-approve?wait=true` }),
   ),
 
-  // Notes
   apiTool(
     'add_note',
     'Put a "needs you" row in the Agents tray for this session, when something needs the user. Its Go button brings them here.',
@@ -474,7 +421,6 @@ export const TOOLS: readonly Tool[] = [
   ),
   apiTool('dismiss_note', 'Dismiss one of your own tray notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
 
-  // Todos
   {
     name: 'add_todo',
     description:
@@ -500,10 +446,8 @@ export const TOOLS: readonly Tool[] = [
     run: (args, cx) => eachId(args, cx, { what: 'todo', op: OPS.changeTodo, path: id => `/v1/todos/${id}`, body: { isDone: true }, did: 'done', didNot: 'not done', listedBy: 'list_todos' }),
   },
 
-  // Forge
   apiTool('refresh_prs', 'Read every PR and pipeline from the forges again now, and say how it went.', obj({}), OPS.refreshPrs, () => ({ path: '/v1/prs/refresh?wait=true' })),
 
-  // Logs
   {
     name: 'log_change_markers',
     description:

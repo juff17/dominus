@@ -1,6 +1,3 @@
-// Contract: the lists the API's description repeats from the code. A button,
-// a log source or a monitor scope added in one place and not the other would
-// be refused by a client that trusts the description, or by dominusd.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

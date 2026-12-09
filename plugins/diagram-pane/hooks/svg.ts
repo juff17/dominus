@@ -6,14 +6,9 @@ import { cacheDir, fitPng, keep, newId, scratch } from './mermaid'
 
 export type SvgRender = { diagram: Diagram; problems: string[] } | { error: string }
 
-// A hand-drawn diagram: render/svg-render.mjs draws it with Chrome through
-// the puppeteer mermaid-cli brings, and measures its layout in the same
-// page. The SVG stays beside its PNG, as the source that can be opened
-// anywhere and drawn again.
 export async function renderSvg($: EngineInterface, title: string, svg: string, id = newId()): Promise<SvgRender> {
   const dir = await cacheDir($)
   const output = `${dir}/${id}.png`
-  // Drawn in a folder of its own, then moved in (mermaid.ts scratch).
   const tmp = await scratch($)
   if (!tmp) return { error: "Couldn't make a folder to draw in" }
   try {

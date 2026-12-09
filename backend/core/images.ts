@@ -1,8 +1,3 @@
-// Images pasted into a prompt, the way Claude Code takes them: the prompt
-// shows each as [Image #n]. Each is saved as a file, and the agent is given
-// its path to read with its Read tool: claude's command line has no way to
-// attach one.
-
 import { copyFileSync, lstatSync, mkdirSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { extname, join } from 'node:path'
 
@@ -14,21 +9,16 @@ import { t } from './text.ts'
 
 const log = logger('images')
 
-// `n` is the number its placeholder shows.
 export type Image = { n: number; path: string }
 export type Kind = 'agent' | 'todo'
 
-// AGENT_HUB_IMAGES is for tests. Beside the todo list's store.
 export const imagesDir = (kind: Kind): string => join(file('images'), kind)
 
 export const PLACEHOLDERS = /\[Image #\d+\]/g
 const placeholder = (n: number): string => `[Image #${n}]`
 
-// Text with its placeholders taken out, for a name made from it.
 export const withoutImages = (text: string): string => text.replace(PLACEHOLDERS, ' ').replace(/\s+/g, ' ').trim()
 
-// Numbers the images 1, 2… in order, and their placeholders in `text` with
-// them: for a list given as paths alone (dominus-todo file --image).
 export function renumber(text: string, images: readonly Image[]): { text: string; images: Image[] } {
   const sorted = [...images].sort((x, y) => x.n - y.n)
   const to = new Map(sorted.map((i, k) => [i.n, k + 1]))
@@ -38,20 +28,15 @@ export function renumber(text: string, images: readonly Image[]): { text: string
   }
 }
 
-// A spec, a store entry or a request's list keeps only well-formed images,
-// each as its number and path alone.
 export const imageList = (v: unknown): Image[] =>
   Array.isArray(v)
     ? v.flatMap((i): Image[] => (isRecord(i) && Number.isSafeInteger(i.n) && (i.n as number) >= 1 && typeof i.path === 'string' && i.path !== '' ? [{ n: i.n as number, path: i.path }] : []))
     : []
 
-// What the agent is told about them (prompts/shared.ts).
 export function imagesLine(images: readonly Image[]): string {
   if (!images.length) return ''
   return imagesPrompt(images.map(i => `${placeholder(i.n)} is ${i.path}`).join(', '))
 }
-
-// ------------------------------------------------------------ files
 
 const pad = (n: number): string => String(n).padStart(2, '0')
 function fileName(ext: string, now: number): string {
@@ -68,8 +53,6 @@ export function saveImage(data: Buffer, ext: string, dir: string, now = Date.now
   return path
 }
 
-// A file pasted by its path is copied in too, so a screenshot in /tmp is
-// still there when the agent starts.
 export function copyImage(from: string, dir: string, now = Date.now()): string {
   mkdirSync(dir, { recursive: true })
   const ext = extname(from).slice(1).toLowerCase() || 'img'
@@ -78,7 +61,6 @@ export function copyImage(from: string, dir: string, now = Date.now()): string {
   return path
 }
 
-// Pasted paths, each copied into `dir` or the reason it couldn't be.
 export type Pasted = { image: string } | { error: string }
 export function attachFiles(files: readonly string[], dir: string): Pasted[] {
   return files.map(from => {
@@ -93,13 +75,8 @@ export function attachFiles(files: readonly string[], dir: string): Pasted[] {
   })
 }
 
-// The names fileName() gives: only those are ever swept.
 const IMAGE_NAME = /^image-\d{8}-\d{6}-[a-z0-9]+\.[a-z0-9]+$/
 
-// Removes the images in `dir` older than `ms` that nothing in `keep` names:
-// prompts closed without saving, and todos long gone. Only files this made,
-// in a real folder: a folder made a link to your home would otherwise lose
-// every old file in it.
 export function sweepImages(dir: string, keep: ReadonlySet<string>, ms: number, now = Date.now()): number {
   let names: string[]
   try {

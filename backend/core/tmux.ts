@@ -1,15 +1,9 @@
-// The tab server, where Claude's tabs run, by its socket. Calls never
-// throw. A failure is logged at warn, at most once a minute per command since
-// some are polled; `probe` calls fail as a matter of course, so theirs go to
-// debug.
-
 import type { Logger } from './log.ts'
 import { TABS_SOCKET } from './paths.ts'
 import { type RunResult, type Runner, type SyncOptions, type SyncRunner, run as runProc, runSync } from './proc.ts'
 
 const REPEAT_MS = 60_000
 
-// One tmux command's arguments, after `tmux` and the socket.
 export type Tmux = (...args: string[]) => Promise<RunResult>
 export type HubTmux = { tabs: Tmux; probeTabs: Tmux }
 export type TmuxOptions = {
@@ -19,8 +13,6 @@ export type TmuxOptions = {
   now?: () => number
 }
 
-// A server that isn't running: no Ghostty window yet, or dominusd serving
-// the desktop app alone. Nothing failed, so it's only debug.
 const NO_SERVER = /no server running|error connecting to .*No such file or directory/
 export const noServer = (err: string | undefined): boolean => NO_SERVER.test(err ?? '')
 
@@ -47,10 +39,6 @@ export function tmuxOf({ log, run = runProc, socket = TABS_SOCKET, now = Date.no
   }
 }
 
-// The same servers for a caller that can't wait: a CLI, a key's write, a
-// backdrop drawn within a frame. Nothing is logged here, as each such caller
-// says what a failure means to it (no layout running yet is no news to
-// Settings). `at` is a server by its socket's path, as $TMUX gives it.
 export type TmuxSync = (...args: string[]) => RunResult
 export type HubTmuxSync = { tabs: TmuxSync; at: (socketPath: string) => TmuxSync }
 export type TmuxSyncOptions = { run?: SyncRunner; socket?: string; opts?: SyncOptions }

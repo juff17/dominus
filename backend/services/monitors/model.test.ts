@@ -1,5 +1,3 @@
-// Each test hands the model a fake world, so nothing real is fetched or
-// started.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -77,7 +75,6 @@ const PIPE: Pipe = {
   prRef: '',
 }
 
-// A child that says `out` and exits with `code` once listened to.
 function child(code: number, out = '') {
   const c = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
   setImmediate(() => {
@@ -133,7 +130,6 @@ test('it opens with the cache, kept to the hosts Settings lists, then refreshes 
     )
     await m.refresh()
     assert.deepEqual(calls.filter(c => c[0] === 'fetch'), [['fetch', 'gh', 'github.com']])
-    // Then the pipelines: the projects of its open PRs, and the PR its monitor watches.
     assert.deepEqual(calls.filter(c => c[0] === 'pipes'), [['pipes', 'gh', 'github.com', ['jl/gad', 'jl/elsewhere'], ['https://github.com/jl/gad/pull/77']]])
     assert.equal(m.data.hosts[0].prs.length, 2)
     assert.equal(m.data.refreshing, false)
@@ -245,7 +241,6 @@ test('the pipelines to fetch: Settingsâ€™ projects per host, else its open PRsâ€
       prs: [{ forge: 'gh', host: 'github.com', project: 'jl/gad', number: 77, url: 'https://github.com/jl/gad/pull/77' }],
     },
   ])
-  // Projects named in Settings go to their host; with PR monitors' pipelines off, no PRs.
   const named = pipeQueries({ ...v, 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }, [], running, false)
   assert.deepEqual(
     named.map(q => [q.host, q.projects, q.prs.length]),
@@ -254,7 +249,6 @@ test('the pipelines to fetch: Settingsâ€™ projects per host, else its open PRsâ€
       ['gitlab.example.com', ['platform/api'], 0],
     ],
   )
-  // A forge switched off has no pipelines asked for, even of projects named.
   const glOff = pipeQueries({ ...v, 'monitors.gitlab': false, 'monitors.pipelines.projects': ['gitlab.example.com/platform/api', 'github.com/jl/dotfiles'] }, [], running, false)
   assert.deepEqual(glOff.map(q => q.host), ['github.com'])
 })
@@ -461,11 +455,8 @@ test('a failed fetch still lets the one asked for meanwhile run', async () => {
   }
 })
 
-// ------------------------------------------------------------ auto-start
-
 const DAY = 24 * 3600 * 1000
 
-// A clone under ~/projects, which a refresh finds by its remote.
 function cloneOf(home: string, name: string, remote: string): string {
   const path = join(home, 'projects', name)
   mkdirSync(join(path, '.git'), { recursive: true })
@@ -497,10 +488,8 @@ test('auto-start: a refresh starts a babysit with the attach defaults on each of
     ])
     assert.deepEqual(Object.keys(m.data.attached), [PR.url])
     assert.deepEqual([...m.data.autoWaits], [[OTHER.url, 'no clone of jl/elsewhere on this machine']])
-    // Its monitor isn't in Running yet: the record alone keeps it to one.
     await m.refresh()
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
-    // A clone made since: it starts on the next refresh.
     cloneOf(dir, 'elsewhere', 'https://github.com/jl/elsewhere')
     await m.refresh()
     assert.deepEqual(spawnedFor(calls), [PR.url, OTHER.url])
@@ -539,7 +528,6 @@ test('auto-start: none for a PR a monitor watches or watched, or one started bef
     await monitors(w, () => [AGENT], () => []).refresh()
     const ended = { ...AGENT, monitors: AGENT.monitors.map(x => ({ ...x, state: 'ended', ended: { at: NOW, why: 'stopped' } })) } as unknown as Agent
     await monitors(w, () => [ended], () => []).refresh()
-    // Stopped and gone from Running: its attach record still says it had one.
     writeFileSync(w.attachedFile, JSON.stringify({ [PR.url]: { ...OPTIONS, at: NOW - DAY } }))
     await monitors(w, () => [], () => []).refresh()
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 0)
@@ -580,7 +568,6 @@ test('polling: each forge is read once its own interval has passed since it was 
     Object.assign(settings, { 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gl.example'], 'monitors.githubPoll': 60, 'monitors.gitlabPoll': 120 })
     const m = monitors(w, () => [], () => [])
     const fetched = () => calls.filter(c => c[0] === 'fetch').map(c => c[1])
-    // The first read comes one interval after it starts.
     m.poll()
     await settle()
     assert.deepEqual(fetched(), [])
@@ -604,14 +591,12 @@ test('polling: each forge is read once its own interval has passed since it was 
     await settle()
     assert.equal(fetched().length, 3, 'nothing is due again yet')
     assert.equal(calls.filter(c => c[0] === 'pipes').length, 0, 'the pipelines wait for a refresh you ask for')
-    // A refresh counts as a read: the next poll waits a whole interval after it.
     clock += 30_000
     await m.refresh()
     clock += 45_000
     m.poll()
     await settle()
     assert.deepEqual(fetched(), ['gh', 'gh', 'gl', 'gh', 'gl'])
-    // A forge switched off isn't read, and its hosts go.
     Object.assign(settings, { 'monitors.github': false })
     clock += 600_000
     m.poll()

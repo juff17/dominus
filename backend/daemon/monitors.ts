@@ -1,8 +1,3 @@
-// Monitors: the PRs and MRs you could watch, the pipelines with their
-// manual gates, what a log watcher can read from, and starting a monitor on
-// any of them. dominusd keeps the one Monitors model every client reads
-// (services/monitors/model.ts), so the forges are asked once for all.
-
 import { statSync } from 'node:fs'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
@@ -28,9 +23,6 @@ import { attachDefaults, effortChoices, logsDefaults } from '../services/monitor
 import { MODEL_IDS } from '../settings/models.ts'
 import { row } from '../settings/catalog.ts'
 
-// A choice the client may leave out (or send empty) for its default; one
-// it names must be one of them, as Settings' own: a model or effort
-// claude doesn't take would fail the agent only once it ran.
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 const choicesOf = (key: 'monitors.logs.level' | 'monitors.logs.for'): string[] => row(key).choices.map(c => c.value)
 const ENV_NAME = /^[\w.-]+$/
@@ -45,18 +37,11 @@ import { agentsPart } from './context.ts'
 import { type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 
-// How often dominusd looks whether a forge is due a read of its PRs. Each
-// forge's own interval is in Settings › PRs.
 const POLL_TICK_MS = 5000
 
 export function openMonitors(ctx: Context): Monitors {
-  // Hand-backs too, from /v1/proposal-records: the rows show them apart
-  // from what waits on you.
   const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals)
   m.findClones()
-  // Your PRs read on their own, so a monitor can start on one without a
-  // Refresh: each forge on its interval, and a PR's forge as soon as
-  // approving its opening ends, by whoever approved it.
   const log = logger('monitors')
   setInterval(() => {
     try {
@@ -71,7 +56,6 @@ export function openMonitors(ctx: Context): Monitors {
     log.info('prs read after open', { id: p.id, forge })
     void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
-  // Every pipeline you trigger gets a watcher, while Settings say so.
   autoWatcher({
     settings,
     hosts: () => m.data.hosts,
@@ -99,8 +83,6 @@ const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok:
 })
 
 export function prsView(m: Monitors) {
-  // Only a monitor still watching holds a PR: one whose babysitter ended
-  // can be watched again.
   const watched = new Map(
     m
       .running()
@@ -109,22 +91,14 @@ export function prsView(m: Monitors) {
   )
   const d = m.data
   const reviews = m.reviewStates()
-  // A forge switched off shows nothing from the moment it's off, not from
-  // the next fetch.
   const v = settings()
   const hosts = inUse(d.hosts, v)
-  // Why a PR due a monitor of its own has none yet, while the switch is on.
   const waits = (url: string, monitorKey: string | null): string | null => (v['monitors.autoStart'] && !monitorKey ? (d.autoWaits.get(sameUrl(url)) ?? null) : null)
   return {
     hosts: hosts.map(hostView),
     counts: roleCounts(hosts, true),
     isRefreshing: d.refreshing,
-    // The attach drawer's choices and Settings' defaults for them: no client
-    // keeps its own.
     attach: { ...attachDefaults(v), models: [...MODEL_IDS], efforts: effortChoices() },
-    // `gitlab` is the cache's own bookkeeping, not the PR.
-    // `asked` is missing from a cache written before it. `reviewAgent`: the
-    // review agent started on its own, or why none was.
     prs: hosts.flatMap(h =>
       h.prs.map(({ gitlab: _, mark: _mark, ...pr }) => {
         const monitorKey = watched.get(sameUrl(pr.url)) ?? null
@@ -145,8 +119,6 @@ export function pipesView(m: Monitors, now = Date.now()) {
       .map(pipe => ({
         ...pipe,
         key: pipeKey(pipe),
-        // Aged out by shownPipe: a client that draws the
-        // list leaves it out; one that counts or searches can still see it.
         ...(shownPipe(pipe, { skipped: p.skipped, keepMs, now }) ? {} : { isAged: true }),
         gates: pipe.gates.map(g => ({ ...g, key: gateKey(pipe, g), ...(p.skipped[gateKey(pipe, g)] === gateSig(g) ? { isSkipped: true } : {}) })),
       })),
@@ -155,7 +127,6 @@ export function pipesView(m: Monitors, now = Date.now()) {
     hosts: hosts.map(hostView),
     isRefreshing: p.refreshing,
     dismissed: [...p.dismissed],
-    // Gates waiting for you, skipped ones and aged pipelines' left out.
     waiting: hosts.flatMap(h => h.pipes.filter(pipe => !p.dismissed.has(pipeKey(pipe)) && shownPipe(pipe, { skipped: p.skipped, keepMs, now }))).reduce((n, pipe) => n + shownGates(pipe, p.skipped).length, 0),
     pipelines,
   }
@@ -178,8 +149,6 @@ export function runningView(m: Monitors) {
       ended: r.m.ended,
       waits: r.waits.map(p => p.id),
       handed: r.handed.map(p => p.id),
-      // A row made up for proposals whose monitor isn't running: nothing to
-      // stop.
       standIn: r.standIn ?? null,
     })),
   }
@@ -217,22 +186,11 @@ function gateOf(pipe: Pipe, key: string): Gate {
 }
 
 export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
-  // Each view's version from what it's made of, cheaply: when each host was
-  // fetched (a refresh from any client), what was skipped or dismissed, the
-  // agents and their monitors, the proposals waiting under them, the attach
-  // records, and the Settings the attach drawer starts from.
-  // Only what these views show of the agents: their monitors, and whose
-  // they are. Any agent's tool call moves the state's time, and taking that
-  // would have every client fetch all three on every call.
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
-  // A monitor's target names its PR as the fetched list has it, so a PR
-  // refresh changes it too.
   ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
-  // The log form's environments and their protection come from Settings.
   ctx.resource('/v1/logs/sources', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
-  // The minute too: a finished pipeline ages out as time passes.
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
     return [p.refreshing, p.hosts.map(h => [h.at, h.ok]), p.skipped, [...p.dismissed], fileVersion(settingsFile()), Math.floor(Date.now() / 60_000)]
@@ -243,7 +201,6 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const key = req.params.monitorKey
       const found = monitorsOf(ctx.agents()).find(x => x.key === key)
       if (!found) throw notFound(t('desktop.api.monitorGone'))
-      // The API's caller has asked already: the question is its own.
       const c = stopMonitorCheck(found)
       if (c.refuse !== undefined) return ok({ isOk: false, tone: 'info', message: c.refuse })
       const w = {
@@ -279,9 +236,6 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         if (!pr) throw notFound(t('desktop.api.prGone', { url: u }))
         return pr
       })
-      // One PR named twice, or by two spellings of its link, is one babysitter;
-      // one a babysitter still watches gets no second, which would rebase and
-      // push against it.
       const watching = new Set(prsView(m).prs.filter(p => p.monitorKey).map(p => sameUrl(p.url)))
       const prs = found.filter((pr, i) => found.findIndex(x => sameUrl(x.url) === sameUrl(pr.url)) === i && !watching.has(sameUrl(pr.url)))
       if (!prs.length) throw conflict('watched', t('monitors.notes.watchedAlready'))
@@ -297,8 +251,6 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
 
     route('POST', '/v1/monitors/pipeline', 'spawn', async req => {
       const target = (str(objectBody(await req.body()), 'target', { required: true }) ?? '').trim()
-      // As Monitors' own field refuses it: a typo would spend an agent's run
-      // only to fail, and a line break would add lines to its prompt.
       if (/[\x00-\x1f\x7f]/.test(target) || !parsePipeTarget(target)) throw invalid('target', t('monitors.pipes.notes.notATarget'))
       return ctx.act(req, 'watch pipeline', { target }, async () => actionBody(await m.watchPipe(target)))
     }),
@@ -346,12 +298,8 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       const o = objectBody(await req.body())
       const d = logsDefaults(settings())
       const env = str(o, 'env', { required: true }) ?? ''
-      // It names the watch and goes in its prompt: one word, as Settings'
-      // environments are.
       if (!ENV_NAME.test(env)) throw invalid('env', 'env is one word: letters, digits, dots, dashes')
       const source = oneOf(o, 'source', SOURCES, true) as Source
-      // Docker reads this computer's containers only: local is docker's, and
-      // any other environment one of the remote sources'.
       if ((env === LOCAL) !== (source === 'docker')) throw invalid('source', `${source} can't read the ${env} environment`)
       const spec = {
         env,
@@ -362,14 +310,9 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         watchFor: str(o, 'watchFor', { empty: true }) ?? '',
         model: picked(o, 'model', MODEL_IDS) ?? d.model,
         effort: picked(o, 'effort', effortChoices()) ?? d.effort,
-        // From Settings as they are now, whatever the form was drawn from:
-        // a client's stale or wrong word can't start a protected watch as
-        // an ordinary one.
         protected: (bool(o, 'isProtected') ?? false) || matchesAny(str(o, 'env', { required: true }) ?? '', d.protect),
         images: images(o),
       }
-      // The watcher starts in this folder: a missing one fails the spawn
-      // with an ENOENT that names claude, not the folder.
       if (!isFolder(spec.folder)) throw invalid('folder', t('newAgent.noFolder', { path: spec.folder }))
       return ctx.act(req, 'start log watcher', { env: spec.env, source: spec.source }, async () => actionBody(await m.startLogs(spec)))
     }),

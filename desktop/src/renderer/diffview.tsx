@@ -1,6 +1,3 @@
-// What the Changes tab and Approvals both draw a diff with: the files by
-// folder, and one file's rows side by side or inline.
-
 import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { say } from './api.ts'
@@ -24,13 +21,10 @@ export const statusOf = (f: TreeFile): [string, string, string] => {
   return [letter, color, f.untracked ? 'Added, not yet tracked' : name]
 }
 
-// Side by side or inline, kept for the whole app.
 const LAYOUT_KEY = 'dominus.changes.layout'
 export type Layout = 'split' | 'inline'
 export const savedLayout = (): Layout => (localStorage.getItem(LAYOUT_KEY) === 'inline' ? 'inline' : 'split')
 export const saveLayout = (l: Layout) => localStorage.setItem(LAYOUT_KEY, l)
-// The diff's width, at least, for side by side: each side's text gets about
-// a third of it.
 export const SPLIT_MIN = 640
 
 export const splitPath = (p: string): [string, string] => {
@@ -38,8 +32,6 @@ export const splitPath = (p: string): [string, string] => {
   return [p.slice(0, i), p.slice(i)]
 }
 
-// The files grouped by folder, folders first as the tree shows them, files
-// at the top of the repo last: the order j and k go through.
 export type TreeRow<F extends TreeFile> = { dir: string } | { file: F; inDir: boolean }
 export function treeOf<F extends TreeFile>(files: readonly F[]): TreeRow<F>[] {
   const byDir = new Map<string, F[]>()
@@ -62,7 +54,6 @@ export function DirRow({ dir }: { dir: string }) {
   )
 }
 
-// isDone: ticked Viewed, in Changes or Approvals. It's ticked and dimmed.
 export function FileRow({ f, inDir, on, isDone, pick }: { f: TreeFile; inDir: boolean; on: boolean; isDone: boolean; pick: () => void }) {
   const [letter, color, statusName] = statusOf(f)
   const [, name] = splitPath(f.path)
@@ -87,8 +78,6 @@ export function FileRow({ f, inDir, on, isDone, pick }: { f: TreeFile; inDir: bo
   )
 }
 
-// Ticks every file Viewed at once, or takes every tick off. Half ticked
-// while only some are, and a click on it then ticks the rest.
 export function AllViewed({ done, total, set }: { done: number; total: number; set: (on: boolean) => void }) {
   const box = useRef<HTMLInputElement>(null)
   const isAll = total > 0 && done >= total
@@ -106,14 +95,8 @@ export function AllViewed({ done, total, set }: { done: number; total: number; s
 
 type Row = SplitRow | InlineRow
 
-// A file's rows. cur: the row n and p are on. onGap: open a folded stretch;
-// without it the stretch only says how long it is. plus: what sits on a
-// line to leave a note on it. after: what goes under a row (a note's form).
-// A line's code, in its language's colours when it has them.
 const code = (text: string, toks: Token[] | null) => (toks ? toks.map(([t, cls], i) => (cls ? <span key={i} class={cls}>{t}</span> : t)) : text)
 
-// colours: the old and new files' lines as tokens (highlight.ts), when the
-// file has been coloured; a line takes its own side's.
 export function DiffRows({ rows, colours, cur = -1, onGap, plus, after }: { rows: readonly Row[]; colours?: { old?: Coloured; new?: Coloured } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren }) {
   const sideOf = (s: Side, r: Row, right: boolean) =>
     s ? (
@@ -190,16 +173,10 @@ export function LayoutSeg({ layout, narrow, setLayout }: { layout: Layout; narro
   )
 }
 
-// Said once: a highlighter that won't load fails every file alike.
 let saidColourFail = false
 
 export type Colours = { old?: Coloured; new?: Coloured }
 
-// A file's code in its language's colours, as DiffRows takes them. They come
-// from the old and new files whole (a line deep in a comment is coloured as
-// one), read from its whole-file diff (`full=true`). `read` names what that
-// diff is of (the file, and what it's against): colours of another read
-// never show.
 export function useColours(path: string | null, wholeText: string | undefined, read: string): Colours | null {
   const [colours, setColours] = useState<(Colours & { read: string }) | null>(null)
   useEffect(() => {

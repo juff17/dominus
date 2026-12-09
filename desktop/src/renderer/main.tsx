@@ -1,9 +1,4 @@
-// The window: sidebar, the screen the route names, the dialogs over it,
-// and the toast that says how an action went.
-
 import { render } from 'preact'
-// Preact 11 sets a numeric style value as is, so `width: 250` would be
-// dropped; compat's hook adds the px, as the screens' styles expect.
 import 'preact/compat'
 import { useEffect } from 'preact/hooks'
 import { currentNav, D, holdToast, openDialog, opened, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
@@ -34,14 +29,11 @@ function App() {
   const failed = useFailures()
   const toast = useToast()
   const question = useQuestion()
-  // Ctrl+K searches, Ctrl+N starts an agent, from anywhere but a terminal.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
       if ((e.target as HTMLElement | null)?.closest('.xterm')) return
-      // Over an open dialog they'd replace it, and what was typed there with it.
       if (currentNav().dialog) return
-      // Either case: Caps Lock turns Ctrl+K into a "K".
       const key = e.key.toLowerCase()
       if (key === 'k') {
         e.preventDefault()

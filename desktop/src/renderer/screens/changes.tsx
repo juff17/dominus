@@ -1,9 +1,3 @@
-// A session's Changes tab: the files the agent changed, as VS Code's diff
-// shows them. The files by folder down the side, the open one side by side
-// or inline, n and p between its changes, j and k between files. What it's
-// measured from is picked: the uncommitted changes, the branch against main,
-// or one commit. A note on a line is typed into the agent's terminal.
-
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
@@ -11,7 +5,6 @@ import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN
 import { Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
-// viewed: marked Viewed as the file is now (dominusd keeps the marks).
 export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean }
 export type Changes = {
   root: string
@@ -23,13 +16,10 @@ export type Changes = {
   commits: { sha: string; subject: string; at: number }[]
 }
 type FileDiff = { path: string; diff: string; isCut: boolean }
-// What the list is read against: a base (none: dominusd's default) and
-// whether whitespace counts.
 export type ChangeView = { base?: string; space: boolean }
 
 export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${enc(id)}/changes?${new URLSearchParams({ ...(v.base ? { base: v.base } : {}), ...(v.space ? { space: 'true' } : {}) })}`
 
-// A key typed into a field is the field's; a ticked box (Viewed) takes none.
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
 
 export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
@@ -40,8 +30,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     setLayoutState(l)
   }
   const [picker, setPicker] = useState(false)
-  // Side by side needs room: in a narrow window it shows inline, and the
-  // choice is kept for when there's room again.
   const [narrow, setNarrow] = useState(false)
   const mainBox = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -55,19 +43,12 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const [pathPicked, setPath] = useState<string | null>(null)
   const tree = useMemo(() => treeOf(c?.files ?? []), [c])
   const order = tree.flatMap(r => ('file' in r ? [r.file] : []))
-  // The file picked stays open while it's listed; one that left the list
-  // gives way to the first.
   const file = order.find(f => f.path === pathPicked) ?? order[0] ?? null
   const path = file?.path ?? null
-  // A gap opened reads the file whole; each file remembers its own.
   const [full, setFull] = useState<Record<string, Set<number>>>({})
   const opens = path ? full[path] : undefined
-  // Read only while the tab shows: behind another, the last one stays.
   const diffPath = path && isShown ? `/v1/agents/${enc(a.id)}/changes/diff?${new URLSearchParams({ path, ...(view.base ? { base: view.base } : {}), ...(view.space ? { space: 'true' } : {}), ...(opens ? { full: 'true' } : {}) })}` : null
   const diff = useApi<FileDiff>(diffPath, [a.cmd, a.state, tick])
-  // While the whole file loads, what was there stays up.
-  // Only for the same file against the same base: another base's diff
-  // would give a note the wrong line.
   const sameRead = path ? `${path}\0${view.base ?? ''}\0${view.space}` : ''
   const last = useRef<{ key: string; data: FileDiff; isFull: boolean } | null>(null)
   if (diff.data && path) last.current = { key: sameRead, data: diff.data, isFull: Boolean(opens) }
@@ -75,8 +56,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const shownDiff = diff.data ?? kept?.data ?? null
   const parsed = useMemo(() => parseHunks(shownDiff?.diff ?? ''), [shownDiff?.diff])
   const isFull = diff.data ? Boolean(opens) : Boolean(kept?.isFull)
-  // A file too big to read whole (its whole diff cut at 1 MB) keeps its
-  // unchanged lines folded: the cut would hide its later changes.
   const [tooBig, setTooBig] = useState<ReadonlySet<string>>(new Set())
   useEffect(() => {
     if (!path || !opens || !diff.data?.isCut) return
@@ -84,9 +63,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     setFull(({ [path]: _, ...rest }) => rest)
     say({ isOk: false, message: `${split(path)[1]} is too big to show whole: its unchanged lines stay folded` })
   }, [diff.data])
-  // The colours come from the old and new files whole (a line deep in a
-  // comment is coloured as one), read from the whole-file diff: the one
-  // shown once a gap is open, else a read of its own.
   const wholeRead = useApi<FileDiff>(diffPath && !opens ? `${diffPath}&full=true` : null, [a.cmd, a.state, tick])
   const wholeText = opens ? diff.data?.diff : wholeRead.data?.diff
   const shownColours = useColours(path, wholeText, sameRead)
@@ -94,17 +70,12 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   const starts = useMemo(() => changeStarts(rows), [rows])
   const marks = useMemo(() => marksOf(rows), [rows])
   const [cur, setCur] = useState(-1)
-  // Where to land once the next file's rows are in: its first change or its last.
   const want = useRef<'first' | 'last' | null>(null)
   const body = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState<{ path: string; line: Line; text: string } | null>(null)
   const [sending, setSending] = useState(false)
   const [peek, setPeek] = useState<string | null>(null)
 
-  // A tick shows at once, before the list read again says so. dominusd
-  // keeps the marks, by what each file holds: one that changes since counts
-  // as not viewed, and unfolds. With every changed file viewed, the agent
-  // leaves Done (Settings' hub.doneUntil).
   const [ticked, setTicked] = useState<Record<string, boolean>>({})
   useEffect(() => setTicked({}), [list.data])
   const isViewed = (f: ChangeFile): boolean => ticked[f.path] ?? Boolean(f.viewed)
@@ -132,7 +103,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     body.current?.scrollTo({ top: 0 })
   }
   const scrollToRow = (i: number) => body.current?.querySelector(`[data-row="${i}"]`)?.scrollIntoView({ block: 'center' })
-  // n and p: the next change, on into the next file past the last.
   const step = (dir: 1 | -1) => {
     const at = cur + dir
     if (at >= 0 && at < starts.length) {
@@ -157,7 +127,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     scrollToRow(starts[at])
   }, [starts, diff.data])
 
-  // n p j k, while the tab shows and nothing else has the keys.
   const keys = useRef({ step, stepFile })
   keys.current = { step, stepFile }
   useEffect(() => {
@@ -174,7 +143,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     return () => window.removeEventListener('keydown', onKey)
   }, [isShown])
 
-  // The picker closes on a click elsewhere or Escape.
   const menu = useRef<HTMLDivElement>(null)
   useEffect(() => {
     if (!picker) return
@@ -213,7 +181,6 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     setPicker(false)
     setFull({})
   }
-  // All viewed: one request for every file whose tick changes.
   const markAllViewed = (on: boolean) => {
     const paths = order.filter(f => isViewed(f) !== on).map(f => f.path)
     if (!paths.length) return

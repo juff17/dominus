@@ -1,5 +1,3 @@
-// Review agents that start on their own, in a fake world: git answers from
-// a script, and a start is only recorded.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'

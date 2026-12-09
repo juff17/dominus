@@ -1,12 +1,3 @@
-// The world the end-to-end tests run dominusd and the desktop app in: a
-// sandbox (tests/harness.mjs) with agents, proposals, notes, a diagram, a
-// todo list, a Jira board and GitHub/GitLab hosts, every one of them fake.
-// No test here reaches your tmux, your agents, your .env or the network.
-//
-//   const w = await world()       // w.env runs dominusd in it
-//   const d = await w.dominusd()  // d.get('/v1/health'), d.post(...), d.events()
-//   await w.close()
-
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createServer, request } from 'node:http'
@@ -20,11 +11,6 @@ const PNG = Buffer.from('89504e470d0a1a0a0000000d4948445200000001000000010806000
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
 const iso = ms => new Date(ms).toISOString()
 
-// ------------------------------------------------------------ fake programs
-
-// claude: lists background jobs from jobs.json, starts one with --bg (a
-// session file and a transcript, as Claude Code writes them), respawns a
-// stopped one, and attaches to one as a terminal would show it.
 const CLAUDE = `
 import { appendFileSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -35,9 +21,6 @@ const jobsFile = join(W, 'jobs.json')
 const jobs = () => JSON.parse(readFileSync(jobsFile, 'utf8'))
 const claude = process.env.CLAUDE_CONFIG_DIR
 const slug = p => p.replace(/[^a-zA-Z0-9]/g, '-')
-// As Claude Code writes them: a session given --name has it in its file
-// (nameSource peer) and its transcript; one with none has its prompt as its
-// name, with no nameSource, and no name in its transcript.
 function session(id, job, cwd, name, prompt) {
   mkdirSync(join(claude, 'sessions'), { recursive: true })
   const named = name ? { name, nameSource: 'peer' } : { name: prompt }
@@ -71,7 +54,6 @@ if (args[0] === 'agents') {
   const list = jobs()
   list.push({ kind: 'background', id: job, sessionId: id, name: name || prompt, cwd: process.cwd(), startedAt: Date.now(), pid: Number(process.env.E2E_AGENT_PID) })
   writeFileSync(jobsFile, JSON.stringify(list))
-  // As claude --bg prints it: the job's id, then how to reach it.
   process.stdout.write('backgrounded · ' + job + '\\n  claude attach ' + job + '    open in this terminal\\n')
 } else process.stdout.write('ok\\n')
 `
@@ -82,8 +64,6 @@ function program(dir, name, text) {
   chmodSync(path, 0o755)
   return path
 }
-
-// ------------------------------------------------------------ Jira
 
 const JIRA = {
   '/rest/api/3/myself': { accountId: 'me-1', displayName: 'Me' },
@@ -127,7 +107,6 @@ const JIRA = {
     isLast: true,
     nextPageToken: null,
   },
-  // A move's transitions from To Do: none reaches Done.
   '/transitions': {
     transitions: [
       { id: '21', name: 'Start', to: { id: '3', name: 'In Progress' }, isAvailable: true, fields: {} },
@@ -150,10 +129,6 @@ function jiraServer() {
   return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
 }
 
-// ------------------------------------------------------------ git
-
-// origin is a bare repo with jl/sync-retry at the lease, so approving the
-// push really pushes, and the test reads where the branch landed.
 function repo(dir, origin) {
   mkdirSync(dir, { recursive: true })
   const git = (...a) => {
@@ -178,8 +153,6 @@ function repo(dir, origin) {
   return { lease, first, head: git('rev-parse', 'HEAD') }
 }
 
-// ------------------------------------------------------------ the world
-
 export async function world() {
   const box = sandbox('e2e')
   const root = box.root
@@ -188,8 +161,6 @@ export async function world() {
   const now = Date.now()
   const node = process.execPath
 
-  // Every agent's pid: a process that lives as long as the world does. The
-  // babysitter has one of its own, so it alone can be an MCP server's caller.
   const agentProc = spawn('sleep', ['86400'], { stdio: 'ignore' })
   const monAgentProc = spawn('sleep', ['86402'], { stdio: 'ignore' })
   const monitorProc = spawn('sleep', ['86401'], { stdio: 'ignore' })
@@ -214,7 +185,6 @@ export async function world() {
     FAKE_FORGE_CALLS: join(root, 'forge-calls'),
     AGENT_HUB_CLAUDE: join(bin, 'claude'),
     DOMINUS_ENV_FILE: envFile,
-    // No desktop app here, so opening it says so rather than starting yours.
     DOMINUS_DESKTOP_APP: join(root, 'no-desktop'),
     JIRA_SITE: `http://127.0.0.1:${jira.address().port}`,
     JIRA_EMAIL: 'me@example.com',
@@ -227,7 +197,6 @@ export async function world() {
   box.settings({
     'monitors.githubHosts': ['github.com'],
     'monitors.gitlabHosts': ['gitlab.example.com'],
-    // No reads on their own while a test runs: each refreshes when it means to.
     'monitors.githubPoll': 3600,
     'monitors.gitlabPoll': 3600,
     'monitors.logs.protected': ['u*'],
@@ -235,7 +204,6 @@ export async function world() {
     'general.folder': join(root, 'projects'),
   })
 
-  // ---- agents, as Claude Code's session files and transcripts
   const projects = join(box.claude, 'projects')
   const cwd = name => {
     const d = join(root, 'projects', name)
@@ -251,7 +219,6 @@ export async function world() {
   const min = m => now - m * 60_000
   const jobs = []
   const agent = (id, s, entries) => {
-    // Started with --name, as Claude Code records it (nameSource peer).
     const file = { sessionId: id, pid: agentProc.pid, kind: 'bg', status: 'idle', startedAt: min(90), statusUpdatedAt: min(30), ...(s.name ? { nameSource: 'peer' } : {}), ...s }
     box.write(join(box.claude, 'sessions', `${id}.json`), file)
     box.write(join(projects, slug(file.cwd), `${id}.jsonl`), `${entries.map(e => JSON.stringify(e)).join('\n')}\n`)
@@ -261,7 +228,6 @@ export async function world() {
   const web = cwd('web')
   agent('s-perm', { cwd: api, jobId: 'job-perm', name: 'flaky-test', status: 'waiting', statusUpdatedAt: min(2) }, [
     user(min(6), 'Fix the flaky checkout test'),
-    // 164,475 tokens read: 16% of claude-opus-5-5's 1M window.
     assistant(min(2), [tool('b1', 'Bash', { command: 'npm test -- checkout' })], { usage: { input_tokens: 2, cache_creation_input_tokens: 473, cache_read_input_tokens: 164_000 } }),
   ])
   agent('s-work', { cwd: web, jobId: 'job-work', name: 'parser', status: 'busy', statusUpdatedAt: min(4) }, [
@@ -280,13 +246,10 @@ export async function world() {
     user(min(29), [result('m1', 'Monitor started (task t1, expires in 8h)')]),
     assistant(min(28), text('Watching PR #77.'), { stop_reason: 'end_turn' }),
   ])
-  // A job whose process ended: stopped, with no session file.
   jobs.push({ kind: 'background', id: 'job-stopped', sessionId: 's-stopped', name: 'nightly', cwd: web, startedAt: min(300) })
   box.write(join(projects, slug(web), 's-stopped.jsonl'), `${JSON.stringify(user(min(300), 'Run the nightly checks'))}\n`)
   writeFileSync(join(root, 'jobs.json'), JSON.stringify(jobs))
 
-  // ---- clones Monitors finds for the fake forge's PRs, and the dominus
-  // plugin, which every monitor's skill comes from
   for (const name of ['dotfiles', 'gad-clone']) {
     const dir = join(box.home, 'projects', name)
     mkdirSync(dir, { recursive: true })
@@ -295,14 +258,11 @@ export async function world() {
   }
   box.write(join(box.claude, 'plugins', 'installed_plugins.json'), { version: 2, plugins: { 'dominus@dominus': [{ scope: 'user' }] } })
 
-  // ---- a diagram the finished agent drew
   const panes = join(box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
   mkdirSync(panes, { recursive: true })
-  // As the mod draws them: the pictures in its cache folder, the pane files beside.
   writeFileSync(join(panes, '..', 'login.png'), PNG)
   writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, '..', 'login.png'), width: 1, height: 1 }] }))
 
-  // ---- proposals, for dominusd to settle (services/proposals/)
   const gad = join(root, 'projects', 'gad')
   const origin = join(root, 'remotes', 'gad.git')
   const shas = repo(gad, origin)
@@ -339,7 +299,6 @@ export async function world() {
     thread: { id: 'note:12', author: 'amy', where: '.gitlab-ci.yml:12', body: 'Cache it per branch?' },
     body: 'Done: the image is cached per branch.',
   })
-  // A reviewer's comment on a line of an MR's diff.
   proposal({
     id: '1007-comment-ci',
     kind: 'comment',
@@ -359,7 +318,6 @@ export async function world() {
   })
   proposal({ id: '1003-retry', kind: 'retry', at: min(3), title: 'Retry test:unit on !128', claude_session: 's-mon', job: { name: 'test:unit', url: 'https://gitlab.example.com/g/r/-/jobs/9' } })
   proposal({ id: '1004-push-fail', kind: 'push', at: min(1), title: 'FAIL push to jl/broken', claude_session: 's-mon', worktree: gad, lease: shas.lease, head: shas.head, commits: [] })
-  // A reviewer's comment, with its context for the user alone.
   proposal({
     id: '1006-comment-gad',
     kind: 'comment',
@@ -371,8 +329,6 @@ export async function world() {
     body: 'This retries a 4xx too. Retry 5xx only.',
     context: 'The caller at lib/run.js:10-12 already retries. See https://example.com/retries.',
   })
-  // Approved, and handed back for its session to post. Its screenshots are
-  // dominusd's copies, laid out as services/proposals/jira.ts copyIn makes them.
   const shots = join(box.env.XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '1-e2e')
   const shot = (i, name) => {
     mkdirSync(join(shots, String(i)), { recursive: true })
@@ -392,12 +348,10 @@ export async function world() {
     result: { ok: true, message: 'Approved: the tester posts it to ENG-1', at: min(1), auto: false },
   })
 
-  // ---- a note from an agent
   const notes = join(box.env.XDG_RUNTIME_DIR, 'agent-hub', 'notes')
   mkdirSync(notes, { recursive: true })
   writeFileSync(join(notes, 'note-1.json'), JSON.stringify({ title: 'Pipeline passed', message: 'PR #77 is green', session: 's-mon', pane: '', at: min(1) }))
 
-  // ---- todos
   box.write(box.env.TODO_FILE, {
     items: [
       { id: 'a1', title: 'Write the release notes', cat: 'docs', note: '', created: min(60), done: null, root: api, repo: 'api' },
@@ -408,8 +362,6 @@ export async function world() {
 
   const children = new Set()
   const close = async () => {
-    // Every process the world started is gone before its files are: one
-    // still writing would leave the box's folders not empty.
     const procs = [...children, agentProc, monAgentProc, monitorProc]
     for (const c of procs) c.kill('SIGTERM')
     for (const c of procs) await /** @type {Promise<void>} */ (new Promise(r => (c.exitCode !== null || c.signalCode !== null ? r() : c.once('exit', () => r()))))
@@ -423,14 +375,11 @@ export async function world() {
     root,
     env,
     shas,
-    // gad's origin, a bare repo: where an approved push lands.
     origin,
-    // The pid of s-mon's Claude Code, which no other agent shares.
     monPid: monAgentProc.pid,
     calls: name => readText(join(root, name)).split('\n').filter(Boolean).map(l => JSON.parse(l)),
     sock,
     close,
-    // dominusd, once it answers and its agent watch has listed the agents.
     async dominusd() {
       const child = spawn(node, [join(CONF, 'daemon/dominusd.ts'), '--stay'], { env, stdio: ['ignore', 'ignore', 'pipe'] })
       let stderr = ''
@@ -458,10 +407,6 @@ function readText(path) {
   }
 }
 
-// ------------------------------------------------------------ the client
-
-// Each call sends the token dominusd wrote beside its socket, unless
-// `headers` names its own authorization ('' sends none).
 export function client(socketPath) {
   const tokenFile = join(dirname(socketPath), 'api.token')
   /** @returns {Record<string, string>} */
@@ -495,7 +440,6 @@ export function client(socketPath) {
     call,
     get: path => call('GET', path),
     post: (path, body = {}, headers) => call('POST', path, body, headers),
-    // Collects events until stopped: { events, until(pred, ms), stop() }.
     events() {
       const events = []
       let buf = ''

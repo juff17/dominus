@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// dominus-mcp: the stdio MCP server Claude Code starts for each session from
-// the dominus plugin (plugins/dominus/.claude-plugin/plugin.json, through bin/dominus-mcp). It is
-// how an agent reaches Dominus: it reads state, proposes actions, writes
-// tray notes and manages todos, through the tools in tools.ts and nothing
-// else, calling dominusd with mcp.token, which can never approve for the
-// user (daemon/auth.ts).
-//
-// JSON-RPC 2.0, one message per line on stdin and stdout, written by hand so
-// ghostty/ keeps no dependencies: initialize, ping, tools/list and
-// tools/call. stdout is the protocol, so nothing else is written there; the
-// log is mcp.log.
-
 import { createInterface } from 'node:readline'
 import { errorMessage, logger } from '../core/log.ts'
 import { callerPid } from './caller.ts'
@@ -20,8 +8,6 @@ import { type Tool, type ToolContext, TOOLS, argsProblem, defaultContext, toolNa
 const log = logger('mcp')
 
 export const SERVER = { name: 'dominus', version: '1.0.0' }
-// Newest first: an initialize asking for one of these gets it, any other the
-// newest.
 export const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 
 const INSTRUCTIONS =
@@ -57,7 +43,6 @@ async function callTool(params: unknown, cx: ToolContext): Promise<{ result: unk
     log.info('tool ran', { id: tool.name, ok: !r.isError, ms: Math.round(performance.now() - started) })
     return content(r.text, Boolean(r.isError))
   } catch (err) {
-    // dominusd down is the agent's to hear, not a crash of the server.
     if (err instanceof Unreachable) {
       log.warn('tool failed', { id: tool.name, err, ms: Math.round(performance.now() - started) })
       return content(err.message, true)
@@ -67,8 +52,6 @@ async function callTool(params: unknown, cx: ToolContext): Promise<{ result: unk
   }
 }
 
-// One message in, its reply out, or null for a notification (which has no
-// id, and is answered with nothing).
 export async function handle(line: string, cx: ToolContext): Promise<Reply | null> {
   let m: Message
   try {
@@ -101,8 +84,6 @@ export async function handle(line: string, cx: ToolContext): Promise<Reply | nul
   }
 }
 
-// Serves stdin until it ends. Calls run side by side (a wait_for_proposal
-// takes minutes), each reply written whole on its own line when it's ready.
 export function serve(input: NodeJS.ReadableStream, write: (line: string) => void, cx: ToolContext): Promise<void> {
   const lines = createInterface({ input, crlfDelay: Number.POSITIVE_INFINITY })
   const pending = new Set<Promise<void>>()

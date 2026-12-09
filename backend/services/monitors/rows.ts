@@ -1,6 +1,3 @@
-// Running's and PRs & MRs' rows, each matched to the other by the PR's
-// address.
-
 import type { Agent, MonitorState } from '../../agents/classify.ts'
 import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
@@ -9,8 +6,6 @@ import type { ForgeId } from '../../core/forge.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { parsePipeTarget, targetLabel } from './pipelines.ts'
-
-// ------------------------------------------------------------ addresses
 
 export const sameUrl = (url: string): string => url.trim().replace(/\/+$/, '').replace(/^http:/i, 'https:').toLowerCase()
 
@@ -23,28 +18,20 @@ export function parsePrUrl(url: string): PrRef | null {
   return gl ? { forge: 'gl', host: gl[1].toLowerCase(), repo: gl[2], number: Number(gl[3]) } : null
 }
 
-// Your own namespace is left off the repo.
 export function refLabel(forge: ForgeId, repo: string, number: number, me = ''): string {
   const shown = me && repo.toLowerCase().startsWith(`${me.toLowerCase()}/`) ? repo.slice(me.length + 1) : repo
   return `${shown} ${forge === 'gh' ? '#' : '!'}${number}`
 }
 
-// The PR a pr-babysit monitor watches: watch_pr.py's first argument, else
-// the address its session was started with (/dominus:pr-babysit <url>).
 const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`)
 export function monitorUrl(m: Pick<StripMonitor<Agent>, 'kind' | 'command'> & { agent: Pick<Agent, 'prompt'> }): string {
-  // Whatever its command, as Running names it (kindOf): a session started
-  // with /dominus:pr-babysit watches that PR.
   if (kindOf(m) !== 'pr') return ''
   const arg = /(?:watch_pr\.py|dominus-watch-pr)\s+['"]?(https?:\/\/[^\s'"]+)/.exec(m.command)?.[1] ?? PR_PROMPT.exec(m.agent.prompt)?.[1] ?? ''
   return arg.replace(/[.,;]+$/, '')
 }
 
-// ------------------------------------------------------------ filtering
-
 export const words = (query: string): string[] => query.toLowerCase().trim().split(/\s+/).filter(Boolean)
 
-// Indexes are code points, not UTF-16 units.
 export function hitsIn(text: string, ws: readonly string[]): number[] {
   const low = text.toLowerCase()
   const at = new Set<number>()
@@ -61,22 +48,12 @@ export const matches = (fields: readonly string[], ws: readonly string[]): boole
 
 export const filtering = (query: string): boolean => words(query).length > 0
 
-// ------------------------------------------------------------ Running rows
-
 export type RunGroup = 'needs' | 'watching' | 'ended'
 export const RUN_GROUPS: readonly RunGroup[] = ['needs', 'watching', 'ended']
 export type MonitorKind = 'pr' | 'pipe' | 'logs' | 'other'
 
-// A row for proposals with no monitor to wait under. left: their session's
-// monitor ended and left Running, the session still there. gone: their
-// session isn't known at all; the watch drops them a minute after it ended
-// (agents/orphans.ts).
-// `handed`: only hand-backs, from a session with no monitor (a tester).
 export type StandIn = 'left' | 'gone' | 'handed'
 
-// `match` holds the names a just-started monitor is found by (matchUrl,
-// matchTarget, matchName). A stand-in's monitor is made up from its
-// proposals, so the list draws it like the rest.
 export type RunRow = {
   key: string
   m: StripMonitor<Agent>
@@ -90,15 +67,12 @@ export type RunRow = {
   match: string[]
   hit: number[]
   waits: Proposal[]
-  // Approved and handed back to the session, which does them now: shown,
-  // never counted as waiting on you.
   handed: Proposal[]
   standIn?: StandIn
 }
 
 const GROUP: Record<MonitorState, RunGroup> = { action: 'needs', watching: 'watching', stale: 'watching', ended: 'ended' }
 const KIND: Record<string, MonitorKind> = { 'pr-babysit': 'pr', 'pipeline-watch': 'pipe', 'log-watcher': 'logs' }
-// For a monitor whose command classify.ts doesn't know.
 const SKILL_KIND: [RegExp, MonitorKind][] = [
   [new RegExp(skillAt('pr-babysit')), 'pr'],
   [new RegExp(skillAt('pipeline-watch')), 'pipe'],
@@ -110,7 +84,6 @@ export const kindOf = (m: Pick<StripMonitor<Agent>, 'kind'> & { agent: Pick<Agen
 const PIPE_PROMPT = new RegExp(`${skillAt('pipeline-watch')}\\s+(\\S+)`)
 export const pipeTargetOf = (prompt: string): string => PIPE_PROMPT.exec(prompt.trim())?.[1] ?? ''
 
-// Names a started monitor is looked for by.
 export const matchUrl = (url: string): string => sameUrl(url)
 export const matchTarget = (target: string): string => `target:${target.trim().toLowerCase()}`
 export const matchName = (name: string): string => `name:${name}`
@@ -120,11 +93,6 @@ export function prIndex(hosts: readonly HostResult[]): Map<string, { pr: Pr; me:
   return new Map(hosts.flatMap(h => h.prs.map(pr => [sameUrl(pr.url), { pr, me: h.me }] as const)))
 }
 
-// ------------------------------------------------------------ proposals
-
-// Of the monitors of the session that wrote it (sessionOf, as the tray
-// ties a proposal to its agent), the one watching the proposal's PR, else
-// its first pr-babysit one, else its first.
 export function monitorFor<M extends StripMonitor<Agent>>(p: Proposal, agents: readonly Agent[], monitors: readonly M[]): M | null {
   const a = sessionOf(p, agents)
   if (!a) return null
@@ -133,8 +101,6 @@ export function monitorFor<M extends StripMonitor<Agent>>(p: Proposal, agents: r
   return own.find(m => url && sameUrl(monitorUrl(m)) === url) ?? own.find(m => m.kind === 'pr-babysit') ?? own[0] ?? null
 }
 
-// Gathered by their session when it's known, else by their PR, else each
-// on its own.
 type Alone = { standIn: StandIn; agent: Agent | null; ps: Proposal[] }
 
 function placeProposals(proposals: readonly Proposal[], agents: readonly Agent[], monitors: readonly StripMonitor<Agent>[]) {
@@ -194,7 +160,6 @@ function prName(ref: PrRef, url: string, index: PrIndex): { target: string; pr: 
 function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIndex): RunRow {
   const first = ps[0]
   const waits = ps.filter(waitsOnYou)
-  // Its session does the rest, so it's under way, not ended or waiting.
   const standIn: StandIn = waits.length || was === 'gone' ? was : 'handed'
   const at = Math.max(0, ...ps.map(p => p.at ?? 0))
   const url = first.pr?.url ?? ''
@@ -218,9 +183,6 @@ function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIn
   return {
     key,
     m,
-    // What waits on you is under Needs you, whether its session's monitor
-    // ended or it never had one (a tester); what was handed back is under
-    // way, even with its session gone.
     group: waits.length ? 'needs' : left ? 'ended' : 'watching',
     kind: 'pr',
     url,
@@ -236,10 +198,6 @@ function standInRow(key: string, { standIn: was, agent, ps }: Alone, index: PrIn
   }
 }
 
-// ------------------------------------------------------------ Running
-
-// A monitor with proposals waiting moves to Needs you unless it ended.
-// Proposals with no monitor get a stand-in row, so none is out of reach.
 export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], query = '', proposals: readonly Proposal[] = []): RunRow[] {
   const index = prIndex(hosts)
   const ws = words(query)
@@ -282,14 +240,11 @@ export function runRows(agents: readonly Agent[], hosts: readonly HostResult[], 
     if (ws.length && !matches([r.target, r.m.agent.repo, ...a.ps.map(p => p.title ?? '')], ws)) continue
     rows.push({ ...r, hit: hitsIn(r.target, ws) })
   }
-  // Waiting on you ranks with needing you.
   const rank = (r: RunRow): number => (r.waits.length && r.group !== 'ended' ? RANK.action : RANK[r.m.state])
   const order = (r: RunRow): number => RUN_GROUPS.indexOf(r.group) * 10 + rank(r)
   const latest = (r: RunRow): number => Math.max(r.m.event?.at ?? r.m.startedAt, ...[...r.waits, ...r.handed].map(p => p.at ?? 0))
   return rows.sort((a, b) => order(a) - order(b) || latest(b) - latest(a))
 }
-
-// ------------------------------------------------------------ PRs & MRs
 
 export type Role = 'mine' | 'reviewer'
 

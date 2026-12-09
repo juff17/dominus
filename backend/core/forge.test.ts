@@ -1,5 +1,3 @@
-// The forge layer every reader shares: links, hosts, calls and their failures.
-
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -17,7 +15,6 @@ const log = logger('test')
 const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: 'u/gad' } as const
 const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: 'grp/sub/gad' } as const
 
-// A runner that answers every call with `r`.
 const answering = (r: Partial<RunResult>): Exec => async () => ({ ok: false, out: '', err: '', exit: 1, ...r })
 
 test('splitUrl keeps a port the URL names and drops the scheme’s own', () => {
@@ -51,7 +48,6 @@ test('forHost goes by the name and says null when it cannot tell', () => {
   assert.equal(forHost('gitlab.com'), 'gitlab')
   assert.equal(forHost('gitlab.internal:8443'), 'gitlab')
   assert.equal(forHost('ci.example.com'), null)
-  // Only the first label counts.
   assert.equal(forHost('code.github-mirror.example.com'), null)
 })
 

@@ -4,7 +4,6 @@ import type { Proposal } from '../../agents/proposals.ts'
 
 export type Link = { url: string; label: string }
 
-// Only http(s) addresses, since the widget hands them to the browser.
 const web = (u: unknown): string => (typeof u === 'string' && /^https?:\/\/[^\s"'<>]+$/.test(u) ? u : '')
 const prLabel = (url: string): string => t(/\/merge_requests\//.test(url) ? 'tray.links.mr' : 'tray.links.pr')
 const digits = (s: string): boolean => /^\d+$/.test(s)
@@ -13,8 +12,6 @@ export type LinkedProposal = Pick<Proposal, 'kind' | 'pr' | 'thread' | 'job'>
 
 const JOB_KINDS = new Set(['retry', 'manual', 'deploy'])
 
-// GitHub's job page is inside its run (`run:<id>` names only the run). A
-// deployment opens the run itself, where its Review deployments button is.
 function jobLink(p: LinkedProposal, base: string): Link | null {
   const id = String(p.job?.id ?? '')
   if (p.pr?.forge === 'gitlab') return digits(id) ? { url: `${base}/-/jobs/${id}`, label: t('tray.links.job') } : null
@@ -23,8 +20,6 @@ function jobLink(p: LinkedProposal, base: string): Link | null {
   return digits(run) ? { url: `${base}/actions/runs/${run}`, label: t('tray.links.run') } : null
 }
 
-// A link that passes web() but not the URL parser (a proposal's, an agent
-// wrote it) gives no job link, rather than throwing in every tray read.
 function originOf(url: string): string {
   try {
     return new URL(url).origin
@@ -33,7 +28,6 @@ function originOf(url: string): string {
   }
 }
 
-// A push's commits aren't on the host until it runs, so it opens the PR.
 export function proposalLink(p: LinkedProposal): Link | null {
   const pr = web(p.pr?.url)
   const thread = web(p.thread?.url)
@@ -51,8 +45,6 @@ const NAMED: [RegExp, string][] = [
 
 export type LinkedMonitor = { event?: Pick<MonitorEvent, 'line'> | null; command?: string }
 
-// watch_pr.py's failed, manual and stuck lines carry the job's address; else
-// it opens the PR the command watches.
 export function monitorLink(m: LinkedMonitor): Link | null {
   const named = web(m.event?.line?.match(/https?:\/\/[^\s"'<>]+/)?.[0])
   if (named) {

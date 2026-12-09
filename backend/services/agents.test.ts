@@ -9,8 +9,6 @@ type Call = string[]
 const okRun = (out = ''): RunResult => ({ ok: true, out, err: '', exit: 0 })
 const failRun = (err: string): RunResult => ({ ok: false, out: '', err, exit: 1 })
 
-// A world that records every program and tab-server call. `answer` gives a
-// call's result by its words; anything else succeeds with no output.
 function world(agents: Agent[], answer: (call: Call) => RunResult | undefined = () => undefined) {
   const calls: Call[] = []
   const record = (call: Call) => {

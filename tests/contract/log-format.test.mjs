@@ -1,6 +1,3 @@
-// The three loggers (Node core/log.ts, the plugin's plugins/dominus/lib/ts/log.ts,
-// which its hooks use from Claude Code's cached copy, and bash bin/lib/log.sh) write the same line for the same event, so one grep or jq
-// reads them all.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
@@ -69,7 +66,6 @@ test('bash: debug only when asked, backslashes and control characters escaped, t
 test('bash: a log past the limit moves to .1 once its size is checked, and an unwritable log is dropped', () => {
   const dir = mkdtempSync(join(tmpdir(), 'logsh-'))
   writeFileSync(join(dir, 'big.log'), 'x'.repeat(1024 * 1024 + 1))
-  // The size is checked on about one write in 64; enough writes reach one.
   shell(dir, 'for i in {1..1000}; do ah_log info big after; done')
   assert.ok(existsSync(join(dir, 'big.log.1')), 'rotated')
   assert.ok(!readFileSync(join(dir, 'big.log'), 'utf8').startsWith('x'))

@@ -1,7 +1,3 @@
-// highlight.js's schemes, bundled as text (build.mjs) and put in the page
-// once, scoped (codecolours.ts). Kept apart from codecolours.ts so its
-// tests run under Node, which can't import a stylesheet.
-
 import atomOneDark from 'highlight.js/styles/atom-one-dark.css'
 import dracula from 'highlight.js/styles/base16/dracula.css'
 import gruvbox from 'highlight.js/styles/base16/gruvbox-dark-medium.css'

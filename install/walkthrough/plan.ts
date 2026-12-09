@@ -1,94 +1,50 @@
 import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 
-// What install.sh has to install for the parts you chose, worked out from
-// what the machine already has (probe.ts), and the review that lists it the
-// way apt does before anything runs. No side effects: probe.ts looks, and
-// install.sh does.
-
 export type Choices = {
-  // The desktop app, built from desktop/, installed, and added to the app menu.
   desktop: boolean
-  // The KDE tray widget; it can only be on under Plasma 6.
   widget: boolean
-  // Agents the hub starts run in Claude Code's sandbox, which needs SANDBOX.
   sandbox: boolean
 }
 
-// apt-cache show's fields for a package's candidate version.
 export type AptInfo = { version: string; size: number; installedKiB: number }
 
 export type Probe = {
-  // apt-get is on this machine (Debian, Ubuntu).
   apt: boolean
-  // It has no package lists yet, so it knows no package until apt update.
   aptEmpty?: boolean
-  // Debian packages already installed.
   installed: ReadonlySet<string>
-  // apt-cache show for each package that isn't; missing when apt doesn't know it.
   aptInfo: Readonly<Record<string, AptInfo | undefined>>
   claude: boolean
-  // The dominus plugin is installed, at user scope.
   plugin: boolean
-  // Which of REPO_PLUGINS are installed, at user scope.
   repoPlugins: readonly string[]
-  // The diagram-pane plugin is installed, at user scope, with its npm packages.
   diagrams: boolean
-  // Google Chrome, which diagram-pane renders with, is at CHROME.
   chrome: boolean
-  // Which of TOOLKITS are installed, at user scope.
   toolkits: readonly string[]
-  // The desktop app is installed and in the app menu: its npm packages are
-  // current here, Electron's binary is there, a version is installed, and
-  // the launcher runs it.
   desktop: boolean
-  // Ubuntu lets Electron sandbox itself only under an AppArmor profile, and
-  // there's none for the installed versions' Electron yet.
   apparmor: boolean
 }
 
-// What install.sh does with the desktop app: install (npm ci, then build and
-// install that build as a new version), build only (the same without npm ci:
-// its packages are current, so nothing to approve), take its launcher and
-// installed copy away (not picked), or leave it as it is (--links).
 export type DesktopStep = 'install' | 'build' | 'off' | 'keep'
 
 export type Plan = {
-  // Debian packages to install, in the order the review lists them.
   apt: string[]
-  // Ones apt-get isn't here to install: shown, but left to you.
   byHand: string[]
   claude: boolean
   plugin: boolean
-  // Diagrams: diagram-pane's npm packages, then the plugin
-  // unless it's installed already (then it's in refresh).
   diagrams: boolean
-  // This repo's plugins installed already, updated on every run: Claude Code
-  // runs a copy made when each was installed, so an edit here reaches it only
-  // through an update. Nothing to approve, so not in the review.
   refresh: string[]
-  // Diagrams need Chrome, which apt can't install: shown, but left to you.
   chromeByHand: boolean
   widget: boolean
-  // TOOLKITS ids to install.
   toolkits: string[]
   desktop: DesktopStep
-  // install.sh writes the AppArmor profile Electron needs, with sudo.
   apparmor: boolean
 }
 
-// dominusd's own: tmux for the tabs agents run in, jq for its hooks.
 export const ALWAYS = ['tmux', 'jq']
-// Claude Code's sandbox, which the agents the hub starts to write code run in.
 export const SANDBOX = ['bubblewrap', 'socat']
-// The diagram pane shrinks a PNG too big to show with ImageMagick (magick,
-// or convert from 6).
 export const DIAGRAMS = ['imagemagick']
 
-// This repo's plugins, from its marketplace (.claude-plugin/marketplace.json).
 export const REPO_PLUGINS = ['dominus@dominus', 'diagram-pane@dominus'] as const
 
-// Anthropic's own plugins the hub's skills call rather than copy: the
-// reviewer's general pass and the tester's browser.
 export const TOOLKITS = [
   { id: 'pr-review-toolkit@claude-plugins-official', name: 'pr-review-toolkit', why: 'the reviewer’s general pass' },
   { id: 'playwright@claude-plugins-official', name: 'playwright', why: 'the tester’s browser' },
@@ -102,8 +58,6 @@ export const packagesFor = (c: Choices): string[] => [
 
 export function planOf(c: Choices, probe: Probe): Plan {
   const missing = packagesFor(c).filter(p => !probe.installed.has(p))
-  // One apt has no package for (ghostty on an Ubuntu LTS) is left to you:
-  // in apt-get's list it would fail the whole install before anything links.
   const fromApt = probe.apt ? missing.filter(p => probe.aptInfo[p]) : []
   return {
     apt: fromApt,
@@ -120,12 +74,9 @@ export function planOf(c: Choices, probe: Probe): Plan {
   }
 }
 
-// Nothing to install, so there's nothing to approve: install.sh only links,
-// updates and builds.
 export const nothingToInstall = (p: Plan): boolean =>
   !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install'
 
-// One package's paragraph of `apt-cache show --no-all-versions`.
 export function parseAptShow(text: string): AptInfo | null {
   const field = (name: string) => new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1]?.trim()
   const version = field('Version')
@@ -135,7 +86,6 @@ export function parseAptShow(text: string): AptInfo | null {
   return { version, size, installedKiB }
 }
 
-// apt's way: powers of 1000, one decimal from MB up.
 export function bytes(n: number): string {
   if (n < 1000) return `${n} B`
   if (n < 1e6) return `${Math.round(n / 1e3)} kB`
@@ -143,7 +93,6 @@ export function bytes(n: number): string {
   return `${(n / 1e9).toFixed(1)} GB`
 }
 
-// The review's lines, each with how it's drawn; walkthrough.ts colours them.
 export type Line = { text: string; dim?: string; size?: string; tone?: 'head' | 'dim' }
 
 export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'aptInfo'>): Line[] {
@@ -189,7 +138,6 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
   return lines
 }
 
-// What install.sh reads: one step a line, `apt` with its packages.
 export function planFile(p: Plan): string {
   const steps = [
     p.apt.length ? `apt ${p.apt.join(' ')}` : '',

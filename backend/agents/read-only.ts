@@ -1,20 +1,5 @@
-// A read-only agent: one that reviews and proposes, and may not change the
-// code it reads. Its prompt says so, but the rules here are what hold it:
-// they go on top of the sandbox's (shared-settings.ts agentSettings), so the
-// agent can't write files, commit or push even when told to.
-//
-// Three layers. The file tools are denied outright. Bash runs in the
-// sandbox with the repo it reads closed to writes, so no shell trick edits
-// a file or commits (a commit writes .git). What the sandbox lets out
-// unsandboxed is cut to the CLIs' reads: git push, git pull and docker run
-// in the sandbox like any command, and the gh and glab commands that change
-// a PR, an MR or a repo are denied, as are their API calls with a method or
-// fields. Comments still reach the PR, only through Approvals.
-
 import type { ClaudeSettings } from './shared-settings.ts'
 
-// Run outside the sandbox for everyone else; a read-only agent runs them
-// inside, where they can't write the repo or reach your credentials.
 const SANDBOXED_AGAIN = ['docker *', 'git pull *', 'git push *']
 
 export const READ_ONLY_DENY = [
@@ -80,14 +65,10 @@ export const READ_ONLY_DENY = [
   'mcp__gitlab__*',
 ]
 
-// What the read-only agent may run without asking that the others may not:
-// nothing. These allows are dropped, so no deny is undone by an allow.
 const WRITE_ALLOWS = /^(Edit|Write|MultiEdit|NotebookEdit)(\(|$)|^Bash\((git (commit|push)|gh pr create|glab mr create)\b/
 
 type Sandbox = { excludedCommands?: string[]; filesystem?: { denyWrite?: string[] } & Record<string, unknown> } & Record<string, unknown>
 
-// `settings` already holds the sandbox's rules (withSandbox); `closed` is
-// what the agent mustn't write: the clone it reads, its worktree in it.
 export function withReadOnly(settings: ClaudeSettings, closed: readonly string[]): ClaudeSettings {
   const p = settings.permissions ?? {}
   const sandbox = (settings.sandbox ?? {}) as Sandbox

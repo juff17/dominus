@@ -4,8 +4,6 @@ import type { Diagram } from '../types'
 import { renderMermaid } from './mermaid'
 import { renderSvg } from './svg'
 
-// A PNG the cache lost is drawn again from the source it was made from.
-// Layout problems don't stop a redraw: the agent showed it as it is.
 export async function ensureRendered($: EngineInterface, diagram: Diagram) {
   const found = await $.fs.stat(diagram.file).catch(() => undefined)
   if (found?.kind === 'file') return diagram

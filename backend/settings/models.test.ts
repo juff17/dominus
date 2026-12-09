@@ -41,11 +41,8 @@ test('each model has an API id; an unknown one has none', () => {
   assert.equal(model('fable')!.api, 'claude-fable-5-2')
 })
 
-// The list lives in models.ts only: a model's name written into another
-// file is a second list that falls behind when a model is added.
 test('no other source file names a model', () => {
   const ids = MODEL_IDS.join('|')
-  // Two names side by side ('opus', 'sonnet' or 'haiku', 'haiku 5.5'), or an API id.
   const named = new RegExp(`'(?:${ids})'\\s*,\\s*'(?:${ids})(?: [\\d.]+)?'|claude-(?:${ids})-\\d`)
   const files: string[] = []
   const walk = (dir: string) => {
@@ -86,7 +83,6 @@ test("an effort a model doesn't take falls to the nearest level below it", () =>
     ;(MODELS as unknown as Model[]).pop()
   }
   assert.equal(fitEffort('opus', 'max'), 'max')
-  // Claude's default model, or one not listed, keeps whatever was asked.
   assert.deepEqual(effortsOf('default'), EFFORTS)
   assert.equal(fitEffort('claude-somebody-9', 'max'), 'max')
 })

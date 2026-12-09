@@ -1,9 +1,3 @@
-// With Settings' hub.doneUntil on `reviewed`, a finished agent stays in Done
-// until every file it changed is marked Viewed in the desktop's Changes tab
-// (services/viewed.ts). git is slow beside a tick, so this reads each
-// finished agent's files in the background, one agent at a time, and the
-// tick classifies with the last answer (classify.ts resting).
-
 import type { Review, ReviewChecker, ToReview } from '../agents/classify.ts'
 import { logger, warnOnce } from '../core/log.ts'
 import { ChangesError, reviewFiles } from './changes.ts'
@@ -12,9 +6,6 @@ import { sigOf, viewedAt, viewedOf } from './viewed.ts'
 
 const log = logger('watch')
 
-// Read again this often while nothing says it changed: a file can change
-// under an agent that's finished, by another agent or by you. An agent that
-// finished again, or whose marks moved, is read at the next tick.
 export const REVIEW_EVERY_MS = 10_000
 
 type Entry = { review: Review | null; checked: number; marksAt: number; since: number }
@@ -23,8 +14,6 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
   const known = new Map<string, Entry>()
   let running: Promise<void> | null = null
 
-  // The files to review in a folder and what each holds now; none for a
-  // folder that isn't a repo.
   async function current(cwd: string): Promise<Map<string, string>> {
     try {
       const { root, paths } = await reviewFiles(git, cwd)
@@ -38,11 +27,8 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
   }
 
   async function pass(due: readonly ToReview[]): Promise<void> {
-    // Agents in one folder share its read.
     const byCwd = new Map<string, Promise<Map<string, string>>>()
     for (const a of due) {
-      // Taken before the marks are read: a mark made during the read moves
-      // it, and the next tick reads again.
       const marksAt = viewedAt(dir, a.id)
       let review: Review | null = known.get(a.id)?.review ?? null
       try {
@@ -54,7 +40,6 @@ export function reviewChecker({ dir, git = gitAsync, every = REVIEW_EVERY_MS, no
         for (const [path, sig] of sigs) if (marks[path] !== sig) left++
         review = { left, at: marksAt }
       } catch (err) {
-        // The last answer stands until a read works.
         warnOnce(log, 'review check failed', err, { id: a.id, cwd: a.cwd })
       }
       known.set(a.id, { review, checked: now(), marksAt, since: a.since })

@@ -1,18 +1,3 @@
-// The jira kind, test's and ticket-work's: a comment for a Jira ticket, in
-// Markdown with its screenshots, which dominusd itself posts once the user
-// approves it, so the words posted are exactly the words approved.
-//
-// The login is the one Tickets reads (settings/env.ts): the .env at the
-// install root, or $DOMINUS_ENV_FILE, with any JIRA_* in the environment
-// over it. The token goes in a header and nowhere else: it is never logged,
-// thrown or returned. A scoped token works only through the api.atlassian.com
-// gateway, found from the site's tenant_info each time; a classic one
-// (JIRA_TOKEN_KIND=classic) works on the site itself.
-//
-// Jira's REST v2 takes wiki markup, so the common Markdown forms are turned
-// into it here. Screenshots are uploaded as attachments first, then shown
-// where the comment names them.
-
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -31,10 +16,7 @@ import { ProposeError } from './types.ts'
 type Env = Record<string, string | undefined>
 
 const TIMEOUT_S = 30
-// A Jira ticket's key: ENG-412.
 export const KEY = /^[A-Z][A-Z0-9_]*-\d+$/
-// Only real pictures go up: a proposal's file is the agent's to write, so a
-// path in it could name any file of yours.
 const PICTURES = [
   [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
   [0xff, 0xd8, 0xff],
@@ -44,13 +26,8 @@ const PICTURES = [
 export const MAX_PICTURE = 20 * 1024 * 1024
 const SCOPES = 'write:comment:jira and write:attachment:jira'
 
-// A screenshot, link or login this won't use: the message is safe to show.
 export class JiraError extends Error {}
 
-// ------------------------------------------------------------ credentials
-
-// The login, as Tickets reads it: .env, with any JIRA_* set in the
-// environment over it.
 export function config(env: Env): JiraLogin {
   const path = env.DOMINUS_ENV_FILE || envFile()
   let unread = ''
@@ -82,13 +59,9 @@ export function config(env: Env): JiraLogin {
   return { site, email: values.JIRA_EMAIL as string, token: values.JIRA_API_TOKEN as string, kind: values.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped' }
 }
 
-// ------------------------------------------------------------ calls
-
 type CallCx = { fetch: FetchLike; clock?: Clock }
 type CallOpts = { method?: string; body?: Uint8Array | string; headers?: Record<string, string> }
 
-// A call inside the approval's deadline. A refused token says which scopes
-// the comment needs.
 async function call(cx: CallCx, c: JiraLogin, url: string, opts: CallOpts = {}): Promise<unknown> {
   const seconds = Math.max(1, Math.min(TIMEOUT_S, cx.clock ? cx.clock.left() : TIMEOUT_S))
   try {
@@ -105,10 +78,6 @@ export async function base(cx: CallCx, c: JiraLogin): Promise<string> {
   return (await cloudBase(cx.fetch, c, seconds * 1000)).base
 }
 
-// ------------------------------------------------------------ pictures
-
-// The real path as far as it exists, its links followed, and the
-// rest as written.
 function realPath(p: string): string {
   try {
     return realpathSync(p)
@@ -118,10 +87,6 @@ function realPath(p: string): string {
   }
 }
 
-// Where a screenshot may come from: the test runs' folders, and the images
-// store, which pasted images and copies made at propose time live in. A
-// proposal's file is the agent's to write, so a path elsewhere (your
-// documents) isn't uploaded, whatever it holds.
 export const pictureDirs = (env: Env): string[] => [realPath(join(dir('state', env), 'runs')), realPath(file('images', env))]
 
 const startsWith = (data: Uint8Array, magic: readonly number[]): boolean => magic.every((b, i) => data[i] === b)
@@ -129,8 +94,6 @@ const startsWith = (data: Uint8Array, magic: readonly number[]): boolean => magi
 const isPicture = (data: Uint8Array): boolean =>
   PICTURES.some(m => startsWith(data, m)) || (startsWith(data, [...Buffer.from('RIFF')]) && startsWith(data.subarray(8), [...Buffer.from('WEBP')]))
 
-// The file's bytes, when it's a picture of a size Jira takes, in one of
-// pictureDirs.
 export function picture(path: string, env: Env): Buffer {
   const real = realPath(path)
   if (!pictureDirs(env).some(d => real === d || real.startsWith(d.endsWith(sep) ? d : `${d}${sep}`))) throw new JiraError(`Not in a test run's folder, so not uploaded: ${path}`)
@@ -150,11 +113,8 @@ export function picture(path: string, env: Env): Buffer {
   return data
 }
 
-// The part after the last /, nothing when it ends in one.
 const lastPart = (p: string): string => p.slice(p.lastIndexOf('/') + 1)
 
-// The name each screenshot is attached under: its own, made unique within
-// the comment (screens/01.png and terminal/01.png both go).
 export function names(paths: readonly string[]): Map<string, string> {
   const out = new Map<string, string>()
   const seen = new Set<string>()
@@ -184,12 +144,7 @@ async function upload(cx: CallCx, c: JiraLogin, root: string, key: string, name:
   })
 }
 
-// ------------------------------------------------------------ Markdown to wiki markup
-
-// Space, word and digit for the converter: every script's letters and
-// digits count, since a comment may be in any language.
 const S = '[\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]'
-// The inside of \w's class, for patterns that add to it.
 const W = '\\p{L}\\p{N}_'
 const D = '\\p{Nd}'
 const re = (source: string, flags = ''): RegExp => new RegExp(source, `u${flags}`)
@@ -201,18 +156,12 @@ const NUMBERED = re(`^(${S}*)${D}+[.)]${S}+(.*)$`)
 const IMAGE = re(`!\\[([^\\]]*)\\]\\(([^)${S.slice(1, -1)}]+)\\)`, 'g')
 const LINK = re(`(?<!!)\\[([^\\]]+)\\]\\((https?://[^)${S.slice(1, -1)}]+)\\)`, 'g')
 const CODE = re('`([^`]+)`', 'g')
-// Wiki markup reads these as a macro, a link, a table cell or emphasis: in
-// plain text they're escaped.
 const WIKI_SPECIAL = re('([{}\\[\\]|])', 'g')
-// What a Markdown backslash keeps literal; wiki markup's own backslash keeps
-// the same ones literal there.
 const MD_ESCAPE = re('\\\\([\\\\`*_{}\\[\\]()#+\\-.!|>~^])', 'g')
-// # - + start a list at a line's start in wiki markup: escaped, they stay text.
 const WIKI_ESCAPED = new Set('{}[]|*_!#-+')
 const TABLE_ROW = re(`^${S}*\\|(.*)\\|${S}*$`)
 const TABLE_RULE = re(`^${S}*\\|?(${S}*:?-+:?${S}*\\|)+${S}*(:?-+:?${S}*)?\\|?${S}*$`)
 const CELL_SPLIT = re('(?<!\\\\)\\|')
-// Only this module writes these, with ASCII digits.
 const KEPT = re('\\x01([0-9]+)\\x01', 'g')
 const BOLD_ITALIC = re(`\\*\\*\\*(?!${S})(.+?)(?<!${S})\\*\\*\\*`, 'g')
 const BOLD = re('\\*\\*(.+?)\\*\\*|__(.+?)__', 'g')
@@ -222,7 +171,6 @@ const EDGE_SPACE = re(`^${S}+|${S}+$`, 'g')
 const wikiEscape = (text: string): string => text.replace(WIKI_SPECIAL, '\\$1')
 const strip = (text: string): string => text.replace(EDGE_SPACE, '')
 
-// str.expandtabs(2), measured.
 function expandedLength(s: string): number {
   let col = 0
   for (const ch of s) {
@@ -233,8 +181,6 @@ function expandedLength(s: string): number {
   return col
 }
 
-// Bold and italic of plain text, which is escaped first. Markup of ours
-// already made stands in it as \x01n\x01, which none of this touches.
 function plain(text: string): string {
   let t = wikiEscape(text)
   t = t.replace(BOLD_ITALIC, '\x00_$1_\x00')
@@ -245,10 +191,6 @@ function plain(text: string): string {
 
 type Shown = (ref: string, caption: string) => string
 
-// One line's Markdown inline forms. `code`, Markdown's own escapes, images
-// and links are made first and kept aside as \x01n\x01, each with what it
-// holds already made, so the bold or italic around any of them still reads
-// as one, and nothing of theirs is escaped twice.
 function inline(text: string, shown: Shown): string {
   const kept: string[] = []
   const unkeep = (s: string): string => s.replace(KEPT, (_m, n: string) => kept[Number(n)])
@@ -265,22 +207,15 @@ function inline(text: string, shown: Shown): string {
 
 const cells = (row: string): string[] => (TABLE_ROW.exec(row)?.[1] ?? '').split(CELL_SPLIT).map(strip)
 
-// Whether line i starts a table: a row with no row above it.
 const firstRow = (lines: readonly string[], i: number): boolean => TABLE_ROW.test(lines[i]) && !(i && TABLE_ROW.test(lines[i - 1]))
 
-// An empty cell would leave || behind, which wiki markup reads as a header
-// cell's edge.
 const cell = (text: string): string => text || ' '
 
-// The comment as Jira's wiki markup. `attached` maps a screenshot's path and
-// its file name to the name it was attached under; one the text names as
-// ![caption](file) shows there, and the rest follow at the end.
 export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> | Record<string, string>): string {
   const attached = attachedIn instanceof Map ? attachedIn : new Map(Object.entries(attachedIn))
   const used: string[] = []
   const shown: Shown = (ref, caption) => {
     const name = attached.get(ref) || attached.get(lastPart(ref))
-    // Not one of its screenshots: the text as written, as text.
     if (!name) return wikiEscape(`![${caption}](${ref})`)
     used.push(name)
     return `!${name}|thumbnail!${caption ? ` _${wikiEscape(caption)}_` : ''}`
@@ -302,8 +237,6 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
       out.push(m[2] ? `{code:${m[2]}}` : '{code}')
       continue
     }
-    // A table: its header (the row above a |---| rule) as ||h||, its rows as
-    // |a|, the rule itself gone.
     if (TABLE_RULE.test(line) && at && firstRow(rows, at - 1)) continue
     if (TABLE_ROW.test(line)) {
       const row = cells(line).map(c => cell(inline(c, shown)))
@@ -325,10 +258,6 @@ export function wiki(markdown: string, attachedIn: ReadonlyMap<string, string> |
   return out.join('\n').replace(/^\n+|\n+$/g, '')
 }
 
-// ------------------------------------------------------------ the comment
-
-// The key of a ticket link on the hub's own site: a link elsewhere is
-// refused, since the token is only ever sent to that site.
 export function ticketKey(url: string, c: Pick<JiraLogin, 'site'>): string {
   let u: URL
   try {
@@ -343,10 +272,6 @@ export function ticketKey(url: string, c: Pick<JiraLogin, 'site'>): string {
   return m[1]
 }
 
-// Attaches the screenshots, then posts the comment; gives the comment's
-// link. A screenshot already on the ticket under its name and size (from an
-// attempt that failed after uploading) isn't sent twice. `sources` are the
-// files the agent named, which the text may name a screenshot by.
 export async function comment(cx: RunCx, url: string, body: string, images: readonly string[], sources: readonly string[] = []): Promise<string> {
   const c = config(cx.env)
   const key = ticketKey(url, c)
@@ -360,15 +285,11 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
     for (const [path, data] of pictures) {
       const name = attached.get(path) as string
       if (have.has(`${name}\0${data.length}`)) continue
-      // Past the approval's time limit the next step isn't begun: a POST cut
-      // off part way could post twice on a retry.
       cx.clock.inTime('attaching the screenshots')
       await upload(cx, c, root, key, name, data)
       log.info('screenshot attached', { id: key, path, bytes: data.length })
     }
   }
-  // By file name only where one screenshot has it: two that share it
-  // (screens/01.png, terminal/01.png) are placed by their paths.
   const count = new Map<string, number>()
   for (const p of attached.keys()) count.set(lastPart(p), (count.get(lastPart(p)) ?? 0) + 1)
   const lookup = new Map(attached)
@@ -390,10 +311,6 @@ export async function comment(cx: RunCx, url: string, body: string, images: read
   return link
 }
 
-// ------------------------------------------------------------ the proposal
-
-// The ticket where a PR would be, so the tray and the store read it the
-// same way.
 export function ticketInfo(url: string): Stored['pr'] {
   const m = /\/browse\/([A-Z][A-Z0-9_]*-\d+)/.exec(url)
   if (!m) throw new ProposeError(422, 'invalid', `Not a Jira ticket link: ${url}`, 'ticket')
@@ -402,17 +319,12 @@ export function ticketInfo(url: string): Stored['pr'] {
 
 const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
 
-// The n-th of a proposal's screenshot copies (copyIn), as approving it
-// attaches them, with its type; null when it has no such copy. The proposal's
-// file is the agent's to write, so a path in it that isn't one of dominusd's
-// copies, or isn't a picture, is never read out.
 export function shotOf(p: { kind?: unknown; images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
   const images = p.kind === 'jira' && Array.isArray(p.images) ? p.images : []
   const path = Number.isInteger(n) && n >= 0 ? images[n] : undefined
   if (typeof path !== 'string' || !isAbsolute(path)) return null
   const store = realPath(join(file('images', env), 'proposals'))
   const real = realPath(path)
-  // images/proposals/<batch>/<i>/<name>, as copyIn lays them out.
   const parts = real.startsWith(`${store}${sep}`) ? real.slice(store.length + 1).split(sep) : []
   if (parts.length !== 3) return null
   let data: Buffer
@@ -426,8 +338,6 @@ export function shotOf(p: { kind?: unknown; images?: unknown }, n: number, env: 
   return { bytes: data, type: typeOf(data), name: lastPart(real) }
 }
 
-// Each screenshot copied into dominusd's images store, under its own name
-// (which it's attached under), so the agent may delete its own.
 function copyIn(env: Env, shots: readonly { real: string; data: Buffer }[]): string[] {
   const batch = join(file('images', env), 'proposals', `${Date.now()}-${randomBytes(4).toString('hex')}`)
   return shots.map(({ real, data }, i) => {
@@ -472,8 +382,6 @@ async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   return {
     kind: 'jira',
     ...headed({ subject: String(pr.number), action: 'Jira comment', detail: n ? `${n} screenshot${n !== 1 ? 's' : ''}` : '' }),
-    // One pending comment per session: a tester's evidence proposed again
-    // replaces its own, never a worker's comment on the same ticket.
     key: `jira:${who.session}`,
     pr,
     body,
@@ -483,7 +391,6 @@ async function buildJira(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   }
 }
 
-// An approved comment, as approved, posted.
 async function posted(p: Stored, cx: RunCx): Promise<Ran> {
   const images = Array.isArray(p.images) ? p.images.map(String) : []
   const sources = Array.isArray(p.image_sources) ? p.image_sources.map(String) : []

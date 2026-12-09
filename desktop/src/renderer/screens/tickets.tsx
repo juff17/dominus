@@ -1,12 +1,6 @@
-// Tickets: your team's sprint board from Jira, unassigned and yours, and a
-// worker, reviewer and tester to start on a ticket. A card dragged to another
-// column of its lane moves the ticket in Jira too.
-
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
-
-// Why the main process couldn't open it (no editor, not a web link), said.
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; agents: Record<Role, string | null> }
@@ -15,7 +9,6 @@ type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?:
 type View = {
   showDone: boolean
   missing: string[]
-  // Whether each .env key is set, never its value.
   setup: { env: Record<string, boolean>; envFile: string; board: string; team: string; mcp: boolean | null; check: Check }
   fetch: { state: 'idle' | 'loading' | 'failed'; why?: string; err?: string }
   fetchedAt: number
@@ -30,16 +23,9 @@ export function Tickets() {
   const { snapshot } = useLive()
   const { data, error, reload } = useApi<View>('/v1/tickets')
   const [picking, setPicking] = useState(false)
-  // The card being dragged, and the column it's over (`lane:column`).
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState('')
-  // Cards dropped on a column, shown there until dominusd answers the move;
-  // its own view then says where they are.
   const [placed, setPlaced] = useState<Record<string, string>>({})
-  // dominusd reads Jira in the background and says nothing when it's done,
-  // so the screen asks again while a read, the check or the MCP lookup runs.
-  // The lookup runs only for Setup, with no board: with one, an MCP answer
-  // that aged out of its cache stays unknown, and would poll for ever.
   const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
   useEffect(() => {
     if (!pending) return
@@ -50,8 +36,6 @@ export function Tickets() {
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = data.tickets.find(t => t.key === route.id)
   const columnOf = (t: Ticket) => placed[t.key] ?? t.column
-  // A drop counts only on another column of the card's own lane: the lane is
-  // the assignee's, which a drag doesn't change.
   const takes = (lane: Ticket['lane'], column: string) => !!drag && drag.lane === lane && drag.column !== column
   const drop = (d: Drag, column: string) => {
     setPlaced(p => ({ ...p, [d.key]: column }))
@@ -116,7 +100,6 @@ export function Tickets() {
                             if (over !== spot) setOver(spot)
                           }}
                           onDragLeave={e => {
-                            // Leaving for one of its own cards is still over it.
                             if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && over === spot) setOver('')
                           }}
                           onDrop={e => {
@@ -132,7 +115,6 @@ export function Tickets() {
                             <span>{c.name}</span>
                             <span class="pill">{cards.length}</span>
                           </span>
-                          {/* Done folds to a count unless Settings › Tickets says show it. */}
                           {(c.phase !== 'done' || data.showDone) &&
                             cards.map(t => {
                               const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
@@ -198,8 +180,6 @@ export function Tickets() {
 
 const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
 
-// The lines to put in .env: fixed text, never the file's
-// own values.
 const ENV_TEMPLATE = [
   '# in .env (install copied it from .env.example):',
   'JIRA_SITE=https://<site>.atlassian.net',
@@ -220,8 +200,6 @@ const MARK = {
   wait: { glyph: '…', color: 'var(--subtext0)' },
 }
 
-// Setup walks the .env keys, the board, the
-// Atlassian MCP and a test call, until there's a board to show.
 function Setup({ v, pick }: { v: View; pick: () => void }) {
   const u = v.setup
   const keysMissing = JIRA_KEYS.filter(k => !u.env[k])
@@ -345,8 +323,6 @@ function BoardPicker({ close }: { close: () => void }) {
   const [q, setQ] = useState('')
   const [boards, setBoards] = useState<{ id: string; name: string; project?: string }[] | null>(null)
   const [why, setWhy] = useState('')
-  // Only the newest search's answer shows: an older one that comes back
-  // last would replace it.
   const asked = useRef(0)
   const search = async () => {
     const mine = ++asked.current

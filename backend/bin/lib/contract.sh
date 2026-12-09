@@ -1,5 +1,4 @@
 # shellcheck shell=bash
-# Made from core/contract.json by `node core/contract.ts sh`; edit that, not this.
 # shellcheck disable=SC2034
 AH_RUN=${XDG_RUNTIME_DIR:-/tmp}/agent-hub
 AH_STATE=${XDG_STATE_HOME:-$HOME/.local/state}/agent-hub

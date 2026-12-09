@@ -1,12 +1,6 @@
-// Work a view must let finish before it quits: starting agents records them
-// only at its end, so quitting halfway would leave one started and
-// unrecorded, or not started at all.
-
 export type Work = {
-  // Returns the same promise, held until it settles.
   track<T>(work: Promise<T>): Promise<T>
   busy(): boolean
-  // Includes work tracked while it waits.
   settled(): Promise<void>
 }
 

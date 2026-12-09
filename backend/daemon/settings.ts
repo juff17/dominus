@@ -1,6 +1,3 @@
-// Settings and your prompt files under ~/.config/dominus/prompts. A change
-// goes through settings.ts, which checks it against its row.
-
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { readTextFile, writeAtomic } from '../core/json.ts'
@@ -12,7 +9,6 @@ import { fileVersion } from '../core/versions.ts'
 import type { Context } from './context.ts'
 import { type Route, invalid, notFound, objectBody, ok, route, str } from './http.ts'
 
-// A row as JSON: a RegExp becomes its source.
 function rowView(r: object, values: Record<string, unknown>) {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(r)) out[k] = v instanceof RegExp ? v.source : v
@@ -25,9 +21,6 @@ export function settingsView() {
   return { sections: SECTIONS.map(s => ({ id: s.id, group: s.group, name: s.name, where: s.where, rows: s.rows.map(r => rowView(r, values)) })) }
 }
 
-// A value as it was meant from what was typed: hosts without their scheme,
-// a list with the words it must keep. Done here, so every client's change
-// is cleaned up the same way.
 function cleaned(r: SettingRow | undefined, v: unknown): unknown {
   const text = typeof v === 'string' ? v : Array.isArray(v) && v.every(x => typeof x === 'string') ? v.join(',') : null
   if (!r || text === null) return v
@@ -36,8 +29,6 @@ function cleaned(r: SettingRow | undefined, v: unknown): unknown {
   return v
 }
 
-// Every key of a change checked before any is saved: its row and its value.
-// A change that fails saves nothing.
 function check(o: Record<string, unknown>): SettingRow[] {
   for (const [key, value] of Object.entries(o)) o[key] = cleaned(BY_KEY.get(key) as SettingRow | undefined, value)
   const rows = Object.entries(o).map(([key, value]) => {
@@ -52,24 +43,20 @@ function check(o: Record<string, unknown>): SettingRow[] {
 const isPrompt = (id: string): id is PromptId => (PROMPT_IDS as readonly string[]).includes(id)
 
 export function settingsRoutes(ctx: Context): Route[] {
-  // Changed from the desktop, or by hand in the file.
   ctx.resource('/v1/settings', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id))))
   return [
     route('GET', '/v1/settings', 'read', () => ok(settingsView())),
 
-    // Every key is checked before any is saved.
     route('PATCH', '/v1/settings', 'admin', async req => {
       const o = objectBody(await req.body())
       if (!Object.keys(o).length) throw invalid('body', 'name at least one setting')
       const rows = check(o)
-      // One write: a failure saves none of it.
       setMany(Object.fromEntries(rows.map(r => [r.key, o[r.key]])) as Partial<Record<SettingKey, never>>)
       ctx.log.info('settings changed', { keys: Object.keys(o) })
       return ok(settingsView())
     }),
 
-    // Every setting at once.
     route('DELETE', '/v1/settings', 'admin', () => {
       resetAll()
       ctx.log.info('settings reset', {})

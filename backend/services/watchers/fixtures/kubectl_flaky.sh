@@ -1,7 +1,4 @@
 #!/bin/sh
-# Stands in for kubectl: `get pods` prints $FAKE_PODS, while `logs` is
-# refused the first two times and then stays up for a few seconds. Each call
-# is logged to $FAKE_CALLS.
 echo "$@" >> "$FAKE_CALLS"
 case " $* " in
   *" get pods "*) cat "$FAKE_PODS" ;;

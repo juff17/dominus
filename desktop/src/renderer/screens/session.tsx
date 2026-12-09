@@ -1,6 +1,3 @@
-// Session: the agents down the side, the chosen one's live terminal, and
-// what it runs with.
-
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
@@ -15,18 +12,9 @@ const GROUPS: [State, string][] = [
   ['idle', 'IDLE'],
 ]
 
-// Only a Done or Idle agent closes: a busy one would
-// lose what it's doing. One outside the layout closes where it runs.
 const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
 const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
 
-// Stop in the header and × on a row: dominusd's close (services/agents.ts
-// closeQuestion), monitors and all. Settings › App › Hub › Ask before
-// stopping a background agent turns the question off for a background
-// agent; a tab that closes takes its scrollback, so that always asks.
-// One stop at a time per agent: a double click would run claude stop twice,
-// and the second's failure would cover the first one's word. Once it's
-// done another may go: on a stopped agent it stops it for good.
 const stopping = new Set<string>()
 async function stopAgent(a: Agent, askFirst: boolean): Promise<void> {
   if (stopping.has(a.id)) return
@@ -39,7 +27,6 @@ async function stopAgent(a: Agent, askFirst: boolean): Promise<void> {
       const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`
       if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return
     }
-    // The way the question said it would close: dominusd refuses another.
     await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })
   } finally {
     stopping.delete(a.id)
@@ -50,18 +37,9 @@ export function Session() {
   const { snapshot } = useLive()
   const { route } = useNav()
   const [q, setQ] = useState('')
-  // Asks until Settings says not to, and while the settings are still coming.
   const askFirst = useSetting('hub.askStopAgent') !== false
-  // The board's lanes: a watcher that needs you is listed, as on the board.
   const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId)
-  // The agent asked for, and only it: one that ended doesn't hand its live
-  // terminal, keys and all, to whichever agent is first, and opened with
-  // none named, the first is pinned into the route at once.
   const a = usePinned(agents, 'agentId')
-  // An agent that ends (quit in its tab) while its shell shows keeps its
-  // view, and the shell, until you leave: the shell may run a dev server.
-  // One closed, here or elsewhere, takes its shell with it, which ends
-  // the view's terminal and so the view.
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
   const [shellOf, setShellOf] = useState<string | null>(null)
@@ -112,39 +90,25 @@ export function Session() {
   )
 }
 
-// How often Changes reads git again while it shows, besides after each of
-// the agent's tool calls: an edit made elsewhere shows within this.
 const CHANGES_EVERY_MS = 8000
 
-// Why a note can't be typed into the agent now, or ''. A permission prompt
-// or a question on its screen would take the Enter as its answer.
 function noteBlockOf(a: Agent): string {
   if (a.isStopped) return `${nameOf(a)} is stopped: restart it to send it a note`
-  // A dialog it couldn't pin to one tool call reads as input: Enter would
-  // answer that too.
   if (a.need === 'permission' || a.need === 'question' || a.need === 'input') return `${nameOf(a)} is waiting on you: answer it in Terminal first`
   return ''
 }
 
 function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
   const [tab, setTab] = useState(first === 'shell' || first === 'changes' ? first : 'terminal')
-  // Leaving the shell only lets go of it: it's the agent's terminal on the
-  // tab server (ShellTerminal), so the Shell tab again finds it as it was.
   useEffect(() => {
     onShell(tab === 'shell')
     return () => onShell(false)
   }, [tab])
-  // In a narrow window the Inspector is folded away (app.css .inspector)
-  // and shows over the terminal while this is on.
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
-  // An ended agent's view, held for its shell, has no diagrams to read: the
-  // 404 would show as a failed read.
   const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
-  // What the agent changed, read again after each of its tool calls and,
-  // while the tab shows, every few seconds. Its count is the tab's.
   const [view, setView] = useState<ChangeView>({ space: false })
   const [tick, setTick] = useState(0)
   useEffect(() => {
@@ -153,8 +117,6 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
     return () => clearInterval(t)
   }, [tab])
   const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
-  // Changes stays put once opened, so going back finds the same file; the
-  // agent's terminal runs on behind it, for notes to be typed into.
   const [changesOpened, setChangesOpened] = useState(tab === 'changes')
   if (tab === 'changes' && !changesOpened) setChangesOpened(true)
   const ticket = useTicketOf(a)
@@ -177,7 +139,6 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               </span>
             )}
             <span class="sub" style={{ fontSize: 12 }}>
-              {/* How long it's been as it is, counted as its card counts it (ageOf). */}
               {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
             </span>
           </span>
@@ -210,7 +171,6 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               Restart
             </button>
           ) : (
-            // Only a Done or Idle agent closes.
             <button
               type="button"
               class="b b-danger"
@@ -232,7 +192,6 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'It has ended: its changes are in its folder' : undefined} onClick={() => setTab('changes')}>
             Changes {changes.data && <span class="pill">{changes.data.files.length}</span>}
           </button>
-          {/* With none drawn there is nothing of this agent's to open. */}
           <button type="button" role="tab" class="tab" aria-selected="false" disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => go({ screen: 'diagrams', agentId: a.id })}>
             Diagrams <span class="pill">{ndiagrams}</span>
           </button>
@@ -241,11 +200,8 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               typer.current = t
             }} />}
         {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
-        {/* An exit typed there ends the shell, and the tab with it; one
-            that failed stays up, to show why. */}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
       </section>
-      {/* Changes takes the width the Inspector would: a diff needs it. */}
       {tab !== 'changes' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
     </>
   )
@@ -256,10 +212,6 @@ function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boo
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
   const [n, setN] = useState(0)
-  // Asked again when what it attaches to changes (the tab it's in, its job),
-  // so it never shows another tab the old one's session fell to. A terminal
-  // that's up needs no dominusd: one dropping leaves it be. One that
-  // couldn't be had is asked for again once dominusd answers.
   const where = `${a.pane?.session ?? ''}:${a.pane?.window ?? ''}:${a.jobId ?? ''}`
   useEffect(() => {
     let gone = false
@@ -292,10 +244,6 @@ function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boo
   return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} onTyper={onTyper} />
 }
 
-// The Shell tab: the agent's own terminal on the tab server (bin/dominus-term),
-// made in its folder the first time. Leaving lets go of it and what runs in it carries on;
-// closing the agent ends it. Asked for once per opening: the folder it was
-// made in stays its own, as the agent moves on (EnterWorktree).
 function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')
@@ -334,11 +282,6 @@ type TicketView = {
 }
 type TicketOf = { key: string; role: string; url: string | null; title: string }
 
-// The ticket the Tickets screen started this agent on, as its worker,
-// reviewer or tester; null for any other agent, one that ran
-// /dominus:ticket-work itself included. dominusd keeps the link while the
-// agent is listed, so it holds after the ticket leaves the board. The title
-// is the board's, '' off it.
 function useTicketOf(a: Agent): TicketOf | null {
   const view = useApi<TicketView>('/v1/tickets')
   const s = view.data?.sessions?.[a.id]
@@ -352,7 +295,6 @@ function Inspector({ a, ticket, open, close }: { a: Agent; ticket: TicketOf | nu
   const ctx = Math.round(ctxPct(a))
   return (
     <aside class={`stack inspector ${open ? 'open drawer' : ''}`} aria-label="Inspector">
-      {/* Over the terminal it hides the Details button that opened it. */}
       <button type="button" class="icon-btn only-narrow" aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
         <Icon d={ICON.close} size={14} width={2} />
       </button>

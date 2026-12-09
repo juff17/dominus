@@ -1,7 +1,3 @@
-// The jira kind: a tester's or worker's comment is posted by dominusd
-// itself, exactly as approved, with its screenshots. Jira is a fake fetch
-// that records every request; nothing reaches a real site. Ported from the
-// Jira cases of the dominus plugin's test_skill_approvals.py.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -23,7 +19,6 @@ const noExec: Exec = async () => ({ ok: false, out: '', err: 'nothing here runs 
 
 type Req = { method: string; url: string; headers: Record<string, string>; body?: Uint8Array | string; redirect: string }
 
-// Jira, answering by path: a number fails with that status.
 function fakeJira(answers: Record<string, unknown> = {}) {
   const calls: Req[] = []
   const all: Record<string, unknown> = { '/rest/api/2/issue/ENG-412/comment': { id: '10001' }, ...answers }
@@ -36,15 +31,12 @@ function fakeJira(answers: Record<string, unknown> = {}) {
   return { calls, fetch, paths: () => calls.map(c => [c.method, new URL(c.url).pathname]) }
 }
 
-// A sandbox: the .env, the state folder with a test run's screenshot, and
-// proposing and approving as dominusd does.
 function box(t: TestContext, envText = CLASSIC) {
   const root = mkdtempSync(join(tmpdir(), 'jira-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const envFile = join(root, '.env')
   writeFileSync(envFile, envText)
   const env: Record<string, string | undefined> = { HOME: root, DOMINUS_ENV_FILE: envFile, XDG_STATE_HOME: join(root, 'state') }
-  // Screenshots come from a test run's folder.
   const runs = join(root, 'state', 'agent-hub', 'runs', 'ENG-412', 'test-1')
   mkdirSync(runs, { recursive: true })
   const shot = join(runs, '01-upload.png')
@@ -88,7 +80,6 @@ test('approving posts the approved text and its screenshots, from dominusd’s o
   assert.deepEqual(readFileSync(copy), PNG)
   assert.deepEqual(p.image_sources, [realpathSync(b.shot)])
   assert.equal(fake.calls.length, 0, 'nothing goes to Jira until it’s approved')
-  // The agent may delete its own once it's proposed.
   unlinkSync(b.shot)
   const edited = 'Tested on **3f9a1c2**: all 12 cases pass.\n\n![The upload page](01-upload.png)'
   assert.deepEqual(await b.approve({ ...p, body: edited }), { message: 'Posted to ENG-412', extra: { url: 'https://acme.atlassian.net/browse/ENG-412?focusedCommentId=10001' } })
@@ -198,8 +189,6 @@ test('only pictures go up, only from a test run’s folder or the images store, 
   await assert.rejects(b.propose({ body: 'x', images: ['relative.png'] }), refused('invalid', /absolute path/))
   const fake = b.jira()
   const p = await b.propose({ body: 'x', images: [b.shot] })
-  // The file is the agent's to write: what it names after proposing is
-  // checked again.
   await assert.rejects(b.approve({ ...p, images: [key] }), /Not a picture/)
   await assert.rejects(b.approve({ ...p, images: [elsewhere] }), /Not in a test run's folder/)
   await assert.rejects(b.approve({ ...p, images: [], pr: { ...p.pr, url: 'https://evil.example/browse/ENG-412' } }), /isn't on the hub's Jira site/)
@@ -230,8 +219,6 @@ test('screenshots that share a name are told apart, copies and all', async t => 
   assert.ok(uploads[1].includes('filename="01-upload-2.png"'))
   assert.deepEqual(JSON.parse(String(fake.calls.at(-1)?.body)), { body: 'Both.\n\n!01-upload.png|thumbnail!\n!01-upload-2.png|thumbnail!' })
 })
-
-// ------------------------------------------------------------ Markdown to wiki markup
 
 test('Markdown becomes wiki markup', () => {
   const md =

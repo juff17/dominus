@@ -1,4 +1,3 @@
-// The read-only agent's rules: they only ever tighten what they're laid on.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 

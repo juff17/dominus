@@ -1,7 +1,3 @@
-// 'uncaughtExceptionMonitor' runs ahead of Node's own handling without
-// replacing it, and sees unhandled rejections too, so stderr and the exit code
-// stay Node's: the bin/ scripts rely on them.
-
 import type { Logger } from './log.ts'
 
 type CrashSource = Pick<NodeJS.Process, 'on'>

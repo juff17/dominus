@@ -8,7 +8,6 @@ import { launch } from '../../agents/launch.ts'
 import { chosenFolderSetting } from '../../settings/settings.ts'
 import { FILING_TIMEOUT_MS, type Here, type Item, type NewItem, INSTALLED_CLI, KEEP_DONE_MS, STALE_LOCK_MS, add, age, category, change, filerAlive, filerMessage, filingState, fill, find, handoffHere, handoffPlace, handoffSpec, inGit, knownRepos, moveOldStore, load, newId, prune, remove, removeIf, replaceFiling, repoOf, taskType } from './store.ts'
 
-// No settings file, so every setting reads as its default.
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 
@@ -48,7 +47,6 @@ test('a folder outside any repo is labelled none', async () => {
 test('ids are new and lengthen once short ones run out', () => {
   const items = [{ id: '000' }]
   let calls = 0
-  // Every 3-character try comes out 000.
   const stuck = () => (calls++ < 60 ? 0 : 0.5)
   assert.equal(newId(items, stuck).length, 4)
   assert.match(newId([]), /^[0-9a-z]{3}$/)
@@ -111,12 +109,9 @@ test('a filing fails on an error, or once it has run too long', () => {
   assert.equal(filingState({ filing: { started: now - 1000 } }, now), 'filing')
   assert.equal(filingState({ filing: { started: now - 1000, error: 'claude exited' } }, now), 'failed')
   assert.equal(filingState({ filing: { started: now - FILING_TIMEOUT_MS - 1 } }, now, FILING_TIMEOUT_MS), 'failed')
-  // Past the timeout, a filer still running is still filing: its limit
-  // was lowered since, or the clock jumped while the machine slept.
   const late = { filing: { started: now - FILING_TIMEOUT_MS - 1, pid: 4321 } }
   assert.equal(filingState(late, now, FILING_TIMEOUT_MS, () => true), 'filing')
   assert.equal(filingState(late, now, FILING_TIMEOUT_MS, () => false), 'failed')
-  // A filer that died early has failed at once, not once the timeout passes.
   assert.equal(filingState({ filing: { started: now - 1000, pid: 4321 } }, now, FILING_TIMEOUT_MS, () => false), 'failed')
   assert.equal(filingState({ filing: { ...late.filing, error: 'no' } }, now, FILING_TIMEOUT_MS, () => true), 'failed')
 })
@@ -191,7 +186,6 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   const spec = handoffSpec(it, {}, all)!
   assert.equal(spec.cwd, '/r/dot', 'a worktree agent starts from the main checkout')
   assert.equal(spec.name, 'make-todo-edit-show-k2x')
-  // A long title leaves room for the id, so two such todos get two names.
   const long = (id: string, where: string) => handoffSpec({ ...it, id, title: `Investigate authentication middleware timeouts on ${where}` }, {}, all)!.name
   assert.equal(long('k2x', 'staging'), 'investigate-authentication-middlewar-k2x')
   assert.notEqual(long('k2x', 'staging'), long('p7q', 'prod'))

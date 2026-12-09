@@ -1,8 +1,3 @@
-// What the three watchers share: the [tag] event lines Claude Code's Monitor turns into
-// notifications, the per-session state file under the cache folder, the lock
-// that keeps one watcher per session, the failures a poll retries, a stop the
-// user made from Monitors, and tray notes.
-
 import { type Stats, closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, readdirSync, statSync, unlinkSync, writeSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
@@ -17,9 +12,6 @@ import { writeNote } from '../notes.ts'
 import { ApiError } from '../../core/forge.ts'
 import { ShapeError, cut, isDict, length, show } from './reply.ts'
 
-// ------------------------------------------------------------ ending
-
-// Ends a watcher's main with an exit code.
 export class Exit extends Error {
   readonly code: number
   constructor(code: number) {
@@ -29,8 +21,6 @@ export class Exit extends Error {
   }
 }
 
-// What must happen however the process ends (a lock let go, a child
-// stopped): run on process.exit, which SIGTERM and a closed stdout reach.
 const cleanups: (() => void)[] = []
 let hooked = false
 export function onExit(fn: () => void): () => void {
@@ -41,7 +31,6 @@ export function onExit(fn: () => void): () => void {
         try {
           f()
         } catch {
-          // The process is ending: nothing is left to tell.
         }
       }
     })
@@ -53,9 +42,6 @@ export function onExit(fn: () => void): () => void {
   }
 }
 
-// SIGTERM ends the watcher through process.exit, so its cleanups run: the
-// hub's Monitors, a re-arm taking over and Claude Code all stop a watcher
-// with SIGTERM, and 143 is the shell's code for a process SIGTERM ended.
 export function exitOnSigterm(log: Logger): void {
   process.on('SIGTERM', () => {
     log.info('watcher stopped', { signal: 15 })
@@ -65,15 +51,9 @@ export function exitOnSigterm(log: Logger): void {
 
 const pause = (ms: number): void => void Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 
-// ------------------------------------------------------------ events
-
 export type Write = (line: string) => void
 export type Emit = (tag: string, msg: unknown) => void
 
-// One line on stdout, written whole before the next event, straight to the
-// file descriptor: stdout is the Monitor's, and a line held in a buffer
-// would reach it late. Nobody reading any more (the Monitor gone) ends the
-// watcher, so it stops holding its lock.
 export function stdoutWriter(log: Logger): Write {
   return line => {
     const buf = Buffer.from(`${line}\n`, 'utf8')
@@ -96,9 +76,6 @@ export function stdoutWriter(log: Logger): Write {
   }
 }
 
-// emit(tag, msg): one "[tag] msg" line, and the same event in the log. A
-// check, job or workflow name is anyone's to write: a line break in one would
-// put a made-up event on the next line of the stream.
 export function emitter(log: Logger, write: Write): Emit {
   return (tag, msg) => {
     const text = (typeof msg === 'string' ? msg : String(msg)).replace(/[\r\n\x0b\x0c\x1c-\x1e\x85\u2028\u2029]+/gu, ' ')
@@ -107,39 +84,24 @@ export function emitter(log: Logger, write: Write): Emit {
   }
 }
 
-// ------------------------------------------------------------ failures
-
-// After the first [error], a failure still going on is told again this many
-// times as many polls later, so a long outage isn't told only once.
 export const ERROR_REPEAT = 10
-// The seconds a watcher's first call waits before each try again while the
-// network is out: a re-arm right after a laptop wakes often comes before the
-// network, and [setup] then would end a watch of hours for a blip.
 export const FIRST_CALL_WAITS: readonly number[] = [5, 10, 20, 40]
-// A refusal: a 4xx but 429, and not a 403 that's GitHub's rate limit.
 const CLIENT_ERROR = /^(?![\s\S]*rate limit)[\s\S]*\bHTTP 4(?!29)\d\d\b/i
 
-// The fields a log line gives a failure.
 export const errFields = (e: unknown): { err: string } => ({ err: errorMessage(e) })
 
-// A file or process call the system refused (ENOENT, EACCES and the like).
 export const isSystemError = (e: unknown): boolean => {
   const code = errCode(e)
   return typeof code === 'string' && /^E[A-Z0-9]+$/.test(code)
 }
 
-// A failed call (a timeout among them) or the network.
 export const isNetwork = (e: unknown): boolean => e instanceof ApiError || isSystemError(e)
-// A body of an unexpected shape, which is also how a bug in a watcher shows.
 export const isShape = (e: unknown): boolean => e instanceof ShapeError || e instanceof TypeError || e instanceof RangeError || e instanceof SyntaxError
 export const isRetryable = (e: unknown): boolean => isNetwork(e) || isShape(e)
 
 export const sleepS = (seconds: number): Promise<void> => new Promise(resolve => setTimeout(resolve, seconds * 1000))
 export type Sleep = (seconds: number) => Promise<void>
 
-// call(), tried again after each of `waits` seconds while it fails on the
-// network. The last failure is thrown. Anything else (auth, a reply of the
-// wrong shape) is thrown at once.
 export async function firstCall<T>(call: () => Promise<T>, log: Logger, waits: readonly number[] = FIRST_CALL_WAITS, sleep: Sleep = sleepS): Promise<T> {
   for (let i = 0; ; i++) {
     try {
@@ -147,7 +109,6 @@ export async function firstCall<T>(call: () => Promise<T>, log: Logger, waits: r
     } catch (err) {
       if (!(err instanceof ApiError)) throw err
       const wait = waits[i]
-      // A refusal (404, 403, 422) won't pass by waiting. A rate limit may.
       if (wait === undefined || CLIENT_ERROR.test(err.message)) throw err
       log.warn('first call failed', { ...errFields(err), retry_ms: wait * 1000 })
       await sleep(wait)
@@ -155,48 +116,35 @@ export async function firstCall<T>(call: () => Promise<T>, log: Logger, waits: r
   }
 }
 
-// What [error] says after `failures` failed polls in a row.
 export function failureText(failures: number, err: unknown): string {
   if (isNetwork(err)) return `API calls failed ${failures} polls in a row, still retrying: ${errorMessage(err)}`
   return `replies could not be read ${failures} polls in a row (a changed API, or a bug in the watcher), still retrying: ${errorMessage(err)}`
 }
 
-// Logs a failed poll, and tells [error] once failures reach errorAfter, then
-// again every ERROR_REPEAT times that many.
 export function pollFailed(emit: Emit, log: Logger, failures: number, errorAfter: number, err: unknown, message = 'poll failed'): void {
   log.warn(message, { failures, ...errFields(err) })
   if (failures === errorAfter || (failures > errorAfter && failures % (errorAfter * ERROR_REPEAT) === 0)) emit('error', failureText(failures, err))
 }
 
-// text on one line, cut to limit characters.
 export function flat(text: unknown, limit: number): string {
   if (!text) return ''
   const one = show(text).split(/\s+/).filter(Boolean).join(' ')
   return length(one) <= limit ? one : `${cut(one, limit - 1)}…`
 }
 
-// ------------------------------------------------------------ state
-
 export type State = Record<string, unknown> & { events: Set<unknown> }
 
-// True the first time key is seen in state.events, which keeps it.
 export function once(state: State, key: string): boolean {
   if (state.events.has(key)) return false
   state.events.add(key)
   return true
 }
 
-// Where a watcher keeps a target's files: name, with any character outside
-// `safe` made _, in the skill's folder under XDG_CACHE_HOME.
 export function cacheBase(skill: string, name: string, safe = 'A-Za-z0-9_.-'): string {
   const root = process.env.XDG_CACHE_HOME ?? join(process.env.HOME ?? homedir(), '.cache')
   return join(root, skill, name.replace(new RegExp(`[^${safe}]`, 'gu'), '_'))
 }
 
-// Every session's files for one target: <base>.<session>.json, and a
-// babysit's <base>.<session>.notes.json. A session id has no dot, so another
-// target whose name only starts like this one's isn't taken for one of its
-// sessions.
 export function stateFiles(base: string): string[] {
   const name = basename(base)
   let names: string[]
@@ -211,8 +159,6 @@ export function stateFiles(base: string): string[] {
     .map(f => join(dirname(base), f))
 }
 
-// The state file for this session. Other sessions' files for the same target,
-// but those in keep, are removed, so a new session starts clean.
 export function sessionState(base: string, session: string, keep: readonly string[] = []): string {
   const mine = `${base}.${session}.json`
   const kept = new Set([mine, ...keep])
@@ -227,8 +173,6 @@ export function sessionState(base: string, session: string, keep: readonly strin
   return mine
 }
 
-// The saved state, its `sets` lists back as sets. Null for none or one that
-// can't be read.
 export function loadState(path: string, sets: readonly string[] = ['events']): State | null {
   try {
     const data: unknown = JSON.parse(readFileSync(path, 'utf8'))
@@ -243,8 +187,6 @@ export function loadState(path: string, sets: readonly string[] = ['events']): S
   }
 }
 
-// `data` marked with the Claude session writing it, so a file leads back to
-// that session's transcript. Outside Claude it keeps the one it has.
 export function stampSession(data: Record<string, unknown>): Record<string, unknown> {
   const session = process.env.CLAUDE_CODE_SESSION_ID
   return session ? { ...data, claude_session: session } : data
@@ -257,14 +199,6 @@ export function saveState(path: string, state: Record<string, unknown>, sets: re
   writeAtomic(path, JSON.stringify(stampSession(out)))
 }
 
-// ------------------------------------------------------------ locks
-
-// A watcher's lock: a file made new (O_EXCL) holding its pid and the pid's
-// start time, the start telling a live holder from a pid used again since.
-// Node has no flock, so a holder that died leaves a file whose pid no
-// longer runs, which the next taker clears.
-// The lock folders are under ~/.cache, which a sandboxed agent can write: a
-// link or FIFO put at the path is taken away, never opened through.
 export type Held = { path: string; release: () => void }
 
 const held = new Set<string>()
@@ -290,8 +224,6 @@ function drop(path: string): void {
   }
 }
 
-// The lock at `path`, or null while a live process holds it, this one
-// included.
 export function takeLock(path: string): Held | null {
   mkdirSync(dirname(path), { recursive: true })
   if (held.has(path)) return null
@@ -333,7 +265,6 @@ export function takeLock(path: string): Held | null {
     }
     const h = holder(text)
     if (h && alive(h)) return null
-    // Empty and new: another taker is between making it and writing to it.
     if (!text && Date.now() - st.mtimeMs < 2000) return null
     drop(path)
   }
@@ -345,11 +276,9 @@ function releaseLock(path: string): void {
   try {
     if (holder(readFileSync(path, 'utf8'))?.pid === process.pid) unlinkSync(path)
   } catch {
-    // Gone already, or another's since: nothing of ours to remove.
   }
 }
 
-// Whether a live process holds the lock at `path`, checked without taking it.
 export function lockHeld(path: string): boolean {
   try {
     if (!statSync(path).isFile()) return false
@@ -360,13 +289,8 @@ export function lockHeld(path: string): boolean {
   }
 }
 
-// ------------------------------------------------------------ stops
-
-// A stop request the session never re-armed for must not block a watch
-// started later.
 export const MAX_AGE = 3600
 
-// A shell line's words, as sh quotes them, or null for one it can't split.
 export function shellWords(line: string): string[] | null {
   const words: string[] = []
   let word = ''
@@ -402,7 +326,6 @@ export function shellWords(line: string): string[] | null {
   return words
 }
 
-// args less each option in `ignore` and its value (--since X, --since=X).
 function without(args: readonly string[], ignore: readonly string[]): string[] {
   const out: string[] = []
   let skip = false
@@ -421,9 +344,6 @@ function without(args: readonly string[], ignore: readonly string[]): string[] {
   return out
 }
 
-// Whether `command` (a shell line) runs this watcher with these args, the
-// options in `ignore` aside: a re-arm may give them new values. argv[0] is
-// the command's name as a skill writes it (dominus-watch-pr).
 export function runs(command: string, argv: readonly string[], ignore: readonly string[] = []): boolean {
   const words = shellWords(command)
   if (!words) return false
@@ -436,11 +356,6 @@ export function runs(command: string, argv: readonly string[], ignore: readonly 
   })
 }
 
-// True once for each stop the user made from Monitors on this session's
-// watch with these args. The hub ends the watcher's process, which the
-// session can't tell from a Monitor timeout, and leaves a request holding
-// the monitor's command (markStopped in agents/client.ts): taking it means
-// a start the user asks for later runs.
 export function stoppedByUser(argv: readonly string[], log: Logger, now: () => number = () => Date.now() / 1000, ignore: readonly string[] = []): boolean {
   const session = process.env.CLAUDE_CODE_SESSION_ID
   if (!session) return false
@@ -479,10 +394,6 @@ export function stoppedByUser(argv: readonly string[], log: Logger, now: () => n
   return false
 }
 
-// ------------------------------------------------------------ notes and settings
-
-// A Needs-you row in the Agents tray for this session and pane. One that
-// can't be written is logged and dropped, so the watch it reports on goes on.
 export function trayNote(title: string, message: string, log: Logger): boolean {
   try {
     writeNote(title, message, { session: process.env.CLAUDE_CODE_SESSION_ID ?? '', pane: process.env.TMUX_PANE ?? '', pid: process.pid, tmux: process.env.TMUX ?? '' })
@@ -494,5 +405,4 @@ export function trayNote(title: string, message: string, log: Logger): boolean {
   return true
 }
 
-// The hub's Settings, read on each call so a change reaches a running watch.
 export const settings = (): Settings => load()

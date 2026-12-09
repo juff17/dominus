@@ -1,14 +1,7 @@
-// The Dominus gear as SVG, made from its pixel art (theme/gear-art.ts), so
-// the sidebar and the app's icon draw one mark. theme/build.mjs writes the
-// icon; the sidebar draws the path.
-
 import { type Art, GEAR } from '../../theme/gear-art.ts'
 
 export { GEAR }
 
-// The art as one path in its own pixel units, a rectangle per run of pixels.
-// One path rather than a rectangle each, so an antialiased edge between rows
-// can't show as a seam.
 export function artPath(art: Art): string {
   const parts: string[] = []
   art.forEach((row, y) => {
@@ -17,8 +10,6 @@ export function artPath(art: Art): string {
   return parts.join('')
 }
 
-// The app's icon: the gear on a rounded tile, a 4-unit margin around the
-// 24-unit art, so at 32 and 64 px its pixels land on whole screen pixels.
 export function iconSvg(colours: { gear: string; tile: string; edge: string }): string {
   const size = GEAR.length + 8
   return [

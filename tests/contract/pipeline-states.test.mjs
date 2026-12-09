@@ -1,8 +1,3 @@
-// Contract between the watchers (services/watchers/, pipeline-watch and
-// pr-babysit) and Monitors' Pipelines view (services/monitors/pipelines.ts):
-// the same jobs get the same job and stage states on both sides. The job
-// states are one function both call; a stage's state the watchers roll up
-// themselves (forge.ts stages()), which must agree with Monitors' stageOf.
 import assert from 'node:assert/strict'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -20,7 +15,6 @@ const GITHUB = [
   ['in_progress', null],
   ...['success', 'neutral', 'skipped', 'cancelled', 'stale', 'action_required', 'failure', 'timed_out', 'startup_failure', null, 'something_new'].map(c => ['completed', c]),
 ]
-// [stage, [[status, allow_failure]…]]
 /** @type {[string, [string, boolean][]][]} */
 const STAGES = [
   ['all-passed', [['success', false], ['success', false]]],
@@ -44,9 +38,6 @@ test('the watchers and Monitors give each GitHub job the same state', () => {
   )
 })
 
-// Monitors calls a stage's state passed; the watchers' rollup says it the
-// same, and leaves out a stage whose jobs were all skipped, which Monitors
-// draws skipped.
 test('the watchers and Monitors give each GitLab stage the same state', () => {
   const watcher = name => {
     const jobs = STAGES.find(([n]) => n === name)?.[1] ?? []

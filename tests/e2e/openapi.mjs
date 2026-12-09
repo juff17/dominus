@@ -1,10 +1,3 @@
-// docs/api/openapi.yaml as a checker of dominusd's real responses: which
-// operation a request was, and whether its response fits the schema written
-// for that status and content type. A small JSON Schema subset, the parts
-// the file uses: $ref, type (with 'null'), enum, required, properties,
-// additionalProperties, items, minItems, minLength, minProperties, allOf,
-// oneOf, anyOf.
-
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse } from 'yaml'
@@ -15,7 +8,6 @@ export const spec = parse(readFileSync(SPEC_FILE, 'utf8'))
 
 const METHODS = ['get', 'post', 'put', 'patch', 'delete']
 
-// Every operation: { method, path, re, op }.
 export const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
   METHODS.filter(m => item[m]).map(m => ({
     method: m.toUpperCase(),
@@ -25,7 +17,6 @@ export const operations = Object.entries(spec.paths).flatMap(([path, item]) =>
   })),
 )
 
-// The operation a request was: a literal path wins over a template.
 export function operationOf(method, url) {
   const path = url.split('?')[0]
   const hits = operations.filter(o => o.method === method && o.re.test(path))
@@ -74,7 +65,6 @@ export function validate(schema, value, at = '$') {
   return errs
 }
 
-// Whether a response fits the spec: [] when it does, else what doesn't.
 export function check(method, url, res) {
   const o = operationOf(method, url)
   if (!o) return [`${method} ${url}: no operation in the spec`]

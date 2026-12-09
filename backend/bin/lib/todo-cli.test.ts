@@ -1,8 +1,3 @@
-// Safety: the todo list, the state and log folders and HOME are temp ones,
-// and tmux is never run: tab() gets a fake for the tab server. The command
-// runs in a child process with that environment, through bin/dominus-todo,
-// for add, list, edit, done and rm, which run no Claude.
-//   node --test backend/bin/lib/todo-cli.test.ts
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

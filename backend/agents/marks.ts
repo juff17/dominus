@@ -1,18 +1,9 @@
-// The marks the watch and dominusd leave: which sessions you've looked at
-// (reviewed/, in the state folder, so a re-login doesn't bring every read
-// reply back as Done), which monitors you stopped (stopped/, in the runtime
-// folder, as the monitors themselves end at logout) and the stop requests
-// stops.py takes.
-
 import { copyFileSync, existsSync, mkdirSync, readdirSync, renameSync, rmdirSync, statSync, unlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { errCode, logger, warnOnce } from '../core/log.ts'
 
 const log = logger('watch')
 
-// A file per session in reviewed/, touched when a client marks it seen, and by
-// the watch while a session's tab is in front. Only the live sessions' are read, since the
-// folder keeps every session's since boot until pruneReviews.
 export function reviews(dir: string, ids: Iterable<string>): Map<string, number> {
   const map = new Map<string, number>()
   for (const id of ids) {
@@ -25,23 +16,16 @@ export function reviews(dir: string, ids: Iterable<string>): Map<string, number>
   return map
 }
 
-// Not at once: a session file caught mid-write drops a live session for a
-// tick, and a session resumed soon after keeps its mark.
 export const REVIEW_KEEP_MS = 24 * 60 * 60 * 1000
 
 export const pruneReviews = (dir: string, live: ReadonlySet<string>, now = Date.now(), keep = REVIEW_KEEP_MS): number => pruneMarks(dir, id => live.has(id), now, keep)
 
-// stopped/<session>.<task>: kept while its session lives, and a day after.
 export const pruneStopped = (dir: string, live: ReadonlySet<string>, now = Date.now(), keep = REVIEW_KEEP_MS): number =>
   pruneMarks(dir, name => live.has(name.split('.')[0] ?? ''), now, keep)
 
-// stops.py ignores a request older than its MAX_AGE (an hour) and only
-// takes one for a watcher its own session starts, so a session that never
-// re-armed leaves its request behind for good.
 export const STOP_REQUEST_KEEP_MS = 60 * 60 * 1000
 export const pruneStopRequests = (dir: string, now = Date.now(), keep = STOP_REQUEST_KEEP_MS): number => pruneMarks(dir, () => false, now, keep)
 
-// Removes each mark in `dir` older than `keep` that `kept` doesn't hold on to.
 export function pruneMarks(dir: string, kept: (name: string) => boolean, now = Date.now(), keep = REVIEW_KEEP_MS): number {
   let names: string[] = []
   try {
@@ -65,17 +49,6 @@ export function pruneMarks(dir: string, kept: (name: string) => boolean, now = D
   return removed
 }
 
-// A mark goes once the watch has seen its session gone for `keep`, not a
-// day after the mark was written: a review mark is written when you look,
-// and a session you read on Monday may run until Wednesday, or come back
-// (a stopped job restarted, a tab resumed) after a re-login. Each process
-// counts from when it first saw the session gone, so a restart only waits
-// longer. `sessionOf` is the session a mark's name is for.
-//
-// That clock lives in memory, and dominusd restarts on every new build, on
-// an idle exit and on every login: one that never runs a day straight would
-// never prune. So a mark for a session not live goes too once the mark
-// itself is `stale` old, whatever this process has seen.
 export type GoneMarks = (dir: string, sessionOf: (name: string) => string, live: ReadonlySet<string>, now: number) => number
 
 export const MARK_STALE_MS = 14 * 24 * 3600_000
@@ -116,12 +89,7 @@ export function goneMarks(keep = REVIEW_KEEP_MS, stale = MARK_STALE_MS): GoneMar
   }
 }
 
-// Moves a file, or a folder's files, from where an older version kept it,
-// once: the runtime folder is tmpfs, so a rename across to the state folder
-// fails with EXDEV and it's copied, keeping its time (a review mark's time
-// is what it says). What's already at `to` wins. Returns how many moved.
 export function moveOld(from: string, to: string): number {
-  // XDG_STATE_HOME set to the runtime folder: already where it goes.
   if (resolve(from) === resolve(to)) return 0
   let st: ReturnType<typeof statSync>
   try {
@@ -173,7 +141,6 @@ export function review(dir: string, id: string): void {
   }
 }
 
-// Files <session id>.<task id>, written by markStopped (client.ts).
 export function stoppedTasks(dir: string): Map<string, Set<string>> {
   const map = new Map<string, Set<string>>()
   try {

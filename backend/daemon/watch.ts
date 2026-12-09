@@ -1,7 +1,3 @@
-// The agent watch inside dominusd: one tick a second (agents/tick.ts), which
-// marks the tab glyphs and hands each new state to the API, which every
-// client follows. It was agentd, a process of its own, until the two merged.
-
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { errCode, logger } from '../core/log.ts'
@@ -11,8 +7,6 @@ import { type Agentd, TICK_MS } from '../agents/tick.ts'
 
 const log = logger('watch')
 
-// A tick that keeps failing the same way is logged as an error once a minute,
-// not once a second: the log would rotate the cause away.
 const REPEAT_ERROR_MS = 60_000
 
 export function stepper(agentd: Agentd): () => Promise<void> {
@@ -33,8 +27,6 @@ export function stepper(agentd: Agentd): () => Promise<void> {
   }
 }
 
-// Ticks once a second until stopped. Stopping lets the tick in hand finish:
-// `ended` resolves once it has.
 export function ticker(step: () => Promise<void>): { stop: () => void; ended: Promise<void> } {
   let stopped = false
   let wake = () => {}
@@ -60,9 +52,6 @@ export function ticker(step: () => Promise<void>): { stop: () => void; ended: Pr
   }
 }
 
-// An agentd from before the merge, still running beside this, would tick
-// too and the two would fight over the glyphs: it is asked
-// to stop. Only while its pid is still an agentd.
 export function retireAgentd(run = RUN): void {
   const pidFile = join(run, 'agentd.pid')
   let pid = 0

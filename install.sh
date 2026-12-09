@@ -1,49 +1,8 @@
 #!/usr/bin/env bash
-# dominus installer.
-#
-#   ./install.sh                 asks what to set up (the first time), shows
-#                                what it will install, and installs it once you
-#                                say yes
-#   ./install.sh --reconfigure   asks every page again
-#   ./install.sh --yes           says yes to the review for you (no terminal)
-#   ./install.sh --links         only the links: no questions, sudo or installers
-#   ./install.sh --desktop       only the desktop app (desktop/), and how to
-#                                update it: its npm packages when they
-#                                changed, a build, that build installed as a
-#                                new version in ~/.local/share/dominus-desktop
-#                                (old and new version printed), Dominus in the
-#                                app menu, and on Ubuntu the AppArmor profile
-#                                Electron needs to start (sudo, once)
-#
-# The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
-# what to install: the desktop app, and under KDE Plasma 6 the tray widget.
-# Then the editor the desktop app opens (with the desktop app only),
-# restarting stopped agents, the default folder, and whether the agents the
-# hub starts run in Claude Code's sandbox. dominusd, and the skills and hooks
-# it needs from Claude Code (the dominus plugin in plugins/dominus/), are
-# always installed, with the diagram-pane plugin (plugins/diagram-pane/) for
-# the desktop app's Diagrams. Answers go to the hub's Settings and to
-# ~/.config/dominus/install.json, so a later run asks nothing. Nothing is
-# installed until you approve the review, and your own Claude settings are
-# never touched. The Ghostty workspace (ghostty/) isn't installed from here:
-# the README says how.
-#
-# Needs Node.js 26 or later (the hub runs on it), on PATH or from fnm.
-#
-# ~/.local/share/dominus becomes a link to this checkout. A file already in
-# the way is moved into a timestamped backup folder outside this checkout
-# (~/.local/state/dominus/backups/<stamp>), so git clean never takes it.
-#   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
-#                         standing in for $HOME: the links, the widget, the
-#                         backups, the prompts (.config/dominus/prompts) and the
-#                         copy of .env.example (.env)
-#   DOMINUS_BACKUP=/path  backup root (default ~/.local/state/dominus/backups)
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${DOMINUS_TARGET:-$HOME}"
-# Everything install writes outside the links goes under DEST in a dry run.
-# links.sh reads these too.
 if [[ -n ${DOMINUS_TARGET:-} ]]; then
   STATE_HOME=$DEST/.local/state
   PROMPTS_DEST=$DEST/.config/dominus/prompts
@@ -55,29 +14,20 @@ else
 fi
 BACKUP_ROOT="${DOMINUS_BACKUP:-$STATE_HOME/dominus/backups}/$(date +%Y%m%d%H%M%S)"
 export DEST BACKUP_ROOT PROMPTS_DEST ENV_DEST
-# usable_node, the same pick as the backend's (lib/node.sh).
 # shellcheck source=backend/bin/lib/node.sh
 source "$HERE/backend/bin/lib/node.sh"
-# This repo's plugins and the marketplace they come from (.claude-plugin/ here).
 MARKETPLACE=dominus
 PLUGIN=dominus@$MARKETPLACE
 DIAGRAMS=diagram-pane@$MARKETPLACE
 
-# The walkthrough's one package, installed into this checkout's node_modules
-# (gitignored) the first time. The dev tools come too: npm ci replaces
-# node_modules whole, and leaving them out would take the type checker from a
-# checkout you also work in.
 ensure_prompts() {
   [ -d "$HERE/node_modules/@inquirer/prompts" ] && return 0
   echo "==> Installing the walkthrough's prompts (npm ci)"
-  # Any npm will do, so one on PATH goes first, as for diagram-pane.
   (cd "$HERE" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund >/dev/null)
 }
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
 
-# marketplace_dir <name>: prints where Claude Code reads that marketplace from
-# (a folder's path, else its source), and fails when it has none of that name.
 marketplace_dir() {
   "$(claude_cmd)" plugin marketplace list --json 2>/dev/null | "$NODE" -e '
     const list = JSON.parse(require("fs").readFileSync(0, "utf8"))
@@ -87,10 +37,6 @@ marketplace_dir() {
     console.log(m.installLocation ?? m.path ?? source ?? "")' "$1"
 }
 
-# Adds this checkout as the plugins' marketplace when it isn't one yet, else
-# re-reads it so a plugin added to it since is found. One added from another
-# checkout keeps serving the plugins from there, which is said: taking it away
-# would uninstall them, so that's left to you.
 ensure_marketplace() {
   local claude where
   claude=$(claude_cmd)
@@ -105,25 +51,18 @@ ensure_marketplace() {
   "$claude" plugin marketplace update "$MARKETPLACE"
 }
 
-# Claude Code installs a copy of each plugin's folder here.
-install_plugin() { # install_plugin <plugin@marketplace>
+install_plugin() {
   echo "==> Claude Code plugin $1"
   "$(claude_cmd)" plugin install "$1" --scope user
 }
 
-# An installed plugin is that copy, made when it was installed, so skills and
-# hooks added here since (ticket-work, ticket-guard) reach it only through an
-# update. A failed update is said, not fatal: the old copy still works.
-refresh_plugin() { # refresh_plugin <plugin@marketplace>
+refresh_plugin() {
   echo "==> Claude Code plugin $1 (update)"
   "$(claude_cmd)" plugin update "$1" --scope user || echo "    couldn't update $1: run claude plugin update $1 --scope user" >&2
 }
 
-# Anthropic's plugins the review and test skills call (plan.ts TOOLKITS), from
-# its official marketplace, added first if this Claude Code doesn't have it.
-# A failed one is said, not fatal: the skill asks for it when it runs.
 official=0
-install_toolkit() { # install_toolkit <plugin@claude-plugins-official>
+install_toolkit() {
   local claude
   claude=$(claude_cmd)
   echo "==> Claude Code plugin $1"
@@ -134,17 +73,56 @@ install_toolkit() { # install_toolkit <plugin@claude-plugins-official>
   "$claude" plugin install "$1" --scope user || echo "    couldn't install $1: run claude plugin install $1 --scope user" >&2
 }
 
-# diagram-pane renders with mermaid-cli, from npm; it uses the system Chrome,
-# so puppeteer's own copy isn't downloaded. Any npm will do, so one on PATH
-# goes first and the Node found above is only the fallback. The plugin is
-# installed only if it isn't yet: one installed already is in refresh.
 install_diagrams() {
   echo "==> diagram-pane's npm packages (npm ci)"
   (cd "$HERE/plugins/diagram-pane" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
   [[ " ${refresh[*]} " == *" $DIAGRAMS "* ]] || install_plugin "$DIAGRAMS"
 }
 
-# parse_args <arg>...: sets mode (install or links) and the walkthrough's flags.
+usage() {
+  cat <<'EOF'
+dominus installer.
+
+  ./install.sh                 asks what to set up (the first time), shows
+                               what it will install, and installs it once you
+                               say yes
+  ./install.sh --reconfigure   asks every page again
+  ./install.sh --yes           says yes to the review for you (no terminal)
+  ./install.sh --links         only the links: no questions, sudo or installers
+  ./install.sh --desktop       only the desktop app (desktop/), and how to
+                               update it: its npm packages when they
+                               changed, a build, that build installed as a
+                               new version in ~/.local/share/dominus-desktop
+                               (old and new version printed), Dominus in the
+                               app menu, and on Ubuntu the AppArmor profile
+                               Electron needs to start (sudo, once)
+
+The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
+what to install: the desktop app, and under KDE Plasma 6 the tray widget.
+Then the editor the desktop app opens (with the desktop app only),
+restarting stopped agents, the default folder, and whether the agents the
+hub starts run in Claude Code's sandbox. dominusd, and the skills and hooks
+it needs from Claude Code (the dominus plugin in plugins/dominus/), are
+always installed, with the diagram-pane plugin (plugins/diagram-pane/) for
+the desktop app's Diagrams. Answers go to the hub's Settings and to
+~/.config/dominus/install.json, so a later run asks nothing. Nothing is
+installed until you approve the review, and your own Claude settings are
+never touched. The Ghostty workspace (ghostty/) isn't installed from here:
+ghostty/README.md says how.
+
+Needs Node.js 26 or later (the hub runs on it), on PATH or from fnm.
+
+~/.local/share/dominus becomes a link to this checkout. A file already in
+the way is moved into a timestamped backup folder outside this checkout
+(~/.local/state/dominus/backups/<stamp>), so git clean never takes it.
+  DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
+                        standing in for $HOME: the links, the widget, the
+                        backups, the prompts (.config/dominus/prompts) and the
+                        copy of .env.example (.env)
+  DOMINUS_BACKUP=/path  backup root (default ~/.local/state/dominus/backups)
+EOF
+}
+
 mode=install
 flags=()
 parse_args() {
@@ -155,8 +133,7 @@ parse_args() {
       --desktop) mode=desktop ;;
       --reconfigure | --yes) flags+=("$a") ;;
       -h | --help)
-        # The whole comment header, up to the first line of code.
-        sed -n '2,/^[^#]/{/^#/s/^# \{0,1\}//p}' "$0"
+        usage
         exit 0
         ;;
       *)
@@ -171,13 +148,8 @@ parse_args() {
   fi
 }
 
-# run_walkthrough <plan file>: asks, reviews, and writes the approved plan.
-# Exits here when nothing was approved.
 run_walkthrough() {
   local status=0
-  # Only a walkthrough at a terminal asks anything, so only it needs the
-  # prompts: --links, --yes from a script and a run with no terminal work on
-  # a fresh clone with no network.
   if [[ $mode != links && -t 0 && -t 1 ]]; then ensure_prompts; fi
   "$NODE" "$HERE/install/walkthrough/main.ts" --plan "$1" "${flags[@]}" || status=$?
   case $status in
@@ -187,8 +159,6 @@ run_walkthrough() {
   esac
 }
 
-# read_plan <plan file>: the steps plan.ts's planFile wrote, into the
-# variables below.
 apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 widget=off desktop=keep
 read_plan() {
   local step rest
@@ -206,15 +176,10 @@ read_plan() {
   done <"$1"
 }
 
-# The system's own packages and Claude Code, with one password asked before
-# the first step that needs it.
 install_system() {
   if ((${#apt[@]})); then sudo -v; fi
   if ((${#apt[@]})); then
     echo "==> apt: ${apt[*]}"
-    # Lists older than the archive name versions it has since dropped, and
-    # the install would fail on them. A broken source of your own (an
-    # expired key, a PPA gone) fails the update but not the install.
     sudo apt-get update || echo "apt-get update failed (a broken source?): installing from the lists apt has" >&2
     sudo apt-get install -y "${apt[@]}"
   fi
@@ -224,7 +189,6 @@ install_system() {
   fi
 }
 
-# This repo's plugins, installed or updated, then Anthropic's.
 install_plugins() {
   local id t
   if ((plugin || diagrams || ${#refresh[@]})); then ensure_marketplace; fi
@@ -234,31 +198,16 @@ install_plugins() {
   for t in "${toolkits[@]}"; do install_toolkit "$t"; done
 }
 
-# The installed desktop app: a copy outside this checkout, so editing
-# desktop/ or switching branch changes nothing in the app menu until the next
-# install or update. Each version gets a folder of its own:
-#   versions/<version>-<stamp>/app       desktop/ as npm pack makes it (package.json, dist/)
-#   versions/<version>-<stamp>/electron  Electron's binary folder, from desktop/node_modules
-#   current                              a link to the version in use
-#   dominus-desktop                      what the launcher runs: current's version
-# Electron runs the bundle on its own Node, so which Node is active later
-# doesn't matter; Node only builds it.
 desktop_root() { printf '%s\n' "$DEST/.local/share/dominus-desktop"; }
 
-# installed_desktop_version: the version current names, or nothing.
 installed_desktop_version() {
   local pkg
   pkg=$(desktop_root)/current/app/package.json
   if [[ -f $pkg ]]; then "$NODE" -p 'require(process.argv[1]).version' "$pkg"; fi
 }
 
-# stage_desktop <dir>: this checkout's build, packed and unpacked into dir/app,
-# and Electron's binary folder into dir/electron. The same Electron as the
-# version in use is hard-linked from it, so an update with no new Electron
-# copies nothing big; a version folder is never written to after this.
 stage_desktop() {
   local src=$HERE/desktop out=$1 prev tgz
-  # Called from an if, where set -e is off, so each step says it failed.
   mkdir -p "$out/pack" "$out/app" || return 1
   (cd "$src" && PATH="$PATH:$(dirname "$NODE")" npm pack --silent --pack-destination "$out/pack" >/dev/null) || return 1
   tgz=("$out"/pack/*.tgz)
@@ -272,10 +221,6 @@ stage_desktop() {
   fi
 }
 
-# switch_desktop <version folder>: points current at it in one rename, then
-# keeps only it and the one it replaced. That one may still be running: an
-# open window keeps its own files, since the launcher starts a version by its
-# real folder, and the new version runs at the next launch.
 switch_desktop() {
   local root versions keep v
   root=$(desktop_root)
@@ -289,8 +234,6 @@ switch_desktop() {
   done
 }
 
-# The launcher's script: the version current names, by its real folder, with
-# the checkout the app starts dominusd from and the .env it reads.
 write_desktop_runner() {
   local root
   root=$(desktop_root)
@@ -307,38 +250,22 @@ EOF
   chmod +x "$root/dominus-desktop"
 }
 
-# The XDG_DATA_DIRS the app menu (plasmashell) runs with, as systemd started
-# it, else this shell's. KDE keeps one launcher cache per value, and a
-# terminal's can differ (Nix adds its own), so a rebuild with this shell's
-# leaves the app menu's cache, and the Exec it runs, as they were.
 session_data_dirs() {
   local dirs
   dirs=$(systemctl --user show-environment 2>/dev/null | sed -n 's/^XDG_DATA_DIRS=//p')
   printf '%s\n' "${dirs:-${XDG_DATA_DIRS-}}"
 }
 
-# The desktop app: Electron and the rest from npm into desktop/node_modules, a
-# build into desktop/dist, then that build installed as a new version beside
-# the one in use, and a launcher in the app menu that runs it. It talks to
-# dominusd, which it starts from this checkout when it isn't running. The
-# window says it is dominus.desktop (package.json's desktopName, Wayland) and
-# dominus-desktop (its X11 class), so a launcher pinned to the taskbar and the
-# running window are one entry. With build, its packages are current (the
-# walkthrough looked), so only the build runs again. A failed step leaves the
-# version in use as it was, and fails.
-install_desktop() { # install_desktop <install|build>
+install_desktop() {
   local dir=$HERE/desktop apps=$DEST/.local/share/applications icons=$DEST/.local/share/icons/hicolor/scalable/apps
   local root old new version_dir
   root=$(desktop_root)
   if [[ $1 == install ]]; then
     echo "==> [desktop] npm ci"
-    # Any npm will do, so one on PATH goes first, as for diagram-pane.
     (cd "$dir" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund)
   fi
   echo "==> [desktop] build"
   (cd "$dir" && "$NODE" build.mjs)
-  # Electron's own install script downloads its binary; npm set to skip
-  # scripts leaves the package without it, and the launcher would do nothing.
   if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
     echo "==> [desktop] fetching Electron's binary"
     (cd "$dir" && "$NODE" node_modules/electron/install.js)
@@ -350,8 +277,6 @@ install_desktop() { # install_desktop <install|build>
   old=$(installed_desktop_version)
   new=$("$NODE" -p 'require(process.argv[1]).version' "$dir/package.json")
   echo "==> [desktop] install $new -> $root"
-  # Staged in a folder of its own, which current names only once it's whole;
-  # one a failed run leaves behind goes when the next run switches.
   mkdir -p "$root/versions"
   version_dir=$(mktemp -d "$root/versions/$new-$(date +%Y%m%d%H%M%S)-XXXX")
   chmod 755 "$version_dir"
@@ -362,9 +287,6 @@ install_desktop() { # install_desktop <install|build>
   fi
   write_desktop_runner
   switch_desktop "$version_dir"
-  # The icon goes in the icon theme, named, because the taskbar looks a
-  # window's icon up by name and doesn't always take a file path. A link, so
-  # a new icon from theme/build.mjs needs no install.
   mkdir -p "$apps" "$icons"
   ln -sfn "$HERE/theme/dominus.svg" "$icons/dominus.svg"
   cat >"$apps/dominus.desktop" <<EOF
@@ -378,9 +300,6 @@ Terminal=false
 StartupWMClass=dominus-desktop
 Categories=Development;
 EOF
-  # KDE reads launchers from a cache that can lag behind the file, and its
-  # apps keep icons they've drawn: until both refresh, the taskbar and the
-  # app menu show the old icon, and the app menu runs the old Exec.
   if command -v kbuildsycoca6 >/dev/null && ! XDG_DATA_DIRS=$(session_data_dirs) kbuildsycoca6 >/dev/null 2>&1; then
     echo "KDE's app cache didn't refresh: run kbuildsycoca6 to see the new icon" >&2
   fi
@@ -394,9 +313,6 @@ EOF
   fi
 }
 
-# The desktop app not picked: its launcher goes, if it's this install's (or
-# one that ran this checkout's desktop/, from before it was installed as a
-# copy), and so does the installed copy.
 remove_desktop() {
   local launcher=$DEST/.local/share/applications/dominus.desktop root
   root=$(desktop_root)
@@ -410,13 +326,7 @@ remove_desktop() {
   fi
 }
 
-# Ubuntu 23.10 and later let a program make user namespaces, which Electron's
-# sandbox is built on, only under an AppArmor profile that allows them.
-# Without one Electron falls back to chrome-sandbox, which must be setuid
-# root, and aborts at start, so the launcher does nothing. This writes the
-# allow-all profile Ubuntu ships for VS Code and Obsidian, attached to every
-# installed version's Electron by a glob, so an update needs no sudo.
-allow_electron_sandbox() { # allow_electron_sandbox <path or glob of the binary>
+allow_electron_sandbox() {
   local bin=$1 profile=/etc/apparmor.d/dominus
   [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]] || return 0
   if grep -qsF "\"$bin\"" "$profile"; then return 0; fi
@@ -447,8 +357,6 @@ main() {
     exit 1
   fi
   if [[ $mode == desktop ]]; then
-    # npm ci again only when package-lock.json changed since it last ran
-    # (npm writes its own copy into node_modules), as the walkthrough does.
     if [[ $HERE/desktop/node_modules/.package-lock.json -nt $HERE/desktop/package-lock.json ]]; then
       install_desktop build
     else
@@ -475,5 +383,4 @@ main() {
   fi
 }
 
-# Sourced (as a test does, to call one function), it only defines them.
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

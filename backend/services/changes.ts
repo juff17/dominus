@@ -1,10 +1,3 @@
-// An agent's changes, for the desktop's Changes tab: what git says changed
-// in its folder since a base, file by file, and one file's diff. Three
-// bases, as VS Code's source control and a PR's diff give them: the
-// uncommitted changes (the working tree against HEAD), the branch against
-// main (the working tree against where the branch left main, committed or
-// not), and one commit of the branch.
-
 import { lstat, open, readlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { errorMessage, logger } from '../core/log.ts'
@@ -26,15 +19,9 @@ export type Changes = {
 export type FileDiff = { path: string; diff: string; isCut: boolean }
 export type ChangeOptions = { base?: Base; space?: boolean }
 
-// A ref comes from a request, so git is told the options ended before it
-// (services/diff.ts says why).
 const END = '--end-of-options'
-// What a root commit's parent, or a repo with no commit yet, is compared
-// from: git's empty tree.
 const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
 const CUT = 1 << 20
-// Untracked files past these aren't read: a tree whose .gitignore misses
-// node_modules lists tens of thousands, each a read.
 const MAX_UNTRACKED = 1000
 const MAX_READ = 2 * 1024 * 1024
 const COMMITS = 30
@@ -49,9 +36,6 @@ export class ChangesError extends Error {
   }
 }
 
-// git, with only "there's none" read as null: a ref that isn't there, no
-// common commit, a detached HEAD (exit 1 and nothing said). A timeout, a
-// refused repo or a folder that's gone still fail.
 const maybe = async (git: Git, cwd: string, args: string[]): Promise<string | null> => {
   try {
     return (await git(cwd, args)).trim() || null
@@ -61,10 +45,6 @@ const maybe = async (git: Git, cwd: string, args: string[]): Promise<string | nu
   }
 }
 
-// The working tree is the agent's, and so is the repo's own config: diffing
-// against it would run the clean filters it names (.gitattributes and
-// .git/config) and an index hook. So no hooks, and every filter the repo or
-// worktree defines is blanked; yours (global, system), like Git LFS, stay.
 async function guarded(git: Git, root: string): Promise<Git> {
   let listed = ''
   try {
@@ -84,18 +64,12 @@ async function guarded(git: Git, root: string): Promise<Git> {
   return (cwd, args) => git(cwd, [...pre, ...args])
 }
 
-// The branch a branch is compared with: main or master here, else the
-// remote's default. null when there's none.
 async function mainOf(git: Git, root: string): Promise<string | null> {
   for (const name of ['main', 'master']) if (await maybe(git, root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`])) return name
   const remote = await maybe(git, root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
   return remote
 }
 
-// Where the folder's repo is, its HEAD (null before the first commit), its
-// branch (null when detached) and what the branch base compares from: null
-// when there's no main, or the branch is main.
-// `git` is the guarded one for the repo, to read it with from here on.
 type Where = { root: string; head: string | null; branch: string | null; main: string | null; fork: string | null; git: Git }
 async function whereOf(plain: Git, cwd: string): Promise<Where> {
   let root = ''
@@ -114,9 +88,6 @@ async function whereOf(plain: Git, cwd: string): Promise<Where> {
   return { root, head, branch: name, main: fork ? main : null, fork, git }
 }
 
-// What a base compares: from a commit or tree to another, or to the working
-// tree when `to` is ''. A commit's parent is its first, or the empty tree
-// for a root commit.
 async function rangeOf(w: Where, base: Base): Promise<{ from: string; to: string }> {
   const { git } = w
   if (base === 'work') return { from: w.head ?? EMPTY_TREE, to: '' }
@@ -131,9 +102,6 @@ async function rangeOf(w: Where, base: Base): Promise<{ from: string; to: string
 
 const diffArgs = (what: string[], from: string, to: string, space: boolean): string[] => ['diff', '--no-textconv', '-M', '-z', ...what, ...(space ? ['-w'] : []), END, from, ...(to ? [to] : [])]
 
-// The files git lists as untracked, those .gitignore leaves out aside. The
-// sandbox leaves empty files at paths it hides (.idea), which a folder
-// pattern (.idea/) doesn't match, so those are checked as folders.
 async function untracked(w: Where): Promise<string[]> {
   const out = await w.git(w.root, ['ls-files', '--others', '--exclude-standard', '-z'])
   const paths = out.split('\0').filter(Boolean).slice(0, MAX_UNTRACKED)
@@ -143,7 +111,6 @@ async function untracked(w: Where): Promise<string[]> {
   return paths.filter(p => !asFolders.has(`${p}/`))
 }
 
-// Inside a sandbox the empty file reads as /dev/null.
 async function isEmpty(full: string): Promise<boolean> {
   try {
     const st = await lstat(full)
@@ -154,7 +121,6 @@ async function isEmpty(full: string): Promise<boolean> {
   }
 }
 
-// No -z: it needs stdin. A name git quotes stays listed.
 async function ignoredOf(w: Where, paths: string[]): Promise<Set<string>> {
   try {
     return new Set((await w.git(w.root, ['-c', 'core.quotePath=false', 'check-ignore', '--no-index', '--', ...paths])).split('\n').filter(Boolean))
@@ -164,8 +130,6 @@ async function ignoredOf(w: Where, paths: string[]): Promise<Set<string>> {
   }
 }
 
-// An untracked file's text as git would show it: a link's target, or the
-// file's bytes, read up to a cap; binary when it holds a NUL.
 async function untrackedText(full: string): Promise<{ text: string; binary: boolean; isCut: boolean }> {
   const st = await lstat(full)
   if (st.isSymbolicLink()) return { text: await readlink(full), binary: false, isCut: false }
@@ -185,9 +149,6 @@ async function untrackedText(full: string): Promise<{ text: string; binary: bool
 
 const lineCount = (text: string): number => (text ? text.split('\n').length - (text.endsWith('\n') ? 1 : 0) : 0)
 
-// A new file's lines, counted a chunk at a time rather than read whole; a
-// link counts its target's one line. Binary when a NUL comes in its first
-// 8 KB, or when it's past the cap, as the TUI's Diff mode counts.
 const CHUNK = 64 * 1024
 async function countFile(full: string, size: number, isLink: boolean): Promise<{ add: number; binary: boolean }> {
   if (isLink) return { add: 1, binary: false }
@@ -213,9 +174,6 @@ async function countFile(full: string, size: number, isLink: boolean): Promise<{
   }
 }
 
-// Each new file's count, kept while its size and time stay: the tab reads
-// the list every few seconds, and a file is read again only once it changed.
-// One entry a file, so a file rewritten every second doesn't pile them up.
 type Counted = { size: number; mtimeMs: number; add: number; binary: boolean }
 const counted = new Map<string, Counted>()
 const MAX_COUNTED = 5000
@@ -231,15 +189,12 @@ async function countUntracked(root: string, path: string): Promise<{ add: number
     counted.set(full, { size: st.size, mtimeMs: st.mtimeMs, ...c })
     return c
   } catch (err) {
-    // Gone since git listed it, or unreadable: it counts nothing until the
-    // next read. Asked every few seconds, so only at debug.
     counted.delete(full)
     if (log.enabled('debug')) log.debug('line count unread', { path: full, err: errorMessage(err) })
     return { add: 0, binary: false }
   }
 }
 
-// At most this many files open at once while counting.
 const AT_ONCE = 8
 async function eachLimited<T, R>(items: readonly T[], f: (x: T) => Promise<R>): Promise<R[]> {
   const out: R[] = new Array(items.length)
@@ -263,7 +218,6 @@ async function filesOf(w: Where, from: string, to: string, space: boolean, extra
   return [...listed, ...added].sort((a, b) => a.path.localeCompare(b.path))
 }
 
-// How many files each of the two working-tree bases lists, for the picker.
 async function countOf(w: Where, from: string, extra: number): Promise<number> {
   return parseNameStatus(await w.git(w.root, diffArgs(['--name-status'], from, '', false))).length + extra
 }
@@ -281,7 +235,6 @@ async function commitsOf(w: Where): Promise<Commit[]> {
     })
 }
 
-// git throws on a failure, so a folder that's gone never reads as no changes.
 const failed = (err: unknown): never => {
   if (err instanceof ChangesError) throw err
   throw new ChangesError('git-failed', err instanceof Error ? err.message : String(err))
@@ -292,7 +245,6 @@ export async function changesOf(git: Git, cwd: string, { base, space = false }: 
     const w = await whereOf(git, cwd)
     const chosen: Base = base ?? (w.fork ? 'branch' : 'work')
     const { from, to } = await rangeOf(w, chosen)
-    // New files count in both working-tree bases, and in no commit.
     const loose = await untracked(w)
     const [files, work, branch, commits] = await Promise.all([
       filesOf(w, from, to, space, to ? [] : loose),
@@ -306,9 +258,6 @@ export async function changesOf(git: Git, cwd: string, { base, space = false }: 
   }
 }
 
-// The files to review before an agent leaves Done: the default base's (the
-// branch against main, else the uncommitted changes), paths only, so the
-// watch can ask every few seconds without counting lines.
 export async function reviewFiles(git: Git, cwd: string): Promise<{ root: string; paths: string[] }> {
   try {
     const w = await whereOf(git, cwd)
@@ -320,9 +269,6 @@ export async function reviewFiles(git: Git, cwd: string): Promise<{ root: string
   }
 }
 
-// One file's diff against the base, the whole file as context when `full`.
-// Only a file the base lists: a path from a request never names another
-// file to read. '' for one it doesn't list (gone since).
 export async function fileDiffOf(git: Git, cwd: string, path: string, { base, space = false, full = false }: ChangeOptions & { full?: boolean }): Promise<FileDiff> {
   try {
     const w = await whereOf(git, cwd)
@@ -340,7 +286,6 @@ export async function fileDiffOf(git: Git, cwd: string, path: string, { base, sp
   }
 }
 
-// A new file's diff as git writes one, every line added.
 export function newFileDiff(path: string, { text, binary, isCut }: { text: string; binary: boolean; isCut: boolean }): { diff: string; isCut: boolean } {
   const head = `diff --git a/${path} b/${path}\nnew file mode 100644\n`
   if (binary) return { diff: `${head}Binary files /dev/null and b/${path} differ\n`, isCut: false }

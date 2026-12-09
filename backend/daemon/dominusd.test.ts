@@ -9,9 +9,6 @@ import type { Context } from './context.ts'
 import { handler, inflight } from './dominusd.ts'
 import { ok, route } from './http.ts'
 
-// A planned stop waits for the requests under way: one whose client hung up
-// still counts until its handler settles, so a restart doesn't cut off the
-// approval it runs.
 test('a request whose client hung up counts as under way until its handler settles', async () => {
   const requests = inflight()
   let finish = (): void => {}
@@ -32,7 +29,6 @@ test('a request whose client hung up counts as under way until its handler settl
     req.end()
     await inside
     req.destroy()
-    // The hang-up reaches the server before the handler is told to finish.
     await new Promise(r => setTimeout(r, 50))
     let idle = false
     void requests.idle().then(() => (idle = true))

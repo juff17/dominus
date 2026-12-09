@@ -1,7 +1,3 @@
-// The open kind: what proposing reads and refuses, and what approving runs.
-// gh and glab are the fake (tests/fixtures/proposals/fake-forge.ts); pushes
-// go to a real bare repo in a temp folder, whose URL the forge is told is a
-// GitHub or GitLab one.
 import assert from 'node:assert/strict'
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -38,8 +34,6 @@ const refused = (message: RegExp) => (e: unknown) => {
   return true
 }
 
-// A bare remote with main, and a worktree on the ticket's branch two commits
-// past it. The forge sees the remote as `url`; git pushes to the folder.
 function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = GH_REMOTE) {
   const root = mkdtempSync(join(tmpdir(), 'open-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -80,11 +74,9 @@ test('its review is read against the base as it is now: commits the base has sin
   const [first, head] = (p.commits as { sha: string }[]).map(c => c.sha)
   const now = () => openReview({ exec: b.exec }, p)
   assert.deepEqual((await now()).commits.map(c => c.sha), [first, head])
-  // The first commit pushed to main from this worktree: its origin/main moves.
   git(b.wt, 'push', '-q', 'origin', `${first}:refs/heads/main`)
   const after = await now()
   assert.deepEqual([after.from, after.commits.map(c => c.sha)], [first, [head]])
-  // Merged elsewhere: seen once the worktree has fetched it.
   git(b.wt, 'push', '-q', 'origin', `${head}:refs/heads/elsewhere`)
   git(b.remote, 'update-ref', 'refs/heads/main', head)
   assert.deepEqual((await now()).commits.map(c => c.sha), [head])

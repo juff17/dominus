@@ -1,5 +1,3 @@
-// Runs against a fake gh and glab
-// (tests/fixtures/forge/fake-forge.mjs), never the network.
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -72,7 +70,6 @@ test('a GitHub run: each job a stage, the deployments you may approve its gates'
     nightly.stages.map(s => s.state),
     ['passed', 'failed', 'skipped'],
   )
-  // One you can't approve isn't yours to answer.
   assert.deepEqual(githubPipe(runs[0], {}, [{ environment: { id: 9, name: 'prod' }, current_user_can_approve: false }], 'h', 'p')!.gates, [])
 })
 
@@ -120,7 +117,6 @@ test('fetching a GitLab host: each project’s default branch and tags, the newe
       ['jl/ci-playground', 'refs/merge-requests/128/head', 902, 'mr', '!128'],
     ],
   )
-  // A project it can't read is left out, and said in the log.
   assert.ok(logged.some(([lvl, m, f]) => lvl === 'warn' && m === 'pipelines part not fetched' && f.project === 'gone/project'))
   assert.ok(logged.some(([lvl, m, f]) => lvl === 'debug' && m === 'pipelines fetched' && f.pipes === 4 && f.gates === 3 && typeof f.ms === 'number'))
 })
@@ -139,10 +135,8 @@ test('a GitLab refresh keeps a finished or waiting pipeline it had, without read
   const asked = calls().slice(from).map(c => String(c.at(-1)).split('?')[0])
   const running = first.pipes.filter(p => p.state === 'running').map(p => p.id)
   assert.deepEqual(running, [4510])
-  // Only the running one's jobs; the MR's failed pipeline is only listed.
   assert.deepEqual(asked.filter(p => p.endsWith('/jobs')), ['projects/platform%2Fapi/pipelines/4510/jobs'])
   assert.ok(!asked.includes('projects/jl%2Fci-playground/pipelines/902'))
-  // The fake dates each answer from now, so only the running one's moves.
   const shown = (pipes: Pipe[]) => pipes.map(p => ({ ...p, at: p.state === 'running' ? 0 : p.at }))
   assert.deepEqual(shown(second.pipes), shown(first.pipes))
 })
@@ -229,7 +223,6 @@ test('y on a job that ran since it was shown is refused, and plays nothing', asy
       .some(c => c.includes('-X')),
     false,
   )
-  // Nor on another commit.
   const moved = await client.run(pipe, { ...pipe.gates[0], sha: 'feedface' })
   assert.equal(moved.ok, false)
 })

@@ -28,7 +28,6 @@ test('an update starts from what is on disk now, not what was read before', t =>
   const file = join(folder(t), 'a.json')
   writeStateFile(file, { mine: 1 })
   const before = readStateFile({ file, parse: counts })
-  // Another process writes meanwhile.
   writeStateFile(file, { mine: 1, theirs: 2 })
   const after = updateStateFile({ file, parse: counts }, now => ({ ...now, mine: (before.mine ?? 0) + 1 }))
   assert.deepEqual(after, { mine: 2, theirs: 2 })
@@ -50,8 +49,6 @@ test('a held lock makes the update wait, then fail; a stale one is taken over', 
   )
 })
 
-// The lock was a file before it was a folder: one a process left behind as
-// it died goes stale the same way.
 test('a stale lock file from before is taken over too', t => {
   const file = join(folder(t), 'a.json')
   writeFileSync(`${file}.lock`, '')

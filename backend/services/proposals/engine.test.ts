@@ -14,7 +14,6 @@ type Stored = import('./types.ts').Stored
 const who = { session: 's-1', pane: '%3', tmux: '' }
 const pr = { key: 'github.com/jl/gad#77', url: 'https://github.com/jl/gad/pull/77', number: 77, forge: 'github', repo: 'gad', ref: '#77' }
 
-// A kind that records what it ran, and fails or waits when told.
 function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
   const ran: Stored[] = []
   return {

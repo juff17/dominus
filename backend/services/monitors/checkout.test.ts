@@ -30,13 +30,11 @@ function tree() {
   repo('projects/personal/dotfiles', 'https://github.com/jl/dotfiles.git')
   repo('elsewhere/dotfiles-copy', 'git@github.com:jl/dotfiles.git')
   repo('elsewhere/gad', 'git@github.com:jl/gad.git')
-  // A worktree of platform-api: its .git is a file naming the git dir.
   const wt = join(home, 'projects/platform-api/.claude/worktrees/babysit-512')
   mkdirSync(join(home, 'projects/platform-api/.git/worktrees/babysit-512'), { recursive: true })
   writeFileSync(join(home, 'projects/platform-api/.git/worktrees/babysit-512/commondir'), '../..\n')
   mkdirSync(wt, { recursive: true })
   writeFileSync(join(wt, '.git'), `gitdir: ${join(home, 'projects/platform-api/.git/worktrees/babysit-512')}\n`)
-  // Something big that isn't a repo, under the depth.
   mkdirSync(join(home, 'projects/notes/a/b/c/d'), { recursive: true })
   return { home, wt }
 }

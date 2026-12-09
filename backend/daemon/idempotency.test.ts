@@ -16,13 +16,11 @@ test('a repeat with the same key gets the first reply, and runs nothing again', 
   const first = await once('k1', call(), run)
   assert.deepEqual(await once('k1', call(), run), first)
   assert.equal(runs, 1)
-  // Another key, path, token or no key at all is another request.
   await once('k2', call(), run)
   await once('k1', call({ path: '/v1/monitors/prs' }), run)
   await once('k1', call({ who: 'Bearer b' }), run)
   await once(undefined, call(), run)
   assert.equal(runs, 5)
-  // After an hour it's forgotten.
   clock += KEEP_MS + 1
   await once('k1', call(), run)
   assert.equal(runs, 6)
@@ -69,7 +67,6 @@ test('the same key with another body is refused; a bad key too; a failure is not
   await new Promise(r => setImmediate(r))
   await once('r', call(), refused)
   assert.equal(runs, 6, 'an action that failed is tried again')
-  // A GET never goes through it.
   let gets = 0
   const get = async (): Promise<Reply> => (gets++, { status: 200, json: {} })
   await once('g', call({ method: 'GET' }), get)

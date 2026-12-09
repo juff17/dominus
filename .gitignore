@@ -1,25 +1,18 @@
-# installer backups (files in the way, moved here during install)
 .install-backup/
 *.bak.*
 
-# where installs before ~/.config/dominus/prompts kept your instructions for agents
 ghostty/prompts/*.md
 backend/prompts/*.md
 
-# your tracker credentials, copied from .env.example at install
 .env
 
-# python runtime artifacts
 __pycache__/
 *.pyc
 .ruff_cache/
 
-# the type checker (npm install)
 node_modules/
 
-# type declarations Claude Code writes beside a loaded mod
 plugins/diagram-pane/.claude-plugin/types/
 
-# the desktop app's build and its UI tests' screenshots
 desktop/dist/
 desktop/test-results/

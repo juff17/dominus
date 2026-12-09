@@ -1,6 +1,3 @@
-// Diagrams: what agents drew in the diagram pane, by agent, to look at
-// larger.
-
 import { useEffect, useState } from 'preact/hooks'
 import { type Agent, act, call, enc, go, messageOf, openAgent, revOf, useLive, useNav } from '../api.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
@@ -14,8 +11,6 @@ export function Diagrams() {
   const { route } = useNav()
   const [all, setAll] = useState<ByAgent[] | null>(null)
   const [failed, setFailed] = useState('')
-  // Read again when an agent comes or goes, or dominusd sees a diagram
-  // drawn or closed.
   const ids = `${(snapshot?.agents ?? []).map(a => a.id).join(',')}|${revOf('/v1/agents/any/diagrams', snapshot?.revs)}`
   useEffect(() => {
     if (!snapshot) return
@@ -23,7 +18,6 @@ export function Diagrams() {
     void Promise.all(
       snapshot.agents.map(async agent => {
         const r = await call<{ diagrams: Diagram[] }>('GET', `/v1/agents/${enc(agent.id)}/diagrams`)
-        // An agent that ended since the list was read is no failure.
         if (r.status !== 200 && r.status !== 404) return { agent, diagrams: [], err: messageOf(r).message || 'dominusd isn’t answering' }
         return { agent, diagrams: r.status === 200 ? r.body.diagrams : [], err: '' }
       }),
@@ -60,8 +54,6 @@ export function Diagrams() {
                       {d.title}
                     </span>
                   </button>
-                  {/* Closed: gone from the list everywhere, its picture kept on disk. No question:
-                      nothing is lost. */}
                   <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove from the list (the picture is kept)" onClick={() => void act('DELETE', `/v1/agents/${enc(g.agent.id)}/diagrams/${enc(d.id)}`)}>
                     <Icon d={ICON.close} size={13} width={2} />
                   </button>
@@ -85,9 +77,7 @@ function Viewer({ agent, d, prev, next, n, of }: { agent: Agent; d: Diagram; pre
     let made = ''
     let gone = false
     void call<Uint8Array>('GET', `/v1/agents/${enc(agent.id)}/diagrams/${enc(d.id)}/image`).then(r => {
-      // Left before it came (← → flipped on): no URL is made to leak.
       if (gone) return
-      // Only a 404 means it's gone: dominusd not answering, or failing, says why.
       if (r.status === 404) return setWhy('The image is gone.')
       if (r.status !== 200 || !(r.body instanceof Uint8Array)) return setWhy(messageOf(r).message || 'The image couldn’t be read.')
       made = URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))

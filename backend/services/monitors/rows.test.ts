@@ -15,7 +15,6 @@ type Proposal = import('../../agents/proposals.ts').Proposal
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const NOW = Date.UTC(2026, 10, 11, 12)
 const UNIT: Record<string, number> = { s: 1e3, m: 60e3, h: 3600e3, d: 86400e3 }
-// The fixtures' "@-9.5m" times, as numbers (agents) or ISO strings (forges).
 const fixture = (name: string, iso = false): unknown =>
   JSON.parse(readFileSync(join(FIXTURES, name), 'utf8'), (_, v) => {
     const m = typeof v === 'string' ? /^@-([\d.]+)([smhd])$/.exec(v) : null
@@ -43,7 +42,6 @@ test('the PR a monitor watches: watch_pr.py’s argument, else its session’s f
   assert.equal(monitorUrl(m), 'https://github.com/a/b/pull/1')
   assert.equal(monitorUrl({ ...m, command: 'python3 other.py', agent: { prompt: '/pr-babysit https://github.com/a/b/pull/2.' } }), 'https://github.com/a/b/pull/2')
   assert.equal(monitorUrl({ ...m, kind: 'log-watcher' }), '')
-  // A command classify.ts doesn't know, in a session pr-babysit started.
   assert.equal(monitorUrl({ ...m, kind: 'sleep', command: 'sleep 60', agent: { prompt: '/dominus:pr-babysit https://github.com/a/b/pull/3' } }), 'https://github.com/a/b/pull/3')
 })
 
@@ -88,7 +86,6 @@ test('a proposal waits under its session’s monitor: by its Claude session, els
   assert.equal(monitorFor(byId('retry-ci'), agents, monitors)?.key, 's-ci:t1')
   const byPane: Proposal = { id: 'x', kind: 'reply', status: 'pending', pane: '%7' }
   assert.equal(monitorFor(byPane, agents, monitors)?.agent.id, 's-logs')
-  // A pane on another tmux server names some other pane.
   assert.equal(monitorFor({ ...byPane, tmux: '/tmp/tmux-1000/layout,1,0' }, agents, monitors), null)
   assert.equal(monitorFor(byId('retry-gone'), agents, monitors), null)
 })
@@ -135,10 +132,8 @@ test('a hand-back shows under its monitor and is never counted; one from a sessi
   const rows = runRows(agents, hosts, '', [...proposals, handed])
   const gad = rows.find(r => r.target === 'gad #77')
   assert.deepEqual([gad?.waits.map(p => p.id), gad?.handed.map(p => p.id)], [['1001-push-gad'], ['1009-move-gad']])
-  // A tester: a session with no monitor at all.
   const tester = agents.map(a => (a.id === 's-dot' ? { ...a, monitors: [] } : a))
   const only = runRows(tester, hosts, '', [{ ...handed, claude_session: 's-dot', pr: {} }]).find(r => r.standIn)
-  // With only a hand-back it is under way, not waiting or ended.
   assert.equal(only?.group, 'watching')
   assert.equal(only?.standIn, 'handed')
   assert.equal(only?.waits.length, 0)
@@ -147,6 +142,5 @@ test('a hand-back shows under its monitor and is never counted; one from a sessi
 test('an ended monitor that left keeps its proposals in reach while its session is there', () => {
   const left = agents.map(a => (a.id === 's-dot' ? { ...a, monitors: [] } : a))
   const row = runRows(left, hosts, '', proposals).find(r => r.key === 'left:s-dot')
-  // What waits on you is under Needs you, monitor or none.
   assert.deepEqual([row?.group, row?.standIn, row?.target, row?.m.agent.id, row?.m.state], ['needs', 'left', 'dotfiles #41', 's-dot', 'action'])
 })

@@ -1,9 +1,3 @@
-// Contract: the Dominus MCP server's tools (backend/mcp/tools.ts) are its one
-// allowlist. Each names a dominusd operation that docs/api/openapi.yaml has
-// at the same method and path, needing read, act or propose: never approve, admin,
-// spawn, local or terminal. Each is a route the MCP server's token may call
-// (daemon/auth.ts BOUND_ROUTES), and that list holds nothing the tools don't
-// call but health and the snapshot.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'

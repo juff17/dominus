@@ -12,8 +12,6 @@ after(() => {
   for (const d of dirs) rmSync(d, { recursive: true, force: true })
 })
 
-// A repo on main with one commit, a branch with two more, then uncommitted
-// work: one file changed, one new, and a new link.
 function repo() {
   const dir = mkdtempSync(join(tmpdir(), 'changes-'))
   dirs.push(dir)

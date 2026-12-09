@@ -1,25 +1,12 @@
-// Every setting, in the sections the Settings panel shows them in: a row's
-// key, type, values and default (rows.ts builds them). The store
-// (settings.ts) checks values against these rows.
-
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
 import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, list, number, prompt, textRow } from './rows.ts'
 
-// What an agent starts with; New agent offers the same lists. EFFORT is
-// every level any model takes: the pickers beside a model offer only that
-// model's (models.ts effortsOf), and an agent starts with the nearest one
-// its model takes (fitEffort).
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
 export const EFFORT = ['default', ...EFFORTS] as const
-// The babysitter's kinds may also be left to the agent that proposed one:
-// it approves its own when it's ready (services/proposals/engine.ts).
 const ASK_AGENT = ['ask', 'agent', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
 const TRAY_SECTIONS = ['you', 'broke', 'work', 'watch', 'done']
-// How code is coloured in the desktop's diffs: Dominus's own Verdigris
-// colours, or one of highlight.js's dark schemes (desktop codecolours.ts
-// has the same list).
 export const CODE_COLOURS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
 const SOUNDS = ['message-new-instant', 'bell', 'complete', 'dialog-warning', 'message', 'custom'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
@@ -28,34 +15,23 @@ const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.effort`, EFFORT, 'medium'),
   choice(`${prefix}.chrome`, OFF_ON, 'off'),
 ]
-// The drawer's watch toggles and when a monitor stops (services/monitors/attach.ts
-// has the same lists, which a test holds to these).
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping']
 const UNTIL = ['merged', 'pipeline', '8h', '24h'] as const
-// A project as host/group/…/name; a ref pattern (glob, or "default branch");
-// an environment's name; one as a pattern.
 const PROJECT = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?(\/[\w.-]+){2,}$/i
 const REF = /^(default branch|[\w./*+-]+)$/
 const ENV = /^[\w.-]+$/
 const ENV_GLOB = /^[\w.*?-]+$/
 const EVENTS = ['failed', 'manual', 'stuck', 'conflict', 'error', 'crash', 'auth', 'setup', 'blocked']
 const BROKE = ['failed', 'stuck', 'conflict', 'error', 'crash']
-// A Jira board's id, a Team field's UUID, a site's cloud id.
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLOUD_ID = /^[\w-]{8,64}$/
 
 const DEFINED = [
-  // For every sandboxed agent, whichever switch put it in the sandbox. On
-  // Linux Claude Code can't allow sockets by path, so it's all of them or
-  // none, the layout's tmux servers among them.
   define('general', 'app', [
     head('folders'),
     file('general.folder', { dir: true }),
     head('sandbox'),
-    // Every starter at once, or each by its own switch: agents/sandbox-policy.ts
-    // reads it (settings sit below agents, so the choices are said here too,
-    // and its test holds the two to the same).
     choice('sandbox.agents', ['each', 'all', 'none'], 'each'),
     bool('sandbox.localSockets', false),
     head('appearance'),
@@ -92,7 +68,6 @@ const DEFINED = [
   ]),
   define('hub', 'app', [
     head('lanes'),
-    // What moves a finished agent from Done to Idle (agents/classify.ts resting).
     choice('hub.doneUntil', ['reviewed', 'opened'], 'reviewed'),
     head('stopping'),
     bool('hub.askStopAgent', true),
@@ -127,8 +102,6 @@ const DEFINED = [
     head('list'),
     number('todo.keepDone', 7, { min: 1, max: 60 }),
   ]),
-  // Tickets. Its credentials are in .env (settings/env.ts), shown here
-  // only as set or missing.
   define('tickets', 'agents', [
     head('tracker'),
     choice('tickets.provider', ['jira'], 'jira'),
@@ -160,13 +133,9 @@ const DEFINED = [
     choice('tickets.test.model', MODEL_IDS, 'opus'),
     choice('tickets.test.mode', MODE, 'auto'),
     choice('tickets.test.effort', EFFORT, 'medium'),
-    // Off by default: the sandbox gives each command its own network, so
-    // the app the tester boots can't be reached.
     bool('tickets.test.sandbox', false),
     prompt('test'),
   ]),
-  // The read-only claude -p that picks the repo an agent starts in
-  // (agents/locate.ts), shared by whatever starts agents in a folder of repos.
   define('repoFinder', 'agents', [
     head('scout'),
     choice('locate.model', MODEL_IDS, 'haiku'),
@@ -174,9 +143,6 @@ const DEFINED = [
     number('locate.timeoutSecs', 90, { min: 15, max: 300, step: 15 }),
     number('locate.depth', 3, { min: 1, max: 5 }),
   ]),
-  // Monitor settings: Monitors (lifecycle/events), PRs, Pipelines, Logs, and
-  // Approvals. Model/effort/mode/Chrome keep their legacy keys so saved
-  // settings and scripts continue to read them unchanged.
   define('monitors', 'monitors', [
     head('running'),
     number('hub.endedFor', 5, { min: 1, max: 60 }),
@@ -188,27 +154,14 @@ const DEFINED = [
   ]),
   define('prs', 'monitors', [
     head('prs'),
-    // Each forge on or off, both at once if you use both: one that's off
-    // isn't asked and hides its hosts, which stay saved for when it's back
-    // on. GitLab's starts on for a file that already lists its hosts
-    // (settings.ts DERIVED).
     bool('monitors.github', true),
     hosts('monitors.githubHosts', 'gh', ['github.com'], 'monitors.github'),
-    // Each forge's PRs are read again on their own this often (model.ts
-    // poll). A GitHub read is one GraphQL query, 8 of its 5,000 points an
-    // hour; a GitLab one a few calls and one an MR, where GitLab.com's
-    // Free plan allows 100 a minute, so GitLab's waits longer. A babysit's
-    // watcher reads its PR from the host only when this read shows it
-    // changed (watchers/shared-read.ts): it hears of one up to this late.
     number('monitors.githubPoll', 60, { min: 30, max: 3600, step: 15, when: 'monitors.github' }),
     bool('monitors.gitlab', false),
     hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
     number('monitors.gitlabPoll', 120, { min: 30, max: 3600, step: 15, when: 'monitors.gitlab' }),
     flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
     choice('monitors.until', UNTIL, 'merged'),
-    // A babysit started on its own for each of your PRs younger than the
-    // days, once: its attach record (kept 30 days, attach.ts) says it was,
-    // so the days stop at 30.
     bool('monitors.autoStart', false),
     number('monitors.autoStartDays', 7, { min: 1, max: 30 }),
     head('agent'),
@@ -226,9 +179,6 @@ const DEFINED = [
     alias('approvals.push'),
     choice('prBabysit.autoRebase', ['off', 'clean', 'always'], 'off'),
     alias('approvals.reply'),
-    // Off by default: each one is an agent run you didn't start. It's
-    // read-only whatever its prompt says (agents/read-only.ts), and its
-    // comments always ask.
     head('reviewAgents'),
     bool('monitors.reviewAgents', false),
   ]),
@@ -286,16 +236,12 @@ export type Settings = { readonly [K in SettingKey]: RowOf<K>['default'] }
 export const ROWS: SettingRow[] = DEFINED.flatMap(s => s.rows.filter(isSetting))
 export const BY_KEY = new Map<string, SettingRow>(ROWS.map(r => [r.key, r]))
 
-// A key known to be one gets its own row's type; any other string may not
-// be a setting.
 export function row<K extends SettingKey>(key: K): RowOf<K>
 export function row(key: string): SettingRow | undefined
 export function row(key: string): SettingRow | undefined {
   return BY_KEY.get(key)
 }
 
-// An alias becomes its setting's row under the alias's own name, so both
-// sections change the one value.
 export function section(id: string, group: SectionGroup, defs: readonly Defined[]): Section {
   const w = T.sections?.[id] ?? {}
   return { id, group: T.groups?.[group] ?? group, name: w.name ?? id, where: w.where ?? '', rows: defs.map(d => sectionRow(d, w)) }

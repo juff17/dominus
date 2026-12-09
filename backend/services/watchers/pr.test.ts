@@ -150,7 +150,6 @@ describe('report', () => {
     const st = fresh()
     assert.deepEqual(poll(snap({ sha: A, conflict: true }), st), ['[conflict] feat has merge conflicts with main'])
     assert.deepEqual(poll(snap({ sha: A, conflict: true }), st), [])
-    // The host is still working out the rebased head's state.
     assert.deepEqual(poll(snap({ sha: B, conflict: null }), st), ['[push] head moved to bbbbbbbb'])
     assert.deepEqual(poll(snap({ sha: B, conflict: true }), st), ['[conflict] feat has merge conflicts with main'])
     assert.deepEqual(poll(snap({ sha: B, conflict: true }), st), [])
@@ -260,7 +259,6 @@ describe('report', () => {
   })
 })
 
-// A forge that hands out snapshots in turn. An Error in the list is thrown.
 function stand(snaps: (Snap | Error)[], before?: (left: number) => void): PrForge {
   return {
     host: 'github.com',
@@ -407,9 +405,6 @@ describe('the watch loop', () => {
 })
 
 describe('reading through dominusd', () => {
-  // dominusd's read of github.com, fresh at each poll, a minute after the
-  // last: its mark for the PR is the next of `marks` (the last repeats), and
-  // null leaves the PR out of it.
   function dominusd(marks: (string | null)[]) {
     let t = 0
     const seen = { polls: 0, reads: 0 }
@@ -428,8 +423,6 @@ describe('reading through dominusd', () => {
     const [code, lines] = await watchWith(d.forge([snap(), snap({ comments: [comment('ic:1')] }), snap({ state: 'merged' })]), d.deps, '--session', 's1')
     assert.equal(code, 0)
     assert.deepEqual(lines.map(l => l.split(' ')[0]), ['[watch]', '[settings]', '[comment]', '[merged]'])
-    // Read at the first poll, at the mark's move (the 4th, at 4 min), and
-    // 5 min after that (the 9th).
     assert.deepEqual(d.seen, { polls: 9, reads: 3 })
   })
 

@@ -1,7 +1,3 @@
-// review's comment kind: a reviewer's comment posts on its line, at the
-// version of the diff it was read on, only once approved. gh and glab are a
-// fake (tests/fixtures/proposals/fake-forge.ts). Ported from the review
-// cases of the dominus plugin's test_skill_approvals.py.
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { mkdtempSync } from 'node:fs'
@@ -40,7 +36,6 @@ test('a comment waits, then posts on its line at the head it was read on, as edi
   const b = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc1234def', ref: 'TB-39-fix-auth' } } })
   const body = '[nit] Use `Car.Ferrari`.'
   const p = await b.propose({ prUrl: URL, path: 'src/auth.py', line: 42, body })
-  // Its subject is the ticket in the PR's branch, read from the forge.
   assert.deepEqual([p.kind, p.title, p.subject, p.action, p.detail, p.where, p.body], ['comment', 'TB-39 · Comment: src/auth.py:42', 'TB-39', 'Comment', 'src/auth.py:42', 'gad #91', body])
   assert.deepEqual(p.comment, { path: 'src/auth.py', line: 42, side: 'RIGHT', sha: 'abc1234def' })
   assert.equal(p.key, `comment:RIGHT:src/auth.py:42:${digest(body)}`)
@@ -65,13 +60,10 @@ test('a GitLab comment posts on the diff it was read on, not the newest', async 
   const b = box({ [MR]: { sha: 'h1', diff_refs: read } })
   const p = await b.propose({ prUrl: GL_URL, path: 'a.py', line: 7, body: 'Off by one?' })
   assert.deepEqual(p.comment, { path: 'a.py', line: 7, side: 'RIGHT', sha: 'h1', refs: read })
-  // The author pushes before the user approves.
   b.forge.serve({ [MR]: { sha: 'h2', diff_refs: { base_sha: 'b1', start_sha: 's1', head_sha: 'h2' } } })
   b.forge.reset()
   await b.approve(p)
   assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${MR}/discussions`]])
-  // One JSON body with position an object: glab's -f 'position[x]=v' would
-  // send flat keys GitLab ignores, posting a plain comment off the diff.
   const [post] = b.forge.posts()
   assert.deepEqual(post.fields, {})
   assert.deepEqual(post.json, {
@@ -93,11 +85,9 @@ test('a GitLab comment on a kept line names both its lines and a renamed file’
     ['old_path', 'new_path', 'old_line', 'new_line'].map(k => position[k]),
     ['old.py', 'a.py', 12, 15],
   )
-  // No /diffs (a GitLab before 15.7): proposed as before, on the line alone.
   b.forge.serve({ [`${MR}/diffs?per_page=100&page=1`]: { _exit: 1, _stderr: 'HTTP 404: Not Found' } })
   const q = await b.propose({ prUrl: GL_URL, path: 'a.py', line: 15, body: 'Still fine?' })
   assert.equal('lines' in (q.comment as Record<string, unknown>), false)
-  // A file the diff doesn't hold: nothing more than the line.
   b.forge.serve({ [`${MR}/diffs?per_page=100&page=1`]: [{ old_path: 'b.py', new_path: 'b.py', diff }] })
   assert.deepEqual(Object.keys((await b.propose({ prUrl: GL_URL, path: 'a.py', line: 15, body: 'x' })).comment as object).sort(), ['line', 'path', 'refs', 'sha', 'side'])
 })
@@ -192,8 +182,6 @@ test('a comment keeps the lines around it, from the PR’s patch or the MR’s d
   const q = await gl.propose({ prUrl: GL_URL, path: 'x.py', line: 2, body: 'Why b?' })
   assert.deepEqual((q.comment as { around: { at?: true }[] }).around.map(l => l.at ?? false), [false, true, false])
 })
-
-// ------------------------------------------------------------ general
 
 function generalBox(routes: Record<string, unknown> = {}) {
   const forge = fakeForge(routes)

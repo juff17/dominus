@@ -1,13 +1,3 @@
-// pr-babysit's kinds: a reply to a review comment, a push of the babysat
-// branch, a job to retry, run (manual) or approve (deploy), and moving local
-// commits onto the PR's new head. The tray, the desktop app and the
-// watcher read the proposal files these write.
-//
-// A proposal holds exactly what will run: the reply's text and thread, the
-// commits and the lease, the job. Approving runs that and nothing else.
-// Anything that can't be done safely from here (dropping commits, moving
-// them onto a new head) is handed back to the session instead.
-
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
@@ -22,12 +12,9 @@ import { ProposeError } from './types.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
-// A manual or retried job whose name or stage says it deploys always waits
-// for the user, whatever Settings say.
 export const DEPLOYS = /deploy|release|prod/i
 
 const SHA = /^[0-9a-fA-F]{4,40}$/
-// A remote by its name: never an option, a path or a URL.
 const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
 
 const plural = (n: number): string => (n !== 1 ? 's' : '')
@@ -37,25 +24,15 @@ const partition = (s: string, sep: string): [string, string] => {
   return at < 0 ? [s, ''] : [s.slice(0, at), s.slice(at + sep.length)]
 }
 
-// ------------------------------------------------------------ the babysitter's notes
-
-// What the session saved with the watcher's --set, and what the watcher
-// saved itself (base, base_remote: the branch the PR merges into, and the PR
-// repo's own remote). Read only: the watcher writes them.
 export const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote'] as const
 export type Notes = Partial<Record<(typeof NOTE_KEYS)[number], string>>
 
-// <XDG_CACHE_HOME or ~/.cache>/pr-babysit/<host_project_number>.<session>.notes.json,
-// any character of the name outside A-Za-z0-9_.- made _, where the PR
-// watcher keeps it (services/watchers/babysit.ts notesPath).
 export function notesPath(env: Record<string, string | undefined>, f: Pick<Repo, 'host' | 'project'>, number: number | string, session: string): string {
   const cache = env.XDG_CACHE_HOME || join(env.HOME || homedir(), '.cache')
   const name = `${f.host}_${f.project}_${number}`.replace(/[^A-Za-z0-9_.-]/g, '_')
   return join(cache, 'pr-babysit', `${name}.${session}.notes.json`)
 }
 
-// Only a plain file is read (the cache folder is one agents write), and
-// only the known keys with string values; anything else is no notes.
 export function loadNotes(path: string): Notes {
   let data: unknown
   try {
@@ -73,18 +50,12 @@ export function loadNotes(path: string): Notes {
   return out
 }
 
-// The notes of the caller's own babysit of this PR: a session id names the
-// file, so one with a / in it names none.
 export function savedNotes(env: Record<string, string | undefined>, url: string, session: string): Notes {
   if (!session || session.includes('/') || session.includes('\0')) return {}
   const { repo, number } = parseUrl(url)
   return loadNotes(notesPath(env, repo, number, session))
 }
 
-// ------------------------------------------------------------ git facts
-
-// A commit the agent or the notes named, as a sha: anything else (an option
-// such as --output=FILE) never reaches git's argv.
 function shaOf(value: unknown, what: string): string {
   if (typeof value !== 'string' || !SHA.test(value)) throw invalid(`${what} needs a commit sha, not ${JSON.stringify(value ?? '')}`)
   return value
@@ -125,7 +96,6 @@ const isDir = (path: string): boolean => {
 
 type BranchFacts = { worktree: string; remote: string; branch: string; lease: string; base: string; base_remote: string; local: string }
 
-// What a push or a move needs from the session's notes.
 async function branchFacts(cx: Caller, notes: Notes): Promise<BranchFacts> {
   const need = (['worktree', 'lease_sha', 'branch', 'remote'] as const).filter(k => !notes[k])
   if (need.length) throw invalid(`Save ${need.join(', ')} first: run the watcher with --set KEY=VALUE for this PR and session`)
@@ -146,9 +116,6 @@ async function branchFacts(cx: Caller, notes: Notes): Promise<BranchFacts> {
   }
 }
 
-// The PR base's remote-tracking branch, when the watcher saved it and the
-// worktree has it; else nothing more, so every commit past the lease is
-// listed.
 async function baseRefs(cx: Caller, wt: string, f: BranchFacts): Promise<string[]> {
   if (!(f.base && f.base_remote)) return []
   const ref = `refs/remotes/${f.base_remote}/${f.base}`
@@ -161,27 +128,15 @@ async function baseRefs(cx: Caller, wt: string, f: BranchFacts): Promise<string[
   return [ref]
 }
 
-// Whether a rebase in the worktree stopped part way (a conflict, an edit or
-// break stop, a commit made in place of --continue): its HEAD then lacks the
-// rest of the branch's commits.
 export async function midRebase(cx: Caller, wt: string): Promise<boolean> {
   for (const d of ['rebase-merge', 'rebase-apply']) if (existsSync(resolve(wt, await git(cx, wt, 'rev-parse', '--git-path', d)))) return true
   return false
 }
 
-// ------------------------------------------------------------ the push
-
-// Quoted as shlex.quote does, so the command shown pastes into a
-// shell as it is.
 const shlexQuote = (s: string): string => (s === '' ? "''" : /[^\w@%+=:,./-]/.test(s) ? `'${s.replace(/'/g, `'"'"'`)}'` : s)
 
-// branch, lease, remote and head, from a proposal or one being made.
 type PushPlan = Record<string, unknown>
 
-// The push approving runs: the proposed head, by its sha, onto the branch,
-// only while the branch is still at the lease. What the user's git config
-// could add (tags, submodules) is pinned off, and the remote can't read as an
-// option.
 export const pushArgs = (p: PushPlan): string[] => [
   'push',
   '--no-follow-tags',
@@ -192,12 +147,8 @@ export const pushArgs = (p: PushPlan): string[] => [
   `${text(p.head)}:refs/heads/${text(p.branch)}`,
 ]
 
-// What a push shows: exactly the command approving runs.
 export const pushCommand = (p: PushPlan): string => ['git', ...pushArgs(p)].map(shlexQuote).join(' ')
 
-// ------------------------------------------------------------ proposing
-
-// The comment a reply answers, as the forge has it now.
 export async function fetchComment(cx: Caller, url: string, cid: string): Promise<Record<string, unknown>> {
   const { repo: f, number } = parseUrl(url)
   const [kind, num] = partition(cid, ':')
@@ -231,9 +182,6 @@ export async function fetchComment(cx: Caller, url: string, cid: string): Promis
     body: c.body || '',
     url: c.html_url || c.url || url,
   }
-  // GitHub takes a reply only to a thread's first comment. The watcher tells
-  // every comment in a thread, and a later one names the first as
-  // in_reply_to_id.
   if (kind === 'rc') thread.reply_to = text(c.in_reply_to_id || num)
   return thread
 }
@@ -270,8 +218,6 @@ async function buildMove(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   return { kind: 'move', ...head, key: 'move', pr, ...facts, onto, where: whereOf(pr) }
 }
 
-// The push's worktree, as the request names it: a git worktree's own folder,
-// and the one the babysit saved, since that is the one whose lease it knows.
 function pushWorktree(req: Record<string, unknown>, notes: Notes): void {
   const wt = req.worktree
   if (typeof wt !== 'string' || !isAbsolute(wt)) throw invalid('worktree must be the absolute path of the git worktree to push from', 'worktree')
@@ -280,18 +226,12 @@ function pushWorktree(req: Record<string, unknown>, notes: Notes): void {
     throw invalid(`${wt} isn't the worktree this babysit saved (${notes.worktree}): push from that one, or save this one with --set worktree=<path>`, 'worktree')
 }
 
-// A push from an agent with no babysit of the PR (a ticket agent whose
-// branch already has one): the facts a babysit would have saved, read now.
-// The worktree's origin must be the PR's own repo and branch (no fork), and
-// the lease is the branch as the remote has it now, which the push may only
-// move forward.
 async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
   const { repo: f, number } = parseUrl(url)
   let origin = ''
   try {
     origin = await git(cx, wt, 'remote', 'get-url', '--', 'origin')
   } catch (e) {
-    // No origin: the refusal below says so.
     if (!(e instanceof GitError)) throw e
   }
   const [host, project] = parseRemote(origin)
@@ -350,14 +290,8 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const every = words(await git(cx, wt, 'rev-list', '--reverse', `${lease}..${head}`))
   if (!every.length) throw invalid(`Nothing to push: ${facts.local} has no commits past ${lease.slice(0, 7)}`, 'worktree')
   if (await git(cx, wt, 'status', '--porcelain', '--untracked-files=no')) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
-  // The branch's own commits: after a rebase, lease..HEAD holds the base's
-  // new commits too, which aren't this push's to list, or to drop. Only the
-  // PR's base branch is left out (on the PR repo's remote, a fork's being
-  // elsewhere): another branch merged in by mistake is listed, as pushed.
   const shas = words(await git(cx, wt, 'rev-list', '--reverse', head, '--not', lease, ...(await baseRefs(cx, wt, facts))))
   const base = every.length - shas.length
-  // One note per sha prefix, a later one for the same prefix replacing the
-  // earlier but keeping its place.
   const notesFor = new Map<string, string>()
   for (const n of notesIn) notesFor.set(n.sha, n.note)
   const commits: CommitInfo[] = []
@@ -373,11 +307,8 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   } catch (e) {
     if (!(e instanceof GitError)) throw e
   }
-  // None for a plain push, the old commits after a rebase.
   const removes: CommitInfo[] = []
   for (const sha of words(await git(cx, wt, 'rev-list', `${head}..${lease}`))) removes.push(await commitInfo(cx, wt, sha))
-  // After a rebase, the commits whose change the old branch didn't have
-  // (git cherry's +): a rebase alone has none.
   const added = base ? new Set(lines(await git(cx, wt, 'cherry', lease, head)).flatMap(l => (l.startsWith('+ ') ? [l.slice(2)] : []))) : new Set<string>()
   const fresh = shas.filter(sha => added.has(sha)).length
   const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base })
@@ -385,18 +316,11 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
-// The token lacks the right; a 403 for a rate limit isn't that, and passes.
 export const NO_ACCESS = /^(?![\s\S]*rate limit)[\s\S]*(Resource not accessible by (personal access token|integration)|HTTP 403)/i
 
 const JOB_KINDS = ['retry', 'manual', 'deploy'] as const
 type JobKind = (typeof JOB_KINDS)[number]
 
-// What the forge says about a job, over what the agent passed: its real name
-// and stage (which decide whether it deploys), the commit it runs on, and
-// for a GitHub deployment the environments waiting, which are all that
-// approving it will approve.
-// On a pipeline outside a PR, the job must be one of that pipeline's (or
-// run's): approving it acts on what the user was shown, nothing else.
 async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind): Promise<Record<string, unknown>> {
   const { repo: f, number } = forgeOf({ pr: target } as Stored)
   const pipeline = target.isPipeline ? number : 0
@@ -425,8 +349,6 @@ async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind):
         if (!(facts.environments as unknown[]).length) throw invalid(`Nothing you can approve is waiting on ${jid}`, 'job')
       }
     }
-    // GitHub has no stages: the watcher's is the part of the job's name
-    // before " / ", and with none the agent's guess isn't shown either.
     const name = typeof facts.name === 'string' ? facts.name : ''
     facts.stage = name.includes(' / ') ? name.slice(0, name.indexOf(' / ')) : ''
   } else {
@@ -435,8 +357,6 @@ async function jobFacts(cx: Caller, target: PrInfo, jid: string, kind: JobKind):
     if (j.stage) facts.stage = j.stage
     if (pipeline && Number(rec(j.pipeline).id) !== pipeline) throw invalid(`Job ${jid} isn't one of pipeline ${pipeline}'s`, 'job')
     facts.sha = rec(j.commit).id || rec(j.pipeline).sha || ''
-    // A merged-results pipeline's job runs on a merge commit made for the
-    // MR: the head it tests is what the run holds it to.
     const ref = rec(j.pipeline).ref || j.ref || ''
     if (!pipeline && facts.sha && typeof ref === 'string' && MERGE_REF.test(ref)) {
       const head = await headNow(cx, f, number)
@@ -450,36 +370,26 @@ async function buildJob(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const pr = targetOf(req)
   let kind = req.kind as JobKind
   if (!JOB_KINDS.includes(kind)) throw invalid('kind must be retry, manual or deploy', 'kind')
-  // GitHub's waiting jobs are environment or workflow approvals.
   if (kind === 'manual' && pr.forge === 'github') kind = 'deploy'
   const job = rec(req.job)
   const id = typeof job.id === 'number' ? String(job.id) : str(job.id)
   const name = str(job.name)
   if (!id || !name) throw invalid(`A ${kind} needs job.id and job.name`, 'job')
-  // Only a job's own forms: it goes into an API path.
   if (!/^(\d+|run:\d+|status:.+)$/.test(id)) throw invalid(`job.id needs a job id (digits, or run:<digits>), not ${JSON.stringify(id)}`, 'job')
   if (id.startsWith('status:')) throw invalid(`${name} is an outside CI status; it can only be rerun from its own page`, 'job')
   if (id.startsWith('run:') && kind !== 'deploy') throw invalid('A run: id is a workflow waiting for approval: propose it as manual or deploy', 'job')
   const stored: Record<string, unknown> = { id, name, reason: str(req.reason), stage: str(job.stage), ...(await jobFacts(cx, pr, id, kind)) }
   const action = { retry: 'Retry job', manual: 'Run job', deploy: 'Deploy' }[kind]
   const envs = (Array.isArray(stored.environments) ? stored.environments : []).map(e => text(rec(e).name)).join(', ')
-  // A pipeline outside a PR has no branch of a PR's to name it by.
   const url = pr.isPipeline ? '' : prUrlOf(req)
   const branch = url ? savedNotes(cx.env, url, who.session).branch || (await prBranch(cx, url)) : ''
   const subject = subjectOf(branch, pr)
   return { kind, ...headed({ subject, action, detail: `${text(stored.name)}${envs ? ` (${envs})` : ''}` }), key: `${kind}:${id}`, pr, job: stored, where: whereOf(pr) }
 }
 
-// ------------------------------------------------------------ the policy
-
-// Settings may make these ask, never skip asking: a manual or retried job
-// that deploys; a retry of a job already retried on its own once on this PR
-// (a retry makes a new job id, so "once" is per job name too); a push that
-// takes commits off the branch; a reply with a briefing for the user.
 export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
   const job = rec(p.job)
   if ((p.kind === 'manual' || p.kind === 'retry') && DEPLOYS.test(`${text(job.name)} ${text(job.stage)}`)) return true
-  // A pipeline watcher never runs a manual job: it waits for the user.
   if (p.kind === 'manual' && p.pr.isPipeline) return true
   if (p.kind === 'retry') {
     const retried = cx
@@ -490,9 +400,6 @@ export function mustAsk(p: Stored, cx: Pick<ProposeCx, 'history'>): boolean {
   return (Array.isArray(p.removes) && p.removes.length > 0) || Boolean(p.briefing)
 }
 
-// A move is always the session's to do; so is a push the user approved
-// without some of its commits, which the session drops, checks and proposes
-// again.
 export function handBack(p: Stored, drop: readonly string[]): HandBack | null {
   if (p.kind === 'move') return { message: `Approved: the session moves its commits onto ${str(p.onto).slice(0, 7)}` }
   if (p.kind === 'push' && drop.length) {
@@ -502,8 +409,6 @@ export function handBack(p: Stored, drop: readonly string[]): HandBack | null {
   }
   return null
 }
-
-// ------------------------------------------------------------ approving
 
 async function runReply(p: Stored, cx: Sender): Promise<Ran> {
   const { repo: f } = forgeOf(p)
@@ -524,16 +429,10 @@ async function runReply(p: Stored, cx: Sender): Promise<Ran> {
   return { message: `Posted the reply to @${text(t.author)}` }
 }
 
-// git-lfs uploads a branch's large files from its pre-push hook, which
-// approving turns off (SAFE_GIT): in a repo that tracks files with LFS they
-// go first, else the branch would point at files the forge doesn't have.
-// Without git-lfs installed this fails, and nothing is pushed. Any
-// .gitattributes in the tree may name them, not only the top one's.
 export async function lfsFirst(cx: Sender, wt: string, p: Stored): Promise<void> {
   try {
     await git(cx, wt, 'grep', '-q', 'filter=lfs', str(p.head), '--', ':(glob)**/.gitattributes')
   } catch (e) {
-    // Exit 1: none names LFS.
     if (e instanceof GitError && e.code === 1) return
     throw e
   }
@@ -555,7 +454,6 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
   const shown = (Array.isArray(p.removes) ? p.removes : []).map(c => str(rec(c).sha))
   if (removes.length !== shown.length || removes.some((sha, i) => sha !== shown[i])) throw new Error('The commits this push would take off the branch changed; propose it again')
   await lfsFirst(cx, wt, p)
-  // After the large files, which may have taken most of the time.
   cx.clock.inTime('the push')
   await git(cx, wt, ...pushArgs(p))
   const n = Array.isArray(p.commits) ? p.commits.length : 0
@@ -568,8 +466,6 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   const kind = p.kind
   const jid = text(job.id)
   const name = text(job.name)
-  // A PR's job only runs on the head it was proposed for. A pipeline's is
-  // that pipeline's, whatever its branch has moved on to.
   if (job.sha && !p.pr.isPipeline) {
     const head = await headNow(cx, f, text(p.pr.number))
     const sha = text(job.sha)
@@ -586,8 +482,6 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
       await send(cx, f, `repos/${f.project}/actions/jobs/${jid}/rerun`, 'POST')
       return { message: `Retried ${name}` }
     }
-    // An environment approval: only the environments the user saw, and only
-    // while every one of them still waits.
     const runId = text(job.run_id)
     const wanted = new Set((Array.isArray(job.environments) ? job.environments : []).map(e => rec(e).id))
     const pending = await api(call(cx), f, `repos/${f.project}/actions/runs/${runId}/pending_deployments`)
@@ -601,8 +495,6 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
     try {
       await call(cx)(cmd)
     } catch (e) {
-      // Being a reviewer isn't enough: the token itself needs the right, and
-      // asking again won't give it one.
       if (e instanceof ApiError && NO_ACCESS.test(e.message))
         throw new Error(
           `${f.cli}'s token may not approve deployments (${e.message}). Give it Deployments: Read and write (a fine-grained token) or repo (a classic one), or approve it on GitHub. Don't propose it again`,
@@ -616,8 +508,6 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   return { message: `${action === 'retry' ? 'Retried' : 'Started'} ${name}` }
 }
 
-// ------------------------------------------------------------ the kinds
-
 const built = (build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Record<string, unknown>>): Kind['build'] =>
   (req, who, cx) => proposing(typeof req.prUrl === 'string' ? req.prUrl : typeof req.pipelineUrl === 'string' ? req.pipelineUrl : '', () => build(req, who, cx)) as ReturnType<Kind['build']>
 
@@ -627,10 +517,6 @@ export const reply: Kind = { kinds: ['reply'], isEditable: true, build: built(bu
 
 export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, handBack, run: ran(runPush) }
 
-// A retry on a pipeline outside a PR follows Settings › Pipelines' Retry
-// flaky jobs rather than Approvals': on, it runs without asking (mustAsk
-// still holds a second one, and one that deploys, for the user); off, it
-// waits for the user.
 export function jobPolicy(p: Stored, settings: Record<string, unknown>): 'auto' | 'ask' | null {
   if (p.kind !== 'retry' || !p.pr.isPipeline) return null
   return settings['monitors.pipelines.autoRetry'] === false ? 'ask' : 'auto'
@@ -643,7 +529,6 @@ export const move: Kind = {
   isEditable: false,
   build: built(buildMove),
   handBack,
-  // handBack settles every move; this is never reached.
   run: async () => {
     throw new Error("Moving commits is the session's to do")
   },

@@ -1,9 +1,3 @@
-// Contract: every script a config file, a script, a module, the tray widget,
-// a Claude Code hook or a skill names is there, and is executable. The
-// backend's scripts are named through ~/.local/share/dominus (the link
-// install makes to the checkout), the Ghostty workspace's through
-// ~/.config/ghostty; and the workspace names nothing of the backend's, so it
-// can live in a repo of its own.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
@@ -27,31 +21,26 @@ const GHOSTTY_BIN = join(GHOSTTY, 'bin')
 const TRAY = join(REPO, 'plasmoid', 'tray')
 const tree = dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(f => statSync(join(dir, f)).isFile())
 
-// [where it's named, path under the repo]
 function references() {
   const refs = []
   const add = (where, rel) => refs.push([where, rel])
-  // The Ghostty workspace: its configs and scripts name its own bin/.
   for (const conf of ['layout.conf', 'tmux.conf'])
     for (const m of read(join(GHOSTTY, conf)).matchAll(/#\{@conf\}\/(bin\/[\w.-]+)/g)) add(`ghostty/${conf}`, `ghostty/${m[1]}`)
   for (const m of read(join(GHOSTTY, 'config.ghostty')).matchAll(/~\/\.config\/ghostty\/(bin\/[\w.-]+)/g)) add('ghostty/config.ghostty', `ghostty/${m[1]}`)
   for (const s of files(GHOSTTY_BIN))
     for (const m of read(join(GHOSTTY_BIN, s)).matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`ghostty/bin/${s}`, `ghostty/bin/${m[1]}`)
-  // The backend's scripts: what they source and start.
   for (const s of [...files(BIN), ...files(join(BIN, 'lib')).map(f => `lib/${f}`)]) {
     const text = read(join(BIN, s))
     for (const m of text.matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`backend/bin/${s}`, `backend/bin/${m[1]}`)
     for (const m of text.matchAll(/\$DOMINUS_BACKEND\/((?:bin|core|daemon|mcp|services|settings|agents)(?:\/[\w.-]+)+)/g)) add(`backend/bin/${s}`, `backend/${m[1]}`)
   }
   for (const m of read(join(TRAY, 'dominus-tray')).matchAll(/\$here\/([\w./-]+)/g)) add('plasmoid/tray/dominus-tray', join('plasmoid/tray', m[1]))
-  // The backend's modules: bin('x') and conf('path').
   for (const f of tree(CONF).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const text = read(join(CONF, f))
     for (const m of text.matchAll(/\bbin\('([\w.-]+)'\)/g)) add(`backend/${f}`, `backend/bin/${m[1]}`)
   }
   const desktop = join(REPO, 'desktop', 'src', 'main')
   for (const f of files(desktop)) for (const m of read(join(desktop, f)).matchAll(/'backend', 'bin', '([\w.-]+)'/g)) add(`desktop/src/main/${f}`, `backend/bin/${m[1]}`)
-  // Everything named through the checkout link.
   const linked = [
     ['dominus plugin hooks.json', join(REPO, 'plugins', 'dominus', 'hooks', 'hooks.json')],
     ['dominus plugin plugin.json', join(REPO, 'plugins', 'dominus', '.claude-plugin', 'plugin.json')],
@@ -69,8 +58,6 @@ function references() {
 const REFS = references()
 
 test('the scan finds references in every kind of file that names one', () => {
-  // A pattern above that stops matching would leave its files unchecked, so
-  // each kind of place must still yield a reference to a file of the kind it names.
   const from = where => REFS.filter(([w]) => w === where || w.startsWith(where)).map(r => r[1])
   const kinds = {
     'ghostty/config.ghostty': /^ghostty\/bin\/ghostty-surface$/,
@@ -118,7 +105,6 @@ test('every program in a bin/ is executable and named somewhere; the libraries a
 test('the Ghostty workspace names nothing outside ghostty/, and the backend runs nothing of it', () => {
   for (const f of tree(GHOSTTY).filter(f => !f.endsWith('.md'))) {
     const text = read(join(GHOSTTY, f))
-    // Comments may name Dominus; no line may reach into it.
     const code = text
       .split('\n')
       .filter(l => !/^\s*#/.test(l))
@@ -129,8 +115,6 @@ test('the Ghostty workspace names nothing outside ghostty/, and the backend runs
     assert.doesNotMatch(read(join(CONF, f)), /ghostty-(surface|tabs)|bin\/lib\/workspace\.sh/, `backend/${f}`)
 })
 
-// dominus-attach asks Node, and the shell when no Node fits: both must find
-// the same claude.
 test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', () => {
   const box = sandbox('contract-paths')
   try {
@@ -152,7 +136,6 @@ test('lib/core.sh’s claude_bin looks where claudeBin in core/paths.ts does', (
     }
     both({ PATH: `${dirname(onPath)}:/usr/bin:/bin` }, onPath)
     both({ AGENT_HUB_CLAUDE: '/opt/claude' }, '/opt/claude')
-    // The one the tab session saved, where contract.json puts it.
     const file = spawnSync('/bin/bash', ['-c', 'source "$1"; echo "$AH_CLAUDE"', 'bash', lib], { env, encoding: 'utf8' }).stdout.trim()
     mkdirSync(dirname(file), { recursive: true })
     writeFileSync(file, `${saved}\n`)

@@ -10,7 +10,6 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-'))
 
 const push: Proposal = { id: 'p1', kind: 'push', status: 'pending', claude_session: 's1', commits: [{ sha: 'aaa1111' }] }
 
-// The engine as a table of answers, recording what it was asked.
 function world(answer: { ok: boolean; message: string } = { ok: true, message: 'Pushed' }, over: Partial<ProposalWorld> = {}) {
   const calls: unknown[][] = []
   const settled = async (...args: unknown[]) => (calls.push(args), { ...answer, id: String(args[1] ?? '') })

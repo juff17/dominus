@@ -25,12 +25,10 @@ test('langOf: the language from the name, the extension, then the shebang', () =
     ['deploy/Dockerfile.prod', '', 'dockerfile'],
     ['Gemfile', '', 'ruby'],
     ['Makefile', '', 'makefile'],
-    // No extension: the shebang says.
     ['bin/run', '#!/usr/bin/env bash', 'bash'],
     ['bin/run', '#!/bin/sh -e', 'bash'],
     ['bin/run', '#!/usr/bin/env -S python3.12 -u', 'python'],
     ['bin/run', '#!/usr/bin/env node', 'javascript'],
-    // An extension it doesn't know is plain, whatever the first line.
     ['notes.xyz', '#!/usr/bin/env bash', null],
     ['bin/run', 'no shebang', null],
     ['bin/run', '#!/usr/bin/env perl', null],
@@ -42,7 +40,6 @@ test('langOf: the language from the name, the extension, then the shebang', () =
 test('filesOf: the old and new files rebuilt from a whole-file diff', () => {
   const p = parseHunks('diff --git a/f b/f\n--- a/f\n+++ b/f\n@@ -1,4 +1,4 @@\n /*\n- old\n+ new\n */\n x\n')
   assert.deepEqual(filesOf(p), { old: '/*\n old\n*/\nx', new: '/*\n new\n*/\nx' })
-  // A new file has no old side.
   assert.deepEqual(filesOf(parseHunks('@@ -0,0 +1,2 @@\n+a\n+b\n')), { old: '', new: 'a\nb' })
 })
 

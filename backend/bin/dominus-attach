@@ -1,11 +1,4 @@
 #!/usr/bin/env bash
-# A background agent's live session, for the desktop app's Terminal tab:
-#   dominus-attach <job>
-# Not exec: when attaching fails, the terminal stays to say why rather than
-# closing at once. A desktop's own PATH often lacks claude, so it's found
-# where the backend's Node code finds it (claudeBin in core/paths.ts), or by
-# the shell's copy of that search when no Node that fits can say.
-
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
 job=${1:-}

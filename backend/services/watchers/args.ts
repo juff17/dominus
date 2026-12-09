@@ -1,9 +1,4 @@
-// The watchers' command lines: options by their full names, `--x=v` and
-// `-Cpath`, -h/--help on stdout, and a mistake told on stderr as the usage
-// line and "<prog>: error: ..." with exit code 2.
-
 export type Opt = {
-  // Every spelling, the long one last: ['-n', '--namespace'].
   flags: string[]
   dest: string
   kind?: 'value' | 'flag' | 'append'
@@ -19,14 +14,11 @@ export type Spec = {
   prog: string
   options: Opt[]
   positionals: Positional[]
-  // At most one of each group, and one at least when `required`.
   exclusive?: { dests: string[]; required: boolean }[]
   description?: string
 }
 export type Parsed = Record<string, unknown>
 
-// A command-line mistake (stderr's text, exit code 2) or the help (stdout,
-// exit 0). The caller prints it, so a test can read it.
 export class Usage extends Error {
   readonly code: number
   readonly text: string
@@ -70,14 +62,10 @@ export function help(spec: Spec): string {
   return `${lines.join('\n')}\n`
 }
 
-// A command-line mistake for this spec, as a Usage to throw.
 export const fail = (spec: Spec, message: string): Usage => new Usage(`${usage(spec)}\n${spec.prog}: error: ${message}\n`)
 
-// A whole number, with an optional sign.
 const integer = (text: string): number | null => (/^[+-]?\d+$/.test(text.trim()) ? Number(text.trim()) : null)
 
-// A word that reads as an option rather than a value: a dash and more,
-// unless it's a negative number.
 const looksLikeOption = (a: string): boolean => a.startsWith('-') && a !== '-' && !/^-\d+$|^-\d*\.\d+$/.test(a)
 
 function findLong(spec: Spec, name: string): Opt {
@@ -86,8 +74,6 @@ function findLong(spec: Spec, name: string): Opt {
   return found
 }
 
-// Parses argv, or throws a Usage: an error (code 2, for stderr) or the
-// help (code 0, for stdout).
 export function parse(spec: Spec, argv: readonly string[]): Parsed {
   const out: Parsed = {}
   for (const o of spec.options) out[o.dest] = o.kind === 'flag' ? false : o.kind === 'append' ? (o.dflt === undefined ? null : o.dflt) : (o.dflt ?? null)
@@ -148,7 +134,6 @@ export function parse(spec: Spec, argv: readonly string[]): Parsed {
     take(short, a.length > 2 ? a.slice(2).replace(/^=/, '') : undefined, next)
   }
 
-  // Positionals in order. A `many` one takes the first run of them.
   let w = 0
   for (const p of spec.positionals) {
     if (p.many) {

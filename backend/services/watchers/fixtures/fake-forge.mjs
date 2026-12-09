@@ -1,20 +1,3 @@
-// Stands in for `gh` and `glab` in the watcher tests: logs each call as one
-// JSON line to $FAKE_LOG and answers from the routes JSON file in
-// $FAKE_ROUTES. Installed on PATH as gh and glab with a #! line naming the
-// node that runs the tests (box() in fixtures/box.ts).
-//
-// A route is keyed by "METHOD path" or just "path", where path is the API
-// path as passed on the command line, query string included. GraphQL calls
-// are keyed "graphql", or "graphql?after=CURSOR" for a later page, and a
-// thread's later comments "graphql?id=THREAD&after=CURSOR". A page-1 path
-// (...per_page=100&page=1) falls back to the path without the paging, and a
-// later page with no route of its own is an empty list.
-//
-// A route's value is printed as JSON, except an object with:
-//   "_exit"/"_stderr"  fail with that exit code and message
-//   "_raw"             print this text as is ("" is an empty body)
-// An unrouted GET fails with HTTP 404. An unrouted POST prints nothing.
-
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { basename } from 'node:path'
 

@@ -1,8 +1,3 @@
-// The small HTTP layer under dominusd's API: a router of METHOD + path
-// patterns, JSON bodies in and out, problem details (RFC 9457) for every
-// error, and server-sent events. Node's own http module, no framework: the
-// API is local, one user, a few clients.
-
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Agent } from '../agents/classify.ts'
 import type { RouteScope, Scope } from './auth.ts'
@@ -19,25 +14,16 @@ export type Request = {
   headers: IncomingMessage['headers']
   body: () => Promise<unknown>
   raw: () => Promise<Buffer>
-  // What the caller's token holds (auth.ts).
   scopes: ReadonlySet<Scope>
-  // The agent a caller-bound token's request is from (caller.ts), whose own
-  // proposals and notes are all it sees; null for any other token, which
-  // sees everything.
   caller: Agent | null
 }
-// What a handler gives back: JSON with a status, no body, or bytes of a type.
-// `outcome` is a 202's action, for what keeps replies (idempotency.ts): it
-// isn't sent.
 export type Reply =
   | { status: number; json: unknown; headers?: Record<string, string>; outcome?: Promise<{ isOk: boolean }> }
   | { status: number; empty: true }
   | { status: number; bytes: Buffer; type: string }
 export type Handler = (req: Request) => Promise<Reply> | Reply
-// `path` is as route() was given it, `/v1/notes/{noteId}`.
 export type Route = { method: string; path: string; pattern: RegExp; keys: string[]; scope: RouteScope; handler: Handler }
 
-// The one error a handler throws to answer with a problem.
 export class Problem extends Error {
   status: number
   type: string
@@ -59,8 +45,6 @@ export const conflict = (type: string, title: string): Problem => new Problem(40
 export const ok = (json: unknown, status = 200): Reply => ({ status, json })
 export const none = (): Reply => ({ status: 204, empty: true })
 
-// `/v1/agents/{agentId}/answer` → a pattern with agentId captured. `scope`
-// is what a caller's token must hold to call it (auth.ts).
 export function route(method: string, path: string, scope: RouteScope, handler: Handler): Route {
   const keys: string[] = []
   const source = path.replace(/[.*+?^$()|[\]\\]/g, '\\$&').replace(/\{(\w+)\}/g, (_m, key: string) => {
@@ -70,8 +54,6 @@ export function route(method: string, path: string, scope: RouteScope, handler: 
   return { method, path, pattern: new RegExp(`^${source}$`), keys, scope, handler }
 }
 
-// A path segment as it was meant; a broken escape (%zz) is the caller's
-// mistake, not dominusd's.
 function decoded(segment: string): string {
   try {
     return decodeURIComponent(segment)
@@ -80,8 +62,6 @@ function decoded(segment: string): string {
   }
 }
 
-// The route a method and path ask for, its params decoded once: 404 for no
-// such path, 405 for a path without that method.
 export function matchRoute(table: readonly Route[], method: string, path: string): { route: Route; params: Params } {
   const hits = table.filter(r => r.pattern.test(path))
   const route = hits.find(h => h.method === method)
@@ -100,8 +80,6 @@ function readAll(req: IncomingMessage, limit: number): Promise<Buffer> {
     let over = false
     req.on('data', (chunk: Buffer) => {
       size += chunk.length
-      // Past the limit the rest is read and dropped, so the client hears
-      // 413 rather than a reset; far past it, the connection goes.
       if (size > limit) {
         if (!over) {
           over = true
@@ -132,8 +110,6 @@ export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes
     raw: () => bytes(MAX_BYTES),
     body: async () => {
       const b = await bytes(MAX_JSON)
-      // Read before as raw bytes (an Idempotency-Key's check), under the
-      // larger limit.
       if (b.length > MAX_JSON) throw new Problem(413, 'too-large', 'Too large', `At most ${MAX_JSON} bytes`)
       if (!b.length) return {}
       try {
@@ -166,8 +142,6 @@ export const problemReply = (p: Problem): Reply => ({
   status: p.status,
   json: { type: p.type, title: p.message, status: p.status, ...(p.detail ? { detail: p.detail } : {}), ...(p.errors.length ? { errors: p.errors } : {}) },
 })
-
-// ------------------------------------------------------------ body fields
 
 type Obj = Record<string, unknown>
 export const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -209,8 +183,6 @@ export function strings(o: Obj, key: string): string[] | undefined {
   return v
 }
 
-// The files a Viewed mark is for: one as `path`, or several as `paths`.
-// isList: they came as `paths`, so the reply names them that way.
 export function pathsOf(o: Obj): { paths: string[]; isList: boolean } {
   const list = strings(o, 'paths')
   if (list === undefined) return { paths: [str(o, 'path', { required: true }) ?? ''], isList: false }
@@ -220,12 +192,7 @@ export function pathsOf(o: Obj): { paths: string[]; isList: boolean } {
   return { paths: [...new Set(list)], isList: true }
 }
 
-// ------------------------------------------------------------ events
-
-// One open text/event-stream. `send` writes an event; a client gone is
-// dropped on its next write.
 export type Stream = { send: (event: string, data: unknown) => void; close: () => void }
-// What a stream may hold unsent before its client counts as gone.
 const MAX_BUFFERED = 8 << 20
 
 export function eventStream(res: ServerResponse, onClose: () => void): Stream {
@@ -244,8 +211,6 @@ export function eventStream(res: ServerResponse, onClose: () => void): Stream {
   return {
     send: (event, data) => {
       if (closed) return
-      // A client that stopped reading (asleep, wedged) would have every
-      // snapshot buffered here: it's dropped, and reconnects when it wakes.
       if (res.writableLength > MAX_BUFFERED) {
         log.warn('stream dropped', { err: 'client not reading', bytes: res.writableLength })
         res.destroy()

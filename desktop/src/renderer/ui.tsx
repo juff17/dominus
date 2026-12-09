@@ -1,6 +1,3 @@
-// Small parts every screen uses: icons, segmented choices, switches, the
-// context ring, state glyphs and colours.
-
 import type { ComponentChildren } from 'preact'
 import { createPortal } from 'preact/compat'
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
@@ -94,7 +91,6 @@ export function Empty({ children }: { children: ComponentChildren }) {
   return <div class="empty">{children}</div>
 }
 
-// Highlights the first place `q` is in `text`, as the palette does.
 export function Hit({ text, q }: { text: string; q: string }) {
   const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1
   if (i < 0) return <>{text}</>
@@ -107,16 +103,9 @@ export function Hit({ text, q }: { text: string; q: string }) {
   )
 }
 
-// An image pasted into a box: the file dominusd saved, which the prompt
-// names as [Image #n], and the pasted bytes as a blob: URL for its thumbnail.
 export type Pasted = { n: number; path: string; url: string }
 
-// Pasted images become files dominusd keeps. Each comes back with a blob:
-// URL of its bytes, which the caller revokes (usePasted does).
 export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo'): Promise<{ path: string; url: string }[]> {
-  // Taken before the first await: once the paste event has run, a real
-  // clipboard's items are emptied, and a type read then is '' (which
-  // dominusd refuses as not an image).
   const files = Array.from(e.clipboardData?.items ?? []).flatMap(item => {
     const f = item.type.startsWith('image/') ? item.getAsFile() : null
     return f ? [{ f, type: item.type }] : []
@@ -127,27 +116,19 @@ export async function pastedImages(e: ClipboardEvent, forWhat: 'agent' | 'todo')
     const bytes = new Uint8Array(await f.arrayBuffer())
     const r = await window.dominus.upload(`/v1/images?for=${forWhat}`, bytes, type)
     if (r.status === 201) out.push({ path: (r.body as { path: string }).path, url: URL.createObjectURL(f) })
-    // The paste was taken from the box: one that didn't land says why.
     else say({ isOk: false, message: `The image wasn't added: ${messageOf(r as Reply).message}` })
   }
   return out
 }
 
-// A box's pasted images, numbered 1, 2… in the order they came. A number
-// is never given twice, so a placeholder left in the text can't name a
-// later image. Their blob: URLs go when an image is taken out, the list
-// cleared, or the box unmounted.
 export function usePasted(forWhat: 'agent' | 'todo') {
   const [images, setImages] = useState<Pasted[]>([])
   const last = useRef(0)
   const live = useRef(images)
   live.current = images
   useEffect(() => () => live.current.forEach(i => URL.revokeObjectURL(i.url)), [])
-  // The images this paste added, or none.
   const paste = async (e: ClipboardEvent): Promise<Pasted[]> => {
     const got = await pastedImages(e, forWhat)
-    // Numbered from a ref, not this render's list: a second paste whose
-    // upload ends meanwhile would take the same number.
     const added = got.map((g, k) => ({ ...g, n: last.current + k + 1 }))
     last.current += got.length
     if (added.length) setImages(i => [...i, ...added])
@@ -165,8 +146,6 @@ export function usePasted(forWhat: 'agent' | 'todo') {
   return { images, paste, remove, clear }
 }
 
-// Pasted images as thumbnails, as a chat app shows them in a message being
-// written: a click opens one full size, × takes it out.
 export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: (n: number) => void }) {
   const [open, setOpen] = useState<Pasted | null>(null)
   if (!images.length) return null
@@ -187,9 +166,6 @@ export function Thumbs({ images, remove }: { images: readonly Pasted[]; remove: 
   )
 }
 
-// One pasted image full size over everything, New agent's dialog too: put
-// on the body, as a fixed box inside a transformed dialog would be placed
-// and clipped by it.
 function ImageView({ image, close }: { image: Pasted; close: () => void }) {
   return createPortal(
     <>
@@ -210,18 +186,10 @@ function ImageView({ image, close }: { image: Pasted; close: () => void }) {
   )
 }
 
-// The dimmed backdrop behind a dialog. A click on it, or Escape wherever the
-// focus is, closes the dialog (the top one, when one is open over another).
-// Tab and Shift+Tab go round the dialog's own controls: the page behind the
-// scrim can't be clicked, so it can't take the keys either. A layout effect
-// listens from the render on; a plain effect starts a frame later and misses
-// an Escape pressed at once.
 export function Scrim({ close, style }: { close: () => void; style?: Record<string, string> }) {
   const me = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // One dialog over another (an image opened from New agent): the keys
-      // are the top one's, so Escape closes that one alone.
       const scrims = document.querySelectorAll('.scrim')
       if (scrims[scrims.length - 1] !== me.current) return
       if (e.key === 'Escape') close()
@@ -243,9 +211,6 @@ export function Scrim({ close, style }: { close: () => void; style?: Record<stri
   return <button type="button" class="scrim" ref={me} aria-label="Close" tabIndex={-1} style={style} onClick={close} />
 }
 
-// The question ask() puts: what it does, Cancel, and the answer that goes
-// ahead, which has the keys so Enter says yes. One Settings can turn off
-// has "Don't ask again" beside the buttons.
 export function AskDialog({ q }: { q: Question }) {
   const [remember, setRemember] = useState(false)
   return (
@@ -272,8 +237,6 @@ export function AskDialog({ q }: { q: Question }) {
   )
 }
 
-// Escape closes a drawer as it closes a dialog, unless a dialog is open over
-// it (that Escape is the dialog's) or the keys are in a terminal.
 export function useEscape(close: () => void): void {
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -285,9 +248,6 @@ export function useEscape(close: () => void): void {
   }, [close])
 }
 
-// A ref that focuses its element once, when it mounts. The autofocus
-// attribute only works on page load, not on a dialog opened later. Stable,
-// so Preact calls it on mount and unmount only.
 export function autoFocus(el: HTMLElement | null): void {
   el?.focus()
 }

@@ -40,7 +40,6 @@ import {
 import { ShapeError } from './reply.ts'
 import { Exit } from './shared.ts'
 
-// The defaults, never a Settings file of the user's.
 process.env.AGENT_HUB_SETTINGS = join(tmpdir(), 'dominus-no-such-dir', 'settings.json')
 
 const LIMITS: Limits = { trace: 15, line: 400, flood: 25 }
@@ -150,7 +149,6 @@ describe('feeding lines', () => {
     const got: string[] = []
     const l = new Lines(x => void got.push(x))
     l.push(Buffer.from('a\r'))
-    // 0xff alone is no UTF-8.
     l.push(Buffer.concat([Buffer.from('\nb\rc\n'), Buffer.from([0xff, 0x64])]))
     l.end()
     assert.deepEqual(got, ['a', 'b', 'c', '�d'])
