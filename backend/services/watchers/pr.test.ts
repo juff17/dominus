@@ -8,7 +8,8 @@ import { WARNED, babysits, loadNotes, notesPath, prBase, setNotes } from './baby
 import { type Box, GH_SHA, GH_URL, GL_PROJ, GL_SHA, GL_URL, box, capture, fixture } from './fixtures/box.ts'
 import { ApiError, AuthError, loginHint } from '../../core/forge.ts'
 import type { Job } from './forge.ts'
-import { type PrForge, type PrState, type Snap, LOG, PrGitHub, PrGitLab, TOLD, UPGRADED, approvalOutcomes, findRemote, isWatcher, loadPrState, main, report, savePrState, takeLock } from './pr.ts'
+import type { HostResult, Pr } from '../monitors/forge.ts'
+import { type PrDeps, type PrForge, type PrState, type Snap, LOG, PrGitHub, PrGitLab, TOLD, UPGRADED, approvalOutcomes, findRemote, isWatcher, loadPrState, main, report, savePrState, takeLock } from './pr.ts'
 import { ShapeError } from './reply.ts'
 import { emitter } from './shared.ts'
 
@@ -268,8 +269,12 @@ function stand(snaps: (Snap | Error)[], before?: (left: number) => void): PrForg
 }
 
 async function watch(forge: PrForge, ...argv: string[]): Promise<[number, string[]]> {
+  return watchWith(forge, {}, ...argv)
+}
+
+async function watchWith(forge: PrForge, deps: Partial<PrDeps>, ...argv: string[]): Promise<[number, string[]]> {
   const c = capture()
-  const code = await main([URL, ...argv], { write: c.write, sleep: async () => {}, parseUrl: () => [forge, 91], findRemote: async () => 'origin', preflight: false, takeLock: async () => ({}) })
+  const code = await main([URL, ...argv], { write: c.write, sleep: async () => {}, parseUrl: () => [forge, 91], findRemote: async () => 'origin', preflight: false, takeLock: async () => ({}), ...deps })
   return [code, c.lines]
 }
 
@@ -388,6 +393,58 @@ describe('the watch loop', () => {
     }
     assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [{ text: "couldn't read the approvals folder: EACCES: permission denied, scandir '/run/approvals'", ran: false }])
     assert.deepEqual(approvalOutcomes({ host: 'github.com', project: 'u/gad' }, 91, 's1', undefined, boom), [])
+  })
+})
+
+describe('reading through dominusd', () => {
+  // dominusd's read of github.com, fresh at each poll, a minute after the
+  // last: its mark for the PR is the next of `marks` (the last repeats), and
+  // null leaves the PR out of it.
+  function dominusd(marks: (string | null)[]) {
+    let t = 0
+    const seen = { polls: 0, reads: 0 }
+    const hosts = (): HostResult[] => {
+      const mark = marks[Math.min(seen.polls, marks.length - 1)]
+      seen.polls++
+      t += 60_000
+      return [{ forge: 'gh', host: 'github.com', me: 'me', at: t, ms: 1, ok: true, prs: mark === null ? [] : [{ repo: 'u/gad', number: 91, mark } as Pr] }]
+    }
+    const forge = (snaps: Snap[]) => stand(snaps, () => seen.reads++)
+    return { deps: { hosts, now: () => t }, seen, forge }
+  }
+
+  test('while the mark stays, the PR is read again only once five minutes have passed', async () => {
+    const d = dominusd(['m1', 'm1', 'm1', 'm2'])
+    const [code, lines] = await watchWith(d.forge([snap(), snap({ comments: [comment('ic:1')] }), snap({ state: 'merged' })]), d.deps, '--session', 's1')
+    assert.equal(code, 0)
+    assert.deepEqual(lines.map(l => l.split(' ')[0]), ['[watch]', '[settings]', '[comment]', '[merged]'])
+    // Read at the first poll, at the mark's move (the 4th, at 4 min), and
+    // 5 min after that (the 9th).
+    assert.deepEqual(d.seen, { polls: 9, reads: 3 })
+  })
+
+  test('a PR missing from the read is read every poll', async () => {
+    const d = dominusd([null])
+    await watchWith(d.forge([snap(), snap(), snap({ state: 'merged' })]), d.deps, '--session', 's1')
+    assert.deepEqual(d.seen, { polls: 3, reads: 3 })
+  })
+
+  test('an approval that ran reads the PR at the next poll, though the mark stayed', async () => {
+    const d = dominusd(['m1'])
+    let ran = true
+    const outcomes = () => {
+      const now = ran ? [{ text: 'push 1-push approved', ran: true }] : []
+      ran = false
+      return now
+    }
+    await watchWith(d.forge([snap(), snap({ state: 'merged' })]), { ...d.deps, outcomes }, '--session', 's1')
+    assert.deepEqual(d.seen, { polls: 2, reads: 2 })
+  })
+
+  test('once reads the PR whatever the mark', async () => {
+    const d = dominusd(['m1'])
+    await watchWith(d.forge([snap()]), d.deps, '--once')
+    assert.deepEqual(d.seen, { polls: 0, reads: 1 })
   })
 })
 

@@ -109,7 +109,7 @@ export function prsView(m: Monitors) {
     // `asked` is missing from a cache written before it. `reviewAgent`: the
     // review agent started on its own, or why none was.
     prs: hosts.flatMap(h =>
-      h.prs.map(({ gitlab: _, ...pr }) => {
+      h.prs.map(({ gitlab: _, mark: _mark, ...pr }) => {
         const monitorKey = watched.get(sameUrl(pr.url)) ?? null
         return { ...pr, asked: pr.asked === true, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey), reviewAgent: reviews.get(pr.url) ?? null }
       }),

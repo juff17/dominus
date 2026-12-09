@@ -146,7 +146,9 @@ backend/
 │   │                        bound call, a POST and git for the kinds), babysit, review and jira (the kinds)
 │   ├── watchers/            pr, pipeline and logs (dominus-watch-*), shared, forge (jobs
 │   │                        and stages), reply (strict JSON reading), babysit (a
-│   │                        babysit's notes and [approval] events), args, cli
+│   │                        babysit's notes and [approval] events), shared-read
+│   │                        (dominusd's mark for a PR, so pr asks the host only
+│   │                        when it moved), args, cli
 │   ├── todos/               store (the todo list), work (filing and hand-off)
 │   ├── tickets/             board (the Tickets board's model), service (dominusd's board:
 │   │                        reading Jira, starting an agent on a ticket), tracker (the

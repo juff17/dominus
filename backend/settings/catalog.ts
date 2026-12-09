@@ -197,7 +197,9 @@ const DEFINED = [
     // Each forge's PRs are read again on their own this often (model.ts
     // poll). A GitHub read is one GraphQL query, 8 of its 5,000 points an
     // hour; a GitLab one a few calls and one an MR, where GitLab.com's
-    // Free plan allows 100 a minute, so GitLab's waits longer.
+    // Free plan allows 100 a minute, so GitLab's waits longer. A babysit's
+    // watcher reads its PR from the host only when this read shows it
+    // changed (watchers/shared-read.ts): it hears of one up to this late.
     number('monitors.githubPoll', 60, { min: 30, max: 3600, step: 15, when: 'monitors.github' }),
     bool('monitors.gitlab', false),
     hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),

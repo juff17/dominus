@@ -263,7 +263,7 @@
       },
       "prBabysit.interval": {
         "label": "Check the PR every",
-        "sub": "dominus-watch-pr --interval",
+        "sub": "dominus-watch-pr --interval; it asks the host only when dominusd's read of your PRs shows a change, or after 5 min",
         "unit": "s"
       },
       "prBabysit.stuckAfter": {
@@ -565,12 +565,12 @@
       },
       "monitors.githubPoll": {
         "label": "Read GitHub's PRs every",
-        "sub": "dominusd asks again on its own, so a monitor can start on a new PR",
+        "sub": "dominusd asks again on its own, so a monitor can start on a new PR, and a babysit sees its PR change",
         "unit": "s"
       },
       "monitors.gitlabPoll": {
         "label": "Read GitLab's MRs every",
-        "sub": "dominusd asks again on its own, so a monitor can start on a new MR",
+        "sub": "dominusd asks again on its own, so a monitor can start on a new MR, and a babysit sees its MR change",
         "unit": "s"
       },
       "monitors.watch": {

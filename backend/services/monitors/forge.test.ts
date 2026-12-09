@@ -84,6 +84,18 @@ test('GitLab: the lists, then each MR’s detail, approvals, threads and jobs', 
   assert.deepEqual(bump.pipeline, { state: 'running', job: '', done: 1, total: 3 })
 })
 
+test('GitHub: each PR carries a mark that moves with what was read, as a new comment', () => {
+  const json = JSON.parse(readFileSync(join(FIXTURES, 'gh-graphql.json'), 'utf8'))
+  const marks = () => new Map([...byRef(parseGithub(json, 'github.com')!.prs)].map(([ref, p]) => [ref, p.mark]))
+  const before = marks()
+  assert.ok([...before.values()].every(m => /^[0-9a-f]{16}$/.test(m ?? '')))
+  assert.deepEqual(marks(), before)
+  json.data.mine.nodes.find((n: { number: number }) => n.number === 44).comments = { totalCount: 1 }
+  const after = marks()
+  assert.notEqual(after.get('jl/dotfiles#44'), before.get('jl/dotfiles#44'))
+  assert.equal(after.get('jl/gad#77'), before.get('jl/gad#77'))
+})
+
 test('GitLab: a refresh reuses an unchanged MR’s approvals, threads and finished jobs, until they’re too old', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'forge-calls-'))
   try {
@@ -105,6 +117,10 @@ test('GitLab: a refresh reuses an unchanged MR’s approvals, threads and finish
     assert.deepEqual(paths().filter(p => !/^merge_requests$|^user$|merge_requests\/\d+$/.test(p)), ['projects/11/pipelines/903/jobs'])
     const shown = (prs: Pr[]) => [...byRef(prs)].map(([ref, p]) => [ref, p.reviews, p.pipeline]).sort()
     assert.deepEqual(shown(second.prs), shown(first.prs))
+    // Nothing changed, so no mark moved, the running pipeline's included.
+    const marks = (prs: Pr[]) => [...byRef(prs)].map(([ref, p]) => [ref, p.mark]).sort()
+    assert.ok(first.prs.every(p => p.mark))
+    assert.deepEqual(marks(second.prs), marks(first.prs))
     now += 6 * 60_000
     await client.fetch('gl', 'gitlab.example.com', second)
     assert.equal(paths().filter(p => p.endsWith('/approvals') || p.endsWith('/discussions')).length, 8)

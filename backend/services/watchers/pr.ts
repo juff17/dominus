@@ -22,7 +22,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 
-import { ApiError, AuthError, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
+import { ApiError, AuthError, CLI, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
@@ -30,6 +30,8 @@ import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, not
 import { cli, sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
 import { ShapeError, filled, isDict, items, need, opt, parseJson, show, textIn } from './reply.ts'
+import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
+import type { HostResult } from '../monitors/forge.ts'
 import {
   type Emit,
   Exit,
@@ -613,6 +615,10 @@ async function takeOver(path: string, pid: unknown, session: string, sleep: Slee
 // ------------------------------------------------------------ the watch
 
 export const APPROVAL_CHECK = 2
+// While dominusd's mark for the PR stays as it was, the PR is still read
+// from the host this often: a job's wait for a runner grows with no mark
+// moving, and a status posted again with the same state moves none.
+export const FULL_READ_S = 300
 // What approvalOutcomes() has told about the folder, for the watcher's life.
 export const TOLD = new Set<string>()
 
@@ -647,6 +653,8 @@ export type PrDeps = {
   takeLock?: (base: string, session: string) => Promise<Held | object | null>
   outcomes?: (forge: PrForge, n: number, session: string, tell: Tell) => Outcome[]
   note?: Note
+  hosts?: () => readonly HostResult[]
+  now?: () => number
 }
 
 class Watch {
@@ -662,6 +670,12 @@ class Watch {
   failures = 0
   attached = false
   said: string | null = null
+  // dominusd's mark for the PR when this watch last read it, and when that
+  // was. null reads it at the next poll.
+  mark: string | null = null
+  readAt = 0
+  // Whether the last poll had a mark ('shared') or why not, to log a change.
+  how: string | null = null
   readonly errorAfter: number
   readonly log: typeof LOG
   readonly emit: Emit
@@ -710,25 +724,59 @@ class Watch {
     }
   }
 
+  now(): number {
+    return (this.deps.now ?? Date.now)()
+  }
+
+  // dominusd's mark for the PR, or why there's none. A change between the
+  // two is logged: it's how often the host is asked.
+  sharedRead(): Shared {
+    const forge = this.forge.cli === CLI.gh ? 'gh' : 'gl'
+    const shared = sharedMark((this.deps.hosts ?? cachedHosts)(), { forge, host: this.forge.host, project: this.forge.project, n: this.n }, settings(), this.now())
+    const how = 'mark' in shared ? 'shared' : shared.why
+    if (how !== this.how) {
+      if ('why' in shared) this.log.info('shared read off', { why: shared.why })
+      else this.log.info('shared read on', {})
+      this.how = how
+    }
+    return shared
+  }
+
+  tellSettings(): void {
+    const now = babysitSettings()
+    if (this.args.once || now === this.said) return
+    this.said = now
+    this.emit('settings', now)
+  }
+
   // One poll and its events: the exit code once the watch is over (merged,
-  // closed, or the login refused), else null.
+  // closed, or the login refused), else null. While dominusd's mark for the
+  // PR is the one it had at this watch's last read, the PR isn't read from
+  // the host again until FULL_READ_S has passed.
   async pollOnce(): Promise<number | null> {
+    const shared = this.args.once ? null : this.sharedRead()
+    const mark = shared && 'mark' in shared ? shared.mark : null
+    if (this.attached && mark !== null && mark === this.mark && this.now() - this.readAt < FULL_READ_S * 1000) {
+      this.tellSettings()
+      if (this.log.enabled('debug')) this.log.debug('poll skipped', { mark })
+      return null
+    }
     try {
       const started = performance.now()
       const snap = await this.forge.snapshot(this.n)
-      if (this.log.enabled('debug')) this.log.debug('poll done', { ms: Math.round(performance.now() - started), sha: snap.sha, state: snap.state })
+      if (this.log.enabled('debug')) this.log.debug('poll done', { ms: Math.round(performance.now() - started), sha: snap.sha, state: snap.state, mark })
       if (!this.attached) this.attach(snap)
-      if (!this.args.once && babysitSettings() !== this.said) {
-        this.said = babysitSettings()
-        this.emit('settings', this.said)
-      }
+      this.tellSettings()
       report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.deps.note)
       if (this.path) savePrState(this.path, this.state)
       // Only a whole poll counts: one whose events or saved state keep
       // failing (a full disk) reaches [error] like a failed call.
       this.failures = 0
+      this.mark = mark
+      this.readAt = this.now()
       if (snap.state !== 'open') return this.end(snap)
     } catch (err) {
+      this.mark = null
       if (err instanceof AuthError) {
         this.emit('auth', `${loginHint(this.forge.cli, this.forge.host)} (${err.message})`)
         this.log.error('token refused', errFields(err))
@@ -767,7 +815,11 @@ class Watch {
     const tell: Tell = one => this.emit('approval', one.text)
     for (let i = 0; i < Math.max(1, Math.floor(interval / APPROVAL_CHECK)); i++) {
       const settled = this.deps.outcomes ? this.deps.outcomes(this.forge, this.n, this.args.session ?? '', tell) : approvalOutcomes(this.forge, this.n, this.args.session ?? '', tell)
-      if (settled.some(one => one.ran)) return
+      if (settled.some(one => one.ran)) {
+        // Read from the host: dominusd's read may not show the change yet.
+        this.mark = null
+        return
+      }
       await sleep(Math.min(APPROVAL_CHECK, interval))
     }
   }

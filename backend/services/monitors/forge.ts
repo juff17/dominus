@@ -3,6 +3,12 @@
 // GitHub is one GraphQL call per host. GitLab's GraphQL differs between
 // versions, so it's REST: the user, two lists, then a call per MR, and more
 // for its approvals, threads and jobs when they may have changed.
+//
+// Each PR read carries a mark that changes whenever anything a babysit's
+// watcher reports on may have, so a watcher reads its PR from the host only
+// when the mark moved (watchers/shared-read.ts).
+
+import { createHash } from 'node:crypto'
 
 import { ApiError, CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
 import { list, time } from '../../core/coerce.ts'
@@ -46,6 +52,9 @@ export type Pr = {
   // updated_at, head sha and comment count) and when, and the head
   // pipeline its jobs were read for, so a refresh can reuse them.
   gitlab?: { stamp: string; at: number; pipeline: string }
+  // A hash of what was read: its head and base, merge state, checks,
+  // comments and reviews. '' when part of it couldn't be read.
+  mark?: string
 }
 
 // A failure keeps the PRs it had before, which Monitors still shows.
@@ -56,6 +65,8 @@ export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostR
 // ------------------------------------------------------------ parsing
 
 const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
+
+export const markOf = (read: unknown): string => createHash('sha1').update(JSON.stringify(read)).digest('hex').slice(0, 16)
 
 const NO_PIPELINE: Pipeline = { state: 'none', job: '', done: 0, total: 0 }
 
@@ -147,6 +158,8 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
     mine: false,
     review: false,
     asked: false,
+    // The whole node, its later pages of threads and checks included.
+    mark: markOf(n),
   }
 }
 
@@ -254,13 +267,21 @@ export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | 
 
 // Each search, a PR's review threads and its head commit's checks are
 // connections, followed page by page (pageInfo) up to the caps below.
+// A run's databaseId and a status's createdAt are only for the mark: they
+// tell a check run again from the run before it, which a watcher tells too.
 const CHECK_FIELDS = `__typename
-    ... on CheckRun { name status conclusion }
-    ... on StatusContext { context state }`
+    ... on CheckRun { databaseId name status conclusion }
+    ... on StatusContext { context state createdAt }`
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }'
 
+// state, updatedAt, the head and base commits and the two counts are only
+// for the mark: a merge or close the search hasn't caught up with yet, a
+// push, the base moving on, and a new comment, reply or review.
 const PR_FRAGMENT = `fragment pr on PullRequest {
-  id number title url isDraft createdAt headRefName baseRefName
+  id number title url isDraft state createdAt updatedAt headRefName baseRefName headRefOid
+  baseRef { target { oid } }
+  comments { totalCount }
+  reviews { totalCount }
   author { login }
   repository { nameWithOwner }
   mergeable mergeStateStatus reviewDecision
@@ -502,9 +523,15 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       }
       // The MR itself unread, its pipeline and branch aren't known: what the
       // last read had stands, rather than "no pipeline" and "up to date".
-      if (mr === null && had) return { ...pr, pipeline: had.pipeline, branch: had.branch, reviews, mine, review, asked: review, gitlab }
+      if (mr === null) return { ...pr, ...(had ? { pipeline: had.pipeline, branch: had.branch } : {}), reviews, mine, review, asked: review, gitlab, mark: '' }
+      const shown = sameJobs && !green && had ? had.pipeline : pr.pipeline
+      // The approvals are read again at least every GITLAB_REUSE_MS, so an
+      // approval that left updated_at alone still moves the mark. The jobs
+      // count as they finish, which the pipeline's own fields may not show.
+      const detail = rec(mr)
+      const mark = markOf([stamp, detail.detailed_merge_status, detail.has_conflicts, detail.diverged_commits_count, pipelineKey, shown, [...approvedBy].sort(), threads])
       // GitLab's only review list is the MRs you're a reviewer on.
-      return { ...pr, pipeline: sameJobs && !green && had ? had.pipeline : pr.pipeline, reviews, mine, review, asked: review, gitlab }
+      return { ...pr, pipeline: shown, reviews, mine, review, asked: review, gitlab, mark }
     })
     return { me, prs: prs.filter((p): p is Pr => p !== null) }
   }
