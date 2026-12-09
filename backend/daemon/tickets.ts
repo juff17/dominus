@@ -10,7 +10,7 @@ import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '../services/tickets/service.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
-import { type TicketsModel, agentsOf, missing, startModel, ticketsOfAgents } from '../services/tickets/board.ts'
+import { type TicketsModel, agentsOf, missing, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
 import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 
@@ -50,6 +50,8 @@ export function ticketsView(k: Tickets) {
     sessions: Object.fromEntries(Object.entries(ticketsOfAgents(m)).map(([id, x]) => [id, { ...x, url: k.svc.url(x.key) || null }])),
     tickets: tickets.map(x => ({
       ...x,
+      // Dragged to its column, and Jira hasn't answered yet.
+      isMoving: !!m.moving[x.key],
       agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(m, x.key).map(({ role, agent }) => [role, agent.id]))),
     })),
   }
@@ -63,7 +65,10 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
   // each ticket's agents, which starts change.
   // Settings' showDone too, which can change between reads of the board.
   const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
-  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown()])
+  // Each card's column and the moves under way, which a drag changes
+  // between reads.
+  const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
+  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving])
   return [
     route('GET', '/v1/tickets', 'read', () => {
       // The first look runs the setup check while something is missing,
@@ -100,6 +105,22 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       const had = found.get(id)
       const board = had?.board ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
       return ctx.act(req, 'pick board', { id }, async () => actionBody(await k.svc.pick(board, had?.query ?? '')))
+    }),
+
+    // Your own drag, so it moves the ticket at once rather than waiting in
+    // Approvals. The card shows in its new column while Jira answers.
+    route('POST', '/v1/tickets/{ticketKey}/move', 'act', async req => {
+      const key = req.params.ticketKey
+      if (!ticketOf(k.m.board, key)) throw notFound(t('desktop.api.ticketGone'))
+      const o = objectBody(await req.body())
+      const column = str(o, 'columnId', { required: true }) ?? ''
+      if (!k.m.board?.columns.some(c => c.id === column)) throw invalid('columnId', 'no such column on the board')
+      return ctx.act(req, 'move ticket', { id: key, column }, async () => {
+        const moving = k.svc.move(key, column)
+        // Shown in its new column now, not once Jira answers.
+        ctx.publish()
+        return actionBody(await moving)
+      })
     }),
 
     route('POST', '/v1/tickets/{ticketKey}/agents', 'spawn', async req => {

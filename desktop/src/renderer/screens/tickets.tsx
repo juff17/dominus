@@ -1,5 +1,6 @@
 // Tickets: your team's sprint board from Jira, unassigned and yours, and a
-// worker, reviewer and tester to start on a ticket.
+// worker, reviewer and tester to start on a ticket. A card dragged to another
+// column of its lane moves the ticket in Jira too.
 
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
@@ -8,7 +9,7 @@ import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
 // Why the main process couldn't open it (no editor, not a web link), said.
 
 type Role = 'work' | 'review' | 'test'
-type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; agents: Record<Role, string | null> }
+type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; agents: Record<Role, string | null> }
 type Column = { id: string; name: string; phase: 'todo' | 'doing' | 'done' }
 type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
 type View = {
@@ -22,12 +23,19 @@ type View = {
   tickets: Ticket[]
 }
 const ROLE_NAME: Record<Role, string> = { work: 'Worker', review: 'Reviewer', test: 'Tester' }
+type Drag = { key: string; lane: Ticket['lane']; column: string }
 
 export function Tickets() {
   const { route } = useNav()
   const { snapshot } = useLive()
   const { data, error, reload } = useApi<View>('/v1/tickets')
   const [picking, setPicking] = useState(false)
+  // The card being dragged, and the column it's over (`lane:column`).
+  const [drag, setDrag] = useState<Drag | null>(null)
+  const [over, setOver] = useState('')
+  // Cards dropped on a column, shown there until dominusd answers the move;
+  // its own view then says where they are.
+  const [placed, setPlaced] = useState<Record<string, string>>({})
   // dominusd reads Jira in the background and says nothing when it's done,
   // so the screen asks again while a read, the check or the MCP lookup runs.
   // The lookup runs only for Setup, with no board: with one, an MCP answer
@@ -41,6 +49,21 @@ export function Tickets() {
   if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = data.tickets.find(t => t.key === route.id)
+  const columnOf = (t: Ticket) => placed[t.key] ?? t.column
+  // A drop counts only on another column of the card's own lane: the lane is
+  // the assignee's, which a drag doesn't change.
+  const takes = (lane: Ticket['lane'], column: string) => !!drag && drag.lane === lane && drag.column !== column
+  const drop = (d: Drag, column: string) => {
+    setPlaced(p => ({ ...p, [d.key]: column }))
+    void act('POST', `/v1/tickets/${enc(d.key)}/move`, { columnId: column }).finally(() => {
+      setPlaced(p => {
+        const rest = { ...p }
+        delete rest[d.key]
+        return rest
+      })
+      reload()
+    })
+  }
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
   return (
     <div class="page">
@@ -77,9 +100,34 @@ export function Tickets() {
                   </h2>
                   <div style={{ display: 'grid', gridTemplateColumns: `repeat(${cols.length || 1}, minmax(180px, 1fr))`, gap: 10 }}>
                     {cols.map(c => {
-                      const cards = rows.filter(t => t.column === c.id || t.column === c.name)
+                      const cards = rows.filter(t => columnOf(t) === c.id || columnOf(t) === c.name)
+                      const spot = `${lane}:${c.id}`
                       return (
-                        <div key={c.id} style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', minWidth: 0 }}>
+                        // biome-ignore lint/a11y/useSemanticElements: a board column that takes dropped cards, not a form's fieldset
+                        <div
+                          key={c.id}
+                          role="group"
+                          aria-label={c.name}
+                          data-column={c.id}
+                          onDragOver={e => {
+                            if (!takes(lane, c.id)) return
+                            e.preventDefault()
+                            if (e.dataTransfer) e.dataTransfer.dropEffect = 'move'
+                            if (over !== spot) setOver(spot)
+                          }}
+                          onDragLeave={e => {
+                            // Leaving for one of its own cards is still over it.
+                            if (!(e.currentTarget as HTMLElement).contains(e.relatedTarget as Node | null) && over === spot) setOver('')
+                          }}
+                          onDrop={e => {
+                            e.preventDefault()
+                            const d = drag
+                            setDrag(null)
+                            setOver('')
+                            if (d && takes(lane, c.id)) drop(d, c.id)
+                          }}
+                          style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', minWidth: 0, outline: over === spot ? '1px dashed var(--patina)' : undefined, outlineOffset: -1 }}
+                        >
                           <span style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, fontWeight: 600 }}>
                             <span>{c.name}</span>
                             <span class="pill">{cards.length}</span>
@@ -91,8 +139,27 @@ export function Tickets() {
                               const lead = agents.find(([, a]) => a?.state === 'needs') ?? agents.find(([, a]) => a?.state === 'working') ?? agents[0]
                               const s = lead?.[1] ? STATE[lead[1].state] : null
                               const on = t.key === chosen?.key
+                              const moving = t.isMoving || t.key in placed
                               return (
-                                <button type="button" key={t.key} class="link card" data-ticket={t.key} onClick={() => go({ screen: 'tickets', id: t.key })} style={{ gap: 5, padding: '9px 10px', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : undefined }}>
+                                <button
+                                  type="button"
+                                  key={t.key}
+                                  class="link card"
+                                  data-ticket={t.key}
+                                  data-moving={moving || undefined}
+                                  draggable={!moving}
+                                  onDragStart={e => {
+                                    e.dataTransfer?.setData('text/plain', t.key)
+                                    if (e.dataTransfer) e.dataTransfer.effectAllowed = 'move'
+                                    setDrag({ key: t.key, lane, column: columnOf(t) })
+                                  }}
+                                  onDragEnd={() => {
+                                    setDrag(null)
+                                    setOver('')
+                                  }}
+                                  onClick={() => go({ screen: 'tickets', id: t.key })}
+                                  style={{ gap: 5, padding: '9px 10px', opacity: moving ? 0.6 : undefined, cursor: moving ? 'progress' : 'grab', background: on ? '#1f2625' : undefined, borderColor: on ? 'var(--patina)' : lead?.[1]?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : undefined }}
+                                >
                                   <span style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 11.5 }}>
                                     <span class="mono" style={{ color: 'var(--patina)', fontWeight: 600 }}>
                                       {t.key}
@@ -102,7 +169,7 @@ export function Tickets() {
                                     {t.points !== undefined && <span class="sub">{t.points} pts</span>}
                                   </span>
                                   <span style={{ fontWeight: 500 }}>{t.title}</span>
-                                  <span style={{ fontSize: 11.5, color: s?.color ?? 'var(--subtext0)' }}>{lead?.[1] ? `${s?.glyph} ${s?.name} · ${ROLE_NAME[lead[0]].toLowerCase()}` : [t.priority, t.parent].filter(Boolean).join(' · ')}</span>
+                                  <span style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : (s?.color ?? 'var(--subtext0)') }}>{moving ? 'moving in Jira…' : lead?.[1] ? `${s?.glyph} ${s?.name} · ${ROLE_NAME[lead[0]].toLowerCase()}` : [t.priority, t.parent].filter(Boolean).join(' · ')}</span>
                                 </button>
                               )
                             })}
@@ -142,6 +209,7 @@ const ENV_TEMPLATE = [
   '#   read:board-scope:jira-software  read:board-scope.admin:jira-software',
   '#   read:sprint:jira-software  read:issue-details:jira  read:jql:jira',
   '#   write:comment:jira  write:attachment:jira   (the comments you approve)',
+  '#   write:jira-work   (moving a ticket you drag to another column)',
   'JIRA_TOKEN_KIND=scoped   # scoped | classic',
 ]
 

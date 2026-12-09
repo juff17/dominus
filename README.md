@@ -112,7 +112,9 @@ doesn't need `write_repository`: pushes run plain `git push` with your git crede
 key or a credential helper), for GitHub too.
 
 **Jira (optional, for Tickets).** Tickets shows your team's sprint board and reads it itself, with an
-API token. The same token posts the comments you approve (a tester's evidence, a comment you asked
+API token. Drag a card to another column of its lane and the same token moves the ticket in Jira, through
+the workflow transition that reaches that column; if Jira refuses, the card goes back and Tickets says why.
+The same token posts the comments you approve (a tester's evidence, a comment you asked
 a ticket agent for): agents only propose them, and Dominus posts exactly the approved text. Install copies `.env.example` to `.env` at the repo root (git ignores it,
 and it's kept at 0600); open it and fill in `JIRA_SITE`, `JIRA_EMAIL` and `JIRA_API_TOKEN`. Make
 the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
@@ -129,10 +131,11 @@ read:issue-details:jira
 read:jql:jira
 write:comment:jira                     # the comments you approve
 write:attachment:jira                  # their screenshots
+write:jira-work                        # moving a ticket you drag to another column
 ```
 
-A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch and
-posting an approved comment read `.env`; Settings › Tickets and Tickets' setup screen show whether each value is set, never the
+A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch, a
+drag's move and posting an approved comment read `.env`; Settings › Tickets and Tickets' setup screen show whether each value is set, never the
 value, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
 started column) go through the Atlassian MCP server, which holds its own login, and Dominus denies

@@ -49,6 +49,7 @@ function fakeWorld(dir: string) {
     board: async () => ({ ok: true, value: structuredClone(BOARD) }),
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
+    move: async () => ({ ok: true, value: { status: 'In Progress' } }),
   }
   const w: World = {
     env: () => ENV,
@@ -629,4 +630,104 @@ test('a link past 30 days is dropped once its agent is gone, and kept while it i
   await fx2.refresh()
   await fx2.start(BOARD.unassigned[0], 'review', false)
   assert.ok(readLinks(w.linksFile)['OLD-2'])
+})
+
+// ------------------------------------------------------------ moving a card
+
+test('a dragged card shows in its new column at once, marked moving, and stays there once Jira moves it', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  const asked: { key: string; statusIds: readonly string[] }[] = []
+  let answer: (v: Awaited<ReturnType<JiraTracker['move']>>) => void = () => {}
+  tr.move = (key, statusIds) => {
+    asked.push({ key, statusIds })
+    return new Promise(r => (answer = r))
+  }
+  const reconciled: string[][] = []
+  tr.board = async q => (reconciled.push(q?.reconcile ?? []), { ok: true, value: structuredClone(BOARD) })
+  const s = start(setup, prefs)
+  s.board = structuredClone(BOARD)
+  const fx = ticketsService(s, w)
+  const moving = fx.move('ENG-1', '1')
+  assert.equal(s.board.unassigned.find(x => x.key === 'ENG-1')?.column, '1')
+  assert.deepEqual(s.moving, { 'ENG-1': { from: '0', to: '1' } })
+  assert.deepEqual(asked, [{ key: 'ENG-1', statusIds: ['3'] }])
+  answer({ ok: true, value: { status: 'In Progress' } })
+  const r = await moving
+  assert.deepEqual([r.isOk, r.message], [true, 'Moved ENG-1 to In Progress'])
+  assert.deepEqual(s.moving, {})
+  // The lane is the assignee's: still unassigned.
+  assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '1')
+  await new Promise(r => setImmediate(r))
+  assert.deepEqual(reconciled, [['ENG-1']], 'the next read asks Jira to look at it again')
+})
+
+test('a move Jira refuses puts the card back and says why', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  const s = start(setup, prefs)
+  s.board = structuredClone(BOARD)
+  const fx = ticketsService(s, w)
+  tr.move = async () => ({ ok: false, why: 'failed', err: 'no transition', refused: 'no-transition' })
+  const none = await fx.move('ENG-4', '3')
+  assert.equal(none.isOk, false)
+  assert.match(none.message, /ENG-4 can't go to Done: Jira's workflow has no way there/)
+  assert.equal(s.board.mine.find(x => x.key === 'ENG-4')?.column, '1')
+  assert.deepEqual(s.moving, {})
+  tr.move = async () => ({ ok: false, why: 'failed', err: 'the transition needs Resolution', refused: 'needs-fields', fields: ['Resolution'] })
+  assert.match((await fx.move('ENG-4', '3')).message, /Jira asks for Resolution/)
+  tr.move = async () => ({ ok: false, why: 'auth', err: 'HTTP 403 on /rest/api/3/issue/ENG-4/transitions', status: 403 })
+  assert.match((await fx.move('ENG-4', '3')).message, /refused .*write:jira-work/)
+  assert.equal(s.board.mine.find(x => x.key === 'ENG-4')?.column, '1')
+})
+
+test('a card dropped on its own column, or one still moving, asks nothing of Jira', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  let moves = 0
+  let answer: (v: Awaited<ReturnType<JiraTracker['move']>>) => void = () => {}
+  tr.move = () => {
+    moves++
+    return new Promise(r => (answer = r))
+  }
+  const s = start(setup, prefs)
+  s.board = structuredClone(BOARD)
+  const fx = ticketsService(s, w)
+  assert.deepEqual([(await fx.move('ENG-1', '0')).isOk, moves], [true, 0])
+  const first = fx.move('ENG-1', '2')
+  const again = await fx.move('ENG-1', '3')
+  assert.deepEqual([again.isOk, again.tone, moves], [false, 'warn', 1])
+  assert.equal((await fx.move('ENG-99', '1')).code, 'not-found')
+  assert.equal((await fx.move('ENG-2', '7')).code, 'not-found')
+  answer({ ok: true, value: { status: 'In Review' } })
+  await first
+})
+
+test('a board read while a card moves keeps it where it was dragged; a move in Jira by someone else shows after a read', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  const tr = w.tracker(configOf(ENV, SETTINGS))
+  let answer: (v: Awaited<ReturnType<JiraTracker['move']>>) => void = () => {}
+  tr.move = () => new Promise(r => (answer = r))
+  const elsewhere = structuredClone(BOARD)
+  const eng2 = elsewhere.unassigned.find(x => x.key === 'ENG-2')
+  if (eng2) eng2.column = '2'
+  tr.board = async () => ({ ok: true, value: structuredClone(elsewhere) })
+  const s = start(setup, prefs)
+  s.board = structuredClone(BOARD)
+  const fx = ticketsService(s, w)
+  const moving = fx.move('ENG-1', '1')
+  await fx.refresh()
+  assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '1')
+  assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-2')?.column, '2')
+  answer({ ok: false, why: 'failed', err: 'HTTP 500 on /rest/api/3/issue/ENG-1/transitions' })
+  assert.match((await moving).message, /ENG-1 wasn't moved: HTTP 500/)
+  assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '0')
 })

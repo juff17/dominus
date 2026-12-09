@@ -25,8 +25,8 @@ import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } 
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
-import { type Link, type Links, type Prefs, type Setup, type TicketsModel, isLinked, mergeLinks, missing, takeBoard, waitLeft } from './board.ts'
-import { type Board, type BoardChoice, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { type Link, type Links, type Prefs, type Setup, type TicketsModel, isLinked, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
+import { type Board, type BoardChoice, type Failure, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
@@ -176,6 +176,15 @@ const DAY = 24 * 3600 * 1000
 // (README › Tokens), or installed as Claude Code's Atlassian plugin.
 const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const
 
+// Why Jira didn't move a ticket, as the board says it.
+export function moveRefused(key: string, column: string, f: Failure): string {
+  if (f.refused === 'no-transition') return t('tickets.notes.noTransition', { key, column })
+  if (f.refused === 'needs-fields') return t('tickets.notes.needsFields', { key, column, fields: (f.fields ?? []).join(', ') })
+  if (f.why === 'auth') return t('tickets.notes.moveDenied', { key, err: f.err })
+  if (f.why === 'limited') return t('tickets.notes.moveLimited', { key, secs: f.retryAfter ?? 30 })
+  return t('tickets.notes.moveFailed', { key, err: f.err })
+}
+
 // ------------------------------------------------------------ the service
 
 export type TicketsService = {
@@ -195,6 +204,8 @@ export type TicketsService = {
   boards: (query: string) => Promise<TrackerResult<BoardChoice[]>>
   // Saves the board and reads it.
   pick: (board: BoardChoice, query: string) => Promise<Result>
+  // Moves a ticket to another column in Jira, showing it there meanwhile.
+  move: (key: string, columnId: string) => Promise<Result>
   // Starts a role's agent on a ticket and links it.
   start: (ticket: Ticket, role: Role, fix: boolean) => Promise<Result>
   // Whether the Atlassian MCP is set up; asked of claude once a day unless
@@ -457,6 +468,47 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     return read.tone === 'bad' ? read : ok(t('tickets.notes.boardPicked', { name: board.name }))
   }
 
+  // A card dragged to another column: shown there at once, moved in Jira, and
+  // put back with Jira's reason if it refuses. The lane is the assignee's, so
+  // only the column changes.
+  async function move(key: string, columnId: string): Promise<Result> {
+    const b = s.board
+    const ticket = ticketOf(b, key)
+    if (!b || !ticket) return bad(t('desktop.api.ticketGone'), 'not-found')
+    const to = b.columns.find(c => c.id === columnId)
+    if (!to) return bad(t('tickets.notes.noColumn', { key }), 'not-found')
+    if (s.moving[key]) return warn(t('tickets.notes.moving', { key }))
+    // Dropped where it was: nothing to tell Jira.
+    if (ticket.column === to.id) return ok('')
+    const from = ticket.column
+    const fromName = b.columns.find(c => c.id === from)?.name ?? from
+    s.moving[key] = { from, to: to.id }
+    ticket.column = to.id
+    const started = io.now()
+    log.debug('ticket move start', { id: key, from: fromName, to: to.name })
+    let r: Awaited<ReturnType<Tracker['move']>>
+    try {
+      r = await tracker().move(key, to.statusIds)
+    } catch (err) {
+      // The tracker answers its failures; one that threw is said as one.
+      r = { ok: false, why: 'failed', err: errorMessage(err) }
+    }
+    delete s.moving[key]
+    // A read while it moved may have replaced the board, and the ticket in it.
+    const now = ticketOf(s.board, key)
+    if (r.ok) {
+      if (now) now.column = to.id
+      log.info('ticket moved', { id: key, from: fromName, to: to.name, status: r.value.status, ms: io.now() - started })
+      saveCache()
+      // Search lags a write: the next read asks Jira to look at this one again.
+      void refresh({ reconcile: [key] })
+      return ok(t('tickets.notes.moved', { key, column: to.name }))
+    }
+    if (now) now.column = from
+    log.error('ticket move failed', { id: key, from: fromName, to: to.name, why: r.why, refused: r.refused, ms: io.now() - started, err: r.err })
+    return bad(moveRefused(key, to.name, r), r.refused ?? r.why)
+  }
+
   // '' once the agent runs, or what went wrong.
   function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string; jobId: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
@@ -573,6 +625,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     refresh,
     boards: (query: string) => tracker().boards(query),
     pick,
+    move,
     start,
     checkMcp,
     url(key: string): string {

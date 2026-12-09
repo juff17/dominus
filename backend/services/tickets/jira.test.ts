@@ -52,11 +52,11 @@ const issue = (key: string, status: string, assignee?: string, extra: Record<str
 })
 const ISSUES = [issue('ENG-1', '1'), issue('ENG-2', '3', 'me-1'), issue('ENG-3', '9'), issue('ENG-4', '4', 'someone-else')]
 
-type Call = { url: string; auth: boolean }
+type Call = { url: string; auth: boolean; method?: string; body?: string }
 function fakeFetch(answers: Record<string, unknown>, opts: { status?: Record<string, number>; headers?: Record<string, string> } = {}) {
   const calls: Call[] = []
   const fetch: FetchLike = async (url, init) => {
-    calls.push({ url, auth: 'Authorization' in init.headers })
+    calls.push({ url, auth: 'Authorization' in init.headers, method: init.method, body: typeof init.body === 'string' ? init.body : undefined })
     const match = Object.keys(answers).find(k => url.includes(k)) ?? Object.keys(opts.status ?? {}).find(k => url.includes(k))
     const status: number = (match ? opts.status?.[match] : undefined) ?? (match ? 200 : 404)
     return {
@@ -325,4 +325,50 @@ test('the scout reads the key, title, epic, components, labels and description',
   const ticket = { key: 'ENG-7', title: 'Retry failed payouts', url: 'u', column: 'c', type: 'story', updated: '', parent: 'Payouts v2' }
   assert.equal(scoutText(ticket, { description: 'see retry.ts', components: ['payouts'], labels: [] }), 'ENG-7: Retry failed payouts\nEpic: Payouts v2\nComponents: payouts\n\nsee retry.ts')
   assert.equal(scoutText({ ...ticket, parent: undefined }, null), 'ENG-7: Retry failed payouts')
+})
+
+// ------------------------------------------------------------ moving
+
+const transition = (id: string, to: string, name: string, fields: Record<string, unknown> = {}) => ({ id, name, to: { id: to, name }, isAvailable: true, fields })
+
+test('a move takes the transition that reaches one of the column\'s statuses, and posts it', async () => {
+  const { fetch, calls } = fakeFetch({ ...ANSWERS, '/issue/ENG-1/transitions': { transitions: [transition('11', '1', 'To Do'), transition('21', '3', 'In Progress')] } })
+  const r = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet }).move('ENG-1', ['3'])
+  assert.deepEqual(r, { ok: true, value: { status: 'In Progress' } })
+  const [read, post] = calls
+  assert.match(read.url, /\/rest\/api\/3\/issue\/ENG-1\/transitions\?expand=transitions\.fields$/)
+  assert.equal(post.method, 'POST')
+  assert.deepEqual(JSON.parse(post.body ?? ''), { transition: { id: '21' } })
+})
+
+test('a move with no transition to the column, or only ones that ask for fields, is refused before anything is written', async () => {
+  const none = fakeFetch({ '/transitions': { transitions: [transition('11', '1', 'To Do')] } })
+  const r1 = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: none.fetch, log: quiet }).move('ENG-1', ['5'])
+  assert.equal(r1.ok, false)
+  assert.equal(!r1.ok && r1.refused, 'no-transition')
+  assert.ok(!none.calls.some(c => c.method === 'POST'))
+  const resolution = { resolution: { required: true, name: 'Resolution', hasDefaultValue: false }, comment: { required: false, name: 'Comment' } }
+  const fields = fakeFetch({ '/transitions': { transitions: [transition('61', '5', 'Done', resolution)] } })
+  const r2 = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: fields.fetch, log: quiet }).move('ENG-1', ['5'])
+  assert.deepEqual(!r2.ok && [r2.refused, r2.fields], ['needs-fields', ['Resolution']])
+  assert.ok(!fields.calls.some(c => c.method === 'POST'))
+  // One that asks for nothing, or only for fields with defaults, is taken over one that asks.
+  const defaulted = { resolution: { required: true, name: 'Resolution', hasDefaultValue: true } }
+  const either = fakeFetch({ '/transitions': { transitions: [transition('61', '5', 'Done', resolution), transition('62', '5', 'Done', defaulted)] } })
+  const r3 = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: either.fetch, log: quiet }).move('ENG-1', ['5'])
+  assert.equal(r3.ok, true)
+  assert.deepEqual(JSON.parse(either.calls.find(c => c.method === 'POST')?.body ?? ''), { transition: { id: '62' } })
+})
+
+test("a move Jira refuses says Jira's reason, never the token", async () => {
+  const fetch: FetchLike = async (_url, init) => {
+    const post = init.method === 'POST'
+    const body = post ? { errorMessages: ['You do not have permission to transition this issue.'], errors: {} } : { transitions: [transition('21', '3', 'In Progress')] }
+    return { ok: !post, status: post ? 403 : 200, headers: { get: () => null }, text: async () => JSON.stringify(body) }
+  }
+  const r = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet }).move('ENG-1', ['3'])
+  assert.equal(r.ok, false)
+  assert.equal(!r.ok && r.why, 'auth')
+  assert.match(!r.ok ? r.err : '', /HTTP 403 on \/rest\/api\/3\/issue\/ENG-1\/transitions: You do not have permission/)
+  assert.ok(!JSON.stringify(r).includes('secret-token'))
 })
