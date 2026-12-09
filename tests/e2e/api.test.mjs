@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -295,6 +295,38 @@ test('close: refused while it works; an idle background agent is ended', async (
 })
 
 // ------------------------------------------------------------ proposals
+
+test('proposals: a Jira comment’s screenshots, only dominusd’s own copies of them', async () => {
+  const p = (await get('/v1/proposals/1005-jira-handed')).body
+  assert.equal(p.images.length, 2)
+  for (const n of [0, 1]) {
+    const img = await get(`/v1/proposals/1005-jira-handed/images/${n}`)
+    assert.equal(img.type, 'image/png')
+    assert.deepEqual(img.raw, readFileSync(p.images[n]))
+  }
+  for (const n of ['2', '-1', '1.0', 'x']) assert.equal((await get(`/v1/proposals/1005-jira-handed/images/${n}`)).status, 404, n)
+  assert.equal((await get('/v1/proposals/1001-push-gad/images/0')).status, 404)
+  assert.equal((await get('/v1/proposals/nope/images/0')).status, 404)
+  // The agent writes the proposal's file: a path in it outside the copies,
+  // a link out of them, or a copy that isn't a picture is never served.
+  const approvals = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'approvals')
+  const file = join(approvals, '1005-jira-handed.json')
+  const kept = readFileSync(file, 'utf8')
+  const secret = join(w.box.home, 'secret.png')
+  writeFileSync(secret, readFileSync(p.images[0]))
+  const link = join(p.images[0], '..', '..', '..', 'link.png')
+  symlinkSync(secret, link)
+  const text = join(p.images[0], '..', 'notes.png')
+  writeFileSync(text, 'not a picture')
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(kept), images: [secret, link, text] }))
+  try {
+    for (const n of [0, 1, 2]) assert.equal((await get(`/v1/proposals/1005-jira-handed/images/${n}`)).status, 404, String(n))
+  } finally {
+    writeFileSync(file, kept)
+    rmSync(link)
+    rmSync(text)
+  }
+})
 
 test('proposals: listed, read whole, and a push’s diff whole or by commit', async () => {
   const list = (await get('/v1/proposals')).body.proposals

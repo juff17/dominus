@@ -15,6 +15,7 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import { runExec } from '../services/proposals/engine.ts'
 import { openFrom, openReview } from '../services/proposals/open.ts'
 import { commentLink } from '../services/proposals/review.ts'
+import { shotOf } from '../services/proposals/jira.ts'
 import { ProposeError, type Who } from '../services/proposals/types.ts'
 import type { Agent } from '../agents/classify.ts'
 import { VIEWED } from '../core/paths.ts'
@@ -178,6 +179,20 @@ export function proposalRoutes(ctx: Context): Route[] {
         return new Map<string, string>()
       })
       return ok({ ...d, files: d.files.map(f => ({ ...f, viewed: sigs.has(f.path) && marks[f.path] === sigs.get(f.path) })) })
+    }),
+
+    // One of a Jira comment's screenshots, as approving it attaches them:
+    // dominusd's own copy, never a file elsewhere the proposal names.
+    route('GET', '/v1/proposals/{proposalId}/images/{n}', 'read', req => {
+      const p = readProposals().find(x => x.id === req.params.proposalId) ?? readOne(req.params.proposalId)
+      if (!p) throw notFound(t('tray.act.approvalGone'))
+      const n = /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1
+      const shot = shotOf(p, n)
+      if (!shot) {
+        ctx.log.warn('screenshot refused', { id: p.id, n: req.params.n })
+        throw notFound(t('desktop.api.shotGone'))
+      }
+      return { status: 200, bytes: shot.bytes, type: shot.type }
     }),
 
     // Marked in the proposing agent's Changes marks, as the file is at the
