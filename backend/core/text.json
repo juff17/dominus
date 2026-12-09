@@ -1082,6 +1082,7 @@
       "noDiff": "Only a push has a diff.",
       "noPrompt": "No prompt file called {id}.",
       "noSetting": "No setting called {key}.",
+      "shotGone": "That screenshot is gone.",
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
       "noteGone": "That note is gone.",
       "pipelineGone": "That pipeline is gone.",

@@ -361,9 +361,17 @@ export async function world() {
     body: 'This retries a 4xx too. Retry 5xx only.',
     context: 'The caller at lib/run.js:10-12 already retries. See https://example.com/retries.',
   })
-  // Approved, and handed back for its session to post.
+  // Approved, and handed back for its session to post. Its screenshots are
+  // dominusd's copies, laid out as services/proposals/jira.ts copyIn makes them.
+  const shots = join(box.env.XDG_STATE_HOME, 'agent-hub', 'images', 'proposals', '1-e2e')
+  const shot = (i, name) => {
+    mkdirSync(join(shots, String(i)), { recursive: true })
+    writeFileSync(join(shots, String(i), name), PNG)
+    return join(shots, String(i), name)
+  }
   proposal({
     id: '1005-jira-handed',
+    images: [shot(0, '01-upload.png'), shot(1, '02-done.png')],
     kind: 'jira',
     status: 'handed',
     at: min(2),

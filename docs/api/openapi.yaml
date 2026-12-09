@@ -790,6 +790,34 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/proposals/{proposalId}/images/{n}:
+    get:
+      operationId: getProposalImage
+      x-scope: read
+      summary: One of a Jira comment's screenshots, as approving it attaches them
+      description: |
+        The `n`-th of the proposal's `images`, counted from 0 in the order
+        they are attached: the copy dominusd keeps under
+        `images/proposals/` of its state folder, which is what approving it
+        uploads. A path in the proposal outside that folder, or a file that
+        isn't a PNG, JPEG, GIF or WebP picture, is a 404, as is a proposal
+        that isn't a Jira comment or has settled (its copies go with it).
+      tags: [Proposals]
+      parameters:
+        - { $ref: '#/components/parameters/ProposalId' }
+        - { in: path, name: n, required: true, schema: { type: integer, minimum: 0 }, description: "Its place in the proposal's images, from 0" }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The screenshot
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/proposals/{proposalId}/viewed:
     put:
       operationId: markProposalFileViewed
@@ -2258,7 +2286,10 @@ components:
                 from: { type: string }
             job: { type: ['object', 'null'] }
             onto: { type: ['object', 'string', 'null'] }
-            images: { type: array }
+            images:
+              type: array
+              items: { type: string }
+              description: "A Jira comment's screenshots, as the paths of dominusd's copies, in the order approving it attaches them. Each is served by `GET /v1/proposals/{proposalId}/images/{n}`"
 
     Diff:
       type: object

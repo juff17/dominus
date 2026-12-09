@@ -1,11 +1,12 @@
 // Approvals: what agents propose to do under your name, read in full
 // before it runs. A push's diff must all have been on screen first.
 
+import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColours } from '../diffview.tsx'
-import { Empty } from '../ui.tsx'
+import { Empty, ICON, Icon, Scrim, autoFocus } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
@@ -25,6 +26,8 @@ type Proposal = ProposalSummary & {
   open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string } | null
   onto: string | null
+  // A Jira comment's screenshots: dominusd's copies, in the order they're attached.
+  images: string[]
 }
 // viewed: marked Viewed in the proposing agent's Changes tab, or here, as
 // the file is at the push's head (dominusd keeps the marks).
@@ -421,6 +424,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
               <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
             </label>
           )}
+          {p.kind === 'jira' && p.images.length > 0 && <Shots id={id} paths={p.images} />}
           {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
           {p.job && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -503,6 +507,99 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         </div>
       </div>
     </section>
+  )
+}
+
+type Shot = { url: string | null; name: string; why?: string }
+
+// A Jira comment's screenshots, as thumbnails in the order they're attached:
+// dominusd's own copies, which approving it uploads. A click opens one full
+// size, to step through the rest.
+function Shots({ id, paths }: { id: string; paths: string[] }) {
+  const [shots, setShots] = useState<Shot[]>(() => paths.map(path => ({ url: null, name: path.split('/').pop() ?? path })))
+  const [open, setOpen] = useState<number | null>(null)
+  const key = paths.join('\n')
+  useEffect(() => {
+    const made: string[] = []
+    let gone = false
+    setShots(paths.map(path => ({ url: null, name: path.split('/').pop() ?? path })))
+    paths.forEach((_, n) => {
+      void call<Uint8Array>('GET', `/v1/proposals/${enc(id)}/images/${n}`).then(r => {
+        if (gone) return
+        const why = r.status === 404 ? 'The screenshot is gone.' : r.status !== 200 || !(r.body instanceof Uint8Array) ? messageOf(r).message || 'The screenshot couldn’t be read.' : ''
+        const url = why ? null : URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
+        if (url) made.push(url)
+        setShots(list => list.map((s, i) => (i === n ? { ...s, url, why } : s)))
+      })
+    })
+    return () => {
+      gone = true
+      made.forEach(u => URL.revokeObjectURL(u))
+    }
+  }, [id, key])
+  return (
+    <section aria-label="Screenshots" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span class="lbl">
+        Screenshots it will attach · {shots.length}
+      </span>
+      <div class="thumbs" data-testid="shots">
+        {shots.map((s, n) => (
+          <div key={n} class="thumb">
+            <button type="button" class="thumb-open" aria-label={`Open screenshot ${n + 1}: ${s.name}`} title={s.why || s.name} onClick={() => setOpen(n)}>
+              {s.url ? <img src={s.url} alt="" /> : <span class="sub" style={{ fontSize: 11 }}>{s.why ? '✗' : '…'}</span>}
+            </button>
+          </div>
+        ))}
+      </div>
+      {open !== null && shots[open] && <ShotView shots={shots} n={open} go={setOpen} close={() => setOpen(null)} />}
+    </section>
+  )
+}
+
+// One screenshot full size over the screen, ← and → (the buttons or the
+// keys) to the one before or after, Escape to close.
+function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (n: number) => void; close: () => void }) {
+  const s = shots[n]
+  const prev = n > 0 ? n - 1 : null
+  const next = n < shots.length - 1 ? n + 1 : null
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const at = e.key === 'ArrowLeft' ? prev : e.key === 'ArrowRight' ? next : undefined
+      if (at === undefined) return
+      e.preventDefault()
+      if (at !== null) to(at)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [prev, next])
+  return createPortal(
+    <>
+      <Scrim close={close} style={{ zIndex: '40' }} />
+      <div role="dialog" aria-modal="true" aria-label={`Screenshot ${n + 1} of ${shots.length}`} class="dialog" style={{ top: '50%', transform: 'translate(-50%, -50%)', maxWidth: '92vw', maxHeight: '92vh', zIndex: 41 }}>
+        <header style={{ gap: 8 }}>
+          <h2 style={{ fontSize: 14, flex: 1 }}>
+            {n + 1} of {shots.length} <span class="sub mono" style={{ fontSize: 11.5, fontWeight: 400 }}>{s.name}</span>
+          </h2>
+          <button type="button" class="b b-line" aria-label="Previous screenshot" disabled={prev === null} onClick={() => prev !== null && to(prev)}>
+            ←
+          </button>
+          <button type="button" class="b b-line" aria-label="Next screenshot" disabled={next === null} onClick={() => next !== null && to(next)}>
+            →
+          </button>
+          <button type="button" class="icon-btn" aria-label="Close" ref={autoFocus} onClick={close}>
+            <Icon d={ICON.close} size={14} width={2.2} />
+          </button>
+        </header>
+        {s.url ? (
+          <img src={s.url} alt={s.name} data-testid="shot-image" style={{ display: 'block', minHeight: 0, maxWidth: '92vw', maxHeight: 'calc(92vh - 57px)', objectFit: 'contain', background: 'var(--crust)' }} />
+        ) : (
+          <span class="sub" style={{ padding: 22 }}>
+            {s.why || 'Reading the screenshot…'}
+          </span>
+        )}
+      </div>
+    </>,
+    document.body,
   )
 }
 

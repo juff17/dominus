@@ -399,6 +399,32 @@ export function ticketInfo(url: string): Stored['pr'] {
   return { key: `jira:${m[1]}`, url, number: m[1], forge: 'jira', repo: m[1], ref: '' }
 }
 
+const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
+
+// The n-th of a proposal's screenshot copies (copyIn), as approving it
+// attaches them, with its type; null when it has no such copy. The proposal's
+// file is the agent's to write, so a path in it that isn't one of dominusd's
+// copies, or isn't a picture, is never read out.
+export function shotOf(p: { kind?: unknown; images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
+  const images = p.kind === 'jira' && Array.isArray(p.images) ? p.images : []
+  const path = Number.isInteger(n) && n >= 0 ? images[n] : undefined
+  if (typeof path !== 'string' || !isAbsolute(path)) return null
+  const store = realPath(join(file('images', env), 'proposals'))
+  const real = realPath(path)
+  // images/proposals/<batch>/<i>/<name>, as copyIn lays them out.
+  const parts = real.startsWith(`${store}${sep}`) ? real.slice(store.length + 1).split(sep) : []
+  if (parts.length !== 3) return null
+  let data: Buffer
+  try {
+    data = readPlainBytes(real)
+  } catch (e) {
+    if (['ENOENT', 'ENOTDIR', 'EFTYPE'].includes(String(errCode(e)))) return null
+    throw e
+  }
+  if (!isPicture(data)) return null
+  return { bytes: data, type: typeOf(data), name: lastPart(real) }
+}
+
 // Each screenshot copied into dominusd's images store, under its own name
 // (which it's attached under), so the agent may delete its own.
 function copyIn(env: Env, shots: readonly { real: string; data: Buffer }[]): string[] {
