@@ -1,7 +1,7 @@
-// The one Jira client: the board's reads, and the call and gateway lookup
-// that dominusd's approved comments (services/proposals/jira.ts) post through.
-// Agents make the two writes a ticket gets (assign, one move) through the
-// Atlassian MCP.
+// The one Jira client: the board's reads, the moves you make by dragging a
+// card, and the call and gateway lookup that dominusd's approved comments
+// (services/proposals/jira.ts) post through. Agents make their two writes to
+// a ticket (assign, one move) through the Atlassian MCP.
 //
 // A scoped token works only through the api.atlassian.com gateway, which
 // needs the site's cloud id; a classic one works on the site itself. Every
@@ -74,6 +74,21 @@ function whyNoAnswer(e: unknown, ms: number): string {
   return errorMessage(cause ?? e)
 }
 
+// What Jira said about a refused call: its errorMessages and each field's
+// error, one line and short. It's Jira's own text about the issue, never
+// anything of the request.
+export function jiraSays(text: string): string {
+  let v: unknown
+  try {
+    v = JSON.parse(text)
+  } catch {
+    return ''
+  }
+  const r = rec(v)
+  const said = [...list(r.errorMessages).map(str), ...Object.values(rec(r.errors)).map(str)].filter(Boolean)
+  return said.join('; ').replace(/\s+/g, ' ').trim().slice(0, 200)
+}
+
 // One call, its JSON answer (null for an empty one). A redirect is a failure
 // (redirect: 'manual'): following it would send the token on to wherever it
 // points (an SSO host, plain http), and turn a POST into a GET that posts
@@ -85,12 +100,17 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
   let text: string
   try {
     r = await fetch(url, { method, headers: all, ...(body !== undefined ? { body } : {}), redirect: 'manual', signal: AbortSignal.timeout(timeoutMs) })
-    if (r.status === 401 || r.status === 403) throw new JiraFailed('auth', `HTTP ${r.status} on ${path}`, r.status)
+    // Jira's reason, when it gave one: a refused move says which rule refused it.
+    const said = async () => {
+      const why = jiraSays(await r.text().catch(() => ''))
+      return why ? `: ${why}` : ''
+    }
+    if (r.status === 401 || r.status === 403) throw new JiraFailed('auth', `HTTP ${r.status} on ${path}${await said()}`, r.status)
     if (r.status === 429) {
       const after = Number(r.headers?.get('Retry-After'))
       throw new JiraFailed('limited', 'HTTP 429', 429, Number.isFinite(after) && after > 0 ? after : 30)
     }
-    if (!r.ok) throw new JiraFailed('failed', `HTTP ${r.status} on ${path}`, r.status)
+    if (!r.ok) throw new JiraFailed('failed', `HTTP ${r.status} on ${path}${await said()}`, r.status)
     text = await r.text()
   } catch (e) {
     if (e instanceof JiraFailed) throw e
@@ -217,6 +237,12 @@ export function adfText(node: unknown): string {
 
 // The scout reads the description, so a long one is cut rather than sent whole.
 export const DESCRIPTION_MAX = 6000
+
+// The fields a transition's screen needs filled in that have no default: a
+// drag has nowhere to ask for them.
+function fieldsNeeded(transition: Record<string, unknown>): string[] {
+  return Object.entries(rec(transition.fields)).flatMap(([id, f]) => (rec(f).required === true && rec(f).hasDefaultValue !== true ? [str(rec(f).name) || id] : []))
+}
 
 export const ISSUE_FIELDS = ['summary', 'status', 'assignee', 'priority', 'issuetype', 'updated', 'parent']
 
@@ -385,6 +411,28 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         const f = fail(e)
         log.warn('ticket details not fetched', { id: key, why: f.why, err: f.err })
         return f
+      }
+    },
+    async move(key, statusIds) {
+      const gone = missing()
+      if (gone) return gone
+      try {
+        const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}/transitions`
+        const all = list(rec(await call(`${url}?expand=transitions.fields`)).transitions).map(rec)
+        const reach = all.filter(x => statusIds.includes(str(rec(x.to).id)) && x.isAvailable !== false)
+        if (!reach.length) return { ok: false, why: 'failed', err: `no transition to statuses ${statusIds.join(', ')}`, refused: 'no-transition' }
+        // Several reach the column: the first that asks for nothing, as
+        // Jira's own board would offer it.
+        const pick = reach.find(x => !fieldsNeeded(x).length)
+        if (!pick) {
+          const fields = fieldsNeeded(reach[0] ?? {})
+          return { ok: false, why: 'failed', err: `the transition needs ${fields.join(', ')}`, refused: 'needs-fields', fields }
+        }
+        log.debug('transition picked', { id: key, transition: str(pick.id), n: reach.length })
+        await jiraCall(fetch, config, url, { method: 'POST', body: JSON.stringify({ transition: { id: str(pick.id) } }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
+        return { ok: true, value: { status: str(rec(pick.to).name) } }
+      } catch (e) {
+        return fail(e)
       }
     },
     async boards(name) {

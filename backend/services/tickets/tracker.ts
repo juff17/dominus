@@ -61,7 +61,11 @@ export function isBoard(v: unknown): v is Board {
 // What went wrong, as Tickets shows it: a setting or .env value missing,
 // the token refused, the tracker asking us to wait, anything else.
 export type Why = 'missing' | 'auth' | 'limited' | 'failed'
-export type Failure = { ok: false; why: Why; err: string; retryAfter?: number; status?: number }
+// Why a move was refused before anything was written: no transition from the
+// ticket's status reaches the column, or every one that does asks for
+// fields (named in `fields`) that only the tracker's own screen fills in.
+export type Refusal = 'no-transition' | 'needs-fields'
+export type Failure = { ok: false; why: Why; err: string; retryAfter?: number; status?: number; refused?: Refusal; fields?: string[] }
 export type Result<T> = { ok: true; value: T } | Failure
 
 // What an agent is told about its ticket: the same fields from any tracker,
@@ -87,6 +91,9 @@ export type Tracker = {
   board(opts?: { fresh?: boolean; reconcile?: string[] }): Promise<Result<Board>>
   boards(name: string): Promise<Result<BoardChoice[]>>
   details(key: string): Promise<Result<TicketDetails>>
+  // Moves the ticket to one of these statuses (a column's), through a
+  // transition from the status it's in; answers with the status it landed in.
+  move(key: string, statusIds: readonly string[]): Promise<Result<{ status: string }>>
 }
 
 // The column an agent may move a ticket to: the first one after the last

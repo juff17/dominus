@@ -149,7 +149,8 @@ Full contract: [openapi.yaml](openapi.yaml). Every endpoint is new.
 | `POST /v1/monitors/{monitorKey}/stop` | Stop one monitor | 5 |
 | `GET /v1/prs` | Open PRs and MRs, as dominusd last fetched them (`?refresh=true` fetches). dominusd reads each forge's again on its own every Settings › PRs interval, and a PR's forge once approving its opening ends | 5 |
 | `GET /v1/pipelines` | Recent pipelines and their stages, as last fetched | 5 |
-| `GET /v1/tickets` | Unassigned and own tickets from Jira, read only | 6 |
+| `GET /v1/tickets` | Unassigned and own tickets from Jira | 6 |
+| `POST /v1/tickets/{ticketKey}/move` | Move a dragged ticket to another column, in Jira too | 6 |
 | `GET /v1/todos` | List todos | 6 |
 | `POST /v1/todos` | Add a todo | 6 |
 | `GET /v1/todos/repos` | The repos a todo can be moved to | 6 |

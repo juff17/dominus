@@ -32,6 +32,7 @@ function world(dir: string, clock: { now: number }) {
     },
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: '', components: [], labels: [] } }),
+    move: async () => ({ ok: true, value: { status: 'In Progress' } }),
   }
   const w: World = {
     env: () => ENV,

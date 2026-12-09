@@ -1099,7 +1099,15 @@
       "startFailed": "{key}: the agent didn't start: {err}",
       "untrusted": "{key}: Claude Code doesn't trust {dir} yet. Run claude there once and accept, then start it again",
       "noBranch": "{key}: a sandboxed {role} can't start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
-      "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent"
+      "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent",
+      "moved": "Moved {key} to {column}",
+      "moving": "{key} is still moving: wait for Jira to answer",
+      "noColumn": "{key}: the board has no such column any more. Refresh it",
+      "noTransition": "{key} can't go to {column}: Jira's workflow has no way there from its status",
+      "needsFields": "{key} can't go to {column} from here: Jira asks for {fields}. Move it in Jira",
+      "moveDenied": "{key} wasn't moved: Jira refused ({err}). The token needs write:jira-work, and you need permission to move it",
+      "moveLimited": "{key} wasn't moved: Jira asked us to wait {secs} s",
+      "moveFailed": "{key} wasn't moved: {err}"
     },
     "roles": {
       "work": "worker",

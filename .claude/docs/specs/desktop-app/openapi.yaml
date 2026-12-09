@@ -1251,6 +1251,39 @@ paths:
         '202': { $ref: '#/components/responses/Accepted' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/{ticketKey}/move:
+    post:
+      operationId: moveTicket
+      x-scope: act
+      summary: Move a ticket to another column of the board, in Jira too
+      description: >-
+        Your own drag, so it doesn't wait in Approvals. The ticket shows in the
+        column at once, marked isMoving, and dominusd moves it in Jira through a
+        transition that lands it in one of the column's statuses. When Jira
+        refuses (no transition from its status, one that asks for fields, no
+        permission) it goes back, and the result says why. Only the column
+        changes: the lane is the assignee's. Its own column changes nothing.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: ticketKey, required: true, schema: { type: string }, example: ENG-412 }
+        - { $ref: '#/components/parameters/Wait' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [columnId]
+              properties:
+                columnId: { type: string, description: The board column's id }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/{ticketKey}/agents:
     post:
       operationId: startTicketAgent
@@ -2705,12 +2738,13 @@ components:
 
     Ticket:
       type: object
-      required: [key, title, url, column, type, lane, agents]
+      required: [key, title, url, column, type, lane, isMoving, agents]
       properties:
         key: { type: string }
         title: { type: string }
         url: { type: string }
-        column: { type: string, description: The board column's id }
+        column: { type: string, description: "The board column's id: where it was dragged, while it moves" }
+        isMoving: { type: boolean, description: Dragged to its column and Jira hasn't answered yet }
         type: { type: string }
         priority: { type: string }
         points: { type: number }

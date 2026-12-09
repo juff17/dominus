@@ -571,6 +571,20 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
   assert.equal((await put('/v1/tickets/board', {})).status, 422)
 })
 
+test('tickets: a card dragged to another column moves in Jira, and a refused move says why', async () => {
+  await call('POST', '/v1/tickets/refresh?wait=true')
+  const moved = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '1' })
+  assert.equal(moved.status, 200)
+  assert.equal(moved.body.isOk, true, moved.body.message)
+  assert.equal((await get('/v1/tickets')).body.tickets.find(x => x.key === 'ENG-4').isMoving, false)
+  const refused = await call('POST', '/v1/tickets/ENG-4/move?wait=true', { columnId: '3' })
+  assert.equal(refused.body.isOk, false)
+  assert.match(refused.body.message, /ENG-4 can't go to Done/)
+  assert.equal((await post('/v1/tickets/ENG-4/move', { columnId: '9' })).status, 422)
+  assert.equal((await post('/v1/tickets/ENG-4/move', {})).status, 422)
+  assert.equal((await post('/v1/tickets/ENG-99/move', { columnId: '1' })).status, 404)
+})
+
 // ------------------------------------------------------------ todos
 
 test('todos: list, add, change, finish, delete', async () => {

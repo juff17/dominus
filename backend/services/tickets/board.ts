@@ -3,7 +3,7 @@
 
 import type { Agent } from '../../agents/classify.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
-import type { Board, Person, Why } from './tracker.ts'
+import type { Board, Person, Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
 
 // The setup screen's lines: each .env key, the board, the MCP, and the
@@ -65,6 +65,9 @@ export type TicketsModel = {
   links: Record<string, Links>
   agents: Agent[]
   prefs: Prefs
+  // Cards dragged to another column whose move Jira hasn't answered yet, by
+  // ticket key, as Column.ids. The card shows in `to` meanwhile.
+  moving: Record<string, { from: string; to: string }>
 }
 
 export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
@@ -76,6 +79,7 @@ export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
   links: {},
   agents: [],
   prefs,
+  moving: {},
 })
 
 // What's still needed before the board can show, by name: the .env keys, then
@@ -124,9 +128,17 @@ export function agentsOf(s: Pick<TicketsModel, 'links' | 'agents'>, key: string)
   return live.sort((a, b) => URGENCY[a.agent.state] - URGENCY[b.agent.state])
 }
 
-// The model's: a board read.
+// The board's ticket with this key, in either lane.
+export const ticketOf = (b: Board | null, key: string): Ticket | undefined => (b ? [...b.unassigned, ...b.mine].find(x => x.key === key) : undefined)
+
+// The model's: a board read. A card still moving stays where it was dragged:
+// the read may predate the move.
 export function takeBoard(m: TicketsModel, board: Board, at: number): void {
   m.board = board
   m.fetchedAt = at
   m.fetch = { state: 'idle', at }
+  for (const [key, { to }] of Object.entries(m.moving)) {
+    const t = ticketOf(board, key)
+    if (t) t.column = to
+  }
 }

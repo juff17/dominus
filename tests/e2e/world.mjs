@@ -127,6 +127,13 @@ const JIRA = {
     isLast: true,
     nextPageToken: null,
   },
+  // A move's transitions from To Do: none reaches Done.
+  '/transitions': {
+    transitions: [
+      { id: '21', name: 'Start', to: { id: '3', name: 'In Progress' }, isAvailable: true, fields: {} },
+      { id: '41', name: 'Review', to: { id: '4', name: 'In Review' }, isAvailable: true, fields: {} },
+    ],
+  },
   '/rest/agile/1.0/board?': { values: [{ id: 42, name: 'Payments', location: { projectKey: 'ENG' } }], isLast: true },
 }
 
