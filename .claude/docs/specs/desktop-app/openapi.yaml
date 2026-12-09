@@ -1060,6 +1060,12 @@ paths:
       operationId: listPrs
       x-scope: read
       summary: Your PRs and MRs, and those waiting for your review, on every host
+      description: |
+        As dominusd last read them. It reads each forge's again on its own,
+        every Settings › PRs interval (monitors.githubPoll,
+        monitors.gitlabPoll), and a PR's forge as soon as approving its
+        opening ends. Those reads are of the PRs alone; the pipelines are
+        read with a refresh.
       tags: [Forge]
       parameters:
         - { in: query, name: refresh, schema: { type: boolean }, description: Fetch from the hosts first }
@@ -2769,8 +2775,8 @@ components:
                   A setting (key, type, label, sub, default, value, and its
                   type's own fields: choices, min/max/step/unit…), or a line
                   shown with them: a heading, a prompt file, a fixed value or
-                  an environment variable. A hosts row's `when` names the
-                  on/off setting that must be on for it to show.
+                  an environment variable. A hosts or number row's `when`
+                  names the on/off setting that must be on for it to show.
                 items: { type: object }
 
     Prompt:

@@ -220,6 +220,9 @@ export async function world() {
   box.settings({
     'monitors.githubHosts': ['github.com'],
     'monitors.gitlabHosts': ['gitlab.example.com'],
+    // No reads on their own while a test runs: each refreshes when it means to.
+    'monitors.githubPoll': 3600,
+    'monitors.gitlabPoll': 3600,
     'monitors.logs.protected': ['u*'],
     'jira.board': '42',
     'general.folder': join(root, 'projects'),

@@ -558,6 +558,16 @@
         "label": "GitLab hosts",
         "sub": "glab reads each; ✓ when glab is installed and logged in there (glab auth login); ↵ to add one"
       },
+      "monitors.githubPoll": {
+        "label": "Read GitHub's PRs every",
+        "sub": "dominusd asks again on its own, so a monitor can start on a new PR; each read is 8 of the 5,000 points GitHub allows an hour",
+        "unit": "s"
+      },
+      "monitors.gitlabPoll": {
+        "label": "Read GitLab's MRs every",
+        "sub": "dominusd asks again on its own, so a monitor can start on a new MR; each read is a few calls plus one an MR, and GitLab.com's Free plan allows 100 a minute",
+        "unit": "s"
+      },
       "monitors.watch": {
         "label": "Watch by default",
         "sub": "what the attach drawer starts with on",

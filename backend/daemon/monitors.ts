@@ -7,7 +7,8 @@ import { statSync } from 'node:fs'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
-import { logger } from '../core/log.ts'
+import { errorMessage, logger, warnOnce } from '../core/log.ts'
+import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { attachedFile } from '../services/monitors/attach.ts'
@@ -40,11 +41,32 @@ import { agentsPart } from './context.ts'
 import { type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 
+// How often dominusd looks whether a forge is due a read of its PRs. Each
+// forge's own interval is in Settings › PRs.
+const POLL_TICK_MS = 5000
+
 export function openMonitors(ctx: Context): Monitors {
   // Hand-backs too, from /v1/proposal-records: the rows show them apart
   // from what waits on you.
   const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals)
   m.findClones()
+  // Your PRs read on their own, so a monitor can start on one without a
+  // Refresh: each forge on its interval, and a PR's forge as soon as
+  // approving its opening ends, by whoever approved it.
+  const log = logger('monitors')
+  setInterval(() => {
+    try {
+      m.poll()
+    } catch (err) {
+      warnOnce(log, 'prs poll failed', err)
+    }
+  }, POLL_TICK_MS).unref()
+  sharedEngine().onSettled((p, status) => {
+    const forge = p.pr?.forge === 'github' ? 'gh' : p.pr?.forge === 'gitlab' ? 'gl' : null
+    if (p.kind !== 'open' || status !== 'done' || !forge) return
+    log.info('prs read after open', { id: p.id, forge })
+    void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
+  })
   return m
 }
 

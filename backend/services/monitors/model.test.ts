@@ -561,3 +561,79 @@ test('auto-start: a claude that fails to start waits with why, and is tried agai
     done()
   }
 })
+
+const settle = async () => {
+  for (let i = 0; i < 10; i++) await turn()
+}
+
+test('polling: each forge is read once its own interval has passed since it was last read, its PRs only, the other’s hosts kept', async () => {
+  const { dir, done } = fresh()
+  try {
+    let clock = NOW
+    const { w, calls, settings } = world(dir, {
+      now: () => clock,
+      forge: { fetch: async (forge, h) => (calls.push(['fetch', forge, h]), host(forge === 'gh' ? [PR] : [], { forge, host: h })) },
+    })
+    Object.assign(settings, { 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gl.example'], 'monitors.githubPoll': 60, 'monitors.gitlabPoll': 120 })
+    const m = monitors(w, () => [], () => [])
+    const fetched = () => calls.filter(c => c[0] === 'fetch').map(c => c[1])
+    // The first read comes one interval after it starts.
+    m.poll()
+    await settle()
+    assert.deepEqual(fetched(), [])
+    clock += 60_000
+    m.poll()
+    await settle()
+    assert.deepEqual(fetched(), ['gh'])
+    assert.deepEqual(
+      m.data.hosts.map(h => h.host),
+      ['github.com'],
+    )
+    clock += 60_000
+    m.poll()
+    await settle()
+    assert.deepEqual(fetched(), ['gh', 'gh', 'gl'])
+    assert.deepEqual(
+      m.data.hosts.map(h => h.host),
+      ['github.com', 'gl.example'],
+    )
+    m.poll()
+    await settle()
+    assert.equal(fetched().length, 3, 'nothing is due again yet')
+    assert.equal(calls.filter(c => c[0] === 'pipes').length, 0, 'the pipelines wait for a refresh you ask for')
+    // A refresh counts as a read: the next poll waits a whole interval after it.
+    clock += 30_000
+    await m.refresh()
+    clock += 45_000
+    m.poll()
+    await settle()
+    assert.deepEqual(fetched(), ['gh', 'gh', 'gl', 'gh', 'gl'])
+    // A forge switched off isn't read, and its hosts go.
+    Object.assign(settings, { 'monitors.github': false })
+    clock += 600_000
+    m.poll()
+    await settle()
+    assert.deepEqual(fetched(), ['gh', 'gh', 'gl', 'gh', 'gl', 'gl'])
+    assert.deepEqual(
+      m.data.hosts.map(h => h.host),
+      ['gl.example'],
+    )
+    assert.equal(m.data.refreshing, false)
+  } finally {
+    done()
+  }
+})
+
+test('polling: a forge read now (a PR just opened) starts its babysit, without the pipelines', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const { w, calls } = autoWorld(dir, [PR])
+    const m = monitors(w, () => [], () => [])
+    await m.refreshForge('gh')
+    assert.deepEqual(spawnedFor(calls), [PR.url])
+    assert.equal(calls.filter(c => c[0] === 'pipes').length, 0)
+  } finally {
+    done()
+  }
+})

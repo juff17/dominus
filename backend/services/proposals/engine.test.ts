@@ -126,6 +126,33 @@ test('approve runs it once, with an edited body, and settles it done or failed; 
   }
 })
 
+test('each settling is told to every listener, by whoever approved it; one that throws stops none', async () => {
+  const kind = fakeKind()
+  const { w, done } = world(kind, { 'approvals.retry': 'auto' })
+  try {
+    const e = engine(w)
+    const heard: string[] = []
+    e.onSettled(() => {
+      throw new Error('a listener broke')
+    })
+    const stop = e.onSettled((p, status) => heard.push(`${p.kind} ${status}`))
+    const { p } = await e.propose({ kind: 'reply', body: 'draft' }, who)
+    await e.approve(p.id)
+    await (await e.propose({ kind: 'retry', thing: 3 }, who)).started
+    const f = (await e.propose({ kind: 'reply', body: 'fail', thing: 2 }, who)).p
+    await e.approve(f.id)
+    const r = (await e.propose({ kind: 'reply', body: 'no', thing: 4 }, who)).p
+    await e.reject(r.id)
+    assert.deepEqual(heard, ['reply done', 'retry done', 'reply failed', 'reply rejected'])
+    stop()
+    const q = (await e.propose({ kind: 'reply', body: 'later', thing: 5 }, who)).p
+    await e.approve(q.id)
+    assert.equal(heard.length, 4, 'a stopped listener hears nothing more')
+  } finally {
+    done()
+  }
+})
+
 test('one found running was cut off by a crash: approving it fails it rather than sending twice', async () => {
   const kind = fakeKind()
   const { w, done } = world(kind)

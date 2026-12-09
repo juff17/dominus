@@ -194,8 +194,14 @@ const DEFINED = [
     // (settings.ts DERIVED).
     bool('monitors.github', true),
     hosts('monitors.githubHosts', 'gh', ['github.com'], 'monitors.github'),
+    // Each forge's PRs are read again on their own this often (model.ts
+    // poll). A GitHub read is one GraphQL query, 8 of its 5,000 points an
+    // hour; a GitLab one a few calls and one an MR, where GitLab.com's
+    // Free plan allows 100 a minute, so GitLab's waits longer.
+    number('monitors.githubPoll', 60, { min: 30, max: 3600, step: 15, when: 'monitors.github' }),
     bool('monitors.gitlab', false),
     hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
+    number('monitors.gitlabPoll', 120, { min: 30, max: 3600, step: 15, when: 'monitors.gitlab' }),
     flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
     choice('monitors.until', UNTIL, 'merged'),
     // A babysit started on its own for each of your PRs younger than the

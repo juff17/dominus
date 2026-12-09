@@ -11,6 +11,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { type BgSpawn, type MonitorSpec, launch } from '../../agents/launch.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
+import type { ForgeId } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
 import { claudeBin, expandHome } from '../../core/paths.ts'
@@ -86,13 +87,18 @@ export type Monitors = {
   data: MonitorsData
   running: () => RunRow[]
   findClones: () => void
-  // Both run one fetch at a time. A call while one runs waits for the next,
-  // which starts once this one is done, so what it hands back is never
-  // older than the call. refresh() fetches the PRs, then the pipelines,
-  // which need them.
-  // Then starts the monitors Settings › PRs asks for on their own.
+  // Each runs one fetch at a time. A call while one runs waits for the
+  // next, which starts once this one is done, so what it hands back is
+  // never older than the call. refresh() fetches every forge's PRs, then
+  // the pipelines, which need them. refresh() and refreshForge() then start
+  // the monitors Settings › PRs asks for on their own.
   refresh: () => Promise<void>
   refreshPipes: () => Promise<void>
+  // One forge's PRs, read now: a PR just opened on it.
+  refreshForge: (forge: ForgeId) => Promise<void>
+  // Reads each forge whose Settings › PRs interval has passed since it was
+  // last read. dominusd calls it every few seconds.
+  poll: () => void
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
   watchPipe: (target: string) => Promise<Result>
   runGate: (pipe: Pipe, gate: Gate) => Promise<Result>
@@ -105,6 +111,9 @@ export type Monitors = {
 }
 
 const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
+
+const FORGES: readonly ForgeId[] = ['gh', 'gl']
+const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
 
 // One run at a time, and a call while it runs gets the run after it.
 function serial(work: () => Promise<void>): () => Promise<void> {
@@ -188,23 +197,36 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   }
   const refreshPipes = serial(fetchPipes)
 
-  const fetchPrs = async (): Promise<void> => {
-    const hosts = configuredHosts(w.settings())
-    // Clones made since the last look: a PR's checkout, and where a
-    // pipeline's watcher starts.
-    findClones()
+  // When each forge's PRs were last asked for, by a poll or a refresh. The
+  // first poll comes one interval after dominusd starts.
+  const lastRead: Record<ForgeId, number> = { gh: w.now(), gl: w.now() }
+  // Forges being read, so d.refreshing holds while any of them is.
+  const reading = new Set<ForgeId>()
+
+  // One forge's hosts read again; the other forge's stay as they were read.
+  const fetchPrs = async (forge: ForgeId): Promise<void> => {
+    const hosts = configuredHosts(w.settings()).filter(h => h.forge === forge)
+    lastRead[forge] = w.now()
+    reading.add(forge)
     d.refreshing = true
     const started = w.now()
     try {
       const results = await Promise.all(hosts.map(h => w.forge.fetch(h.forge, h.host, d.hosts.find(x => sameHost(x, h)))))
-      d.hosts = results
+      d.hosts = configuredHosts(w.settings()).flatMap(h => results.find(r => sameHost(r, h)) ?? d.hosts.filter(x => sameHost(x, h)))
       save()
-      log.debug('prs refreshed', { ms: w.now() - started, hosts: results.length, ok: results.filter(r => r.ok).length })
+      log.debug('prs refreshed', { forge, ms: w.now() - started, hosts: results.length, ok: results.filter(r => r.ok).length })
     } finally {
-      d.refreshing = false
+      reading.delete(forge)
+      d.refreshing = reading.size > 0
     }
   }
-  const refreshPrs = serial(fetchPrs)
+  const prsOf: Record<ForgeId, () => Promise<void>> = { gh: serial(() => fetchPrs('gh')), gl: serial(() => fetchPrs('gl')) }
+  // Clones made since the last look first: a PR's checkout, and where a
+  // pipeline's watcher starts.
+  const refreshPrs = async (forges: readonly ForgeId[] = FORGES): Promise<void> => {
+    findClones()
+    await Promise.all(forges.map(f => prsOf[f]()))
+  }
 
   // Starts a monitor with claude --bg. Resolves '' once it runs, else what
   // went wrong. `id` names it in the log.
@@ -327,6 +349,28 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   }
   const autoStart = serial(autoStartPrs)
 
+  async function refreshForge(forge: ForgeId): Promise<void> {
+    await refreshPrs([forge])
+    await autoStart().catch(err => log.error('monitors not auto-started', { err: errorMessage(err) }))
+  }
+
+  // Each forge switched on, once its Settings › PRs interval has passed
+  // since it was last read. Only its PRs: the pipelines wait for a refresh
+  // you ask for. One still being read isn't asked again.
+  const polling = new Set<ForgeId>()
+  function poll(): void {
+    const v = w.settings()
+    const on = configuredHosts(v)
+    for (const forge of FORGES) {
+      if (polling.has(forge) || !on.some(h => h.forge === forge) || w.now() - lastRead[forge] < v[POLL_KEY[forge]] * 1000) continue
+      polling.add(forge)
+      log.debug('prs polled', { forge })
+      void refreshForge(forge)
+        .catch(err => log.warn('prs not polled', { forge, err: errorMessage(err) }))
+        .finally(() => polling.delete(forge))
+    }
+  }
+
   // The project's clone, when one was found, else Settings' Default folder.
   function cloneOf(target: string): string {
     const pt = parsePipeTarget(target)
@@ -405,6 +449,8 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       await refreshPipes()
     },
     refreshPipes,
+    refreshForge,
+    poll,
     startPrs,
     watchPipe,
     runGate,

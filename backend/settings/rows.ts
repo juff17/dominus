@@ -10,7 +10,8 @@ export type Choice<V extends string = string> = { value: V; label: string }
 
 type Row<K extends string, T extends string, V> = { key: K; label: string; sub: string; type: T; default: V }
 export type ChoiceRow<K extends string = string, V extends string = string> = Row<K, 'choice', V> & { choices: Choice<V>[] }
-export type NumberRow<K extends string = string> = Row<K, 'number', number> & { min: number; max: number; step: number; unit: string }
+// `when`, if set, is the on/off setting that must be on for it to show.
+export type NumberRow<K extends string = string> = Row<K, 'number', number> & { min: number; max: number; step: number; unit: string; when?: string }
 export type BoolRow<K extends string = string> = Row<K, 'bool', boolean>
 export type FlagsRow<K extends string = string> = Row<K, 'flags', string[]> & { choices: Choice[] }
 // `empty` is what the panel shows for '' (a default the reader fills in).
@@ -68,8 +69,8 @@ const opts = <V extends string>(key: string, list: readonly Choosable<V>[]): Cho
 // Each builder keeps its key's literal type, and a choice its values', so
 // Settings below knows what every key holds.
 export const choice = <K extends string, const V extends string>(key: K, choices: readonly Choosable<V>[], def: NoInfer<V>): ChoiceRow<K, V> => ({ key, ...named(key), type: 'choice', choices: opts(key, choices), default: def })
-type Range = { min: number; max: number; step?: number }
-export const number = <K extends string>(key: K, def: number, { min, max, step = 1 }: Range): NumberRow<K> => ({ key, ...named(key), type: 'number', min, max, step, unit: words(key).unit ?? '', default: def })
+type Range = { min: number; max: number; step?: number; when?: string }
+export const number = <K extends string>(key: K, def: number, { min, max, step = 1, when }: Range): NumberRow<K> => ({ key, ...named(key), type: 'number', min, max, step, unit: words(key).unit ?? '', ...(when ? { when } : {}), default: def })
 export const bool = <K extends string>(key: K, def: boolean): BoolRow<K> => ({ key, ...named(key), type: 'bool', default: def })
 export const flags = <K extends string>(key: K, choices: readonly string[], def: string[]): FlagsRow<K> => ({ key, ...named(key), type: 'flags', choices: opts(key, choices), default: def })
 // '' is none.

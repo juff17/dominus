@@ -196,6 +196,9 @@ export type Engine = {
   // The approvals running in this process, for tests and a planned stop.
   settled: () => Promise<void>
   isBusy: (id: string) => boolean
+  // Calls `fn` each time a proposal settles (done, failed, rejected), by
+  // whoever approved it. Returns what stops it.
+  onSettled: (fn: (p: Stored, status: string) => void) => () => void
 }
 
 export function engine(w: World): Engine {
@@ -204,6 +207,7 @@ export function engine(w: World): Engine {
   // what tells a later approval that one was cut off by a crash.
   const busy = new Set<string>()
   const running = new Set<Promise<unknown>>()
+  const listeners = new Set<(p: Stored, status: string) => void>()
 
   const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, settings: w.settings(), history: w.store.history, env: w.env })
 
@@ -231,6 +235,13 @@ export function engine(w: World): Engine {
         w.store.logSettled(p)
       } catch (err) {
         log.warn('history not written', { id: p.id, err })
+      }
+    }
+    for (const fn of listeners) {
+      try {
+        fn(p, status)
+      } catch (err) {
+        log.warn('settled listener failed', { id: p.id, err })
       }
     }
     return { ok, message, id: p.id, status }
@@ -383,6 +394,10 @@ export function engine(w: World): Engine {
     isBusy: id => busy.has(id),
     settled: async () => {
       while (running.size) await Promise.all([...running])
+    },
+    onSettled: fn => {
+      listeners.add(fn)
+      return () => listeners.delete(fn)
     },
   }
 }
