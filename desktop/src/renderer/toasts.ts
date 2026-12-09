@@ -13,6 +13,9 @@ export type Toasts = {
 }
 
 export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeout, clear: clearTimeout }): Toasts {
+  // Called bare, not as timers.set(): the browser's setTimeout throws
+  // "Illegal invocation" when called on any object but the window.
+  const { set, clear } = timers
   let toast: Toast | null = null
   let isHeld = false
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -24,8 +27,8 @@ export function toasts(onChange: () => void, ms = 5000, timers = { set: setTimeo
     onChange()
   }
   const arm = () => {
-    if (timer !== undefined) timers.clear(timer)
-    timer = isHeld || !toast ? undefined : timers.set(close, ms)
+    if (timer !== undefined) clear(timer)
+    timer = isHeld || !toast ? undefined : set(close, ms)
   }
   return {
     say: r => {

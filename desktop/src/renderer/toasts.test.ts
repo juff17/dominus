@@ -70,3 +70,20 @@ test('a newer toast gets its own time, not what was left of the one before', () 
   c.pass(1000)
   assert.equal(t.current(), null)
 })
+
+test('the timers are called bare, as the browser needs of setTimeout', () => {
+  // A browser's setTimeout throws when its `this` is not the window.
+  const t = toasts(() => {}, 5000, {
+    set: function (this: unknown) {
+      if (this !== undefined) throw new TypeError('Illegal invocation')
+      return 1
+    } as unknown as typeof setTimeout,
+    clear: function (this: unknown) {
+      if (this !== undefined) throw new TypeError('Illegal invocation')
+    } as unknown as typeof clearTimeout,
+  })
+  t.say({ isOk: true, message: 'Opened' })
+  t.hold(true)
+  t.hold(false)
+  assert.equal(t.current()?.message, 'Opened')
+})
