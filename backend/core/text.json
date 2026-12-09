@@ -578,6 +578,15 @@
           "24h": "24h"
         }
       },
+      "monitors.autoStart": {
+        "label": "Start monitors on their own",
+        "sub": "a babysit for each PR or MR you open, and your open ones younger than the age below; once each, as the attach drawer starts"
+      },
+      "monitors.autoStartDays": {
+        "label": "Only PRs younger than",
+        "sub": "days since it was opened",
+        "unit": "d"
+      },
       "monitors.pipelines.fromPrs": {
         "label": "Pipelines from PR monitors",
         "sub": "list the pipelines of PRs a monitor watches, under From watched PRs; P in the view too"

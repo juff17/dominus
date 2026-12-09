@@ -2,7 +2,7 @@
 // started.
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -452,6 +452,110 @@ test('a failed fetch still lets the one asked for meanwhile run', async () => {
     const second = m.refreshPipes()
     await assert.rejects(first, /pipelines crashed/)
     await second
+    assert.equal(n, 2)
+  } finally {
+    done()
+  }
+})
+
+// ------------------------------------------------------------ auto-start
+
+const DAY = 24 * 3600 * 1000
+
+// A clone under ~/projects, which a refresh finds by its remote.
+function cloneOf(home: string, name: string, remote: string): string {
+  const path = join(home, 'projects', name)
+  mkdirSync(join(path, '.git'), { recursive: true })
+  writeFileSync(join(path, '.git', 'config'), `[remote "origin"]\n\turl = ${remote}\n`)
+  return path
+}
+
+function autoWorld(dir: string, prs: Pr[], on = true) {
+  const made = world(dir, { forge: { fetch: async () => host(prs) } })
+  Object.assign(made.settings, { 'monitors.autoStart': on, 'monitors.autoStartDays': 7 })
+  return made
+}
+const spawnedFor = (calls: unknown[][]) => calls.filter(c => c[0] === 'spawn').map(c => (c[2] as string[]).at(-1)!.split(' ')[1])
+
+test('auto-start: a refresh starts a babysit with the attach defaults on each of your PRs with a clone, once', async () => {
+  const { dir, done } = fresh()
+  try {
+    const gad = cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const { w, calls } = autoWorld(dir, [PR, OTHER])
+    const m = monitors(w, () => [], () => [])
+    await m.refresh()
+    const spawned = calls.filter(c => c[0] === 'spawn')
+    assert.equal(spawned.length, 1, 'the PR with no clone isn’t started')
+    assert.deepEqual(spawned[0], [
+      'spawn',
+      '/bin/claude',
+      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; until merged or closed.'],
+      gad,
+    ])
+    assert.deepEqual(Object.keys(m.data.attached), [PR.url])
+    assert.deepEqual([...m.data.autoWaits], [[OTHER.url, 'no clone of jl/elsewhere on this machine']])
+    // Its monitor isn't in Running yet: the record alone keeps it to one.
+    await m.refresh()
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
+    // A clone made since: it starts on the next refresh.
+    cloneOf(dir, 'elsewhere', 'https://github.com/jl/elsewhere')
+    await m.refresh()
+    assert.deepEqual(spawnedFor(calls), [PR.url, OTHER.url])
+    assert.equal(m.data.autoWaits.size, 0)
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: none for a PR someone else opened, one older than the days, or with the switch off', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const theirs = { ...PR, number: 78, url: 'https://github.com/jl/gad/pull/78', mine: false, review: true }
+    const old = { ...PR, number: 79, url: 'https://github.com/jl/gad/pull/79', createdAt: NOW - 7 * DAY }
+    const young = { ...PR, number: 80, url: 'https://github.com/jl/gad/pull/80', createdAt: NOW - 7 * DAY + 60_000 }
+    const { w, calls } = autoWorld(dir, [theirs, old, young])
+    await monitors(w, () => [], () => []).refresh()
+    assert.deepEqual(spawnedFor(calls), [young.url])
+
+    const off = autoWorld(dir, [PR], false)
+    const m = monitors(off.w, () => [], () => [])
+    await m.refresh()
+    assert.equal(off.calls.filter(c => c[0] === 'spawn').length, 0)
+    assert.equal(m.data.autoWaits.size, 0)
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: none for a PR a monitor watches or watched, or one started before and stopped', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const { w, calls } = autoWorld(dir, [PR])
+    await monitors(w, () => [AGENT], () => []).refresh()
+    const ended = { ...AGENT, monitors: AGENT.monitors.map(x => ({ ...x, state: 'ended', ended: { at: NOW, why: 'stopped' } })) } as unknown as Agent
+    await monitors(w, () => [ended], () => []).refresh()
+    // Stopped and gone from Running: its attach record still says it had one.
+    writeFileSync(w.attachedFile, JSON.stringify({ [PR.url]: { ...OPTIONS, at: NOW - DAY } }))
+    await monitors(w, () => [], () => []).refresh()
+    assert.equal(calls.filter(c => c[0] === 'spawn').length, 0)
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: a claude that fails to start waits with why, and is tried again', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    let n = 0
+    const { w } = autoWorld(dir, [PR])
+    w.spawn = (() => (n++, child(1, 'Error: not logged in\n'))) as unknown as MonitorsWorld['spawn']
+    const m = monitors(w, () => [], () => [])
+    await m.refresh()
+    assert.deepEqual([...m.data.autoWaits], [[PR.url, 'Error: not logged in']])
+    await m.refresh()
     assert.equal(n, 2)
   } finally {
     done()

@@ -198,6 +198,11 @@ const DEFINED = [
     hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
     flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
     choice('monitors.until', UNTIL, 'merged'),
+    // A babysit started on its own for each of your PRs younger than the
+    // days, once: its attach record (kept 30 days, attach.ts) says it was,
+    // so the days stop at 30.
+    bool('monitors.autoStart', false),
+    number('monitors.autoStartDays', 7, { min: 1, max: 30 }),
     head('agent'),
     choice('newAgent.pr.model', MODEL, 'sonnet'),
     choice('newAgent.pr.effort', EFFORT, 'medium'),

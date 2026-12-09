@@ -2513,6 +2513,7 @@ components:
         review: { type: boolean }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
+        autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start monitors on their own on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
 
     PrList:
       type: object
