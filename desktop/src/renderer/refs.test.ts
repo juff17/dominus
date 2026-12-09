@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { codeUrl, pieces } from './refs.ts'
+import { codeUrl, links, pieces } from './refs.ts'
 
 const GH = { url: 'https://github.com/u/gad/pull/91', project: 'u/gad', forge: 'github' }
 const GL = { url: 'https://gitlab.example.com/g/sub/gad/-/merge_requests/5', project: 'g/sub/gad', forge: 'gitlab' }
@@ -41,4 +41,22 @@ test('a code span that is no reference stays code, and with no link to make a re
   assert.deepEqual(pieces('Use `Car.Ferrari` in a.ts:3', () => null), [{ text: 'Use ' }, { text: 'Car.Ferrari', isCode: true }, { text: ' in a.ts:3' }])
   assert.deepEqual(pieces('`a.ts:3`', () => null), [{ text: 'a.ts:3', isCode: true }])
   assert.deepEqual(pieces('', toCode), [])
+})
+
+test('a toast links every URL, whatever its host, and leaves the punctuation after it as text', () => {
+  assert.deepEqual(links('Opened https://github.com/u/gad/pull/9, https://gitlab.example.com/g/gad/-/merge_requests/5 (see https://acme.atlassian.net/browse/ENG-412).'), [
+    { text: 'Opened ' },
+    { text: 'https://github.com/u/gad/pull/9', url: 'https://github.com/u/gad/pull/9' },
+    { text: ', ' },
+    { text: 'https://gitlab.example.com/g/gad/-/merge_requests/5', url: 'https://gitlab.example.com/g/gad/-/merge_requests/5' },
+    { text: ' (see ' },
+    { text: 'https://acme.atlassian.net/browse/ENG-412', url: 'https://acme.atlassian.net/browse/ENG-412' },
+    { text: ').' },
+  ])
+  assert.deepEqual(links('http://ci.local:8080/job/3'), [{ text: 'http://ci.local:8080/job/3', url: 'http://ci.local:8080/job/3' }])
+})
+
+test('a toast with no URL, or only code references, stays one piece of text', () => {
+  assert.deepEqual(links('Sent to login-bug: see src/a.ts:3 and `x`'), [{ text: 'Sent to login-bug: see src/a.ts:3 and `x`' }])
+  assert.deepEqual(links('ftp://x.dev/a and https:// alone'), [{ text: 'ftp://x.dev/a and https:// alone' }])
 })

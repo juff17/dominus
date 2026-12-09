@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { toasts } from './toasts.ts'
+
+// A clock the test turns by hand.
+function clock() {
+  let now = 0
+  const due = new Map<number, { at: number; fn: () => void }>()
+  let next = 0
+  return {
+    timers: {
+      set: ((fn: () => void, ms: number) => {
+        due.set(++next, { at: now + ms, fn })
+        return next
+      }) as unknown as typeof setTimeout,
+      clear: ((id: number) => void due.delete(id)) as unknown as typeof clearTimeout,
+    },
+    pass(ms: number) {
+      now += ms
+      for (const [id, t] of [...due]) {
+        if (t.at <= now) {
+          due.delete(id)
+          t.fn()
+        }
+      }
+    },
+  }
+}
+
+test('a toast closes after its time, and an empty message shows none', () => {
+  const c = clock()
+  const t = toasts(() => {}, 5000, c.timers)
+  t.say({ isOk: true, message: '' })
+  assert.equal(t.current(), null)
+  t.say({ isOk: true, message: 'Opened' })
+  c.pass(4999)
+  assert.equal(t.current()?.message, 'Opened')
+  c.pass(1)
+  assert.equal(t.current(), null)
+})
+
+test('a toast stays while the pointer is over it, and gets its full time once it leaves', () => {
+  const c = clock()
+  let changes = 0
+  const t = toasts(() => changes++, 5000, c.timers)
+  t.say({ isOk: true, message: 'Opened https://x.dev/1' })
+  c.pass(3000)
+  t.hold(true)
+  c.pass(60_000)
+  assert.equal(t.current()?.message, 'Opened https://x.dev/1')
+  t.say({ isOk: false, message: 'Second' })
+  c.pass(60_000)
+  assert.equal(t.current()?.message, 'Second', 'a new toast under the pointer is held too')
+  t.hold(false)
+  c.pass(4999)
+  assert.equal(t.current()?.message, 'Second')
+  c.pass(1)
+  assert.equal(t.current(), null)
+  assert.equal(changes, 3)
+})
+
+test('a newer toast gets its own time, not what was left of the one before', () => {
+  const c = clock()
+  const t = toasts(() => {}, 5000, c.timers)
+  t.say({ isOk: true, message: 'One' })
+  c.pass(4000)
+  t.say({ isOk: true, message: 'Two' })
+  c.pass(4000)
+  assert.equal(t.current()?.message, 'Two')
+  c.pass(1000)
+  assert.equal(t.current(), null)
+})
