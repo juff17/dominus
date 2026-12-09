@@ -37,7 +37,7 @@ const ID = /^[A-Za-z0-9_-]+$/
 // ------------------------------------------------------------ policy
 
 // What Settings > Approvals says for a kind: reply has its own words (post,
-// draft, agent, off); deploy, comment and jira always ask; the rest are
+// draft, agent, off); deploy, comment, general and jira always ask; the rest are
 // ask, agent or auto. A value Settings doesn't know is the default.
 export function policyOf(kind: string, settings: Record<string, unknown>): Policy {
   const v = settings[`approvals.${kind}`]
@@ -304,7 +304,7 @@ export function engine(w: World): Engine {
   async function propose(req: Record<string, unknown>, who: Who): Promise<Proposed> {
     const name = typeof req.kind === 'string' ? req.kind : ''
     const kind = w.kind(name)
-    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, jira`, 'kind')
+    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira`, 'kind')
     const cx = proposeCx()
     let policy = policyOf(name, cx.settings)
     if (policy === 'off') throw new ProposeError(422, 'kind-off', `Settings > Approvals turns ${name} off`)

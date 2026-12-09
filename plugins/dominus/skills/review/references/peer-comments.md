@@ -5,7 +5,8 @@ be. A paragraph is the most any comment gets.
 
 ## Rules
 
-- One point per comment, on the line it's about.
+- One point per comment, on the line it's about, or on the PR as a whole
+  when no one line holds it.
 - Lead with the problem, then the fix. No greetings, padding or hedging.
 - Use the fewest words that still make sense to someone who hasn't seen the
   review.

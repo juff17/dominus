@@ -27,6 +27,7 @@ import { configuredHosts, inUse, pipeQueries, readCache, writeCache } from './ca
 import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from './logs.ts'
+import { type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
 import { type Gate, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
 import { attachDefaults } from './options.ts'
 import { type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
@@ -44,6 +45,10 @@ export type MonitorsWorld = {
   plugin: () => boolean
   cacheFile: string
   attachedFile: string
+  // Records of the review agents started on their own (review-agents.ts).
+  reviewAgentsFile: string
+  // git, for a review agent's worktree.
+  run: Runner
   // Folders to look for clones in, besides the agents': New agent's recents.
   known: () => string[]
   home: string
@@ -66,6 +71,8 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   plugin: pluginInstalled,
   cacheFile: join(monitorsDir(), 'cache.json'),
   attachedFile: attachedFile(),
+  reviewAgentsFile: reviewAgentsFile(),
+  run: runner,
   known: () => savedRecents(),
   home: homedir(),
   now: Date.now,
@@ -108,6 +115,8 @@ export type Monitors = {
   dismiss: (pipeKey: string, on: boolean) => void
   // What a log watcher can't read from in this folder, and why.
   sources: (folder: string) => Blocked
+  // By PR address: the review agent started on its own, or why none was.
+  reviewStates: () => Map<string, ReviewState>
 }
 
 const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
@@ -227,6 +236,23 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     findClones()
     await Promise.all(forges.map(f => prsOf[f]()))
   }
+
+  const reviews = reviewAgents({
+    run: w.run,
+    start: async (spec, id) => {
+      if (!w.plugin()) return { err: pluginMissing(), jobId: '' }
+      const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, {
+        id,
+        kind: 'agent',
+        fields: { skill: 'review', model: spec.model, effort: spec.effort, readOnly: true },
+      })
+      return { err: r.err, jobId: r.jobId }
+    },
+    settings: w.settings,
+    file: w.reviewAgentsFile,
+    now: w.now,
+    log,
+  })
 
   // Starts a monitor with claude --bg. Resolves '' once it runs, else what
   // went wrong. `id` names it in the log.
@@ -446,6 +472,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     refresh: async () => {
       await refreshPrs()
       await autoStart().catch(err => log.error('monitors not auto-started', { err: errorMessage(err) }))
+      // Started beside the pipelines' fetch, not before it: an agent takes
+      // seconds to start, and the refresh doesn't wait for it.
+      void reviews.check(d.hosts, d.checkouts).catch(err => log.error('review agents not checked', { err: errorMessage(err) }))
       await refreshPipes()
     },
     refreshPipes,
@@ -465,5 +494,6 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       save()
     },
     sources: folder => w.sources(folder),
+    reviewStates: () => reviews.states(),
   }
 }

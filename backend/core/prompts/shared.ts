@@ -22,6 +22,11 @@ export const FOUND_WORKTREE =
 export const SANDBOX =
   "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR or MR yourself: propose it with the dominus MCP tools (propose_open for a new PR or MR, propose_push for one already open), and the hub runs it once I approve. Stage with git add -u or by folder: git add -A and git add . fail here. Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed."
 
+// For a read-only agent (agents/read-only.ts), in place of SANDBOX: the
+// sandbox is the same, but there's nothing to commit or push.
+export const READ_ONLY =
+  "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once I approve. Write any script you make only in your scratchpad directory."
+
 // `list` names each image, like "[Image #1] is /path/a.png". One line: a tab
 // agent's command is typed into a shell, where a newline would run it early.
 export const images = (list: string): string => `The prompt has images attached: ${list}. Read each one with the Read tool before you start.`

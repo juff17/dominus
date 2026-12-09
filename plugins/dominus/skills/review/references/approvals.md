@@ -2,13 +2,13 @@
 
 Every comment on someone else's PR goes through the user. You propose it,
 and they approve it in the Agents tray or the desktop app, edited or as it is.
-Approving posts that one comment, on its line, as the user. Never post a
-comment any other way.
+Approving posts that one comment, on its line or on the PR as a whole, as
+the user. Never post a comment any other way.
 
 The tools are Dominus's MCP tools, named
 `mcp__plugin_dominus_dominus__<tool>`: `propose_comment`,
-`list_my_proposals`, `get_proposal`, `withdraw_proposal` and
-`approve_my_proposal`.
+`propose_general_comment`, `list_my_proposals`, `get_proposal`,
+`withdraw_proposal` and `approve_my_proposal`.
 
 ## Read what's already there
 
@@ -18,7 +18,7 @@ Before drafting, read the PR's existing comments and review threads:
 - GitLab: `glab api projects/<id>/merge_requests/<iid>/discussions`
 
 Then call `list_my_proposals` and look for comments this session already
-proposed on this PR (`"kind": "comment"` on this PR).
+proposed on this PR (`"kind": "comment"` or `"kind": "general"` on this PR).
 
 Leave out any finding that someone already raised, whether another reviewer,
 the author, or an earlier review of yours. Never propose again a comment the
@@ -58,6 +58,15 @@ Other screens await first, as src/profile/Form.tsx:40 does.
 
 Propose every finding, with no limit on how many, and duplicates merged.
 The user rejects the ones they don't want.
+
+### A finding no one line holds
+
+Some findings aren't about a line: a missing test for the whole change, a
+file the PR should have touched and didn't, a design question about the
+approach. Don't pin those to an arbitrary line. Propose each with
+`propose_general_comment`, which posts on the PR's conversation (GitHub) or
+the MR's (GitLab). It takes `prUrl`, `body` and `context`, written as above,
+one finding per call. It answers with the proposal's id and policy.
 
 The answer has one line per comment, in the order given:
 `3. src/api.ts:42: proposed <id>, policy <policy>`, or

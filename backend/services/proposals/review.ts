@@ -1,5 +1,7 @@
-// review's kind: a comment the reviewer drafts on someone else's PR, posted
-// on its line only once the user approves it, edited or as it is.
+// review's kinds: a comment the reviewer drafts on someone else's PR, posted
+// only once the user approves it, edited or as it is. `comment` goes on one
+// line of the diff; `general` on the PR or MR as a whole, for a finding no
+// one line holds.
 
 import { createHash } from 'node:crypto'
 
@@ -215,4 +217,32 @@ export const comment: Kind = {
   isEditable: true,
   build: (req, who, cx) => proposing(typeof req.prUrl === 'string' ? req.prUrl : '', () => buildComment(req, who, cx)),
   run: (p, cx) => running(p, () => runComment(p, cx)),
+}
+
+export function buildGeneral(req: Record<string, unknown>) {
+  const url = prUrlOf(req)
+  const { body, context } = req
+  if (typeof body !== 'string' || !body.trim()) throw invalid('A general comment needs a body', 'body')
+  if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
+  const pr = prInfo(url)
+  const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
+  const what = pr.forge === 'gitlab' ? 'MR' : 'PR'
+  return { kind: 'general', title: `Comment on the ${what}`, key: `general:${digest}`, pr, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
+}
+
+// One comment on the PR's conversation (GitHub) or the MR's (GitLab), as
+// the user.
+async function runGeneral(p: Stored, cx: Sender): Promise<Ran> {
+  const { repo: f, number } = forgeOf(p)
+  const body = str(p.body)
+  if (f.kind === 'github') await send(cx, f, `repos/${f.project}/issues/${number}/comments`, 'POST', { body })
+  else await send(cx, f, `${proj(f)}/merge_requests/${number}/notes`, 'POST', { body })
+  return { message: `Posted the comment on ${f.project}${f.kind === 'github' ? '#' : '!'}${number}` }
+}
+
+export const general: Kind = {
+  kinds: ['general'],
+  isEditable: true,
+  build: async req => proposing(typeof req.prUrl === 'string' ? req.prUrl : '', async () => buildGeneral(req)),
+  run: (p, cx) => running(p, () => runGeneral(p, cx)),
 }

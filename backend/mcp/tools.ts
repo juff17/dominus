@@ -378,6 +378,20 @@ export const TOOLS: readonly Tool[] = [
     run: proposeComments,
   },
   apiTool(
+    'propose_general_comment',
+    `Propose one comment on a PR or MR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment). The user approves, edits or rejects it.${PROPOSED}`,
+    obj(
+      {
+        prUrl: PR_URL,
+        body: prop('The comment, as it will be posted'),
+        context: prop("For the user only, never posted: why you make this comment, in a few short lines, shown under it in Approvals. Name the code it rests on as path:line, and sources as URLs."),
+      },
+      ['prUrl', 'body'],
+    ),
+    OPS.createProposal,
+    a => ({ body: { kind: 'general', ...some(a, ['prUrl', 'body', 'context']) } }),
+  ),
+  apiTool(
     'propose_jira',
     `Propose a comment with screenshots on a Jira ticket. Once approved, Dominus posts it itself: never post to the ticket yourself.${PROPOSED}`,
     obj(

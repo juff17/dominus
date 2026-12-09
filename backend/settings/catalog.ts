@@ -224,6 +224,11 @@ const DEFINED = [
     alias('approvals.push'),
     choice('prBabysit.autoRebase', ['off', 'clean', 'always'], 'off'),
     alias('approvals.reply'),
+    // Off by default: each one is an agent run you didn't start. It's
+    // read-only whatever its prompt says (agents/read-only.ts), and its
+    // comments always ask.
+    head('reviewAgents'),
+    bool('monitors.reviewAgents', false),
   ]),
   define('pipelines', 'monitors', [
     head('pipelines'),

@@ -135,7 +135,8 @@ that goes wrong goes back to the agent:
 1. **The agent proposes.** It calls a dominus MCP tool: `propose_reply`,
    `propose_push`, `propose_retry`, `propose_manual`, `propose_deploy` or
    `propose_move`, ticket-work's `propose_open` (push the ticket's branch and
-   open its PR or MR), or review's `propose_comment` and test's `propose_jira`.
+   open its PR or MR), review's `propose_comment` (on a line) and
+   `propose_general_comment` (on the whole PR or MR), or test's `propose_jira`.
    dominusd (`backend/services/proposals/`) reads from the forge or git what
    will run and writes one JSON file to `$XDG_RUNTIME_DIR/agent-hub/approvals/`
    with the whole action. A newer proposal of the same thing from the same
@@ -178,6 +179,26 @@ to `agent`: the agent that proposed one may then approve it itself with the
 `approve_my_proposal` tool. A job that deploys, a push that takes commits off
 the branch, a GitHub deployment, a review comment and a Jira comment always
 ask.
+
+## Review agents
+
+With Settings › PRs › Start on review requests on (off by default), each PR
+refresh starts one review agent, `/dominus:review <PR> --feedback`, on every
+open PR or MR on a switched-on forge that you're asked to review. Each PR gets
+one, once: `review-agents.json` in the monitors folder remembers which, and a
+new push doesn't start another. dominusd fetches the PR's head into your clone
+and puts a detached worktree on it, under `.claude/worktrees/review-…`, and
+the agent starts there with Tickets' reviewer's model, effort and mode.
+
+The agent is read-only, by its settings and not only its prompt
+(`backend/agents/read-only.ts`): the file tools are denied, its shell runs in
+the sandbox with the clone closed to writes, and the git, gh and glab
+commands that commit, push, check out or post are denied. Its findings reach
+the PR only as proposals: a `comment` on a line, or a `general` comment on
+the PR or MR as a whole. Both always ask.
+
+A PR or MR with no clone on this machine gets no agent; its row in Monitors
+says so, and it's looked at again each refresh.
 
 ## Images
 

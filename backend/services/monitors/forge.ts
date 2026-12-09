@@ -22,7 +22,8 @@ export type BranchState = 'ok' | 'behind' | 'conflict' | 'unknown'
 export type Branch = { state: BranchState; behind: number | null }
 
 // `repo` is the full path (owner/name, group/sub/name); `review` is set when
-// you're asked to review it or did.
+// you're asked to review it or did, `asked` only while you're asked (a
+// review request on GitHub, a reviewer on GitLab).
 export type Pr = {
   forge: ForgeId
   host: string
@@ -40,6 +41,7 @@ export type Pr = {
   branch: Branch
   mine: boolean
   review: boolean
+  asked: boolean
   // GitLab's: what its approvals and threads were read for (the MR's
   // updated_at, head sha and comment count) and when, and the head
   // pipeline its jobs were read for, so a refresh can reuse them.
@@ -144,15 +146,16 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
     branch: githubBranch(n),
     mine: false,
     review: false,
+    asked: false,
   }
 }
 
 // A PR can come back from more than one search.
-function merge(into: Map<string, Pr>, prs: (Pr | null)[], flag: 'mine' | 'review'): void {
+function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: ('mine' | 'review' | 'asked')[]): void {
   for (const pr of prs) {
     if (!pr) continue
     const had = into.get(pr.url) ?? pr
-    had[flag] = true
+    for (const flag of flags) had[flag] = true
     into.set(pr.url, had)
   }
 }
@@ -162,7 +165,7 @@ export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[
   if (!isRecord(data.viewer)) return null
   const out = new Map<string, Pr>()
   merge(out, nodes(data.mine).map(n => githubPr(n, host)), 'mine')
-  merge(out, nodes(data.review).map(n => githubPr(n, host)), 'review')
+  merge(out, nodes(data.review).map(n => githubPr(n, host)), 'review', 'asked')
   merge(out, nodes(data.reviewed).map(n => githubPr(n, host)), 'review')
   return { me: str(data.viewer.login), prs: [...out.values()] }
 }
@@ -243,6 +246,7 @@ export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | 
     branch: gitlabBranch(mr, detail),
     mine: false,
     review: false,
+    asked: false,
   }
 }
 
@@ -498,8 +502,9 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       }
       // The MR itself unread, its pipeline and branch aren't known: what the
       // last read had stands, rather than "no pipeline" and "up to date".
-      if (mr === null && had) return { ...pr, pipeline: had.pipeline, branch: had.branch, reviews, mine, review, gitlab }
-      return { ...pr, pipeline: sameJobs && !green && had ? had.pipeline : pr.pipeline, reviews, mine, review, gitlab }
+      if (mr === null && had) return { ...pr, pipeline: had.pipeline, branch: had.branch, reviews, mine, review, asked: review, gitlab }
+      // GitLab's only review list is the MRs you're a reviewer on.
+      return { ...pr, pipeline: sameJobs && !green && had ? had.pipeline : pr.pipeline, reviews, mine, review, asked: review, gitlab }
     })
     return { me, prs: prs.filter((p): p is Pr => p !== null) }
   }

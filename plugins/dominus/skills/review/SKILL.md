@@ -42,6 +42,12 @@ after `Repo:`, is the worktree of the ticket's existing branch, which the hub
 found and started you in: it is the branch to review, and the worktree step
 2 wants.
 
+Started on its own on a PR or MR you're asked to review (Settings › PRs ›
+Start on review requests), the prompt is the PR link with `--feedback`, then
+`Repo:` and a `Worktree:` the hub made detached at the PR's head. That
+session is read-only: editing files, committing and pushing are denied, so
+don't try. Read the code there and propose comments.
+
 ## 1. Find the change
 
 Pick the mode and find the branch as `${CLAUDE_PLUGIN_ROOT}/references/find-the-change.md` says.
