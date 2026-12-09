@@ -560,12 +560,12 @@
       },
       "monitors.githubPoll": {
         "label": "Read GitHub's PRs every",
-        "sub": "dominusd asks again on its own, so a monitor can start on a new PR; each read is 8 of the 5,000 points GitHub allows an hour",
+        "sub": "dominusd asks again on its own, so a monitor can start on a new PR",
         "unit": "s"
       },
       "monitors.gitlabPoll": {
         "label": "Read GitLab's MRs every",
-        "sub": "dominusd asks again on its own, so a monitor can start on a new MR; each read is a few calls plus one an MR, and GitLab.com's Free plan allows 100 a minute",
+        "sub": "dominusd asks again on its own, so a monitor can start on a new MR",
         "unit": "s"
       },
       "monitors.watch": {
