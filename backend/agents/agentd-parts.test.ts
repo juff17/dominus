@@ -207,6 +207,32 @@ test('a session with no transcript yet reads as empty, is looked for again after
   assert.equal(r.read(s).prompt!.text, 'hi')
 })
 
+test('a transcript moved to another project folder (a session entering a worktree) is followed there and read on from where it was', () => {
+  const projects = tmp()
+  mkdirSync(join(projects, '-r'))
+  mkdirSync(join(projects, '-r-wt'))
+  const file = join(projects, '-r', 's.jsonl')
+  writeFileSync(file, userLine('first'))
+  let s = { cwd: '/r', sessionId: 's' }
+  let clock = 0
+  const r = transcriptReader(projects, undefined, () => clock)
+  assert.equal(r.read(s).prompt!.text, 'first')
+  const moved = join(projects, '-r-wt', 's.jsonl')
+  renameSync(file, moved)
+  appendFileSync(moved, replyLine('after the move'))
+  s = { cwd: '/r/wt', sessionId: 's' }
+  const t = r.read(s)
+  assert.equal(t.reply!.text, 'after the move')
+  assert.equal(t.prompt!.text, 'first')
+  // Gone with nowhere found, it's looked for again only after a few seconds.
+  unlinkSync(moved)
+  assert.equal(r.read(s).reply!.text, 'after the move')
+  writeFileSync(file, userLine('back'))
+  assert.equal(r.read(s).prompt!.text, 'first', 'not looked for again at once')
+  clock += 5000
+  assert.equal(r.read(s).prompt!.text, 'back')
+})
+
 test("subagents reads the session's unfinished subagents, each with its description", () => {
   const projects = tmp()
   const dir = join(projects, '-r', 's', 'subagents')

@@ -146,6 +146,16 @@ describe('report', () => {
     ])
   })
 
+  test('a conflict is told again on a new head, though no clean state was seen between', () => {
+    const st = fresh()
+    assert.deepEqual(poll(snap({ sha: A, conflict: true }), st), ['[conflict] feat has merge conflicts with main'])
+    assert.deepEqual(poll(snap({ sha: A, conflict: true }), st), [])
+    // The host is still working out the rebased head's state.
+    assert.deepEqual(poll(snap({ sha: B, conflict: null }), st), ['[push] head moved to bbbbbbbb'])
+    assert.deepEqual(poll(snap({ sha: B, conflict: true }), st), ['[conflict] feat has merge conflicts with main'])
+    assert.deepEqual(poll(snap({ sha: B, conflict: true }), st), [])
+  })
+
   test('behind is told when it starts, each time it falls further behind, and when the host starts requiring a rebase', () => {
     const st = fresh()
     const seq: [number, boolean | null, string[]][] = [

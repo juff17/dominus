@@ -415,6 +415,11 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
 
   if (filled(state.sha) && state.sha !== sha) emit('push', `head moved to ${sh}`)
   state.sha = sha
+  // A conflict told for the last head says nothing of this one. Kept, a
+  // rebase pushed while the base moved on again would conflict with no word:
+  // the host is often still working out the new head's state on the first
+  // poll after it, so the clean state between the two is never seen.
+  if (fresh) delete state.conflict
 
   const behind = snap.behind ?? null
   const rebase = snap.needs_rebase ?? null

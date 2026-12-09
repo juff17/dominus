@@ -130,19 +130,32 @@ const MISS_MS = 5000
 export function transcriptReader(projects: string, chunk = 1 << 20, now: () => number = Date.now): TranscriptReader {
   const transcripts = new Map<string, SessionTail>()
   const missed = new Map<string, number>()
+  const find = (s: SessionRef): string | null => {
+    if (now() - (missed.get(s.sessionId) ?? Number.NEGATIVE_INFINITY) < MISS_MS) return null
+    const path = findTranscript(projects, s)
+    if (path) missed.delete(s.sessionId)
+    else missed.set(s.sessionId, now())
+    return path
+  }
   return {
     read(s) {
       let tr = transcripts.get(s.sessionId)
       if (!tr) {
-        if (now() - (missed.get(s.sessionId) ?? Number.NEGATIVE_INFINITY) < MISS_MS) return emptyTranscript()
-        const path = findTranscript(projects, s)
-        if (!path) {
-          missed.set(s.sessionId, now())
-          return emptyTranscript()
-        }
-        missed.delete(s.sessionId)
+        const path = find(s)
+        if (!path) return emptyTranscript()
         tr = { ...newTail(path), subs: new Map(), finished: new Set() }
         transcripts.set(s.sessionId, tr)
+      } else if (!existsSync(tr.path)) {
+        // Claude Code moves a transcript to the project folder of the
+        // session's new cwd when it enters a worktree. Still read from the
+        // old path, the session would stay as it was the moment it moved.
+        // A move keeps the file, so tail goes on where it was.
+        const path = find(s)
+        if (path && path !== tr.path) {
+          log.info('transcript moved', { id: s.sessionId, from: tr.path, to: path })
+          tr.path = path
+          tr.subs.clear()
+        }
       }
       return tail(tr, chunk)
     },
