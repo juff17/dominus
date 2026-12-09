@@ -1,10 +1,11 @@
 // fetch-before-worktree.sh, the PreToolUse(EnterWorktree, Bash) hook: when
-// it fetches the remote, and that it never blocks the tool call. A local repo
-// is cloned from an upstream that gains a commit after the clone.
+// it fetches the remote, that it never blocks the tool call, and that it
+// leaves the user's own checkout alone. A local repo is cloned from an
+// upstream that gains a commit after the clone.
 
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
@@ -24,7 +25,9 @@ function world(t: TestContext) {
   const up = join(tmp, 'up')
   mkdirSync(up)
   git(up, 'init', '-q')
-  git(up, 'commit', '-q', '--allow-empty', '-m', 'one')
+  writeFileSync(join(up, 'notes.txt'), 'one\n')
+  git(up, 'add', 'notes.txt')
+  git(up, 'commit', '-q', '-m', 'one')
   const repo = join(tmp, 'repo')
   git(tmp, 'clone', '-q', up, repo)
   git(up, 'commit', '-q', '--allow-empty', '-m', 'two')
@@ -34,7 +37,23 @@ function world(t: TestContext) {
     return r.stdout
   }
   const fetched = () => git(repo, 'rev-parse', 'origin/main') === git(up, 'rev-parse', 'main')
-  return { tmp, settings, repo, git, hook, fetched }
+  // What the hook must not touch: the local branch, the index and the files.
+  const checkout = () => ({
+    head: git(repo, 'rev-parse', 'HEAD'),
+    branch: git(repo, 'rev-parse', '--abbrev-ref', 'HEAD'),
+    status: git(repo, 'status', '--porcelain'),
+    notes: readFileSync(join(repo, 'notes.txt'), 'utf8'),
+  })
+  // A worktree made the way EnterWorktree makes one, from origin/main, after
+  // the hook: it must start at upstream's tip with nothing of the checkout's.
+  const assertNewWorktreeStartsClean = () => {
+    const wt = join(tmp, 'wt')
+    git(repo, 'worktree', 'add', '-q', '-b', 'wt', wt, 'origin/main')
+    assert.equal(git(wt, 'rev-parse', 'HEAD'), git(up, 'rev-parse', 'main'))
+    assert.equal(git(wt, 'status', '--porcelain'), '')
+    assert.equal(readFileSync(join(wt, 'notes.txt'), 'utf8'), 'one\n')
+  }
+  return { tmp, settings, repo, git, hook, fetched, checkout, assertNewWorktreeStartsClean }
 }
 
 test('EnterWorktree with a new name fetches', t => {
@@ -75,4 +94,37 @@ test('a fetch that fails warns without blocking, and outside git it does nothing
   assert.match(out.systemMessage, /git fetch origin failed/)
   assert.equal('decision' in out, false)
   assert.equal(w.hook('EnterWorktree', { name: 'fix-x' }, w.tmp), '')
+})
+
+test('behind its remote: the fetch moves origin/main and not main', t => {
+  const w = world(t)
+  const before = w.checkout()
+  w.hook('EnterWorktree', { name: 'fix-x' })
+  assert.equal(w.fetched(), true)
+  assert.deepEqual(w.checkout(), before)
+  assert.equal(w.git(w.repo, 'rev-list', '--count', 'main..origin/main'), '1')
+  w.assertNewWorktreeStartsClean()
+})
+
+test('ahead with a commit not pushed: the commit stays on main and out of the new worktree', t => {
+  const w = world(t)
+  writeFileSync(join(w.repo, 'notes.txt'), 'local\n')
+  w.git(w.repo, 'commit', '-q', '-am', 'local')
+  const before = w.checkout()
+  w.hook('Bash', { command: 'git worktree add -b x ../wt origin/main' })
+  assert.equal(w.fetched(), true)
+  assert.deepEqual(w.checkout(), before)
+  assert.equal(w.git(w.repo, 'rev-list', '--count', 'origin/main..main'), '1')
+  w.assertNewWorktreeStartsClean()
+})
+
+test('dirty with a modified tracked file: the change stays put and out of the new worktree', t => {
+  const w = world(t)
+  writeFileSync(join(w.repo, 'notes.txt'), 'edited, not committed\n')
+  const before = w.checkout()
+  assert.equal(before.status, 'M notes.txt')
+  w.hook('EnterWorktree', { name: 'fix-x' })
+  assert.equal(w.fetched(), true)
+  assert.deepEqual(w.checkout(), before)
+  w.assertNewWorktreeStartsClean()
 })
