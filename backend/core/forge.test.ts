@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { execWith, fakeForge } from '../../tests/fixtures/proposals/fake-forge.ts'
-import { ApiError, AuthError, type Exec, api, cliCall, commitParents, forHost, pages, parsePrUrl, parseRemote, quote, splitUrl, testsHead } from './forge.ts'
+import { ApiError, AuthError, type Exec, api, cliCall, commitParents, forHost, pages, parsePipelineUrl, parsePrUrl, parseRemote, quote, splitUrl, testsHead } from './forge.ts'
 import { logger } from './log.ts'
 import type { RunResult } from './proc.ts'
 
@@ -35,6 +35,14 @@ test('a PR or MR link names its forge by its path, whatever the host is called',
   assert.deepEqual(parsePrUrl('https://code.acme.com:8443/a/b/-/merge_requests/7')?.repo, { kind: 'gitlab', cli: 'glab', host: 'code.acme.com:8443', project: 'a/b' })
   assert.equal(parsePrUrl('https://github.com/u/gad/issues/91'), null)
   assert.equal(parsePrUrl('nonsense'), null)
+})
+
+test('a pipeline or Actions run link names its repo and id', () => {
+  assert.deepEqual(parsePipelineUrl('https://github.com/u/gad/actions/runs/123'), { repo: GH, id: 123 })
+  assert.deepEqual(parsePipelineUrl('https://github.com/u/gad/actions/runs/123/job/9'), { repo: GH, id: 123 })
+  assert.deepEqual(parsePipelineUrl('https://gitlab.com/grp/sub/gad/-/pipelines/55'), { repo: GL, id: 55 })
+  assert.equal(parsePipelineUrl('https://github.com/u/gad/pull/91'), null)
+  assert.equal(parsePipelineUrl('nonsense'), null)
 })
 
 test('forHost goes by the name and says null when it cannot tell', () => {

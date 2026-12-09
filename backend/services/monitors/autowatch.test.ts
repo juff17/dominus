@@ -1,0 +1,153 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
+
+const { FRESH_MS, MOST_PER_LOOK, autoWatcher, githubMine, gitlabMine, minePath, projectsOf, toWatch } = await import('./autowatch.ts')
+type Mine = import('./autowatch.ts').Mine
+type RunRow = import('./rows.ts').RunRow
+type HostResult = import('./forge.ts').HostResult
+type Settings = import('../../settings/catalog.ts').Settings
+
+const NOW = Date.parse('2026-12-08T12:00:00Z')
+const ago = (min: number) => new Date(NOW - min * 60_000).toISOString()
+const quiet = { debug() {}, info() {}, warn() {}, error() {} }
+
+const gl = (o: Partial<Mine> = {}): Mine => ({ forge: 'gl', host: 'gitlab.com', project: 'acme/api', id: 1, url: 'https://gitlab.com/acme/api/-/pipelines/1', ref: 'main', isLive: true, at: NOW - 60_000, pr: 0, ...o })
+
+// Running's rows: only what toWatch reads.
+const pipeRow = (target: string, group = 'watching') => ({ kind: 'pipe', group, pipeTarget: target, url: '', pr: null }) as unknown as RunRow
+const prRow = (url: string, head = '', group = 'watching') => ({ kind: 'pr', group, pipeTarget: '', url, pr: head ? { head } : null }) as unknown as RunRow
+
+test('your GitLab pipelines: not scheduled, not a parent’s child, not another user’s; an MR’s names its number', () => {
+  const list = [
+    { id: 5, status: 'running', source: 'push', ref: 'feat', web_url: 'https://gitlab.com/acme/api/-/pipelines/5', created_at: ago(2), user: { username: 'Jo' } },
+    { id: 6, status: 'success', source: 'merge_request_event', ref: 'refs/merge-requests/12/head', web_url: 'https://gitlab.com/acme/api/-/pipelines/6', created_at: ago(3), user: { username: 'jo' } },
+    { id: 7, status: 'running', source: 'schedule', ref: 'main', web_url: 'u7', user: { username: 'jo' } },
+    { id: 8, status: 'running', source: 'parent_pipeline', ref: 'main', web_url: 'u8', user: { username: 'jo' } },
+    { id: 9, status: 'running', source: 'push', ref: 'main', web_url: 'u9', user: { username: 'sam' } },
+  ]
+  assert.deepEqual(gitlabMine(list, 'gitlab.com', 'acme/api', 'jo'), [
+    { forge: 'gl', host: 'gitlab.com', project: 'acme/api', id: 5, url: 'https://gitlab.com/acme/api/-/pipelines/5', ref: 'feat', isLive: true, at: NOW - 120_000, pr: 0 },
+    { forge: 'gl', host: 'gitlab.com', project: 'acme/api', id: 6, url: 'https://gitlab.com/acme/api/-/pipelines/6', ref: 'refs/merge-requests/12/head', isLive: false, at: NOW - 180_000, pr: 12 },
+  ])
+})
+
+test('your GitHub runs: by who triggered them, not scheduled; a PR’s names its number', () => {
+  const answer = {
+    workflow_runs: [
+      { id: 50, status: 'in_progress', event: 'push', head_branch: 'main', html_url: 'https://github.com/u/gad/actions/runs/50', run_started_at: ago(1), triggering_actor: { login: 'jo' }, actor: { login: 'jo' }, pull_requests: [] },
+      { id: 51, status: 'queued', event: 'pull_request', head_branch: 'feat', html_url: 'https://github.com/u/gad/actions/runs/51', created_at: ago(2), actor: { login: 'Jo' }, pull_requests: [{ number: 9 }] },
+      { id: 52, status: 'in_progress', event: 'schedule', head_branch: 'main', html_url: 'u52', actor: { login: 'jo' } },
+      { id: 53, status: 'in_progress', event: 'push', head_branch: 'main', html_url: 'u53', triggering_actor: { login: 'sam' }, actor: { login: 'jo' } },
+    ],
+  }
+  assert.deepEqual(
+    githubMine(answer, 'github.com', 'u/gad', 'jo').map(r => [r.id, r.isLive, r.pr]),
+    [
+      [50, true, 0],
+      [51, true, 9],
+    ],
+  )
+})
+
+test('the API asks for your runs since a time', () => {
+  const since = Date.parse('2026-12-08T11:30:00.000Z')
+  assert.equal(minePath('gl', 'grp/api', 'jo', since), 'projects/grp%2Fapi/pipelines?username=jo&updated_after=2026-12-08T11%3A30%3A00.000Z&per_page=20')
+  assert.equal(minePath('gh', 'u/gad', 'jo', since), 'repos/u/gad/actions/runs?actor=jo&created=%3E%3D2026-12-08T11%3A30%3A00Z&per_page=20')
+})
+
+test('it looks in Settings’ projects, your open PRs’ and your clones’, each once', () => {
+  const hosts = [
+    { forge: 'gl', host: 'gitlab.com', prs: [{ repo: 'acme/api', mine: true }, { repo: 'acme/theirs', mine: false }] },
+    { forge: 'gh', host: 'github.com', prs: [{ repo: 'u/gad', mine: true }] },
+  ] as unknown as HostResult[]
+  const clones = ['gitlab.com/acme/api', 'gitlab.com/acme/web', 'github.com/u/other']
+  assert.deepEqual(projectsOf('gl', 'gitlab.com', ['gitlab.com/acme/Ops', 'github.com/u/x'], hosts, clones), ['acme/Ops', 'acme/api', 'acme/web'])
+  assert.deepEqual(projectsOf('gh', 'github.com', [], hosts, clones), ['u/gad', 'u/other'])
+})
+
+test('it watches what runs, is fresh, is new to it and nothing watches yet', () => {
+  const c = { running: [] as RunRow[], prs: [], started: new Set<string>(), now: NOW }
+  assert.deepEqual(toWatch([gl()], c).length, 1)
+  assert.equal(toWatch([gl({ isLive: false })], c).length, 0)
+  assert.equal(toWatch([gl({ at: NOW - FRESH_MS - 1 })], c).length, 0)
+  assert.equal(toWatch([gl()], { ...c, started: new Set(['gl:gitlab.com:acme/api:1']) }).length, 0)
+  // A pipeline monitor on it already; one that ended doesn't count.
+  assert.equal(toWatch([gl()], { ...c, running: [pipeRow('https://gitlab.com/acme/api/-/pipelines/1')] }).length, 0)
+  assert.equal(toWatch([gl()], { ...c, running: [pipeRow('https://gitlab.com/acme/api/-/pipelines/1', 'ended')] }).length, 1)
+})
+
+test('a babysat PR’s pipeline is the babysitter’s: its MR’s, or its branch’s', () => {
+  const c = { running: [prRow('https://gitlab.com/acme/api/-/merge_requests/12', 'feat')], prs: [], started: new Set<string>(), now: NOW }
+  assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
+  assert.equal(toWatch([gl({ ref: 'feat' })], c).length, 0)
+  assert.equal(toWatch([gl({ ref: 'main' }), gl({ id: 2, pr: 13 })], c).length, 2)
+  // The head can come from the PR list when the row lacks it.
+  const fromList = { ...c, running: [prRow('https://github.com/u/gad/pull/9')], prs: [{ url: 'https://github.com/u/gad/pull/9', head: 'fix' }] as never }
+  assert.equal(toWatch([{ ...gl({ ref: 'fix' }), forge: 'gh', host: 'github.com', project: 'u/gad' }], fromList).length, 0)
+})
+
+function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answer?: unknown } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'autowatch-'))
+  const watched: string[] = []
+  const calls: string[] = []
+  let refreshed = 0
+  let hosts: HostResult[] = over.hosts ?? [{ forge: 'gl', host: 'gitlab.com', me: 'jo', at: 0, ms: 0, prs: [{ repo: 'acme/api', mine: true }], ok: true }] as unknown as HostResult[]
+  const runs = Array.from({ length: 7 }, (_, i) => ({ id: 100 + i, status: 'running', source: 'push', ref: `b${i}`, web_url: `https://gitlab.com/acme/api/-/pipelines/${100 + i}`, created_at: ago(1), user: { username: 'jo' } }))
+  const w = autoWatcher({
+    settings: () => ({ 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.com'], 'monitors.github': false, 'monitors.githubHosts': [], 'monitors.pipelines.projects': [], 'monitors.pipelines.autoWatch': true, ...over.settings }) as Settings,
+    hosts: () => hosts,
+    refreshPrs: async () => {
+      refreshed++
+      hosts = [{ forge: 'gl', host: 'gitlab.com', me: 'jo', at: 1, ms: 0, prs: [{ repo: 'acme/api', mine: true }], ok: true }] as unknown as HostResult[]
+    },
+    running: () => [],
+    checkouts: () => new Map(),
+    call: async (_f, _h, path) => {
+      calls.push(path)
+      return over.answer ?? runs
+    },
+    watch: async url => {
+      watched.push(url)
+      return { isOk: true, tone: 'ok', message: 'started' }
+    },
+    file: join(dir, 'autowatch.json'),
+    now: () => NOW,
+    log: quiet,
+  })
+  return { w, watched, calls, refreshed: () => refreshed, done: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('a look starts a few watchers at most, each pipeline once, the rest on the next look', async () => {
+  const x = world()
+  try {
+    assert.equal((await x.w.look()).length, MOST_PER_LOOK)
+    assert.equal((await x.w.look()).length, 7 - MOST_PER_LOOK)
+    assert.deepEqual(await x.w.look(), [])
+    assert.equal(new Set(x.watched).size, 7)
+    assert.equal(x.refreshed(), 0)
+  } finally {
+    x.done()
+  }
+})
+
+test('switched off, or with no forge on, it looks at nothing; without your login it reads the PRs first', async () => {
+  const off = world({ settings: { 'monitors.pipelines.autoWatch': false } })
+  const none = world({ settings: { 'monitors.gitlab': false } })
+  const fresh = world({ hosts: [] })
+  try {
+    assert.deepEqual(await off.w.look(), [])
+    assert.deepEqual(await none.w.look(), [])
+    assert.deepEqual([off.calls, none.calls], [[], []])
+    assert.equal((await fresh.w.look()).length, MOST_PER_LOOK)
+    assert.equal(fresh.refreshed(), 1)
+  } finally {
+    off.done()
+    none.done()
+    fresh.done()
+  }
+})

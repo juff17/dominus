@@ -106,7 +106,7 @@ A fine-grained token covers one owner (you or one organisation), so PRs in other
 repos won't show. Use a classic token or the browser login when you work across several.
 
 **GitLab.** A personal access token with `api` covers everything: replies, retrying and playing
-jobs, and approving from Monitors. `read_api` is enough if you only watch (Monitors, pipeline-watch,
+jobs, and approving from Monitors. `read_api` is enough if you only watch (Monitors, pipeline-watch without its retries,
 pr-babysit without approvals). `glab auth login` asks for `api` and `write_repository`. Dominus
 doesn't need `write_repository`: pushes run plain `git push` with your git credentials (an SSH
 key or a credential helper), for GitHub too.

@@ -241,6 +241,9 @@ const DEFINED = [
     head('agent'),
     choice('monitors.pipelines.model', MODEL, 'haiku'),
     choice('monitors.pipelines.effort', EFFORT, 'low'),
+    head('yours'),
+    bool('monitors.pipelines.autoWatch', true),
+    bool('monitors.pipelines.autoRetry', true),
   ]),
   define('logs', 'monitors', [
     head('logs'),

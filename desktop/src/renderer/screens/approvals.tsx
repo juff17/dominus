@@ -12,7 +12,7 @@ import { codeUrl, pieces } from '../refs.ts'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
-  pr: { url?: string; repo?: string; project?: string; forge?: string; number?: string | number; ref?: string } | null
+  pr: { url?: string; repo?: string; project?: string; forge?: string; number?: string | number; ref?: string; isPipeline?: boolean } | null
   body: string | null
   briefing: string | null
   thread: { author?: string; body?: string; where?: string; url?: string } | null
@@ -25,7 +25,9 @@ type Proposal = ProposalSummary & {
   push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
   // A new PR or MR: its push is in `push`, from where the branch left `base`.
   open: { title: string; base: string; from: string } | null
-  job: { name?: string; stage?: string; reason?: string } | null
+  job: { name?: string; stage?: string; reason?: string; url?: string } | null
+  // A notice's: nothing runs, you read it and dismiss it.
+  notice: { category: string; cause: string; fix: string } | null
   onto: string | null
   // A Jira comment's screenshots: dominusd's copies, in the order they're attached.
   images: string[]
@@ -35,7 +37,7 @@ type Proposal = ProposalSummary & {
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
 
-const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢' }
+const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!' }
 const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move' }
 
 const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
@@ -385,10 +387,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         {/* A comment's card links its own line instead. */}
         {p.pr?.url && !p.comment && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
-            PR ↗
+            {p.pr.isPipeline ? 'Pipeline ↗' : 'PR ↗'}
           </button>
         )}
-        {failed ? (
+        {p.notice ? (
+          <button type="button" class="b b-fill" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
+            Dismiss
+          </button>
+        ) : failed ? (
           <button type="button" class="b b-line" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
             Dismiss
           </button>
@@ -397,14 +403,16 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             Reject
           </button>
         )}
-        {p.canAlways && (
+        {p.canAlways && !p.notice && (
           <button type="button" class="b b-line" disabled={busy || p.isRunning || !allViewed} onClick={() => void approve(true)}>
             Approve always
           </button>
         )}
+        {!p.notice && (
         <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allViewed || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
           {p.isRunning || busy ? 'Running…' : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
         </button>
+        )}
       </div>
       <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
         {p.push && order.length > 1 && (
@@ -446,6 +454,21 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           )}
           {p.kind === 'jira' && p.images.length > 0 && <Shots id={id} paths={p.images} />}
           {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
+          {p.notice && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="notice">
+              <div class="banner">{p.notice.category === 'released' ? 'The fix is a code change in code already merged or being released, so nothing was committed or pushed.' : 'This isn’t a code problem: something outside the repo needs changing.'} Dismiss it once you have read it.</div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span class="lbl">Cause</span>
+                <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', whiteSpace: 'pre-wrap' }}>
+                  {p.notice.cause}
+                </code>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                <span class="lbl">Suggested fix</span>
+                <div style={{ whiteSpace: 'pre-wrap' }}>{p.notice.fix}</div>
+              </div>
+            </div>
+          )}
           {p.job && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
               <span class="lbl">Job</span>
@@ -453,6 +476,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                 <b>{p.job.name}</b>
                 {p.job.stage ? <span class="sub"> · stage {p.job.stage}</span> : null}
                 {p.job.reason ? <span class="sub"> · {p.job.reason}</span> : null}
+                {p.job.url ? (
+                  <>
+                    {' '}
+                    <button type="button" class="b b-line" onClick={() => void D().open.url(p.job?.url as string).then(opened)}>
+                      Job ↗
+                    </button>
+                  </>
+                ) : null}
               </span>
             </div>
           )}

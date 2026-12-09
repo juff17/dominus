@@ -127,8 +127,9 @@ package does not exist"**, the folder isn't one link: run `./install.sh
 
 ## Approvals
 
-An agent the hub starts, a PR babysitter (`/pr-babysit`) or a ticket agent
-(`/dominus:ticket-work`), never sends anything under your name itself. It
+An agent the hub starts, a PR babysitter (`/pr-babysit`), a pipeline watcher
+(`/pipeline-watch`) or a ticket agent (`/dominus:ticket-work`), never sends
+anything under your name itself. It
 proposes, dominusd runs exactly what it proposed once you approve, and anything
 that goes wrong goes back to the agent:
 
@@ -136,7 +137,10 @@ that goes wrong goes back to the agent:
    `propose_push`, `propose_retry`, `propose_manual`, `propose_deploy` or
    `propose_move`, ticket-work's `propose_open` (push the ticket's branch and
    open its PR or MR), review's `propose_comment` (on a line) and
-   `propose_general_comment` (on the whole PR or MR), or test's `propose_jira`.
+   `propose_general_comment` (on the whole PR or MR), test's `propose_jira`, or a
+   pipeline watcher's `propose_notice` (a failure it can't fix or retry, which
+   you read and dismiss). A retry, a manual job or a deployment names a PR, or
+   a pipeline outside one.
    dominusd (`backend/services/proposals/`) reads from the forge or git what
    will run and writes one JSON file to `$XDG_RUNTIME_DIR/agent-hub/approvals/`
    with the whole action. A newer proposal of the same thing from the same
@@ -179,6 +183,26 @@ to `agent`: the agent that proposed one may then approve it itself with the
 `approve_my_proposal` tool. A job that deploys, a push that takes commits off
 the branch, a GitHub deployment, a review comment and a Jira comment always
 ask.
+
+### Pipelines you start
+
+While Settings › Pipelines' Watch every one is on, dominusd looks every two
+minutes for the pipelines and Actions runs you triggered (a push, a tag, a
+merge or a manual run, never a scheduled one) on the forges switched on in
+Settings › PRs, in the projects Settings names, those of your open PRs and
+those you have a clone of (`backend/services/monitors/autowatch.ts`). Each one
+still running and under half an hour old gets a `pipeline-watch` monitor,
+once: a watcher you stop isn't started again, and a PR's pipeline whose PR a
+babysitter watches is left to the babysitter.
+
+The watcher reads each failed job's log and sorts it. A flaky or infra
+failure is retried without asking, once per job, while Retry flaky jobs is on,
+and proposed for you when it's off or the job fails again. A code failure on a
+branch with an open PR becomes a local fix commit and a proposed push. A code
+failure in merged or released code, and one that isn't code (a setting, a CI
+variable or secret, a permission, a quota), become a notice in Approvals with
+the job, its link, the log line and the suggested fix. Manual jobs and
+deployments wait in Approvals and never run on their own.
 
 ## Review agents
 

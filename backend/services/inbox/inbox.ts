@@ -127,7 +127,8 @@ async function actOnApproval(action: string, it: Row, approval: string): Promise
   // x on a waiting proposal turns it down, so its session hears of it.
   const svc = (await import('../proposals.ts')).proposalServices()
   const said = (r: Result): ActResult => ({ ok: r.isOk, message: r.message })
-  if (action === 'skip' || (action === 'dismiss' && p.status === 'pending')) return said(await svc.reject(p))
+  // A notice is only read, never rejected: dismissing it takes it away.
+  if (action === 'skip' || (action === 'dismiss' && p.status === 'pending' && p.kind !== 'notice')) return said(await svc.reject(p))
   if (action === 'dismiss') return said(await svc.dismiss(p))
   if (!APPROVE_ACTIONS.has(action)) return unknownAction(action)
   // Only the row's own approve button approves it: the row leaves one out

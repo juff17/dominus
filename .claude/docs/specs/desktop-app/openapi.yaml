@@ -2042,6 +2042,7 @@ components:
         - { $ref: '#/components/schemas/CommentProposal' }
         - { $ref: '#/components/schemas/GeneralProposal' }
         - { $ref: '#/components/schemas/JiraProposal' }
+        - { $ref: '#/components/schemas/NoticeProposal' }
       discriminator:
         propertyName: kind
         mapping:
@@ -2055,12 +2056,19 @@ components:
           comment: '#/components/schemas/CommentProposal'
           general: '#/components/schemas/GeneralProposal'
           jira: '#/components/schemas/JiraProposal'
+          notice: '#/components/schemas/NoticeProposal'
 
     PrLink:
       type: string
       format: uri
       description: A GitHub PR or GitLab MR link
       example: https://gitlab.example.com/acme/api/-/merge_requests/412
+
+    PipelineLink:
+      type: string
+      format: uri
+      description: A GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR
+      example: https://gitlab.example.com/acme/api/-/pipelines/90211
 
     ReplyProposal:
       type: object
@@ -2137,11 +2145,17 @@ components:
 
     JobProposal:
       type: object
-      required: [kind, prUrl, job]
+      description: >-
+        A job on a PR (prUrl) or on a pipeline outside one (pipelineUrl):
+        exactly one of the two. On a pipeline, a manual job always asks, and a
+        retry runs without asking while Settings › Pipelines' Retry flaky jobs
+        is on (a second retry of the same job, or one that deploys, asks).
+      required: [kind, job]
       additionalProperties: false
       properties:
         kind: { type: string, enum: [retry, manual, deploy] }
         prUrl: { $ref: '#/components/schemas/PrLink' }
+        pipelineUrl: { $ref: '#/components/schemas/PipelineLink' }
         job:
           type: object
           required: [id, name]
@@ -2197,6 +2211,31 @@ components:
           description: Absolute paths of screenshot files, in order. dominusd copies each into its images store, so the agent may delete its own
           items: { type: string }
 
+    NoticeProposal:
+      type: object
+      description: >-
+        A failed job the agent can neither fix nor retry, for you to read and
+        dismiss: its fix is a code change in merged or released code
+        (released), or not code at all (setting). Nothing runs; it always
+        asks. On a PR (prUrl) or a pipeline (pipelineUrl), exactly one.
+      required: [kind, category, job, cause, fix]
+      additionalProperties: false
+      properties:
+        kind: { const: notice }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        pipelineUrl: { $ref: '#/components/schemas/PipelineLink' }
+        category: { type: string, enum: [released, setting] }
+        job:
+          type: object
+          required: [name]
+          properties:
+            name: { type: string }
+            id: { type: string }
+            url: { type: string, format: uri }
+            stage: { type: string }
+        cause: { type: string, minLength: 1, maxLength: 2000, description: The log line that shows the cause }
+        fix: { type: string, minLength: 1, maxLength: 2000, description: What to change and where }
+
     ProposalCreated:
       type: object
       required: [id, kind, status, policy, title]
@@ -2217,7 +2256,7 @@ components:
     ProposalKind:
       type: string
       description: approval.py may write a kind not listed here.
-      examples: [push, open, reply, comment, general, jira, manual, deploy, retry, move]
+      examples: [push, open, reply, comment, general, jira, manual, deploy, retry, move, notice]
 
     ProposalSummary:
       type: object
@@ -2317,6 +2356,14 @@ components:
                 base: { type: string }
                 from: { type: string }
             job: { type: ['object', 'null'] }
+            notice:
+              type: ['object', 'null']
+              description: A notice's, which is only dismissed
+              required: [category, cause, fix]
+              properties:
+                category: { type: string, enum: [released, setting, ''] }
+                cause: { type: string }
+                fix: { type: string }
             onto: { type: ['object', 'string', 'null'] }
             images:
               type: array

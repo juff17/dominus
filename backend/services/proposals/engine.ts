@@ -258,6 +258,7 @@ export function engine(w: World): Engine {
     if (p.status !== 'pending' && p.status !== 'failed') return { ok: false, message: `Already ${p.status}`, id }
     const kind = w.kind(p.kind)
     if (!kind) return { ok: false, message: 'Proposed by an older version; ask its agent to propose it again', id }
+    if (kind.isDismissOnly) return { ok: false, message: 'Nothing to approve: dismiss it once you have read it', id }
     busy.add(id)
     const work = (async (): Promise<Settled> => {
       if (a.body !== undefined && kind.isEditable && a.body !== p.body) {
@@ -304,7 +305,7 @@ export function engine(w: World): Engine {
   async function propose(req: Record<string, unknown>, who: Who): Promise<Proposed> {
     const name = typeof req.kind === 'string' ? req.kind : ''
     const kind = w.kind(name)
-    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira`, 'kind')
+    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira, notice`, 'kind')
     const cx = proposeCx()
     let policy = policyOf(name, cx.settings)
     if (policy === 'off') throw new ProposeError(422, 'kind-off', `Settings > Approvals turns ${name} off`)
@@ -322,6 +323,7 @@ export function engine(w: World): Engine {
     }
     // The kind may change on the way (GitHub's manual jobs are deploys).
     if (p.kind !== name) policy = policyOf(p.kind, cx.settings)
+    policy = kind.policy?.(p, cx.settings) ?? policy
     if (p.kind === 'deploy' || kind.mustAsk?.(p, cx)) policy = 'ask'
     let replaced: string | null
     try {

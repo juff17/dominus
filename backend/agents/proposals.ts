@@ -28,10 +28,11 @@ export const APPROVALS = file('approvals')
 // waiting on that session, never as something to approve.
 export type ProposalStatus = 'pending' | 'failed' | 'handed'
 // `number` is the PR's, or a Jira ticket's key where a tester's comment goes.
-export type ProposalPr = { url?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number }
+// `isPipeline`: a pipeline or Actions run outside a PR, `number` its id.
+export type ProposalPr = { url?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number; isPipeline?: boolean }
 // GitHub's job ids are numbers in some places and strings in others, and a
 // deployment's is `run:<run id>`.
-export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string }
+export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string; url?: string }
 export type ProposalThread = { url?: string; where?: string; id?: string | number; author?: string; body?: string }
 export type ProposalCommit = { sha: string; subject?: string; note?: string; added?: number; removed?: number }
 export type ProposalCheck = { ok: boolean; name: string }
@@ -65,6 +66,11 @@ export type Proposal = {
   // A tester's Jira comment's screenshots, in order.
   images?: string[]
   briefing?: string
+  // A notice's: what kind of fix (released code, or a setting), the log
+  // line that shows the cause, and the fix the agent suggests.
+  category?: string
+  cause?: string
+  fix?: string
   commit?: ProposalCommit
   // A push's. `removes` are the commits it takes off the remote.
   commits?: ProposalCommit[]
