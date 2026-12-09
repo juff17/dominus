@@ -24,7 +24,7 @@ else
 fi
 # Run from Claude, every log line and state file would carry its session.
 unset CLAUDE_CODE_SESSION_ID
-# Code under test logs (docs/logging.md); keep that out of your real logs.
+# Code under test logs; keep that out of your real logs.
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT

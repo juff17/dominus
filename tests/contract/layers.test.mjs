@@ -1,4 +1,4 @@
-// The layers of docs/architecture.md: a backend module imports only from its
+// The backend's layers: a backend module imports only from its
 // own layer or the ones below. Tests may import anything.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'

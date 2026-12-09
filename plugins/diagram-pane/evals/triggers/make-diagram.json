@@ -28,7 +28,7 @@
   "should_trigger": true
  },
  {
-  "query": "add a mermaid diagram to ghostty/README.md showing the layout",
+  "query": "add a mermaid diagram to the README showing the ghostty layout",
   "should_trigger": false
  },
  {

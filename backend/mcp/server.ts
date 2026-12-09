@@ -9,7 +9,7 @@
 // JSON-RPC 2.0, one message per line on stdin and stdout, written by hand so
 // ghostty/ keeps no dependencies: initialize, ping, tools/list and
 // tools/call. stdout is the protocol, so nothing else is written there; the
-// log is mcp.log (docs/logging.md).
+// log is mcp.log.
 
 import { createInterface } from 'node:readline'
 import { errorMessage, logger } from '../core/log.ts'

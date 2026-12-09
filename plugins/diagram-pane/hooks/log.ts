@@ -1,6 +1,6 @@
 import type { EngineInterface } from 'claude-code'
 
-// The hub's log line (dominus's docs/logging.md), appended to diagram-pane.log
+// The hub's log line, appended to diagram-pane.log
 // in the folder every part of the hub logs to:
 //   <UTC time> <LEVEL> diagram-pane: <fixed message> <json fields>
 // The last lines are kept in memory too, for the pane's log view, debug ones

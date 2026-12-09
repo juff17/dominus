@@ -1,6 +1,6 @@
 // The three loggers (Node core/log.ts, the plugin's plugins/dominus/lib/ts/log.ts,
 // which its hooks use from Claude Code's cached copy, and bash bin/lib/log.sh) write the same line for the same event, so one grep or jq
-// reads them all (docs/logging.md).
+// reads them all.
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'

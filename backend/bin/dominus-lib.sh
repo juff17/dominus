@@ -2,7 +2,7 @@
 # The shell the bin/ scripts share. Each sources this file from beside its
 # own real path; it's sourced, not run. The helpers are in lib/:
 #   contract.sh  the shared folders, files and sockets (core/contract.json)
-#   log.sh       ah_log, the logger (docs/logging.md)
+#   log.sh       ah_log, the logger
 #   node.sh      which Node.js fits (also sourced by install.sh and test.sh)
 #   core.sh      the tab server, Node and claude, words, install's copies
 

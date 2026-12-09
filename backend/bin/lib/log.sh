@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# The agent hub's logger for bash (docs/logging.md): one line per event,
+# The agent hub's logger for bash: one line per event,
 #   <UTC time> <LEVEL> <component>: <message> <json fields>
 # appended to $XDG_STATE_HOME/agent-hub/logs/<component>.log, the same lines
 # the Node and Python loggers write. Most calls run no other program, so it's
