@@ -2040,6 +2040,7 @@ components:
         - { $ref: '#/components/schemas/JobProposal' }
         - { $ref: '#/components/schemas/MoveProposal' }
         - { $ref: '#/components/schemas/CommentProposal' }
+        - { $ref: '#/components/schemas/GeneralProposal' }
         - { $ref: '#/components/schemas/JiraProposal' }
       discriminator:
         propertyName: kind
@@ -2052,6 +2053,7 @@ components:
           deploy: '#/components/schemas/JobProposal'
           move: '#/components/schemas/MoveProposal'
           comment: '#/components/schemas/CommentProposal'
+          general: '#/components/schemas/GeneralProposal'
           jira: '#/components/schemas/JiraProposal'
 
     PrLink:
@@ -2171,6 +2173,17 @@ components:
         body: { type: string, minLength: 1 }
         context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
 
+    GeneralProposal:
+      type: object
+      description: A review comment on the PR or MR as a whole, for a finding no one line holds. Posted on the PR's conversation (GitHub) or as an MR note (GitLab). Always asks.
+      required: [kind, prUrl, body]
+      additionalProperties: false
+      properties:
+        kind: { const: general }
+        prUrl: { $ref: '#/components/schemas/PrLink' }
+        body: { type: string, minLength: 1 }
+        context: { type: [string, 'null'], description: "For you only, never posted: why the agent makes the comment, its path:line references and URLs shown as links under it" }
+
     JiraProposal:
       type: object
       required: [kind, ticket, body]
@@ -2204,7 +2217,7 @@ components:
     ProposalKind:
       type: string
       description: approval.py may write a kind not listed here.
-      examples: [push, open, reply, comment, jira, manual, deploy, retry, move]
+      examples: [push, open, reply, comment, general, jira, manual, deploy, retry, move]
 
     ProposalSummary:
       type: object
@@ -2514,7 +2527,7 @@ components:
 
     Pr:
       type: object
-      required: [forge, host, repo, number, url, title, draft, author, head, base, pipeline, reviews, branch, mine, review, monitorKey]
+      required: [forge, host, repo, number, url, title, draft, author, head, base, pipeline, reviews, branch, mine, review, asked, monitorKey, reviewAgent]
       properties:
         forge: { type: string, enum: [gh, gl] }
         host: { type: string }
@@ -2543,10 +2556,18 @@ components:
             state: { type: string }
             behind: { type: [integer, 'null'] }
         mine: { type: boolean }
-        review: { type: boolean }
+        review: { type: boolean, description: You're asked to review it, or did }
+        asked: { type: boolean, description: You're asked to review it now (a review request on GitHub, a reviewer on GitLab) }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
         autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start monitors on their own on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
+        reviewAgent:
+          type: [object, 'null']
+          description: The review agent Settings › PRs started on its own, or why none did; null when it didn't look at this PR
+          required: [state, note]
+          properties:
+            state: { type: string, enum: [started, no-clone, failed] }
+            note: { type: string, description: What Monitors shows on the PR's row }
 
     PrList:
       type: object

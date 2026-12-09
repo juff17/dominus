@@ -91,6 +91,7 @@ export function prsView(m: Monitors) {
       .map(r => [sameUrl(r.pr!.url), r.key]),
   )
   const d = m.data
+  const reviews = m.reviewStates()
   // A forge switched off shows nothing from the moment it's off, not from
   // the next fetch.
   const v = settings()
@@ -105,10 +106,12 @@ export function prsView(m: Monitors) {
     // keeps its own.
     attach: { ...attachDefaults(v), models: [...MODEL_IDS], efforts: effortChoices() },
     // `gitlab` is the cache's own bookkeeping, not the PR.
+    // `asked` is missing from a cache written before it. `reviewAgent`: the
+    // review agent started on its own, or why none was.
     prs: hosts.flatMap(h =>
       h.prs.map(({ gitlab: _, ...pr }) => {
         const monitorKey = watched.get(sameUrl(pr.url)) ?? null
-        return { ...pr, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey) }
+        return { ...pr, asked: pr.asked === true, monitorKey, clone: d.checkouts.get(repoKey(pr.host, pr.repo)) ?? null, autoStartWaits: waits(pr.url, monitorKey), reviewAgent: reviews.get(pr.url) ?? null }
       }),
     ),
   }
@@ -211,7 +214,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
   // The log form's environments and their protection come from Settings.
   ctx.resource('/v1/logs/sources', () => fileVersion(settingsFile()))
-  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile())])
+  ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
   // The minute too: a finished pipeline ages out as time passes.
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes

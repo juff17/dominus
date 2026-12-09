@@ -139,6 +139,12 @@ test('forges: GitHub on with github.com and GitLab off, by default and after a r
   assert.equal(v['monitors.gitlab'], false)
 })
 
+test('review agents: off by default, a switch under Settings › PRs', () => {
+  assert.equal(load(fresh())['monitors.reviewAgents'], false)
+  assert.equal(row('monitors.reviewAgents').type, 'bool')
+  assert.ok(SECTIONS.find(s => s.id === 'prs')!.rows.some(r => 'key' in r && r.key === 'monitors.reviewAgents'))
+})
+
 test('forges: switching one off keeps its hosts, and back on restores them', () => {
   const file = fresh()
   set('monitors.gitlab', true, file)

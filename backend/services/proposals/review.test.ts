@@ -10,7 +10,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { clock, execWith, fakeForge } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { comment, commentLink, excerpt, keptLine } from './review.ts'
+import { comment, commentLink, excerpt, general, keptLine } from './review.ts'
 import type { Fetch, ProposeCx, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -191,4 +191,44 @@ test('a comment keeps the lines around it, from the PR’s patch or the MR’s d
   const gl = box({ [MR]: { sha: 'h1', diff_refs: read }, [`${MR}/diffs?per_page=100&page=1`]: [{ old_path: 'x.py', new_path: 'x.py', diff: patch }] })
   const q = await gl.propose({ prUrl: GL_URL, path: 'x.py', line: 2, body: 'Why b?' })
   assert.deepEqual((q.comment as { around: { at?: true }[] }).around.map(l => l.at ?? false), [false, true, false])
+})
+
+// ------------------------------------------------------------ general
+
+function generalBox(routes: Record<string, unknown> = {}) {
+  const forge = fakeForge(routes)
+  const exec = execWith(forge)
+  const cx: ProposeCx = { exec, fetch: noFetch, settings: {}, history: () => [], env: {} }
+  const propose = async (req: Record<string, unknown>): Promise<Stored> => ({ ...(await general.build({ kind: 'general', ...req }, who, cx)), id: 'p2', status: 'pending', at: 1, session: who.session }) as Stored
+  const approve = (p: Stored) => general.run(p, { exec, fetch: noFetch, clock: clock(), env: {} })
+  return { forge, propose, approve }
+}
+
+test('a general comment waits, then posts on the PR’s conversation as edited, asking nothing of the forge before', async () => {
+  const b = generalBox()
+  const body = 'No test covers the retry path this adds.'
+  const p = await b.propose({ prUrl: URL, body, context: 'src/sync.ts:40-60 has no test.' })
+  assert.deepEqual([p.kind, p.title, p.where, p.body, p.context, p.key], ['general', 'Comment on the PR', 'gad #91', body, 'src/sync.ts:40-60 has no test.', `general:${digest(body)}`])
+  assert.equal(general.isEditable, true)
+  assert.deepEqual(b.forge.posts(), [], 'nothing posted before approval')
+  assert.deepEqual(await b.approve({ ...p, body: 'Add a test for the retry path.' }), { message: 'Posted the comment on u/gad#91' })
+  const [post] = b.forge.posts()
+  assert.equal(post.path, 'repos/u/gad/issues/91/comments')
+  assert.equal(post.fields.body, 'Add a test for the retry path.')
+})
+
+test('a general comment on an MR posts as a note on it', async () => {
+  const b = generalBox()
+  const p = await b.propose({ prUrl: GL_URL, body: 'Should archived projects show here?' })
+  assert.equal(p.title, 'Comment on the MR')
+  await b.approve(p)
+  const [post] = b.forge.posts()
+  assert.deepEqual([post.cli, post.path, post.fields.body], ['glab', `${MR}/notes`, 'Should archived projects show here?'])
+})
+
+test('a general comment needs a PR link and a body', async () => {
+  const b = generalBox()
+  await assert.rejects(b.propose({ prUrl: URL, body: '  ' }), (e: unknown) => e instanceof ProposeError && e.field === 'body')
+  await assert.rejects(b.propose({ body: 'x' }), ProposeError)
+  await assert.rejects(b.propose({ prUrl: URL, body: 'x', context: 3 }), (e: unknown) => e instanceof ProposeError && e.field === 'context')
 })

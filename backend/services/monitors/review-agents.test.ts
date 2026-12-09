@@ -1,0 +1,184 @@
+// Review agents that start on their own, in a fake world: git answers from
+// a script, and a start is only recorded.
+import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
+process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
+
+const { RETRY_MS, headRef, reviewAgents, reviewSpec, reviewWorktree, reviewsDue } = await import('./review-agents.ts')
+const { launch } = await import('../../agents/launch.ts')
+const { load } = await import('../../settings/settings.ts')
+type Pr = import('./forge.ts').Pr
+type HostResult = import('./forge.ts').HostResult
+type Settings = import('../../settings/catalog.ts').Settings
+type TicketSpec = import('../../agents/launch.ts').TicketSpec
+
+const NOW = Date.UTC(2026, 11, 8, 12)
+const PR: Pr = {
+  forge: 'gh',
+  host: 'github.com',
+  repo: 'amy/site',
+  number: 12,
+  url: 'https://github.com/amy/site/pull/12',
+  title: 'New header',
+  draft: false,
+  author: 'amy',
+  head: 'amy/header',
+  base: 'main',
+  createdAt: NOW,
+  pipeline: { state: 'passed', job: '', done: 1, total: 1 },
+  reviews: { approvedBy: [], required: 1, changes: false, waiting: true, threads: 0, reviewers: ['jl'] },
+  branch: { state: 'ok', behind: 0 },
+  mine: false,
+  review: true,
+  asked: true,
+}
+const MR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platform/api', number: 5, url: 'https://gitlab.example.com/platform/api/-/merge_requests/5' }
+const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
+const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+
+function box({ on = true, failStart = '' } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'review-agents-'))
+  const clone = join(dir, 'site')
+  mkdirSync(clone)
+  const gitCalls: string[][] = []
+  const starts: TicketSpec[] = []
+  let now = NOW
+  const settings = { ...load(), 'monitors.reviewAgents': on } as Settings
+  const agents = reviewAgents({
+    run: async args => {
+      gitCalls.push(args.slice(1))
+      const out = args.includes('remote') ? 'upstream\tgit@github.com:amy/site.git (fetch)\norigin\tgit@github.com:jl/site.git (fetch)\n' : args.includes('rev-parse') ? 'abc123def4567890\n' : ''
+      return { ok: true, out, err: '', exit: 0 }
+    },
+    start: async spec => (starts.push(spec), { err: failStart, jobId: failStart ? '' : 'job1' }),
+    settings: () => settings,
+    file: join(dir, 'review-agents.json'),
+    now: () => now,
+    log: quiet,
+  })
+  const checkouts = new Map([['github.com/amy/site', clone]])
+  return { dir, clone, agents, gitCalls, starts, checkouts, settings, later: (ms: number) => (now += ms), done: () => rmSync(dir, { recursive: true, force: true }) }
+}
+
+test('due: asked PRs on hosts read this time, none started or busy; not a PR you only reviewed, nor your own', () => {
+  const reviewed = { ...PR, url: 'u/reviewed', asked: false }
+  const mine = { ...PR, url: 'u/mine', mine: true }
+  const down = host([{ ...PR, url: 'u/down' }], { ok: false, why: 'failed', err: 'x' } as Partial<HostResult>)
+  const due = reviewsDue([host([PR, reviewed, mine, { ...PR, url: 'u/started' }, { ...PR, url: 'u/busy' }]), down], { 'u/started': { at: 1, job: '' } }, url => url === 'u/busy')
+  assert.deepEqual(
+    due.map(p => p.url),
+    [PR.url],
+  )
+})
+
+test('the PR head to fetch and the worktree it reads in, inside the clone', () => {
+  assert.equal(headRef(PR), 'refs/pull/12/head')
+  assert.equal(headRef(MR), 'refs/merge-requests/5/head')
+  assert.equal(reviewWorktree('/c/site', PR), '/c/site/.claude/worktrees/review-pr-12-amy-header')
+})
+
+test('switched off, nothing starts', async () => {
+  const b = box({ on: false })
+  try {
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.deepEqual([b.gitCalls, b.starts], [[], []])
+    assert.equal(b.agents.states().size, 0)
+  } finally {
+    b.done()
+  }
+})
+
+test('asked to review: fetches the head from the PR’s own remote, makes a detached worktree, starts one read-only review in feedback mode', async () => {
+  const b = box()
+  try {
+    await b.agents.check([host([PR])], b.checkouts)
+    const wt = reviewWorktree(b.clone, PR)
+    assert.deepEqual(b.gitCalls, [
+      ['-C', b.clone, 'remote', '-v'],
+      ['-C', b.clone, 'fetch', '--quiet', 'upstream', 'refs/pull/12/head'],
+      ['-C', b.clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'],
+      ['-C', b.clone, 'worktree', 'add', '--quiet', '--detach', wt, 'abc123def4567890'],
+    ])
+    assert.equal(b.starts.length, 1)
+    const [spec] = b.starts
+    assert.deepEqual([spec.kind, spec.role, spec.fix, spec.url, spec.cwd], ['ticket', 'review', false, PR.url, wt])
+    assert.deepEqual(spec.readOnly, [b.clone, wt])
+    assert.deepEqual(spec.lines, [`Repo: ${b.clone}`, `Worktree: ${wt} (detached at the PR's head, abc123def456)`])
+    assert.equal(b.agents.states().get(PR.url)?.state, 'started')
+    assert.deepEqual(Object.keys(JSON.parse(readFileSync(join(b.dir, 'review-agents.json'), 'utf8'))), [PR.url])
+  } finally {
+    b.done()
+  }
+})
+
+test('one per PR: no second agent on the next refresh, nor after a restart', async () => {
+  const b = box()
+  try {
+    await b.agents.check([host([PR])], b.checkouts)
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 1)
+    const again = reviewAgents({ run: async () => ({ ok: true, out: '', err: '', exit: 0 }), start: async spec => (b.starts.push(spec), { err: '', jobId: '' }), settings: () => b.settings, file: join(b.dir, 'review-agents.json'), now: () => NOW, log: quiet })
+    await again.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 1)
+  } finally {
+    b.done()
+  }
+})
+
+test('two refreshes at once start one agent', async () => {
+  const b = box()
+  try {
+    await Promise.all([b.agents.check([host([PR])], b.checkouts), b.agents.check([host([PR])], b.checkouts)])
+    assert.equal(b.starts.length, 1)
+  } finally {
+    b.done()
+  }
+})
+
+test('no clone: no agent, and Monitors is told why; a clone found later gets one', async () => {
+  const b = box()
+  try {
+    await b.agents.check([host([PR])], new Map())
+    assert.deepEqual([b.gitCalls, b.starts], [[], []])
+    assert.deepEqual(b.agents.states().get(PR.url), { state: 'no-clone', note: 'No review agent: no clone of amy/site on this machine' })
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 1)
+    assert.equal(b.agents.states().get(PR.url)?.state, 'started')
+  } finally {
+    b.done()
+  }
+})
+
+test('a start that failed says why, and is tried again only after a while', async () => {
+  const b = box({ failStart: 'claude not found' })
+  try {
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.deepEqual(b.agents.states().get(PR.url), { state: 'failed', note: "Review agent didn't start: claude not found" })
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 1, 'not every refresh')
+    b.later(RETRY_MS)
+    await b.agents.check([host([PR])], b.checkouts)
+    assert.equal(b.starts.length, 2)
+  } finally {
+    b.done()
+  }
+})
+
+test('the launch: /dominus:review <PR> --feedback, read-only and sandboxed, with the read-only rules in its settings', () => {
+  const spec = reviewSpec(PR, '/c/site', '/c/site/.claude/worktrees/review-pr-12', 'abc123', load())
+  const plan = launch(spec)
+  const prompt = plan.argv.at(-1)!
+  assert.match(prompt, /^\/dominus:review https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
+  assert.match(prompt, /You are read-only/)
+  assert.doesNotMatch(prompt, /propose_open/)
+  assert.equal(plan.sandboxed, true)
+  assert.equal(plan.name, 'review amy/site #12')
+  const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1]) as { permissions: { allow: string[]; deny: string[] }; sandbox: { excludedCommands: string[]; filesystem: { denyWrite: string[] } } }
+  for (const rule of ['Edit', 'Write', 'Bash(git commit*)', 'Bash(git push*)', 'Bash(gh pr merge*)']) assert.ok(settings.permissions.deny.includes(rule), rule)
+  assert.ok(settings.sandbox.filesystem.denyWrite.includes('/c/site'))
+})

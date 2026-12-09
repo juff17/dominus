@@ -35,8 +35,8 @@ type Proposal = ProposalSummary & {
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
 
-const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢' }
-const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move' }
+const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢' }
+const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move' }
 
 const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
   const pr = 'pr' in p ? p.pr : null

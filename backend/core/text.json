@@ -38,7 +38,8 @@
           "prs": "PRs",
           "agent": "Agent",
           "watcher": "Watcher",
-          "actOnItsOwn": "Act on its own"
+          "actOnItsOwn": "Act on its own",
+          "reviewAgents": "Review agents"
         },
         "aliases": {
           "approvals.push": {
@@ -550,6 +551,10 @@
         "label": "GitLab",
         "sub": "ask GitLab for MRs and pipelines; off hides its hosts and keeps them"
       },
+      "monitors.reviewAgents": {
+        "label": "Start on review requests",
+        "sub": "a read-only review agent for each PR or MR you're asked to review, once; its comments wait in Approvals. Model and effort are Tickets' reviewer's"
+      },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
         "sub": "gh reads each; ✓ when gh is installed and logged in there (gh auth login); ↵ to change"
@@ -794,6 +799,7 @@
       "handed": "{title}: approved, its session does it now",
       "handedMeta": "handed back to its session",
       "comment": "review · comment",
+      "general": "review · general comment",
       "open": "{branch} → {base}",
       "jira": {
         "one": "Jira comment · {n} screenshot",
@@ -1043,6 +1049,11 @@
       "startFailed": "Couldn't start {what}",
       "watchedAlready": "A babysitter already watches that PR: open it in Running",
       "noCheckout": "no clone of {repo} on this machine"
+    },
+    "reviewAgents": {
+      "started": "Review agent started; its comments wait in Approvals",
+      "noClone": "No review agent: no clone of {repo} on this machine",
+      "failed": "Review agent didn't start: {err}"
     },
     "pipes": {
       "notes": {

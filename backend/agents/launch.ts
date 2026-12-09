@@ -3,7 +3,7 @@
 
 import { basename } from 'node:path'
 import { skillCommand } from '../core/hub-skills.ts'
-import { OWN_WORKTREE, SANDBOX } from '../core/prompts/shared.ts'
+import { OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
 import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
@@ -18,7 +18,9 @@ import { agentSettings } from './shared-settings.ts'
 // prompt, which names each [Image #n] (core/images.ts). `sandbox` runs its
 // shell commands in Claude Code's sandbox (sandbox.json), as Settings ask for
 // New agent, todo hand-offs and tickets; `localSockets` lets it reach Unix
-// sockets, as General › Allow local sockets does when left out.
+// sockets, as General › Allow local sockets does when left out. `readOnly`
+// makes it a read-only agent (read-only.ts), always sandboxed, that may not
+// write the paths it lists.
 type SpecBase = {
   cwd: string
   model?: string
@@ -27,6 +29,7 @@ type SpecBase = {
   chrome?: boolean
   sandbox?: boolean
   localSockets?: boolean
+  readOnly?: string[]
   prompt?: string
   name?: string
   images?: Image[]
@@ -128,12 +131,13 @@ function options(spec: LaunchSpec): string[] {
   if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')
   // Every agent gets the shared settings (shared-settings.ts); a sandboxed
   // one gets them merged with the sandbox's rules, in the one --settings.
-  opts.push('--settings', agentSettings(sandboxed(spec), spec.localSockets ?? settings()['sandbox.localSockets']))
+  opts.push('--settings', agentSettings(sandboxed(spec), spec.localSockets ?? settings()['sandbox.localSockets'], spec.readOnly))
   return opts
 }
 
-// Monitors never run in the sandbox (sandbox.ts says why).
-const sandboxed = (spec: LaunchSpec): boolean => Boolean(spec.sandbox) && spec.kind !== 'monitor'
+// Monitors never run in the sandbox (sandbox.ts says why); a read-only
+// agent always does.
+const sandboxed = (spec: LaunchSpec): boolean => Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor')
 
 function job(spec: LaunchSpec): { prompt: string; name: string } {
   const mon = spec.kind === 'monitor' ? monitor(spec.skill) : undefined
@@ -150,7 +154,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   }
   if (spec.kind === 'ticket') {
     const role = spec.role ?? Role.Work
-    const own = [spec.sandbox && SANDBOX, ...(spec.hub ?? []), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
+    const own = [spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX, ...(spec.hub ?? []), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
     const prompt = [`${skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }

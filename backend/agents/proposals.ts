@@ -92,8 +92,8 @@ export type Proposal = {
 }
 
 // The kinds whose text you can edit before it's posted: a babysit's reply, a
-// reviewer's comment, a tester's Jira comment and a ticket's PR body.
-export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'jira', 'open'])
+// reviewer's comments, a tester's Jira comment and a ticket's PR body.
+export const EDITABLE: ReadonlySet<string> = new Set(['reply', 'comment', 'general', 'jira', 'open'])
 export const editable = (p: Pick<Proposal, 'kind'>): boolean => EDITABLE.has(p.kind)
 
 const isProposal = (v: unknown): v is Proposal =>

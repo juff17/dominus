@@ -40,6 +40,7 @@ const PR: Pr = {
   branch: { state: 'ok', behind: 0 },
   mine: true,
   review: false,
+  asked: false,
 }
 const OTHER: Pr = { ...PR, repo: 'jl/elsewhere', number: 5, url: 'https://github.com/jl/elsewhere/pull/5' }
 const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 5, prs, ok: true, ...more }) as HostResult
@@ -102,6 +103,8 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     sources: folder => (calls.push(['sources', folder]), { elastic: 'elastic' }),
     cacheFile: join(dir, 'cache.json'),
     attachedFile: join(dir, 'attached.json'),
+    reviewAgentsFile: join(dir, 'review-agents.json'),
+    run: async args => (calls.push(['run', ...args]), { ok: true, out: '', err: '', exit: 0 }),
     known: () => [],
     home: dir,
     now: () => NOW,

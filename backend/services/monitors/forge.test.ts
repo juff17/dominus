@@ -43,6 +43,16 @@ test('GitHub: one GraphQL answer gives every PR, flagged mine or review, with it
   assert.equal(parseGithub({ errors: [{ message: 'no' }] }, 'github.com'), null)
 })
 
+test('GitHub: asked only while your review is requested; a PR you reviewed already is review but not asked', () => {
+  const json = JSON.parse(readFileSync(join(FIXTURES, 'gh-graphql.json'), 'utf8'))
+  const asked = byRef(parseGithub(json, 'github.com')!.prs)
+  assert.deepEqual([asked.get('amy/site#12')!.asked, asked.get('jl/gad#77')!.asked], [true, false])
+  const { review, reviewed: _, ...rest } = json.data
+  const moved = { ...json, data: { ...rest, review: { nodes: [] }, reviewed: review } }
+  const site = byRef(parseGithub(moved, 'github.com')!.prs).get('amy/site#12')!
+  assert.deepEqual([site.review, site.asked], [true, false])
+})
+
 test('GitHub checks: none, all canceled, and a status still pending', () => {
   assert.equal(githubPipeline(null).state, 'none')
   const cancelled = { contexts: { nodes: [{ name: 'a', status: 'COMPLETED', conclusion: 'CANCELLED' }] } }
@@ -58,7 +68,7 @@ test('GitLab: the lists, then each MR’s detail, approvals, threads and jobs', 
   const prs = byRef(r.prs)
   assert.deepEqual([...prs.keys()].sort(), ['jl/ci-playground!128', 'platform/api!512', 'platform/api!520', 'platform/web!88'])
   const api = prs.get('platform/api!512')!
-  assert.deepEqual([api.mine, api.review, api.title, api.url], [true, false, 'Rate-limit the export endpoint', 'https://gitlab.example.com/platform/api/-/merge_requests/512'])
+  assert.deepEqual([api.mine, api.review, api.asked, api.title, api.url], [true, false, false, 'Rate-limit the export endpoint', 'https://gitlab.example.com/platform/api/-/merge_requests/512'])
   assert.deepEqual(api.branch, { state: 'conflict', behind: null })
   assert.deepEqual(api.pipeline.state, 'passed')
   assert.deepEqual(api.reviews, { approvedBy: [], required: 2, changes: false, waiting: true, threads: 0, reviewers: ['raj', 'mei'] })
@@ -70,7 +80,7 @@ test('GitLab: the lists, then each MR’s detail, approvals, threads and jobs', 
   const web = prs.get('platform/web!88')!
   assert.deepEqual([web.draft, web.pipeline.state, web.branch.behind], [true, 'none', 11])
   const bump = prs.get('platform/api!520')!
-  assert.deepEqual([bump.mine, bump.review], [false, true])
+  assert.deepEqual([bump.mine, bump.review, bump.asked], [false, true, true], 'GitLab lists the MRs you review, so each is asked')
   assert.deepEqual(bump.pipeline, { state: 'running', job: '', done: 1, total: 3 })
 })
 

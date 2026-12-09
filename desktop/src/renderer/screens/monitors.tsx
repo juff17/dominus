@@ -12,7 +12,7 @@ const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'v
 const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
 type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: 'needs' | 'watching' | 'ended'; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: 'left' | 'gone' | 'handed' | null }
-type Pr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null }
+type Pr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: 'started' | 'no-clone' | 'failed'; note: string } | null }
 type PrList = { hosts: { forge: string; host: string; at: number; isOk: boolean; why?: string }[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
@@ -328,6 +328,12 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                         </button>
                       </span>
                       <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
+                      {/* The review agent Settings › PRs starts on its own, or why none did. */}
+                      {p.reviewAgent && (
+                        <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === 'started' ? 'var(--patina)' : 'var(--yellow)' }}>
+                          {p.reviewAgent.note}
+                        </span>
+                      )}
                     </td>
                     <td class="mono ellipsis" style={{ fontSize: 12, maxWidth: 150 }} title={pipeText(p.pipeline)}>
                       {pipeText(p.pipeline)}

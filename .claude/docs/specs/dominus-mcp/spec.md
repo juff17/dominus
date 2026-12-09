@@ -229,7 +229,7 @@ One allowlist in `backend/mcp/tools.ts`. Each tool names the operationId it call
 | Group | Tools | Calls |
 |---|---|---|
 | Read | `list_agents`, `list_monitors`, `list_prs`, `list_pipelines`, `list_tickets`, `list_todos`, `get_settings` | The existing GET routes |
-| Proposals | `propose_reply`, `propose_push`, `propose_retry`, `propose_manual`, `propose_deploy`, `propose_move`, `propose_comment`, `propose_jira` | `POST /v1/proposals` |
+| Proposals | `propose_reply`, `propose_push`, `propose_retry`, `propose_manual`, `propose_deploy`, `propose_move`, `propose_comment`, `propose_general_comment`, `propose_jira` | `POST /v1/proposals` |
 | | `list_my_proposals`, `get_proposal`, `wait_for_proposal` (up to 600 s), `withdraw_proposal`, `approve_my_proposal` | `GET`, `POST .../withdraw`, `POST .../self-approve` |
 | Notes | `add_note`, `dismiss_note` | `POST /v1/notes`, `DELETE /v1/notes/{noteId}` |
 | Todos | `add_todo`, `edit_todo`, `finish_todo` | The existing todo routes |
