@@ -284,7 +284,7 @@ test('Changes: the files against main, side by side or inline, another base, key
     await page.getByRole('menuitemradio', { name: /fix-login against main/ }).click()
     for (const name of [/login\.js/, /notes\.md/]) {
       await files.getByRole('button', { name }).click()
-      await ch.getByRole('checkbox', { name: 'Viewed' }).check()
+      await ch.getByRole('checkbox', { name: 'Viewed', exact: true }).check()
       await until('marked', async () => /✓/.test(await files.getByRole('button', { name }).innerText()))
     }
     await nav('board')
