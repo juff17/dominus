@@ -1,16 +1,9 @@
-// How each dominus-watch-* command runs: SIGTERM handled first thing, the
-// events written straight to stdout, a command-line mistake on stderr with
-// exit code 2, and anything unforeseen logged and told on stderr with exit
-// code 1. stdout stays the Monitor's.
-
 import { writeSync } from 'node:fs'
 
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { Usage } from './args.ts'
 import { Exit, type Write, exitOnSigterm, stdoutWriter } from './shared.ts'
 
-// --session, else the Claude Code session the watcher runs under: a
-// proposal made through the MCP names that session, so the two agree.
 export const sessionOr = (v: unknown): string | null => (typeof v === 'string' ? v : process.env.CLAUDE_CODE_SESSION_ID || null)
 
 const writeAll = (fd: number, text: string): void => {

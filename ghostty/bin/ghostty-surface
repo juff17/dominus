@@ -1,34 +1,19 @@
 #!/usr/bin/env bash
-# Ghostty's `command`: runs in every new split, tab and window and picks what
-# it runs.
-#   - The first split of a new window starts the window's outer tmux: btop on
-#     top and the tab session below.
-#   - Anything else, like a split or tab you open yourself, gets your shell.
-# The outer tmux runs it again for its panes: `ghostty-surface top` for btop
-# and `ghostty-surface tabs <window> <dir>` for the tab session.
-# Any failure falls through to your shell, so a terminal always opens.
-
 source "$(dirname "$(readlink -f "$0")")/lib/workspace.sh"
 SELF="$GHOSTTY_CONF/bin/ghostty-surface"
 
 run_shell() { exec "${SHELL:-/bin/sh}"; }
 
-# Builds the window's session detached, at the terminal's own size so nothing
-# resizes when it attaches, then attaches to it.
 run_layout() {
   local win=$1 session="layout-$1" rows cols tabs top top_height
   read -r rows cols < <(stty size </dev/tty) || return
   top_height=$(top_rows)
-  # The btop header can be left out (GHOSTTY_HEADER=0, layout.env).
   local header
   header=$(workspace_setting HEADER 1)
-  # One with a client is a live window's, which two surfaces claiming the same
-  # number would otherwise close; leave it be and give this one a shell.
   if [[ -n $(layout list-clients -t "=$session" 2>/dev/null) ]]; then
     gl_log error "window already laid out" win "$win"
     return 1
   fi
-  # Left over from an earlier Ghostty process that reused the window number.
   layout kill-session -t "=$session" 2>/dev/null
   layout new-session -d -s "$session" -x "$cols" -y "$rows" -c "$PWD" \
     "$SELF" tabs "$win" "$PWD" || { pane_failed "$?" tabs "$win"; return; }
@@ -38,22 +23,16 @@ run_layout() {
     top=$(layout split-window -d -v -b -f -l "$top_height" -t "$tabs" \
       -P -F '#{pane_id}' "$SELF" top) || { pane_failed "$?" top "$win"; return; }
     layout set -p -t "$top" @top 1
-    # tmux shares a window resize out between the panes, so this puts btop
-    # back to its height after one. The window resizes on attach too, when the
-    # window manager has maximized it since the size above was read.
     layout set-hook -t "$session" window-resized "resize-pane -t $top -y $top_height"
   fi
   exec tmux -L "$GL_LAYOUT_SOCKET" attach-session -t "$session"
 }
 
-# btop, started again whenever it exits, so quitting it by accident doesn't
-# take its pane away.
 run_top() {
   local state
   if command -v btop >/dev/null && state=$(state_dir); then
     mkdir -p "$state/btop/btop"
     while :; do
-      # btop saves its settings on exit, so it gets a fresh copy of ours.
       cp "$GHOSTTY_CONF/btop.conf" "$state/btop/btop/btop.conf"
       XDG_CONFIG_HOME=$state/btop btop
       sleep 1
@@ -68,9 +47,6 @@ run_top() {
   run_shell
 }
 
-# The tab session, nested in the outer tmux. When it ends (its last tab
-# closed), the window closes with it. tmux.conf's session-closed hook does the
-# same (run_closed), for when this pane is hung up before it gets here.
 run_tabs() {
   unset TMUX TMUX_PANE
   tab_server new-session -A -s "ghostty-$1" -c "$2"
@@ -78,18 +54,12 @@ run_tabs() {
   exit
 }
 
-# A tab session ended (tmux.conf's session-closed hook). When it was window
-# <n>'s workspace, ghostty-<n>, its layout goes too: closing the window
-# through Ghostty kills run_tabs before it can.
 run_closed() {
   session_window "$1" ghostty- || exit 0
   layout kill-session -t "=layout-$WIN" 2>/dev/null
   exit 0
 }
 
-# The first split of a window that no earlier split has claimed. Two
-# surfaces starting together would both read the list before either adds to
-# it and claim the same window, so reading and claiming hold a lock.
 new_window() {
   local state known win
   state=$(state_dir) || return 1

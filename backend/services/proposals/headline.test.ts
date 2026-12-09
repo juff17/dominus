@@ -12,7 +12,6 @@ test('the subject: the ticket key in the branch, else the branch, else the PR', 
   assert.equal(ticketIn('TB-39-dominus-start-a-read-only'), 'TB-39')
   assert.equal(ticketIn('jl/ENG-412_retry'), 'ENG-412')
   assert.equal(ticketIn('feature/PAY2-7'), 'PAY2-7')
-  // Lower case, or a word and a year, isn't a ticket.
   assert.equal(ticketIn('tb-39-lower'), '')
   assert.equal(ticketIn('release-2026'), '')
   assert.equal(ticketIn('fixTB-39'), '')

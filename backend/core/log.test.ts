@@ -119,7 +119,6 @@ test('a log folder removed while a process runs is made again on its next line',
 })
 
 test('a log that cannot be written is dropped quietly', () => {
-  // A file where the log folder should be.
   writeFileSync(join(dir, 'blocker'), '')
   process.env.AGENT_HUB_LOG_DIR = join(dir, 'blocker', 'logs')
   assert.doesNotThrow(() => logger('x').error('lost', {}))

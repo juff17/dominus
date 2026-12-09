@@ -1,8 +1,3 @@
-// Contract: the KDE widget (plasmoid/) and the inbox it reads (services/inbox/). The
-// widget's section keys and button actions are the tray's, and reply.js,
-// which reads what `dominus-tray` prints, does what main.qml relies on.
-// reply.js is QML's JavaScript (.pragma library), run here in a vm context of
-// its own; the tray's files are read as text, so nothing of it loads.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -15,7 +10,6 @@ import { PLASMOID } from '../fixtures/shell/lib.mjs'
 const read = f => readFileSync(f, 'utf8')
 const qml = name => read(join(PLASMOID, name))
 
-// A QML library script's top-level vars and functions, as one object.
 function library(file) {
   const context = vm.createContext({})
   vm.runInContext(read(file).replace(/^\.pragma library$/m, ''), context, { filename: file })
@@ -24,13 +18,11 @@ function library(file) {
 const R = library(join(PLASMOID, 'reply.js'))
 const M = library(join(PLASMOID, 'palette.js'))
 
-// The members of a string union type in a .ts file: `export type Name = 'a' | 'b'`.
 function union(file, name) {
   const m = new RegExp(`export type ${name} =([^=]+?)\\n\\n`, 's').exec(read(file))
   assert.ok(m, `${name} in ${file}`)
   return [...m[1].matchAll(/'([\w-]+)'/g)].map(x => x[1]).sort()
 }
-// The members of a list kept as a constant: `export const NAME = ['a', 'b'] as const`.
 function constList(file, name) {
   const m = new RegExp(`export const ${name} = \\[([^\\]]*)\\] as const`).exec(read(file))
   assert.ok(m, `${name} in ${file}`)
@@ -40,7 +32,6 @@ const ROWS = join(CONF, 'services', 'inbox', 'rows.ts')
 const SECTIONS = union(ROWS, 'Section')
 const ACTIONS = constList(ROWS, 'ACTIONS')
 
-// A JSON-looking array literal a QML property is set to.
 const listIn = (text, property) => {
   const m = new RegExp(`property var ${property}: (\\[[^\\]]*\\])`).exec(text)
   assert.ok(m, property)
@@ -74,20 +65,16 @@ test('a cut preview turns the tray’s approve buttons into Review; agent text i
   const approvals = read(join(CONF, 'services', 'inbox', 'approvals.ts'))
   const kinds = /export const APPROVE = \{([^}]*)\}/.exec(approvals)
   assert.ok(kinds, 'APPROVE in approvals.ts')
-  // A notice's dismiss settles nothing: it isn't an approve action.
   const approve = [...new Set([...kinds[1].matchAll(/: '(\w+)'/g)].map(m => m[1]).filter(a => a !== 'dismiss')), 'again'].sort()
   assert.deepEqual([...listIn(inbox, 'approves')].sort(), approve, 'the widget swaps every approve action, as APPROVE_ACTIONS lists them')
   assert.doesNotMatch(inbox, /current\.actions\[|model: bs\.item\.actions/, 'keys and buttons both go through actionsOf')
   assert.match(inbox, /text: inbox\.message\n\s+textFormat: Text\.PlainText/)
-  // A permission whose command the row cut opens its session rather than
-  // allowing what wasn't read.
   assert.match(inbox, /a === "allow" \? "go"/)
   assert.match(inbox, /text: inbox\.oneLine\(ls\.item\.title\)[\s\S]*?onTruncatedChanged: if \(\(ls\.item\.actions \|\| \[\]\)\.indexOf\("allow"\) >= 0\) inbox\.setCut/)
   assert.match(qml('main.qml'), /notify-send [^\n]*\n[^\n]*" -- " \+ quote\(/, 'a summary or body starting with - is no option')
 })
 
 test('reply.js reads a snapshot, a crash and a stopped command apart', () => {
-  // JSON: the vm context's objects have its own Object prototype.
   const data = R.parse({ stdout: '{"items":[],"counts":{}}\n', stderr: '', 'exit code': 0 }, {}).data
   assert.equal(JSON.stringify(data), '{"items":[],"counts":{}}')
   const crash = [
@@ -107,7 +94,6 @@ test('reply.js reads a snapshot, a crash and a stopped command apart', () => {
 test('every word reply.js falls back on is in text.json’s widget section, as the same text', () => {
   const words = JSON.parse(read(join(CONF, 'core', 'text.json'))).widget
   for (const [key, text] of Object.entries(R.FALLBACK)) assert.equal(words[key], text, `widget.${key}`)
-  // A stopped command reads its words from text.json once they've loaded.
   const loaded = { ...words, timedOut: 'took too long' }
   assert.equal(R.parse({ stdout: '', stderr: '', 'exit code': 124 }, loaded).err, 'took too long')
 })

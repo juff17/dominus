@@ -10,8 +10,6 @@ const PANE = 'diagram'
 const TITLE = 'Diagram'
 const TOOL = 'mcp__diagram-pane__show'
 const SVG_TOOL = 'mcp__diagram-pane__show_svg'
-// 'ghostty' leaves diagrams to the Dominus desktop app, whose dominusd reads the panes'
-// diagram files, and never opens the pane on its own; 'claude' opens the pane beside the chat.
 const VIEWER = 'ghostty' as 'claude' | 'ghostty'
 
 async function openPane($: EngineInterface, focus = false) {
@@ -150,7 +148,6 @@ export const register: Register = on => {
   })
 }
 
-// Adds the drawn diagram as the newest tab, and says where it shows.
 async function showDiagram($: EngineInterface, diagram: Diagram) {
   const count = await addDiagram($, diagram)
   if (VIEWER === 'claude') await openPane($)

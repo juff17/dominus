@@ -1,7 +1,3 @@
-// The forge and git calls the proposal kinds share, against a fake gh and
-// glab (tests/fixtures/proposals/fake-forge.ts) and a fake runner: never a
-// real host. Ported from the dominus plugin's test_agent_hub_forge.py and the parts
-// of test_pr_babysit_forge.py that aren't the watcher's.
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -20,10 +16,8 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-forge-')
 const GH = { kind: 'github', cli: 'gh', host: 'github.com', project: 'u/gad' } as const
 const GL = { kind: 'gitlab', cli: 'glab', host: 'gitlab.com', project: 'grp/sub/gad' } as const
 
-// A stored proposal with only its PR's forge and host, all a hint reads.
 const withPr = (pr: { forge: string; host: string }): Stored => ({ pr }) as unknown as Stored
 
-// A runner that answers every call with `r`, recording what it was asked.
 function answering(r: Partial<RunResult>) {
   const seen: { args: string[]; opts?: { cwd?: string; timeoutMs?: number } }[] = []
   const exec: Exec = async (args, opts) => {

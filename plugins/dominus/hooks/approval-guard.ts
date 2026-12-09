@@ -1,12 +1,3 @@
-// PreToolUse hook (Bash and the file tools): denies a command that reaches
-// dominusd's API socket or tokens, the Settings file or the hub's Jira
-// token. The rules are lib/ts/approval-guard.ts's.
-//
-// hooks.json runs it through backend/bin/dominus-hook, the Node that runs
-// TypeScript. stdout is the decision for Claude Code, so nothing else is
-// written there. Any error of its own denies: a hook that fails lets the
-// command run.
-
 import { readFileSync, writeSync } from 'node:fs'
 
 const deny = (reason: string): void => {
@@ -14,9 +5,6 @@ const deny = (reason: string): void => {
   writeSync(1, `${JSON.stringify(out)}\n`)
 }
 
-// Loaded here rather than imported, so a copy of the plugin missing its lib/
-// still decides, and refuses everything saying why, rather than fail and let
-// every command through.
 let guard: typeof import('../lib/ts/approval-guard.ts') | undefined
 try {
   guard = await import('../lib/ts/approval-guard.ts')

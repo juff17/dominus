@@ -1,8 +1,3 @@
-// The window's title bar, drawn by the app in place of the window
-// manager's (main.ts makes the window frameless): the screen it shows in
-// the middle, the window's buttons on the right, and the rest of it a
-// handle to drag the window by.
-
 import { useEffect, useState } from 'preact/hooks'
 import { D, type Screen, useNav } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
@@ -18,7 +13,6 @@ const NAME: Record<Screen, string> = {
   settings: 'Settings',
 }
 
-// Thin strokes on a 10px grid, like the window manager's own buttons.
 const MINIMIZE = 'M1 5.5h8'
 const MAXIMIZE = 'M1.5 1.5h7v7h-7z'
 const RESTORE = 'M1.5 3.5h5v5h-5zM3.5 3.5v-2h5v5h-2'

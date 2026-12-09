@@ -1,8 +1,3 @@
-// `claude respawn <job>`, once at a time per job: the watch restarts a
-// stopped agent on its own (tick.ts), and any client can ask too (the
-// desktop's Restart). A second ask while one runs waits for that one's
-// answer rather than starting the job twice.
-
 import type { RunResult } from '../core/proc.ts'
 
 const running = new Map<string, Promise<RunResult>>()

@@ -17,7 +17,6 @@ jobs:
         with:
           node-version: "26"
       - run: pip install pre-commit
-      # The test hooks and the type check are skipped here; the jobs below run them.
       - run: pre-commit run --all-files --show-diff-on-failure
         env:
           SKIP: typecheck,test-unit,test-contract,test-api,test-hub,test-mods
@@ -30,11 +29,6 @@ jobs:
         with:
           node-version: "26"
       - run: npm ci
-      # backend/, plasmoid/tray/, install/ and the tests' .mjs. plugins/diagram-pane isn't checked
-      # here: its types ('claude-code', .claude-plugin/types/) are written by
-      # Claude Code when a session loads the mod (claude --plugin-dir
-      # plugins/diagram-pane), and no CLI command writes them, so run
-      # `npm run typecheck:diagrams` locally after that.
       - run: npm run typecheck
 
   hub:
@@ -53,7 +47,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
-      # The desktop app's unit tests read highlight.js's style files.
       - run: npm ci
         working-directory: desktop
       - run: ./test.sh unit
@@ -68,16 +61,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "26"
-      # The contracts drive tmux, jq and the install walkthrough's packages.
-      # The runner image's package lists can be older than the mirror, whose
-      # stale versions then 404, so they're refreshed first.
       - run: sudo apt-get update
       - run: sudo apt-get install -y tmux jq
       - run: npm ci
       - run: ./test.sh contract
 
-  # dominusd end to end in a fake world, every response checked against
-  # docs/api/openapi.yaml (tests/e2e/). npm ci for the yaml parser.
   api:
     runs-on: ubuntu-latest
     steps:
@@ -88,8 +76,6 @@ jobs:
       - run: npm ci
       - run: ./test.sh api
 
-  # diagram-pane's tests run in Claude Code's own runner, which needs no login
-  # (claude plugin test, checked with an empty config folder on 2.1.332).
   mods:
     runs-on: ubuntu-latest
     steps:

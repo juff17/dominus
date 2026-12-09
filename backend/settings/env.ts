@@ -1,8 +1,3 @@
-// The tracker's credentials live in .env at the install root, never in
-// settings.json, argv or a log. Install copies .env.example there; you fill
-// it in. Only a fetch reads a value, and the setup screen and Settings only
-// ask whether each key is set.
-
 import { join } from 'node:path'
 
 import { readTextFile } from '../core/json.ts'
@@ -11,16 +6,12 @@ import { CONF } from '../core/paths.ts'
 
 const log = logger('settings')
 
-// The repo root: CONF is the real ghostty folder, as Node resolves the links
-// install makes in ~/.config/ghostty.
 export const envFile = (): string => process.env.DOMINUS_ENV_FILE || join(CONF, '..', '.env')
 
 export const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_TOKEN_KIND'] as const
 export type JiraKey = (typeof JIRA_KEYS)[number]
-// The ones a fetch can't do without.
 export const JIRA_NEEDED: readonly JiraKey[] = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN']
 
-// KEY=value lines. A value may be quoted; an unquoted one ends at " #".
 export function parseEnv(text: string): Record<string, string> {
   const out: Record<string, string> = {}
   for (const raw of text.split(/\r?\n/)) {
@@ -39,13 +30,8 @@ export function parseEnv(text: string): Record<string, string> {
   return out
 }
 
-// `read` gives undefined for a file that's missing or unreadable.
 export type EnvSource = { file?: string; environ?: Record<string, string | undefined>; read?: (file: string) => string | undefined }
 
-// A value already in the environment wins over the file's, so tests and CI
-// need no file. A missing or unreadable file reads as empty: no .env yet,
-// and the setup screen says so, by key. One that's there but can't be read
-// is said in the log, as nothing else would.
 export function readEnv({ file = envFile(), environ = process.env, read = f => readTextFile(f, log, 'env file unreadable') }: EnvSource = {}): Record<string, string> {
   const fromFile = parseEnv(read(file) ?? '')
   const out: Record<string, string> = { ...fromFile }
@@ -56,8 +42,6 @@ export function readEnv({ file = envFile(), environ = process.env, read = f => r
   return out
 }
 
-// Whether each key has a value: what the setup screen and Settings show, so
-// neither ever holds the values themselves.
 export function envSet(source: EnvSource = {}): Record<JiraKey, boolean> {
   const env = readEnv(source)
   return Object.fromEntries(JIRA_KEYS.map(k => [k, !!env[k]])) as Record<JiraKey, boolean>

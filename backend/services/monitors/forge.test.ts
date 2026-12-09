@@ -1,5 +1,3 @@
-// Runs against the fixtures' fake gh and glab
-// (tests/fixtures/forge/fake-forge.mjs), never a real host.
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,7 +12,6 @@ const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
 const quiet = { debug: () => {}, info: () => {}, warn: () => {} }
 
-// gh and glab as the fake answers them; `down` fails those as not logged in.
 const fake =
   (down = ''): Runner =>
   ([cli, ...args], opts) =>
@@ -73,7 +70,6 @@ test('GitLab: the lists, then each MR’s detail, approvals, threads and jobs', 
   assert.deepEqual(api.pipeline.state, 'passed')
   assert.deepEqual(api.reviews, { approvedBy: [], required: 2, changes: false, waiting: true, threads: 0, reviewers: ['raj', 'mei'] })
   const ci = prs.get('jl/ci-playground!128')!
-  // The job that may fail doesn't count as the failure.
   assert.deepEqual(ci.pipeline, { state: 'failed', job: 'test:unit', done: 3, total: 3 })
   assert.deepEqual(ci.branch, { state: 'behind', behind: 4 })
   assert.deepEqual([ci.reviews.approvedBy, ci.reviews.threads], [['mei'], 3])
@@ -113,11 +109,9 @@ test('GitLab: a refresh reuses an unchanged MR’s approvals, threads and finish
     assert.equal(paths().filter(p => p.endsWith('/approvals') || p.endsWith('/discussions')).length, 8)
     now += 15_000
     const second = await client.fetch('gl', 'gitlab.example.com', first)
-    // The running pipeline's jobs are read again; the failed one's aren't.
     assert.deepEqual(paths().filter(p => !/^merge_requests$|^user$|merge_requests\/\d+$/.test(p)), ['projects/11/pipelines/903/jobs'])
     const shown = (prs: Pr[]) => [...byRef(prs)].map(([ref, p]) => [ref, p.reviews, p.pipeline]).sort()
     assert.deepEqual(shown(second.prs), shown(first.prs))
-    // Nothing changed, so no mark moved, the running pipeline's included.
     const marks = (prs: Pr[]) => [...byRef(prs)].map(([ref, p]) => [ref, p.mark]).sort()
     assert.ok(first.prs.every(p => p.mark))
     assert.deepEqual(marks(second.prs), marks(first.prs))
@@ -152,7 +146,6 @@ test('a GraphQL answer with errors beside its data still gives the PRs, and the 
   const log = { ...quiet, warn: (...a: unknown[]) => logs.push(a) }
   const real = fake()
   let first = true
-  // gh exits 1 on an answer with errors, printing it whole all the same.
   const partly: Runner = async (cmd, opts) => {
     const r = await real(cmd, opts)
     if (!first || !cmd.includes('graphql') || !r.ok) return r

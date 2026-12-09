@@ -1,8 +1,3 @@
-// pr-babysit's kinds: what proposing reads and stores, the policy they force,
-// what approving runs, and what is handed back. gh and glab are a fake
-// (tests/fixtures/proposals/fake-forge.ts) recording every call; pushes go to
-// a real bare repo in a temp folder, as the dominus plugin's
-// test_pr_babysit_approval.py and test_pr_babysit_approval_paths.py did.
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -37,7 +32,6 @@ const kindOf = (name: string): Kind => {
   return k
 }
 
-// A refusal of the API's type whose message matches.
 const refused = (type: string, message: RegExp | string) => (e: unknown) => {
   assert.ok(e instanceof ProposeError, `not a ProposeError: ${e}`)
   assert.equal(e.type, type, e.message)
@@ -46,8 +40,6 @@ const refused = (type: string, message: RegExp | string) => (e: unknown) => {
   return true
 }
 
-// A sandbox: the fake forge, a cache folder for the babysitter's notes, and
-// proposing and approving as dominusd does, without its store.
 function box(t: TestContext, routes: Record<string, unknown> = {}) {
   const root = mkdtempSync(join(tmpdir(), 'babysit-'))
   t.after(() => rmSync(root, { recursive: true, force: true }))
@@ -72,7 +64,6 @@ function box(t: TestContext, routes: Record<string, unknown> = {}) {
   return { root, forge, exec, env, cx, history, propose, approve, notes }
 }
 
-// The repo and the notes the babysitter saved for it.
 function pushable(b: ReturnType<typeof box>) {
   const repo = gitRepo(b.root)
   b.notes({ lease_sha: repo.lease, worktree: repo.clone, branch: 'feat', remote: 'origin' })
@@ -89,8 +80,6 @@ const COMMENT_55 = {
   },
 }
 
-// -------------------------------------------------------- the notes
-
 test('the notes are the babysitter’s file for this PR and session, read only for its own keys', t => {
   const b = box(t)
   const path = notesPath({ XDG_CACHE_HOME: '/c' }, { host: 'gitlab.internal:8443', project: 'grp/sub gad' }, 91, 's1')
@@ -102,8 +91,6 @@ test('the notes are the babysitter’s file for this PR and session, read only f
   writeFileSync(written, '{half')
   assert.deepEqual(loadNotes(written), {})
 })
-
-// -------------------------------------------------------- replies
 
 test('a reply holds the thread it answers, as the forge has it, and posts exactly its text there', async t => {
   const b = box(t, COMMENT_55)
@@ -170,7 +157,6 @@ test('a GitLab reply finds its discussion and posts there', async t => {
   })
   const p = await b.propose({ kind: 'reply', prUrl: GL_URL, threadId: 'note:301', body: 'Done in 3f9a1c2.' })
   assert.equal(p.title, 'gad !91 · Reply: @alice on src/api/list.py:42')
-  // A GitLab note has no URL of its own: the MR's stands in.
   assert.deepEqual(p.thread, { id: 'note:301', author: 'alice', where: 'src/api/list.py:42', body: 'This loads every row.', url: GL_URL })
   assert.deepEqual([p.pr.ref, p.pr.forge, p.pr.repo, p.where], ['!91', 'gitlab', 'gad', 'gad !91'])
   b.forge.reset()
@@ -244,8 +230,6 @@ test('a refused login says how to log in to that host, proposing or approving', 
   await assert.rejects(b.propose({ kind: 'retry', prUrl: url, job: { id: '78', name: 'unit' } }), refused('forge-failed', /^gh isn't logged in to github\.example\.com, .* \(gh: Bad credentials \(HTTP 401\)\)$/))
 })
 
-// -------------------------------------------------------- jobs
-
 test('a GitLab retry takes the job’s facts and retries on approval', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/12`]: { id: 12, name: 'lint', stage: 'test', commit: { id: GL_SHA } }, [MRS]: { iid: 91, sha: GL_SHA } })
   const p = await b.propose({ kind: 'retry', prUrl: GL_URL, job: { id: '12', name: 'whatever' }, reason: 'runner lost' })
@@ -274,7 +258,6 @@ test('the sha can come from the pipeline, and a job GitLab doesn’t know has no
   const p = await b.propose({ kind: 'retry', prUrl: GL_URL, job: { id: '14', name: 'e2e' } })
   assert.deepEqual(p.job, { id: '14', name: 'e2e', reason: '', stage: '' })
   b.forge.reset()
-  // No sha: no head check before the retry.
   assert.deepEqual(await b.approve(p), { message: 'Retried e2e' })
   assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${GL_PROJ}/jobs/14/retry`]])
 })
@@ -434,7 +417,6 @@ test('a token that may not approve deployments says what it needs', async t => {
     assert.match(e.message, /Don't propose it again/)
     return true
   })
-  // A rate limit's 403 isn't that.
   b.forge.serve({ 'POST repos/u/gad/actions/runs/9/pending_deployments': { _exit: 1, _stderr: 'HTTP 403: API rate limit exceeded' } })
   await assert.rejects(b.approve(p), /^Error: HTTP 403: API rate limit exceeded$/)
 })
@@ -446,16 +428,12 @@ test('a retry or manual job that deploys always asks, and a retry asks once it r
   assert.equal(mustAsk(deploying, b.cx), true)
   const first = await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '77', name: 'test:integration' } })
   assert.equal(mustAsk(first, b.cx), false)
-  // An auto retry on another PR, or one you approved yourself, doesn't count.
   b.history.push({ pr: 'github.com/u/gad#92', kind: 'retry', job: '77', name: 'test:integration', ok: true, auto: true })
   b.history.push({ pr: GH_KEY, kind: 'retry', job: '77', name: 'test:integration', ok: true, auto: false })
   assert.equal(mustAsk(first, b.cx), false)
-  // A retry makes a new job id, so "once" is per job name on the PR too.
   b.history.push({ pr: GH_KEY, kind: 'retry', job: '77', name: 'test:integration', ok: true, auto: true })
   assert.equal(mustAsk(await b.propose({ kind: 'retry', prUrl: GH_URL, job: { id: '78', name: 'test:integration' } }), b.cx), true)
 })
-
-// -------------------------------------------------------- pipelines outside a PR
 
 const GL_PIPE = 'https://gitlab.com/grp/sub/gad/-/pipelines/700'
 const GH_RUN = 'https://github.com/u/gad/actions/runs/5'
@@ -471,7 +449,6 @@ test('a job on a pipeline outside a PR names the pipeline, and must be one of it
   await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '13', name: 'unit' } }), refused('invalid', /isn't one of pipeline 700's/))
   await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, prUrl: GL_URL, job: { id: '12', name: 'lint' } }), refused('invalid', /not both/))
   await assert.rejects(b.propose({ kind: 'retry', pipelineUrl: GL_URL, job: { id: '12', name: 'lint' } }), refused('invalid', /Not a GitLab pipeline/))
-  // No PR head to hold it to: the retry goes straight out.
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Retried lint' })
   assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${GL_PROJ}/jobs/12/retry`]])
@@ -496,17 +473,13 @@ test('on a pipeline, a retry runs on its own while Retry flaky jobs is on, once 
   assert.equal(jobPolicy(retry, {}), 'auto')
   assert.equal(jobPolicy(retry, { 'monitors.pipelines.autoRetry': false, 'approvals.retry': 'auto' }), 'ask')
   assert.equal(mustAsk(retry, b.cx), false)
-  // The same job retried on its own once already: the second asks.
   b.history.push({ pr: 'gitlab.com/grp/sub/gad/pipelines/700', kind: 'retry', job: '12', name: 'lint', ok: true, auto: true })
   assert.equal(mustAsk(retry, b.cx), true)
-  // A PR's retry keeps Settings › Approvals'.
   const onPr = { ...retry, pr: { ...retry.pr, isPipeline: false } } as Stored
   assert.equal(jobPolicy(onPr, {}), null)
   const manual = await b.propose({ kind: 'manual', pipelineUrl: GL_PIPE, job: { id: '15', name: 'smoke' } })
   assert.equal(mustAsk(manual, b.cx), true)
 })
-
-// -------------------------------------------------------- pushes
 
 test('a push lists its commits and pushes with the lease, exactly the command shown', async t => {
   const b = box(t)
@@ -548,7 +521,6 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
 test('a push in an LFS repo sends its large files first', async t => {
   const b = box(t)
   const { clone } = pushable(b)
-  // In a folder's own .gitattributes, not the top one.
   mkdirSync(join(clone, 'assets'))
   writeFileSync(join(clone, 'assets', '.gitattributes'), '*.png filter=lfs diff=lfs merge=lfs -text\n')
   git(clone, 'add', 'assets/.gitattributes')
@@ -567,8 +539,6 @@ test('a push in an LFS repo sends its large files first', async t => {
 })
 
 test('notes naming no remote of the worktree, no sha, or another worktree are refused', async t => {
-  // The notes file is the babysit's: a value in it never reaches git's argv
-  // as an option (git ls-remote --upload-pack=… runs a command).
   const b = box(t)
   const { clone, lease } = pushable(b)
   const good = { lease_sha: lease, worktree: clone, branch: 'feat', remote: 'origin' }
@@ -654,7 +624,6 @@ test('with no babysit, a push to a PR from its own repo reads the branch and the
   const b = box(t, { 'repos/u/gad/pulls/91': { head: { ref: 'feat', repo: { full_name: 'u/gad' } } } })
   const { remote, clone, lease } = gitRepo(b.root)
   const at = SAFE_GIT.length + 3
-  // The clone's origin is a folder; the forge is told it is GitHub's u/gad.
   const asGithub: Exec = (args, opts) =>
     args[0] === 'git' && args[at] === 'remote' && args[at + 1] === 'get-url' ? Promise.resolve({ ok: true, out: 'git@github.com:u/gad.git\n', err: '', exit: 0 }) : b.exec(args, opts)
   const cx = { ...b.cx, exec: asGithub }
@@ -663,7 +632,6 @@ test('with no babysit, a push to a PR from its own repo reads the branch and the
   assert.deepEqual([p.branch, p.remote, p.lease, p.worktree, p.title], ['feat', 'origin', lease, clone, 'feat · Push: 2 commits'])
   await b.approve(p, 170, asGithub)
   assert.equal(git(remote, 'rev-parse', 'feat'), git(clone, 'rev-parse', 'HEAD'))
-  // A fork's PR is the babysitter's to push to.
   b.forge.serve({ 'repos/u/gad/pulls/91': { head: { ref: 'feat', repo: { full_name: 'them/gad' } } } })
   await assert.rejects(kindOf('push').build({ kind: 'push', prUrl: GH_URL, worktree: clone }, { ...who, session: 'ticket' }, cx), refused('invalid', /is from a fork/))
 })
@@ -671,7 +639,6 @@ test('with no babysit, a push to a PR from its own repo reads the branch and the
 test('a push that takes commits off the branch shows them and always asks', async t => {
   const b = box(t)
   const { clone } = pushable(b)
-  // The branch was rebuilt without the base's last commit.
   git(clone, 'reset', '-q', '--hard', 'HEAD~2')
   writeFileSync(join(clone, 'other.py'), 'x')
   git(clone, 'add', '.')
@@ -692,8 +659,6 @@ test('the push command quotes as the shell reads it', () => {
   )
 })
 
-// -------------------------------------------------------- moves
-
 test('moving commits is always the session’s job', async t => {
   const b = box(t)
   const { clone, lease } = pushable(b)
@@ -703,8 +668,6 @@ test('moving commits is always the session’s job', async t => {
   await assert.rejects(b.propose({ kind: 'move', prUrl: GH_URL }), refused('invalid', /needs onto/))
   await assert.rejects(b.propose({ kind: 'move', prUrl: GH_URL, onto: 'HEAD~1' }), refused('invalid', /needs a commit sha/))
 })
-
-// -------------------------------------------------------- titles
 
 test('a push says why in its title: a rebase from git, the rest from its reason; the subject is the ticket in its branch', async t => {
   const b = box(t)
@@ -719,8 +682,6 @@ test('a push says why in its title: a rebase from git, the rest from its reason;
   assert.deepEqual([review.title, review.subject, review.action, review.detail, review.reason], ['TB-39 · Address review: 2 commits', 'TB-39', 'Address review', '2 commits', 'review'])
   await assert.rejects(push('rebase'), refused('invalid', /reason is one of ci, review, work/))
 
-  // Its two commits reach the PR; then main moves on by three commits, and
-  // the branch is rebased onto it.
   git(clone, 'push', '-q', 'origin', 'HEAD:feat')
   b.notes({ lease_sha: git(clone, 'rev-parse', 'HEAD'), worktree: clone, branch: 'TB-39-read-only', remote: 'origin', base: 'main', base_remote: 'origin' })
   const other = join(b.root, 'other')

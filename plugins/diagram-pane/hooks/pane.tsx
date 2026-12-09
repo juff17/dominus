@@ -7,16 +7,11 @@ import { cacheDir, keep, SCALE, scratch } from './mermaid'
 import { ensureRendered, removeRender } from './render'
 import { type Cells, type Layout, clamp, fit, HOME, layout, pan, zoomAt } from './viewport'
 
-// Where the viewport sits in the pane body: after paddingX, below the tab row
-// and its margin.
 const VIEWPORT_LEFT = 1
 const VIEWPORT_TOP = 2
-// Rows the pane draws besides the viewport: tabs, two margins, two control rows.
 const CHROME_ROWS = 5
 const TAB_MAX = 18
 const MAX_DIAGRAMS = 50
-// Sessions whose tabs the store keeps for a resume, the least recently used
-// going first with their PNGs.
 const MAX_SESSIONS = 20
 const PAN_KEYS = [
   ['h', '←', -1, 0],
@@ -33,14 +28,8 @@ const view = atom({ plugin: 'diagram-pane', key: 'view' } as const, HOME)
 const logOpen = atom({ plugin: 'diagram-pane', key: 'logOpen' } as const, false)
 const redraws = atom({ plugin: 'diagram-pane', key: 'redraws' } as const, 0)
 
-// What the pane last drew, so a wheel tick can tell which cell it was over.
 let shown: { file: string; base: Cells; room: Cells; at: Layout } | undefined
-// The terminal keeps the picture it was last sent, so zooming and panning
-// resize and move the same bytes instead of sending new ones.
 let source = { file: '', base64: '' }
-// The terminal can drop the picture while another transcript is in view, and
-// the engine sends nothing for a source equal to the last one drawn, so each
-// switch of view keys the Image afresh to send its bytes again.
 let lastView: string | undefined
 let viewSwitches = 0
 let lastFrame = ''
@@ -48,8 +37,6 @@ let lastFrame = ''
 const tabLabel = (title: string) =>
   title.length > TAB_MAX ? `${title.slice(0, TAB_MAX - 1)}…` : title
 
-// The run of tabs around the current one that fits the row, grown one tab at
-// a time on alternating sides, with room left for the overflow counts.
 const tabWindow = (titles: string[], index: number, columns: number) => {
   const width = (i: number) => tabLabel(titles[i] ?? '').length + 3
   const room = columns - 8
@@ -72,13 +59,8 @@ const tabWindow = (titles: string[], index: number, columns: number) => {
 
 type Saved = { diagrams: Diagram[]; current: number; used: number }
 
-// The session whose tabs are loaded. A /clear goes on under a new id without
-// a session.start, so each change checks the id first.
 let loadedSession: string | undefined
 
-// Each session's tabs are under a key of their own, as the store, shared by
-// every session at once, has no compare-and-set: one session saving can't
-// overwrite what another saved meanwhile.
 const SESSION = 'session:'
 
 async function savedSession($: EngineInterface, id: string) {
@@ -86,8 +68,6 @@ async function savedSession($: EngineInterface, id: string) {
   return saved && typeof saved === 'object' ? (saved as Saved) : undefined
 }
 
-// Tabs were once kept for every session under one key, which each save wrote
-// whole; they move to a key each.
 async function migrateSessions($: EngineInterface) {
   const all = await $.store.get('sessions')
   if (!all || typeof all !== 'object') return
@@ -96,8 +76,6 @@ async function migrateSessions($: EngineInterface) {
   await $.store.delete('sessions')
 }
 
-// The pictures some pane file lists now: a live session's, or a job's the hub
-// still shows. An unreadable file names none.
 async function listedNow($: EngineInterface): Promise<Set<string>> {
   const panes = `${await cacheDir($)}/panes`
   const out = new Set<string>()
@@ -107,22 +85,17 @@ async function listedNow($: EngineInterface): Promise<Set<string>> {
   } catch {
     return out
   }
-  // Plain files only: a FIFO planted there would hold the read, and every
-  // save after it.
   for (const { name, isLink, kind } of entries) {
     if (isLink || (kind && kind !== 'file') || !name.endsWith('.json')) continue
     try {
       const shown = JSON.parse(await $.fs.read(`${panes}/${name}`)) as { diagrams?: { file?: unknown }[] }
       for (const d of Array.isArray(shown.diagrams) ? shown.diagrams : []) if (typeof d?.file === 'string') out.add(d.file)
     } catch {
-      // Half written, or not a pane file: it names nothing.
     }
   }
   return out
 }
 
-// Past MAX_SESSIONS, the least recently used go, with their PNGs; one whose
-// pictures a pane file still lists is in use, and stays.
 async function pruneSessions($: EngineInterface) {
   const keys = (await $.store.keys()).filter(k => k.startsWith(SESSION))
   if (keys.length <= MAX_SESSIONS) return
@@ -136,18 +109,13 @@ async function pruneSessions($: EngineInterface) {
   }
 }
 
-// `$.state` lasts a session; the store keeps each session's tabs, under its id,
-// for a resume. One save at a time here, so two quick changes land in order.
 let saving: Promise<void> = Promise.resolve()
 
 function persist($: EngineInterface) {
-  // A save that failed was said by the change that awaited it.
   saving = saving.catch(() => undefined).then(() => save($))
   return saving
 }
 
-// A session with no diagrams has nothing to resume: its record goes rather
-// than crowd out the ones that do (pruneSessions keeps MAX_SESSIONS).
 async function save($: EngineInterface) {
   const entry: Saved = { diagrams: await read($, diagrams), current: await read($, current), used: Date.now() }
   const key = `${SESSION}${await $.session.id()}`
@@ -158,17 +126,11 @@ async function save($: EngineInterface) {
   await publish($)
 }
 
-// A background job (`claude --bg`) runs outside tmux; its job folder's name
-// is the job id dominusd knows it by.
 async function jobId($: EngineInterface) {
   const dir = await $.env.get('CLAUDE_JOB_DIR')
   return dir ? dir.replace(/\/+$/, '').split('/').pop() || undefined : undefined
 }
 
-// dominusd, which serves the desktop app's Diagrams, runs outside Claude Code,
-// so it reads the tabs from a file per tmux pane, or per background job,
-// beside the PNGs. Named for the tmux socket too, as pane ids repeat across
-// servers. Its format is in the README.
 async function paneFile($: EngineInterface) {
   const job = await jobId($)
   if (job) return `${await cacheDir($)}/panes/job-${job}.json`
@@ -179,8 +141,6 @@ async function paneFile($: EngineInterface) {
   return `${await cacheDir($)}/panes/${socket}-${pane.replace('%', '')}.json`
 }
 
-// The session a pane file is written for, '' for none or one unreadable,
-// and whether it lists any tabs.
 async function fileOwner($: EngineInterface, file: string): Promise<{ session: string; tabs: boolean }> {
   try {
     const shown = JSON.parse(await $.fs.read(file)) as { session?: unknown; diagrams?: unknown }
@@ -190,11 +150,6 @@ async function fileOwner($: EngineInterface, file: string): Promise<{ session: s
   }
 }
 
-// Whether the pane file now says this session's tabs. A session with no
-// tabs leaves another session's tabs as they are: one in the same pane
-// (claude -p run from the agent's shell inherits TMUX_PANE) would otherwise
-// empty the agent's. A /clear or resume (`cleared`) empties it and names no
-// session, so the one that goes on there takes it, and removes it at exit.
 async function publish($: EngineInterface, cleared = false): Promise<boolean> {
   const file = await paneFile($)
   if (!file) return false
@@ -204,11 +159,7 @@ async function publish($: EngineInterface, cleared = false): Promise<boolean> {
     const owner = await fileOwner($, file)
     if (owner.session && owner.session !== session && owner.tabs) return false
   }
-  // closes: 1 tells dominusd this mod takes close requests (takeCloses).
   const state = { session, diagrams: list, current: await read($, current), closes: 1 }
-  // Written in a folder of its own, then moved in: the panes folder is one a
-  // sandboxed agent can write, and a pane file it swapped for a link would
-  // have this write through it (mermaid.ts scratch).
   const tmp = await scratch($)
   if (!tmp) {
     log($, 'warn', 'pane file not written', { path: file, err: "couldn't make a folder to write in" })
@@ -228,21 +179,10 @@ async function publish($: EngineInterface, cleared = false): Promise<boolean> {
   }
 }
 
-// dominusd closes a tab by leaving a request in <pane file>.closed/, an empty file
-// named for the diagram's id (backend/services/diagrams.ts askClose), never by
-// writing the pane file this writes too, so neither undoes the other. Taken
-// before a change: those tabs go, the pane file is written again, then the
-// requests taken go. One that comes meanwhile waits for the next change.
 const closesDir = (file: string) => `${file.replace(/\.json$/, '')}.closed`
 
-// A close request is named for a diagram id (newId), and only those are
-// taken: the folder is one a sandboxed agent can write, and one it made a
-// link to ~/.ssh would otherwise have every file there removed.
 const CLOSE_NAME = /^\d+-[a-z0-9]+$/
 
-// Removes the requests taken from the folder they were listed in, by its
-// device and inode: one swapped for a link meanwhile (writing the pane file
-// takes a moment) is another folder, and nothing there goes.
 const REMOVE_IN = 'cd -P -- "$1" && [ "$(stat -c %d:%i .)" = "$2" ] && shift 2 && rm -f -- "$@"'
 
 async function takeCloses($: EngineInterface, file: string) {
@@ -257,7 +197,6 @@ async function takeCloses($: EngineInterface, file: string) {
   try {
     names = (await $.fs.list(dir)).filter(e => !e.isLink).map(e => e.name).filter(n => CLOSE_NAME.test(n))
   } catch {
-    // No folder: nothing asked.
     return
   }
   if (!names.length) return
@@ -275,18 +214,11 @@ async function takeCloses($: EngineInterface, file: string) {
   const list = await update($, diagrams, all => all.filter(d => !gone.has(d.id)))
   const kept = showing ? list.indexOf(showing) : -1
   await update($, current, i => clamp(kept >= 0 ? kept : i, 0, Math.max(0, list.length - 1)))
-  // A pane file not written still lists those tabs: their requests stay, to
-  // be taken by the next change that writes it.
   if (!(await publish($))) return
-  // Only the listing goes: a closed diagram's picture stays on disk, as
-  // dominusd's DELETE and the desktop's × promise.
   if (id) await $.process.run(['sh', '-c', REMOVE_IN, 'sh', dir, id, ...names])
   log($, 'info', 'viewer closes taken', { count: names.length, closed: before.length - list.length })
 }
 
-// An older viewer closed tabs by rewriting the pane file, which the mod can't
-// watch, so a change starts from the tabs the file says this session still
-// has, after the closes dominusd asked for.
 async function syncFromViewer($: EngineInterface) {
   const file = await paneFile($)
   if (!file) return
@@ -303,9 +235,7 @@ async function syncFromViewer($: EngineInterface) {
   await update($, current, () => clamp(Number(shown.current) || 0, 0, Math.max(0, list.length - 1)))
 }
 
-// A new session gets no tabs; a resume gets its own back.
 export async function restore($: EngineInterface) {
-  // Tabs were once kept for every session at once, under these keys.
   await $.store.delete('diagrams')
   await $.store.delete('current')
   await migrateSessions($)
@@ -323,17 +253,11 @@ export async function restore($: EngineInterface) {
   return list.length
 }
 
-// Before a change: the session's own tabs, less any dominusd closed.
 async function prepare($: EngineInterface) {
   if (loadedSession !== (await $.session.id())) await restore($)
   await syncFromViewer($)
 }
 
-// Saves the ending session's tabs for a resume. A tab's pane file goes when the
-// session does, so dominusd shows nothing for that tab; a /clear or a resume goes on
-// in the same pane, so the file empties instead and the next change loads the
-// new session's tabs. A job's file stays while its job does: the hub still
-// lists a finished job, and its diagrams with it.
 export async function endSession($: EngineInterface, reason: string) {
   await syncFromViewer($)
   await persist($)
@@ -345,12 +269,10 @@ export async function endSession($: EngineInterface, reason: string) {
     await update($, current, () => 0)
     await publish($, true)
   } else if (!(await jobId($)) && [await $.session.id(), ''].includes((await fileOwner($, file)).session)) {
-    // Only this session's own: another in the same pane wrote it.
     await $.process.run(['rm', '-rf', file, closesDir(file)])
   }
 }
 
-// Job files whose job folder is gone, left by jobs that were deleted.
 async function pruneJobFiles($: EngineInterface) {
   const dir = await $.env.get('CLAUDE_JOB_DIR')
   if (!dir) return
@@ -381,7 +303,6 @@ async function open($: EngineInterface, id: string | undefined) {
   await prepare($)
   const now = Date.now()
   const at = (await read($, diagrams)).findIndex(d => d.id === id)
-  // Closed meanwhile: nothing to open.
   if (at < 0) return
   const list = await update($, diagrams, all => all.map((d, i) => (i === at ? { ...d, opened: now } : d)))
   await update($, current, () => clamp(at, 0, list.length - 1))
@@ -389,7 +310,6 @@ async function open($: EngineInterface, id: string | undefined) {
   await persist($)
 }
 
-// Each frame unlike the last, at debug: a pane redraws often.
 function frame($: EngineInterface, facts: Record<string, unknown>) {
   const text = JSON.stringify(facts)
   if (text === lastFrame) return
@@ -397,7 +317,6 @@ function frame($: EngineInterface, facts: Record<string, unknown>) {
   log($, 'debug', 'pane drawn', facts)
 }
 
-// Sends the picture again, for a terminal that lost it.
 async function redraw($: EngineInterface) {
   log($, 'info', 'redraw pressed')
   await update($, redraws, n => n + 1)
@@ -420,8 +339,6 @@ async function panBy($: EngineInterface, diagram: Diagram, dx: number, dy: numbe
   await update($, view, v => pan(v, at, room, dx, dy))
 }
 
-// The wheel zooms rather than scrolls; the arrow keys arrive here too, with
-// no pointer, and pan.
 export async function scrollPane($: EngineInterface, e: UiScrollInput) {
   const diagram = await showing($)
   if (!diagram || !shown) return {}
@@ -470,27 +387,20 @@ function drawLog($: EngineInterface, e: RenderInput<'Pane', 'terminal'>) {
   )
 }
 
-// ---- drawing: what to show (data), where it goes (layout), the tree (view)
-
 type Shown =
   | { kind: 'log' }
   | { kind: 'empty'; inView: string }
-  // A PNG the cache lost, drawn again off the render path; `error` once that failed.
   | { kind: 'redrawing'; diagram: Diagram; error?: string }
   | { kind: 'diagram'; inView: string; list: Diagram[]; index: number; diagram: Diagram; view: View; png: string; imageKey: string }
 
-// Diagrams being drawn again, and why the last try failed, by id.
 const repairing = new Set<string>()
 const repairFailed = new Map<string, string>()
 
-// Draws a lost PNG again from its source (mmdc, up to 60 s), then puts it
-// back in the tabs, which draws the pane again.
 async function repair($: EngineInterface, saved: Diagram) {
   if (repairing.has(saved.id)) return
   repairing.add(saved.id)
   try {
     const drawn = await ensureRendered($, saved)
-    // Its bytes held now, so the draw this brings on needn't look again.
     source = { file: drawn.file, base64: (await $.fs.read(drawn.file, { as: 'bytes' })).base64 }
     await update($, diagrams, all => all.map(d => (d.id === saved.id ? drawn : d)))
     log($, 'info', 'diagram redrawn', { id: saved.id, title: saved.title })
@@ -517,17 +427,14 @@ async function paneData($: EngineInterface, e: RenderInput<'Pane', 'terminal'>):
   const index = Math.min(await read($, current), list.length - 1)
   const diagram = list[index]
   if (!diagram) return { kind: 'empty', inView }
-  // Read here, so a redraw press after a failure redraws this too.
   const imageKey = `diagram-${await read($, redraws)}-${viewSwitches}`
   if (source.file !== diagram.file) {
     const found = await $.fs.stat(diagram.file).catch(() => undefined)
     if (found?.kind !== 'file') {
       const error = repairFailed.get(diagram.id)
-      // After this draw, as a write while drawing is refused.
       if (!error && !repairing.has(diagram.id)) $.clock.after(0, () => void repair($, diagram))
       return { kind: 'redrawing', diagram, error }
     }
-    // Bytes rather than a path: iTerm2 and tmux draw a file source as its alt.
     const { base64 } = await $.fs.read(diagram.file, { as: 'bytes' })
     source = { file: diagram.file, base64 }
     log($, 'debug', 'image read', { path: diagram.file, kib: Math.round((base64.length * 3) / 4 / 1024) })

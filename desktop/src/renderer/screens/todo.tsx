@@ -1,6 +1,3 @@
-// Todo: the list across every repo, filed by Claude or added by hand, and
-// handed to agents a few at a time.
-
 import { useState } from 'preact/hooks'
 import { type Agent, act, ago, call, enc, home, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Seg, Thumbs, usePasted } from '../ui.tsx'
@@ -9,14 +6,10 @@ import { type Editable, TodoForm } from './todoform.tsx'
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
 type List = { todos: Todo[]; categories: string[]; types: string[] }
 const CAT_COLOR: Record<string, string> = { bug: 'var(--red)', feature: 'var(--patina)', 'follow-up': 'var(--yellow)', docs: 'var(--blue)', question: 'var(--mauve)', other: 'var(--subtext0)' }
-// The agent a todo was handed to: dominusd finds it as Todo's g does
-// (services/todos/agent.ts), with the tab server's start time this window
-// doesn't have, so a pane id a restarted server reused isn't taken for it.
 const handedTo = (t: { handoff: Todo['handoff'] }, agents: readonly Agent[]): Agent | undefined => {
   const id = t.handoff?.agentId
   return id ? agents.find(a => a.id === id) : undefined
 }
-// Done today is since midnight.
 const startOfDay = (now = Date.now()) => new Date(now).setHours(0, 0, 0, 0)
 
 export function TodoScreen() {
@@ -29,24 +22,14 @@ export function TodoScreen() {
   const [text, setText] = useState('')
   const { images, paste, remove, clear } = usePasted('todo')
   const [sel, setSel] = useState<Set<string>>(new Set())
-  // Not chosen: dominusd starts it as Settings › Todo › Hand-off says.
   const [where, setWhere] = useState<'worktree' | 'branch' | null>(null)
   const [, addOnce] = useOnce()
-  // What a hand-off does unless you choose: Settings › Todo › Hand-off.
   const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
   const handoffWhere = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'todo.handoff.branch')?.value === 'branch' ? 'branch' : 'worktree'
   const [showDone, setShowDone] = useState(false)
-  // The form open now: adding by hand, or editing this todo.
   const [form, setForm] = useState<'add' | Editable | null>(null)
   if (!data) return <Empty>Reading the list…</Empty>
-  // "This repo" is the agent you opened last's, else your newest agent's;
-  // with none, dominusd files in Settings' Default folder.
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
-  // The todo root that holds it: the root itself or a folder under it, never
-  // a sibling that only shares the start (~/x/api2 isn't in ~/x/api), and
-  // never a todo with no root at all. The deepest such root, and a folder
-  // that's no repo (a todo added from ~/projects) only as itself: an agent
-  // in ~/projects/api isn't in ~/projects' list.
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
   const hereRoot = data.todos.filter(holds).map(t => t.root).sort((x, y) => y.length - x.length)[0] ?? here
   const inScope = data.todos.filter(t => scope === 'all' || t.root === hereRoot)
@@ -58,10 +41,7 @@ export function TodoScreen() {
     groups.set(g, [...(groups.get(g) ?? []), t])
   }
   const order = [...groups.keys()].sort((a, b) => (a === 'filing' ? -1 : b === 'filing' ? 1 : by === 'category' ? data.categories.indexOf(a) - data.categories.indexOf(b) : a.localeCompare(b)))
-  // The agent's own folder: dominusd finds its repo. With none (no agent
-  // open), it files in Settings' Default folder.
   const folder = here
-  // One at a time: a double click would start two filers.
   const fileIt = () =>
     addOnce(async () => {
       const res = await act('POST', '/v1/todos/file', { text, folder, images: images.map(({ path }, i) => ({ n: i + 1, path })) })
@@ -72,12 +52,8 @@ export function TodoScreen() {
     })
   const chosen = open.filter(t => sel.has(t.id))
   const handOff = async () => {
-    // One call per repo: each todo's agent starts in the repo it belongs to.
     const roots = new Map<string, string[]>()
     for (const t of chosen) roots.set(t.root, [...(roots.get(t.root) ?? []), t.id])
-    // What wasn't handed off stays chosen, so Hand off can be pressed again
-    // for it, and only that: one call answers for its whole repo, so which
-    // todos went is read from the list (a hand-off since this one began).
     await once(async () => {
       const began = Date.now()
       for (const [root, ids] of roots) await act('POST', '/v1/todos/handoff', { todoIds: ids, folder: root, ...(where ? { inWorktree: where === 'worktree' } : {}) })
@@ -105,8 +81,6 @@ export function TodoScreen() {
           <span style={{ fontSize: 11.5, color: t.filing === 'failed' ? 'var(--red)' : t.filing || t.handoff ? 'var(--blue)' : 'var(--subtext0)' }}>{meta}</span>
         </div>
         <span style={{ display: 'flex', gap: 6 }}>
-          {/* Drop takes back a filing only: a row drawn before the filer finished
-              would otherwise delete the todo it filed under the same id. */}
           {t.filing === 'filing' && (
             <button type="button" class="b b-line" onClick={() => void onlyOne(`drop:${t.id}`, () => act('DELETE', `/v1/todos/${enc(t.id)}?ifFiling=true`))}>
               Drop
@@ -132,7 +106,6 @@ export function TodoScreen() {
               Hand off
             </button>
           )}
-          {/* Not while Claude files it: the filer writes the same todo. */}
           {!t.filing && (
             <button type="button" class="b b-line" onClick={() => setForm(t)}>
               Edit
@@ -218,8 +191,6 @@ export function TodoScreen() {
           </div>
         )}
       </div>
-      {/* The pictures pasted go with a todo added by hand, as with File it,
-          rather than riding along on the next one. */}
       {form && (
         <TodoForm
           categories={data.categories}

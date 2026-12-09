@@ -1,16 +1,8 @@
 #!/usr/bin/env bash
-# install.sh's links and copies: ~/.local/share/dominus, the KDE tray
-# widget, the prompts and .env. install.sh sets DEST, BACKUP_ROOT,
-# PROMPTS_DEST and ENV_DEST, which all lie under DOMINUS_TARGET in a dry run,
-# so this writes nowhere else.
 set -e
 
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
-# ~/.local/share/dominus is this checkout, as one link: the plugin's hooks
-# and MCP server, its skills and the Agents widget run the backend's scripts
-# through it (~/.local/share/dominus/backend/bin/…), and find the install's
-# .env beside it. Anything else there goes to the backups.
 data="$DEST/.local/share"
 mkdir -p "$data"
 if [ -e "$data/dominus" ] && [ ! -L "$data/dominus" ]; then
@@ -25,19 +17,11 @@ else
   echo "  link    ~/.local/share/dominus (this checkout)"
 fi
 
-# The Agents tray widget is linked as one folder, not file by file: Plasma
-# refuses a widget whose files are links that lead outside its folder ("path
-# traversal"), and then says the package doesn't exist. DOMINUS_WIDGET=off
-# (the walkthrough's answer, or no Plasma 6) leaves it out, and takes away
-# the link to it made before.
 widgets="$DEST/.local/share/plasma/plasmoids"
 widget="$widgets/dev.dotfiles.agents"
 if [ "${DOMINUS_WIDGET:-on}" != off ]; then
   mkdir -p "$widgets"
   if [ -d "$widget" ] && [ ! -L "$widget" ]; then
-    # A folder of per-file links into this repo, from before, is replaced.
-    # Anything else goes to the backups, not beside it, where Plasma would
-    # find a second widget with the same Id.
     if [ -z "$(find "$widget" ! -type d ! -lname "$repo/*" -print -quit)" ]; then
       rm -r "$widget"
     else
@@ -48,7 +32,6 @@ if [ "${DOMINUS_WIDGET:-on}" != off ]; then
   fi
   ln -sfn "$repo/plasmoid/dev.dotfiles.agents" "$widget"
   echo "  link    ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (the folder)"
-  # Its icon in Add Widgets, the Dominus gear, comes from the icon theme.
   icons="$DEST/.local/share/icons/hicolor/scalable/apps"
   mkdir -p "$icons"
   ln -sfn "$repo/theme/dominus.svg" "$icons/dominus.svg"
@@ -64,13 +47,8 @@ copy_prompt_examples "$repo/backend/prompts" "$PROMPTS_DEST"
 echo "  copied  any missing prompts/*.md from their .example to ${PROMPTS_DEST/#$HOME/\~}"
 copy_env_example "$repo" "$ENV_DEST"
 
-# A dominusd already running keeps serving the code it started with: it is
-# stopped, and the next client to ask (the tray, the app) starts the new
-# one. Only while that pid is still a dominusd, and never in a dry run.
 if [ "$DEST" = "$HOME" ] && pid=$(cat "$AH_DOMINUSD_PID" 2>/dev/null) &&
   tr '\0' ' ' <"/proc/$pid/cmdline" 2>/dev/null | grep -q 'daemon/dominusd\.ts'; then
   kill "$pid" && echo "  stopped dominusd ($pid): the next client starts the new one"
 fi
-# The record of starts that failed (core/api.ts's backoff) was for the old
-# code: the new one is tried at once rather than up to a minute later.
 if [ "$DEST" = "$HOME" ]; then rm -f "$AH_API.failed"; fi

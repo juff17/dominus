@@ -1,7 +1,3 @@
-// In the shapes Claude Code writes (as daemon.test.ts feeds model.ts).
-// The watch keeps only sessions whose pid is a live process, so the caller
-// passes live pids: its own for most, a tmux pane's for the tab session.
-
 import { join } from 'node:path'
 
 const M = 60_000
@@ -36,27 +32,21 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
     return file
   }
 
-  // A tab waiting on a permission prompt: Claude's own pane on the tab server.
   session('tabperm', { pid: panePid, tmux: pane, status: 'waiting', statusUpdatedAt: ms(7) }, [
     user(10, 'Fix the build'),
     assistant(8, [tool('b1', 'Bash', { command: 'npm run build' })]),
   ])
-  // Working, with a tool running; its transcript in another project folder.
   session(
     'busy',
     { pid: runner, status: 'busy', cwd: cwd('jstack'), statusUpdatedAt: ms(12) },
     [{ type: 'custom-title', customTitle: 'Parser work', timestamp: iso(13) }, user(12, 'Refactor the parser'), assistant(2, [tool('r1', 'Read', { file_path: join(cwd('jstack'), 'src', 'parse.js') })])],
     { project: 'elsewhere' },
   )
-  // Finished and not yet looked at; and one you looked at since.
   session('done', { pid: runner, statusUpdatedAt: ms(15) }, [user(20, 'Fix the login bug'), assistant(15, text('**Merged** the fix.'), { stop_reason: 'end_turn' })])
   session('seen', { pid: runner, statusUpdatedAt: ms(40) }, [user(45, 'Tidy up'), assistant(40, text('Tidied.'), { stop_reason: 'end_turn' })])
-  // A background job and the tab parked on it: one agent.
   session('bgjob', { pid: runner, kind: 'bg', jobId: 'job1', status: 'busy', name: 'nightly', nameSource: 'flag', statusUpdatedAt: ms(5) }, [user(6, 'Run the nightly')])
   session('parkedtab', { pid: runner, parkedJobId: 'job1', status: 'idle' }, [user(50, 'old')])
-  // A tab parked on a job that's gone is idle.
   session('orphanpark', { pid: runner, parkedJobId: 'gone-job', status: 'busy', statusUpdatedAt: ms(9) }, [user(9, 'orphan')])
-  // A waiting session whose own turn ended, asked through a background subagent.
   session('subperm', { pid: runner, status: 'waiting', statusUpdatedAt: ms(3) }, [
     user(30, 'Review the PR'),
     assistant(29, [tool('a1', 'Agent', { description: 'Run the tests', run_in_background: true })]),
@@ -72,8 +62,6 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
     user(5, 'Add a cache'),
     assistant(4, [tool('q1', 'AskUserQuestion', { questions: [{ question: 'Which database?\nPick one.' }] })]),
   ])
-  // Monitors: one whose command runs (watching), one whose doesn't (stale),
-  // one that expired; and a session whose monitor saw [failed].
   session('monwatch', { pid: runner, kind: 'bg', jobId: 'job2', statusUpdatedAt: ms(20), startedAt: ms(60) }, [
     user(30, 'watch things'),
     assistant(29, [tool('m1', 'Monitor', { command: `${monitorCmd} 2>&1`, description: 'live one' })]),
@@ -93,7 +81,6 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
     user(3, note('f1', '[failed] test:unit id=9 https://gitlab.example.com/g/r/-/jobs/9')),
     assistant(3, text('It failed.'), { stop_reason: 'end_turn' }),
   ])
-  // Left out: a dead pid, a reused pid (start time differs), a file without a pid.
   session('dead', { pid: deadPid, status: 'busy' }, [user(1, 'x')])
   session('reused', { pid: runner, procStart: '1', status: 'busy' }, [user(1, 'x')])
   box.write(join(box.claude, 'sessions', 'broken.json'), '{ not json')

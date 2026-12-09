@@ -1,5 +1,3 @@
-// Runs against a fake fetch answering from the fixtures below, never a real
-// Jira site.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
@@ -114,7 +112,6 @@ test('the board copies the columns, picks the newest active sprint and splits un
   assert.equal(b.sprint?.name, 'Sprint 42')
   assert.deepEqual(b.others, ['Sprint 41b'])
   assert.equal(b.next?.name, 'Sprint 43')
-  // ENG-3's status is in no column, so it's hidden; ENG-4 is someone else's.
   assert.deepEqual(
     b.unassigned.map(t => t.key),
     ['ENG-1'],
@@ -140,8 +137,6 @@ test('the issue call asks only for unassigned or mine, with the team when one is
   assert.equal(sprintJql(''), '(assignee is EMPTY OR assignee = currentUser())')
 })
 
-// Jira answers 400 to a key in reconcileIssues ("Failed to convert"), and
-// the service asks again with every read until one passes.
 test('tickets to reconcile go to Jira as the issue ids read before, and a key not read yet is left out', async () => {
   const { fetch, calls } = fakeFetch(ANSWERS)
   const jira = jiraClient({ config: CONFIG, fetch, log: quiet })
@@ -254,13 +249,11 @@ test('a column is started only when every status in it is in progress, and the s
   assert.deepEqual(columnPhase(['', ''], 3, 4), { phase: 'done', started: false })
   const meta = parseMeta(BOARD_CONFIG, STATUSES)
   assert.equal(startedColumn(meta.columns)?.name, 'In Progress')
-  // "Selected for Development" is still to do, so started is the one after it.
   const withSelected = parseMeta(
     { columnConfig: { columns: [{ name: 'Backlog', statuses: [{ id: '1' }] }, { name: 'Selected', statuses: [{ id: '9' }] }, ...BOARD_CONFIG.columnConfig.columns.slice(1)] } },
     STATUSES,
   )
   assert.equal(startedColumn(withSelected.columns)?.name, 'In Progress')
-  // Without categories nothing is known to be started.
   assert.equal(startedColumn(parseMeta(BOARD_CONFIG, []).columns), undefined)
 })
 
@@ -327,7 +320,6 @@ test('the scout reads the key, title, epic, components, labels and description',
   assert.equal(scoutText({ ...ticket, parent: undefined }, null), 'ENG-7: Retry failed payouts')
 })
 
-// ------------------------------------------------------------ moving
 
 const transition = (id: string, to: string, name: string, fields: Record<string, unknown> = {}) => ({ id, name, to: { id: to, name }, isAvailable: true, fields })
 
@@ -352,7 +344,6 @@ test('a move with no transition to the column, or only ones that ask for fields,
   const r2 = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: fields.fetch, log: quiet }).move('ENG-1', ['5'])
   assert.deepEqual(!r2.ok && [r2.refused, r2.fields], ['needs-fields', ['Resolution']])
   assert.ok(!fields.calls.some(c => c.method === 'POST'))
-  // One that asks for nothing, or only for fields with defaults, is taken over one that asks.
   const defaulted = { resolution: { required: true, name: 'Resolution', hasDefaultValue: true } }
   const either = fakeFetch({ '/transitions': { transitions: [transition('61', '5', 'Done', resolution), transition('62', '5', 'Done', defaulted)] } })
   const r3 = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: either.fetch, log: quiet }).move('ENG-1', ['5'])

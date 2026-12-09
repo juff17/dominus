@@ -1,8 +1,3 @@
-// Picks the one repo a piece of work belongs in before its agent starts, so
-// the agent starts in that repo and its sandbox covers it alone, not every
-// repo under the folder. A claude -p with only Read, Grep and Glob does the
-// picking: it can't write anything, and its answer must name a listed repo.
-
 import { isRecord } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import type { Runner } from '../core/proc.ts'
@@ -13,11 +8,7 @@ import { fitEffort } from '../settings/models.ts'
 const log = logger('locate')
 
 export type LocateOptions = { model: string; effort: string; timeoutSecs: number; depth: number }
-// `work` is what the agent will do, as the scout reads it: a ticket's key,
-// summary and description, or a todo. `root` is the folder holding the repos.
 export type LocateAsk = { id: string; work: string; root: string }
-// `candidates` are the repos that might fit, best first. Every path in a
-// result is one of the repos under root.
 export type Located = { ok: true; repo: string; sure: boolean; candidates: string[] } | { ok: false; err: string; candidates: string[] }
 
 const schema = (repos: readonly string[]) => ({
@@ -31,8 +22,6 @@ const schema = (repos: readonly string[]) => ({
   },
 })
 
-// --tools is variadic, so options that take one value come after it and the
-// prompt goes last.
 export function scoutArgv(work: string, repos: readonly string[], opts: LocateOptions): string[] {
   const argv = ['-p', '--tools', 'Read,Grep,Glob', '--strict-mcp-config', '--permission-mode', 'dontAsk', '--no-session-persistence', '--output-format', 'json']
   argv.push('--json-schema', JSON.stringify(schema(repos)))
@@ -42,8 +31,6 @@ export function scoutArgv(work: string, repos: readonly string[], opts: LocateOp
   return argv
 }
 
-// claude -p --output-format json prints one object; the answer is in its
-// structured_output, which a run that didn't finish leaves out.
 export function readLocated(out: string, repos: readonly string[]): Located {
   let v: unknown
   try {
@@ -64,9 +51,6 @@ export function readLocated(out: string, repos: readonly string[]): Located {
   return { ok: true, repo, sure: answer.sure === true, candidates }
 }
 
-// exit is null when claude didn't start or the timeout's signal ended it.
-// With no stderr, execFile's message is the whole command, prompt and all,
-// which stays out of the log.
 function failure(err: string, exit: number | null, timeoutSecs: number): string {
   if (exit === null) return /ENOENT/.test(err) ? 'claude not found' : `gave up after ${timeoutSecs} s`
   const first = err.split('\n')[0] ?? ''
@@ -75,7 +59,6 @@ function failure(err: string, exit: number | null, timeoutSecs: number): string 
 
 export async function locate(ask: LocateAsk, opts: LocateOptions, claude: string, run: Runner, now: () => number = Date.now): Promise<Located> {
   const repos = reposUnder(ask.root, opts.depth)
-  // No choice to make: no scout.
   if (repos.length === 0) return { ok: false, err: 'no git repos in the folder', candidates: [] }
   if (repos.length === 1) return { ok: true, repo: repos[0], sure: true, candidates: repos }
   const started = now()

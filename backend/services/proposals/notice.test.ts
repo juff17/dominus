@@ -1,6 +1,3 @@
-// The notice kind: what a pipeline watcher tells you about a failure it
-// can neither fix nor retry. It holds the job, the cause and the fix, and
-// is only ever dismissed.
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -70,7 +67,6 @@ test('a notice always asks, is never approved, and is dismissed', async () => {
       kind: name => (name === 'notice' ? notice : undefined),
       exec: cx.exec,
       fetch: cx.fetch,
-      // Even with every kind set to run on its own.
       settings: () => ({ 'approvals.notice': 'auto', 'monitors.pipelines.autoRetry': true }),
       env: {},
       now: () => 1000,

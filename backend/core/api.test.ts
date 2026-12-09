@@ -1,11 +1,3 @@
-// The API client against a fake dominusd on a Unix socket in a temp folder.
-// Safety: events() is handed an `ensure` that only asks, so nothing starts
-// a real dominusd but the last test, which starts it from a child process
-// whose environment is a sandbox (its own runtime and Claude folders,
-// private tmux socket names and a tmux stub first on PATH), and checks the
-// dominusd it stops is the sandbox's, from /proc/<pid>/environ.
-//   node --test backend/core/api.test.ts
-
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -27,8 +19,6 @@ const until = async (ok: () => boolean, ms = 3000) => {
   return ok()
 }
 
-// A fake dominusd: /v1/health answers, /v1/events holds each stream open in
-// `streams` for the test to write to.
 function fake(sock: string) {
   const streams: ServerResponse[] = []
   const server: Server = createServer((req, res) => {
@@ -51,7 +41,6 @@ function fake(sock: string) {
   return { streams, ready, stop }
 }
 
-// Never with a socket that's down: ensureApi would start the real dominusd.
 test('a socket that answered moments ago is up without asking its health', async () => {
   const sock = join(TMP, 'fresh.sock')
   let health = 0
@@ -66,7 +55,6 @@ test('a socket that answered moments ago is up without asking its health', async
     assert.equal(await ensureApi(sock), true)
     assert.equal(await ensureApi(sock), true)
     assert.equal(health, 0)
-    // A body that says JSON and isn't: the text, not a call that never settles.
     assert.deepEqual(await call('GET', '/bad', undefined, sock), { status: 200, type: 'application/json', body: '{not json' })
   } finally {
     await new Promise<void>(r => server.close(() => r()))
@@ -92,7 +80,6 @@ test('call sends JSON and reads JSON back', async () => {
   }
 })
 
-// The desktop app's uploads and pictures go through the same call.
 test('call sends bytes of their own type, and reads a picture back as bytes', async () => {
   const sock = join(TMP, 'bytes.sock')
   let got = { type: '', bytes: 0 }
@@ -116,32 +103,26 @@ test('call sends bytes of their own type, and reads a picture back as bytes', as
   }
 })
 
-// Nothing answers and the dominusd named isn't there: no start, and no wait.
 test('a dominusd that is missing is not started, and says so at once', async () => {
   const started = Date.now()
   assert.equal(await ensureApi(join(TMP, 'nobody.sock'), 5000, join(TMP, 'no-such-dominusd')), false)
   assert.ok(Date.now() - started < 1000)
 })
 
-// The tray is a new process each poll, so the wait between starts lives in a
-// file beside the socket, which a fresh process reads too.
 test('a failed start waits longer each time in a row, from a record every process shares, cleared once it answers', async () => {
   assert.deepEqual([1, 2, 3, 4, 9].map(retryAfter), [10_000, 20_000, 40_000, 60_000, 60_000])
   const sock = join(TMP, 'backoff.sock')
   const record = () => JSON.parse(readFileSync(failedFile(sock), 'utf8'))
   assert.equal(await ensureApi(sock, 200, join(TMP, 'no-such-dominusd')), false)
   assert.equal(record().n, 1)
-  // Two in a row, the last 15 s ago: the next waits 20 s, so nothing starts.
   writeFileSync(failedFile(sock), JSON.stringify({ n: 2, at: Date.now() - 15_000 }))
   const started = Date.now()
   assert.equal(await ensureApi(sock, 2000, '/bin/true'), false)
   assert.ok(Date.now() - started < 1000, 'no wait for a start that was never made')
   assert.equal(record().n, 2)
-  // 25 s ago: it starts one (that never answers) and counts it.
   writeFileSync(failedFile(sock), JSON.stringify({ n: 2, at: Date.now() - 25_000 }))
   assert.equal(await ensureApi(sock, 200, '/bin/true'), false)
   assert.equal(record().n, 3)
-  // A record from the future (the clock stepped back) holds nothing back.
   writeFileSync(failedFile(sock), JSON.stringify({ n: 3, at: Date.now() + 600_000 }))
   const blocked = Date.now()
   assert.equal(await ensureApi(sock, 200, '/bin/true'), false)
@@ -185,9 +166,6 @@ test('events: up, each event whole even split across writes, then down when it d
   }
 })
 
-// The real thing, once: a client in a sandboxed child process starts the
-// real dominusd, which inherits the sandbox, answers, and writes its first
-// state there.
 const API = join(fileURLToPath(new URL('.', import.meta.url)), 'api.ts')
 
 function sandbox() {

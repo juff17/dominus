@@ -1,8 +1,3 @@
-// The tray command against a fake dominusd: a real HTTP server on a Unix
-// socket in a temp folder, answering what each test says. The commands run
-// in this process, with their own deps, so nothing starts a real dominusd.
-//   node --test plasmoid/tray/tray.test.ts
-
 import assert from 'node:assert/strict'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { type IncomingMessage, type ServerResponse, createServer } from 'node:http'
@@ -18,7 +13,6 @@ after(() => rmSync(TMP, { recursive: true, force: true }))
 type Hit = { method: string; path: string; body: unknown }
 type Answer = (h: Hit) => { status: number; body: unknown }
 
-// A fake dominusd: each request is recorded and answered by `answer`.
 async function fake(answer: Answer) {
   const sock = join(TMP, `api-${Math.random().toString(36).slice(2)}.sock`)
   const hits: Hit[] = []

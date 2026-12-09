@@ -1,6 +1,3 @@
-// The repo finder's question (agents/locate.ts): which of these repos the
-// work belongs in. Its answer comes back to a JSON schema of the same repos.
-
 export function scoutPrompt(work: string, repos: readonly string[]): string {
   return [
     'Pick the one git repo this work belongs in. Read the READMEs, manifests and code of the repos below as much as you need, and nothing outside them.',

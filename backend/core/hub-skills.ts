@@ -1,8 +1,3 @@
-// The hub's skills (pr-babysit, pipeline-watch, log-watcher, todo) come from
-// its own Claude Code plugin, plugins/dominus/, where a prompt names a skill as
-// /dominus:<skill>. Sessions started before the plugin named them bare
-// (/pr-babysit), so what reads a prompt back accepts both.
-
 import { join } from 'node:path'
 
 import { isRecord, readJson } from './json.ts'
@@ -13,7 +8,6 @@ import { t } from './text.ts'
 const log = logger('hub-skills')
 
 export const HUB_PLUGIN = 'dominus'
-// As install.sh installs it: the plugin from the marketplace of the same name.
 export const HUB_PLUGIN_ID = `${HUB_PLUGIN}@${HUB_PLUGIN}`
 
 type Read = { missing: true } | { missing: false; value?: unknown }
@@ -26,10 +20,6 @@ function readConfig(path: string): Read {
   return { missing: false }
 }
 
-// Without the plugin, a session started on /dominus:<skill> only says the
-// command doesn't exist, so the todo filer and monitor starts check first.
-// A file that can't be read or parsed counts as installed: a wrong "not
-// installed" would block work that might run.
 export function pluginInstalled(dir = CLAUDE_DIR): boolean {
   const list = readConfig(join(dir, 'plugins', 'installed_plugins.json'))
   if (list.missing) return false
@@ -43,10 +33,6 @@ export function pluginInstalled(dir = CLAUDE_DIR): boolean {
 
 export const pluginMissing = (): string => t('hub.pluginMissing')
 
-// The slash command that runs one of the hub's skills.
 export const skillCommand = (skill: string): string => `/${HUB_PLUGIN}:${skill}`
 
-// The slash command at the start of a prompt, as a pattern for one or more
-// skills (an alternation such as 'pr-babysit|log-watcher'), with or without the
-// plugin's name.
 export const skillAt = (skills: string): string => `^/(?:${HUB_PLUGIN}:)?(?:${skills})\\b`

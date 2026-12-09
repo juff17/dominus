@@ -1,16 +1,3 @@
-// What the proposal kinds' tests (backend/services/proposals/*.test.ts)
-// share: a fake gh and glab answering from routes, an Exec that sends gh and
-// glab to it and git to the real git, a clock, and the repo the push tests
-// push from.
-//
-// A route is keyed "METHOD path" or just "path", the path as passed on the
-// command line, query string included. A page-1 path (...per_page=100&page=1)
-// falls back to the path without the paging, and a later page with no route
-// of its own is an empty list. A route's value is printed as JSON, except an
-// object with `_exit`/`_stderr` (fail with that exit code and message) or
-// `_raw` (print this text as is). An unrouted GET fails with HTTP 404; an
-// unrouted POST prints nothing.
-
 import { spawnSync } from 'node:child_process'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,8 +5,6 @@ import { join } from 'node:path'
 import { type RunResult, run } from '../../../backend/core/proc.ts'
 import type { Clock, Exec } from '../../../backend/services/proposals/types.ts'
 
-// `json` is the body an --input file held, read as the call ran (the file
-// is gone after).
 export type Call = { cli: string; method: string; path: string; argv: string[]; fields: Record<string, string>; json?: unknown }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -84,8 +69,6 @@ export function fakeForge(routes: Record<string, unknown> = {}) {
 
 export type FakeForge = ReturnType<typeof fakeForge>
 
-// git as the tests' own user, with neither your global nor the system's
-// config (a signing key, hooks, a default branch) in the way.
 export const GIT_ENV: Record<string, string> = {
   GIT_AUTHOR_NAME: 't',
   GIT_AUTHOR_EMAIL: 't@t',
@@ -97,13 +80,10 @@ export const GIT_ENV: Record<string, string> = {
 
 const gitEnv = (): Record<string, string | undefined> => {
   const env: Record<string, string | undefined> = { ...process.env, ...GIT_ENV }
-  // A git hook running the tests exports these, which would point git at the
-  // hook's repo instead of the test's.
   for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_OBJECT_DIRECTORY', 'GIT_COMMON_DIR']) delete env[k]
   return env
 }
 
-// gh and glab to the fake, git to the real one; anything else isn't there.
 export function execWith(forge: FakeForge): Exec & { argv: string[][] } {
   const argv: string[][] = []
   const exec = async (args: string[], opts: { cwd?: string; timeoutMs?: number } = {}): Promise<RunResult> => {
@@ -115,8 +95,6 @@ export function execWith(forge: FakeForge): Exec & { argv: string[][] } {
   return Object.assign(exec, { argv })
 }
 
-// The approval's deadline with `left` seconds to go, as engine.ts's clock
-// says it.
 export const clock = (left = 170): Clock => ({
   left: () => left,
   inTime: what => {
@@ -130,8 +108,6 @@ export function git(cwd: string, ...args: string[]): string {
   return r.stdout.trim()
 }
 
-// A bare remote with feat, and a clone on babysit/91 two commits past it.
-// `lease` is feat's commit.
 export function gitRepo(root: string): { remote: string; clone: string; lease: string } {
   const remote = join(root, 'remote.git')
   const clone = join(root, 'clone')

@@ -1,21 +1,14 @@
-// Search or run: agents, monitors, PRs, tickets, todos, settings and
-// actions, found by what you type.
-
 import { useState } from 'preact/hooks'
 import { act, ask, go, openAgent, openDialog, say, useApi, useLive } from '../api.ts'
 import { autoFocus, Hit, ICON, Icon, Scrim, STATE } from '../ui.tsx'
 import { nameOf, whereOf } from './board.tsx'
 
-// `id` is what the row is (an agent's id, a monitor's key, a todo's id), which
-// stays while its text changes (an agent's current tool, a monitor's event).
 type Row = { id: string; glyph: string; color: string; text: string; sub: string; run: () => void }
 type Prs = { prs: { forge: string; repo: string; number: number; title: string; url: string }[] }
 type Todos = { todos: { id: string; title: string; repo: string; doneAt: number | null }[] }
 type Tickets = { tickets: { key: string; title: string }[] }
 type SettingsView = { sections: { id: string; name: string; rows: { key?: string; label?: string; head?: string }[] }[] }
 
-// As the hub does (services/agents.ts restartAllCheck): asks first, and
-// restarts only those it named, not one stopped since.
 async function restartStopped(agents: readonly { id: string; isStopped: boolean; jobId: string | null; isWatcher: boolean }[]): Promise<void> {
   const ids = agents.filter(a => a.isStopped && a.jobId && !a.isWatcher).map(a => a.id)
   if (!ids.length) return say({ isOk: false, message: 'No background agent is stopped' })
@@ -26,9 +19,6 @@ async function restartStopped(agents: readonly { id: string; isStopped: boolean;
 export function Palette() {
   const { snapshot } = useLive()
   const [q, setQ] = useState('')
-  // The highlighted row by what it is, not where it is: the lists change
-  // under it (an agent ends, the PRs load), and Enter must run the row the
-  // user picked. null is the first row.
   const [sel, setSel] = useState<string | null>(null)
   const prs = useApi<Prs>('/v1/prs')
   const todos = useApi<Todos>('/v1/todos?done=false')

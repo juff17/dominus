@@ -1,8 +1,3 @@
-// For every client of dominusd's API (the tray, the MCP server and the
-// desktop app's main process): start it when nothing answers on its socket,
-// call it, and follow its events. The desktop app, bundled, names the
-// dominusd to start itself (desktop/src/main/api.ts).
-
 import { spawn } from 'node:child_process'
 import { existsSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
@@ -14,28 +9,13 @@ import { authHeader } from './token.ts'
 
 const log = logger('client')
 
-// `type` is the reply's content type. The body is parsed JSON, the bytes of an
-// image, or else the text.
 export type ApiReply = { status: number; body: unknown; type?: string }
-// `raw` sends bytes of a type of their own (a picture) in place of a JSON body.
-// `key` is an Idempotency-Key: sent again with the same body, the call gets
-// the first one's reply rather than doing it twice (daemon/idempotency.ts).
-// `headers` go in place of your token's Authorization: the MCP server sends
-// its own token and its caller (backend/mcp/client.ts).
 export type CallOptions = { raw?: { bytes: Uint8Array; type: string }; timeoutMs?: number; key?: string; headers?: () => Record<string, string> }
 
-// When each socket last answered. A client asks before every call whether
-// dominusd is up (ensureApi); one that answered moments ago is taken as up,
-// so a client polling twice a second doesn't double its requests with health
-// checks. A call that can't connect forgets it at once.
 const FRESH_MS = 3000
 const heard = new Map<string, number>()
 const cantConnect = (err: unknown): boolean => ['ENOENT', 'ECONNREFUSED'].includes((err as NodeJS.ErrnoException)?.code ?? '')
 
-// A call that asks to wait for its action (?wait=true) hears nothing until
-// the action ends: an approval runs up to 3 minutes, a ticket's start looks
-// for its repo for 90 s. Cut off sooner, the client would say it failed
-// while dominusd went on and did it.
 export const WAIT_MS = 10 * 60_000
 export const waits = (path: string): boolean => /[?&]wait=true(&|$)/.test(path)
 export const CALL_MS = 30_000
@@ -49,8 +29,6 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
       res => {
         const parts: Buffer[] = []
         res.on('data', (d: Buffer) => parts.push(d))
-        // Node drops a reply cut off part way with no end and no error: the
-        // call would wait for good.
         res.on('error', reject)
         res.on('close', () => {
           if (!res.complete) reject(new Error('dominusd closed the connection part way through its answer'))
@@ -65,7 +43,6 @@ export function call(method: string, path: string, body?: unknown, socketPath = 
             try {
               parsed = JSON.parse(text)
             } catch (err) {
-              // The text as it came: the caller reads a problem from it as from any other body.
               log.warn('reply not json', { cmd: [method, path], status: res.statusCode, err })
             }
           }
@@ -91,13 +68,6 @@ const answers = async (socketPath: string): Promise<boolean> => {
   }
 }
 
-// Starts `dominusd` (bin/dominusd unless the caller names another) when
-// nothing answers, and waits up to `waitMs` for it. After a start that didn't
-// answer, clients only ask for a while, longer after each one that failed in
-// a row (10 s, 20 s, 40 s, then each minute): every poll of every open screen
-// would start another and wait for it. The tray is a new process each poll,
-// so the record is a file beside the socket, which every client shares, not
-// memory.
 export const RETRY_START_MS = 10_000
 const MAX_RETRY_MS = 60_000
 type Failed = { n: number; at: number }
@@ -115,9 +85,6 @@ function lastFailed(socketPath: string): Failed | null {
   return null
 }
 
-// `since` is when this try began: a failure another client recorded since
-// is the same outage (the tray and the desktop app both try at once), so
-// it's counted once.
 function noteFailed(socketPath: string, since: number): void {
   const was = lastFailed(socketPath)
   if (was && was.at >= since && was.at <= Date.now()) return
@@ -138,16 +105,12 @@ function clearFailed(socketPath: string): void {
   }
 }
 
-// One from the future (the clock stepped back) is stale.
 const tooSoon = (socketPath: string): boolean => {
   const f = lastFailed(socketPath)
   const now = Date.now()
   return !!f && f.at <= now && now - f.at < retryAfter(f.n)
 }
 
-// One start at a time per socket: a client's stream and its polls all
-// notice an outage at once, and each would start a dominusd and
-// wait for it.
 const starting = new Map<string, Promise<boolean>>()
 
 export function ensureApi(socketPath = file('api'), waitMs = 5000, dominusd = bin('dominusd')): Promise<boolean> {
@@ -191,10 +154,6 @@ async function startApi(socketPath: string, waitMs: number, dominusd: string): P
 export type ApiEvent = { type: string; data: unknown }
 const SILENT_MS = 60_000
 
-// Follows /v1/events until stopped. `connection` events say when the stream
-// is up ({ isUp: true }) and when it dropped ({ isUp: false, err }): then it
-// starts dominusd if it went away, and connects again, waiting longer each
-// time up to 10 s.
 export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'), ensure: (socketPath: string) => Promise<boolean> = ensureApi): () => void {
   let stopped = false
   let current: ReturnType<typeof request> | null = null
@@ -203,13 +162,9 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
     while (!stopped) {
       let err = ''
       if (await ensure(socketPath)) {
-        // Stopped while dominusd was starting: no stream opens after it.
         if (stopped) return
         err = await new Promise<string>(done => {
           const req = request({ socketPath, path: '/v1/events', method: 'GET', headers: { ...authHeader(), accept: 'text/event-stream' } }, res => {
-            // A refusal (no token yet, a token from before a restart) or an
-            // error is not a stream: up only once events can come, and the
-            // problem's title is why it's down, with the wait growing.
             if (res.statusCode !== 200 || !String(res.headers['content-type'] ?? '').startsWith('text/event-stream')) {
               let text = ''
               res.setEncoding('utf8')
@@ -222,8 +177,6 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
             log.debug('events connected', { path: socketPath })
             wait = 500
             let buf = ''
-            // dominusd beats every 15 s: silence past this is a dominusd
-            // that's wedged, which keeps the stream open but sends nothing.
             let silent = setTimeout(() => req.destroy(new Error('no word from dominusd')), SILENT_MS)
             res.on('close', () => clearTimeout(silent))
             res.setEncoding('utf8')
@@ -248,9 +201,6 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
                   log.warn('event not json', { type, err: errorMessage(e) })
                   continue
                 }
-                // A throw in the client's handler is its own bug, logged as
-                // that with its stack, not as dominusd sending bad JSON; the
-                // stream goes on.
                 try {
                   onEvent({ type, data: parsed })
                 } catch (e) {
@@ -279,14 +229,12 @@ export function events(onEvent: (e: ApiEvent) => void, socketPath = file('api'),
   }
 }
 
-// What a refused or failed reply says, as one line.
 function problemOf(status: number, text: string): string {
   try {
     const b = JSON.parse(text) as { title?: unknown; detail?: unknown }
     const said = [b.title, b.detail].filter(x => typeof x === 'string' && x).join(': ')
     if (said) return `${status} ${said}`
   } catch {
-    // Not a problem body: the status says it.
   }
   return `dominusd answered ${status}`
 }

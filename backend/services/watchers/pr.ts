@@ -1,23 +1,3 @@
-// dominus-watch-pr: watch a GitHub PR or GitLab MR and print one line per
-// event worth acting on, for pr-babysit.
-//
-// Polls through `gh api` / `glab api`, as the CLI is logged in for the host.
-// What has been told is kept in a cache file, so re-arming the watcher after
-// a Monitor timeout never repeats an event.
-//
-// Events: [watch] [saved] [settings] [setup] [busy] [auth] [error] [push]
-//         [failed] [manual] [stuck] [stage] [pipeline] [behind] [conflict]
-//         [comment] [review] [approval] [merged] [closed] [unwatched]
-//
-// [settings] says what Settings let the agent do on its own, again whenever
-// that changes. [approval] is a proposal of this session's settled in the
-// tray, the desktop app or by the agent itself. Facts the babysitting agent must not
-// lose (lease_sha, worktree, clone) are kept with --set in a notes file
-// beside the state, and printed again on the [watch] line.
-//
-// Pipeline events end with "| <progress>": every stage in pipeline order with
-// its state, e.g. "CI ✓ · QA ⏳ · EU".
-
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
@@ -60,12 +40,8 @@ import {
 } from './shared.ts'
 
 export const LOG = logger('watch_pr')
-// The name a skill runs it by, which a stop request's command holds.
 export const COMMAND = 'dominus-watch-pr'
-// How this module shows in a process's argv, which a take-over checks.
 const ENTRY = 'services/watchers/pr.ts'
-
-// ------------------------------------------------------------ snapshots
 
 export type Comment = { id: unknown; author: unknown; where: unknown; body: unknown; url: unknown; resolved: unknown; thread?: unknown }
 export type Review = { id: unknown; author: unknown; state: unknown; url: unknown }
@@ -86,14 +62,11 @@ export type Snap = {
   runs_open?: unknown
 }
 
-// What the watch needs of a forge: a stand-in in tests.
 export type PrForge = Pick<Forge, 'host' | 'project' | 'cli' | 'problem'> & {
   me(): Promise<string>
   snapshot(n: number): Promise<Snap>
 }
 
-// A branch name in an API path: escaped, but its slashes kept, as GitHub's
-// compare takes them.
 const branchPath = (ref: unknown): string => quote(textIn(ref, 'the base branch')).replace(/%2F/g, '/')
 
 export class PrGitHub extends GitHub {
@@ -133,12 +106,8 @@ export class PrGitHub extends GitHub {
     return snap
   }
 
-  // Check runs, outside CI statuses, and workflow runs waiting for a
-  // maintainer, as jobs.
   async checks(sha: unknown): Promise<Job[]> {
     const checks = (await this.pages(`${this.repo()}/commits/${show(sha)}/check-runs`, 'check_runs')).map(c => this.check(c))
-    // The combined status gives its first 30. A commit with more is read
-    // whole, or a red one past them would pass for green.
     const path = `${this.repo()}/commits/${show(sha)}/status`
     const combined = await this.api(path)
     let statuses = items(opt(combined, 'statuses', []), 'statuses')
@@ -152,7 +121,6 @@ export class PrGitHub extends GitHub {
       const id = opt(s, 'id')
       checks.push({
         id: `status:${context}`,
-        // Each status posted has its own id: a run again on this head is told again.
         run: filled(id) ? show(id) : '',
         name: context,
         group: context,
@@ -165,13 +133,9 @@ export class PrGitHub extends GitHub {
         allow_failure: false,
       })
     }
-    // A run waiting for first-time-contributor approval has no check runs
-    // yet. A workflow run still going whose jobs have no check runs yet keeps
-    // the head from reading as finished on the checks seen so far.
     const runs = items(opt(await this.api(`${this.repo()}/actions/runs?head_sha=${show(sha)}&per_page=100`), 'workflow_runs', []), 'workflow_runs')
     this.runsOpen = runs.some(r => !['completed', 'action_required'].includes(opt(r, 'status') as string))
     for (const r of runs) {
-      // GitHub says so in the conclusion, with the status completed.
       if (opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required') {
         checks.push({ id: `run:${show(need(r, 'id'))}`, name: `workflow ${show(need(r, 'name'))} (action required)`, status: 'manual', url: show(need(r, 'html_url')), waited: 0, allow_failure: false })
       }
@@ -179,14 +143,12 @@ export class PrGitHub extends GitHub {
     return checks
   }
 
-  // Every comment in the review threads on the diff, resolved or not.
   async threadComments(n: number): Promise<Comment[]> {
     const comments: Comment[] = []
     for (const t of await this.reviewThreads(n)) {
       const line = opt(t, 'line') || opt(t, 'originalLine')
       for (const c of items(need(need(t, 'comments'), 'nodes'), 'comments')) {
         const author = opt(c, 'author', {})
-        // GraphQL drops the "[bot]" suffix that REST logins carry.
         const bot = opt(author, '__typename') === 'Bot' ? '[bot]' : ''
         comments.push({
           id: `rc:${show(need(c, 'databaseId'))}`,
@@ -202,9 +164,6 @@ export class PrGitHub extends GitHub {
     return comments
   }
 
-  // [comments, reviews]: the conversation's comments and review summaries,
-  // then the approvals and change requests. Neither can be resolved, so
-  // they always count as open.
   async conversation(n: number): Promise<[Comment[], Review[]]> {
     const comments: Comment[] = []
     const reviews: Review[] = []
@@ -249,12 +208,10 @@ export class PrGitHub extends GitHub {
 
   async graphql(query: string, fields: [string, unknown][]): Promise<unknown> {
     const cmd = [this.cli, 'api', 'graphql', '--hostname', this.host, '-f', `query=${query}`]
-    // -F types numbers. -f keeps a cursor a string.
     for (const [k, v] of fields) cmd.push(typeof v === 'number' && Number.isInteger(v) ? '-F' : '-f', `${k}=${show(v)}`)
     return need(parseJson(await this.call(cmd)), 'data')
   }
 
-  // Resolved state exists only in GraphQL, not on the REST comments API.
   async reviewThreads(n: number): Promise<unknown[]> {
     const slash = this.project.indexOf('/')
     if (slash < 0) throw new ShapeError(`${this.project} isn't owner/name`)
@@ -341,13 +298,10 @@ export class PrGitLab extends GitLab {
 
 export const makeForge: Make = (kind, host, project) => (kind === 'github' ? new PrGitHub(host, project, LOG) : new PrGitLab(host, project, LOG))
 
-// [forge, number] of a PR or MR link, or null.
 export function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
   const p = parsePrUrl(url)
   return p ? [forgeFor(makeForge, p.repo) as PrGitHub | PrGitLab, p.number] : null
 }
-
-// ------------------------------------------------------------ settings
 
 const REBASE: Record<string, string> = {
   off: 'auto rebase off: rebase only for a conflict or when the host requires it',
@@ -361,8 +315,6 @@ const REPLY: Record<string, string> = {
   post: 'replies posted: propose each reply, it posts without asking',
 }
 
-// What Settings say the babysitting agent may do on its own, as [settings]
-// tells it.
 export function babysitSettings(): string {
   const s = settings()
   return [
@@ -372,17 +324,10 @@ export function babysitSettings(): string {
   ].join(', ')
 }
 
-// ------------------------------------------------------------ state
-
 export type PrState = State & { comments: Set<unknown>; resolved?: Set<unknown> }
 const SETS = ['comments', 'events'] as const
-// Not saved: set on a state from before "resolved" until its first report.
 export const UPGRADED = '_upgraded'
 
-// The state, or null. "resolved" came later: a state saved before it has
-// none, which mustn't make the whole state unreadable. Such a watcher never
-// kept a resolved thread's comments, so the replies made while it was
-// resolved are taken as read on its first poll.
 export function loadPrState(path: string): PrState | null {
   const state = loadState(path, SETS) as PrState | null
   if (state !== null) {
@@ -397,17 +342,13 @@ export function savePrState(path: string, state: PrState): void {
   saveState(path, { ...rest, resolved: state.resolved ?? new Set() }, [...SETS, 'resolved'])
 }
 
-// What tells one run of a check from another of the same id (a commit status
-// posted again), or ''.
 const runOf = (c: Job): string => (c.run ? `#${c.run}` : '')
 
 export type Note = (title: string, message: string) => void
 
-// The events one snapshot holds that `state` hasn't told yet.
 export function report(snap: Snap, state: PrState, me: string, stuckAfter: number, emit: Emit, note: Note = (t, m) => void trayNote(t, m, LOG)): void {
   const sha = textIn(snap.sha, 'the head sha')
   const sh = sha.slice(0, 8)
-  // Stages already finished when a head is first seen are not news.
   const fresh = (state.sha ?? null) !== sha
   const groups = stages(snap.checks)
   const line = progress(groups)
@@ -415,10 +356,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
 
   if (filled(state.sha) && state.sha !== sha) emit('push', `head moved to ${sh}`)
   state.sha = sha
-  // A conflict told for the last head says nothing of this one. Kept, a
-  // rebase pushed while the base moved on again would conflict with no word:
-  // the host is often still working out the new head's state on the first
-  // poll after it, so the clean state between the two is never seen.
   if (fresh) delete state.conflict
 
   const behind = snap.behind ?? null
@@ -430,11 +367,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
   }
   const lagging = filled(behind) || filled(rebase)
   if (rebase !== null) {
-    // [lagging, rebase, behind, head] as last told. Told again while it
-    // stays behind, whenever it falls further behind or its head moves (a
-    // push landed, but the base had moved on meanwhile): each time the
-    // babysitter rebases onto the newest base, and its new push replaces
-    // the one waiting. A state from before the last two counts as told now.
     const prev = Array.isArray(state.lagging) ? state.lagging : []
     const [wasLagging = false, wasRebase = false] = prev
     const toldBehind = prev.length >= 4 ? prev[2] : behind
@@ -461,7 +393,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
 
   const finished = blocking.length > 0 && !blocking.some(c => UNFINISHED.has(c.status)) && !filled(snap.runs_open)
   for (const g of groups) {
-    // The pipeline event carries the last stages, so they are not sent twice.
     if (g.done && once(state, `${sha}:stage:${g.name}`) && !(fresh || finished)) {
       emit('stage', `${g.name} ${g.status} for ${sh} | ${progress(groups, g.name)}`)
       if (settings()['prBabysit.notifyStage']) note(`${show(snap.branch)}: ${g.name} ${g.status}`, progress(groups, g.name))
@@ -471,8 +402,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     const failed = blocking.filter(c => c.status === 'failed').map(c => c.name)
     const canceled = blocking.filter(c => c.status === 'canceled').map(c => c.name)
     const [result, names] = failed.length ? ['failed', failed] : canceled.length ? ['canceled', canceled] : ['passed', []]
-    // Told again when more checks finish than were seen at first, and when a
-    // retried job (a new id) or a status posted again ends, even as before.
     const runs = createHash('sha1')
       .update(
         blocking
@@ -493,9 +422,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
     if (r.author !== me && once(state, `review:${show(r.id)}`)) emit('review', `@${show(r.author)} ${show(r.state)} ${show(r.url)}`)
   }
 
-  // A resolved thread's comments, when first seen, are kept aside: told if
-  // it's reopened, not now. One added to a thread seen before is news even
-  // while it's resolved, as a reply to a resolved thread doesn't reopen it.
   if (!state.resolved) state.resolved = new Set()
   const quiet = state.resolved
   if (filled(state[UPGRADED])) {
@@ -516,9 +442,6 @@ export function report(snap: Snap, state: PrState, me: string, stuckAfter: numbe
   }
 }
 
-// ------------------------------------------------------------ the clone
-
-// The clone's remote for the PR's repo, or null.
 export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: string, git: (cwd: string) => Promise<string> = c => callFor(LOG)(['git', 'remote', '-v'], c)): Promise<string | null> {
   let out: string
   try {
@@ -527,8 +450,6 @@ export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: st
     if (err instanceof ApiError || err instanceof AuthError || isSystemError(err)) return null
     throw err
   }
-  // A remote's port is its ssh or https port, not the web one, so only the
-  // host name is compared.
   const wantHost = forge.host.split(':')[0].toLowerCase()
   const wantProject = forge.project.toLowerCase()
   const byPath = new Set<string>()
@@ -542,23 +463,13 @@ export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: st
     const alias = !host.includes('.') || host.toLowerCase().startsWith(`${wantHost}-`) || host.toLowerCase().startsWith(`${wantHost}_`)
     if (project.toLowerCase() === wantProject && alias) byPath.add(name)
   }
-  // An ssh host alias (git@github-work:org/repo, for a second identity)
-  // names no web host: the one remote with the project's path is it.
   return byPath.size === 1 ? [...byPath][0] : null
 }
 
-// ------------------------------------------------------------ the lock
-
-// How long a re-arm waits for the same session's older watcher to let go.
 export const TAKEOVER_S = 10
 
-// Not a .json: sessionState() clears the PR's other *.json files.
 export const holderPath = (base: string): string => `${base}.lock-holder`
 
-// Whether `pid` is a watcher of this PR for `session`, so a pid the holder
-// file names that now belongs to something else is never signalled. The pid
-// means something only while both watchers share a pid namespace, which they
-// do: the hub never sandboxes a monitor's session.
 export function isWatcher(pid: number, session: string, readArgv: (pid: number) => string[] = p => readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0')): boolean {
   let argv: string[]
   try {
@@ -570,10 +481,6 @@ export function isWatcher(pid: number, session: string, readArgv: (pid: number) 
   return named && (argv.includes(`--session=${session}`) || argv.some((a, i) => a === '--session' && argv[i + 1] === session))
 }
 
-// The PR's lock, which one session's watcher holds at a time, or null while
-// another session's holds it. A re-arm can start while the watcher it
-// replaces is still being stopped: the same session's older watcher is
-// stopped and waited for, so the re-arm takes over rather than end at [busy].
 export async function takeLock(base: string, session: string, sleep: Sleep = sleepS, waitS = TAKEOVER_S): Promise<Held | null> {
   const path = `${base}.lock`
   let lock = takePidLock(path)
@@ -588,7 +495,6 @@ export async function takeLock(base: string, session: string, sleep: Sleep = sle
     lock = await takeOver(path, held.pid, session, sleep, waitS)
   }
   if (lock) {
-    // Who holds it, for a re-arm of the same session to find.
     try {
       writeAtomic(holderPath(base), JSON.stringify({ session, pid: process.pid }))
     } catch (err) {
@@ -617,21 +523,12 @@ async function takeOver(path: string, pid: unknown, session: string, sleep: Slee
   return null
 }
 
-// ------------------------------------------------------------ the watch
-
 export const APPROVAL_CHECK = 2
-// While dominusd's mark for the PR stays as it was, the PR is still read
-// from the host this often: a job's wait for a runner grows with no mark
-// moving, and a status posted again with the same state moves none.
 export const FULL_READ_S = 300
-// What approvalOutcomes() has told about the folder, for the watcher's life.
 export const TOLD = new Set<string>()
 
 export type Outcomes = (key: string, session: string, tell?: Tell) => Outcome[]
 
-// The settled approvals not yet told, each given to `tell` before its
-// proposal leaves. A broken approvals folder mustn't end the watch. The
-// next check tries again, and the same error is told once.
 export function approvalOutcomes(forge: Pick<Forge, 'host' | 'project'>, n: number, session: string, tell?: Tell, read: Outcomes = outcomes): Outcome[] {
   try {
     return read(prKey(forge, n), session, tell)
@@ -651,7 +548,6 @@ type PrArgs = { url: string; cwd: string; interval: number; stuckAfter: number; 
 export type PrDeps = {
   write: Write
   sleep?: Sleep
-  // Stand-ins for tests.
   parseUrl?: (url: string) => [PrForge, number] | null
   findRemote?: (forge: PrForge, cwd: string) => Promise<string | null>
   preflight?: boolean
@@ -675,11 +571,8 @@ class Watch {
   failures = 0
   attached = false
   said: string | null = null
-  // dominusd's mark for the PR when this watch last read it, and when that
-  // was. null reads it at the next poll.
   mark: string | null = null
   readAt = 0
-  // Whether the last poll had a mark ('shared') or why not, to log a change.
   how: string | null = null
   readonly errorAfter: number
   readonly log: typeof LOG
@@ -699,18 +592,14 @@ class Watch {
     this.path = args.once ? null : sessionState(base, session, [notesPath(base, session)])
     this.state = (this.path ? loadPrState(this.path) : null) ?? { comments: new Set(), events: new Set() }
     this.notes = this.path ? loadNotes(notesPath(base, session)) : {}
-    // Settings may hold a fraction. 2.5 failed polls means the third.
     this.errorAfter = Math.ceil(settings()['prBabysit.errorAfter'])
     this.log = LOG.child({ pr: prKey(forge, n), session: args.session ?? undefined })
     this.log.info('watch started', { interval: args.interval, stuckAfter: args.stuckAfter, once: args.once })
   }
 
-  // The [watch] line, once, and the branch and remote a push proposal needs.
   attach(snap: Snap): void {
     const notes = this.notes
-    // The PR repo's own remote, before a fork's: the base branch is on it.
     const upstream = this.remote
-    // A remote saved with --set (a fork's) wins over the PR repo's.
     this.remote = notes.remote || this.remote
     const fork = filled(snap.fork) ? ' (from a fork)' : ''
     const open = snap.comments.filter(c => !filled(c.resolved) && c.author !== this.me).length
@@ -720,7 +609,6 @@ class Watch {
       `${filled(this.state.sha) ? 'resumed' : 'attached'} ${show(snap.url)} "${flat(snap.title, 80)}", branch ${show(snap.branch)}${fork} -> ${show(snap.base)}, head ${show(snap.sha)}, remote ${this.remote}, ${open} open comment(s), polling every ${this.args.interval}s${saved}`,
     )
     this.attached = true
-    // Where the PR merges into, so a push lists only its own commits.
     const base = snap.base || ''
     const facts = [snap.branch, this.remote, base, upstream]
     const now = [notes.branch ?? null, notes.remote ?? null, notes.base ?? '', notes.base_remote ?? null]
@@ -733,8 +621,6 @@ class Watch {
     return (this.deps.now ?? Date.now)()
   }
 
-  // dominusd's mark for the PR, or why there's none. A change between the
-  // two is logged: it's how often the host is asked.
   sharedRead(): Shared {
     const forge = this.forge.cli === CLI.gh ? 'gh' : 'gl'
     const shared = sharedMark((this.deps.hosts ?? cachedHosts)(), { forge, host: this.forge.host, project: this.forge.project, n: this.n }, settings(), this.now())
@@ -754,10 +640,6 @@ class Watch {
     this.emit('settings', now)
   }
 
-  // One poll and its events: the exit code once the watch is over (merged,
-  // closed, or the login refused), else null. While dominusd's mark for the
-  // PR is the one it had at this watch's last read, the PR isn't read from
-  // the host again until FULL_READ_S has passed.
   async pollOnce(): Promise<number | null> {
     const shared = this.args.once ? null : this.sharedRead()
     const mark = shared && 'mark' in shared ? shared.mark : null
@@ -774,8 +656,6 @@ class Watch {
       this.tellSettings()
       report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.deps.note)
       if (this.path) savePrState(this.path, this.state)
-      // Only a whole poll counts: one whose events or saved state keep
-      // failing (a full disk) reaches [error] like a failed call.
       this.failures = 0
       this.mark = mark
       this.readAt = this.now()
@@ -787,8 +667,6 @@ class Watch {
         this.log.error('token refused', errFields(err))
         return 2
       }
-      // A body of an unexpected shape or a state file that can't be written
-      // is retried like a failed call, not a crash.
       if (!isRetryable(err)) throw err
       this.failures++
       pollFailed(this.emit, this.log, this.failures, this.errorAfter, err)
@@ -796,8 +674,6 @@ class Watch {
     return null
   }
 
-  // Nothing waiting on the user can still apply to a merged or closed PR, so
-  // it leaves the tray and Monitors with the watch.
   end(snap: Snap): number {
     let expired: string[] = []
     try {
@@ -811,9 +687,6 @@ class Watch {
     return 0
   }
 
-  // Sits out the poll interval, telling settled approvals within a couple of
-  // seconds. One that ran (a push, a retry) changed the PR, so the wait ends
-  // there and the PR is polled at once.
   async waitForApprovals(): Promise<void> {
     const interval = this.args.interval
     const sleep = this.deps.sleep ?? sleepS
@@ -821,7 +694,6 @@ class Watch {
     for (let i = 0; i < Math.max(1, Math.floor(interval / APPROVAL_CHECK)); i++) {
       const settled = this.deps.outcomes ? this.deps.outcomes(this.forge, this.n, this.args.session ?? '', tell) : approvalOutcomes(this.forge, this.n, this.args.session ?? '', tell)
       if (settled.some(one => one.ran)) {
-        // Read from the host: dominusd's read may not show the change yet.
         this.mark = null
         return
       }
@@ -849,9 +721,6 @@ function spec(): Spec {
   }
 }
 
-// The user's login on the forge, whose own comments and reviews are not
-// news. Ends with [auth] or [setup] when the forge can't be reached, after a
-// minute or so of trying (once: at the first failure).
 async function whoami(forge: PrForge, emit: Emit, onceOnly: boolean, sleep: Sleep): Promise<string> {
   try {
     return await firstCall(() => forge.me(), LOG, onceOnly ? [] : FIRST_CALL_WAITS, sleep)
@@ -868,7 +737,6 @@ async function whoami(forge: PrForge, emit: Emit, onceOnly: boolean, sleep: Slee
   }
 }
 
-// The watch from its command line. Resolves to its exit code.
 export async function main(argv: readonly string[], deps: PrDeps): Promise<number> {
   const emit = emitter(LOG, deps.write)
   const sleep = deps.sleep ?? sleepS
@@ -920,7 +788,6 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
       }
     }
     const base = prBase(forge, n)
-    // Held until the watch ends: it is what keeps a second watcher off.
     const take = deps.takeLock ?? ((b: string, s: string) => takeLock(b, s, sleep))
     const lock = args.once ? null : await take(base, args.session ?? '')
     if (!args.once && !lock) {

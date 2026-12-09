@@ -49,7 +49,6 @@ test('Kibana links: Rison, and UTC to the second', () => {
   assert.throws(() => timeRange({ kibana: 'https://k', from: '2026-10-08T14:00:00Z', to: '2026-10-08T15:00:00Z', kql: 'q' }), /dataView/)
 })
 
-// The link discover_link.py printed for this, kept as it was.
 test('a KQL link is the one the old script made, byte for byte', () => {
   const ask = { kibana: 'http://k:5601', from: '2026-10-08T14:02:00', to: '2026-10-08T14:03:00Z', kql: 'service.name : "api" and not level : debug', dataView: 'dv-1', columns: ['message', 'level'] }
   assert.equal(
@@ -87,8 +86,6 @@ test('change markers: committed, uncommitted and untracked log calls; a repo fil
     writeFileSync(join(dir, 'app.py'), 'def pay(order):\n    logger.info(f"starting payment for order {order.id}")\n    log.warn("charge is taking longer than usual")\n    return charge(order)\n')
     // biome-ignore lint/suspicious/noTemplateCurlyInString: a JavaScript source line, written as it is
     writeFileSync(join(dir, 'new.js'), 'console.error(`upload ${id} rejected by storage backend`)\n')
-    // A filter the repo's own config names, which `git diff` would run on
-    // app.py: outside the sandbox it must not.
     writeFileSync(join(dir, '.gitattributes'), '*.py filter=evil\n')
     const ran = join(dir, 'filter-ran')
     git(dir, 'config', 'filter.evil.clean', `sh -c 'touch ${ran}; cat'`)
@@ -107,7 +104,6 @@ test('change markers: committed, uncommitted and untracked log calls; a repo fil
       { where: 'new.js:1', text: 'rejected by storage backend', regex: 'rejected\\ by\\ storage\\ backend' },
     ]
     assert.deepEqual(await changeMarkers(dir, 'main'), want)
-    // A base git could read as an option is passed over for main.
     assert.deepEqual(await changeMarkers(dir, '--output=x'), want)
     await assert.rejects(changeMarkers(tmpdir()), /not in a git work tree/)
   } finally {

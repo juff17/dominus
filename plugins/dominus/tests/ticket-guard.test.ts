@@ -1,9 +1,3 @@
-// hooks/ticket-guard.ts, the PreToolUse hook on the tracker's write tools: in
-// a session the hub started for a ticket it allows one move and edits that
-// set only the assignee, and it never blocks a call on its own error. The
-// cases are test_ticket_guard.py's, run against the hook as Claude Code runs
-// it: a process with the event on stdin.
-
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -55,7 +49,6 @@ function guard(t: TestContext): Guard {
     root: box.root,
     logs,
     transcript,
-    // A transcript as Claude writes it: a meta caveat, then the first prompt.
     start(prompt) {
       const entries = [
         { type: 'user', isMeta: true, message: { role: 'user', content: 'Caveat: local commands' } },
@@ -107,7 +100,6 @@ test('the first move is allowed, the second denied', t => {
 
 test('the role is the command the prompt runs, not one it mentions', t => {
   const g = guard(t)
-  // A tester whose instructions mention the reviewer's command is still a tester.
   g.start('/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nFrom the hub: unlike /dominus:review, comment once.')
   denied(g.hook('addCommentToJiraIssue', COMMENT), 'propose the comment')
   g.start('From the hub: Ask first. Unlike /dominus:ticket-work, read only.\n\nMy prompt:\n/dominus:review https://x/pull/1')
@@ -120,10 +112,8 @@ test('a call naming no move is an edit, and the one move may fill its required f
   const g = guard(t)
   const sprint = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', sprintId: 42 }
   denied(g.hook('transitionJiraIssue', sprint), 'also sets sprintId')
-  // The fields its transition requires, which the skill asks the user for.
   assert.equal(g.hook('transitionJiraIssue', { ...MOVE, fields: { resolution: { name: 'Done' } } }), null, 'the move')
   denied(g.hook('transitionJiraIssue', MOVE, 's1', 'toolu_2'), 'one move')
-  // A transition whose id can't be read is still the one move.
   g.start(HANDOFF)
   const odd = { ...MOVE, transition: { id: 0 } }
   assert.equal(g.hook('transitionJiraIssue', odd, 's9'), null)
@@ -212,7 +202,6 @@ test('the hook runs on both execute tools, through the Node shim', () => {
   const entry = entries.find(e => e.hooks.some(h => h.command.includes('ticket-guard')))
   assert.ok(entry)
   // biome-ignore lint/suspicious/noTemplateCurlyInString: Claude Code's own variable, written as hooks.json has it
-  // Its own failure lets the call through, as a guard of one move should.
   assert.ok(entry.hooks.some(h => h.command === '$HOME/.local/share/dominus/backend/bin/dominus-hook ${CLAUDE_PLUGIN_ROOT}/hooks/ticket-guard.ts || true'))
   for (const tool of ['executeWrite', 'executeDestructive']) assert.match(`mcp__plugin_atlassian_atlassian__${tool}`, new RegExp(`^(?:${entry.matcher})$`))
 })

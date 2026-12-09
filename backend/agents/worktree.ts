@@ -1,10 +1,3 @@
-// A sandboxed agent can't start in Dominus's own checkout (sandboxRefusal),
-// and from inside the sandbox it can't add a worktree to it either: git
-// writes the checkout's .git/worktrees, which the sandbox keeps closed. So
-// the hub makes the worktree first, where EnterWorktree puts one, and the
-// agent starts there (services/agents.ts for New agent, services/tickets for
-// Tickets).
-
 import { existsSync, realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Logger } from '../core/log.ts'
@@ -12,14 +5,10 @@ import type { Runner } from '../core/proc.ts'
 
 type Io = { run: Runner; log: Pick<Logger, 'info' | 'error'> }
 export type Made = { path: string; branch: string } | { err: string }
-// A ticket's worktree, and whether it holds earlier work on the ticket
-// (found) or is a new branch: the agent opens by saying which.
 export type TicketTree = { path: string; branch: string; found: boolean } | { err: string }
 
 const worktrees = (repo: string): string => join(repo, '.claude', 'worktrees')
 
-// A new branch from what the checkout has out, in .claude/worktrees/<name>.
-// A name taken by a folder or branch gets -2, -3 and on.
 export async function newWorktree(io: Io, cwd: string, name: string, branchOf: (dir: string) => string): Promise<Made> {
   const repo = realpathSync(cwd)
   let err = ''
@@ -40,20 +29,11 @@ export async function newWorktree(io: Io, cwd: string, name: string, branchOf: (
   return { err: err || 'every name is taken' }
 }
 
-// The key as a whole word of a branch name, in any case: ENG-12 isn't in
-// ENG-123-retry.
 const holdsKey = (key: string) => {
   const re = new RegExp(`(^|[^a-z0-9])${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}($|[^0-9])`, 'i')
   return (branch: string) => re.test(branch)
 }
 
-// The worktree for a ticket in the checkout, as ticket-work's step 5 would
-// find or make it: one whose branch holds the key, else a worktree for such
-// a branch (local, then origin's), else, given `fresh`, a new branch of that
-// name. null when there's nothing to start in and no `fresh`. A checkout
-// that has the branch out itself is the answer too (`path` is then the
-// checkout), since git won't add a second worktree for that branch.
-// origin's branches are as the last fetch left them: the agent fetches.
 export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: string | null): Promise<TicketTree | null> {
   const repo = realpathSync(cwd)
   const has = holdsKey(key)
@@ -76,7 +56,6 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   const branch = local.find(has) ?? remote.find(b => b !== 'HEAD' && has(b))
   if (branch) {
     const path = join(worktrees(repo), branch)
-    // A branch only on origin gets a local one that tracks it.
     const add = local.includes(branch) ? [path, branch] : ['--track', '-b', branch, path, `origin/${branch}`]
     const r = await io.run(['git', '-C', repo, 'worktree', 'add', ...add])
     if (!r.ok) {

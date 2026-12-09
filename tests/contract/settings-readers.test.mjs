@@ -1,6 +1,3 @@
-// Contract: every Settings key read outside Node (dominus-editor's and the
-// hooks' jq, the tray widget) exists in settings/catalog.ts with the type and
-// values its reader expects, and a reader's fallback is the default.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync } from 'node:fs'
@@ -14,7 +11,6 @@ const settings = await import(join(CONF, 'settings/catalog.ts'))
 const read = f => readFileSync(f, 'utf8')
 const EDITOR = join(BIN, 'dominus-editor')
 
-// dominus-editor's `setting <key> <fallback>` calls, from lines that aren't comments.
 const calls = read(EDITOR)
   .split('\n')
   .filter(l => !/^\s*#/.test(l))
@@ -59,9 +55,6 @@ test('the values the scripts compare a choice with are its choices', () => {
   assert.deepEqual(values('editor.open'), ['root', 'folder'])
 })
 
-// What the jq program a script reads `key` with prints for a settings file
-// holding each of `files`, run the way the script runs it. The script is
-// read only to find its program, so the program itself is what's checked.
 function jqReads(script, key, files) {
   const program = [...read(script).matchAll(/\bjq -r '([^']*)' "\$settings"/g)].map(m => m[1]).find(p => p.includes(`"${key}"`))
   assert.ok(program, `${script} reads ${key} with jq`)
@@ -77,8 +70,6 @@ function jqReads(script, key, files) {
   }
 }
 
-// A bool's reader gives the catalog's default when the key is missing, and
-// the value when it's set either way.
 function readsBool(script, key) {
   const row = settings.row(key)
   assert.equal(row.type, 'bool', key)

@@ -1,9 +1,3 @@
-// The watcher tests' sandbox: a temp folder with fake gh and glab on PATH
-// (fake-forge.mjs), only git
-// beside them, and HOME, the XDG folders and Settings inside it. Nothing
-// reaches the network, the real CLIs, or your approvals, notes, cache or
-// settings.
-
 import { spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -34,7 +28,6 @@ export type Box = {
   paths: () => [string, string, string][]
   resetCalls: () => void
   clone: (...remotes: [string, string][]) => string
-  // Swaps process.env for the box's until the returned function is called.
   apply: (extra?: Record<string, string | undefined>) => () => void
   cleanup: () => void
 }
@@ -51,7 +44,6 @@ export function box(name = 'watchers'): Box {
     writeFileSync(join(bin, cli), fake)
     chmodSync(join(bin, cli), 0o755)
   }
-  // Only git, so the real gh, glab or docker in /usr/bin are never found.
   const git = which('git')
   if (git) symlinkSync(git, join(tools, 'git'))
   const log = join(root, 'calls.jsonl')
@@ -110,7 +102,6 @@ export function box(name = 'watchers'): Box {
   }
 }
 
-// Lines written by a watcher under test.
 export function capture(): { write: (line: string) => void; lines: string[] } {
   const lines: string[] = []
   return { write: line => void lines.push(line), lines }

@@ -1,10 +1,4 @@
 #!/usr/bin/env bash
-# Runs a command on a private X display, so the app's window never opens on
-# your desktop. Xvfb listens on TCP only, with no socket in /tmp. Xvfb needs
-# a lock file in /tmp unless it runs as root; where /tmp is read-only (some
-# sandboxes) it can't start, and the command runs with no display at all:
-# the tests then run Electron headless and take no screenshots.
-#   tests/xvfb.sh node --test tests/
 set -euo pipefail
 unset WAYLAND_DISPLAY
 

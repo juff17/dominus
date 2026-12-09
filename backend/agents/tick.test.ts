@@ -1,8 +1,3 @@
-// Safety: everything is the sandbox's: the Claude folder, the runtime
-// folder, the settings file and the log folder. tmux is never run: `runner`
-// is a fake that answers from a pane list held here. The sessions' pids are
-// this test runner's, which is how the fixture keeps them live.
-//   node --test backend/agents/tick.test.ts
 import assert from 'node:assert/strict'
 import { chmodSync, existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,7 +6,6 @@ import { after, test } from 'node:test'
 import type { Runner } from '../core/proc.ts'
 import type { AgentdState } from './tick.ts'
 
-// tests/ is plain JS: its helpers are typed here by what this test uses.
 type Box = { root: string; claude: string; env: Record<string, string>; cleanup(): void }
 type World = { runner: number; panePid: number; pane: string; deadPid: number; monitorCmd: string; goneCmd: string }
 const fromTests = (path: string) => new URL(`../../tests/${path}`, import.meta.url).href
@@ -37,15 +31,10 @@ claudeWorld(box, BASE, {
   goneCmd: `python3 -u /s/watch_logs.py gone-${process.pid}`,
 })
 
-// The tab server: ghostty-1's one tab (@1, Claude's pane %1, looked at) and
-// another session's tab (@9). `set -w @agent` calls change the marks it
-// lists, as tmux's would. `jobsHeld` holds the answer to `claude agents
-// --json` until it settles.
 type Fake = { fail?: boolean; dismissed?: string[]; jobs?: unknown[] | null; jobsHeld?: Promise<void>; readOnly?: boolean }
 
 function fakeTmux({ fail = false }: Fake = {}) {
   const calls: string[][] = []
-  // window -> option -> value
   const options = new Map<string, Map<string, string>>()
   const option = (win: string, name: string) => options.get(win)?.get(name) ?? ''
   const answer = (out: string) => ({ ok: true, out, err: '', exit: 0 })
@@ -78,8 +67,6 @@ function agentd(opts: Fake = {}) {
   const tmux = fakeTmux(opts)
   let clock = BASE
   const procs: string[] = []
-  // claude is never run either: `claude agents --json` answers from `jobs`,
-  // and a restart is only recorded.
   const jobs = { list: opts.jobs === undefined ? [] : opts.jobs, asked: 0 }
   const restarted: string[] = []
   const states: AgentdState[] = []
@@ -151,14 +138,11 @@ test("a tick drops a babysit proposal once its session has been gone a minute, a
   ])
     writeFileSync(join(run, 'approvals', `${id}.json`), JSON.stringify({ id, kind: 'retry', status: 'pending', claude_session: session, script }))
   await d.tick()
-  // No sweep until the stopped jobs were listed once: an empty list before
-  // that is unknown.
   await d.jobsListed()
   assert.deepEqual(dismissed, [])
   await d.tick()
   tick(61_000)
   await d.tick()
-  // The sweep isn't waited for; the fake answers at once.
   await new Promise(resolve => setImmediate(resolve))
   assert.deepEqual(dismissed, ['p-gone'])
 })
@@ -166,7 +150,6 @@ test("a tick drops a babysit proposal once its session has been gone a minute, a
 test('a tab you are looking at marks its session reviewed', async () => {
   const { d, run } = agentd()
   await d.tick()
-  // Only tabperm has a pane.
   assert.deepEqual(readdirSync(join(run, 'reviewed')), ['tabperm'])
 })
 
@@ -190,13 +173,9 @@ test('a tick reads only the live sessions’ review marks, and prunes a mark a d
     utimesSync(join(dir, id), old, old)
   }
   await d.tick()
-  // Nothing goes before the background jobs are known: a stopped one's
-  // session keeps its marks.
   await d.jobsListed()
   const first = await d.tick()
-  // Looked at two days ago, but only seen gone now: kept for a day.
   assert.deepEqual(readdirSync(dir).sort(), ['done', 'gone1', 'gone2', 'tabperm'])
-  // done's mark, two days old, is older than its turn: still Done.
   assert.equal(first.find(a => a.id === 'done')!.state, 'done')
   tick(86_400_000 - 60_000)
   await d.tick()
@@ -210,7 +189,6 @@ test('monitors: unknown until the first process scan, then stale when their comm
   const { d, procs, tick } = agentd()
   procs.push(`${MONITOR}`)
   const first = (await d.tick()).find(a => a.id === 'monwatch')!.monitors.map(m => [m.task, m.state])
-  // The scan comes after the first tick's classifying, as it always has.
   assert.deepEqual(first, [
     ['t1', 'watching'],
     ['t2', 'watching'],
@@ -227,7 +205,6 @@ test('monitors: unknown until the first process scan, then stale when their comm
 
 test('a monitor that started after the last process scan is unknown to it, not gone', async () => {
   const { d, tick } = agentd()
-  // An hour-old scan with neither monitor's command in it.
   tick(-3600_000)
   d.scanNow()
   tick(3600_000)
@@ -237,7 +214,6 @@ test('a monitor that started after the last process scan is unknown to it, not g
     ['t2', 'watching'],
     ['t3', 'ended'],
   ])
-  // That tick scanned again: now the scan is newer than both.
   tick(1000)
   assert.deepEqual(await states(), [
     ['t1', 'stale'],
@@ -248,7 +224,6 @@ test('a monitor that started after the last process scan is unknown to it, not g
 
 test('step hands on the state and marks the tab, then only what changed', async () => {
   const { d, tmux, tick, procs, states, steps } = agentd()
-  // Scanned first, as --once does, so the monitors don't change on the second tick.
   procs.push(MONITOR)
   d.scanNow()
   await d.step()
@@ -258,13 +233,11 @@ test('step hands on the state and marks the tab, then only what changed', async 
   assert.deepEqual(tmux.tmuxCalls(), [
     ['tmux', '-L', 'tabs-sock', 'set', '-w', '-t', '@1', '@agent', '▲', ';', 'set', '-w', '-t', '@1', '@agent_fg', '#ffa04d'],
   ])
-  // Nothing changed: no new state, no tmux but the lists.
   tick(1000)
   tmux.calls.length = 0
   await d.step()
   assert.equal(states.length, 1)
   assert.deepEqual(tmux.tmuxCalls(), [])
-  // Each step is told all the same, so dominusd can see the watch is keeping up.
   assert.deepEqual(steps, [BASE, BASE + 1000])
 })
 
@@ -285,15 +258,12 @@ test('with tmux failing, a tick still classifies, and no tab is linked or unlink
   assert.deepEqual(tmux.tmuxCalls(), [])
 })
 
-// As `claude agents --json --all` lists them: a background job with no process,
-// one still running (bgjob's, live in the fixture), and an interactive session.
 const JOBS = [
   { id: 'stop1', sessionId: 'stopped-session', kind: 'background', name: 'nightly fix', cwd: '/p/dominus/.claude/worktrees/fix-it', startedAt: BASE - 3_600_000, state: 'blocked' },
   { id: 'job1', sessionId: 'bgjob', kind: 'background', name: 'nightly', cwd: '/p/dotfiles', startedAt: BASE, pid: process.pid, state: 'working' },
   { id: 'tab1', sessionId: 'tabperm', kind: 'interactive', cwd: '/p/dotfiles', startedAt: BASE, pid: process.pid },
 ]
 
-// The job list runs beside the ticks, so the tick after it ends shows it.
 const listedTick = async (d: ReturnType<typeof agentd>['d']) => {
   await d.tick()
   await d.jobsListed()
@@ -338,7 +308,6 @@ test('a stopped job whose session is live again is not listed twice', async () =
   assert.deepEqual(agents.filter(a => a.id === 'done').map(a => Boolean(a.stopped)), [false])
 })
 
-// A session started as a monitor: its transcript begins with the command.
 const MONITOR_JOB = { id: 'mon1', sessionId: 'stopped-monitor', kind: 'background', name: 'pipeline ci', cwd: '/p/ci', startedAt: BASE - 3_600_000, state: 'blocked' }
 mkdirSync(join(box.claude, 'projects', '-p-ci'), { recursive: true })
 writeFileSync(
@@ -346,8 +315,6 @@ writeFileSync(
   `${JSON.stringify({ type: 'user', timestamp: new Date(BASE).toISOString(), message: { role: 'user', content: '<command-name>/pipeline-watch</command-name>\n<command-args>gh ci@main</command-args>' } })}\n`,
 )
 
-// A task started with no --name: Claude Code lists it by its whole prompt,
-// and titles it after its first reply.
 const UNNAMED_JOB = { id: 'web1', sessionId: 'stopped-unnamed', kind: 'background', name: 'fix the login redirect on the web app', cwd: '/p/web', startedAt: BASE - 3_600_000, state: 'blocked' }
 mkdirSync(join(box.claude, 'projects', '-p-web'), { recursive: true })
 writeFileSync(
@@ -371,8 +338,6 @@ test('a stopped job is named as a live one is: Claude Code’s title, never its 
   assert.equal(agents.find(a => a.id === 'stopped-monitor')?.title, 'pipeline ci', 'a name the listing has that is not its prompt')
 })
 
-// Just started: listed before its process is up, with no transcript yet,
-// and by its whole prompt.
 const STARTING_JOB = { id: 'new1', sessionId: 'starting', kind: 'background', name: 'add a dark theme\n\nkeep the accent colour', cwd: '/p/web', startedAt: BASE, state: 'working' }
 
 test('a job just started is not shown stopped until it has had time to come up, and then by its first line', async () => {
@@ -426,9 +391,6 @@ test('with Restart stopped agents on, each stopped task agent is restarted once 
   setRestart(false)
 })
 
-// What a reboot leaves, as --all lists it: a job that died mid-turn (failed),
-// one from days ago that did too, one that finished and one you stopped.
-// None has a transcript, so each was last active when it started.
 const DAY = 24 * 3600_000
 const REBOOT_JOBS = [
   { id: 'mid1', sessionId: 'mid-turn', kind: 'background', name: 'rebasing onto main', cwd: '/p/dominus', startedAt: BASE - 3_600_000, state: 'failed' },

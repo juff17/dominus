@@ -1,13 +1,3 @@
-// PRs & MRs from GitHub (gh) and GitLab (glab), read-only.
-//
-// GitHub is one GraphQL call per host. GitLab's GraphQL differs between
-// versions, so it's REST: the user, two lists, then a call per MR, and more
-// for its approvals, threads and jobs when they may have changed.
-//
-// Each PR read carries a mark that changes whenever anything a babysit's
-// watcher reports on may have, so a watcher reads its PR from the host only
-// when the mark moved (watchers/shared-read.ts).
-
 import { createHash } from 'node:crypto'
 
 import { ApiError, CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
@@ -18,18 +8,11 @@ import { type Runner, pool } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
 
 export type PipelineState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
-// `job` names the failed or manual job.
 export type Pipeline = { state: PipelineState; job: string; done: number; total: number }
-// `required` is 0 when the host doesn't say; `waiting` is a review still
-// required; `reviewers` is everyone asked or who reviewed.
 export type Reviews = { approvedBy: string[]; required: number; changes: boolean; waiting: boolean; threads: number; reviewers: string[] }
 export type BranchState = 'ok' | 'behind' | 'conflict' | 'unknown'
-// GitHub doesn't say how far behind.
 export type Branch = { state: BranchState; behind: number | null }
 
-// `repo` is the full path (owner/name, group/sub/name); `review` is set when
-// you're asked to review it or did, `asked` only while you're asked (a
-// review request on GitHub, a reviewer on GitLab).
 export type Pr = {
   forge: ForgeId
   host: string
@@ -48,21 +31,13 @@ export type Pr = {
   mine: boolean
   review: boolean
   asked: boolean
-  // GitLab's: what its approvals and threads were read for (the MR's
-  // updated_at, head sha and comment count) and when, and the head
-  // pipeline its jobs were read for, so a refresh can reuse them.
   gitlab?: { stamp: string; at: number; pipeline: string }
-  // A hash of what was read: its head and base, merge state, checks,
-  // comments and reviews. '' when part of it couldn't be read.
   mark?: string
 }
 
-// A failure keeps the PRs it had before, which Monitors still shows.
 export type HostResult = { forge: ForgeId; host: string; me: string; at: number; ms: number; prs: Pr[] } & ({ ok: true } | { ok: false; why: Why; err: string })
 
 export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostResult) => Promise<HostResult> }
-
-// ------------------------------------------------------------ parsing
 
 const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
@@ -70,8 +45,6 @@ export const markOf = (read: unknown): string => createHash('sha1').update(JSON.
 
 const NO_PIPELINE: Pipeline = { state: 'none', job: '', done: 0, total: 0 }
 
-// A failure wins, then a run waiting for a person (a deployment), then
-// whatever still runs, then all passed.
 type Check = { name: string; done: boolean; bad: boolean; waiting: boolean; canceled: boolean }
 
 function githubCheck(n: JsonRecord): Check {
@@ -158,12 +131,10 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
     mine: false,
     review: false,
     asked: false,
-    // The whole node, its later pages of threads and checks included.
     mark: markOf(n),
   }
 }
 
-// A PR can come back from more than one search.
 function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: ('mine' | 'review' | 'asked')[]): void {
   for (const pr of prs) {
     if (!pr) continue
@@ -208,8 +179,6 @@ export function gitlabPipeline(pipeline: unknown, jobs: unknown): Pipeline {
   return NO_PIPELINE
 }
 
-// Each part is null when its call failed, which leaves that part unknown
-// rather than the MR out.
 export type GitlabDetail = { mr: unknown; approvals: unknown; discussions: unknown; jobs: unknown }
 
 const unresolved = (discussions: unknown): number =>
@@ -263,20 +232,11 @@ export function gitlabPr(item: unknown, more: GitlabDetail, host: string): Pr | 
   }
 }
 
-// ------------------------------------------------------------ fetching
-
-// Each search, a PR's review threads and its head commit's checks are
-// connections, followed page by page (pageInfo) up to the caps below.
-// A run's databaseId and a status's createdAt are only for the mark: they
-// tell a check run again from the run before it, which a watcher tells too.
 const CHECK_FIELDS = `__typename
     ... on CheckRun { databaseId name status conclusion }
     ... on StatusContext { context state createdAt }`
 const PAGE_INFO = 'pageInfo { hasNextPage endCursor }'
 
-// state, updatedAt, the head and base commits and the two counts are only
-// for the mark: a merge or close the search hasn't caught up with yet, a
-// push, the base moving on, and a new comment, reply or review.
 const PR_FRAGMENT = `fragment pr on PullRequest {
   id number title url isDraft state createdAt updatedAt headRefName baseRefName headRefOid
   baseRef { target { oid } }
@@ -316,17 +276,10 @@ const CHECKS_PAGE = `query($id: ID!, $after: String!) {
   } } } } }
 }`
 
-// Pages read at most: 200 PRs a search, 500 threads a PR, 500 checks a commit.
 export const GITHUB_PAGES = { search: 4, threads: 5, checks: 5 }
-// GitLab's lists and an MR's threads and jobs, 100 a page. Every MR costs
-// at least one call a refresh, four at a time, so a list stops at one page
-// to keep a refresh well inside the 15 seconds between them.
 export const GITLAB_PAGES = { mrs: 1, discussions: 5, jobs: 5 }
 const PER = 100
-// An MR's approvals and threads are reused while it's unchanged, but read
-// again at least this often: an approval may not touch updated_at.
 export const GITLAB_REUSE_MS = 5 * 60_000
-// Its head pipeline still runs, so its jobs say how far it got.
 const GL_MOVING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled'])
 
 const SEARCHES = {
@@ -340,7 +293,6 @@ const graphqlArgs = (host: string, query: string, vars: Record<string, string>):
   'graphql',
   '--hostname',
   host,
-  // mergeStateStatus was a preview; the header is harmless where it isn't.
   '-H',
   'Accept: application/vnd.github.merge-info-preview+json',
   '-f',
@@ -355,15 +307,12 @@ export const gitlabArgs = (host: string, path: string): string[] => ['api', '--h
 export type ForgeClientOptions = {
   run: Runner
   log: Pick<Logger, 'debug' | 'info' | 'warn'>
-  // Per call; one that takes longer fails the host.
   timeoutMs?: number
   now?: () => number
 }
 
 export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: ForgeClientOptions): ForgeClient {
   const json = jsonCall(run, timeoutMs)
-  // A part of an MR may fail on its own (approvals need a licence on some
-  // GitLabs) without failing the host.
   const maybe = async (cmd: string[]): Promise<unknown> => maybeAll(() => json(cmd), cmd)
   async function maybeAll(fn: () => Promise<unknown>, cmd?: string[]): Promise<unknown> {
     try {
@@ -382,8 +331,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     { forge: 'gh', host, what, pages, ...(id ? { id } : {}) },
   )
 
-  // A later page that fails keeps the pages read before it, so the host's
-  // PRs still show, short of what that page held.
   async function partly(host: string, what: string, id: string, pages: () => Promise<void>): Promise<void> {
     try {
       await pages()
@@ -393,8 +340,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
   }
 
-  // The pages after the first of each search, then of each PR's threads and
-  // checks, added to the answer in place before it's parsed.
   async function githubMore(host: string, data: JsonRecord): Promise<void> {
     for (const [key, q] of Object.entries(SEARCHES))
       await partly(host, key, '', () =>
@@ -426,9 +371,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
   }
 
-  // A GraphQL answer with errors beside its data (a PR in an org that wants
-  // SSO the token hasn't, a team review it can't see): gh exits 1, but the
-  // data is there, the forbidden nodes null. Taken, and the errors logged.
   async function partial(cmd: string[]): Promise<unknown> {
     try {
       return await json(cmd)
@@ -460,7 +402,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
   async function gitlab(host: string, before?: HostResult): Promise<{ me: string; prs: Pr[] }> {
     const api = (path: string) => [CLI.gl, ...gitlabArgs(host, path)]
     const cutGl = (what: string, id = '') => (pages: number) => log.debug('pages truncated', { forge: 'gl', host, what, pages, ...(id ? { id } : {}) })
-    // Every page of a list, up to `most`.
     const pages = (path: string, most: number, what: string, id = '') =>
       restPages(async page => list(await json(api(withPage(path, PER, page)))), PER, most, cutGl(what, id))
     const me = str(rec(await json(api('user'))).username)
@@ -482,8 +423,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const it = rec(item)
       const base = `projects/${num(it.project_id)}/merge_requests/${num(it.iid)}`
       const url = str(it.web_url)
-      // The MR itself is read every time: its pipeline, conflicts and how
-      // far behind it is change without the MR changing.
       const stamp = [it.updated_at, it.sha, it.user_notes_count].map(v => String(v ?? '')).join(' ')
       const had = prev.get(url)
       const reuse = had?.gitlab?.stamp === stamp && now() - had.gitlab.at < GITLAB_REUSE_MS ? had : null
@@ -495,16 +434,12 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       const pipeline = rec(rec(mr).head_pipeline)
       const status = str(pipeline.status)
       const pipelineKey = pipeline.id ? [pipeline.id, status, pipeline.updated_at].map(v => String(v ?? '')).join(' ') : ''
-      // A green pipeline's jobs say nothing the MR doesn't, so they aren't
-      // asked; nor are a finished one's again.
       const green = !pipeline.id || status === 'success'
       const sameJobs = had?.gitlab?.pipeline === pipelineKey && !GL_MOVING.has(status)
       const jobsPath = `projects/${num(it.project_id)}/pipelines/${num(pipeline.id)}/jobs`
       const jobs = green || sameJobs ? null : await maybeAll(() => pages(jobsPath, GITLAB_PAGES.jobs, 'jobs', url))
       const pr = gitlabPr(item, { mr, approvals, discussions, jobs }, host)
       if (!pr) return null
-      // A part whose call failed keeps what the last refresh read, rather
-      // than reading as no approvals and no threads.
       const fresh = {
         ...pr.reviews,
         ...(approvals === null && had ? { approvedBy: had.reviews.approvedBy, required: had.reviews.required, waiting: had.reviews.waiting } : {}),
@@ -512,8 +447,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
       }
       const { approvedBy, required, waiting, threads } = reuse?.reviews ?? fresh
       const reviews = { ...pr.reviews, approvedBy, required, waiting, threads, reviewers: [...new Set([...pr.reviews.reviewers, ...approvedBy])] }
-      // A part that failed this time isn't kept (no stamp, no pipeline), so
-      // the next refresh asks for it again.
       const partsRead = mr !== null && (reuse !== null || (approvals !== null && discussions !== null))
       const jobsRead = mr !== null && (green || sameJobs || jobs !== null)
       const gitlab = {
@@ -521,16 +454,10 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         at: reuse?.gitlab?.at ?? now(),
         pipeline: jobsRead ? pipelineKey : '',
       }
-      // The MR itself unread, its pipeline and branch aren't known: what the
-      // last read had stands, rather than "no pipeline" and "up to date".
       if (mr === null) return { ...pr, ...(had ? { pipeline: had.pipeline, branch: had.branch } : {}), reviews, mine, review, asked: review, gitlab, mark: '' }
       const shown = sameJobs && !green && had ? had.pipeline : pr.pipeline
-      // The approvals are read again at least every GITLAB_REUSE_MS, so an
-      // approval that left updated_at alone still moves the mark. The jobs
-      // count as they finish, which the pipeline's own fields may not show.
       const detail = rec(mr)
       const mark = markOf([stamp, detail.detailed_merge_status, detail.has_conflicts, detail.diverged_commits_count, pipelineKey, shown, [...approvedBy].sort(), threads])
-      // GitLab's only review list is the MRs you're a reviewer on.
       return { ...pr, pipeline: shown, reviews, mine, review, asked: review, gitlab, mark }
     })
     return { me, prs: prs.filter((p): p is Pr => p !== null) }
@@ -549,7 +476,6 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         const ms = now() - started
         const { why, err: message, fields } = failure(err)
         log.warn('prs not fetched', { forge, host, ms, why, err: message, ...fields })
-        // Missing or auth shows no rows; any other failure keeps the old ones.
         const prs = why === 'failed' ? (before?.prs ?? []) : []
         return { forge, host, me: before?.me ?? '', at: before?.at ?? 0, ms, prs, ok: false, why, err: message }
       }

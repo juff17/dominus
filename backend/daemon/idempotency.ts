@@ -1,14 +1,3 @@
-// Idempotency-Key: a client that can't tell whether a change went through
-// (its call timed out, the connection dropped) sends it again with the same
-// key and gets the first reply, rather than a second agent or monitor. Any
-// POST, PATCH or DELETE may carry one. Replies are kept for an hour, by the
-// caller's token, method, path and key; a repeat while the first still runs
-// waits for its reply. The same key with another body can't be the same
-// request and is refused (422). Only a reply that went through is kept: a
-// problem dominusd threw, a 5xx, or an action that answered isOk false
-// isn't, so asking again (once its cause is fixed) tries again. A 202's
-// action that ends isOk false is let go then, as its result comes.
-
 import { createHash } from 'node:crypto'
 import { isRecord } from '../core/json.ts'
 import { logger } from '../core/log.ts'
@@ -17,9 +6,7 @@ import { Problem, type Reply } from './http.ts'
 const log = logger('dominusd')
 
 export const KEEP_MS = 60 * 60_000
-// The most kept at once; the oldest go first.
 const MOST = 2000
-// A key is an opaque string the client made, such as a UUID.
 const KEY = /^[\x21-\x7e]{1,200}$/
 
 const sha = (b: string | Buffer): string => createHash('sha256').update(b).digest('hex')
@@ -52,7 +39,6 @@ export function idempotency(now: () => number = Date.now): Once {
     const reply = run()
     held.set(id, { at, body: bodyHash, reply })
     const forget = () => {
-      // Only this reply's: a later request may hold the key by now.
       if (held.get(id)?.reply === reply) held.delete(id)
     }
     reply.then(

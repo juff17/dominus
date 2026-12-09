@@ -1,7 +1,3 @@
-// Every kind dominusd makes and settles itself, and the one engine that
-// runs them in this process: its lock is what keeps two approvals of one
-// proposal apart, so the routes and the tray's buttons share it.
-
 import { type Engine, engine, realWorld } from './engine.ts'
 import { BABYSIT_KINDS } from './babysit.ts'
 import { jira } from './jira.ts'

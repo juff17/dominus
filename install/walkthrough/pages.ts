@@ -1,13 +1,6 @@
-// The walkthrough's pages, one question each, asked through Inquirer's
-// prompts (passed in, so a test can answer them): what to install (the
-// desktop app, the KDE tray widget), the editor (only with the desktop app),
-// restarting stopped agents, the default folder, and the sandbox. Each page
-// clears the screen and says where you are.
-
 export type CheckChoice<V> = { value: V; name: string; description?: string; checked?: boolean; disabled?: string | boolean }
 export type SelectChoice<V> = { value: V; name: string; description?: string }
 
-// The subset of @inquirer/prompts the pages use.
 export type Prompts = {
   checkbox: <V>(c: { message: string; choices: CheckChoice<V>[] }) => Promise<V[]>
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
@@ -16,7 +9,6 @@ export type Prompts = {
 }
 
 export type Screen = {
-  // Clears the terminal and draws the page header (and any grey lines under it).
   page: (n: number, of: number, notes?: string[]) => void
 }
 
@@ -26,16 +18,12 @@ export type Current = {
   editor: string
   editors: SelectChoice<string>[]
   restartStopped: boolean
-  // The default folder as saved; '' is the hub's own default.
   folder: string
-  // New agent, todo hand-offs and tickets run in Claude Code's sandbox.
   sandbox: boolean
 }
 
 export type Picked = Omit<Current, 'editors'>
 
-// With the desktop app; without it the editor page is skipped, and the pages
-// after the first count one fewer.
 export const PAGES = 5
 export const DEFAULT_FOLDER = '~'
 
@@ -64,7 +52,6 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   const of = desktop ? PAGES : PAGES - 1
   let n = 1
 
-  // Only the desktop app opens an editor; without it the setting is left as it was.
   let editor = now.editor
   if (desktop) {
     screen.page(++n, of)
@@ -75,8 +62,6 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   const restartStopped = await ask.confirm({ message: 'Restart stopped background agents after a reboot?', default: now.restartStopped })
 
   screen.page(++n, of, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
-  // Settings takes a folder from / or ~/: anything else would fail only once
-  // every page was answered. ~ alone is home, the hub's default (unset).
   const folderOk = (v: string): true | string => {
     const f = v.trim()
     return !f || f === DEFAULT_FOLDER || /^(\/|~\/)/.test(f) ? true : 'A folder from / or ~/, such as ~/projects'
@@ -94,14 +79,10 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
 
   return {
     desktop,
-    // Plasma not seen (over SSH, from a text console) leaves the widget as it
-    // was, rather than unlinking it.
     widget: plasma6 ? parts.includes('widget') : now.widget,
     editor,
     restartStopped,
     sandbox,
-    // The hub's own default (home) stays unset, so a later change to it
-    // applies; Settings wouldn't take ~ alone.
     folder: !typed ? now.folder : typed === DEFAULT_FOLDER ? '' : typed,
   }
 }

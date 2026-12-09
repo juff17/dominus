@@ -5,16 +5,12 @@ import { t } from '../../core/text.ts'
 import { proposalLink } from './links.ts'
 import { type Action, type ApprovalRow, type Row, agentOf, row } from './rows.ts'
 
-// A notice has nothing to approve: its one answer is to dismiss it.
 export const APPROVE = { reply: 'post', comment: 'post', general: 'post', jira: 'post', push: 'push', open: 'push', manual: 'run', deploy: 'approve', retry: 'retry', move: 'move', notice: 'dismiss' } as const satisfies Record<string, Action>
-// A proposal file may hold a kind the tray doesn't know yet.
 export type ProposalKind = keyof typeof APPROVE
 const isKind = (kind: string): kind is ProposalKind => Object.hasOwn(APPROVE, kind)
-// A notice's dismiss settles nothing, so it isn't one.
 export const APPROVE_ACTIONS: ReadonlySet<string> = new Set<Action>([...Object.values(APPROVE).filter(a => a !== 'dismiss'), 'again'])
 const GLYPH: Record<ProposalKind, string> = { reply: '↩', comment: '✎', general: '✎', jira: '✎', push: '↑', open: '↑', manual: '▶', deploy: '▶', retry: '✗', move: '⇅', notice: '!' }
 export const glyphOf = (kind: string): string => (isKind(kind) ? GLYPH[kind] : '▲')
-// The longest reply the inbox's three-line preview shows whole.
 export const PREVIEW_MOST = 200
 
 export const sessionOf = <A extends Pick<Agent, 'id' | 'pane'>>(p: Pick<Proposal, 'claude_session' | 'pane' | 'tmux'>, agents: readonly A[]): A | undefined =>
@@ -50,9 +46,6 @@ const OWN_ACTIONS: Record<ProposalKind, Action[]> = {
   notice: ['dismiss', 'go'],
 }
 
-// The tray approves only what it shows whole: a reply short enough for its
-// preview, and a push that takes nothing off the branch. Anything else opens
-// in Monitors' approvals panel first.
 function ownActions(p: Proposal, buttons: boolean): Action[] {
   if (!buttons) return ['review', 'go']
   const whole = String(p.body ?? '').length <= PREVIEW_MOST && !/\n/.test(p.body ?? '')
@@ -63,14 +56,9 @@ function ownActions(p: Proposal, buttons: boolean): Action[] {
 
 const actionsOf = (p: Proposal, hasSession: boolean, buttons: boolean): Action[] => ownActions(p, buttons).filter(x => hasSession || x !== 'go')
 
-// Approved and handed back: its session does it now, so it waits on the
-// session, not on you. A Working row with nothing to settle (no `approval`),
-// which a dismiss only hides while its session lives, as other agents' rows.
 export function handedRow(p: Proposal, agents: readonly Agent[]): Row {
   const a = sessionOf(p, agents)
   const where = `${p.pr?.repo ?? ''} ${p.pr?.ref ?? ''}`.trim()
-  // With no session known a dismiss would hide nothing: it goes with the
-  // orphan sweep.
   const actions: Action[] = a ? ['go', 'dismiss'] : []
   const meta = [where, p.result?.message ?? t('tray.approval.handedMeta')].filter(Boolean).join(' · ')
   return row('work', '↩', `ah:${a?.id ?? ''}:${p.id}`, a, t('tray.approval.handed', { title: p.title ?? p.kind }), meta, p.result?.at ?? p.at ?? 0, actions)

@@ -1,11 +1,3 @@
-// The desktop app's layout at every window size: each screen, dialog and
-// drawer, with the sidebar open and folded, from the smallest window the app
-// allows to a large monitor, with long names in the data. Nothing a person
-// should see may spill out of the window or out of a box that clips it,
-// nothing may be cut off inside its own button, and no two controls may sit
-// on top of each other. It measures the page rather than looking at it, so
-// it runs headless too.
-
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, writeFileSync } from 'node:fs'
@@ -16,8 +8,6 @@ import { launch, until } from './harness.mjs'
 let t
 let page
 
-// Smallest first: the window's minimum is 960×600 (src/main/main.ts).
-// 960×1080 is half of a 1920×1080 screen, a window snapped to one side.
 const SIZES = [
   [960, 600],
   [960, 1080],
@@ -29,10 +19,8 @@ const SIZES = [
 ]
 const LONG = 'Investigate why the nightly reconciliation job for the payments ledger drops rows when the upstream export arrives late and retries twice'
 
-// Every problem found, by where it was found.
 const problems = []
 
-// In the page: what doesn't fit. Run in the renderer, so plain DOM code.
 function measure() {
   const out = []
   const W = innerWidth
@@ -52,17 +40,13 @@ function measure() {
     for (let e = el; e && e !== document.body; e = e.parentElement) if (getComputedStyle(e).textOverflow === 'ellipsis') return true
     return false
   }
-  // Inside xterm the terminal draws its own rows; it is checked as one box.
   const inTerminal = el => !!el.closest('.xterm')
   const things = [...document.querySelectorAll('button, a, input, textarea, select, [role=tab], [role=option], h1, h2, h3, label, .chip, .pill, [role=tooltip], [role=dialog]')].filter(el => shown(el) && !inTerminal(el))
 
-  // 1. The page itself never scrolls sideways.
   if (document.documentElement.scrollWidth > W + 1) out.push(`the page is ${document.documentElement.scrollWidth}px wide in a ${W}px window`)
 
   for (const el of things) {
     const r = el.getBoundingClientRect()
-    // 2. Out of the window, unless a scrolling box holds it (it can be scrolled
-    // to). A tooltip or dialog can't be scrolled to: any box that cuts it is wrong.
     const floats = el.matches('[role=tooltip], [role=dialog]')
     let clipped = null
     let reachable = false
@@ -82,12 +66,9 @@ function measure() {
     }
     if (clipped && !ellipsis(el)) out.push(`${labelOf(el)} is cut off by ${labelOf(clipped)}`)
     if (!reachable && !clipped && (r.right > W + 1 || r.bottom > H + 1 || r.left < -1 || r.top < -1)) out.push(`${labelOf(el)} is outside the window (${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)})`)
-    // 3. Its own text doesn't fit in it.
     if ((el.tagName === 'BUTTON' || el.getAttribute('role') === 'tab') && !ellipsis(el) && !el.closest('.card') && el.scrollWidth > el.clientWidth + 2) out.push(`${labelOf(el)}: its text is ${el.scrollWidth}px in ${el.clientWidth}px`)
   }
 
-  // 4. Words squeezed into a sliver, one or two to a line: wrapping isn't
-  // overflow, so 2 and 3 miss it.
   for (const el of document.querySelectorAll('body *')) {
     if (inTerminal(el) || !shown(el)) continue
     const text = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ').trim()
@@ -97,10 +78,6 @@ function measure() {
     if (r.width < 110 && r.height > lh * 3.5) out.push(`${labelOf(el)} is squeezed to ${Math.round(r.width)}px wide, ${Math.round(r.height / lh)} lines`)
   }
 
-  // 5. No two controls overlap (a control inside another, a card holding
-  // its own chips, is not an overlap). Each is taken as far as it shows: a
-  // row scrolled past the bottom of its list is under the list's edge, not
-  // on the form below it.
   const controls = things.filter(el => el.matches('button, input, textarea, select, [role=tab], [role=option]') && !el.classList.contains('scrim'))
   const topLayer = el => el.closest('[role=dialog], .drawer, [role=tooltip]')
   const seen = el => {
@@ -122,7 +99,6 @@ function measure() {
       const a = controls[i]
       const b = controls[j]
       if (a.contains(b) || b.contains(a) || topLayer(a) !== topLayer(b)) continue
-      // A row's × sits over its corner on purpose (app.css .x-row), above it.
       if (a.closest('.x-row') && a.closest('.x-row') === b.closest('.x-row')) continue
       const p = seen(a)
       const q = seen(b)
@@ -132,10 +108,6 @@ function measure() {
     }
   }
 
-  // 6. A highlight drawn in full: the focus ring of each control, focused
-  // as the keyboard would, and the outline of each selected row. A box
-  // that clips its overflow cuts off whatever is drawn past its edge, which
-  // leaves a ring or border with sides missing.
   const before = document.activeElement
   const outlined = [...controls.filter(el => !el.disabled && el.tabIndex >= 0), ...document.querySelectorAll('.sel')].filter(shown)
   for (const el of new Set(outlined)) {
@@ -149,8 +121,6 @@ function measure() {
       if (s.overflowX === 'visible' && s.overflowY === 'visible') continue
       const ar = a.getBoundingClientRect()
       const box = { l: ar.left + a.clientLeft, t: ar.top + a.clientTop, r: ar.left + a.clientLeft + a.clientWidth, b: ar.top + a.clientTop + a.clientHeight }
-      // Only sides the element itself is inside of: one scrolled half out
-      // of view is where the scroll is, not a clipped ring.
       const cut = [
         r.left >= box.l - 0.5 && r.left - reach < box.l - 0.5 && 'left',
         r.right <= box.r + 0.5 && r.right + reach > box.r + 0.5 && 'right',
@@ -163,8 +133,6 @@ function measure() {
   }
   if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   else document.activeElement?.blur()
-  // The work keeps its room: a terminal narrower than this is no use, so
-  // what's beside it has to give way first (app.css, the narrow window).
   for (const term of document.querySelectorAll('.term')) {
     const r = term.getBoundingClientRect()
     if (shown(term) && r.width > 0 && r.width < 440) out.push(`${labelOf(term)} is only ${Math.round(r.width)}px wide`)
@@ -173,7 +141,6 @@ function measure() {
 }
 
 async function check(where) {
-  // A frame for the layout to settle after the change that led here.
   await page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))
   for (const p of await page.evaluate(measure)) problems.push(`${where}: ${p}`)
 }
@@ -193,7 +160,6 @@ async function setSidebar(open) {
   await until('the sidebar', async () => ((await sidebar()) > 64) === open)
 }
 
-// Every screen and every state of it worth checking: a name, and how to get there.
 const STATES = [
   ['board, lanes', async () => t.nav('board')],
   [
@@ -222,9 +188,6 @@ const STATES = [
     },
   ],
   [
-    // flaky-test works in api, given a long branch and a deep, long path
-    // (before()): the Changes tab with its files and diff, inline where
-    // side by side has no room.
     'session, changes',
     async () => {
       await page.getByRole('tab', { name: /^Changes/ }).click()
@@ -255,8 +218,6 @@ const STATES = [
     },
   ],
   [
-    // Where the window is too narrow for it beside the terminal, the
-    // Inspector shows over it from Details.
     'session, details',
     async () => {
       const details = page.getByRole('button', { name: 'Details' })
@@ -362,15 +323,11 @@ const STATES = [
   ],
 ]
 
-// Playwright's first line says only that it timed out; the call log's last
-// lines say what was in the way.
 const reason = e => {
   const lines = String(e).split('\n').map(l => l.trim()).filter(Boolean)
   return [lines[0], ...lines.slice(1).filter(l => /intercepts|not visible|not enabled|outside|waiting for/.test(l)).slice(-2)].join(' / ')
 }
 
-// api as a repo whose branch, long-named, changed a file deep in long
-// folders and added one, with a line too long for any window.
 function changedRepo(dir) {
   const git = (...a) => {
     const r = spawnSync('git', ['-C', dir, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
@@ -389,22 +346,18 @@ function changedRepo(dir) {
   writeFileSync(join(dir, 'README.md'), `${LONG}\n`)
 }
 
-// LAYOUT_SIZES=960x600,1920x1080 checks only those sizes.
 const only = process.env.LAYOUT_SIZES?.split(',').map(s => s.split('x').map(Number))
 const sizes = only ?? SIZES
 
 before(async () => {
   t = await launch()
   page = t.page
-  // A step that can't be done fails in seconds, not Playwright's 30.
   page.setDefaultTimeout(5000)
-  // Long names and text: an agent, a todo.
   const r = await t.d.call('POST', '/v1/agents?wait=true', { folder: join(t.w.root, 'projects', 'web'), prompt: LONG, inWorktree: false })
   assert.equal(r.body.isOk, true, r.body.message)
   assert.equal((await t.d.call('POST', '/v1/todos', { title: LONG, folder: join(t.w.root, 'projects', 'web') })).status, 201)
   await until('the long-named agent', async () => (await t.d.get('/v1/agents')).body.agents.some(a => a.prompt.startsWith('Investigate')))
   changedRepo(join(t.w.root, 'projects', 'api'))
-  // The first read of the sprint board takes longer than a step may wait.
   await t.d.call('POST', '/v1/tickets/refresh')
   await until('the sprint board', async () => (await t.d.get('/v1/tickets')).body.tickets?.length > 0, 30000)
 })
@@ -426,7 +379,6 @@ for (const [width, height] of sizes) {
         continue
       }
       for (const open of [true, false]) {
-        // A dialog covers the toggle.
         if (!(await page.locator('.scrim').count())) await setSidebar(open)
         await check(`${width}×${height}, sidebar ${(await sidebar()) > 64 ? 'open' : 'folded'}, ${name}`)
       }

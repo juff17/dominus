@@ -1,11 +1,6 @@
-# The hooks and the skills' scripts run on whatever python3 is first on PATH
-# (Ubuntu 22.04's is 3.10): code that needs a newer Python is a syntax error.
 target-version = "py310"
 
 [lint]
-# Ruff 0.17's default set, named rule by rule so a newer Ruff with another
-# default changes nothing here: the pre-commit hook pins 0.17.4, and CI runs
-# that hook. Add a rule here to turn it on.
 select = [
   "ASYNC100", "ASYNC105", "ASYNC115", "ASYNC116", "ASYNC210", "ASYNC220", "ASYNC221", "ASYNC222",
   "ASYNC230", "ASYNC251",
@@ -77,19 +72,17 @@ select = [
   "YTT101", "YTT102", "YTT103", "YTT201", "YTT202", "YTT203", "YTT204", "YTT301", "YTT302",
   "YTT303",
 ]
-# Rules of that set the existing scripts break on purpose or for style only.
-# Turn one back on once the code meets it.
 ignore = [
-  "PLW1510", # subprocess.run without check=: the scripts read returncode themselves
-  "RUF059",  # unused unpacked variable: tuple unpacking documents the shape
-  "UP031",   # printf-style formatting
-  "EXE001",  # shebang on a non-executable file: run as `python3 file.py`
-  "FURB162", # fromisoformat with a "Z" replace: style only
-  "RUF012",  # mutable class default in test fixtures
-  "ISC004",  # implicit string concat in a collection
-  "SIM115",  # open() outside a with block
-  "SIM117",  # nested with statements
-  "SIM905",  # str.split on a literal: the stopword string reads better than a list
-  "S112",    # try/except/continue
-  "BLE001",  # blind except
+  "PLW1510",
+  "RUF059",
+  "UP031",
+  "EXE001",
+  "FURB162",
+  "RUF012",
+  "ISC004",
+  "SIM115",
+  "SIM117",
+  "SIM905",
+  "S112",
+  "BLE001",
 ]

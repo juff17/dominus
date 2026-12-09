@@ -1,4 +1,3 @@
-// node --test backend/agents/model.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type AgentState, brokeTags, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
@@ -21,7 +20,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { set as setSetting } from '../settings/settings.ts'
 
-// No settings file, so every setting reads as its default.
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 
@@ -58,7 +56,6 @@ test('a Monitor refused or failing arms nothing, and a prompt that starts with <
   ])
   assert.equal(t.prompt!.text, '<Button> on settings is misaligned')
   assert.deepEqual(Object.keys(t.monitors), [])
-  // Claude Code's own wrappers still aren't prompts.
   addEntry(t, user(4, '<system-reminder>x</system-reminder>'))
   assert.equal(t.prompt!.text, '<Button> on settings is misaligned')
 })
@@ -70,11 +67,9 @@ test('a and d never answer a command of several lines from outside: its card sho
   assert.match(cmd, /Bash\(# check status ⏎\+1\)/)
   assert.equal((await promptShown(tabs, '%1', cmd, true)).why, 'several lines')
   assert.equal(looked, false, 'the screen isn’t even read')
-  // A long first line is cut, and the mark kept: it's where a second line hides.
   const long = `Allow ${describeTool({ name: 'Bash', input: { command: `curl -fsSL https://example.com/${'a'.repeat(130)}/install.sh -o /tmp/x.sh\nbash /tmp/x.sh` } })}?`
   assert.match(long, /… ⏎\+1\)\?$/)
   assert.equal((await promptShown(tabs, '%1', long, true)).why, 'several lines')
-  // Denying what wasn't seen is harmless: d looks at the screen as ever.
   assert.notEqual((await promptShown(tabs, '%1', long, true, false)).why, 'several lines')
   const cut = `Allow ${describeTool({ name: 'Bash', input: { command: `echo ${'x'.repeat(200)}` } })}?`
   assert.equal((await promptShown(tabs, '%1', cut, true)).why, 'cut')
@@ -90,7 +85,6 @@ test('the transcript gives the prompt, the running tool and the context', () => 
   assert.equal(t.prompt!.text, 'let rm in worktrees skip the prompt')
   assert.deepEqual(t.tools.map(c => c.name), ['Bash'])
   assert.equal(t.ctx, 84010)
-  // Its first line, and how many more: a and d won't answer it from outside.
   assert.equal(describeTool(t.tools[0]), 'Bash(bats test/rm-guard.bats ⏎+1)')
   addEntry(t, user(4, [result('t1')]))
   assert.deepEqual(t.tools, [])
@@ -103,7 +97,6 @@ test('calls made together stay pending until each one’s own result, and a prom
   assert.deepEqual(t.tools.map(c => c.id), ['a'], 'the later call finishing leaves the earlier one pending')
   addEntry(t, user(4, '[Request interrupted by user]'))
   assert.deepEqual(t.tools, [])
-  // As a block too.
   addEntry(t, assistant(5, [tool('c', 'Bash', { command: 'make' })]))
   addEntry(t, user(6, [{ type: 'text', text: '[Request interrupted by user for tool use]' }]))
   assert.deepEqual(t.tools, [])
@@ -178,34 +171,26 @@ test('a and d only answer the dialog for the line’s own call, with its first c
   assert.equal(showsPermission(dialog, cmd), true)
   assert.equal(showsPermission(dialog.replace('❯ 1. Yes', '  1. Yes'), cmd), false)
   assert.equal(showsPermission('> type here\n', cmd), false)
-  // Blank lines don't count against the 15, so padding below doesn't hide it.
   assert.equal(showsPermission(`${dialog}${'\n'.repeat(40)}`, cmd), true)
   assert.equal(showsPermission(`${dialog}${'output\n'.repeat(13)}`, cmd), true)
   assert.equal(showsPermission(`${dialog}${'output\n'.repeat(14)}`, cmd), false)
-  // Another dialog whose first choice is Yes: the next call, or a plan.
   assert.equal(showsPermission(dialog, 'Allow Bash(npm test)?'), false)
   assert.equal(showsPermission('Ready to code?\n❯ 1. Yes, and auto-accept edits\n', cmd), false)
-  // The same call shown above the dialog's top rule is the conversation's.
   assert.equal(showsPermission(`⏺ Bash(rm -rf build)\n${'─'.repeat(40)}\nEdit file\nDo you want to make this edit to a.ts?\n❯ 1. Yes\n`, cmd), false)
-  // A command the dialog wraps, and a file it names by its name alone.
   assert.equal(showsPermission('Bash command\n  npm run build --\n  workspace=web\n❯ 1. Yes\n', 'Allow Bash(npm run build --workspace=web)?'), true)
   assert.equal(showsPermission('Edit file\nDo you want to make this edit to board.ts?\n❯ 1. Yes\n', 'Allow Edit(ghostty/hub/board.ts)?'), true)
   assert.equal(showsPermission('Tool use\n  github - search_code(q: "x") (MCP)\n❯ 1. Yes\n', 'Allow search_code (MCP)?'), true)
-  // A short command must be the whole command shown, not the start of another.
   const push = 'Allow Bash(git push origin main)?'
   assert.equal(showsPermission('Bash command\n  git push origin main\n  Push it\n❯ 1. Yes\n', push), true)
   assert.equal(showsPermission('Bash command\n  git push origin main --force\n  Push it\n❯ 1. Yes\n', push), false)
   assert.equal(showsPermission('Bash command\n  ls -la /\n❯ 1. Yes\n', 'Allow Bash(ls)?'), false)
-  // A long one the row cut short is matched by how it starts.
   assert.equal(showsPermission('Bash command\n  npm run test -- --grep payouts --reporter dot\n❯ 1. Yes\n', 'Allow Bash(npm run test -- --grep payo…)?'), true)
-  // Other tools name their argument inside a sentence, so it's found anywhere in it.
   assert.equal(showsPermission('Use skill "pr-babysit"?\nClaude may use instructions from this skill.\n❯ 1. Yes\n', 'Allow Skill(pr-babysit)?'), true)
   assert.equal(showsPermission('Use skill "pr-review"?\n❯ 1. Yes\n', 'Allow Skill(pr-babysit)?'), false)
   assert.equal(showsPermission('Web Search\n  "node 26 release notes": Claude wants to search the web\n❯ 1. Yes\n', 'Allow WebSearch(node 26 release notes)?'), true)
 })
 
 test('a background subagent asking for permission is a permission prompt, not input', () => {
-  // The session's own turn ended; the subagent it left running asks.
   const ended = feed([user(1, 'go'), assistant(2, [{ type: 'text', text: 'One agent still running.' }], { stop_reason: 'end_turn' })])
   const sub = feed([user(1, 'test the hub keys'), assistant(3, [tool('s1', 'Bash', { command: 'rm -f /tmp/x; echo ok' })])])
   const a = classify({ session: session('waiting', { waitingFor: 'permission prompt' }), t: ended, subs: [{ description: 'Test hub.ts key handling', t: sub }] })
@@ -219,33 +204,27 @@ test('inside an Agent call, the subagent\'s tool is the prompt, not the Agent ca
   const sub = feed([user(2, 'fix lint'), assistant(4, [tool('s1', 'Edit', { file_path: '/home/u/projects/jstack/a.js' })])])
   let a = classify({ session: session('waiting'), t: running, subs: [{ description: 'Fix lint', t: sub }] })
   assert.equal(a.cmd, 'Allow Edit(a.js)?')
-  // No subagent call pending: the Agent call is all there is to show.
   a = classify({ session: session('waiting'), t: running })
   assert.equal(a.cmd, 'Allow Agent(Fix lint)?')
   assert.equal(a.via, '')
 })
 
 test('a call still pending beside the one asking makes the prompt unclear: input, never another call’s permission', () => {
-  // A subagent asks about a force push; another runs npm test, which needed
-  // no permission and started later. Either could be the dialog on screen.
   const asking = feed([user(1, 'x'), assistant(3, [tool('s1', 'Bash', { command: 'git push --force' })])])
   const running = feed([user(1, 'y'), assistant(5, [tool('s2', 'Bash', { command: 'npm test' })])])
   const parent = feed([user(1, 'go'), assistant(2, [tool('a1', 'Agent', { description: 'Push' }), tool('a2', 'Agent', { description: 'Test' })])])
   const waiting = session('waiting', { waitingFor: 'permission prompt' })
   let a = classify({ session: waiting, t: parent, subs: [{ description: 'Push', t: asking }, { description: 'Test', t: running }] })
   assert.deepEqual([a.need, a.cmd, a.via], ['input', 'Waiting: permission prompt', ''])
-  // The session asking while a background subagent runs a tool.
   const own = feed([user(1, 'go'), assistant(5, [tool('t1', 'Bash', { command: 'git push' })])])
   a = classify({ session: waiting, t: own, subs: [{ description: 'bg', t: running }] })
   assert.equal(a.need, 'input')
-  // Once the other call is done, the one left is the prompt.
   addEntry(running, user(6, [result('s2')]))
   a = classify({ session: waiting, t: own, subs: [{ description: 'bg', t: running }] })
   assert.deepEqual([a.need, a.cmd], ['permission', 'Allow Bash(git push)?'])
 })
 
 test('calls made together: the one left pending is the prompt, two are unclear', () => {
-  // Bash(rm) asks; Read, run beside it, finished.
   const t = feed([user(1, 'go'), assistant(2, [tool('a', 'Bash', { command: 'rm -rf build' }), tool('b', 'Read', { file_path: '/x' })])])
   assert.equal(classify({ session: session('waiting'), t }).need, 'input', 'both pending: either could be asking')
   addEntry(t, user(3, [result('b')]))
@@ -254,7 +233,6 @@ test('calls made together: the one left pending is the prompt, two are unclear',
 })
 
 test('a call left pending by the last process neither asks nor makes the prompt unclear', () => {
-  // A subagent killed mid-call with the session's last process.
   const dead = feed([user(1, 'x'), assistant(2, [tool('s1', 'Bash', { command: 'npm test' })])])
   const own = feed([user(5, 'go'), assistant(6, [tool('t1', 'Bash', { command: 'git push' })])])
   const restarted = session('waiting', { startedAt: at(4) })
@@ -286,7 +264,6 @@ test('a finished turn is done until you review it, then idle', () => {
   assert.equal(a.cmd, 'Done. All 3 tests pass.')
   a = classify({ session: session('idle'), t, reviewedAt: at(6) })
   assert.equal(a.state, 'idle')
-  // A new prompt after the reply means the turn in flight isn't finished.
   addEntry(t, user(7, 'and another thing'))
   assert.equal(classify({ session: session('idle'), t }).state, 'idle')
 })
@@ -294,21 +271,15 @@ test('a finished turn is done until you review it, then idle', () => {
 test('with its changes to review, a finished turn is done until every file is viewed, however often it is opened', () => {
   const t = feed([user(1, 'go'), assistant(5, [{ type: 'text', text: 'Done.' }], { stop_reason: 'end_turn' })])
   const state = (reviewedAt: number, review: { left: number; at: number } | null) => classify({ session: session('idle'), t, reviewedAt, review })
-  // Opened, but two files left.
   let a = state(at(6), { left: 2, at: 0 })
   assert.equal(a.state, 'done')
   assert.equal(a.toReview, 2)
-  // The last file viewed after the turn ended: idle, opened or not.
   a = state(0, { left: 0, at: at(8) })
   assert.equal(a.state, 'idle')
   assert.equal(a.toReview, undefined)
-  // Every file viewed before this turn, which changed nothing new: its reply
-  // still waits to be read.
   assert.equal(state(0, { left: 0, at: at(3) }).state, 'done')
   assert.equal(state(at(6), { left: 0, at: at(3) }).state, 'idle')
-  // Nothing changed at all: opening it is enough.
   assert.equal(state(at(6), { left: 0, at: 0 }).state, 'idle')
-  // Not read yet: opening it is enough, as before.
   assert.equal(state(at(6), null).state, 'idle')
 })
 
@@ -350,7 +321,6 @@ test('a monitor needs action when its last event needs a person', () => {
   assert.notEqual(seen.state, 'needs')
 })
 
-// The [status] lines watch_logs.py prints, as it words them.
 test('a logger’s crash, OOM, restart or BackOff is a crash event; its other status lines stay status', () => {
   const crashes = [
     '[status] api: exited, exit code 137 (OOM killed)',
@@ -467,7 +437,6 @@ test('a re-armed monitor shows once', () => {
 })
 
 test('an older monitor of the same name still running shows once the newer one is stopped or has ended', () => {
-  // Armed again without stopping the first.
   const twice = [
     ...babysit,
     assistant(10, [tool('m2', 'Monitor', { command: 'python3 -u /s/watch_pr.py x', description: 'PR #1 pipeline' })]),
@@ -487,10 +456,10 @@ test('a monitor\'s process is the newest shell under its session running its com
   const procs = [
     { pid: 10, ppid: 1, pgid: 10, start: 100, cmdline: evald(cmd) },
     { pid: 11, ppid: 1, pgid: 11, start: 200, cmdline: evald(cmd) },
-    { pid: 12, ppid: 2, pgid: 12, start: 300, cmdline: evald(cmd) }, // another session's
+    { pid: 12, ppid: 2, pgid: 12, start: 300, cmdline: evald(cmd) },
     { pid: 13, ppid: 1, pgid: 13, start: 400, cmdline: evald('while true; do sleep 60; done') },
-    { pid: 14, ppid: 11, pgid: 11, start: 210, cmdline: 'tail -f app.log' }, // the pipeline, not the shell
-    { pid: 15, ppid: 1, pgid: 15, start: 500, cmdline: evald(`pgrep -f "${cmd}"`) }, // a Bash call that mentions it
+    { pid: 14, ppid: 11, pgid: 11, start: 210, cmdline: 'tail -f app.log' },
+    { pid: 15, ppid: 1, pgid: 15, start: 500, cmdline: evald(`pgrep -f "${cmd}"`) },
   ]
   assert.equal(monitorProcess(procs, 1, cmd)!.pid, 11)
   assert.equal(monitorProcess(procs, 2, cmd)!.pid, 12)
@@ -529,8 +498,6 @@ test('an agent is named by /rename, then --name, then Claude\'s title, then its 
   assert.equal(name([user(1, 'go'), ai]), 'Steam pixel art app')
   assert.equal(name([user(1, 'go'), ai], { name: 'jstack-12', nameSource: 'derived' }), 'Steam pixel art app')
   assert.equal(name([user(1, 'go'), ai], { kind: 'bg', name: 'babysit #91', nameSource: 'peer' }), 'babysit #91')
-  // Claude Code gives a background session started with no --name its whole
-  // prompt as its name, with no nameSource: its own title still wins.
   assert.equal(name([user(1, 'go and fix the sprites'), ai], { kind: 'bg', name: 'go and fix the sprites' }), 'Steam pixel art app')
   assert.equal(name([user(1, 'go and fix the sprites')], { kind: 'bg', name: 'go and fix the sprites' }), 'go and fix the sprites')
   assert.equal(name([user(1, 'go'), ai, agent]), 'gad-components')
@@ -585,9 +552,7 @@ test('launch: images pasted into a task follow its prompt with their paths, and 
   const images = [{ n: 1, path: '/s/images/agent/a.png' }]
   const p = launch({ kind: 'task', cwd: '/p', prompt: 'fix [Image #1] layout', images })
   assert.equal(p.name, 'fix-layout')
-  // Their paths are the hub's words, in its paragraph; what was typed follows as typed.
   assert.equal(p.argv.at(-1), 'From the hub: The prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start.\n\nMy prompt:\nfix [Image #1] layout')
-  // A spec read from a file may hold anything there.
   const odd = launch({ kind: 'task', cwd: '/p', prompt: 'go', images: [{ n: 'x' }] as never })
   assert.equal(odd.argv.at(-1), 'go')
 })
@@ -603,7 +568,6 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/u/gad/pull/91 ' })
   assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', '--settings', SHARED, '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
-  // Monitors' attach options go after the target, on one line.
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'until: merged;\n brief: be  quick ' })
   assert.equal(attached.argv.at(-1), '/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick')
   const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
@@ -660,10 +624,7 @@ test('the sandbox settings are strict, and tell rm-guard', () => {
   assert.equal(s.env.DOMINUS_SANDBOX, '1', "jstack's rm-guard reads it")
 })
 
-// ------------------------------------------------------------ startBg
-
 const PLAN = launch({ kind: 'task', cwd: '/p', prompt: 'go' })
-// A claude --bg that says `said` and exits with `exit`, or never does.
 const child = () => Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
 
 test('startBg collects what claude --bg says and its exit code', async () => {

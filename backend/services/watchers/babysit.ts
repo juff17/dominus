@@ -1,13 +1,3 @@
-// pr-babysit's watcher side of a babysit: where it keeps its files, the
-// facts the session saves with --set, and the [approval] events for its
-// settled proposals, which it then clears or marks as told.
-//
-// dominusd's store (services/proposals/engine.ts) writes the same proposal
-// files, and this keeps their shape. No file lock is taken around a change.
-// What one would keep from happening here is changing a proposal while an
-// approval of it runs, and an approval marks that in the file (`running`,
-// with its pid: runningNow), so that is what's checked instead.
-
 import { readFileSync, readdirSync, unlinkSync } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
 
@@ -20,18 +10,11 @@ import type { Forge } from './forge.ts'
 import { type Dict, ShapeError, filled, isDict, items, need, opt, show, textIn } from './reply.ts'
 import { cacheBase, errFields, isSystemError, stampSession } from './shared.ts'
 
-// The approval component, which these lines are found under.
 export const LOG = logger('approval')
 
 export const prKey = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => `${forge.host}/${forge.project}#${n}`
 export const prBase = (forge: Pick<Forge, 'host' | 'project'>, n: number): string => cacheBase('pr-babysit', `${forge.host}_${forge.project}_${n}`)
 
-// ------------------------------------------------------------ notes
-
-// What the agent records with --set, in a file apart from the state, since
-// the running watcher rewrites the state every poll and would undo a --set.
-// base and base_remote are the branch the PR merges into and the PR repo's
-// own remote. The watcher saves them so a push lists only its own commits.
 export const NOTE_KEYS = ['lease_sha', 'worktree', 'clone', 'branch', 'remote', 'base', 'base_remote'] as const
 export type Notes = Record<string, string>
 
@@ -53,19 +36,13 @@ const partition = (s: string): [string, boolean, string] => {
   return at < 0 ? [s, false, ''] : [s.slice(0, at), true, s.slice(at + 1)]
 }
 
-// A --set pair it doesn't take.
 export class NotesError extends Error {}
 
-// Saves KEY=VALUE pairs (an empty VALUE clears the key) and returns what is
-// saved now. Throws a NotesError for a pair it doesn't take, saving nothing.
 export function setNotes(path: string, pairs: readonly string[]): Notes {
   for (const pair of pairs) {
     const [key, sep] = partition(pair)
     if (!sep || !(NOTE_KEYS as readonly string[]).includes(key)) throw new NotesError(`--set takes KEY=VALUE with KEY one of ${NOTE_KEYS.join(', ')}: ${JSON.stringify(pair)}`)
   }
-  // The agent's --set and the watcher saving the branch and remote can run
-  // at once: read, change and write under one lock, so neither loses the
-  // other's keys.
   return withLockSync(`${path}.lock`, { staleMs: 5000, log: LOG }, () => {
     const notes = loadNotes(path)
     for (const pair of pairs) {
@@ -83,14 +60,10 @@ export const showNotes = (notes: Notes): string =>
     .map(k => `${k} ${notes[k]}`)
     .join(', ')
 
-// ------------------------------------------------------------ the store
-
 export const approvalsDir = (): string => file('approvals')
 
-// An id that could name a file other than a proposal's.
 export class BadId extends Error {}
 
-// A proposal's file, refusing an id that could name another file.
 function pathOf(pid: unknown): string {
   if (typeof pid !== 'string' || !/^[A-Za-z0-9_-]+$/.test(pid)) throw new BadId(`Not an approval id: ${JSON.stringify(pid ?? null)}`)
   return join(approvalsDir(), `${pid}.json`)
@@ -110,8 +83,6 @@ function saveProposal(p: Dict): void {
   writeAtomic(pathOf(p.id), JSON.stringify(p, null, 2))
 }
 
-// Every proposal on file, whatever its shape. One that can't be read is
-// left out.
 export function every(): unknown[] {
   const dir = approvalsDir()
   let names: string[]
@@ -125,13 +96,11 @@ export function every(): unknown[] {
     try {
       out.push(JSON.parse(readFileSync(join(dir, f), 'utf8')))
     } catch {
-      // Half written or gone since the listing: the next check reads it.
     }
   }
   return out
 }
 
-// Whether an approval of the proposal runs right now, which leaves it be.
 function busy(pid: unknown): boolean {
   const now = loadProposal(pid)
   if (now && runningNow(now.running)) {
@@ -141,9 +110,6 @@ function busy(pid: unknown): boolean {
   return false
 }
 
-// Removes a proposal, unless an approval of it is running. `before` runs
-// just ahead of the removal, so what it tells is never told for a proposal
-// an approval has since changed.
 export function removeProposal(pid: unknown, before?: () => void): boolean {
   const path = pathOf(pid)
   if (busy(pid)) return false
@@ -156,15 +122,9 @@ export function removeProposal(pid: unknown, before?: () => void): boolean {
   return true
 }
 
-// ------------------------------------------------------------ outcomes
-
-// One [approval] event. `ran` is true when the approval ran on the PR (a
-// push, a reply, a retry), so the watcher polls it again at once.
 export type Outcome = { text: string; ran: boolean }
 export type Tell = (o: Outcome) => void
 
-// What outcomes() has warned about, for the watcher's life, as it checks
-// every couple of seconds.
 export const WARNED = new Set<string>()
 const firstTime = (...what: string[]): boolean => {
   const key = what.join('\0')
@@ -175,16 +135,10 @@ const firstTime = (...what: string[]): boolean => {
 
 const unreadable = (e: unknown): boolean => e instanceof BadId || e instanceof ShapeError || e instanceof TypeError
 
-// Settled proposals of this babysit the session hasn't heard about. Each is
-// told once. Settled ones other than failures then leave, a failure staying
-// in the tray until it's proposed again or dismissed. `tell` gets each one
-// before its proposal is removed or saved as told: a watcher stopped in
-// between tells it again next time, where telling after would lose it.
 export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
   const events: Outcome[] = []
   for (const p of every()) {
     if (!isDict(p) || !isDict(p.pr) || p.pr.key !== key || p.session !== session) continue
-    // One that can't be read or settled mustn't cost the others their events.
     const pid = show(p.id)
     let event: Outcome | null
     try {
@@ -198,7 +152,6 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
           tell?.(event)
         }
       } else if (isSystemError(err)) {
-        // Told once its file is settled, so the next check tries again.
         if (firstTime('unsettled', pid)) LOG.warn('outcome not settled', { id: pid, ...errFields(err) })
       } else throw err
     }
@@ -207,8 +160,6 @@ export function outcomes(key: string, session: string, tell?: Tell): Outcome[] {
   return events
 }
 
-// The Outcome for one settled proposal, or null, and the proposal saved as
-// told or removed, after `tell` has had it.
 export function outcome(p: Dict, tell?: Tell): Outcome | null {
   if (p.status === 'pending' || filled(p.reported)) {
     if (filled(p.reported) && p.status !== 'failed') removeProposal(need(p, 'id'))
@@ -241,12 +192,9 @@ export function outcome(p: Dict, tell?: Tell): Outcome | null {
     if (tell && event) tell(event)
   }
   if (status === 'failed') return markReported(p, told) ? event : null
-  // One being approved right now keeps its file, and is told next time.
   return removeProposal(need(p, 'id'), told) ? event : null
 }
 
-// Saves a failed proposal as told, unless that approval is running or the
-// proposal changed since it was read: what to tell then is its new outcome.
 function markReported(p: Dict, before: () => void): boolean {
   if (busy(p.id)) return false
   const now = loadProposal(p.id)
@@ -266,12 +214,6 @@ function deepEq(a: unknown, b: unknown): boolean {
   return (a ?? null) === (b ?? null)
 }
 
-// Whether pr-babysit proposed it: one naming another skill's script is that
-// skill's to settle. One with no script, as every proposal dominusd makes,
-// counts as the babysit's when it's for the babysit's own PR key.
-// The kinds a babysitter proposes: a reviewer's comment or a tester's Jira
-// comment on the same PR is theirs, and outlives the babysit. A file from
-// before dominusd made proposals names the skill's script instead.
 const BABYSIT_KINDS: ReadonlySet<string> = new Set(['reply', 'push', 'retry', 'manual', 'deploy', 'move'])
 export function babysits(p: Dict): boolean {
   const script = p.script
@@ -280,9 +222,6 @@ export function babysits(p: Dict): boolean {
   return typeof kind === 'string' && BABYSIT_KINDS.has(kind)
 }
 
-// Removes the PR's pending, failed and handed-back proposals, from every
-// babysit session, once the PR merged or closed and none can still apply.
-// One being approved right now is left to finish. Returns the ids removed.
 export function expire(key: string, why: string): string[] {
   const gone: string[] = []
   for (const p of every()) {

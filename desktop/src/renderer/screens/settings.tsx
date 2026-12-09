@@ -1,6 +1,3 @@
-// Settings: every setting dominusd has, from its one file. A change here
-// shows in the tray at once.
-
 import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Empty, Search, Seg, Switch } from '../ui.tsx'
@@ -19,11 +16,8 @@ type Row = {
   default?: unknown
   value?: unknown
   prompt?: string
-  // Rows to read, not change here: a key that lives in .env (its value is
-  // never sent), and a fixed fact such as the tray's shortcut.
   env?: string
   fixed?: string
-  // The on/off setting that has to be on for this row to show (a forge's hosts).
   when?: string
 }
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
@@ -43,14 +37,12 @@ export function Settings() {
   const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
   const shown = (r: Row) => !r.when || values.get(r.when) !== false
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
-  // Whether dominusd took it.
   const change = async (key: string, value: unknown): Promise<boolean> => {
     const res = messageOf(await call('PATCH', '/v1/settings', { [key]: value }))
     if (!res.isOk) say(res)
     reload()
     return res.isOk
   }
-  // One reset for everything, in General, in place of one on every row.
   const resetAll = async () => {
     if (!(await ask('Put every setting back to its default? The tray and this app both change at once. Your instructions are kept.', 'Reset all', true))) return
     await act('DELETE', '/v1/settings')
@@ -96,7 +88,6 @@ export function Settings() {
           <>
             <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
             {hits.map(({ s, r }) => (
-              // A setting can show in two sections (an alias): one key each.
               <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
             ))}
             {!hits.length && <Empty>No setting has that in it.</Empty>}
@@ -183,7 +174,6 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
-  // Past six, a bar of choices wraps over lines: a list instead.
   if (r.type === 'choice' && r.choices && r.choices.length > 6)
     return (
       <select class="field" aria-label={label} value={String(r.value)} onChange={e => void change((e.target as HTMLSelectElement).value)}>
@@ -211,18 +201,14 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
       </div>
     )
   }
-  // Text, a file, a key, a list or hosts: typed, then saved.
   const isList = r.type === 'list' || r.type === 'hosts' || Array.isArray(r.default)
   const save = () => {
     const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? Number(text) : text
-    // Not a number: NaN goes out as null, which would wipe the setting.
     if (r.type === 'number' && (text.trim() === '' || !Number.isFinite(v))) {
       say({ isOk: false, message: `${label} takes a number` })
       setText(String(r.value ?? ''))
       return
     }
-    // Refused, the field shows what's saved again: left as typed, leaving
-    // it would send it again.
     if (!same(v, r.value))
       void change(v).then(took => {
         if (!took) setText(asText(r.value))

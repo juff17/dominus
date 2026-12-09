@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { toasts } from './toasts.ts'
 
-// A clock the test turns by hand.
 function clock() {
   let now = 0
   const due = new Map<number, { at: number; fn: () => void }>()
@@ -72,7 +71,6 @@ test('a newer toast gets its own time, not what was left of the one before', () 
 })
 
 test('the timers are called bare, as the browser needs of setTimeout', () => {
-  // A browser's setTimeout throws when its `this` is not the window.
   const t = toasts(() => {}, 5000, {
     set: function (this: unknown) {
       if (this !== undefined) throw new TypeError('Illegal invocation')

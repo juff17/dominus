@@ -4,8 +4,6 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-// Settings are read from a file of the test's own, set before launch.ts
-// reads it.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-test-')), 'settings.json')
 const { launch } = await import('./launch.ts')
 const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, prepareSandbox, sandboxRefusal, sandboxSettings } = await import('./sandbox.ts')
@@ -14,26 +12,15 @@ const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
 const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
-// A sandboxed agent reads anywhere it could unsandboxed (other repos, the
-// main checkout, /usr, docs): Claude Code's sandbox only closes what
-// denyRead names, and that's secrets alone. A folder of code there, or an
-// allowRead list (which would close everything else), would take reading
-// outside its repo away.
 test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
   const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
-  // The settings an agent gets carry no more read denies than the file.
   const sent = JSON.parse(sandboxSettings(false))
   assert.deepEqual(sent.sandbox.filesystem.denyRead, sandbox.filesystem.denyRead)
   assert.equal(sent.sandbox.filesystem.allowRead, undefined)
 })
 
-// settings.json says which proposals run without asking: a sandboxed agent
-// that could write it could approve its own. The locks beside it
-// aren't denied: a deny would leave an empty file there for the agent's
-// whole life, and a lock an agent made itself only holds changes off until
-// it's stale.
 test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
   assert.ok(sandbox.filesystem.allowWrite.includes(STATE))
   for (const name of ['settings.json', 'monitors', 'tickets']) {
@@ -42,8 +29,6 @@ test('a sandboxed agent may write the hub state folder but not the files that ru
   assert.ok(!sandbox.filesystem.denyWrite.some((d: string) => d.endsWith('.lock')), 'no lock is denied')
 })
 
-// A Unix socket open to the agent reaches the layout's tmux servers, which
-// run anything they're told outside the sandbox.
 test('Unix sockets are closed unless Allow local sockets is on', () => {
   assert.equal(sandbox.network.allowAllUnixSockets, false)
   assert.equal(sandboxSettings(false), SANDBOX_SETTINGS)
@@ -61,10 +46,6 @@ test('a sandboxed agent may not write the checkout the hub runs from, nor the lo
   const deny: string[] = s.sandbox.filesystem.denyWrite
   for (const live of ['ghostty', 'plugins', 'plasmoid', '.pre-commit-config.yaml', 'package.json']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
   for (const p of ['~/.local/state/agent-hub/logs', '~/.local/state/agent-hub/images', '~/.cache/ghostty-layout']) assert.ok(deny.includes(p), p)
-  // Its own scripts log apart, where nothing unsandboxed appends: only
-  // when the hub's logs folder refuses them (the loggers' fallback), so the
-  // mod and hooks in the agent's claude, which aren't sandboxed, never
-  // write a folder the agent could fill with links.
   assert.match(s.env.AGENT_HUB_SANDBOX_LOG_DIR, /\/sandbox-logs$/)
   assert.equal(s.env.AGENT_HUB_LOG_DIR, undefined)
 })
@@ -72,9 +53,6 @@ test('a sandboxed agent may not write the checkout the hub runs from, nor the lo
 const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
 const SANDBOX = JSON.parse(SANDBOX_SETTINGS).sandbox
 
-// A deny on a missing path would leave an empty file in its place while each
-// sandboxed command runs: what the denies name is made first, never over
-// what's there, and a lock, which only its taker makes, isn't.
 test('what the sandbox denies is made before an agent starts, as what it is, and nothing there is touched', () => {
   const home = mkdtempSync(join(tmpdir(), 'sandbox-made-'))
   const state = join(home, '.local/state/agent-hub')
@@ -86,7 +64,6 @@ test('what the sandbox denies is made before an agent starts, as what it is, and
   for (const d of ['monitors', 'tickets', 'reviewed', 'logs', 'images']) assert.ok(statSync(join(state, d)).isDirectory(), d)
   assert.ok(statSync(join(home, '.cache/ghostty-layout')).isDirectory())
   assert.ok(!existsSync(join(state, 'settings.json.lock')), 'no lock made')
-  // Every deny sandbox.json names is made.
   for (const d of sandbox.filesystem.denyWrite as string[]) assert.ok(existsSync(join(home, d.slice(2))), d)
 })
 
@@ -100,9 +77,6 @@ test('every entry of the checkout is closed but .claude, where worktrees are, an
   for (const p of ['.claude', '.git', '.claude/worktrees', '.git/objects']) assert.ok(!denied.includes(join(co, p)), `${p} stays open`)
 })
 
-// Home as the start folder (the Default folder when none is set), or the
-// checkout, would let the agent write what runs outside the sandbox, in
-// ways no deny list holds: it doesn't start.
 test('a sandboxed agent never starts in a folder that holds home or this checkout; one in a project or a worktree does', () => {
   const home = mkdtempSync(join(tmpdir(), 'sandbox-home-'))
   const checkout = join(home, 'projects', 'dominus')
@@ -114,8 +88,6 @@ test('a sandboxed agent never starts in a folder that holds home or this checkou
   assert.equal(sandboxRefusal(join(home, 'projects', 'api'), home, checkout), null)
   assert.equal(sandboxRefusal(join(checkout, '.claude', 'worktrees', 'x'), home, checkout), null, 'a worktree of Dominus')
   assert.equal(sandboxRefusal(`${home}-other`, home, checkout), null, 'a sibling with the same start')
-  // launch() says so in its plan, which startInBackground doesn't run; one
-  // outside the sandbox starts anywhere.
   const task = { kind: 'task', cwd: '/', prompt: 'go', sandbox: true } as const
   assert.match(launch(task).refused ?? '', /home folder/)
   assert.equal(launch({ ...task, sandbox: false }).refused, undefined)
@@ -128,7 +100,6 @@ test('a sandboxed agent follows Settings › General › Allow local sockets, an
   writeFileSync(process.env.AGENT_HUB_SETTINGS!, JSON.stringify({ 'sandbox.localSockets': true }))
   assert.equal(settingsOf(launch(task).argv).sandbox.network.allowAllUnixSockets, true)
   assert.deepEqual(settingsOf(launch({ ...task, localSockets: false }).argv).sandbox, SANDBOX)
-  // An agent outside the sandbox gets no sandbox rules, sockets or not.
   assert.equal(settingsOf(launch({ ...task, sandbox: false }).argv).sandbox, undefined)
   writeFileSync(process.env.AGENT_HUB_SETTINGS!, '{}')
 })

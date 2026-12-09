@@ -1,8 +1,3 @@
-// fetch-before-worktree.sh, the PreToolUse(EnterWorktree, Bash) hook: when
-// it fetches the remote, that it never blocks the tool call, and that it
-// leaves the user's own checkout alone. A local repo is cloned from an
-// upstream that gains a commit after the clone.
-
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'

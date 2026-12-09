@@ -7,7 +7,6 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import { test } from 'node:test'
 import { retireAgentd, ticker } from './watch.ts'
 
-// A process that only waits, with `arg` in its command line.
 const sleeper = (arg: string): ChildProcess => spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', arg], { stdio: 'ignore' })
 const ended = (c: ChildProcess, ms: number) => Promise.race([new Promise(r => c.once('exit', () => r(true))), sleep(ms).then(() => false)])
 

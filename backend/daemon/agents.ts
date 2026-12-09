@@ -1,9 +1,3 @@
-// The agents part of the API: start one (a task, or a ticket's worker,
-// reviewer or tester), answer its permission prompt, go to it in Ghostty,
-// mark it seen, close, restart, stop its monitors, and what a terminal runs
-// to show it live. Each runs services/agents.ts, so every client does the
-// same thing.
-
 import { spawn } from 'node:child_process'
 import { existsSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -27,11 +21,6 @@ import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, on
 import { transcriptPage } from './transcript.ts'
 import { sandboxed } from '../agents/sandbox-policy.ts'
 
-
-// The agent services (services/agents.ts) over dominusd's world. A result
-// says what happened; the API's body carries it as is.
-// claude stop and tmux each get this long: one that hangs mustn't hold a
-// close or an answer, and its client, for good.
 const RUN_MS = 30_000
 const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
@@ -40,22 +29,17 @@ export function servicesOf(ctx: Context): AgentServices {
   return agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped })
 }
 
-
 function need(ctx: Context, id: string): Agent {
   const a = ctx.agent(id)
   if (!a) throw notFound(t('desktop.api.agentGone'))
   return a
 }
 
-// A new agent's spec from the request, with New agent's defaults for
-// what it leaves out (Settings › New agent).
 export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   const o = objectBody(body)
   const v = settings()
   const folder = str(o, 'folder', { required: true }) ?? ''
   const images = Array.isArray(o.images) ? imageList(o.images) : []
-  // A folder that isn't there is said now, as New agent says it, rather
-  // than as the start's ENOENT.
   const cwd = expandHome(folder)
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
   return {
@@ -73,12 +57,6 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   }
 }
 
-// What a terminal runs to show the agent live: a background job's
-// `claude attach`, or a session grouped with its tab's, so the tab the
-// workspace shows doesn't change under it. Without its status bar: the
-// terminal is this one agent's, and a click on another tab there would
-// show that agent under this one's header and buttons. The tab server is
-// up already, as the tab is on it, so its own config stands.
 export function terminalArgv(a: Agent, name: string): string[] | null {
   if (a.pane && a.pane.session) {
     return ['tmux', '-L', TABS_SOCKET, 'new-session', '-t', a.pane.session, '-s', name, ';', 'set', 'destroy-unattached', 'on', ';', 'set', 'status', 'off', ';', 'select-window', '-t', `${name}:${a.pane.window}`]
@@ -87,10 +65,6 @@ export function terminalArgv(a: Agent, name: string): string[] | null {
   return null
 }
 
-// What the Shell tab runs: the agent's own terminal (bin/dominus-term),
-// which outlives the desktop's view of it, so leaving the Shell tab and
-// coming back finds the same shell. null for an agent with no tab or job to
-// keep one for.
 export function shellArgv(a: Agent, name: string): string[] | null {
   const key = termAgent(a)
   if (!key) return null
@@ -116,7 +90,6 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const o = objectBody(await req.body())
       const decision = oneOf(o, 'decision', ['allow', 'deny'] as const, true)
       if (a.need !== 'permission') throw conflict('not-waiting', t('hub.notes.answerKeys'))
-      // The prompt the caller showed: another in its place goes unanswered.
       const cmd = str(o, 'cmd', { empty: true })
       const since = typeof o.since === 'number' ? o.since : undefined
       if ((cmd !== undefined && cmd !== a.cmd) || (since !== undefined && since !== a.since)) throw conflict('changed', t('desktop.api.promptChanged'))
@@ -128,7 +101,6 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       return ok({ isOk: r.ok, message: r.message })
     }),
 
-    // The widget's Dominus button: the desktop app, started or brought forward.
     route('POST', '/v1/desktop/open', 'local', () => {
       const r = openDesktop()
       return ok({ isOk: r.ok, message: r.message })
@@ -146,8 +118,6 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const how = oneOf(o, 'how', ['tab+job', 'tab', 'job'] as const)
       const q = closeQuestion(a, place)
       if (q.refuse !== undefined) throw conflict('cannot-close', q.refuse)
-      // The question the caller asked named one way to close it; a tab since
-      // parked on a job would take the job with it.
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
       const r = await svc.close(a, place)
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))

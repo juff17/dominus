@@ -1,10 +1,3 @@
-// The desktop app end to end: the real Electron app, driven by Playwright
-// on a private X display (tests/xvfb.sh), against the real dominusd in the
-// fake world of tests/e2e/world.mjs. Each screen is used the way a person
-// would, and what it did is checked where it lands: the fake claude's and
-// forge's call logs, gad's origin, the settings and todo files, the API.
-// Screenshots of each screen go to test-results/shots/ (not headless).
-
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
@@ -30,7 +23,6 @@ after(async () => {
   await t?.close()
 })
 
-// Each test starts with no dialog open, whatever the one before left.
 beforeEach(async () => {
   await t.escape()
 })
@@ -42,14 +34,11 @@ test('the board puts every agent in its lane, and the monitors under them', asyn
   await lane('Done').locator('[data-agent=s-done]').waitFor()
   await lane('Idle').getByText('nightly').waitFor()
   assert.match(await lane('Needs you').locator('[data-agent=s-perm]').innerText(), /npm test -- checkout/)
-  // A finished card shows how its reply starts, not the prompt that asked.
   assert.match(await lane('Done').locator('[data-agent=s-done]').innerText(), /Fixed the login bug/)
-  // Done has no buttons; cards only open their agent.
   assert.equal(await lane('Done').locator('button:not([data-agent])').count(), 0)
   assert.equal(await lane('Needs you').locator('button:not([data-agent])').count(), 0)
   await page.locator('section[aria-label=Monitors] [data-monitor="s-mon:t1"]').waitFor()
   assert.match(await page.locator('section[aria-label=Monitors]').innerText(), /PR #77 pipeline/)
-  // The badges: one needs you, and proposals wait.
   assert.match(await page.locator('[data-screen=board]').innerText(), /▲ 1/)
   assert.match(await page.locator('[data-screen=approvals]').innerText(), /\d/)
   await shot('board')
@@ -63,7 +52,6 @@ test('the app draws its own title bar: the screen shown, and the window buttons'
   assert.match(await bar.innerText(), /Monitors/)
   await nav('board')
   for (const name of ['Minimize', 'Maximize', 'Close']) await bar.getByRole('button', { name }).waitFor()
-  // Maximize turns into Restore and back.
   const isMaximized = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())
   const area = () => page.evaluate(() => innerWidth * innerHeight)
   const before = await area()
@@ -88,7 +76,6 @@ test('the working card shows its task on hover, and the filter narrows the board
   await page.getByLabel('Filter agents').fill('')
   await page.getByRole('radio', { name: 'List' }).click()
   await page.locator('table[aria-label=Agents] [data-agent=s-done]').waitFor()
-  // Lane by lane, needs you first, as the lanes read.
   assert.equal(await page.locator('table[aria-label=Agents] tr[data-agent]').first().getAttribute('data-agent'), 's-perm')
   await page.getByRole('radio', { name: 'Lanes' }).click()
 })
@@ -106,15 +93,12 @@ test('a card opens its session: the sidebar as it was, live terminal, inspector'
   await nav('board')
   await page.locator('section[aria-label="Needs you"] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
-  // Only its toggle folds the sidebar.
   assert.equal(await page.locator('nav[aria-label=Dominus]').evaluate(n => n.getBoundingClientRect().width), 232)
-  // The terminal runs dominus-attach, which runs the fake claude attach.
   await until('the attached terminal', async () => /attached to job-perm/.test(await page.getByTestId('terminal').innerText()))
   await page.getByTestId('terminal').click()
   await page.keyboard.type('yes please')
   await until('the echo', async () => /yes please/.test(await page.getByTestId('terminal').innerText()))
   await shot('session-terminal')
-  // Context is the share of the model's window, not the token count.
   assert.match(await page.locator('aside[aria-label=Inspector]').innerText(), /Context\s*16% used/)
 })
 
@@ -128,8 +112,6 @@ test('the Shell tab opens your shell in the agent’s folder', async () => {
   assert.match(await term.innerText(), /projects\/api/)
 })
 
-// The shell is the agent's terminal on the tab server: leaving lets go of
-// it, and nothing asks.
 test('leaving the shell keeps it: the Shell tab again finds it as it was', async () => {
   const term = page.getByTestId('terminal')
   await term.click()
@@ -145,14 +127,9 @@ test('leaving the shell keeps it: the Shell tab again finds it as it was', async
   await term.click()
   await page.keyboard.type('echo $KEPT\n')
   await until('the same shell', async () => /still-42/.test(await term.innerText()))
-  // One tmux session holds it, named for the agent's job.
   assert.equal((await d.get('/v1/agents/s-perm/shell')).body.argv[1], 'job-perm')
 })
 
-// The tmux the terminal attaches an agent through, on a socket of the
-// test's own, with tmux.conf's mouse lines: a drag on Claude Code selects
-// with tmux. Claude Code asks for every motion and tmux's copy mode for
-// drags only, so tmux changes the mouse mode as the drag starts.
 const TMUX = spawnSync('sh', ['-c', 'command -v tmux'], { encoding: 'utf8' }).stdout.trim()
 test('a drag on Claude Code in tmux selects whole lines and copies them', { skip: !TMUX && 'no tmux here' }, async () => {
   const dir = join(w.root, 'drag')
@@ -163,18 +140,13 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
     .filter(l => /^set -g (set-clipboard|mouse|@claude_pane|@tmux_selects) |^bind -n MouseDrag1Pane /.test(l))
   assert.equal(conf.length, 5, 'tmux.conf still has its mouse lines')
   writeFileSync(join(dir, 'tmux.conf'), `${conf.join('\n')}\nset -g status off\n`)
-  // A shell under the name tmux.conf's @claude_pane looks for.
   copyFileSync('/bin/sh', join(dir, 'claude'))
   chmodSync(join(dir, 'claude'), 0o755)
   writeFileSync(join(dir, 'tui.sh'), "printf '\\033[?1049h\\033[?1003h\\033[?1006h'\nfor i in 1 2 3 4 5 6 7 8; do echo \"line $i some words to select\"; done\nwhile read -r _; do :; done\n")
   const tmux = (...a) => spawnSync(TMUX, ['-S', sock, ...a], { encoding: 'utf8' }).stdout.trim()
   const term = page.getByTestId('terminal')
-  // Its tmux goes whatever happens: one left running would hold the shell,
-  // and the run with it.
   try {
     await term.click()
-    // The shell runs in the tab server's tmux, which this one isn't nested
-    // in as far as it knows.
     await page.keyboard.type(`env -u TMUX ${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
     await until('the stand-in for Claude Code', async () => /line 8 some/.test(await term.innerText()))
     assert.equal(tmux('display', '-p', '#{pane_current_command} #{mouse_any_flag}'), 'claude 1')
@@ -182,13 +154,10 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
     const [from, to] = [await row(3), await row(5)]
     await page.mouse.move(from.x + 2, from.y + from.height / 2)
     await page.mouse.down()
-    // Well into line 5, past its first word whatever the font's width.
     await page.mouse.move(to.x + 120, to.y + to.height / 2, { steps: 12 })
     await page.mouse.up()
-    // The release reached tmux: copy mode copied and ended.
     await until('tmux to copy', async () => tmux('display', '-p', '#{pane_in_mode}') === '0' && tmux('show-buffer').length > 0)
     assert.match(tmux('show-buffer'), /^line 3 some words to select\nline 4 some words to select\nline 5 /)
-    // tmux sent it on with OSC 52, which the terminal puts on the clipboard.
     if (!isHeadless) await until('the clipboard', async () => /^line 3 [\s\S]*\nline 5 /.test(await t.app.evaluate(({ clipboard }) => clipboard.readText())))
   } finally {
     spawnSync(TMUX, ['-S', sock, 'kill-server'])
@@ -197,7 +166,6 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
 })
 
 test('opening a finished agent marks it read, and a stopped one restarts', async () => {
-  // The shell from the test before is still open: leaving it asks nothing.
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await until('s-done to move to Idle', async () => (await d.get('/v1/agents')).body.agents.find(a => a.id === 's-done')?.state === 'idle')
@@ -207,8 +175,6 @@ test('opening a finished agent marks it read, and a stopped one restarts', async
   await until('claude respawn', async () => w.calls('claude-calls').some(c => c.args[0] === 'respawn' && c.args[1] === 'job-stopped'))
 })
 
-// login-bug works in api: made a repo here with a branch off main, one
-// commit on it and uncommitted work, then put back as it was.
 test('Changes: the files against main, side by side or inline, another base, keys, a note typed into the agent', async () => {
   const api = join(w.root, 'projects', 'api')
   const git = (...a) => {
@@ -237,7 +203,6 @@ test('Changes: the files against main, side by side or inline, another base, key
     await ch.getByRole('button', { name: /Compare fix-login against main/ }).waitFor()
     const files = ch.locator('nav[aria-label="Changed files"]')
     assert.match(await files.innerText(), /login\.js[\s\S]*\+2[\s\S]*−2[\s\S]*M[\s\S]*notes\.md[\s\S]*\+1[\s\S]*A/)
-    // Side by side: the old line left, the new right, the stretch between folded.
     const body = page.getByTestId('diff-body')
     await until('the diff', async () => /cookie path \//.test(await body.innerText()))
     assert.ok(await body.locator('.cd-pair .cd-del').filter({ hasText: 'line 3' }).count())
@@ -246,15 +211,12 @@ test('Changes: the files against main, side by side or inline, another base, key
     await gap.click()
     await until('the gap opened', async () => /line 10/.test(await body.innerText()))
     await shot('changes-split')
-    // Inline, and kept so.
     await ch.getByRole('radio', { name: 'Inline' }).click()
     await body.locator('.cd-line.cd-add').first().waitFor()
     assert.equal(await page.evaluate(() => localStorage.getItem('dominus.changes.layout')), 'inline')
-    // j opens the next file, a new one, every line added.
     await page.keyboard.press('j')
     await until('notes.md open', async () => (await files.locator('[aria-current=true]').innerText()).includes('notes.md'))
     await until('its lines', async () => /Why the path/.test(await body.innerText()))
-    // Uncommitted only, then the one commit.
     await ch.getByRole('button', { name: /^Compare/ }).click()
     const menu = page.getByRole('menu', { name: 'Compare against' })
     assert.match(await menu.innerText(), /Uncommitted changes[\s\S]*2 files[\s\S]*fix-login against main[\s\S]*2 files[\s\S]*Set the cookie path/)
@@ -263,7 +225,6 @@ test('Changes: the files against main, side by side or inline, another base, key
     await ch.getByRole('button', { name: /^Compare/ }).click()
     await page.getByRole('menuitemradio', { name: /Uncommitted changes/ }).click()
     await until('the uncommitted line', async () => /line eighteen/.test(await body.innerText()) || (await files.innerText()).includes('notes.md'))
-    // A note on a line, typed into its terminal.
     await files.getByRole('button', { name: /login\.js/ }).click()
     await until('line eighteen', async () => /line eighteen/.test(await body.innerText()))
     await body.locator('.cd-line.cd-add').filter({ hasText: 'line eighteen' }).hover()
@@ -274,7 +235,6 @@ test('Changes: the files against main, side by side or inline, another base, key
     await shot('changes-note')
     await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
     await until('the note in its terminal', async () => /About login\.js:18 \(`line eighteen`\): Why eighteen\?/.test(await page.getByTestId('terminal').innerText()))
-    // Opened, it stays in Done until every file it changed is viewed.
     await nav('board')
     const done = page.locator('section[aria-label="Done"] [data-agent=s-done]')
     await until('its files to review', async () => (await done.count()) === 1 && /2 files to review/.test(await done.innerText()))
@@ -296,8 +256,6 @@ test('Changes: the files against main, side by side or inline, another base, key
   }
 })
 
-// Uncommitted work in api: a change deep in a TypeScript doc comment, a
-// script known only by its shebang, and a file in no language.
 test('Changes: code coloured by its language, from the whole file, plain where unknown', async () => {
   const api = join(w.root, 'projects', 'api')
   const git = (...a) => {
@@ -326,15 +284,12 @@ test('Changes: code coloured by its language, from the whole file, plain where u
     }
     for (const layout of ['Side by side', 'Inline']) {
       await ch.getByRole('radio', { name: layout }).click()
-      // The hunk starts inside the comment: its lines are still the comment's.
       await open(/a\.ts/, /changed doc/)
       await until(`a.ts coloured, ${layout}`, async () => (await body.locator('.cd-add .hljs-comment').filter({ hasText: 'changed doc' }).count()) === 1)
       assert.ok(await body.locator('.cd-del .hljs-comment').filter({ hasText: 'doc 15' }).count())
       assert.ok(await body.locator('.hljs-comment').filter({ hasText: 'doc 13' }).count())
-      // No extension: the shebang says it's shell.
       await open(/run/, /echo/)
       await until(`bin/run coloured, ${layout}`, async () => (await body.locator('.cd-add .hljs-string').filter({ hasText: '"hi"' }).count()) === 1)
-      // No language: plain text, and no error.
       await open(/notes\.xyz/, /plain/)
       assert.equal(await body.locator('.cd-t span').count(), 0)
     }
@@ -366,16 +321,11 @@ test('New agent starts a background agent with what the form says', async () => 
   assert.ok(bg.args.includes('sonnet'), bg.args.join(' '))
   assert.match(bg.args.at(-1), /Add a health check endpoint/)
   assert.match(bg.cwd ?? JSON.stringify(bg), /projects\/web/)
-  // It opens in Session once the watch sees it, found by its job: started
-  // with no --name, it's titled by its prompt until Claude Code titles it.
   assert.ok(!bg.args.includes('--name'), bg.args.join(' '))
   await page.getByTestId('session-title').waitFor()
   await page.getByTestId('session-title').filter({ hasText: 'Add a health check endpoint' }).waitFor()
 })
 
-// Through the real clipboard and Ctrl+V: a paste made up in the page keeps
-// its items readable after the event, a real one doesn't (the image's type
-// was read too late, and every pasted screenshot was refused as not one).
 test('a pasted screenshot shows as a thumbnail, not text in the task: a click opens it, × takes it out', async () => {
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
   await t.app.evaluate(async ({ clipboard, nativeImage, ClipboardItem }, b64) => {
@@ -397,7 +347,6 @@ test('a pasted screenshot shows as a thumbnail, not text in the task: a click op
   const view = page.getByRole('dialog', { name: 'Image #1' })
   await view.waitFor()
   await shot('pasted-image')
-  // Escape closes the image, not New agent under it.
   await page.keyboard.press('Escape')
   await view.waitFor({ state: 'detached' })
   assert.equal(await dialog.count(), 1)
@@ -406,7 +355,6 @@ test('a pasted screenshot shows as a thumbnail, not text in the task: a click op
   await open.waitFor({ state: 'detached' })
   assert.equal(await task.inputValue(), 'Fix this')
 
-  // Pasted again it's #2 on its thumbnail, and goes to the agent as #1.
   await task.press('Control+V')
   await dialog.getByRole('button', { name: 'Open Image #2' }).waitFor()
   assert.equal(await task.inputValue(), 'Fix this')
@@ -446,8 +394,6 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   await dialog.waitFor()
   await dialog.getByRole('radio', { name: 'Haiku' }).click()
   await dialog.getByRole('radio', { name: 'max' }).click()
-  // An action from anywhere makes every screen read its data again,
-  // settings included: the form's choices must stand.
   await d.post('/v1/prs/refresh?wait=true')
   await new Promise(r => setTimeout(r, 1000))
   assert.equal(await dialog.getByRole('radio', { name: 'Haiku' }).getAttribute('aria-checked'), 'true')
@@ -457,9 +403,6 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   await t.escape()
 })
 
-// A push's files are all stacked in one scroller; each can be ticked
-// Viewed at any time, without scrolling through it. Ticks each one, which
-// folds it.
 const readEveryFile = async () => {
   const files = page.locator('section[aria-label=Diff] [data-diff-file]')
   const n = await files.count()
@@ -483,7 +426,6 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   const n = await files.count()
   assert.ok(n >= 1)
   assert.equal(await push.isDisabled(), true)
-  // A file folds shut on its header and opens again.
   const fold = files.first().locator('button[aria-expanded]')
   await fold.click()
   assert.equal(await fold.getAttribute('aria-expanded'), 'false')
@@ -491,7 +433,6 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await fold.click()
   await files.first().getByTestId('diff').waitFor()
   await shot('approvals-push')
-  // On screen isn't enough: each file is ticked Viewed.
   assert.equal(await push.isDisabled(), true)
   await readEveryFile()
   await until('Push to unlock once every file was viewed', async () => !(await push.isDisabled()))
@@ -502,19 +443,15 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
 
   await page.locator('[data-proposal="1002-reply-ci"]').click()
   await page.getByLabel('Body').fill('Fixed in the next commit, thanks.')
-  // Looking at another proposal and back keeps the edit.
   await page.locator('[data-proposal="1003-retry"]').click()
   await page.getByTestId('proposal-title').filter({ hasText: 'Retry' }).waitFor()
   await page.locator('[data-proposal="1002-reply-ci"]').click()
   await until('the edited reply back', async () => (await page.getByLabel('Body').inputValue()) === 'Fixed in the next commit, thanks.')
-  // The PR as everywhere else in the app: forge, repo, its ref.
   assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /gl ci-playground !128/)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
   const reply = await until('1002 posted', async () => w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a))))
   assert.ok(reply.includes('body=Fixed in the next commit, thanks.'))
 
-  // A review comment: the actions sit above it, it's drawn under its line,
-  // and that line opens in the editor or in the MR. Rejected from the top bar.
   await page.locator('[data-proposal="1007-comment-ci"]').click()
   await page.getByTestId('comment-place').waitFor()
   const bar = await page.getByRole('toolbar', { name: 'Actions' }).boundingBox()
@@ -522,7 +459,6 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   assert.ok(bar && bodyBox && bar.y < bodyBox.y, 'the actions are above the body')
   assert.equal(await page.getByRole('button', { name: 'Open file in editor' }).isDisabled(), false)
   await page.getByRole('button', { name: 'Open line in MR ↗' }).waitFor()
-  // The comment sits under its line, among the lines around it.
   assert.match(await page.getByTestId('comment-place').innerText(), /cache: \{[\s\S]*Your comment on line 12[\s\S]*key: \$CI_COMMIT_REF_SLUG/)
   assert.equal(await page.getByRole('toolbar', { name: 'Actions' }).getByRole('button', { name: /PR ↗|MR ↗/ }).count(), 0, 'one link to the MR, the line’s')
   await shot('approvals-comment-mr')
@@ -533,10 +469,8 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await page.getByRole('button', { name: 'Reject' }).click()
   await until('1003 rejected', async () => (await d.get('/v1/proposals/1003-retry')).body.status === 'rejected')
 
-  // This push names no remote, so git refuses it: it fails, says why, and can be dismissed.
   await page.locator('[data-proposal="1004-push-fail"]').click()
   await page.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
-  // Locked from the first frame: while its diff loads nothing has been seen.
   assert.equal(await push.isDisabled(), true)
   await page.getByTestId('diff').first().waitFor()
   await readEveryFile()
@@ -563,14 +497,12 @@ test('approvals: a comment shows its context under it, its code and links openin
   await shot('approvals-comment')
   await context.getByRole('link', { name: 'lib/run.js:10-12' }).click()
   await context.getByRole('link', { name: 'https://example.com/retries' }).click()
-  // The comment's own link opens its line in the PR's diff.
   await page.getByRole('button', { name: 'Open line in PR ↗' }).click()
   const urls = await until('the links opened', async () => {
     const all = await t.app.evaluate(() => globalThis.openedUrls ?? [])
     return all.length >= 3 && all
   })
   assert.deepEqual(urls.slice(-3), ['https://github.com/jl/gad/blob/abc1234/lib/run.js#L10-L12', 'https://example.com/retries', `https://github.com/jl/gad/pull/77/files#diff-${createHash('sha256').update('src/sync.js').digest('hex')}R4`])
-  // Read only: the context is no part of what gets posted.
   assert.equal(await page.getByLabel('Body').inputValue(), 'This retries a 4xx too. Retry 5xx only.')
 })
 
@@ -610,7 +542,6 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   await page.locator('nav[aria-label="Monitor views"] .tab').filter({ hasText: 'Log watcher' }).click()
   const form = page.locator('form[aria-label="New log watcher"]')
   await form.waitFor()
-  // A remote environment's logs aren't Docker's.
   await form.getByRole('radio', { name: 'qa', exact: true }).click()
   assert.equal(await form.getByRole('radio', { name: /Docker/ }).isDisabled(), true)
   await form.getByRole('radio', { name: 'local', exact: true }).click()
@@ -630,7 +561,6 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   const saidBefore = await said()
   await page.locator('aside[aria-label="Selected monitor"]').getByRole('button', { name: 'Stop' }).click()
   await t.answer(true)
-  // The fake world's agent can't stop a task; dominusd's answer is shown.
   await until('the stop’s answer', async () => {
     const now = await said()
     return now && now !== saidBefore
@@ -646,7 +576,6 @@ test('Stop is not offered on a busy agent, and a monitor asks first', async () =
   await nav('board')
   const before = (await d.get('/v1/monitors')).body.monitors.length
   await page.locator('section[aria-label=Monitors]').getByRole('button', { name: 'Stop monitor' }).click()
-  // Asked in the window, and Cancel leaves it running.
   assert.equal(await t.answer(false), 'Stop monitor PR #77 pipeline? babysit-77 and its other monitors keep running.')
   assert.equal((await d.get('/v1/monitors')).body.monitors.length, before)
   await page.locator('section[aria-label=Monitors] [data-monitor="s-mon:t1"]').waitFor()
@@ -654,7 +583,6 @@ test('Stop is not offered on a busy agent, and a monitor asks first', async () =
 
 test('tickets: the sprint board from Jira, a ticket’s drawer, starting its worker', async () => {
   await nav('tickets')
-  // The first look reads the board: no Refresh.
   await page.locator('[data-ticket=ENG-1]').waitFor()
   assert.match(await page.locator('main[aria-label=Tickets] header').innerText(), /Payments/)
   await page.locator('[data-ticket=ENG-1]').click()
@@ -665,13 +593,11 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await drawer.getByRole('button', { name: 'Start worker' }).click()
   const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(bg.args.at(-1), /ticket-work .*ENG-1/)
-  // Escape closes the drawer, as its × does.
   await page.keyboard.press('Escape')
   await drawer.waitFor({ state: 'detached' })
   await page.locator('[data-ticket=ENG-1]').click()
   await drawer.waitFor()
   const picker = page.getByRole('dialog', { name: 'Pick a board' })
-  // Escape closes it, wherever the focus is, and only it: the drawer under it stays.
   await page.getByRole('button', { name: 'Board…' }).click()
   await picker.waitFor()
   await page.evaluate(() => document.activeElement?.blur())
@@ -686,9 +612,7 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
 })
 
 test('a session started on a ticket opens it in Jira from its header; any other has no Jira button', async () => {
-  // The worker the test before started on ENG-1, as dominusd links it.
   const id = await until('the worker linked', async () => Object.entries((await d.get('/v1/tickets')).body.sessions ?? {}).find(([, x]) => x.key === 'ENG-1')?.[0])
-  // Links are recorded here rather than opened in a real browser.
   await t.app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('open:url')
     ipcMain.handle('open:url', (_e, url) => {
@@ -706,7 +630,6 @@ test('a session started on a ticket opens it in Jira from its header; any other 
   await jira.click()
   const urls = await until('the link opened', () => t.app.evaluate(() => globalThis.openedUrls))
   assert.match(urls.at(-1), /\/browse\/ENG-1$/)
-  // An agent the Tickets screen didn't start has none.
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await page.getByRole('button', { name: 'Open folder' }).waitFor()
@@ -714,7 +637,6 @@ test('a session started on a ticket opens it in Jira from its header; any other 
 })
 
 test('tickets: with no Jira token, setup says what is missing', async () => {
-  // A second app, on a world whose .env has no token.
   const s = await launch({ prepare: x => delete x.env.JIRA_API_TOKEN })
   try {
     await s.nav('tickets')
@@ -727,7 +649,6 @@ test('tickets: with no Jira token, setup says what is missing', async () => {
     assert.equal(await panel.getByRole('button', { name: 'Pick a board…' }).isDisabled(), true)
     const text = await panel.textContent()
     assert.match(text, /read:jira-work/)
-    // Whether a key is set, never its value.
     assert.doesNotMatch(text, /me@example\.com|127\.0\.0\.1/)
   } finally {
     await s.close()
@@ -764,7 +685,6 @@ test('todo: add by hand with every field, and edit one', async () => {
   const web = join(w.root, 'projects', 'web')
   const todos = async () => (await d.get('/v1/todos')).body.todos
 
-  // Adding: every field, and no saving an empty title.
   await page.getByRole('button', { name: 'Add by hand' }).click()
   const form = page.getByRole('dialog', { name: 'Add a todo' })
   const save = form.getByRole('button', { name: 'Add todo' })
@@ -784,7 +704,6 @@ test('todo: add by hand with every field, and edit one', async () => {
   const row = page.locator(`[data-todo="${added.id}"]`)
   await page.locator('section[aria-label=bug]').locator(`[data-todo="${added.id}"]`).waitFor()
 
-  // Editing starts from its values; cancelling changes nothing.
   await row.getByRole('button', { name: 'Edit' }).click()
   const edit = page.getByRole('dialog', { name: 'Edit todo' })
   assert.equal(await edit.getByLabel('Title').inputValue(), 'Tidy the web client')
@@ -797,8 +716,6 @@ test('todo: add by hand with every field, and edit one', async () => {
   await edit.waitFor({ state: 'detached' })
   assert.equal((await todos()).find(t => t.id === added.id).title, 'Tidy the web client')
 
-  // Saving: a new title, no type, another category and repo, with a warning
-  // about the move first.
   await row.getByRole('button', { name: 'Edit' }).click()
   await edit.getByLabel('Title').fill('Tidy the API client')
   await edit.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'feature' }).click()
@@ -814,7 +731,6 @@ test('todo: add by hand with every field, and edit one', async () => {
   await row.filter({ hasText: 'Tidy the API client' }).waitFor()
   await page.locator('section[aria-label=feature]').locator(`[data-todo="${added.id}"]`).waitFor()
 
-  // One removed meanwhile: the form says so, and it leaves the list.
   await row.getByRole('button', { name: 'Edit' }).click()
   assert.equal((await d.call('DELETE', `/v1/todos/${added.id}`)).status, 204)
   await edit.getByRole('button', { name: 'Save' }).click()
@@ -866,7 +782,6 @@ test('settings: change one, see it saved, reset it, search them all', async () =
     return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'sonnet'
   })
   await shot('settings')
-  // One reset, in General, for every setting.
   await page.locator('[data-section=general]').click()
   await page.getByRole('button', { name: 'Reset all settings' }).click()
   assert.match(await t.answer(true), /every setting back to its default/)
@@ -878,14 +793,11 @@ test('settings: change one, see it saved, reset it, search them all', async () =
   await page.locator('main[aria-label="Search results"] [data-setting]').first().waitFor()
 })
 
-// Last: it stops one of the world's agents (the fake claude's stop leaves it).
 test('× on a session row stops it, and Don’t ask again stops the next without asking', async () => {
   const askStop = async () => (await d.get('/v1/settings')).body.sections.flatMap(x => x.rows).find(r => r.key === 'hub.askStopAgent')?.value
   const stops = () => w.calls('claude-calls').filter(c => c.args[0] === 'stop' && c.args[1] === 'job-done').length
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
-  // A busy agent has no ×. A row's × shows
-  // while it has the keys, as it does under the pointer.
   await side.locator('[data-agent=s-work]').focus()
   assert.equal(await page.getByRole('button', { name: 'Stop parser' }).count(), 0)
   await side.locator('[data-agent=s-done]').focus()

@@ -1,6 +1,3 @@
-// Monitors: the ones running, your PRs and MRs to attach one to, pipelines
-// and their manual gates, and a new log watcher.
-
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
@@ -18,7 +15,6 @@ type Attach = { model: string; effort: string; watch: { pipeline: boolean; comme
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
 type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
 type PipeList = { hosts: { at: number }[]; isRefreshing: boolean; waiting: number; dismissed: string[]; pipelines: Pipeline[] }
-// A skipped gate waits for no one.
 const waitingGates = (p: Pipeline): Gate[] => p.gates.filter(g => !g.isSkipped)
 
 const TABS = [
@@ -36,7 +32,6 @@ export function Monitors() {
   const pipes = useApi<PipeList>('/v1/pipelines')
   const { snapshot } = useLive()
   const live = running.data?.monitors.filter(m => m.group !== 'ended') ?? []
-  // dominusd counts them: no skipped gate, no aged pipeline.
   const gates = pipes.data?.waiting ?? 0
   const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.counts.proposals ?? 0
@@ -64,8 +59,6 @@ export function Monitors() {
 
 function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   const { snapshot } = useLive()
-  // Pinned once shown, as Approvals and Session are: a monitor coming into
-  // Needs you, or the one shown ending, never swaps what Stop or Open act on.
   const first = list.find(m => m.group === 'needs') ?? list[0]
   const chosen = sel ? list.find(m => m.key === sel) : first
   useEffect(() => {
@@ -93,8 +86,6 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
               {rows.map(m => (
                 <button type="button" key={m.key} class={`link row ${m.key === chosen?.key ? 'sel' : ''}`} aria-current={m.key === chosen?.key ? 'page' : undefined} data-monitor={m.key} onClick={() => go({ screen: 'monitors', tab: 'running', id: m.key })} style={{ display: 'grid', gridTemplateColumns: '18px 46px minmax(0,1fr) auto', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
                   <span style={{ color: STATE_COLOR[m.state] }}>{STATE_GLYPH[m.state]}</span>
-                  {/* Its own width: stretched to the grid column, the pill
-                      ran past its text. */}
                   <span class="kind" style={{ justifySelf: 'start' }}>
                     {KIND[m.kind]}
                   </span>
@@ -236,14 +227,12 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
   const [whose, setWhose] = useState<'mine' | 'reviewer'>('mine')
   const [q, setQ] = useState('')
   const [marked, setMarked] = useState<Set<string>>(new Set())
-  // Escape closes the attach drawer, as its × does.
   useEscape(() => setMarked(m => (m.size ? new Set() : m)))
   const [watch, setWatch] = useState({ pipeline: true, comments: true, rebase: true, ping: false })
   const [until, setUntil] = useState<'merged' | 'pipeline' | '8h' | '24h'>('merged')
   const [model, setModel] = useState('sonnet')
   const [effort, setEffort] = useState('medium')
   const [brief, setBrief] = useState('')
-  // The drawer starts as Settings › Monitors says: dominusd sends the defaults and the choices with the list.
   const attach = data?.attach
   const seeded = useRef(false)
   useEffect(() => {
@@ -258,8 +247,6 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
   const ql = q.toLowerCase()
   const prs = data.prs.filter(p => (whose === 'mine' ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
   const fetched = Math.max(0, ...data.hosts.map(h => h.at))
-  // A PR another client attached a monitor to since you marked it isn't
-  // sent again: a second babysitter would start on it.
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
   const refresh = async () => {
@@ -316,10 +303,6 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                     <td>
                       <input type="checkbox" aria-label={`Mark ${ref}`} disabled={!!p.monitorKey} checked={marked.has(p.url)} onChange={e => mark(p.url, (e.target as HTMLInputElement).checked)} />
                     </td>
-                    {/* The ref over its title, the title wrapping, Pipeline and
-                        Reviews cutting their text: so the Monitor
-                        column stays on screen beside the attach drawer and in
-                        a small window. */}
                     <td style={{ whiteSpace: 'normal', minWidth: 170 }}>
                       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
                         <span class="kind">{p.forge}</span>
@@ -328,7 +311,6 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                         </button>
                       </span>
                       <span style={{ display: 'block', marginTop: 2 }}>{p.title}</span>
-                      {/* The review agent Settings › PRs starts on its own, or why none did. */}
                       {p.reviewAgent && (
                         <span class="sub" style={{ display: 'block', marginTop: 2, fontSize: 12, color: p.reviewAgent.state === 'started' ? 'var(--patina)' : 'var(--yellow)' }}>
                           {p.reviewAgent.note}
@@ -348,7 +330,6 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
                       ) : (
                         <>
                           <button type="button" class="link" onClick={() => mark(p.url, true)}>+ attach</button>
-                          {/* Why Settings' auto-start hasn't started one yet. */}
                           {p.autoStartWaits && (
                             <span class="sub ellipsis" style={{ display: 'block', fontSize: 11.5, maxWidth: 160 }} title={`Not started on its own: ${p.autoStartWaits}`}>
                               not auto-started: {p.autoStartWaits}
@@ -450,13 +431,9 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
   const [q, setQ] = useState('')
-  // Settings › Monitors' "pipelines from PR monitors", which says whether
-  // dominusd reads those at all: not this window's own.
   const settings = useApi<{ sections: { rows: { key?: string; value?: unknown }[] }[] }>('/v1/settings')
   const fromPrs = settings.data?.sections.flatMap(x => x.rows).find(r => r.key === 'monitors.pipelines.fromPrs')?.value !== false
   const setFromPrs = (on: boolean) => void act('PATCH', '/v1/settings', { 'monitors.pipelines.fromPrs': on })
-  // What this window hid, newest last, for Undo: hiding is dominusd's
-  // dismiss, so it stays hidden.
   const [hidden, setHidden] = useState<string[]>([])
   const [link, setLink] = useState('')
   if (!data) return <Empty>Reading pipelines…</Empty>
@@ -590,9 +567,6 @@ function PipelinesView({ data }: { data: PipeList | null }) {
 
 type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; protectedEnvs: string[]; levels: string[]; fors: string[]; models: string[]; efforts: string[]; defaults: { level: string; for: string; model: string; effort: string } }
 const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elastic' }
-// Local logs are Docker's; every other environment's are a cluster's or
-// Elastic's. No environment yet
-// rules nothing out.
 const fitsEnv = (env: string, source: string) => !env || (env === 'local' ? source === 'docker' : source !== 'docker')
 
 function LogsView() {
@@ -621,14 +595,10 @@ function LogsView() {
     setFor(f => f || d.defaults.for)
     setModel(m => m || d.defaults.model)
     setEffort(e => e || d.defaults.effort)
-    // Only one that can read the environment chosen: docker is never
-    // blocked, and would win for staging otherwise.
     setSource(s => (s && d.sources.find(x => x.id === s)?.isAvailable && fitsEnv(env, s) ? s : (d.sources.find(x => x.isAvailable && fitsEnv(env, x.id))?.id ?? '')))
   }, [d])
   const preview = useMemo(() => ['/log-watcher watch', `Environment: ${env || '—'}`, `Source: ${source ? SOURCE_NAME[source] : '—'}`, `Folder: ${home(folder)}`, `Level: ${level}`, `For: ${forTime}`, '', 'Watch for:', watchFor || '—'].join('\n'), [env, source, folder, level, forTime, watchFor])
   if (!d) return <Empty>Reading where logs can come from…</Empty>
-  // A choice of environment keeps the source only
-  // if it can read that environment, else takes the first one that can.
   const pickEnv = (e: string) => {
     setEnv(e)
     if (!source || !fitsEnv(e, source)) setSource(d.sources.find(x => x.isAvailable && fitsEnv(e, x.id))?.id ?? '')
@@ -638,7 +608,6 @@ function LogsView() {
     if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
     const start = { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map(({ path }, i) => ({ n: i + 1, path })) }
     const res = await once(() => act('POST', '/v1/monitors/logs', start, keyOf(start)))
-    // To Running only if you're still on Logs: the start can take a while.
     if (res?.isOk && currentNav().route.screen === 'monitors' && currentNav().route.tab === 'logs') go({ screen: 'monitors', tab: 'running' })
   }
   return (
@@ -646,8 +615,6 @@ function LogsView() {
       <form aria-label="New log watcher" onSubmit={e => e.preventDefault()} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span class="lbl">Folder</span>
-          {/* Kept as typed while you type (onInput); every snapshot redraws this
-              screen, and a value set only on blur was put back under the caret. */}
           <input aria-label="Folder" class="field mono" value={draft ?? home(folder)} onInput={e => setDraft((e.target as HTMLInputElement).value)} onBlur={() => draft !== null && (setFolder(draft), setDraft(null))} style={{ outline: 'none', fontSize: 12.5 }} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>

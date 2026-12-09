@@ -1,20 +1,12 @@
 #!/usr/bin/env bash
-# Runs every test suite in the repo. Each suite still runs when an earlier one fails,
-# and the exit code is non-zero if any did.
-#   ./test.sh            all suites
-#   ./test.sh unit       just these: unit, contract, api, desktop, hub, mods
 set -uo pipefail
 
 cd "$(dirname "$0")" || exit 1
-# A git hook exports GIT_DIR and friends, which would point tests that run git
-# in a temp folder back at this repo.
 mapfile -t git_vars < <(git rev-parse --local-env-vars)
 unset "${git_vars[@]}"
 ROOT=$PWD
 # shellcheck disable=SC2046
 unset $(git rev-parse --local-env-vars)
-# A git hook gets whatever node is on PATH, often the system's, which can't run
-# TypeScript. Then the one install.sh would pick goes first (lib/node.sh).
 # shellcheck source=backend/bin/lib/node.sh
 source "$ROOT/backend/bin/lib/node.sh"
 if NODE=$(usable_node); then
@@ -22,25 +14,14 @@ if NODE=$(usable_node); then
 else
   echo "no Node.js $DOMINUS_NODE_MAJOR or later that runs TypeScript, on PATH or from fnm" >&2
 fi
-# Run from Claude, every log line and state file would carry its session.
 unset CLAUDE_CODE_SESSION_ID
-# Code under test logs; keep that out of your real logs.
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
-# Node expands the quoted glob itself, through every folder.
-# The install walkthrough's unit tests run with them, and the desktop app's
-# own (its end-to-end tests are the desktop suite): same runner, same Node.
 suite_unit() { node --test "backend/**/*.test.ts" "plasmoid/tray/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }
-# The files different parts (Node, shell, QML) must agree on.
 suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
-# dominusd end to end, in a fake world, every response checked against
-# docs/api/openapi.yaml (tests/e2e/).
 suite_api() { node --test "$ROOT"/tests/e2e/*.test.mjs; }
-# The desktop app driven by Playwright (desktop/tests/), on a private X
-# display where Xvfb can start and headless where it can't. Needs `npm ci` in
-# desktop/; skipped without it except on CI.
 suite_desktop() {
   if [[ ! -d $ROOT/desktop/node_modules ]]; then
     echo "skip: desktop/node_modules missing (cd desktop && npm ci)"
@@ -49,11 +30,8 @@ suite_desktop() {
   fi
   (cd "$ROOT/desktop" && npm test)
 }
-# The hub's own Claude Code plugin: its hooks.
 suite_hub() { node --test "plugins/dominus/**/*.test.ts"; }
 suite_mods() {
-  # The diagram-pane mod is tested by Claude Code's own runner; skip it where
-  # it isn't installed, except on CI, whose mods job installs it.
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"
     [[ ${CI:-} != true ]]

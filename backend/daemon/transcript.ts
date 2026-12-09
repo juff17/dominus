@@ -1,8 +1,3 @@
-// An agent's conversation as turns for the desktop's Transcript tab, read
-// from Claude Code's JSONL transcript (agents/tail.ts finds it): what you
-// said, what it said, and each tool call as one line. Paged from the end,
-// newest first, by a cursor that is the line to stop before.
-
 import { closeSync, openSync, readSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
@@ -19,7 +14,6 @@ export type TranscriptPage = { turns: Turn[]; nextCursor: string | null }
 
 const atOf = (v: unknown): number => (typeof v === 'string' ? Date.parse(v) || 0 : 0)
 
-// One JSONL line's turns: a message's text blocks, and each tool_use.
 export function turnsOf(line: string, cwd = ''): Turn[] {
   let e: unknown
   try {
@@ -47,10 +41,6 @@ export function turnsOf(line: string, cwd = ''): Turn[] {
   return out
 }
 
-// Each transcript's turns as read so far, so a page reads only what was
-// added since: a long session's JSONL runs to tens of megabytes, and reading
-// it whole for every page held up dominusd's ticks and streams. A few kept,
-// the last asked first; past MAX_READ only the end is read.
 type Read = { offset: number; rest: string; turns: Turn[] }
 const reads = new Map<string, Read>()
 const MOST_KEPT = 4
@@ -66,7 +56,6 @@ export function readTurns(path: string, cwd = ''): Turn[] {
     return []
   }
   let r = reads.get(path)
-  // Shorter than read: written afresh, so read again.
   if (!r || size < r.offset) r = { offset: Math.max(0, size - MAX_READ), rest: '', turns: [] }
   reads.delete(path)
   reads.set(path, r)
@@ -85,7 +74,6 @@ export function readTurns(path: string, cwd = ''): Turn[] {
       const n = readSync(fd, buf, 0, Math.min(buf.length, size - r.offset), r.offset)
       if (n <= 0) break
       r.offset += n
-      // A line split across chunks, or a character, waits for the rest.
       const text = r.rest + buf.subarray(0, n).toString('latin1')
       const end = text.lastIndexOf('\n')
       r.rest = end < 0 ? text : text.slice(end + 1)

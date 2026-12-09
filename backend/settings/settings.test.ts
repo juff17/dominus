@@ -48,7 +48,6 @@ test('set refuses a file that is there but no JSON object, and leaves it as it i
     assert.throws(() => set('prBabysit.interval', 120, file), /settings\.json is broken/)
     assert.equal(readFileSync(file, 'utf8'), body)
   }
-  // A file that isn't there yet is only empty.
   const file = fresh()
   set('prBabysit.interval', 120, file)
   assert.equal(load(file)['prBabysit.interval'], 120)
@@ -59,7 +58,6 @@ test('a file replaced within one clock tick is read again', () => {
   writeFileSync(file, JSON.stringify({ 'todo.keepDone': 3 }))
   utimesSync(file, 1000, 1000)
   assert.equal(load(file)['todo.keepDone'], 3)
-  // Another process's set(): a new file renamed in, with the same mtime.
   const tmp = `${file}.other.tmp`
   writeFileSync(tmp, JSON.stringify({ 'todo.keepDone': 4 }))
   utimesSync(tmp, 1000, 1000)
@@ -82,7 +80,6 @@ test('set saves only changed values, and keeps keys it does not know', () => {
 test('set holds a lock from its read to its write, and takes over one a writer that died left', () => {
   const file = fresh()
   const lock = `${file}.lock`
-  // Left by a writer that died ten seconds ago.
   mkdirSync(lock)
   const then = (Date.now() - 10_000) / 1000
   utimesSync(lock, then, then)

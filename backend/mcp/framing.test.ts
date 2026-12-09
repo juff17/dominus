@@ -1,7 +1,3 @@
-// dominus-mcp as Claude Code runs it: a process speaking JSON lines over a
-// pipe, against a fake dominusd on a socket of its own (stages 2 and 3 of the
-// spec give the real one its proposal routes).
-
 import assert from 'node:assert/strict'
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
@@ -49,7 +45,6 @@ after(async () => {
   box.cleanup()
 })
 
-// The server, and a way to send it a line and read the reply with an id.
 function start(socket: string) {
   const child: ChildProcessWithoutNullStreams = spawn(process.execPath, [join(import.meta.dirname, 'server.ts')], {
     env: { ...box.env, DOMINUS_API_SOCKET: socket, DOMINUS_MCP_TOKEN_FILE: tokenFile, AGENT_HUB_LOG_DIR: join(box.root, 'logs') },
@@ -107,8 +102,6 @@ test('initialize, tools/list and a call, with its token and its caller sent; a b
 
 test('dominusd down: a tool error saying so, and the server keeps answering', async () => {
   const gone = join(box.runtime, 'nobody.sock')
-  // A start that failed moments ago: clients wait before starting another,
-  // so the test starts no dominusd of its own.
   writeFileSync(`${gone}.failed`, JSON.stringify({ n: 1, at: Date.now() }))
   const { child, rpc } = start(gone)
   try {

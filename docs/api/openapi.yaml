@@ -70,7 +70,6 @@ tags:
   - name: Tray
 
 paths:
-  # ------------------------------------------------------------ state
   /v1/health:
     get:
       operationId: getHealth
@@ -640,7 +639,6 @@ paths:
                         isGitRepo: { type: boolean }
                         branch: { type: [string, 'null'] }
 
-  # ------------------------------------------------------------ proposals
   /v1/proposals:
     post:
       operationId: createProposal
@@ -941,7 +939,6 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
-  # ------------------------------------------------------------ monitors
   /v1/monitors:
     get:
       operationId: listMonitors
@@ -1054,7 +1051,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LogSources' }
 
-  # ------------------------------------------------------------ forge
   /v1/prs:
     get:
       operationId: listPrs
@@ -1165,7 +1161,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Back in the list }
 
-  # ------------------------------------------------------------ tickets
   /v1/tickets:
     get:
       operationId: getTickets
@@ -1314,7 +1309,6 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
 
-  # ------------------------------------------------------------ todos
   /v1/todos:
     get:
       operationId: listTodos
@@ -1503,7 +1497,6 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
-  # ------------------------------------------------------------ settings
   /v1/settings:
     get:
       operationId: getSettings
@@ -1652,7 +1645,6 @@ paths:
         '415': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
-  # ------------------------------------------------------------ tray
   /v1/tray:
     get:
       operationId: getTray

@@ -8,7 +8,6 @@ import { TOOLS, type ToolContext, argsProblem, toolNamed } from './tools.ts'
 
 type Call = { method: string; path: string; body: unknown }
 
-// dominusd as a table of answers by `METHOD path`, recording each call.
 function fakeApi(answers: Record<string, ApiReply | (() => ApiReply)> = {}): Api & { calls: Call[] } {
   const calls: Call[] = []
   return {

@@ -32,8 +32,6 @@ const parseConfig = (text: string, into: Map<string, string>) => {
   }
 }
 
-// `+show-config` prints only what the theme and the user's file set, so it is
-// layered over the defaults.
 export async function ghosttyColors($: EngineInterface) {
   const config = new Map<string, string>()
   for (const argv of [
@@ -58,8 +56,6 @@ export const mermaidConfig = (c: Awaited<ReturnType<typeof ghosttyColors>>) => {
 
   return {
     theme: 'base',
-    // Mermaid sizes boxes by measuring text in these fonts, not the theme's,
-    // so the wider monospace text would spill out of them.
     fontFamily: font,
     sequence: { actorFontFamily: font, noteFontFamily: font, messageFontFamily: font },
     themeVariables: {
@@ -84,8 +80,6 @@ export const mermaidConfig = (c: Awaited<ReturnType<typeof ghosttyColors>>) => {
       actorTextColor: c.fg,
       signalColor: line,
       signalTextColor: c.fg,
-      // Mermaid's neo look shadows boxes in light grey, made for white
-      // backgrounds; on a dark one it reads as a glow round every box.
       dropShadow: 'none',
     },
   }

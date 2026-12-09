@@ -1,13 +1,7 @@
-// One file's unified diff as the Changes tab draws it: hunks of lines, then
-// rows side by side or inline, with the unchanged stretches between folded
-// into "Show n unchanged lines" until one is opened.
-
 export type Line = { kind: 'ctx' | 'add' | 'del'; o: number | null; n: number | null; text: string }
 export type Hunk = { o: number; n: number; oLen: number; nLen: number; at: string; lines: Line[] }
 export type Parsed = { hunks: Hunk[]; isBinary: boolean }
 
-// A gap's key is the first new-file line it hides, the same whether the
-// diff came with three lines of context or the whole file.
 export type Gap = { kind: 'gap'; key: number; count: number }
 export type Head = { kind: 'hunk'; text: string }
 export type Side = { kind: 'ctx' | 'add' | 'del'; num: number; text: string } | null
@@ -44,10 +38,6 @@ export function parseHunks(text: string): Parsed {
   return { hunks, isBinary }
 }
 
-// The lines in order, with the stretches of unchanged lines folded. With
-// three lines of context (full false) git has already left them out, and a
-// gap stands between hunks; with the whole file as one hunk, a stretch
-// longer than twice the context folds, unless it's in `open`.
 type Piece = Gap | Head | { kind: 'line'; line: Line }
 function pieces(p: Parsed, full: boolean, open: ReadonlySet<number>): Piece[] {
   const out: Piece[] = []
@@ -70,7 +60,6 @@ function pieces(p: Parsed, full: boolean, open: ReadonlySet<number>): Piece[] {
     }
     let end = i
     while (end < lines.length && lines[end].kind === 'ctx') end++
-    // Context kept before the next change and after the last one.
     const keepHead = i === 0 ? 0 : CONTEXT
     const keepTail = end === lines.length ? 0 : CONTEXT
     const hidden = end - i - keepHead - keepTail
@@ -91,8 +80,6 @@ export function inlineRows(p: Parsed, full = false, open: ReadonlySet<number> = 
   return pieces(p, full, open)
 }
 
-// Side by side: a run of changes pairs its removed lines with its added
-// ones, row by row; the shorter side is left empty.
 export function splitRows(p: Parsed, full = false, open: ReadonlySet<number> = new Set()): SplitRow[] {
   const out: SplitRow[] = []
   let dels: Line[] = []
@@ -118,7 +105,6 @@ export function splitRows(p: Parsed, full = false, open: ReadonlySet<number> = n
   return out
 }
 
-// What a row changes: 'del', 'add', both, or nothing.
 export function changeOf(row: SplitRow | InlineRow): 'add' | 'del' | 'both' | null {
   if (row.kind === 'line') return row.line.kind === 'ctx' ? null : row.line.kind
   if (row.kind !== 'pair') return null
@@ -127,7 +113,6 @@ export function changeOf(row: SplitRow | InlineRow): 'add' | 'del' | 'both' | nu
   return del && add ? 'both' : del ? 'del' : add ? 'add' : null
 }
 
-// Where each run of changed rows starts: what n and p move between.
 export function changeStarts(rows: readonly (SplitRow | InlineRow)[]): number[] {
   const starts: number[] = []
   rows.forEach((r, i) => {
@@ -136,8 +121,6 @@ export function changeStarts(rows: readonly (SplitRow | InlineRow)[]): number[] 
   return starts
 }
 
-// The overview strip beside the diff: one mark per run of rows of one kind,
-// as a share of all the rows.
 export type Mark = { top: number; height: number; kind: 'add' | 'del' }
 export function marksOf(rows: readonly (SplitRow | InlineRow)[]): Mark[] {
   const marks: Mark[] = []
@@ -158,15 +141,12 @@ export function marksOf(rows: readonly (SplitRow | InlineRow)[]): Mark[] {
   return marks
 }
 
-// The new-file line a note can be left on: an unchanged or added line's.
 export function noteLine(row: SplitRow | InlineRow): Line | null {
   if (row.kind === 'line') return row.line.n !== null ? row.line : null
   if (row.kind === 'pair' && row.right) return { kind: row.right.kind, o: row.left?.num ?? null, n: row.right.num, text: row.right.text }
   return null
 }
 
-// What's typed into the agent's terminal: where, the line as it reads, and
-// the note.
 export function noteText(path: string, line: number, code: string, note: string): string {
   const shown = code.trim().replace(/`/g, "'")
   const cut = shown.length > 80 ? `${shown.slice(0, 79)}…` : shown

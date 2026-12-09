@@ -1,8 +1,3 @@
-// node --test backend/services/inbox/inbox.test.ts
-//
-// Safety: inbox.ts fixes its runtime folder and tmux socket names as it
-// loads, so they're set to a temp folder and private names first, and a tmux
-// stub leads PATH before go() runs tmux.
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
@@ -17,14 +12,11 @@ import type { LinkedMonitor } from './links.ts'
 const TMP = mkdtempSync(join(tmpdir(), 'tray-test-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
 process.env.XDG_RUNTIME_DIR = TMP
-// The tray's lists are in the state folder.
 process.env.XDG_STATE_HOME = TMP
-// No settings file, so every setting reads as its default.
 const SETTINGS = join(TMP, 'settings.json')
 process.env.AGENT_HUB_SETTINGS = SETTINGS
 process.env.AGENT_HUB_TABS_SOCKET = 'tray-test-tabs'
 mkdirSync(join(TMP, 'bin'))
-// A tmux that only notes how it was called.
 writeFileSync(join(TMP, 'bin', 'tmux'), `#!/bin/sh\necho "$@" >> ${join(TMP, 'tmux.calls')}\n`, { mode: 0o755 })
 process.env.PATH = `${join(TMP, 'bin')}:${process.env.PATH}`
 const { TABS_SOCKET } = await import('../../core/paths.ts')
@@ -77,7 +69,6 @@ test('a proposal handed back is a Working row to go to, not one to approve, and 
   assert.match(row?.meta ?? '', /the tester posts it/)
   assert.equal(t.counts.you, 0)
   assert.equal(t.alert, false)
-  // With no session to go to there's nothing to do with it here.
   const lone = trayItems([], new Set(), new Set(), [], [p]).items.find(it => it.id === 'ah::1-jira-x')
   assert.deepEqual(lone?.actions, [])
 })
@@ -156,7 +147,6 @@ test('working agents count but are never new; watching monitors and done agents 
     t.items.map(i => [i.section, i.glyph, i.new]),
     [
       ['work', '✻', false],
-      // Gone quiet sorts first.
       ['watch', '◌', true],
       ['watch', '◉', true],
       ['done', '✓', true],
@@ -185,8 +175,6 @@ test('dismissed items leave the list until they change', () => {
   assert.equal(trayItems([{ ...done, since: 9000 }], new Set(), new Set([id])).items.length, 1)
 })
 
-// One monitor's event, first while its session is busy (Watch), then once it
-// sits idle on it (an alert).
 const failing = monitor('s:t1', 'watching', 'failed')
 const watching = agent('s', 'working', { monitor: true, monitors: [failing] })
 const raised = agent('s', 'needs', { need: 'monitor', cmd: '[failed] job 4/9', monitor: true, monitors: [{ ...failing, state: 'action' }] })
@@ -199,7 +187,6 @@ test('a monitor whose event turns from Watch into an alert rings, though its Wat
     [['broke', true]],
   )
   assert.equal(t.alert, true)
-  // Gone to and back in Watch: no news once the alert was seen.
   assert.equal(trayItems([watching], new Set(t.items.map(i => i.id))).unseen, false)
 })
 
@@ -208,13 +195,11 @@ test('an alert seen once stays seen while its monitor is back in Watch, so raisi
     trayItems([raised]).items.map(i => i.id),
     new Set(),
   )
-  // Its session went busy and the inbox was opened meanwhile.
   const meanwhile = seenIds(
     trayItems([watching]).items.map(i => i.id),
     new Set(alerted),
   )
   assert.equal(trayItems([raised], new Set(meanwhile)).alert, false)
-  // Never seen as an alert, it still rings.
   assert.equal(trayItems([raised], new Set(seenIds(trayItems([watching]).items.map(i => i.id), new Set()))).alert, true)
 })
 
@@ -412,8 +397,6 @@ test('readApprovals lists pending and failed proposals, skipping settled and bro
   writeFileSync(join(dir, '3.json'), JSON.stringify(proposal('retry', { id: '3', status: 'done' })))
   writeFileSync(join(dir, '4.json'), '{ broken')
   writeFileSync(join(dir, 'log.jsonl'), '')
-  // A file not named for its id is skipped: a dismiss through it would
-  // remove another proposal's file.
   writeFileSync(join(dir, '5.json'), JSON.stringify(proposal('reply', { id: '1' })))
   assert.deepEqual(
     readApprovals(dir).map(p => p.status),
@@ -450,7 +433,6 @@ test('the tray only approves what it shows whole: a long reply or a push that dr
       ['long', ['review', 'skip']],
       ['lines', ['review', 'skip']],
       ['short', ['post', 'edit', 'skip']],
-      // No session to go to.
       ['force', ['review']],
     ],
   )
@@ -498,7 +480,6 @@ test('a job a proposal covers shows once: the watcher’s own line about it is l
 test('seen with the rows the inbox drew marks only those, and keeps rows seen before', () => {
   const listed = ['p:a:1', 'd:b:2', 'd:c:3']
   assert.deepEqual(seenIds(listed, new Set(['d:c:3', 'd:gone:1']), new Set(['p:a:1'])), ['p:a:1', 'd:c:3'])
-  // Without them, as the CLI asks, every row listed.
   assert.deepEqual(seenIds(listed, new Set(), undefined), listed)
 })
 
@@ -508,9 +489,7 @@ test('a new row is notified once: the first snapshot to list it claims it, later
   const items = trayItems(asking).items
   assert.deepEqual(notified(items, file).map(i => i.notified), [false])
   assert.deepEqual(notified(items, file).map(i => i.notified), [true])
-  // A row seen is no news, and gets no mark.
   assert.deepEqual(notified(trayItems(asking, new Set([items[0].id])).items, file).map(i => i.notified), [undefined])
-  // One no longer listed leaves the file.
   notified(trayItems([agent('a', 'idle')]).items, file)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { notified: [] })
 })
@@ -541,7 +520,6 @@ test('readNotes: oldest file first, expired and time-less notes removed, broken 
       ['edge', 'exactly a day', now - 24 * HOUR],
     ],
   )
-  // An empty note can't be parsed, so it's neither shown nor removed.
   assert.deepEqual(readdirSync(NOTES).sort(), ['a.json', 'b.json', 'edge.json', 'empty.json', 'other.txt'])
   rmSync(NOTES, { recursive: true, force: true })
   assert.deepEqual(readNotes(now), [])
@@ -647,7 +625,6 @@ test('a dismissed row stays dismissed while its session lives, though hidden for
   writeFileSync(TRAY, '{}')
   const watching = fake('s', { monitor: true, monitors: [mon('s', 't1', 'watching', 'comment', 5)] })
   await act('dismiss', 'mw:s:t1:5', [watching])
-  // A permission prompt hides the session's monitors behind its own row.
   const asking = fake('s', { state: 'needs', need: 'permission', cmd: 'Allow Bash(ls)?', monitors: [mon('s', 't1', 'action', 'comment', 5)], monitor: true })
   const prompt = trayItems([asking]).items[0].id
   await act('dismiss', prompt, [asking])

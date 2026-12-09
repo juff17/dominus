@@ -1,20 +1,6 @@
 #!/usr/bin/env bash
-# dominus-hook <hook.ts>: runs one of the dominus plugin's TypeScript hooks
-# (plugins/dominus/hooks/*.ts) on the Node that runs TypeScript. Claude Code runs
-# the plugin from a copy of its folder, so hooks.json calls this from the
-# config folder, as the plugin's manifest does dominus-mcp.
-#
-# The hooks are security controls, and for a PreToolUse hook exit 2 blocks
-# the tool call while any other failure lets it run. So when the hook can't
-# run, or ends without deciding (no Node that runs TypeScript, a crash, a
-# signal), this exits 2 with the reason on stderr, which Claude Code shows
-# the model. Not exec: this stays to see how Node ended. stdout is the
-# hook's decision, so nothing here writes to it.
-
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
-# find_node is missing when the libraries are; anything it prints goes to
-# stderr, never into the decision.
 if ! declare -F find_node >/dev/null || ! find_node >&2 || [[ -z ${NODE:-} ]]; then
   echo "dominus-hook: no Node.js ${DOMINUS_NODE_MAJOR:-26} or later was found to run the dominus plugin's hook, so this tool call is refused. Ask the user to install it (install.sh does)." >&2
   exit 2

@@ -1,12 +1,9 @@
-// What the window may ask of the main process, and nothing else.
-
 import { contextBridge, ipcRenderer } from 'electron'
 
 type Reply = { status: number; type: string; body: unknown }
 type Event = { type: string; data: unknown }
 
 const dominus = {
-  // `key` is an Idempotency-Key (backend/daemon/idempotency.ts).
   call: (method: string, path: string, body?: unknown, key?: string): Promise<Reply> => ipcRenderer.invoke('api:call', method, path, body, key),
   upload: (path: string, bytes: Uint8Array, type: string): Promise<Reply> => ipcRenderer.invoke('api:upload', path, bytes, type),
   onEvent: (cb: (e: Event) => void): (() => void) => {
@@ -30,7 +27,6 @@ const dominus = {
       return () => ipcRenderer.off('pty:exit', fn)
     },
   },
-  // The window itself, for the title bar the app draws.
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),
     maximize: () => ipcRenderer.send('win:maximize'),

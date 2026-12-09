@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-// A gh or glab that answers from the JSON beside it, never the network, for
-// the forge tests:
-//   fake-forge.mjs gh   api graphql …          gh-graphql.json
-//   fake-forge.mjs gh   api --hostname h <path> gh/<path, / as _>.json
-//   fake-forge.mjs glab api --hostname h <path> glab/<path, / as _>.json
-// The query is left out of the name, except that the MR lists are named for
-// their scope (merge_requests_mine.json, merge_requests_review.json), a
-// pipelines list of tags ends _tags, and runs by commit end _pr. A call
-// with -X POST (playing a job, approving a deployment) answers {}. A time
-// written "@-3d" (m, h, d) is that long before now. FAKE_FORGE_DOWN=gh,glab makes those fail as not logged in;
-// FAKE_FORGE_CALLS names a file each call's argv is added to, one JSON line;
-// FAKE_FORGE_MANY=n adds n more PRs of gh's to the list, for a long one.
 import { appendFileSync, existsSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'

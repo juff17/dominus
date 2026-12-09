@@ -16,8 +16,6 @@ Rectangle {
     property bool messageOk: true
     property string stale: ""
     property bool showDone: false
-    // Rows whose act is still running take no keys or buttons, so a second
-    // press can't answer whatever the agent shows next.
     property var busy: ({})
     property int maxHeight: 540
     property int boxWidth: 600
@@ -40,19 +38,12 @@ Rectangle {
         return (snap.items || []).filter(i => i.section === key)
     }
     readonly property var doneItems: itemsOf("done")
-    // In the order they're drawn.
     readonly property var rows: {
         const out = []
         for (const s of sections) out.push(...itemsOf(s.key))
         if (showDone) out.push(...doneItems)
         return out
     }
-    // The selection follows a row's id, not its place, since any snapshot can
-    // add or take rows above it and ↵, 1 2 3 and x must act on the row you
-    // chose. When that row leaves, it goes to the agent's next row of the
-    // same kind (the id less the time its state began), else to the row now
-    // at its place; and for a moment after it moves without a key, those keys
-    // do nothing, so a press meant for the old row can't land on the new one.
     property string selId: ""
     property int selAt: 0
     property double movedAt: 0
@@ -75,8 +66,6 @@ Rectangle {
         movedAt = Date.now()
         selId = currentId
     }
-    // The row at i, chosen by a key or a click. selId first, so `at` follows
-    // it at once and the move isn't taken for one a snapshot made.
     function select(i) {
         if (i < 0 || i >= rows.length) return
         selId = rows[i].id
@@ -91,8 +80,6 @@ Rectangle {
     }
 
     property Item currentRow: null
-    // A pixel of slack: layouts place rows at fractions, and a row scrolled
-    // flush to an edge must count as shown, or ↵ would only ever scroll.
     function shows(row) {
         const y = row.mapToItem(flick.contentItem, 0, 0).y
         return y >= flick.contentY - 1 && y + Math.min(row.height, flick.height) <= flick.contentY + flick.height + 1
@@ -105,7 +92,6 @@ Rectangle {
         if (y < flick.contentY) flick.contentY = Math.max(0, y)
         else if (!shows(row)) flick.contentY = Math.min(most, Math.max(0, y + Math.min(row.height, flick.height) - flick.height))
     }
-    // A row out of view is scrolled in instead of acted on.
     function ready() {
         if (!current || busy[current.id] || Date.now() - movedAt < settleMs) return false
         if (!currentRow || !shows(currentRow)) {
@@ -125,8 +111,6 @@ Rectangle {
 
     Keys.onPressed: event => {
         const k = event.key
-        // A held key repeats after about half a second; acting again on the
-        // same row would run it twice.
         const acts = [Qt.Key_Return, Qt.Key_Enter, Qt.Key_1, Qt.Key_2, Qt.Key_3, Qt.Key_X]
         if (event.isAutoRepeat && acts.indexOf(k) >= 0) {
             event.accepted = true
@@ -149,8 +133,6 @@ Rectangle {
     }
 
     readonly property var fills: ["allow", "post", "push", "run", "retry", "approve", "move", "again"]
-    // The rows whose preview (or, for a permission, its command) came out
-    // cut, by id.
     property var cut: ({})
     readonly property var approves: ["post", "push", "run", "retry", "approve", "move", "again"]
     function actionsOf(item) {
@@ -180,7 +162,6 @@ Rectangle {
             ActButton {
                 required property string modelData
                 required property int index
-                // The action itself until the words load.
                 label: inbox.say("actions." + modelData) || modelData
                 look: inbox.lookOf(modelData)
                 fill: M.section[bs.item.section] || M.peach
@@ -198,7 +179,6 @@ Rectangle {
         }
     }
 
-    // A row's coloured square with its section's glyph.
     component Glyph: Rectangle {
         id: gl
         required property var item
@@ -215,7 +195,6 @@ Rectangle {
         }
     }
 
-    // A row's title, bold when it needs you, over its meta line.
     component Lines: ColumnLayout {
         id: ls
         required property var item
@@ -230,7 +209,6 @@ Rectangle {
             font.pixelSize: 13
             font.weight: ls.loud ? Font.DemiBold : Font.Normal
             elide: Text.ElideRight
-            // A permission's title is its command.
             onTruncatedChanged: if ((ls.item.actions || []).indexOf("allow") >= 0) inbox.setCut(ls.item.id, truncated)
             Component.onCompleted: if ((ls.item.actions || []).indexOf("allow") >= 0) inbox.setCut(ls.item.id, truncated)
         }
@@ -245,7 +223,6 @@ Rectangle {
         }
     }
 
-    // What the agent last said, quoted, under the row's title.
     component Preview: Rectangle {
         id: pr
         required property var item
@@ -275,8 +252,6 @@ Rectangle {
         }
     }
 
-    // One row: its buttons beside it, or below when it has a preview or more
-    // than two of them.
     component ItemRow: Rectangle {
         id: r
         required property var item
@@ -344,8 +319,6 @@ Rectangle {
         clip: true
         boundsBehavior: Flickable.StopAtBounds
 
-        // Shown only once the rows outgrow the most height Settings allow,
-        // in its own lane so it never covers a row's buttons.
         QQC.ScrollBar.vertical: QQC.ScrollBar {
             id: bar
             policy: flick.contentHeight > flick.height + 1 ? QQC.ScrollBar.AlwaysOn : QQC.ScrollBar.AlwaysOff
@@ -447,13 +420,11 @@ Rectangle {
                     }
                     Item { Layout.fillWidth: true }
                     ActButton {
-                        // A glyph until the words load.
                         label: inbox.say(inbox.showDone ? "done.hide" : "done.show") || (inbox.showDone ? "▾" : "▸")
                         onClicked: inbox.showDone = !inbox.showDone
                     }
                 }
             }
-            // Spaced like the rows in a section, not like the sections.
             ColumnLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: -6
@@ -496,7 +467,6 @@ Rectangle {
                     visible: inbox.message === ""
                 }
                 MonoLabel {
-                    // Left out until the words load, rather than keys alone.
                     visible: !!inbox.words.keys
                     text: "j k " + inbox.say("keys.move") + " · ↵ " + inbox.say("keys.first") + " · 1 2 3 " + inbox.say("keys.buttons")
                           + " · o " + inbox.say("keys.open") + " · x " + inbox.say("keys.dismiss")

@@ -1,25 +1,3 @@
-// dominus-watch-pipeline: watch one GitHub Actions workflow run or GitLab
-// pipeline and print one line per change, until it finishes (or, with
-// --until fails, until a job fails), for pipeline-watch.
-//
-// The target is a pipeline URL
-//   https://github.com/<owner>/<repo>/actions/runs/<id>
-//   https://<gitlab host>/<group>/<project>/-/pipelines/<id>
-// or <host>/<project>@<ref>: the newest pipeline on that branch (or tag, or
-// full commit sha on GitHub) when the watch starts. A re-arm keeps watching
-// that same pipeline, not a newer one.
-//
-// Read-only: it never runs, retries, cancels or approves anything. What has
-// been told is kept in a cache file per session, so re-arming never repeats
-// an event.
-//
-// Events: [watch] [setup] [auth] [busy] [error] [stage] [failed] [manual]
-//         [pipeline] [stopped] [unwatched]
-//
-// [stage], [failed], [manual] and [pipeline] end with "| <progress>". A
-// [manual] wait, a finished pipeline, and the failure that ends an --until
-// fails watch also put a Needs-you note in the Agents tray.
-
 import { ApiError, AuthError, type ForgeKind, forHost, loginHint, splitUrl } from '../../core/forge.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
@@ -57,7 +35,6 @@ export const LOG = logger('watch_pipeline')
 export const COMMAND = 'dominus-watch-pipeline'
 export const INTERVAL = 30
 
-// Why the watch can't start: told as [setup], and the watcher exits.
 export class SetupError extends Error {
   constructor(message: string) {
     super(message)
@@ -69,9 +46,6 @@ const make = (kind: ForgeKind, host: string, project: string): GitHub | GitLab =
 
 export type Target = [GitHub | GitLab, number | null, string | null]
 
-// [forge, pipeline id or null, ref or null] for a pipeline URL or
-// host/project@ref. `kind` says which host a self-managed name is, when the
-// name doesn't.
 export function parseTarget(input: string, kind?: ForgeKind | null): Target {
   const text = input.trim()
   const bare = text.includes('://') ? text : `https://${text}`
@@ -102,20 +76,15 @@ async function resolveRef(forge: GitHub | GitLab, ref: string): Promise<unknown>
   return need(found, 'id')
 }
 
-// A finished pipeline's result, in the words the events use.
 const GITHUB_RESULT: Record<string, string> = { success: 'passed', neutral: 'passed', skipped: 'skipped', cancelled: 'canceled' }
 const GITLAB_RESULT: Record<string, string> = { success: 'passed', failed: 'failed', canceled: 'canceled', skipped: 'skipped' }
 const lookup = (table: Record<string, string>, key: unknown): string | null => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : null)
 
 export type PipeSnap = { id: unknown; url: string; name: string; ref: string; sha: string; status: string; result: string | null; approval: boolean; jobs: Job[] }
 
-// The pipeline and its jobs, the same shape from either host.
 export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap> {
   if (forge instanceof GitHub) {
     const r = await forge.workflowRun(pid)
-    // A first-time contributor's run waits for a maintainer before any job
-    // starts. GitHub says so in its conclusion, the status being completed:
-    // it isn't over, nor failed.
     const waits = opt(r, 'conclusion') === 'action_required' || need(r, 'status') === 'action_required'
     const done = need(r, 'status') === 'completed' && !waits
     const url = show(need(r, 'html_url'))
@@ -140,13 +109,9 @@ const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${fo
 
 export type Note = (title: string, message: string) => void
 
-// Prints what is new since the last poll. Returns why the watch is over
-// ("finished" or "stopped"), or null to go on.
 export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: string, note: Note, emit: Emit): string | null {
   const groups = stages(snap.jobs)
   const tail = groups.length ? ` | ${progress(groups)}` : ''
-  // Stages that started or finished before this session first looked are
-  // not news. The [watch] line's progress already shows them.
   const first = !state.seen
   state.seen = true
 
@@ -194,28 +159,18 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
   return null
 }
 
-// ------------------------------------------------------------ state
-
 export function basePath(forge: Pick<Forge, 'host' | 'project'>, pid: number | null, ref: string | null): string {
   const target = pid ? String(pid) : `@${ref}`
   return cacheBase('pipeline-watch', `${forge.host}_${forge.project}_${target}`, 'A-Za-z0-9_.@-')
 }
 
-// Whether a watcher holds `session`'s lock on the target right now. The lock
-// file of a watcher that has gone is left where it is: each watcher removes
-// its own as it ends.
 export const watching = (base: string, session: string): boolean => lockHeld(`${base}.${session}.lock`)
 
-// The state file for this session. Other sessions' files for the same target
-// go, so a new session starts clean, but not those of a session still
-// watching it: the lock is per session, so two may watch at once.
 export function sessionState(base: string, session: string): string {
   const name = base.split('/').pop() ?? ''
   const live = stateFiles(base).filter(old => watching(base, (old.split('/').pop() ?? '').slice(name.length + 1, -'.json'.length)))
   return clearOthers(base, session, live)
 }
-
-// ------------------------------------------------------------ the watch
 
 type PipeArgs = { target: string; until: string; forge: ForgeKind | null; interval: number; session: string | null; once: boolean }
 
@@ -241,15 +196,9 @@ class Poller {
     this.noteTo = noteTo
     this.state = (path ? loadState(path) : null) ?? { events: new Set() }
     this.log = LOG.child({ target: args.target, session: args.session ?? undefined })
-    // Failed polls in a row before [error]. This reads pr-babysit's "Warn
-    // after failed checks" on purpose: Settings has no pipeline-watch
-    // section, so one value serves both watchers. A fraction means the next
-    // whole poll.
     this.errorAfter = Math.ceil(settings()['prBabysit.errorAfter'])
   }
 
-  // The pipeline this session watches, found once and kept, so a re-arm
-  // keeps watching it rather than a newer one, and its first snapshot.
   async firstPoll(pid: number | null, ref: string | null): Promise<PipeSnap> {
     if (!filled(this.state.pipeline)) this.state.pipeline = pid || (await resolveRef(this.forge, ref ?? ''))
     return snapshot(this.forge, this.state.pipeline)
@@ -268,7 +217,6 @@ class Poller {
     if (!this.args.once) this.noteTo(title, message)
   }
 
-  // Tells what is new and saves the state. Why the watch is over, or null.
   tell(snap: PipeSnap): string | null {
     try {
       const over = report(this.forge, snap, this.state, this.args.until, (t, m) => this.note(t, m), this.emit)
@@ -276,9 +224,6 @@ class Poller {
       this.unreported = 0
       return over
     } catch (err) {
-      // A job of an unexpected shape, or a state file that can't be
-      // written, is tried again next poll, and told as [error] when it keeps
-      // failing.
       if (!(isSystemError(err) || isShape(err))) throw err
       this.unreported++
       pollFailed(this.emit, this.log, this.unreported, this.errorAfter, err, 'report failed')
@@ -286,8 +231,6 @@ class Poller {
     }
   }
 
-  // The next snapshot, or null when the poll failed and will be tried again.
-  // A refused login is thrown: retrying can't fix it.
   async poll(): Promise<PipeSnap | null> {
     try {
       const started = performance.now()
@@ -340,9 +283,6 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
     return 0
   }
 
-  // The [setup] or [auth] line the watch ends on. A watch with a session may
-  // have been started from Monitors with nobody reading the chat,
-  // so it also leaves a note in the Agents tray.
   const giveUp = (tag: string, msg: string): number => {
     emit(tag, msg)
     if (!args.once) noteTo(`pipeline-watch ${args.target}`, `Watch stopped: ${msg}`)
@@ -365,7 +305,6 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
     const resumed = filled(poller.state.pipeline)
     let snap: PipeSnap | null
     try {
-      // A network blip at a re-arm is waited out, not told as [setup].
       snap = await firstCall(() => poller.firstPoll(pid, ref), poller.log, args.once ? [] : FIRST_CALL_WAITS, sleep)
     } catch (err) {
       if (err instanceof SetupError) return giveUp('setup', err.message)
@@ -397,8 +336,6 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
 
   if (args.once) return watch(null)
   const base = basePath(forge, pid, ref)
-  // One watcher per session, so a re-arm that overlaps the old one can't
-  // tell an event twice.
   const lock = takeLock(`${base}.${args.session}.lock`)
   if (!lock) {
     emit('busy', `${args.target} is already being watched by session ${args.session}`)
@@ -407,7 +344,6 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
   try {
     return await watch(sessionState(base, args.session ?? ''))
   } finally {
-    // Removed while still held, so no other session needs to.
     lock.release()
   }
 }

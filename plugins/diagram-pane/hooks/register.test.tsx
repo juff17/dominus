@@ -25,7 +25,6 @@ const crc32 = (bytes: Uint8Array) => {
   return ~crc >>> 0
 }
 
-// The signature plus a whole IHDR chunk, which is all the engine checks.
 const pngHeader = (width: number, height: number) => {
   const bytes = new Uint8Array(33)
   const view = new DataView(bytes.buffer)
@@ -41,13 +40,8 @@ const ok = (stdout = '') => ({
   value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
 })
 
-// The folder mktemp makes for one render; mermaid.ts's scratch().
 const SCRATCH = '/tmp/diagram-pane.test'
 
-// Every render succeeds as a 720x860 PNG unless `exitCode` says otherwise.
-// `tmux` runs the session in pane %5 of the ghostty socket, `job` as background
-// job ab12cd34; `listed` is the panes folder and `jobs` the job folders there;
-// `closes` is each folder of close requests dominusd left, by its path.
 const fakeRenders = (
   on: On,
   {
@@ -97,7 +91,6 @@ const fakeRenders = (
   on('session.id', () => ({ value: session }))
   on('process.run', (_, e) => {
     ran.push([...e.argv])
-    // A file written in the scratch folder lands where keep() moves it.
     if (e.argv[0] === 'mv' && e.argv[2]! in written) written[e.argv[3]!] = written[e.argv[2]!]!
     const out =
       e.argv[0] === 'mktemp' || (e.argv[0] === 'sh' && e.argv[2]?.includes('mktemp'))
@@ -156,7 +149,6 @@ const SVG = '<svg viewBox="0 0 400 200"><rect width="400" height="200"/></svg>'
 const showSvg = ($: Engine, title: string, force?: boolean) =>
   $.tool.call({ tool: 'mcp__diagram-pane__show_svg', title, svg: SVG, ...(force === undefined ? {} : { force }) })
 const svgRender = (ran: string[][]) => ran.find(argv => argv[0] === 'node' && argv[1]?.endsWith('/render/svg-render.mjs'))
-// Where a file drawn in the scratch folder was moved to (mermaid.ts keep).
 const keptAs = (ran: string[][], from: string) => ran.find(argv => argv[0] === 'mv' && argv[2] === from)?.[3]
 const CACHE = '/home/test/.cache/claude-diagram-pane'
 
@@ -176,12 +168,10 @@ test('a rendered diagram shows as an image sized to its aspect ratio', async ($,
   expect(drawn).toBe(`${SCRATCH}/diagram.png`)
   expect(keptAs(ran, drawn!)).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.png$/)
   expect(ran).toContainEqual(['rm', '-rf', SCRATCH])
-  // Made beside the cache, in home, so the move into it is a rename.
   expect(ran.find(argv => argv[0] === 'sh' && argv[2]?.includes('mktemp'))?.[4]).toBe('/home/test/.local/share/claude-diagram-pane/tmp')
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   const image = await ui.find({ type: 'Image' })
-  // Too tall for the 25 free rows at full width, so it shrinks to fit.
   expect(image?.props.columns).toBe(41)
   expect(image?.props.rows).toBe(24)
   expect(image?.props.source).toEqual({ png: pngHeader(720, 860) })
@@ -259,7 +249,6 @@ test('a PNG gone from the cache is drawn again from its source', async ($, on) =
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  // Drawn off the render path: the pane says so until it's done.
   expect(await ui.find({ type: 'Text', text: /drawing it again/ })).toBeDefined()
   await clock.advance(1)
   const mmdc = ran.find(argv => argv[0]?.endsWith('/node_modules/.bin/mmdc'))
@@ -404,7 +393,6 @@ test('a tab dominusd asked to close goes on the next change, and the request wit
   await show($, 'Third')
   const titles = JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)
   expect(titles).toEqual(['Second', 'Third'])
-  // Removed in the folder it was listed in, by its device and inode.
   const removed = ran.find(argv => argv[0] === 'sh' && argv[4] === dir)
   expect(removed?.slice(5)).toEqual(['64769:1234', name])
 })
@@ -499,7 +487,6 @@ test('a job drops the files of jobs that are gone, and no tab files', async ($, 
   const { ran } = fakeRenders(on, { job: true, listed, jobs: ['ab12cd34'] })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  // Not counting the scratch folder its pane file was written in.
   const removed = ran.filter(argv => argv[0] === 'rm' && argv[2] !== SCRATCH).map(argv => argv[2])
   expect(removed).toEqual(['/home/test/.cache/claude-diagram-pane/panes/job-old.json'])
 })

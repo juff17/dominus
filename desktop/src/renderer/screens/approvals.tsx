@@ -1,7 +1,3 @@
-// Approvals: what agents propose to do under your name, read in full
-// before it runs. A push's files must all be ticked Viewed first, one by
-// one or every one at once with All viewed.
-
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
@@ -16,24 +12,16 @@ type Proposal = ProposalSummary & {
   body: string | null
   briefing: string | null
   thread: { author?: string; body?: string; where?: string; url?: string } | null
-  // url: its line in the PR's diff on the web; around: the diff lines
-  // around it, when they could be read as it was proposed.
   comment: Comment | null
-  // A comment's reason, for you alone: never posted.
   context: string | null
   alwaysSetting: string | null
   push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
-  // A new PR or MR: its push is in `push`, from where the branch left `base`.
   open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string; url?: string } | null
-  // A notice's: nothing runs, you read it and dismiss it.
   notice: { category: string; cause: string; fix: string } | null
   onto: string | null
-  // A Jira comment's screenshots: dominusd's copies, in the order they're attached.
   images: string[]
 }
-// viewed: marked Viewed in the proposing agent's Changes tab, or here, as
-// the file is at the push's head (dominusd keeps the marks).
 type DiffFile = { path: string; old?: string; status: string; add?: number; del?: number; binary?: boolean; viewed?: boolean }
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
 
@@ -49,12 +37,7 @@ const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
 export function Approvals() {
   const { snapshot } = useLive()
   const list = snapshot?.proposals ?? []
-  // Approved here or elsewhere and handed back: a babysitter moving its
-  // commits. Shown so they don't just vanish.
   const handed = snapshot?.handed ?? []
-  // What agents and watchers left for you to read (a pipeline that ended, a
-  // manual job waiting): the tray lists them under Needs you too, so both
-  // show the same, and dismissing one here takes it off the tray.
   const notes = snapshot?.notes ?? []
   const chosen = usePinned(list, 'id')
   const title = (p: ProposalSummary) => snapshot?.agents.find(a => a.id === p.agentId)?.title ?? ''
@@ -78,8 +61,6 @@ export function Approvals() {
             {rows.map(p => {
               const on = p.id === chosen?.id
               const bad = p.status === 'failed'
-              // Ticket or branch and what it does first, so the cut-off end
-              // is the detail; the PR's number leads the second line.
               const h = p.headline
               const top = h ? `${h.subject} · ${h.action}` : p.title
               const sub = h ? [h.ref, h.detail].filter(Boolean).join(' · ') || p.kind : p.kind
@@ -129,7 +110,6 @@ export function Approvals() {
                     {ago(n.at)}
                   </span>
                   {agent && (
-                    // As the tray's Go: once you're there, it's read.
                     <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() =>
                         void openAgent(agent).then(opened => {
                           if (opened) void drop()
@@ -172,8 +152,6 @@ export function Approvals() {
                       Go
                     </button>
                   ) : (
-                    // Its session is gone: nothing will take it, so it can only
-                    // be cleared.
                     <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() => void act('DELETE', `/v1/proposals/${enc(p.id)}`)}>
                       Dismiss
                     </button>
@@ -195,20 +173,12 @@ export function Approvals() {
   )
 }
 
-// A proposal's PR as the rest of the app writes it: "gl", "!128". Babysitters
-// write forge as github or gitlab and the ref with its sign; older ones a bare
-// number.
 type PrRef = { forge?: string; ref?: string; number?: string | number }
 const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
 const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
 const prRef = (pr: PrRef) => pr.ref ?? (pr.number != null && pr.number !== '' ? `${isGitlab(pr) ? '!' : '#'}${pr.number}` : '')
 
-// Edited reply bodies by proposal, so looking at another proposal and coming
-// back keeps what was typed. Dropped once the proposal is approved or turned down.
 const drafts = new Map<string, string>()
-// A push's files ticked Viewed, by proposal, for the head they were read
-// at: looking at another proposal and coming back keeps them, a new head
-// starts over.
 const marks = new Map<string, { head: string; viewed: Set<string> }>()
 
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
@@ -222,21 +192,16 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const [drop, setDrop] = useState<Set<string>>(new Set())
   const [viewed, setViewed] = useState<Set<string>>(new Set())
   const [busy, setBusy] = useState(false)
-  // The list of files. Each file's diff is asked for on its own (?path=)
-  // as it nears the screen: the whole diff is cut at 1 MB, and a file past
-  // the cut would read as having no changes.
   const diff = useApi<Diff>(fetched?.push ? `/v1/proposals/${enc(id)}/diff` : null, [fetched?.push?.head])
   const files = diff.data?.files ?? []
   const tree = useMemo(() => treeOf(files), [diff.data])
   const order = tree.flatMap(r => ('file' in r ? [r.file] : []))
-  // Files folded shut, by hand or by ticking Viewed.
   const [shut, setShut] = useState<Set<string>>(new Set())
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
     saveLayout(l)
     setLayoutState(l)
   }
-  // The scroller the files sit in: what their observers watch.
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
   const [narrow, setNarrow] = useState(false)
@@ -246,7 +211,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     ro.observe(diffBox)
     return () => ro.disconnect()
   }, [diffBox])
-  // The file at the top of the scroller, lit in the tree.
   const [atTop, setAtTop] = useState<string | null>(null)
   const frame = useRef(0)
   const onScroll = () => {
@@ -270,8 +234,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   useEffect(() => {
     if (fetched && body === null) setBodyState(fetched.body ?? '')
   }, [fetched])
-  // An open's commits are read against its base as it is now: back in the
-  // window after pushing the base from a terminal, they're read again.
   const readAgain = useRef(() => {})
   readAgain.current = () => {
     reload()
@@ -282,7 +244,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     window.addEventListener('focus', onFocus)
     return () => window.removeEventListener('focus', onFocus)
   }, [])
-  // A new head is a new diff: what was viewed of the old one doesn't count.
   const head = fetched?.push?.head ?? ''
   useEffect(() => {
     const m = marks.get(id)
@@ -293,9 +254,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   useEffect(() => {
     if (head) marks.set(id, { head, viewed })
   }, [viewed])
-  // The marks dominusd keeps, once a head: ticked and folded. Read again
-  // later, they'd fold back a file opened since. The list for the old head
-  // stays up while the new one loads, so it's taken only once it's this head's.
   const synced = useRef('')
   useEffect(() => {
     if (!diff.data || diff.data.to !== head || synced.current === head) return
@@ -304,13 +262,9 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     setViewed(v => new Set([...v, ...kept]))
     setShut(s => new Set([...s, ...kept]))
   }, [diff.data, head])
-  // Viewed folds the file, as in Changes and on GitHub. Folded while its
-  // header was stuck at the top, the file goes back to where it starts, so
-  // the next one is in view rather than wherever the shorter page lands.
   const markViewed = (path: string, on: boolean) => {
     setViewed(v => (on ? new Set([...v, path]) : new Set([...v].filter(x => x !== path))))
     setShut(s => (on ? new Set([...s, path]) : new Set([...s].filter(x => x !== path))))
-    // Kept with the agent's Changes marks. Not kept, it still counts here.
     void call('PUT', `/v1/proposals/${enc(id)}/viewed`, { path, viewed: on }).then(r => {
       const m = messageOf(r)
       if (!m.isOk) say({ isOk: false, message: `${splitPath(path)[1]} is ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
@@ -321,8 +275,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' })
     })
   }
-  // All viewed ticks every file at once, scrolled through or not, and folds
-  // them all; unticked, they all open again. One request for them all.
   const markAllViewed = (on: boolean) => {
     const paths = files.filter(f => viewed.has(f.path) !== on).map(f => f.path)
     if (!paths.length) return
@@ -334,26 +286,17 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       if (!m.isOk) say({ isOk: false, message: `The files are ${on ? 'viewed' : 'unticked'} here only: ${m.message}` })
     })
   }
-  // Only a pending push drops commits: Approve on a failed one tries it
-  // again, so what was unticked before it failed goes.
   useEffect(() => {
     setDrop(new Set())
   }, [fetched?.status])
   if (error) return <Empty>{error}</Empty>
   if (!fetched) return <Empty>Reading the proposal…</Empty>
-  // Running and status as the snapshot has them now: a killed approval stops
-  // counting as running there (its process is gone) without the file
-  // changing, which is all that would fetch this again.
   const now = list.find(x => x.id === id)
   const p = now ? { ...fetched, isRunning: now.isRunning, status: now.status } : fetched
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
-  // A push unlocks once its diff has loaded and every file of it is ticked
-  // Viewed. While the diff loads, or when it can't, nothing has been viewed.
   const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
   const failed = p.status === 'failed'
-  // One request at a time, however fast the clicks: state alone lets a
-  // second through before it re-renders.
   const sending = useRef(false)
   const settle = async (send: () => Promise<{ isOk: boolean }>) => {
     if (sending.current) return
@@ -370,10 +313,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysSetting ? ` (Settings: ${p.alwaysSetting})` : ''}`, 'Approve always'))) return
     await settle(() => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), always }))
   }
-  // Reject and Dismiss.
   const decide = (method: string, path: string) => settle(() => act(method, path))
-  // On to the next one, only if you're still here: an approval can take
-  // minutes, and you may have gone to a terminal meanwhile.
   const next = () => {
     drafts.delete(id)
     marks.delete(id)
@@ -403,8 +343,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           →
         </button>
       </header>
-      {/* The actions sit above what they act on, so Reject is in view without
-          scrolling past a long body or diff. */}
       <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
         <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
           {p.push && !diff.data ? (
@@ -425,7 +363,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             Go to session
           </button>
         )}
-        {/* A comment's card links its own line instead. */}
         {p.pr?.url && !p.comment && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
             {p.pr.isPipeline ? 'Pipeline ↗' : 'PR ↗'}
@@ -605,9 +542,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
 
 type Shot = { url: string | null; name: string; why?: string }
 
-// A Jira comment's screenshots, as thumbnails in the order they're attached:
-// dominusd's own copies, which approving it uploads. A click opens one full
-// size, to step through the rest.
 function Shots({ id, paths }: { id: string; paths: string[] }) {
   const [shots, setShots] = useState<Shot[]>(() => paths.map(path => ({ url: null, name: path.split('/').pop() ?? path })))
   const [open, setOpen] = useState<number | null>(null)
@@ -649,8 +583,6 @@ function Shots({ id, paths }: { id: string; paths: string[] }) {
   )
 }
 
-// One screenshot full size over the screen, ← and → (the buttons or the
-// keys) to the one before or after, Escape to close.
 function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (n: number) => void; close: () => void }) {
   const s = shots[n]
   const prev = n > 0 ? n - 1 : null
@@ -699,9 +631,6 @@ function ShotView({ shots, n, go: to, close }: { shots: Shot[]; n: number; go: (
 type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: boolean }
 type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
 
-// Where a review comment goes: the diff lines around its line, the comment
-// drawn under that line as the PR will show it (edited there), and the file
-// and the line to open, so it's plain what those open.
 function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Comment; cwd?: string; mr: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
   const lines = c.around ?? []
   const at = lines.findIndex(l => l.at)
@@ -721,8 +650,6 @@ function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Co
           {c.path} · line {c.line}
           {c.side === 'LEFT' ? ' of the old file' : ''}
         </span>
-        {/* The file in the proposing session's checkout: with the session
-            gone there's no knowing which checkout it read. */}
         <button type="button" class="b b-line" disabled={!cwd} title={cwd ? undefined : 'Its session is gone, so there is no checkout to open'} onClick={() => cwd && void D().open.file(`${cwd.replace(/\/+$/, '')}/${c.path}`, c.line).then(opened)}>
           Open file in editor
         </button>
@@ -747,8 +674,6 @@ function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Co
   )
 }
 
-// One file of the push, folded shut on a click of its header. Its diff is
-// read once it nears the screen. It can be ticked Viewed at any time.
 function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setViewed }: { id: string; head: string; f: DiffFile; layout: Layout; root: HTMLElement | null; isShut: boolean; toggle: () => void; isViewed: boolean; setViewed: (on: boolean) => void }) {
   const box = useRef<HTMLElement>(null)
   const [isNear, setNear] = useState(false)
@@ -761,7 +686,6 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setView
   }, [root, isNear])
   const url = `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(f.path)}`
   const d = useApi<Diff>(isNear ? url : null, [head])
-  // Coloured as the Changes tab colours it, from the whole file.
   const whole = useApi<Diff>(isNear && !f.binary ? `${url}&full=true` : null, [head])
   const colours = useColours(f.path, whole.data?.diff, `${head}:${f.path}`)
   const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
@@ -814,8 +738,6 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setView
 
 const openLink = (url: string) => void D().open.url(url).then(opened)
 
-// Why the agent makes the comment, for you alone: never posted. The code
-// it names opens on the forge at the commit the comment was read on.
 function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: string }) {
   const parts = useMemo(() => pieces(text, (path, start, end) => codeUrl(pr, sha, path, start, end)), [text, pr?.url, sha])
   return (

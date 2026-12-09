@@ -1,4 +1,3 @@
-// node --test backend/settings/prefs.test.ts
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -12,7 +11,6 @@ process.env.AGENT_HUB_SETTINGS = join(TMP, 'settings.json')
 const Z = join(TMP, 'z')
 process.env._Z_DATA = Z
 after(() => rmSync(TMP, { recursive: true, force: true }))
-// Most tests use made-up folders, which Only git repos would drop.
 set('newAgent.gitOnly', false)
 let n = 0
 const fresh = (name: string) => join(TMP, String(++n), 'agent-hub', name)
@@ -74,7 +72,6 @@ test('a relative folder an older form saved is dropped, and finding its repo end
   assert.deepEqual(recents(file, [], HOME), ['/p/a'])
   remember(file, 'rel', [], HOME)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), ['/p/a'])
-  // From a folder outside git, so '.' has no .git either: it ends at '.'.
   const was = process.cwd()
   process.chdir(TMP)
   try {

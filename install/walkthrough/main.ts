@@ -1,17 +1,3 @@
-// install.sh's walkthrough. Asks what to set up (pages.ts; once, then only
-// with --reconfigure or for a question added since), saves the answers, works out what's missing
-// (probe.ts, plan.ts), shows it the way apt does, and asks before anything is
-// installed. It installs nothing itself: approved, it writes the plan to the
-// --plan file for install.sh to carry out.
-//
-//   node main.ts --plan <file> [--reconfigure] [--yes] [--links]
-//     --reconfigure  ask every page again
-//     --yes          approve the review without asking (no terminal needed)
-//     --links        no pages, no review: only what install.sh needs to link
-//
-// Exit codes: 0 go ahead (the plan file is written), 10 not approved, 130
-// stopped with Ctrl+C (nothing saved), 1 something failed.
-
 import { writeFileSync } from 'node:fs'
 
 import { errorMessage, logger } from '../../backend/core/log.ts'
@@ -27,7 +13,6 @@ const log = logger('install')
 const RESET = '\x1b[0m'
 const c = (hex: string, s: string): string => `${fg(hex)}${s}\x1b[39m`
 
-// The hub's palette (core/palette.ts), in the theme colour.
 const theme = {
   prefix: { idle: c(ACCENT, '?'), done: c(P.green, '✔') },
   icon: { checked: c(ACCENT, '◉'), unchecked: c(P.overlay2, '◯'), cursor: c(ACCENT, '❯') },
@@ -41,8 +26,6 @@ const theme = {
   },
 }
 
-// Loaded only to ask something, so --links and a run with no terminal work
-// before install.sh has put @inquirer/prompts in node_modules.
 async function loadPrompts(): Promise<Prompts> {
   const { checkbox, confirm, input, select } = await import('@inquirer/prompts')
   return {
@@ -68,10 +51,7 @@ const screen = {
 function current(saved: Answers, plasma: boolean): Current {
   const s = load()
   return {
-    // Picked until someone says otherwise: it's how you see what Dominus does.
     desktop: saved.desktop ?? true,
-    // Plasma not seen (over SSH, from a text console, plasmashell can't
-    // answer) keeps the answer given before, rather than unlinking it.
     widget: saved.widget ?? plasma,
     editor: s['editor.app'],
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
@@ -81,16 +61,13 @@ function current(saved: Answers, plasma: boolean): Current {
   }
 }
 
-// The settings the sandbox question sets.
 const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.handoff.sandbox'] as const
 
-// Only what changed, so a setting left alone keeps following its default.
 function savePicked(now: Current, picked: Picked): void {
   const changes: [string, unknown, unknown][] = [
     ['editor.app', now.editor, picked.editor],
     ['hub.restartStopped', now.restartStopped, picked.restartStopped],
     ['general.folder', now.folder, picked.folder],
-    // One answer for all three: each can differ later, in Settings.
     ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
@@ -103,8 +80,6 @@ function draw(line: Line): string {
   return parts.join('  ')
 }
 
-// The pages' answers are saved before the review, which a later run comes
-// back to: a stop after that keeps them.
 let answered = false
 
 async function main(argv: string[]): Promise<number> {
@@ -119,13 +94,10 @@ async function main(argv: string[]): Promise<number> {
   const plasma = plasma6()
   const now = current(saved, plasma)
   let picked: Picked = { ...now }
-  // A question added since the pages were last answered (the desktop app's)
-  // takes them through again, each starting at what it was.
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
     picked = await runPages(await loadPrompts(), screen, now, plasma)
     savePicked(now, picked)
-    // Plasma not seen keeps the widget answer given before, or none yet.
     saveAnswers({ asked: true, desktop: picked.desktop, widget: plasma ? picked.widget : saved.widget })
     answered = true
     log.info('answers saved', { desktop: picked.desktop, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })

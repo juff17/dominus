@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from './diffrows.ts'
 
-// Two hunks of a 30-line file: line 5 changed, line 20 removed, 21 added.
 const TWO = `diff --git a/f b/f
 --- a/f
 +++ b/f
@@ -27,7 +26,6 @@ const TWO = `diff --git a/f b/f
  23
 `
 
-// The same change with the whole file as context.
 const lines = Array.from({ length: 30 }, (_, i) => String(i + 1))
 const FULL = `@@ -1,30 +1,31 @@\n${lines
   .map(l => (l === '5' ? '-5\n+five' : l === '20' ? '-20\n+twenty\n+twenty-one' : ` ${l}`))
@@ -66,7 +64,6 @@ test('the gaps have the same key with three lines of context and with the whole 
     { kind: 'gap', key: 9, count: 8 },
     { kind: 'gap', key: 25, count: 7 },
   ])
-  // Opened, a gap's lines show and the others stay folded.
   const opened = inlineRows(full, true, new Set([9]))
   assert.deepEqual(
     opened.filter(r => r.kind === 'gap').map(r => r.kind === 'gap' && r.key),

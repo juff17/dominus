@@ -1,4 +1,3 @@
-// node --test backend/core/tmux.test.ts
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Level } from './log.ts'
@@ -6,7 +5,6 @@ import type { RunResult } from './proc.ts'
 import { tmuxOf } from './tmux.ts'
 
 type Logged = { level: Level; message: string; [field: string]: unknown }
-// The fake runner's results leave out the exit code, which no caller reads.
 type Result = Omit<RunResult, 'exit'>
 
 function world(results: Result[], level: Level = 'debug') {

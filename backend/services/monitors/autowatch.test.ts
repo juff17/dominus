@@ -18,7 +18,6 @@ const quiet = { debug() {}, info() {}, warn() {}, error() {} }
 
 const gl = (o: Partial<Mine> = {}): Mine => ({ forge: 'gl', host: 'gitlab.com', project: 'acme/api', id: 1, url: 'https://gitlab.com/acme/api/-/pipelines/1', ref: 'main', isLive: true, at: NOW - 60_000, pr: 0, ...o })
 
-// Running's rows: only what toWatch reads.
 const pipeRow = (target: string, group = 'watching') => ({ kind: 'pipe', group, pipeTarget: target, url: '', pr: null }) as unknown as RunRow
 const prRow = (url: string, head = '', group = 'watching') => ({ kind: 'pr', group, pipeTarget: '', url, pr: head ? { head } : null }) as unknown as RunRow
 
@@ -76,7 +75,6 @@ test('it watches what runs, is fresh, is new to it and nothing watches yet', () 
   assert.equal(toWatch([gl({ isLive: false })], c).length, 0)
   assert.equal(toWatch([gl({ at: NOW - FRESH_MS - 1 })], c).length, 0)
   assert.equal(toWatch([gl()], { ...c, started: new Set(['gl:gitlab.com:acme/api:1']) }).length, 0)
-  // A pipeline monitor on it already; one that ended doesn't count.
   assert.equal(toWatch([gl()], { ...c, running: [pipeRow('https://gitlab.com/acme/api/-/pipelines/1')] }).length, 0)
   assert.equal(toWatch([gl()], { ...c, running: [pipeRow('https://gitlab.com/acme/api/-/pipelines/1', 'ended')] }).length, 1)
 })
@@ -86,7 +84,6 @@ test('a babysat PR’s pipeline is the babysitter’s: its MR’s, or its branch
   assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
   assert.equal(toWatch([gl({ ref: 'feat' })], c).length, 0)
   assert.equal(toWatch([gl({ ref: 'main' }), gl({ id: 2, pr: 13 })], c).length, 2)
-  // The head can come from the PR list when the row lacks it.
   const fromList = { ...c, running: [prRow('https://github.com/u/gad/pull/9')], prs: [{ url: 'https://github.com/u/gad/pull/9', head: 'fix' }] as never }
   assert.equal(toWatch([{ ...gl({ ref: 'fix' }), forge: 'gh', host: 'github.com', project: 'u/gad' }], fromList).length, 0)
 })

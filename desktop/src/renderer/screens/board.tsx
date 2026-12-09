@@ -1,20 +1,13 @@
-// Board: every agent in four lanes by state, and the monitors under them.
-// A card only opens its agent; answering happens in the session.
-
 import { useState } from 'preact/hooks'
 import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
-// The agent in words, for a sentence or a search.
 export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
   return branch ? `${a.title} ⑂ ${branch}` : a.title
 }
-// The agent in a row or card: its title, and under it, smaller and dimmed,
-// the worktree it works in, with its branch when that is its own
-// (ownBranch). The session's header names the branch whatever it is.
 export function AgentName({ a }: { a: Agent }) {
   const branch = ownBranch(a)
   return (
@@ -29,14 +22,8 @@ export function AgentName({ a }: { a: Agent }) {
     </span>
   )
 }
-// ctx is the tokens the agent's last turn read; this is its share of the
-// model's window.
 export const ctxPct = (a: Agent): number => contextPct(a.ctx ?? 0, a.model ?? '')
-// How long a card has been as it is: a working agent since its state began,
-// any other since what it shows now began (the prompt it waits on, the reply
-// it gave).
 export const ageOf = (a: Agent): number => (a.state === 'working' ? a.stateSince : a.since)
-// dominusd's words.
 export const whereOf = (a: Agent): string => a.where
 const MON_KIND: Record<string, string> = { 'pr-babysit': 'PR', 'pipeline-watch': 'PIPE', 'log-watcher': 'LOGS' }
 export const monKind = (m: Monitor): string => MON_KIND[m.kind] ?? m.kind.toUpperCase().slice(0, 5)
@@ -49,8 +36,6 @@ export function Board() {
   const [q, setQ] = useState('')
   const [view, setView] = useState<'Lanes' | 'List'>('Lanes')
   const [hidden, setHidden] = useState<Set<Lane>>(new Set())
-  // The tooltip sits on the page, not in the lane, which would clip it: below
-  // the card, or above it near the window's foot, and always inside the window.
   const [hover, setHover] = useState<{ a: Agent; x: number; y: number; isAbove: boolean } | null>(null)
   const hoverOn = (a: Agent, el: HTMLElement) => {
     const r = el.getBoundingClientRect()
@@ -61,18 +46,12 @@ export function Board() {
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
-  // The lanes dominusd gives (Agent.lane): a watcher only in Needs you,
-  // there whatever it asks. Ordered as agents/board.ts orders them: what
-  // waits longest first in
-  // Needs you and Idle, newest first in Working and Done. A card a monitor
-  // raised is drawn as that monitor's.
   const oldestFirst = (l: Lane) => l === 'needs' || l === 'idle'
   const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort((x, y) => (oldestFirst(l) ? x.since - y.since : y.since - x.since))
   const raised = (a: Agent) => a.need === 'monitor' && a.monitors.some(m => m.state === 'action')
   const needs = by('needs').filter(a => !raised(a))
   const acting = by('needs').filter(raised)
   const working = by('working')
-  // As the snapshot has it now, not as it was when the pointer came in.
   const tip = hover ? working.find(a => a.id === hover.a.id) : undefined
   const done = by('done')
   const idle = by('idle')
@@ -87,7 +66,6 @@ export function Board() {
       </button>
     )
   }
-  // Every card in a lane: a watcher that needs you too.
   const tasks = snapshot.agents.filter(a => a.lane !== null).length
   return (
     <main class="main" aria-label="Board">
@@ -108,7 +86,6 @@ export function Board() {
       </header>
 
       {view === 'List' ? (
-        // Lane by lane, as the lanes show them: needs you first.
         <AgentList agents={LANES.filter(l => !hidden.has(l)).flatMap(by)} empty={hidden.size === LANES.length ? ALL_HIDDEN : ql ? `No agent matches “${q}”.` : 'No agents.'} />
       ) : hidden.size === LANES.length ? (
         <Empty>{ALL_HIDDEN}</Empty>
@@ -278,9 +255,6 @@ export function Board() {
                 return (
                   <button type="button" key={a.id} class="link row" data-agent={a.id} onClick={() => openAgent(a)} style={{ display: 'flex', flexDirection: 'column', gap: 2, padding: '7px 8px', borderRadius: 8, color: a.isStopped ? 'var(--overlay1)' : 'var(--text)' }}>
                     <span style={{ display: 'flex', gap: 6 }}>
-                      {/* The glyph sits beside the name, not in its span: there
-                          it pushed the name past the room it was cut to, and
-                          the span cut the whole name to a bare "…". */}
                       <span style={{ fontWeight: 600 }}>{s.glyph}</span>
                       <span class="ellipsis grow" style={{ fontWeight: 600 }}>
                         <AgentName a={a} />
@@ -380,8 +354,6 @@ function AgentList({ agents, empty }: { agents: Agent[]; empty: string }) {
                 <td style={{ fontWeight: 600 }}>
                   <AgentName a={a} />
                 </td>
-                {/* Takes the room the other columns leave and cuts its text to
-                    fit, so Since and Context stay on screen in a small window. */}
                 <td class="mono ellipsis" style={{ maxWidth: 0, width: '100%', fontSize: 12 }}>
                   {a.cmd || a.prompt.split('\n')[0]}
                 </td>

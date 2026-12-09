@@ -1,6 +1,3 @@
-// Safety: the approvals and sessions folders are a temp folder's, and
-// approval.py is never run: `dismiss` is a fake that removes the file.
-//   node --test backend/agents/orphans.test.ts
 import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -104,7 +101,6 @@ test("on its own the sweep removes the file and runs no approval.py; one being a
   const sessionsDir = join(base, 'sessions')
   mkdirSync(dir)
   mkdirSync(sessionsDir)
-  // A script that would leave a mark if anything ran it.
   const script = join(base, 'approval.py')
   writeFileSync(script, `#!/bin/sh\ntouch ${join(base, 'ran')}\n`)
   const sweeper = orphanSweeper({ dir, sessionsDir })

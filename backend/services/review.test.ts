@@ -17,8 +17,6 @@ const temp = (prefix: string) => {
   return d
 }
 
-// A repo on main with one commit, and a branch that changed one file and
-// added another, not yet committed.
 function repo() {
   const dir = temp('review-')
   const git = (...a: string[]) => {
@@ -55,14 +53,11 @@ test('a finished agent has every changed file to review until each is viewed as 
   assert.equal(all?.left, 0)
   assert.ok(all && all.at > 0)
 
-  // Changed since it was viewed: to review again. Nothing says so but the
-  // file, so it's read again once `every` has passed.
   writeFileSync(join(cwd, 'a.txt'), 'three\n')
   assert.equal((await check())?.left, 0)
   clock += 60_000
   assert.equal((await check())?.left, 1)
 
-  // A mark taken off counts at once.
   markViewed(marks, 's1', 'new.txt', null)
   assert.deepEqual(Object.keys(viewedOf(marks, 's1')), ['a.txt'])
   assert.equal((await check(2))?.left, 2)
@@ -78,7 +73,6 @@ test('a folder that is not a repo has nothing to review, and one that is gone ke
   checker.refresh([{ id: 's1', cwd: join(plain, 'gone'), since: 2 }], 0)
   await checker.settled()
   assert.deepEqual(checker.get('s1'), { left: 0, at: 0 })
-  // An agent no longer listed is forgotten.
   checker.refresh([], 0)
   assert.equal(checker.get('s1'), null)
 })

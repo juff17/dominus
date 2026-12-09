@@ -1,17 +1,3 @@
-// The ticket guard's rules (hooks/ticket-guard.ts runs them on the tracker's
-// transition, edit and comment tools): holds a session the hub started for a
-// ticket to the ticket-work skill's tracker rules. It allows one move per
-// session and edits that set only the assignee, and denies the rest with a
-// reason the model reads.
-//
-// A ticket session is one whose first prompt holds /dominus:ticket-work,
-// which is how the desktop app's Tickets screen starts it. Review and test sessions
-// (/dominus:review, /dominus:test) only read the ticket: they may not move or
-// edit it. None of them posts a comment: a comment is proposed, and the hub
-// posts exactly the approved text itself, so every comment tool is denied.
-// Any other session is left alone. A bug here must never block the user, so
-// any error allows the call and logs.
-
 import { closeSync, constants, ftruncateSync, mkdirSync, openSync, readFileSync, rmdirSync, statSync, writeSync } from 'node:fs'
 import { dir, joinPath } from './contract.ts'
 import { logger } from './log.ts'
@@ -22,7 +8,6 @@ type Skill = 'work' | 'review' | 'test'
 type Args = Record<string, unknown>
 type Claim = Record<string, unknown>
 
-// The skill a session was started on, by its first prompt's slash command.
 const MARKS = new Map<string, Skill>([
   ['/dominus:ticket-work', 'work'],
   ['/dominus:review', 'review'],
@@ -32,23 +17,14 @@ const SKILLS: Record<Skill, string> = { work: 'ticket-work', review: 'review', t
 const MOVE = 'transitionJiraIssue'
 const EDIT = 'editJiraIssue'
 const COMMAND_NAME = /<command-name>\s*(\S+?)\s*<\/command-name>/
-// The label the hub puts over what was typed: My prompt:, My todo:, My ticket:.
 const LABEL_LINE = /^My [a-z]+:$/
-// transitionJiraIssue arguments that say which move, not a field it sets.
 const MOVE_ARGS = new Set(['transition', 'transitionId', 'transitionName'])
-// The comment tool's name before the v2 server, and on it (which also edits
-// a comment).
 const COMMENTS = new Set(['addCommentToJiraIssue', 'addOrEditJiraIssueComment'])
-// editJiraIssue arguments that name the issue or shape the call, not a field
-// it sets.
 const NOT_FIELDS = new Set([
   'cloudId', 'issueIdOrKey', 'issueKey', 'issueId', 'contentFormat', 'responseContentFormat', 'notifyUsers',
   'returnIssue', 'expand', 'actionSource',
 ])
-// editJiraIssue arguments that hold fields by name.
 const FIELD_GROUPS = new Set(['fields', 'update', 'additional_fields'])
-// executeWrite and executeDestructive run a deferred tool by name, so a move
-// or an edit can come through either of them too.
 const EXECUTE = new Set(['executeWrite', 'executeDestructive'])
 const INNER_NAME = ['toolName', 'tool_name', 'tool', 'name']
 const INNER_ARGS = ['inputs', 'arguments', 'args', 'input', 'toolInput', 'params', 'parameters']
@@ -75,7 +51,6 @@ const editReason = (fields: string[]): string =>
 const isDict = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const get = (d: Record<string, unknown>, key: string): unknown => (Object.hasOwn(d, key) ? d[key] : undefined)
 
-// Python's truthiness, for values out of JSON.
 function truthy(v: unknown): boolean {
   if (v === null || v === undefined || v === false || v === 0 || v === '') return false
   if (Array.isArray(v)) return v.length > 0
@@ -83,10 +58,8 @@ function truthy(v: unknown): boolean {
   return true
 }
 
-// `a or b`, as Python's or picks.
 const or = (...values: unknown[]): unknown => values.find(truthy) ?? values.at(-1)
 
-// MCP clients sometimes pass an object argument as a JSON string.
 function parsed(value: unknown): unknown {
   if (typeof value !== 'string') return value
   try {
@@ -98,8 +71,6 @@ function parsed(value: unknown): unknown {
 
 const lastPart = (name: string): string => name.slice(name.lastIndexOf('__') < 0 ? 0 : name.lastIndexOf('__') + 2)
 
-// The tracker tool a call runs and its arguments, looking inside
-// executeWrite and executeDestructive.
 function unwrap(tool: string, args: Args): [string, Args] {
   const name = lastPart(tool)
   if (!EXECUTE.has(name)) return [name, args]
@@ -110,8 +81,6 @@ function unwrap(tool: string, args: Args): [string, Args] {
   return [lastPart(inner), isDict(innerArgs) ? innerArgs : {}]
 }
 
-// A transcript's entries, one JSON object a line. A line that doesn't parse
-// is skipped: the last one may be half written while Claude appends.
 function entries(path: string): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = []
   for (const line of readFileSync(path, 'utf8').split(/\r\n|\r|\n/)) {
@@ -133,18 +102,12 @@ function blocks(entry: Record<string, unknown>): Record<string, unknown>[] {
   return Array.isArray(content) ? content.filter(isDict) : []
 }
 
-// str.splitlines(): every line break Python knows, no empty last line.
 function splitlines(text: string): string[] {
   const lines = text.split(/\r\n|[\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029]/)
   if (lines.at(-1) === '') lines.pop()
   return lines
 }
 
-// Which of MARKS a first prompt runs: as a slash command typed
-// (<command-name>), as the hub sends one with claude --bg (its first word),
-// or as typed under the hub's paragraph (the line after "My prompt:", the
-// hub's settings/prompts.ts compose). A mention anywhere else, such as the
-// user's own instructions for the role, says nothing.
 function skillOf(text: unknown): Skill | null {
   if (typeof text !== 'string') throw new TypeError('prompt text is not a string')
   const typed = COMMAND_NAME.exec(text)
@@ -159,9 +122,6 @@ function skillOf(text: unknown): Skill | null {
   return null
 }
 
-// Which of MARKS the first prompt the user (or the hub) sent runs: work,
-// review, test, or null. Meta entries and tool results are user entries
-// too, so they're skipped.
 function sessionSkill(transcript: unknown): Skill | null {
   if (!truthy(transcript)) return null
   if (typeof transcript !== 'string') throw new TypeError('transcript_path is not a string')
@@ -175,8 +135,6 @@ function sessionSkill(transcript: unknown): Skill | null {
   return null
 }
 
-// Whether a call's result came back as an error: the tracker refused it, or
-// the user rejected it. A move that failed doesn't use up the one move.
 function failed(transcript: unknown, toolUseId: unknown): boolean {
   if (!truthy(toolUseId) || !truthy(transcript) || typeof transcript !== 'string') return false
   for (const entry of entries(transcript)) {
@@ -187,8 +145,6 @@ function failed(transcript: unknown, toolUseId: unknown): boolean {
   return false
 }
 
-// The fields an editJiraIssue call sets, whichever shape it takes:
-// {fields: {...}}, {update: {...}} or the fields at the top level.
 function setFields(args: Args): Set<string> {
   const keys = new Set<string>()
   for (const [k, v0] of Object.entries(args)) {
@@ -206,7 +162,6 @@ function setFields(args: Args): Set<string> {
   return keys
 }
 
-// Sorted as Python sorts strings, by code point.
 const sorted = (keys: Iterable<string>): string[] =>
   [...keys].sort((a, b) => {
     const x = Array.from(a)
@@ -229,11 +184,6 @@ function stateFile(session: string, what: string): string {
 
 const issueOf = (args: Args): unknown => or(get(args, 'issueIdOrKey'), get(args, 'issueKey'))
 
-// Node has no flock, so a lock folder beside the claim file stands in:
-// mkdir either makes it or finds it there in one step.
-// One left by a hook that died is taken over once it's this old, and a
-// claim that can't get the lock in time fails, which lets the call through
-// as any other error does.
 const LOCK_STALE_MS = 10_000
 const LOCK_TIMEOUT_MS = 5_000
 
@@ -255,7 +205,6 @@ function withLock<T>(path: string, fn: () => T): T {
         continue
       }
     } catch (e) {
-      // Let go meanwhile: the next try takes it.
       if (codeOf(e) !== 'ENOENT') throw e
       continue
     }
@@ -277,10 +226,6 @@ function codeOf(e: unknown): unknown {
   return typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined
 }
 
-// Takes the session's one `what` (moves) for this call, keeping `record`
-// about it. Returns the earlier one that still holds, or null when this call
-// got it. One whose call failed doesn't use it up. Locked, so two calls sent
-// in one turn can't both read "none yet".
 function claimOnce(event: Record<string, unknown>, what: string, record: Claim): Claim | null {
   const session = get(event, 'session_id')
   if (typeof session !== 'string' || !session) throw new Error('no session_id')
@@ -316,14 +261,10 @@ function checkMove(event: Record<string, unknown>, args: Args, started: number):
   const named = [...MOVE_ARGS].some(k => get(args, k) !== undefined && get(args, k) !== null)
   const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !MOVE_ARGS.has(k)))
   const others = sorted([...setFields(rest)].filter(k => k !== 'assignee'))
-  // A move can carry a comment (update.comment): that's a comment, which
-  // only the hub posts, once the user approves it.
   if (others.includes('comment')) {
     LOG.info('comment in a move denied', { id: issue, ms: msSince(started) })
     return commentReason('ticket-work')
   }
-  // A call that names no transition moves nothing: what it sets (a sprint,
-  // the backlog) is an edit, and held to an edit's rule.
   if (!named) {
     if (others.length) {
       LOG.info('edit as a move denied', { id: issue, fields: others, ms: msSince(started) })
@@ -331,9 +272,6 @@ function checkMove(event: Record<string, unknown>, args: Args, started: number):
     }
     return null
   }
-  // The one move may fill the fields its transition requires (the skill
-  // asks the user for them first, references/jira.md); it's still the one
-  // move, however its transition is spelled.
   const before = claimOnce(event, 'moves', { id: issue ?? null, transition: transition ?? null, fields: others })
   const ms = msSince(started)
   if (before) {
@@ -356,7 +294,6 @@ function checkEdit(args: Args, started: number): string | null {
   return null
 }
 
-// The reason to deny the call, or null to let it through.
 export function check(event: Record<string, unknown>, started: number): string | null {
   const tool = get(event, 'tool_name')
   const input = get(event, 'tool_input')
@@ -382,7 +319,6 @@ export function check(event: Record<string, unknown>, started: number): string |
   return readOnlyReason(skill)
 }
 
-// The hook's whole run: the event on stdin, a denial on stdout or nothing.
 export function main(input: () => string): string | null {
   const started = performance.now()
   try {

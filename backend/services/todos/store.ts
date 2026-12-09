@@ -1,7 +1,3 @@
-// Shared by bin/dominus-todo (what Claude and the /todo skill call) and
-// dominusd. One JSON file holds every repo's items. Each write takes a lock
-// and replaces the file whole, so a reader never sees half a write.
-
 import { execFile } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, renameSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -25,11 +21,8 @@ import { expandHome } from '../../core/paths.ts'
 const log = logger('todo')
 
 export const STORE = file('todos')
-// Where the list was kept before it joined the hub's other state.
 export const OLD_STORE = join(dirname(dir('state')), 'ghostty-layout/todos.json')
 
-// In the order Todo groups them. name is what the store holds; a list
-// shows categoryName and categoryShort.
 export const CATEGORIES = [
   { name: 'bug', short: 'bug' },
   { name: 'feature', short: 'feat' },
@@ -61,25 +54,9 @@ export const TYPES = [
 export type TypeName = (typeof TYPES)[number]['name']
 const TYPE_ALIASES: Record<string, TypeName> = { do: 'action', act: 'action', task: 'action' }
 
-// A message Claude is turning into a todo; pid is the filer's.
-// `state` is dominusd's word on it, for a client that can't see the filer:
-// the store never holds one.
 export type Filing = { started: number; pid?: number; error?: string; state?: 'filing' | 'failed' }
-// `server` is the tab server `pane` belongs to (see Item's paneServer).
-// Every hand-off now starts a background agent; 'tab' is a record from
-// before, when a hand-off could open a tab. `jobId` is the background job,
-// which finds the agent now that its title is Claude Code's; a record from
-// before it has only `name`, the title it was started under.
 export type Handoff = { name: string; where: 'tab' | 'bg'; pane: string; at: number; server?: string; jobId?: string }
 
-// cat and type are strings, not CategoryName and TypeName, so a value this
-// version doesn't know shows as stored. `root` is the main repo's root (or,
-// outside git, the folder, with `repo` 'none'). `session` is the Claude
-// session that added it. `paneServer` is the tab server's start time (tmux's
-// #{start_time}) when `pane` was recorded: tmux numbers panes from %0 again on
-// each new server, so after a reboot the same id names some other tab.
-// `images` were pasted into its title or note, which name each [Image #n];
-// the files are in IMAGES_DIR, and an agent it's handed to gets their paths.
 export type Item = {
   id: string
   title: string
@@ -104,8 +81,6 @@ export type Item = {
 }
 
 export const IMAGES_DIR = imagesDir('todo')
-// An image no todo names is from a prompt closed without adding it, or a
-// todo since dropped; a day leaves an open prompt's alone.
 export const IMAGES_KEPT_MS = 24 * 60 * 60 * 1000
 export const imagesOf = (item: Pick<Item, 'images'>): Image[] => imageList(item.images)
 
@@ -113,45 +88,26 @@ export type RepoPlace = { root: string; repo: string; worktree: string; branch: 
 export type Here = RepoPlace & { folder: string }
 export type KnownRepo = { repo: string; root: string }
 
-// Done items stay this long by default (Settings' todo.keepDone, in days),
-// then a write drops them.
 export const KEEP_DONE_MS = 7 * 24 * 60 * 60 * 1000
 export const keepDoneMs = (v: Pick<Settings, 'todo.keepDone'>): number => v['todo.keepDone'] * 24 * 60 * 60 * 1000
 
-// A filing item holds the message until `add --filing` replaces it with the
-// real one. dominus-todo stops Claude well before this; past it the item counts as failed anyway,
-// in case the filer died without saying so. Settings can give the filer
-// longer (todo.filing.limit), so this keeps two minutes past that.
 export const FILING_TIMEOUT_MS = 5 * 60 * 1000
 export const filingTimeoutMs = (v: Pick<Settings, 'todo.filing.limit'>): number => Math.max(FILING_TIMEOUT_MS, (v['todo.filing.limit'] + 2) * 60 * 1000)
 
 export type FilingState = 'filing' | 'failed' | ''
 
-// Whether pid is still a dominus-todo filer (`dominus-todo file`), by its
-// command line: a filer that has exited may have left its pid to something
-// else by now, which must neither be signalled nor keep a filing alive.
-// The argv comes with spaces for its NULs, so a path with a space in it
-// splits, but still ends in dominus-todo.
 export function filerAlive(pid: number | undefined, read = (pid: number): string => readCmdline(pid)): boolean {
   if (!pid || pid < 1) return false
   let argv: string[]
   try {
     argv = read(pid).split(' ')
   } catch (error) {
-    // No such process is the usual answer, and means it isn't one.
     if (errCode(error) !== 'ENOENT' && errCode(error) !== 'ESRCH') log.debug('filer unreadable', { pid, err: errorMessage(error) })
     return false
   }
-  // ghostty-todo is its name before 2026-12, which a filer started then still runs as.
   return argv.some(arg => ['dominus-todo', 'ghostty-todo'].includes(basename(arg))) && argv.includes('file')
 }
 
-// The pid recorded is the filer's own: one no longer running died (killed,
-// out of memory) and failed, whatever its age. Past the timeout a filer
-// still running counts as filing: the limit may have been lowered since it
-// started, or the clock jumped while the machine slept, and the filer stops
-// on its own limit and says so. A record with no pid fails at the timeout.
-// `timeout` is filingTimeoutMs of Settings, which the caller reads.
 export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeout = FILING_TIMEOUT_MS, alive = filerAlive): FilingState {
   if (!item.filing) return ''
   const { error, started, pid, state } = item.filing
@@ -161,7 +117,6 @@ export function filingState(item: Pick<Item, 'filing'>, now = Date.now(), timeou
   return now - started > timeout ? 'failed' : 'filing'
 }
 
-// What someone typed, as one of `names`: an alias or a unique prefix.
 function pick<N extends string>(word: string, aliases: Record<string, N>, names: readonly { name: N }[]): N | undefined {
   if (Object.hasOwn(aliases, word)) return aliases[word]
   const matches = names.filter(c => c.name.startsWith(word))
@@ -178,7 +133,6 @@ export function category(input: unknown): CategoryName | undefined {
   return word ? pick(word, ALIASES, CATEGORIES) : undefined
 }
 
-// 'none' gives null, which clears the type.
 export function taskType(input: unknown): TypeName | null | undefined {
   const word = wordOf(input)
   if (!word) return undefined
@@ -221,23 +175,14 @@ export function age(ms: number): string {
 
 
 
-// Only an entry's outline is checked: the fields every writer sets and the
-// list needs to sort and find it by.
 const isItem = (v: unknown): v is Item =>
   isRecord(v) && typeof v.id === 'string' && typeof v.title === 'string' && typeof v.created === 'number'
 
-// The file's items, and the entries that aren't items, which a write keeps
-// as they are rather than lose what someone wrote by hand.
 function read(file: string): { items: Item[]; other: unknown[] } {
-  // A broken store throws rather than reading as empty, which the next
-  // write would save over.
   const r = readJson(file)
   if (!r.found && r.missing) return { items: [], other: [] }
   if (!r.found) throw new Error(t('todo.store.unreadable', { file, err: errorMessage(r.err) }))
   const data = r.value
-  // One that parses but isn't this store's shape (a bare list, items not a
-  // list, a newer v) is broken to this version too: the next write would
-  // save one item over it all.
   if (!isRecord(data) || !Array.isArray(data.items) || (typeof data.v === 'number' && data.v > 1)) {
     throw new Error(t('todo.store.unreadable', { file, err: 'not a todo list this version can read' }))
   }
@@ -255,17 +200,11 @@ export function stamp(file = STORE): string {
     const { mtimeMs, size } = statSync(file)
     return `${mtimeMs}:${size}`
   } catch (error) {
-    // No file yet is an empty list; anything else load() reports.
     if (errCode(error) !== 'ENOENT') log.warn('store not statted', { path: file, err: errorMessage(error) })
     return ''
   }
 }
 
-// A lock held longer than this belongs to a writer that died: a change is a
-// read, a function of the items and a write, never more than milliseconds.
-// The lock's own wait runs a second past it, so a writer that died is waited
-// out, not reported as the list being locked. The wait blocks, so it stays
-// short.
 export const STALE_LOCK_MS = 2000
 
 function withStoreLock<T>(lock: string, fn: () => T): T {
@@ -283,10 +222,6 @@ function withStoreLock<T>(lock: string, fn: () => T): T {
   }
 }
 
-// Moves the list from OLD_STORE once, under the old file's lock, so a
-// program still running from before the move doesn't write into it midway.
-// Called by the programs that open the store, not on import, so tests that
-// only import this never touch the real one.
 export function moveOldStore(from = OLD_STORE, to = STORE): boolean {
   if (from === to) return false
   if (existsSync(to) || !existsSync(from)) return false
@@ -299,7 +234,6 @@ export function moveOldStore(from = OLD_STORE, to = STORE): boolean {
   })
 }
 
-// A failed move leaves the list where it was; the new one starts empty.
 export function moveOldStoreOnce(): void {
   if (process.env.TODO_FILE) return
   try {
@@ -311,7 +245,6 @@ export function moveOldStoreOnce(): void {
 
 export type Change<T> = { items: Item[]; value?: T }
 
-// The items change returns are saved pruned of old done items.
 export function update<T>(change: (items: Item[]) => Change<T>, file = STORE): T | undefined {
   return withStoreLock(`${file}.lock`, () => {
     const { items: before, other } = read(file)
@@ -332,7 +265,6 @@ export function add(fields: NewItem, file = STORE): Item | undefined {
 
 export type Fields = Partial<Item>
 
-// `id` may be a unique prefix; undefined when no single item matches.
 export function change(id: string, fields: Fields | ((item: Item) => Fields), file = STORE): Item | undefined {
   return update<Item>(items => {
     const item = find(items, id)
@@ -342,8 +274,6 @@ export function change(id: string, fields: Fields | ((item: Item) => Fields), fi
   }, file)
 }
 
-// Undefined when no item is filing under that id: it was dropped, or filed
-// already.
 export function fill(id: string, fields: Fields, file = STORE): Item | undefined {
   return update<Item>(items => {
     const item = items.find(i => i.id === id && i.filing)
@@ -361,9 +291,6 @@ export function remove(id: string, file = STORE): Item | undefined {
   }, file)
 }
 
-// Exact id only: a client knows the id whole, so a prefix can't take
-// another item. A drop of a filing passes `which` so the todo the filer made
-// of it meanwhile stays.
 export function removeIf(id: string, which: (item: Item) => boolean = () => true, file = STORE): Item | undefined {
   return update(items => {
     const item = items.find(i => i.id === id && which(i))
@@ -371,9 +298,6 @@ export function removeIf(id: string, which: (item: Item) => boolean = () => true
   }, file)
 }
 
-// Shift+A on a failed filing: the filing becomes what was typed, or, when
-// the filer filed it while you typed, the todo it became does, so adding it
-// by hand never makes a second one. Undefined when the item is gone.
 export function replaceFiling(id: string, fields: Fields, file = STORE): Item | undefined {
   return update<Item>(items => {
     const item = items.find(i => i.id === id)
@@ -384,19 +308,13 @@ export function replaceFiling(id: string, fields: Fields, file = STORE): Item | 
   }, file)
 }
 
-// git gets this long; a folder on a mount that stopped answering would
-// otherwise hold up whoever asked where it sits.
 const GIT_TIMEOUT_MS = 10000
 
-// git's output, or '' when it fails, which outside a repo it does.
 const git = (args: string[], cwd: string): Promise<string> =>
   new Promise(done => execFile('git', args, { cwd, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }, (error, out) => done(error ? '' : out.trim())))
 
-// root and repo are the main repo's, the same for all its worktrees.
 export async function repoOf(dir: string): Promise<RepoPlace> {
   const top = await git(['rev-parse', '--show-toplevel'], dir)
-  // Outside a repo the folder still scopes "this repo", but its name would
-  // read as a repo, so it is labelled none.
   if (!top) return { root: resolve(dir), repo: 'none', worktree: '', branch: '' }
   const common = resolve(top, await git(['rev-parse', '--git-common-dir'], top))
   const root = basename(common) === '.git' ? dirname(common) : top
@@ -408,10 +326,6 @@ export type KnownReposOptions = { exists?: (path: string) => boolean; list?: (di
 
 export type Exists = (path: string) => boolean
 
-// The repos the filer may put an item in, including the git repos beside
-// those on the list (a projects folder): a message typed in one tab is often
-// about another repo, and without the paths Claude can only file it where the
-// tab is.
 export function knownRepos(
   items: readonly Pick<Item, 'repo' | 'root'>[],
   { exists = existsSync, list = dir => readdirSync(dir) }: KnownReposOptions = {},
@@ -435,16 +349,11 @@ export function knownRepos(
 export const inGit = (item: Pick<Item, 'repo' | 'root'>, exists: Exists = existsSync): boolean =>
   item.repo !== 'none' && !!item.root && exists(join(item.root, '.git'))
 
-// An item added outside git works in the folder it's handed off in (`here`),
-// whose repo stands in, without the branch the item was added on.
 export function handoffPlace<I extends Item>(item: I, here: Here | undefined, exists: Exists = existsSync): I {
   if (inGit(item, exists) || !here?.folder) return item
   return { ...item, root: here.root, worktree: here.worktree, cwd: here.folder, repo: here.repo, branch: '' }
 }
 
-// Todos without a repo go to Settings' Default folder when one is set and on
-// disk, else `here`. `defaultFolder` is the setting as set ('' when unset:
-// chosenFolderSetting), never the home a start falls back to.
 export async function handoffHere(
   here: Here,
   defaultFolder: string,
@@ -457,13 +366,10 @@ export async function handoffHere(
 
 export type HandoffSpec = TaskSpec & { name: string; prompt: string }
 
-// merge is Settings' todo.handoff.merge.
 export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string; effort?: string; merge?: Settings['todo.handoff.merge'] }
 
-// The todo as you wrote it: its title, then its note.
 const handoffTask = (item: Item): string => [item.title.trim(), item.note?.trim()].filter(Boolean).join('\n\n')
 
-// What the hub adds about the todo, before it.
 function handoffHub(item: Item, worktree: boolean, merge: Settings['todo.handoff.merge']): string[] {
   const about = [`a ${item.cat} in ${item.repo}`, item.branch && `added on ${item.branch}`].filter(Boolean).join(', ')
   return todoHandoff({ id: item.id, about, worktree, merge })
@@ -478,8 +384,6 @@ export function handoffSpec(
   const places = own ? [item.root, item.worktree, item.cwd] : [item.worktree, item.cwd, item.root]
   const cwd = places.find(d => d && exists(d))
   if (!cwd) return undefined
-  // Its first words, cut to leave room for the id: slug's own cut at 40
-  // would take the id off a long title, and two todos would share a name.
   const id = slug(item.id)
   const words = slug(withoutImages(item.title)).split('-').slice(0, 4).join('-').slice(0, 40 - id.length - 1).replace(/-+$/, '')
   const name = words ? `${words}-${id}` : id
@@ -499,12 +403,7 @@ export function handoffSpec(
   }
 }
 
-// The todo skill's "Filing from the Todo screen" says how to fill in a filing
-// item. `cli` is named only when it isn't the installed one the skill names
-// (a worktree's copy).
 export const INSTALLED_CLI = join(homedir(), '.local/share/dominus/backend/bin/dominus-todo')
-// The images stay on the item whatever the filer writes; it's asked to keep
-// their placeholders, which say where each belongs.
 export function filerMessage(item: Pick<Item, 'id' | 'title' | 'repo' | 'root' | 'images'>, cli = INSTALLED_CLI): string {
   const where = item.repo === 'none' ? `${item.root}, outside any repo` : `the ${item.repo} repo (${item.root})`
   return todoFiler({

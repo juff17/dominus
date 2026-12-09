@@ -6,8 +6,6 @@ import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { LaunchSpec } from './launch.ts'
 
-// Settings are read from a file of the test's own, set before launch.ts
-// reads it.
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
 const { launch } = await import('./launch.ts')
 const { SANDBOX_SETTINGS } = await import('./sandbox.ts')
@@ -25,8 +23,6 @@ test('the shipped file works on any machine: no secrets, env, home paths, or mar
   assert.equal(file.statusLine, undefined, 'the status line ran a script from a folder only the maintainer has')
   assert.doesNotMatch(raw, /\/home\/|\/Users\/|jonathan/i, 'no path into anyone’s home')
   assert.doesNotMatch(raw, /token|secret|password|api[_-]?key/i)
-  // A marketplace either comes from GitHub, is Claude Code's own, or is
-  // dominus, resolved to the checkout at launch.
   const known = Object.keys(file.extraKnownMarketplaces)
   for (const [name, m] of Object.entries(file.extraKnownMarketplaces) as [string, { source: { source: string } }][]) {
     assert.ok(name === 'dominus' || m.source.source === 'github', `${name} installs anywhere`)
@@ -44,8 +40,6 @@ test('the dominus marketplace is the checkout this Dominus runs from', () => {
   assert.equal((sharedSettings('/x/dominus') as typeof file).extraKnownMarketplaces.dominus.source.path, '/x/dominus')
 })
 
-// New agent, the Todo hand-off and Tickets start tasks and tickets;
-// Monitors start monitors. Every one gets the shared settings.
 test('every agent starts with the shared settings, sandboxed or not', () => {
   const specs: LaunchSpec[] = [
     { kind: 'task', cwd: '/p', prompt: 'go' },
@@ -88,16 +82,12 @@ test('the merge never loosens the sandbox: its keys win, and the shared file can
   assert.ok(m.permissions.deny.includes('Read(~/.ssh/**)'))
 })
 
-// The sandbox closes every entry of the checkout but .claude and .git to
-// writes (sandbox.ts LIVE), and the file sits under backend/.
 test('a sandboxed agent can’t write the shipped settings file', () => {
   const backend = join(dirname(dirname(dirname(FILE))), 'backend')
   assert.ok(RULES.sandbox.filesystem.denyWrite.includes(backend), backend)
   assert.ok(FILE.startsWith(backend + '/'))
 })
 
-// Claude's own flags beat every settings source, so a value picked in
-// Dominus wins; left at Default, no flag goes and the file's applies.
 test('a model, mode or effort picked in Dominus goes as a flag; Default leaves the file’s', () => {
   const picked = launch({ kind: 'task', cwd: '/p', prompt: 'go', model: 'sonnet', mode: 'plan', effort: 'low' }).argv
   for (const [flag, v] of [['--model', 'sonnet'], ['--permission-mode', 'plan'], ['--effort', 'low']]) assert.equal(picked[picked.indexOf(flag) + 1], v)

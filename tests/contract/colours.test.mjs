@@ -1,8 +1,3 @@
-// Contract: theme/verdigris.json is the one palette, and every copy that
-// can't read it is held to it: the tray's palette.js, the hex values in the
-// Ghostty workspace's tmux and Ghostty configs, and the desktop's CSS. The
-// .conf, .qml and .ghostty files are read as text on purpose: they're config
-// whose colour values are the thing under test, not code to run.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
@@ -18,7 +13,6 @@ const ACCENT_INK = P[theme.roles.accentInk]
 const state = name => ({ glyph: theme.states[name].glyph, color: P[theme.states[name].color] })
 const TRAY_FILE = join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui', 'palette.js')
 
-// palette.js is a QML .pragma library of vars; run it as a plain script.
 function loadTray() {
   const ctx = {}
   vm.runInNewContext(readFileSync(TRAY_FILE, 'utf8').replace(/^\.pragma library$/m, ''), ctx)
@@ -38,11 +32,9 @@ test('the tray’s section colours and glyphs are the theme’s states', () => {
   assert.equal(M.section.work, state('working').color)
   assert.equal(M.section.done, state('done').color)
   assert.equal(M.section.watch, state('watching').color)
-  // The ~8% tint behind rows that need you is the section colour with alpha 0x14.
   assert.equal(M.tint.you, `#14${M.section.you.slice(1)}`)
   assert.equal(M.tint.broke, `#14${M.section.broke.slice(1)}`)
   const chip = readFileSync(join(TRAY_FILE, '..', 'Chip.qml'), 'utf8')
-  // The chip's ring while something needs you is that colour too, at 0x38.
   assert.match(chip, new RegExp(`border\\.color: "#38${M.section.you.slice(1)}"`))
   const kinds = Object.fromEntries([...chip.matchAll(/\["(\w+)", "(.)", (?:true|false)\]/g)].map(m => [m[1], m[2]]))
   assert.deepEqual(kinds, { you: state('needs').glyph, broke: state('broke').glyph, work: state('working').glyph, watch: state('watching').glyph, done: state('done').glyph })
@@ -54,7 +46,6 @@ test('a Claude tab’s glyph and colour are the theme’s state', async () => {
   assert.deepEqual(WATCHING, state('watching'))
 })
 
-// Every #rrggbb a tmux config or a Ghostty workspace script uses.
 function hexes() {
   const files = ['layout.conf', 'tmux.conf', 'theme.conf'].map(f => join(GHOSTTY, f))
   for (const dir of [join(GHOSTTY, 'bin'), join(GHOSTTY, 'bin', 'lib')]) for (const d of readdirSync(dir)) if (statSync(join(dir, d)).isFile()) files.push(join(dir, d))
@@ -88,13 +79,10 @@ test('every hex the workspace’s tmux configs use is a theme colour', () => {
     assert.match(text, /^source-file -F "#\{d:current_file\}\/theme\.conf"$/m, conf)
   }
   const tabs = readFileSync(join(GHOSTTY, 'tmux.conf'), 'utf8')
-  // On Claude Code, tmux selects, so the selection shows in mode-style:
-  // Claude Code's own is #264f78 or #5f8787, by when it worked it out.
   assert.match(tabs, /^set -g @claude_pane ".*#\{==:#\{pane_current_command\},claude\}/m)
   for (const key of ['MouseDrag1Pane', 'DoubleClick1Pane', 'TripleClick1Pane']) {
     assert.match(tabs, new RegExp(`^bind -n ${key} .*#\\{E:@tmux_selects\\}" \\{ copy-mode -[MH]\\b`, 'm'), key)
   }
-  // A ringing tab is red, the colour of broke.
   assert.match(tabs, /window-status-bell-style "bg=#f2647e,/)
 })
 
@@ -104,8 +92,6 @@ test('theme.conf’s accent is the theme’s, for both tmux servers', () => {
   assert.match(conf, new RegExp(`^set -g @accent_ink "${ACCENT_INK}"$`, 'm'))
 })
 
-// Ghostty draws the terminal itself in the palette too, so the tabs, shells
-// and Claude Code sit on the theme's background.
 test('config.ghostty draws the terminal in the theme’s palette', () => {
   const conf = readFileSync(join(GHOSTTY, 'config.ghostty'), 'utf8')
   const get = key => conf.match(new RegExp(`^${key} = (#[0-9a-f]{6})$`, 'm'))?.[1]

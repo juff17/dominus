@@ -1,6 +1,3 @@
-// core/text.json holds every word the screens show; the code names each by
-// its path. These check that every path the code names is in the file, that
-// the file is all text, and that every setting has its words.
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
@@ -14,7 +11,6 @@ const { SECTIONS } = await import(join(CONF, 'settings/catalog.ts'))
 const modules = readdirSync(CONF, { recursive: true, encoding: 'utf8' }).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))
 const source = Object.fromEntries(modules.map(f => [f, readFileSync(join(CONF, f), 'utf8')]))
 
-// Every t('…') and text('…') with a plain string path, and where it is.
 function named(fn) {
   const out = []
   for (const [file, text] of Object.entries(source))
@@ -22,8 +18,6 @@ function named(fn) {
   return out
 }
 
-// Without this, renaming every module would leave the tests below with
-// nothing to read, passing.
 test('the modules are found', () => {
   assert.ok(modules.length > 50, `found only ${modules.length}`)
 })

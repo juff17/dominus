@@ -1,8 +1,3 @@
-// Contract: core/contract.json names the folders, files and tmux sockets the
-// hub's Node and shell parts share, and each part resolves them the
-// same way. Every reader is run in the same environments, with the XDG
-// folders set, with none set but HOME, and with each override set, and
-// must give the paths the JSON says.
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
@@ -15,8 +10,6 @@ import { nodeJson } from '../fixtures/shell/lib.mjs'
 const JSON_PATH = join(CONF, 'core', 'contract.json')
 const contract = JSON.parse(readFileSync(JSON_PATH, 'utf8'))
 
-// What the JSON says, worked out here on its own rather than by the code
-// under test.
 function expected(env) {
   const dir = name => {
     const d = contract.dirs[name]
@@ -33,8 +26,6 @@ function expected(env) {
   }
 }
 
-// The box's environment, then the same with no XDG folder or override set
-// (only HOME), then with every override pointed somewhere else.
 function environments(box) {
   const bare = { ...box.env }
   for (const d of Object.values(contract.dirs)) delete bare[d.env]
@@ -56,7 +47,6 @@ function each(fn) {
 }
 
 test('the plugin’s copies of contract.json are the same file, and contract.sh is what contract.ts makes of it', () => {
-  // The plugin's TypeScript reads its own copy (plugins/dominus/lib/ts/contract.ts).
   assert.deepEqual(JSON.parse(readFileSync(join(REPO, 'plugins', 'dominus', 'lib', 'contract.json'), 'utf8')), contract)
   const box = sandbox('shared-paths-sh')
   try {
@@ -128,7 +118,6 @@ test('shell: contract.sh and the libraries that source it resolve what the JSON 
   const vars = { dirs: contract.dirs, files: contract.files }
   const shName = n => `AH_${n.replace(/[A-Z]/g, c => `_${c}`).toUpperCase()}`
   each((name, env, want) => {
-    // dominus-lib.sh as every bin/ script sources it, then what it set.
     const lines = [
       ...Object.keys(vars.dirs).map(n => `dirs.${n}=$${shName(n)}`),
       ...Object.keys(vars.files).map(n => `files.${n}=$${shName(n)}`),
@@ -151,9 +140,6 @@ ah_log_dir; printf 'users.logs=%s\\n' "$REPLY"`
   })
 })
 
-// Two scripts can't source the libraries: the Claude Code hook runs at the
-// end of every turn, and the plugin's hook runs from Claude Code's copy of
-// the plugin. Their own settings line must still give the same file.
 test('the settings path the per-turn hook and the plugin hook work out is the contract’s', () => {
   const lineOf = path => readFileSync(path, 'utf8').split('\n').find(l => l.startsWith('settings='))
   const scripts = [join(BIN, 'dominus-claude-ping'), join(REPO, 'plugins', 'dominus', 'hooks', 'fetch-before-worktree.sh')]
@@ -167,9 +153,6 @@ test('the settings path the per-turn hook and the plugin hook work out is the co
   })
 })
 
-// The Claude Code hooks look at $TMUX before they source the libraries, so
-// they spell the socket's name themselves. The Ghostty workspace names the
-// same server by its own variable, with the same default.
 test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s', () => {
   const tabs = contract.sockets.tabs
   for (const hook of ['dominus-claude-start', 'dominus-claude-ping'])
@@ -178,7 +161,6 @@ test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s'
 })
 
 test('the sandbox protects the state folder the contract names', () => {
-  // The sandbox's paths are written as ~/…, as Claude Code reads them.
   const state = `${contract.dirs.state.fallback}/${contract.dirs.state.name}`
   const sandboxJson = JSON.parse(readFileSync(join(CONF, 'agents', 'sandbox.json'), 'utf8')).sandbox.filesystem
   assert.ok(sandboxJson.allowWrite.includes(state))

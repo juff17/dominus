@@ -1,6 +1,3 @@
-// What a monitor starts with when its client doesn't say: the attach
-// options for a PR and the log watcher's choices, from Settings.
-
 import { type Settings, row } from '../../settings/catalog.ts'
 import { MODEL_IDS } from '../../settings/models.ts'
 import { type AttachOptions, untilOf, watchOf } from './attach.ts'

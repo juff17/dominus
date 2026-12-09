@@ -34,9 +34,6 @@ def main():
     pid, fd = pty.fork()
     if pid == 0:
         os.environ.setdefault("TERM", "xterm-256color")
-        # The resize channel (fd 3) is this bridge's, not the program's: one
-        # it started and left running (a server with &) would hold the app's
-        # end of it open after the terminal closed.
         try:
             os.close(3)
         except OSError:
@@ -53,9 +50,6 @@ def main():
         ctl = None
     inputs = [fd, 0] + ([ctl] if ctl is not None else [])
     pending = b""
-    # The program's wait status once it has ended; then what's left of its
-    # output is read for at most DRAIN_S, however long a background job
-    # that kept the terminal goes on writing.
     status, drain_until = None, None
     while True:
         if status is None:

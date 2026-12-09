@@ -1,13 +1,3 @@
-// The open kind, ticket-work's: push a worktree's branch and open a PR
-// (GitHub) or MR (GitLab) for it against the repo's default branch. There is
-// no PR yet, so unlike babysit.ts's push it names the repo by the worktree's
-// remote, and the lease is the branch as the remote has it now, or none.
-//
-// Approving pushes exactly the commits shown, then opens the PR with the
-// title and body shown (the body may be edited first). A push the remote
-// rejects opens nothing. A push that went out before opening failed is not
-// pushed again on a retry: the retry only opens the PR.
-
 import { isAbsolute, join } from 'node:path'
 import { existsSync, statSync } from 'node:fs'
 
@@ -21,9 +11,7 @@ import { ProposeError } from './types.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
-// A remote by its name: never an option, a path or a URL.
 const REMOTE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-// GitHub's limit for a PR's title; GitLab's is the same.
 const TITLE_MOST = 255
 
 const plural = (n: number): string => (n !== 1 ? 's' : '')
@@ -38,10 +26,6 @@ const isDir = (path: string): boolean => {
 
 const noun = (f: Pick<Repo, 'kind'>): string => (f.kind === 'github' ? 'PR' : 'MR')
 
-// ------------------------------------------------------------ the repo
-
-// The forge the remote's URL names. A self-managed host whose name doesn't
-// say needs the agent to name it.
 async function repoOf(cx: Caller, wt: string, remote: string, forge: unknown): Promise<Repo> {
   const url = await git(cx, wt, 'remote', 'get-url', '--', remote)
   const [host, project] = parseRemote(url)
@@ -59,7 +43,6 @@ async function defaultBranch(cx: Caller, f: Repo): Promise<string> {
   return base
 }
 
-// The open PR or MR from this branch, if there is one: its link.
 export async function openFor(cx: Caller, f: Repo, branch: string): Promise<string> {
   const b = encodeURIComponent(branch)
   const path =
@@ -73,7 +56,6 @@ export async function openFor(cx: Caller, f: Repo, branch: string): Promise<stri
 
 const prOf = (f: Repo, branch: string): PrInfo => ({
   key: `${f.host}/${f.project}@${branch}`,
-  // Nothing to link to until it's opened.
   url: '',
   host: f.host,
   project: f.project,
@@ -82,8 +64,6 @@ const prOf = (f: Repo, branch: string): PrInfo => ({
   repo: f.project.split('/').at(-1) ?? f.project,
   ref: branch,
 })
-
-// ------------------------------------------------------------ proposing
 
 function textOf(req: Record<string, unknown>, field: 'title' | 'body'): string {
   const v = req[field]
@@ -122,9 +102,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   if (!shas.length) throw invalid(`Nothing to open: ${branch} has no commits past ${remote}/${base}`, 'worktree')
   const commits: CommitInfo[] = []
   for (const sha of shas) commits.push(await commitInfo(cx, wt, sha))
-  // What the diff is shown from: where the branch left the base.
   const from = await git(cx, wt, 'merge-base', baseRef, head)
-  // The branch as the remote has it: the push may only move it forward.
   const lease = await remoteHead(cx, wt, remote, branch)
   if (lease && lease !== head) {
     try {
@@ -151,16 +129,9 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   }
 }
 
-// ------------------------------------------------------------ reviewing
-
 type Where = { worktree?: unknown; remote?: unknown; base?: unknown; head?: unknown; [field: string]: unknown }
 const baseRefOf = (p: Where): string => `refs/remotes/${text(p.remote) || 'origin'}/${text(p.base)}`
 
-// An open's review as the base is now, rather than as it was when it was
-// proposed: the commits past <remote>/<base> and where the branch leaves
-// it. Once the base has what the branch was built on (pushed from here, or
-// fetched after a merge elsewhere), those commits leave the review, as they
-// leave the PR. Nothing that runs on approval reads these.
 export async function openReview(cx: Caller, p: Where): Promise<{ from: string; commits: CommitInfo[] }> {
   const wt = text(p.worktree)
   const shas = words(await git(cx, wt, 'rev-list', '--reverse', '--end-of-options', text(p.head), `^${baseRefOf(p)}`))
@@ -169,10 +140,7 @@ export async function openReview(cx: Caller, p: Where): Promise<{ from: string; 
   return { from: await openFrom(cx, p), commits }
 }
 
-// Where the branch leaves the base now: what the review's diff is from.
 export const openFrom = (cx: Caller, p: Where): Promise<string> => git(cx, text(p.worktree), 'merge-base', '--end-of-options', baseRefOf(p), text(p.head))
-
-// ------------------------------------------------------------ approving
 
 const repoFrom = (p: Stored): Repo => {
   const pr = p.pr ?? ({} as PrInfo)
@@ -206,7 +174,6 @@ async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
   const open = await openFor(cx, f, branch)
   if (open) throw new Error(`${open} is already open for ${branch}; nothing was pushed`)
   const theirs = await remoteHead(cx, wt, remote, branch)
-  // An earlier try pushed, then failed to open it: only the opening is left.
   if (theirs !== head) {
     if (theirs !== text(p.lease)) throw new Error(`Someone pushed to ${branch} since the proposal (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
     await lfsFirst(cx, wt, p)

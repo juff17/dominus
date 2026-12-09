@@ -1,11 +1,7 @@
-// The sidebar: search, New agent, the screens in three groups, Settings.
-// It folds to 64px of icons when the user folds it.
-
 import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
 
-// The gear, the same pixels as the app's icon.
 const GEAR_PATH = artPath(GEAR)
 
 type Tone = 'peach' | 'rose' | 'grey'
@@ -49,8 +45,6 @@ export function Nav() {
       'WATCH',
       [
         item('monitors', 'Monitors', ICON.monitors, c?.watching ? `◉ ${c.watching}` : '', 'rose'),
-        // The proposals and the notes: what the tray lists as needing you, less
-        // the agents the Board shows.
         item('approvals', 'Approvals', ICON.approvals, c && c.proposals + c.notes ? String(c.proposals + c.notes) : '', 'peach'),
       ],
     ],
@@ -98,7 +92,6 @@ export function Nav() {
   )
 }
 
-// Open todos, for the badge: the snapshot doesn't carry them.
 function useTodoCount(): number {
   const { data } = useApi<{ todos: { doneAt: number | null }[] }>('/v1/todos?done=false')
   return data ? data.todos.filter(t => !t.doneAt).length : 0

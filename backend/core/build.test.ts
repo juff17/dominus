@@ -30,7 +30,6 @@ test('the commit a checkout is on: a loose ref, a packed one, a detached head, a
   writeFileSync(join(wtGit, 'HEAD'), `${A}\n`)
   assert.equal(codeBuild(wt), '', 'detached: no branch to follow')
 
-  // A rebase under way: the tree is half done, so nothing follows it.
   mkdirSync(join(repo, '.git', 'rebase-merge'))
   assert.equal(codeBuild(repo), '')
   rmSync(join(repo, '.git', 'rebase-merge'), { recursive: true })

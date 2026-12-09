@@ -1,7 +1,3 @@
-# Verdigris, Dominus's palette (theme/verdigris.json), for the terminal
-# itself, so the tabs, shells, btop and Claude Code sit on its background.
-# ANSI 1 to 6 are its red, green, yellow, blue, rose and patina, the brights
-# the same; tests/contract/colours.test.mjs holds them to the palette.
 background = #161818
 foreground = #d9e9e3
 cursor-color = #5fcca9
@@ -25,20 +21,11 @@ palette = 13=#d98bc4
 palette = 14=#5fcca9
 palette = 15=#a2bdb5
 
-# Every new split, tab and window runs ghostty-surface. In a new window it
-# starts the layout's tmux: btop on top, the tabs below. Other splits get your
-# shell.
 command = shell:exec ~/.config/ghostty/bin/ghostty-surface
-# Ghostty only adds its shell features when it sees a shell as the command,
-# so name the shell ghostty-surface ends up running.
 shell-integration = zsh
 
-# Every new window opens maximized, from the launcher, the taskbar or
-# Ctrl+Shift+N, so the layout gets the whole screen.
 maximize = true
 
-# Tab keys go to tmux instead of making Ghostty tabs, so new tabs open in the
-# tmux tab bar under btop. layout.conf binds these sequences.
 keybind = ctrl+shift+t=csi:9001~
 keybind = ctrl+shift+x=csi:9002~
 keybind = ctrl+tab=csi:9003~
@@ -47,9 +34,6 @@ keybind = ctrl+shift+arrow_right=csi:9003~
 keybind = ctrl+shift+arrow_left=csi:9004~
 keybind = ctrl+shift+page_up=csi:9005~
 keybind = ctrl+shift+page_down=csi:9006~
-# The layout keeps its tabs in tmux, so Ghostty's own Alt+1 … Alt+9 tab keys
-# are unbound and the keys reach the program in the pane. Ghostty names each
-# digit both ways.
 keybind = alt+digit_1=unbind
 keybind = alt+1=unbind
 keybind = alt+digit_2=unbind
@@ -68,15 +52,8 @@ keybind = alt+digit_8=unbind
 keybind = alt+8=unbind
 keybind = alt+digit_9=unbind
 keybind = alt+9=unbind
-# Ghostty's Ctrl+Shift+W would close the whole window, every tab with it,
-# and its Ctrl+Shift+A would select every pane at once: both go to the
-# program instead. Ctrl+Shift+X closes a tab.
 keybind = ctrl+shift+w=unbind
 keybind = ctrl+shift+a=unbind
 
-# Claude Code writes the clipboard three times per copy inside tmux, so the
-# "Copied to clipboard" popup would show three times.
 app-notifications = no-clipboard-copy
-# No desktop pop-ups from programs in the terminal either, Claude Code's
-# included: Dominus's Agents widget is where an agent tells you it needs you.
 desktop-notifications = false

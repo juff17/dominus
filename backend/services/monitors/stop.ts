@@ -1,6 +1,3 @@
-// Stops a running monitor: ends its process group so the session and its
-// other monitors keep running, and leaves a mark for the re-armed watcher.
-
 import type { Agent } from '../../agents/classify.ts'
 import { monitorsOf } from '../../agents/board.ts'
 import { type StopWorld, describeStop, stopMonitor as stopMonitorProcess } from '../../agents/stop.ts'
@@ -14,13 +11,11 @@ export type StopMonitorWorld = StopWorld & { agents(): readonly Agent[]; log: Pi
 
 const monitorWords = (m: Monitored) => ({ name: clean(m.description), title: m.agent.title })
 
-/** Checks whether a monitor can be stopped and returns the confirmation prompt. */
 export function stopMonitorCheck(m: Monitored): Check {
   if (m.state === 'ended') return { refuse: t('hub.notes.monitorEnded', monitorWords(m)) }
   return { question: t('hub.notes.stopMonitorAsk', monitorWords(m)) }
 }
 
-/** Stops only this monitor's process group, leaving its agent and other monitors running. */
 export async function stopMonitor(m: Monitored, w: StopMonitorWorld): Promise<Result> {
   const words = monitorWords(m)
   const now = monitorsOf(w.agents()).find(x => x.key === m.key) ?? m

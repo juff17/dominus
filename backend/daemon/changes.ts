@@ -1,9 +1,3 @@
-// What an agent changed in its folder, for the desktop's Changes tab: the
-// files against a base (uncommitted, the branch against main, one commit),
-// each with whether it's marked Viewed as it is now, one file's diff, and
-// marking a file Viewed. git is read here, the way the push review reads it
-// (services/diff.ts), never asked to run anything of the repo's.
-
 import type { Agent } from '../agents/classify.ts'
 import { VIEWED } from '../core/paths.ts'
 import { t } from '../core/text.ts'
@@ -13,9 +7,6 @@ import { markAllViewed, sigOf, viewedOf } from '../services/viewed.ts'
 import type { Context } from './context.ts'
 import { Problem, type Route, bool, invalid, notFound, objectBody, ok, pathsOf, route } from './http.ts'
 
-// A base the request names: work, branch, or a commit's id, nothing git
-// could read as an option or a range. Left out, the default (the branch,
-// else the uncommitted changes).
 function baseOf(q: URLSearchParams): Base | undefined {
   const b = q.get('base')
   if (b === null || b === '') return undefined
@@ -25,8 +16,6 @@ function baseOf(q: URLSearchParams): Base | undefined {
 
 const yes = (q: URLSearchParams, key: string): boolean => q.get(key) === 'true'
 
-// git's refusal, a folder that isn't a repo or a branch with no main, is a
-// 422 saying why.
 async function read<T>(f: () => Promise<T>): Promise<T> {
   try {
     return await f()
@@ -53,9 +42,6 @@ export function changeRoutes(ctx: Context): Route[] {
       return ok({ ...c, files })
     }),
 
-    // Marked as the file is now: once it changes it counts as not viewed.
-    // Only files the base lists, so a path from a request never names
-    // another file to read. Several at once are all marked or none.
     route('PUT', '/v1/agents/{agentId}/changes/viewed', 'act', async req => {
       const a = agent(req.params.agentId)
       const o = objectBody(await req.body())

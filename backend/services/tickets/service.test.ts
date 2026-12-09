@@ -55,7 +55,6 @@ function fakeWorld(dir: string) {
     env: () => ENV,
     envSet: () => ({ JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }),
     envFile: join(dir, '.env'),
-    // A sandboxed start makes the sandbox's denied paths here, not in yours.
     home: join(dir, 'home'),
     settings: () => SETTINGS,
     setSetting: () => {},
@@ -82,8 +81,6 @@ function fakeWorld(dir: string) {
 const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', team: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
 
-// Every agent gets --settings (the shared settings); a sandboxed one's hold
-// the sandbox's rules too.
 const sandboxedArgs = (args: readonly string[] = []): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
 
 test('a refresh fetches the board and caches it for the next opening', async t => {
@@ -139,7 +136,6 @@ test('picking a board fetches it straight away', async t => {
   assert.equal(s.board?.unassigned.length, 4)
 })
 
-// Jira answered 429 with Retry-After: 60 at this world's now.
 const limited = { state: 'failed' as const, why: 'limited' as const, err: 'HTTP 429', retryAfter: 60, at: 1_000_000 }
 
 test('a board picked while Jira says to wait is saved and said, the read waiting', async t => {
@@ -153,7 +149,6 @@ test('a board picked while Jira says to wait is saved and said, the read waiting
   s.fetch = limited
   const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
   const r = await fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
-  // The pick is saved and said; the wait only holds the read.
   assert.equal(board, '42')
   assert.equal(s.setup.board, '42')
   assert.deepEqual([r.isOk, r.message], [true, 'Board set to Payments'])
@@ -220,7 +215,6 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
     'Folder: /work',
   ])
   assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { work: { name: 'ENG-1-eng-1-title', at: 1_000_000 } } })
-  // Re-read after 30 s and 2 min, to catch the assign and the move.
   assert.deepEqual(timers, [30_000, 120_000])
 })
 
@@ -250,7 +244,6 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   assert.ok(tester?.args.includes('--chrome'), 'a tester always starts with Chrome')
   assert.match(tester?.args.at(-1) ?? '', /^\/dominus:test https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --fix\n/)
   assert.deepEqual(Object.keys(readLinks(w.linksFile)['ENG-1'] ?? {}), ['review', 'test'])
-  // Neither writes to the ticket, so nothing is re-read for them.
   assert.deepEqual(timers, [])
 })
 
@@ -291,8 +284,6 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Folder: ${folder}`))
 })
 
-// TB-21: a sandboxed worker on a Dominus ticket was refused, as its repo is
-// Dominus's own checkout. It starts in the ticket's worktree, made first.
 test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's worktree", async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -315,7 +306,6 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
   assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (new branch ENG-1-eng-1-title)')))
   assert.match(prompt.at(-1) ?? '', /You start in your own worktree, made for this task/)
-  // A reviewer has no branch to review yet, so it isn't started.
   const n = spawned.length
   const review = await fx.start(BOARD.unassigned[1], 'review', false)
   assert.equal(review.tone, 'bad')
@@ -323,8 +313,6 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   assert.equal(spawned.length, n)
 })
 
-// A reviewer in the repo's own checkout read whatever branch it had out,
-// which another ticket's agent may have switched.
 test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, and in the repo when it has no branch", async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -347,18 +335,14 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
     assert.ok(prompt.includes(`Worktree: ${tree} (existing branch ENG-1-retry)`))
     assert.match(prompt.at(-1) ?? '', /You start in the worktree of this ticket's existing branch/)
   }
-  // ENG-2 has no branch: the skill finds the change from the repo.
   const r = await fx.start(BOARD.unassigned[1], 'review', false)
   assert.equal(r.tone, 'ok', r.message)
   assert.equal(spawned.at(-1)?.cwd, repo)
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Worktree: '))
-  // A worker carries on in the branch's worktree too.
   await fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, tree)
 })
 
-// An agent started on a ticket that has a branch already carries on there
-// rather than starting over, and is told it found it.
 test("an agent on a ticket with an earlier branch in its repo starts in that branch's worktree", async t => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'tickets-')))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -376,7 +360,6 @@ test("an agent on a ticket with an earlier branch in its repo starts in that bra
   const s = start(setup, prefs)
   const fx = ticketsService(s, w)
   await fx.refresh()
-  // No branch yet: the worker starts in the repo and makes its own.
   await fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, repo)
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Worktree: '))
@@ -556,7 +539,6 @@ test("a board picked while a read is on its way isn't cached under its id: the r
   tr.board = async () => {
     const id = board
     reads.push(id)
-    // The first read waits: the pick lands while it's out.
     if (reads.length === 1) await new Promise<void>(r => void (release = r))
     return { ok: true, value: { ...structuredClone(BOARD), id } }
   }
@@ -579,7 +561,6 @@ test('a started agent is linked by its job, and the session finds its ticket by 
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
-  // As claude --bg prints it: the job's id.
   w.spawn = () => {
     const child = new EventEmitter() as ChildProcess
     const stdout = new EventEmitter()
@@ -595,11 +576,8 @@ test('a started agent is linked by its job, and the session finds its ticket by 
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'review', false)
   assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { review: { name: 'ENG-1-review-eng-1-title', at: 1_000_000, jobId: 'job-77' } } })
-  // Renamed since: still its job. A session typed by hand has no link.
   s.agents = [bgAgent('a1', 'renamed', 'job-77'), bgAgent('a2', 'ENG-1-eng-1-title', 'job-other')]
   assert.deepEqual(ticketsOfAgents(s), { a1: { key: 'ENG-1', role: 'review' } })
-  // A link from before jobs were kept is found by its name, and a ticket
-  // the board no longer shows still counts.
   s.links['GONE-9'] = { work: { name: 'GONE-9-old', at: 1 } }
   s.agents.push(bgAgent('a3', 'GONE-9-old', 'job-3'))
   assert.deepEqual(ticketsOfAgents(s).a3, { key: 'GONE-9', role: 'work' })
@@ -621,7 +599,6 @@ test('a link past 30 days is dropped once its agent is gone, and kept while it i
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'test', false)
   assert.deepEqual(Object.keys(readLinks(w.linksFile)).sort(), ['ENG-1', 'OLD-1'])
-  // With no list yet, nothing old is dropped: its agent may yet be listed.
   writeFileSync(w.linksFile, JSON.stringify({ 'OLD-2': { work: { name: 'old-gone', at: 1 } } }))
   w.agents = () => null
   const s2 = start(setup, prefs)
@@ -632,7 +609,6 @@ test('a link past 30 days is dropped once its agent is gone, and kept while it i
   assert.ok(readLinks(w.linksFile)['OLD-2'])
 })
 
-// ------------------------------------------------------------ moving a card
 
 test('a dragged card shows in its new column at once, marked moving, and stays there once Jira moves it', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
@@ -658,7 +634,6 @@ test('a dragged card shows in its new column at once, marked moving, and stays t
   const r = await moving
   assert.deepEqual([r.isOk, r.message], [true, 'Moved ENG-1 to In Progress'])
   assert.deepEqual(s.moving, {})
-  // The lane is the assignee's: still unassigned.
   assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '1')
   await new Promise(r => setImmediate(r))
   assert.deepEqual(reconciled, [['ENG-1']], 'the next read asks Jira to look at it again')

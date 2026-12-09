@@ -1,5 +1,3 @@
-// `look`: "fill" (an answer, in `fill`), "accent" (an outline, to open
-// something), "link" (accent text alone) or "plain" (a grey outline).
 import QtQuick
 import "palette.js" as M
 
@@ -15,7 +13,6 @@ Rectangle {
     implicitWidth: br.implicitWidth + 16
     implicitHeight: 24
     radius: 6
-    // Off while its row's last act is still running.
     opacity: enabled ? 1 : 0.4
     color: look === "fill" ? (ma.containsMouse ? Qt.lighter(fill, 1.1) : fill) : ma.containsMouse ? M.surface0 : "transparent"
     border.width: look === "fill" || look === "link" ? 0 : 1
