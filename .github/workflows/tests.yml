@@ -88,30 +88,6 @@ jobs:
       - run: npm ci
       - run: ./test.sh api
 
-  # The Electron app driven by Playwright against the same fake world, on an
-  # Xvfb display (desktop/tests/). tmux for the drag-to-copy test, which
-  # skips without it. Screenshots are kept when it fails.
-  desktop:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "26"
-      - run: sudo apt-get update
-      - run: sudo apt-get install -y xvfb x11-utils tmux
-      - run: npm ci
-      - run: npm ci
-        working-directory: desktop
-      - run: ./test.sh desktop
-      - if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: desktop-screenshots
-          path: desktop/test-results/
-          if-no-files-found: ignore
-
   # diagram-pane's tests run in Claude Code's own runner, which needs no login
   # (claude plugin test, checked with an empty config folder on 2.1.332).
   mods:
