@@ -65,8 +65,9 @@ async function guarded(git: Git, root: string): Promise<Git> {
 }
 
 async function mainOf(git: Git, root: string): Promise<string | null> {
-  for (const name of ['main', 'master']) if (await maybe(git, root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`])) return name
   const remote = await maybe(git, root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'])
+  const names = remote?.startsWith('origin/') ? [remote.slice('origin/'.length)] : ['main', 'master']
+  for (const name of names) if (await maybe(git, root, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`])) return name
   return remote
 }
 

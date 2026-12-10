@@ -230,7 +230,7 @@
       },
       "worktree.fetch": {
         "label": "Fetch before a worktree",
-        "sub": "git fetch before any Claude session makes a worktree, so it starts from the remote’s latest"
+        "sub": "git fetch before Dominus or any Claude session makes a worktree, so it starts from the remote’s latest"
       },
       "newAgent.recent": {
         "label": "Recent folders shown",

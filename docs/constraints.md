@@ -22,6 +22,7 @@ Rules the code depends on that it can't show by itself. Each one is easy to brea
 - `backend/services/changes.ts`, `backend/daemon/changes.ts`: git on an agent's worktree runs with hooks off and every repo or worktree filter blanked, so the agent's config can't run code in dominusd.
 - `backend/services/diff.ts`: diffs of a proposal's worktree turn off fsmonitor and textconv, because the agent controls that repo's config.
 - `backend/services/proposals/forge.ts`: approval-time git runs outside the sandbox, so fsmonitor, hooks such as pre-push, and `ext::` transports stay disabled.
+- `backend/agents/worktree.ts`: the fetch and `remote set-head` before a new worktree run in the user's checkout with fsmonitor, hooks, `ext::` and a custom upload-pack disabled, and the new branch is made with `--no-track` so a bare `git push` can't go to the default branch.
 - `plugins/dominus/hooks/fetch-before-worktree.sh`: the fetch runs outside the sandbox in a repo the agent can write, so it disables everything repo config can launch (fsmonitor, hooks, `ext::`, a custom upload-pack).
 - `backend/services/diff.ts`: read-only git runs with `GIT_OPTIONAL_LOCKS=0`, so it never takes the index lock and fails an agent's commit running at the same time.
 - `backend/services/monitors/checkout.ts`: the clone finder only reads config files and folder listings. It never runs git in a clone it finds.

@@ -464,7 +464,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     const guarded = run.sandbox && isCheckout(cwd)
     if (guarded || isRepo(cwd)) {
       const fresh = guarded && role === Role.Work ? `${ticket.key}-${slug(ticket.title)}` : null
-      const tree = await ticketWorktree({ run: io.run, log }, cwd, ticket.key, fresh)
+      const tree = await ticketWorktree({ run: io.run, log, fetch: v['worktree.fetch'] }, cwd, ticket.key, fresh)
       if (!tree && guarded) return bad(t('tickets.notes.noBranch', { key: ticket.key, role: t(`tickets.roles.${role}`) }))
       if (tree && 'err' in tree) {
         if (guarded || role !== Role.Work) return bad(t('tickets.notes.startFailed', { key: ticket.key, err: t('agents.sandbox.worktreeFailed', { path: tilde(cwd), err: tree.err }) }))

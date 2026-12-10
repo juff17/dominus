@@ -301,7 +301,7 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   await fx.refresh()
   const r = await fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(r.tone, 'ok', r.message)
-  assert.deepEqual(ran.at(-1), ['git', '-C', checkout, 'worktree', 'add', '-b', 'ENG-1-eng-1-title', made, 'HEAD'])
+  assert.deepEqual(ran.at(-1), ['git', '-C', checkout, 'worktree', 'add', '--no-track', '-b', 'ENG-1-eng-1-title', made, 'HEAD'])
   assert.equal(spawned.at(-1)?.cwd, made)
   const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
   assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (new branch ENG-1-eng-1-title)')))

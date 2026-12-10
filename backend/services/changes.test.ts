@@ -170,3 +170,13 @@ test('a new file reads as git would write it', () => {
   assert.match(newFileDiff('b', { text: '', binary: true, isCut: false }).diff, /Binary files \/dev\/null and b\/b differ/)
   assert.equal(newFileDiff('t', { text: 'a\nb\n', binary: false, isCut: false }).diff, 'diff --git a/t b/t\nnew file mode 100644\n--- /dev/null\n+++ b/t\n@@ -0,0 +1,2 @@\n+a\n+b\n')
 })
+
+test("the branch base is origin's default branch when the repo has both main and master", async () => {
+  const { dir, git } = repo()
+  git('branch', 'master', 'feature~1')
+  git('update-ref', 'refs/remotes/origin/master', 'master')
+  git('symbolic-ref', 'refs/remotes/origin/HEAD', 'refs/remotes/origin/master')
+  const c = await changesOf(gitAsync, dir)
+  assert.equal(c.main, 'master')
+  assert.deepEqual(c.commits.map(x => x.subject), ['Add b'])
+})

@@ -7,7 +7,7 @@ import { test } from 'node:test'
 import { run } from '../core/proc.ts'
 import { newWorktree, ticketWorktree } from './worktree.ts'
 
-const log = { info: () => {}, error: () => {} }
+const log = { info: () => {}, warn: () => {}, error: () => {} }
 const io = { run, log }
 
 async function git(repo: string, ...args: string[]): Promise<string> {
@@ -59,4 +59,46 @@ test("a checkout with the ticket's branch out is the answer itself, as git won't
   const repo = await repoWithCommit(t)
   await git(repo, 'checkout', '-q', '-b', 'TB-21-here')
   assert.deepEqual(await ticketWorktree(io, repo, 'TB-21', null), { path: repo, branch: 'TB-21-here', found: true })
+})
+
+async function repoWithOrigin(t: { after: (fn: () => void) => void }): Promise<{ repo: string; bare: string }> {
+  const repo = await repoWithCommit(t)
+  const bare = `${repo}-origin.git`
+  t.after(() => rmSync(bare, { recursive: true, force: true }))
+  await git(repo, 'init', '-q', '--bare', bare)
+  await git(repo, 'remote', 'add', 'origin', bare)
+  await git(repo, 'push', '-q', 'origin', 'main', 'main:master')
+  await git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'on master')
+  await git(repo, 'push', '-q', 'origin', 'HEAD:master')
+  await git(repo, 'reset', '-q', '--hard', 'HEAD~1')
+  await git(bare, 'symbolic-ref', 'HEAD', 'refs/heads/master')
+  await git(repo, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'local only')
+  return { repo, bare }
+}
+
+test("a new worktree starts from origin's default branch, not the checkout's main, and tracks nothing", async t => {
+  const { repo, bare } = await repoWithOrigin(t)
+  const made = await newWorktree(io, repo, 'fix-it', dir => `worktree-${dir}`)
+  assert.ok(!('err' in made))
+  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), await git(bare, 'rev-parse', 'master'))
+  assert.equal(await git(repo, 'symbolic-ref', '--short', 'refs/remotes/origin/HEAD'), 'origin/master')
+  assert.equal((await run(['git', '-C', made.path, 'rev-parse', '--abbrev-ref', '@{upstream}'])).ok, false)
+})
+
+test("a ticket's new branch fetches first and starts from origin's default branch", async t => {
+  const { repo, bare } = await repoWithOrigin(t)
+  const tip = await git(bare, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit-tree', 'master^{tree}', '-p', 'master', '-m', 'pushed later')
+  await git(bare, 'update-ref', 'refs/heads/master', tip)
+  const made = await ticketWorktree(io, repo, 'TB-21', 'TB-21-new')
+  assert.ok(made && !('err' in made))
+  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), tip)
+})
+
+test('with fetching off, a known origin default is still the base', async t => {
+  const { repo, bare } = await repoWithOrigin(t)
+  await git(repo, 'fetch', '-q', 'origin')
+  await git(repo, 'remote', 'set-head', 'origin', 'master')
+  const made = await newWorktree({ ...io, fetch: false }, repo, 'fix-it', dir => `worktree-${dir}`)
+  assert.ok(!('err' in made))
+  assert.equal(await git(made.path, 'rev-parse', 'HEAD'), await git(bare, 'rev-parse', 'master'))
 })

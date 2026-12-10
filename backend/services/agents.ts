@@ -28,6 +28,7 @@ export type AgentWorld = StopWorld & {
   now: () => number
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
   home?: string
+  fetchFirst?: () => boolean
 }
 
 export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
@@ -211,7 +212,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   const stopMonitor = (m: Monitored): Promise<Result> => stopOneMonitor(m, w)
 
   async function madeWorktree(spec: TaskSpec, name: string): Promise<{ spec: TaskSpec } | { err: string }> {
-    const made = await newWorktree(w, spec.cwd, name, dir => `worktree-${dir}`)
+    const made = await newWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, spec.cwd, name, dir => `worktree-${dir}`)
     if ('err' in made) return made
     return { spec: { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] } }
   }
