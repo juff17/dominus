@@ -75,6 +75,8 @@ const DEFINED = [
     bool('hub.askStopAgent', true),
     head('stopped'),
     bool('hub.restartStopped', false),
+    head('everyAgent'),
+    prompt('general'),
   ]),
   define('newAgent', 'agents', [
     head('task'),

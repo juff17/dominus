@@ -645,7 +645,9 @@ test('settings: read, change, refuse, reset', async () => {
 
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
-  assert.deepEqual(prompts.map(p => p.id), ['task', 'todo-handoff', 'ticket', 'review', 'test'])
+  assert.deepEqual(prompts.map(p => p.id), ['general', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
+  assert.match(prompts[0].body, /^Never add code comments/, 'the general prompt opens with its default')
+  assert.equal(prompts[1].body, '', 'the others open blank')
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
   assert.equal(readFileSync(saved.path, 'utf8'), 'Be brief.\n')
   assert.equal((await get('/v1/prompts')).body.prompts.find(p => p.id === 'review').body, 'Be brief.\n')

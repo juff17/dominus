@@ -137,7 +137,8 @@
         "heads": {
           "lanes": "Lanes",
           "stopping": "Stopping",
-          "stopped": "Stopped agents"
+          "stopped": "Stopped agents",
+          "everyAgent": "Every agent"
         }
       },
       "tray": {

@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 
-import { launch } from '../agents/launch.ts'
-import { AGENTS, type PromptId, compose, fileOf, instructions, promptsDir } from './prompts.ts'
+import { type LaunchSpec, launch } from '../agents/launch.ts'
+import { GENERAL } from '../core/prompts/shared.ts'
+import { AGENTS, type PromptId, bodyOf, compose, fileOf, instructions, promptsDir } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
 beforeEach(() => {
@@ -34,18 +35,41 @@ test('compose puts the hub’s words and your instructions in one paragraph befo
   assert.equal(compose('todo-handoff', 'Fix it', ['About todo k2x.']), 'From the hub: About todo k2x.\n\nMy todo:\nFix it')
 })
 
-test('launch adds a task’s or a hand-off’s instructions, and nothing to a monitor', () => {
+test('launch adds a task’s or a hand-off’s instructions after the general prompt, and only the general prompt to a monitor', () => {
   write('task', 'TASK RULES')
   write('todo-handoff', 'HANDOFF RULES')
+  write('ticket', 'TICKET RULES')
   const task = launch({ kind: 'task', cwd: '/p', prompt: 'write docs' })
-  assert.equal(task.argv!.at(-1), 'From the hub: TASK RULES\n\nMy prompt:\nwrite docs')
+  assert.equal(task.argv!.at(-1), `From the hub: ${GENERAL} TASK RULES\n\nMy prompt:\nwrite docs`, 'your instructions come after the general prompt, so they can refine it')
   assert.equal(task.name, 'write-docs', 'the name comes from what you typed')
   const item = { id: 'k2x', title: 'Fix it', note: '', cat: 'bug', repo: 'dot', branch: '', root: '/r', worktree: '', cwd: '/r', created: 0, done: null }
   const handoff = launch(handoffSpec(item, {}, () => true)!)
-  assert.match(handoff.argv!.at(-1)!, /^From the hub: Before anything else, make your own worktree [^\n]* Work on todo k2x [^\n]* HANDOFF RULES\n\nMy todo:\nFix it$/)
+  assert.match(handoff.argv!.at(-1)!, /^From the hub: Before anything else, make your own worktree [^\n]* Work on todo k2x [^\n]* Never add code comments[^\n]* HANDOFF RULES\n\nMy todo:\nFix it$/)
   assert.doesNotMatch(handoff.argv!.at(-1)!, /TASK RULES/, 'a hand-off isn’t a task from New agent')
-  assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv!.at(-1), '/dominus:pr-babysit https://x/pull/1')
-  assert.equal(launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker logs api' }).argv!.at(-1), '/dominus:log-watcher watch docker logs api')
+  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] })
+  assert.equal(ticket.argv!.at(-1), `/dominus:ticket-work https://x/browse/A-1\nFrom the hub: ${GENERAL} TICKET RULES`)
+  assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv!.at(-1), `/dominus:pr-babysit https://x/pull/1\nFrom the hub: ${GENERAL}`)
+  assert.equal(launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker logs api' }).argv!.at(-1), `/dominus:log-watcher watch docker logs api\nFrom the hub: ${GENERAL}`)
+})
+
+test('the general prompt is the built-in rule until you save your own, which every agent then gets instead', () => {
+  assert.equal(bodyOf('general'), GENERAL, 'Settings opens it with the default text')
+  assert.equal(bodyOf('task'), '', 'the others start blank')
+  mkdirSync(promptsDir(), { recursive: true })
+  writeFileSync(fileOf('general'), 'Keep diffs small.\n')
+  const specs: LaunchSpec[] = [
+    { kind: 'task', cwd: '/p', prompt: 'go' },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
+    { kind: 'monitor', skill: 'pipe', cwd: '/p', target: 'https://x/actions/runs/1' },
+  ]
+  for (const spec of specs) {
+    const told = launch(spec).argv.at(-1) ?? ''
+    assert.match(told, /From the hub: Keep diffs small\./, spec.kind)
+    assert.ok(!told.includes(GENERAL), spec.kind)
+  }
+  writeFileSync(fileOf('general'), '')
+  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1), 'go', 'an emptied file sends nothing')
+  assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv.at(-1), '/dominus:pr-babysit https://x/pull/1')
 })
 
 const REPO_PROMPTS = fileURLToPath(new URL('../prompts', import.meta.url))

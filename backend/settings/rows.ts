@@ -1,5 +1,5 @@
 import { text } from '../core/text.ts'
-import type { PromptId } from './prompts.ts'
+import type { PromptFile } from './prompts.ts'
 import type { SettingRow } from './catalog.ts'
 
 export type Choice<V extends string = string> = { value: V; label: string }
@@ -20,7 +20,7 @@ export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | FileRow | Hos
 export type SettingValue = Setting['default']
 
 export type Heading = { head: string }
-export type PromptLine = { prompt: PromptId }
+export type PromptLine = { prompt: PromptFile }
 export type FixedLine = { fixed: string; label: string; sub: string }
 export type EnvLine = { env: string; label: string; sub: string }
 export type SectionRow = SettingRow | Heading | PromptLine | FixedLine | EnvLine
@@ -77,7 +77,7 @@ type AliasDef = { alias: string }
 type EnvDef = { envKey: string }
 type Def = Setting | Heading | PromptLine | FixedDef | AliasDef | EnvDef
 export const head = (id: string): Heading => ({ head: id })
-export const prompt = (id: PromptId): PromptLine => ({ prompt: id })
+export const prompt = (id: PromptFile): PromptLine => ({ prompt: id })
 export const fixed = (id: string): FixedDef => ({ fixedId: id })
 export const alias = (key: string): AliasDef => ({ alias: key })
 export const envLine = (key: string): EnvDef => ({ envKey: key })

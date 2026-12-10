@@ -109,7 +109,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/agents/worktree.ts`: a sandboxed agent's worktree is made by the hub before it starts, because the sandbox closes .git/worktrees.
 - `backend/settings/catalog.ts`: Allow local sockets is all or nothing, because Claude Code on Linux can't allow sockets by path, tmux servers included.
 - `backend/core/proc.ts`: run() closes stdin, because `claude -p` waits on a stdin that isn't a terminal.
-- `backend/core/prompts/shared.ts`: the images line stays on one line, because a tab agent's command is typed into a shell. The sandbox prompt keeps excluded commands unchained and agents off `git add -A`.
+- `backend/core/prompts/shared.ts`: the images line stays on one line, because a tab agent's command is typed into a shell. The sandbox prompt keeps excluded commands unchained and agents off `git add -A`. `GENERAL` is the general prompt's default: until the user saves `general.md`, `launch()` gives it to every agent it starts, monitors included, just before the user's own instructions, and Settings opens with it.
 - `plugins/diagram-pane/hooks/pane.tsx`: a /clear continues under a new session id without session.start. A session with no tabs leaves the pane file alone, because `claude -p` inherits TMUX_PANE. Images go as bytes and keys refresh on every view switch.
 
 ## Forges and other tools
