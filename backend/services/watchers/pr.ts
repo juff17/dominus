@@ -6,7 +6,7 @@ import { ApiError, AuthError, CLI, loginHint, parsePrUrl, parseRemote, quote } f
 import { writeAtomic } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
-import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes } from './babysit.ts'
+import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes, supersede } from './babysit.ts'
 import { cli, sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
 import { ShapeError, filled, isDict, items, need, opt, parseJson, show, textIn } from './reply.ts'
@@ -654,8 +654,10 @@ class Watch {
       if (this.log.enabled('debug')) this.log.debug('poll done', { ms: Math.round(performance.now() - started), sha: snap.sha, state: snap.state, mark })
       if (!this.attached) this.attach(snap)
       this.tellSettings()
+      const was = this.state.sha ?? null
       report(snap, this.state, this.me, this.args.stuckAfter, this.emit, this.deps.note)
       if (this.path) savePrState(this.path, this.state)
+      if (snap.state === 'open' && filled(was) && was !== snap.sha) this.supersede(textIn(snap.sha, 'the head sha'))
       this.failures = 0
       this.mark = mark
       this.readAt = this.now()
@@ -672,6 +674,20 @@ class Watch {
       pollFailed(this.emit, this.log, this.failures, this.errorAfter, err)
     }
     return null
+  }
+
+  supersede(head: string): void {
+    let gone: string[] = []
+    try {
+      gone = supersede(prKey(this.forge, this.n), head)
+    } catch (err) {
+      if (!isSystemError(err)) throw err
+      this.log.warn('proposals not superseded', errFields(err))
+      return
+    }
+    if (!gone.length) return
+    this.emit('superseded', `withdrew ${gone.length} waiting approval(s) for an older head's pipeline: ${gone.join(', ')}`)
+    this.log.info('proposals superseded', { head, gone: gone.length })
   }
 
   end(snap: Snap): number {

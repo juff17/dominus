@@ -1,9 +1,10 @@
-import { ApiError, AuthError, type ForgeKind, forHost, loginHint, splitUrl } from '../../core/forge.ts'
+import { ApiError, AuthError, type ForgeKind, forHost, loginHint, quote, splitUrl } from '../../core/forge.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
 import { cli, sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, duration, progress, short, stages } from './forge.ts'
-import { filled, need, opt, show, textIn } from './reply.ts'
+import { filled, items, need, opt, show, textIn } from './reply.ts'
+import { expire } from './babysit.ts'
 import {
   type Emit,
   FIRST_CALL_WAITS,
@@ -80,7 +81,31 @@ const GITHUB_RESULT: Record<string, string> = { success: 'passed', neutral: 'pas
 const GITLAB_RESULT: Record<string, string> = { success: 'passed', failed: 'failed', canceled: 'canceled', skipped: 'skipped' }
 const lookup = (table: Record<string, string>, key: unknown): string | null => (typeof key === 'string' && Object.hasOwn(table, key) ? table[key] : null)
 
-export type PipeSnap = { id: unknown; url: string; name: string; ref: string; sha: string; status: string; result: string | null; approval: boolean; jobs: Job[] }
+export type PipeSnap = { id: unknown; url: string; name: string; ref: string; sha: string; status: string; result: string | null; approval: boolean; jobs: Job[]; newer: string | null }
+
+const MR_REF = /^refs\/merge-requests\/(\d+)\//
+
+async function newerOnGitHub(forge: GitHub, run: unknown, sha: string): Promise<string | null> {
+  const prs = items(opt(run, 'pull_requests', []) ?? [], 'pull_requests')
+  const n = prs.length ? opt(prs[0], 'number') : null
+  if (!filled(n)) return null
+  const pr = await forge.api(`${forge.repo()}/pulls/${show(n)}`)
+  if (need(pr, 'state') !== 'open') return null
+  const head = show(need(need(pr, 'head'), 'sha'))
+  return head && head !== sha ? `#${show(n)} is at ${short(head)} now` : null
+}
+
+async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string): Promise<string | null> {
+  let iid: unknown = MR_REF.exec(ref)?.[1] ?? null
+  if (!iid) {
+    const mrs = items((await forge.api(`${forge.proj()}/merge_requests?state=opened&source_branch=${quote(ref)}&per_page=2`)) ?? [], 'merge requests')
+    if (mrs.length !== 1) return null
+    iid = need(mrs[0], 'iid')
+  }
+  const [latest] = items((await forge.api(`${forge.proj()}/merge_requests/${show(iid)}/pipelines?per_page=1`)) ?? [], 'pipelines')
+  if (!latest || Number(need(latest, 'id')) <= Number(pid)) return null
+  return `!${show(iid)} has pipeline ${show(need(latest, 'id'))} at ${short(opt(latest, 'sha'))} now`
+}
 
 export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<PipeSnap> {
   if (forge instanceof GitHub) {
@@ -93,7 +118,9 @@ export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<Pi
     const sha = show(opt(r, 'head_sha'))
     const status = waits ? 'action required' : textIn(need(r, 'status'), 'status').replace(/_/g, ' ')
     const result = done ? (lookup(GITHUB_RESULT, opt(r, 'conclusion')) ?? 'failed') : null
-    return { id: pid, url, name, ref, sha, status, result, approval: waits, jobs: await forge.runJobs(pid) }
+    const jobs = await forge.runJobs(pid)
+    const newer = result === null ? await newerOnGitHub(forge, r, sha) : null
+    return { id: pid, url, name, ref, sha, status, result, approval: waits, jobs, newer }
   }
   const p = await forge.pipeline(pid)
   const result = lookup(GITLAB_RESULT, need(p, 'status'))
@@ -102,7 +129,9 @@ export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<Pi
   const ref = show(opt(p, 'ref'))
   const sha = show(opt(p, 'sha'))
   const status = textIn(need(p, 'status'), 'status').replace(/_/g, ' ')
-  return { id: pid, url, name, ref, sha, status, result, approval: false, jobs: await forge.pipelineJobs(pid) }
+  const jobs = await forge.pipelineJobs(pid)
+  const newer = result === null && ref ? await newerOnGitLab(forge, pid, ref) : null
+  return { id: pid, url, name, ref, sha, status, result, approval: false, jobs, newer }
 }
 
 const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${forge.project.split('/').pop() ?? ''} ${snap.ref || snap.name}`
@@ -114,6 +143,13 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
   const tail = groups.length ? ` | ${progress(groups)}` : ''
   const first = !state.seen
   state.seen = true
+
+  if (snap.newer && snap.result === null) {
+    if (once(state, 'superseded')) {
+      emit('superseded', `a newer push replaced this pipeline (${snap.newer}), so the watch ends and its waiting approvals are withdrawn ${snap.url}${tail}`)
+    }
+    return 'superseded'
+  }
 
   if (snap.approval && once(state, 'run:approval')) {
     emit('manual', `workflow run "${flat(snap.name, 120)}" needs a maintainer's approval to run id=run:${show(snap.id)} ${snap.url}${tail}`)
@@ -211,6 +247,16 @@ class Poller {
       `${resumed ? 'resumed' : 'attached'} ${snap.url} "${flat(snap.name, 80)}" on ${snap.ref} at ${short(snap.sha)}, ${snap.status}, until it ${this.args.until === 'fails' ? 'fails' : 'finishes'}, polling every ${this.args.interval}s${groups.length ? ` | ${progress(groups)}` : ''}`,
     )
     this.log.info('watch started', { pipeline: this.state.pipeline, until: this.args.until, interval: this.args.interval, once: this.args.once })
+  }
+
+  withdraw(): void {
+    try {
+      const gone = expire(`${this.forge.host}/${this.forge.project}/pipelines/${show(this.state.pipeline)}`, 'superseded')
+      if (gone.length) this.log.info('proposals superseded', { pipeline: this.state.pipeline, gone: gone.length })
+    } catch (err) {
+      if (!isSystemError(err)) throw err
+      this.log.warn('proposals not superseded', { pipeline: this.state.pipeline, err: errorMessage(err) })
+    }
   }
 
   note(title: string, message: string): void {
@@ -319,6 +365,7 @@ export async function main(argv: readonly string[], deps: PipeDeps): Promise<num
     for (;;) {
       const over = snap !== null ? poller.tell(snap) : null
       if (over) {
+        if (over === 'superseded' && !args.once) poller.withdraw()
         poller.log.info('watch ended', { why: over, result: snap?.result })
         return 0
       }
