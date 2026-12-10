@@ -11,7 +11,7 @@ import type { Ended, MonitorEvent, Names, ToolCall, ToolInput, Transcript, Trans
 import { startedToWatch } from './board.ts'
 
 export type AgentState = 'needs' | 'working' | 'done' | 'idle'
-export type Need = 'question' | 'permission' | 'input' | 'monitor'
+export type Need = 'question' | 'permission' | 'input'
 export type AgentKind = 'tab' | 'bg' | 'term'
 export type MonitorState = 'action' | 'watching' | 'stale' | 'ended'
 
@@ -269,12 +269,9 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, r
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
-  let act =
+  const act =
     status === 'waiting' ? waiting(session, t, subs, stateSince) : status === 'busy' ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
-  const action = monitors.find(m => m.state === 'action')
-  if (action && act.state !== 'needs')
-    act = { state: 'needs', need: 'monitor', via: act.via, cmd: action.event ? action.event.line : action.description, since: action.event?.at ?? act.since }
   const bg = session.kind === 'bg' || session.kind === 'background'
   return {
     id: session.sessionId,

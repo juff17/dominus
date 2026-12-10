@@ -48,9 +48,7 @@ export function Board() {
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
   const oldestFirst = (l: Lane) => l === 'needs' || l === 'idle'
   const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort((x, y) => (oldestFirst(l) ? x.since - y.since : y.since - x.since))
-  const raised = (a: Agent) => a.need === 'monitor' && a.monitors.some(m => m.state === 'action')
-  const needs = by('needs').filter(a => !raised(a))
-  const acting = by('needs').filter(raised)
+  const needs = by('needs')
   const working = by('working')
   const tip = hover ? working.find(a => a.id === hover.a.id) : undefined
   const done = by('done')
@@ -75,7 +73,7 @@ export function Board() {
           {tasks} tasks · {monitors.length} monitors
         </span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {chip('needs', needs.length + acting.length, 'need you')}
+          {chip('needs', needs.length, 'need you')}
           {chip('working', working.length, 'working')}
           {chip('done', done.length, 'done')}
           {chip('idle', idle.length, 'idle')}
@@ -89,7 +87,7 @@ export function Board() {
         <AgentList agents={LANES.filter(l => !hidden.has(l)).flatMap(by)} empty={hidden.size === LANES.length ? ALL_HIDDEN : ql ? `No agent matches “${q}”.` : 'No agents.'} />
       ) : hidden.size === LANES.length ? (
         <Empty>{ALL_HIDDEN}</Empty>
-      ) : ql && ![needs, acting, working, done, idle].some(l => l.length) ? (
+      ) : ql && ![needs, working, done, idle].some(l => l.length) ? (
         <Empty>No agent matches “{q}”.</Empty>
       ) : (
         <div class="lanes">
@@ -98,7 +96,7 @@ export function Board() {
               <h2 style={{ color: 'var(--peach)' }}>
                 <span>▲ Needs you</span>
                 <span class="pill" style={{ background: STATE.needs.wash }}>
-                  {needs.length + acting.length}
+                  {needs.length}
                 </span>
                 <span class="grow" />
                 <span class="sub" style={{ fontWeight: 400, fontSize: 12 }}>
@@ -125,30 +123,7 @@ export function Board() {
                   </div>
                 </button>
               ))}
-              {acting.map(w => {
-                const m = w.monitors.find(x => x.state === 'action') as Monitor
-                return (
-                  <button type="button" key={w.id} class="link card" data-agent={w.id} onClick={() => openAgent(w)} style={{ border: '1px dashed rgba(217, 139, 196, 0.6)' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 9 }}>
-                      <span class="glyph-box" style={{ background: STATE.watching.wash, color: STATE.watching.color }}>
-                        ◉
-                      </span>
-                      <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
-                        <span class="ellipsis" style={{ fontWeight: 600 }}>
-                          {m.description}
-                        </span>
-                        <span class="sub" style={{ fontSize: 11.5 }}>
-                          monitor · {monKind(m).toLowerCase()} · {ago(m.event?.at ?? m.startedAt)}
-                        </span>
-                      </span>
-                    </div>
-                    <div class="quote" style={{ color: 'var(--rose)' }}>
-                      {m.event?.line ?? 'waiting for you'}
-                    </div>
-                  </button>
-                )
-              })}
-              {!needs.length && !acting.length && <Empty>Nothing needs you.</Empty>}
+              {!needs.length && <Empty>Nothing needs you.</Empty>}
             </section>
           )}
 

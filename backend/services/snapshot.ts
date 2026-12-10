@@ -1,6 +1,6 @@
 import type { Agent } from '../agents/classify.ts'
 import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
-import { type Proposal, editable, runningNow, waitsOnYou } from '../agents/proposals.ts'
+import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { staleness } from './inbox/inbox.ts'
 import { type Note, readNotes } from './inbox/items.ts'
@@ -20,6 +20,7 @@ export type ProposalSummary = {
   agentId: string | null
   isRunning: boolean
   isEditable: boolean
+  isOnApprovals: boolean
   canAlways: boolean
   result: { isOk: boolean; message: string; at: number } | null
 }
@@ -48,6 +49,7 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     agentId: sessionOf(p, agents)?.id ?? null,
     isRunning: runningNow(p.running),
     isEditable: editable(p) && waitsOnYou(p),
+    isOnApprovals: onApprovals(p),
     canAlways: canAlways(p),
     result: p.result ? { isOk: Boolean(p.result.ok), message: String(p.result.message ?? ''), at: Number(p.result.at ?? 0) } : null,
   }
@@ -66,7 +68,7 @@ export function buildSnapshot(state: AgentdState | null, readProposals: () => Pr
   return {
     at: state?.at ?? 0,
     agents: list.map(apiAgent),
-    counts: { ...c, monitors: monitorsOf(list).length, proposals: props.length, notes: notes.length },
+    counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,
     handed: all.filter(p => !waitsOnYou(p)),
     notes,

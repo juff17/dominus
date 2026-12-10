@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
 import { Empty, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
@@ -170,9 +170,13 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
                   <span class="grow">
                     <b>{p.title}</b> <span class="sub">· {ago(p.at)} ago</span>
                   </span>
-                  <button type="button" class="b b-accent" onClick={() => go({ screen: 'approvals', id: p.id })}>
-                    Review
-                  </button>
+                  {p.isOnApprovals ? (
+                    <button type="button" class="b b-accent" onClick={() => go({ screen: 'approvals', id: p.id })}>
+                      Review
+                    </button>
+                  ) : (
+                    <GateProposal p={p} />
+                  )}
                 </div>
               ))}
             </section>
@@ -206,6 +210,28 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
         </aside>
       )}
     </div>
+  )
+}
+
+function GateProposal({ p }: { p: ProposalSummary }) {
+  const [busy, once] = useOnce()
+  const failed = p.status === 'failed'
+  const path = `/v1/proposals/${enc(p.id)}`
+  return (
+    <>
+      {failed ? (
+        <button type="button" class="b b-line" disabled={busy} onClick={() => void once(() => act('DELETE', path))}>
+          Dismiss
+        </button>
+      ) : (
+        <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/reject`))}>
+          Skip
+        </button>
+      )}
+      <button type="button" class="b b-peach" disabled={busy || p.isRunning} onClick={() => void once(() => act('POST', `${path}/approve`, { always: false }))}>
+        {failed ? 'Try again' : p.kind === 'deploy' ? 'Approve' : 'Run'}
+      </button>
+    </>
   )
 }
 
