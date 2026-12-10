@@ -44,6 +44,12 @@ Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; 
   what's missing: packages with versions and sizes, Claude Code, the plugins, the desktop app.
   Nothing is installed until you say yes, and sudo asks once (on Ubuntu, once more for the
   desktop app's AppArmor profile).
+- **The sandbox on Ubuntu.** Ubuntu's AppArmor stops Claude Code's sandbox from running any
+  command, so with the sandbox on the installer copies bwrap to `/usr/local/libexec/dominus/bwrap`,
+  gives the copy its own AppArmor profile, and points every Claude Code sandbox at it with the
+  managed setting `sandbox.bwrapPath` (`/etc/claude-code/managed-settings.d/dominus.json`). Turn
+  the sandbox on later in Settings and run `./install.sh` once: until then a sandboxed agent
+  won't start, and says so.
 - **Answers are kept.** Dominus's own settings go to its Settings (change them in the desktop app
   later), and the rest to `~/.config/dominus/install.json`. A later run asks nothing (unless a
   question was added since), only installs what's missing, and builds and installs the desktop

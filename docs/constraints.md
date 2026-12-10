@@ -143,6 +143,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `desktop/src/preload.ts`: the preload exposes only named calls, never ipcRenderer or a generic channel.
 - `desktop/src/main/main.ts`: IPC open handlers take only absolute paths, `open:env` opens only `.env` or `DOMINUS_ENV_FILE`, clipboard writes are capped at 1 MB, and the single-instance lock stays. Every pty closes on reload or renderer crash.
 - `backend/services/navigate.ts`: only the installed desktop app is launched, because AppArmor lets only the installed Electron make its sandbox.
+- `backend/agents/sandbox-host.ts`, `install.sh`: on Ubuntu, Claude Code's seccomp helper needs bwrap to run outside `bwrap-userns-restrict`, so the sandbox uses a root-owned copy of bwrap with its own AppArmor profile, named by the managed `sandbox.bwrapPath` (only managed settings may set it). A sandboxed start is refused while that's missing and local sockets are closed, because every command would fail.
 - `desktop/src/main/api.ts`: the bundle stays two folders below the repo root.
 - `desktop/src/main/pty.ts`, `desktop/src/main/ptybridge.py`: the bridge runs with `python3 -I`, streams have error handlers, output goes only to the terminal still holding the id, and the child closes fd 3 before exec.
 - `desktop/src/renderer/screens/terminal.tsx`: terminal ids carry a per-page prefix, OSC 8 links use the custom handler, typed text waits for the program to settle, and a terminal doesn't take focus under a dialog.

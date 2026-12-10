@@ -41,7 +41,7 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 're
 export type TicketSpec = SpecBase & { kind: 'ticket'; url: string; lines: string[]; role?: Role; fix?: boolean; hub?: string[] }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec
 
-export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; refused?: string }
+export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string }
 
 export const slug = (s: string): string =>
   String(s)
@@ -86,6 +86,8 @@ export const MONITORS: MonitorSkill[] = [
 ]
 export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m => m.id === id)
 
+const socketsOf = (spec: LaunchSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
+
 function options(spec: LaunchSpec): string[] {
   const opts: string[] = []
   const flags = [
@@ -95,7 +97,7 @@ function options(spec: LaunchSpec): string[] {
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
   if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')
-  opts.push('--settings', agentSettings(sandboxed(spec), spec.localSockets ?? settings()['sandbox.localSockets'], spec.readOnly))
+  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly))
   return opts
 }
 
@@ -133,7 +135,7 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   const sandbox = sandboxed(spec)
   const refused = sandbox ? sandboxRefusal(spec.cwd) : null
   const named = spec.kind === 'task' ? [] : ['--name', name]
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, sandboxed: sandbox, ...(refused ? { refused } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
 }
 
 export function jobIdOf(out: string): string {

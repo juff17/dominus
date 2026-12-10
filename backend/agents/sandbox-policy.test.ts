@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { SANDBOX_MODES, STARTER_SETTING, type Starter, sandboxMode, sandboxed } from './sandbox-policy.ts'
+import { SANDBOX_MODES, STARTER_SETTING, type Starter, anySandboxed, sandboxMode, sandboxed } from './sandbox-policy.ts'
 import { row } from '../settings/catalog.ts'
 import { load } from '../settings/settings.ts'
 
@@ -32,4 +32,11 @@ test('every starter switch is a real Settings row, and so is the master one', ()
   for (const key of [...Object.values(STARTER_SETTING), 'sandbox.agents']) assert.ok(key in v, key)
   assert.equal(v['sandbox.agents'], 'each')
   assert.deepEqual(row('sandbox.agents').choices.map(c => c.value), [...SANDBOX_MODES], 'the Settings row offers the modes the policy reads')
+})
+
+test('the installer sets the sandbox up when any agent would run in it', () => {
+  assert.equal(anySandboxed({}), false)
+  for (const s of STARTERS) assert.equal(anySandboxed({ [STARTER_SETTING[s]]: true }), true, s)
+  assert.equal(anySandboxed({ 'sandbox.agents': 'all' }), true)
+  assert.equal(anySandboxed({ 'newAgent.task.sandbox': true, 'sandbox.agents': 'none' }), false)
 })

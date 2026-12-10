@@ -9,11 +9,12 @@ export type BgStart = {
   log: Pick<Logger, 'info' | 'error'>
   now?: () => number
   home?: string
+  sandboxHost?: (localSockets: boolean) => string | null
 }
 
 export type BgWhat = { id: string; kind: 'monitor' | 'agent'; fields?: Fields }
 
-export type BgStarted = { err: string; ran: boolean; out: string; name: string; jobId: string }
+export type BgStarted = { err: string; ran: boolean; out: string; name: string; jobId: string; refused?: string }
 
 const MESSAGES = {
   monitor: { started: 'monitor started', failed: 'monitor not started' },
@@ -25,9 +26,10 @@ export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: strin
   const said = MESSAGES[what.kind]
   const started = now()
   const cmd = ['claude', ...plan.argv.slice(1, -1)]
-  if (plan.refused) {
-    w.log.error(said.failed, { id: what.id, cmd, err: plan.refused })
-    return { err: plan.refused, ran: false, out: '', name: plan.name, jobId: '' }
+  const refused = plan.refused ?? (plan.sandboxed ? w.sandboxHost?.(plan.localSockets ?? false) : null)
+  if (refused) {
+    w.log.error(said.failed, { id: what.id, cmd, err: refused })
+    return { err: refused, ran: false, out: '', name: plan.name, jobId: '', refused }
   }
   if (plan.sandboxed) prepareSandbox((path, err) => w.log.error('sandbox path not made', { id: what.id, path, err: err instanceof Error ? err.message : String(err) }), w.home)
   const { exit, out, error } = await startBg(w.spawn, w.claude, plan, cwd)

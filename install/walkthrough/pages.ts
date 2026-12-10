@@ -71,9 +71,10 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
   screen.page(++n, of, [
     'Agents from New agent, todo hand-offs and tickets work without asking you, so they can run in',
     "Claude Code's sandbox: their shell commands write only in their own folder, can't read your keys",
-    'or .env files, and reach the network through a proxy. Installs bubblewrap and socat. Monitors never',
-    'run in it. Settings › New agent, Todo and Tickets can each turn it off later, and Settings › General',
-    '› Sandbox for every agent at once.',
+    'or .env files, and reach the network through a proxy. Installs bubblewrap and socat, and on Ubuntu',
+    'an AppArmor profile for bwrap (sudo). Monitors never run in it. Settings › New agent, Todo and',
+    'Tickets can each turn it on or off later, and Settings › General › Sandbox for every agent at once:',
+    'turned on there, run ./install.sh again.',
   ])
   const sandbox = await ask.confirm({ message: 'Run the agents the hub starts in the sandbox?', default: now.sandbox })
 

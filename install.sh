@@ -101,7 +101,9 @@ The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
 what to install: the desktop app, and under KDE Plasma 6 the tray widget.
 Then the editor the desktop app opens (with the desktop app only),
 restarting stopped agents, the default folder, and whether the agents the
-hub starts run in Claude Code's sandbox. dominusd, and the skills and hooks
+hub starts run in Claude Code's sandbox (on Ubuntu, with the AppArmor profile
+it needs: a copy of bwrap that Claude Code's managed sandbox.bwrapPath names;
+turned on later in Settings, run this again). dominusd, and the skills and hooks
 it needs from Claude Code (the dominus plugin in plugins/dominus/), are
 always installed, with the diagram-pane plugin (plugins/diagram-pane/) for
 the desktop app's Diagrams. Answers go to the hub's Settings and to
@@ -159,12 +161,13 @@ run_walkthrough() {
   esac
 }
 
-apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 widget=off desktop=keep
+apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 bwrap=0 widget=off desktop=keep
 read_plan() {
   local step rest
   while read -r step rest; do
     case $step in
       apt) read -ra apt <<<"$rest" ;;
+      bwrap) bwrap=1 ;;
       claude) claude=1 ;;
       plugin) plugin=1 ;;
       refresh) refresh+=("$rest") ;;
@@ -177,16 +180,48 @@ read_plan() {
 }
 
 install_system() {
-  if ((${#apt[@]})); then sudo -v; fi
+  if ((${#apt[@]} || bwrap)); then sudo -v; fi
   if ((${#apt[@]})); then
     echo "==> apt: ${apt[*]}"
     sudo apt-get update || echo "apt-get update failed (a broken source?): installing from the lists apt has" >&2
     sudo apt-get install -y "${apt[@]}"
   fi
+  if ((bwrap)) && ! allow_bwrap_userns; then
+    echo "Sandboxed agents can't run commands without it: run ./install.sh again where sudo works, or turn on Settings › General › Allow local sockets" >&2
+  fi
   if ((claude)); then
     echo "==> Claude Code"
     curl -fsSL https://claude.ai/install.sh | bash
   fi
+}
+
+BWRAP_COPY=/usr/local/libexec/dominus/bwrap
+BWRAP_PROFILE=/etc/apparmor.d/dominus-bwrap
+BWRAP_SETTINGS=/etc/claude-code/managed-settings.d/dominus.json
+
+allow_bwrap_userns() {
+  local system
+  if ! system=$(command -v bwrap); then
+    echo "bwrap isn't installed, so the sandbox can't get its AppArmor profile" >&2
+    return 1
+  fi
+  echo "==> [sandbox] bwrap copy with its own AppArmor profile: $BWRAP_COPY (sudo)"
+  sudo install -D -m 755 -o root -g root "$system" "$BWRAP_COPY" || return 1
+  sudo tee "$BWRAP_PROFILE" >/dev/null <<EOF || return 1
+abi <abi/4.0>,
+include <tunables/global>
+
+profile dominus-bwrap "$BWRAP_COPY" flags=(unconfined) {
+  userns,
+
+  include if exists <local/dominus-bwrap>
+}
+EOF
+  sudo apparmor_parser -r "$BWRAP_PROFILE" || return 1
+  echo "==> [sandbox] Claude Code managed setting sandbox.bwrapPath: $BWRAP_SETTINGS (sudo)"
+  sudo install -d -m 755 -o root -g root "$(dirname "$BWRAP_SETTINGS")" || return 1
+  printf '{ "sandbox": { "bwrapPath": "%s" } }\n' "$BWRAP_COPY" | sudo tee "$BWRAP_SETTINGS" >/dev/null || return 1
+  sudo chmod 644 "$BWRAP_SETTINGS"
 }
 
 install_plugins() {

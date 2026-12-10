@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process'
+import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 import { type Image, imageList } from '../core/images.ts'
 import { bin, claudeBin, expandHome } from '../core/paths.ts'
 import { logger } from '../core/log.ts'
@@ -37,7 +38,7 @@ export function todoView(i: Item, now = Date.now(), agentId: string | null = nul
 }
 
 export const todoWorld = (): TodoServices =>
-  todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, claude: () => claudeBin(), node: process.execPath, todoCli: bin('dominus-todo') })
+  todoServices({ spawn, kill: pid => process.kill(pid), isFiler: filerAlive, settings, claude: () => claudeBin(), node: process.execPath, todoCli: bin('dominus-todo'), sandboxHost: sockets => sandboxHostRefusal(sockets) })
 
 async function handOff(todoSvc: TodoServices, items: readonly Item[], folder: string, how: HandoffHow): Promise<ActionResult> {
   const at = await handoffHere({ folder, ...(await repoOf(folder)) }, chosenFolderSetting(settings()))

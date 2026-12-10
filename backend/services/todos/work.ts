@@ -20,6 +20,7 @@ export type TodoWorld = {
   claude: () => string
   node: string
   todoCli: string
+  sandboxHost?: (localSockets: boolean) => string | null
 }
 
 export type HandoffHow = { worktree: boolean; model: string }
@@ -85,8 +86,8 @@ export function todoServices(w: TodoWorld): TodoServices {
     const spec = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
     if (!spec) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
     const plan = launch({ ...spec, sandbox: sandboxed('todo', values) })
-    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log }, plan, spec.cwd, { id: item.id, kind: 'agent' })
-    if (plan.refused) return { error: plan.refused }
+    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: item.id, kind: 'agent' })
+    if (r.refused) return { error: r.refused }
     if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
     if (r.err) return { error: t('todo.handOff.bgFailed', { out: clean(r.out).trim().slice(0, 120) }) }
     try {

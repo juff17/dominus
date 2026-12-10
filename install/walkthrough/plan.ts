@@ -1,3 +1,4 @@
+import { BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS } from '../../backend/agents/sandbox-host.ts'
 import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 
 export type Choices = {
@@ -21,6 +22,7 @@ export type Probe = {
   toolkits: readonly string[]
   desktop: boolean
   apparmor: boolean
+  bwrapProfile: boolean
 }
 
 export type DesktopStep = 'install' | 'build' | 'off' | 'keep'
@@ -37,6 +39,7 @@ export type Plan = {
   toolkits: string[]
   desktop: DesktopStep
   apparmor: boolean
+  bwrap: boolean
 }
 
 export const ALWAYS = ['tmux', 'jq']
@@ -71,11 +74,12 @@ export function planOf(c: Choices, probe: Probe): Plan {
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
     desktop: !c.desktop ? 'off' : probe.desktop && !probe.apparmor ? 'build' : 'install',
     apparmor: c.desktop && probe.apparmor,
+    bwrap: c.sandbox && probe.bwrapProfile,
   }
 }
 
 export const nothingToInstall = (p: Plan): boolean =>
-  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install'
+  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install' && !p.bwrap
 
 export function parseAptShow(text: string): AptInfo | null {
   const field = (name: string) => new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1]?.trim()
@@ -111,6 +115,12 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
       })
     }
   }
+  if (p.bwrap)
+    lines.push(
+      { text: 'Agent sandbox', dim: 'AppArmor stops it on Ubuntu, needs sudo', tone: 'head' },
+      { text: '  bwrap copy', dim: `${BWRAP}, with its own AppArmor profile ${BWRAP_PROFILE}` },
+      { text: '  sandbox.bwrapPath', dim: `${BWRAP_SETTINGS}, a managed setting: every Claude Code sandbox uses the copy` },
+    )
   if (p.claude)
     lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: 'head' }, { text: '  claude' })
   if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: 'head' })
@@ -134,13 +144,14 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
   if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
   if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
-  lines.push({ text: 'Also links ~/.local/share/dominus to this checkout. Your own Claude settings aren’t touched.', tone: 'dim' })
+  lines.push({ text: `Also links ~/.local/share/dominus to this checkout. Your own Claude settings aren’t touched${p.bwrap ? ' (the bwrap path above is a machine-wide one)' : ''}.`, tone: 'dim' })
   return lines
 }
 
 export function planFile(p: Plan): string {
   const steps = [
     p.apt.length ? `apt ${p.apt.join(' ')}` : '',
+    p.bwrap ? 'bwrap' : '',
     p.claude ? 'claude' : '',
     p.plugin ? 'plugin' : '',
     p.diagrams ? 'diagrams' : '',

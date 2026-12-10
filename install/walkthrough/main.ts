@@ -2,6 +2,7 @@ import { writeFileSync } from 'node:fs'
 
 import { errorMessage, logger } from '../../backend/core/log.ts'
 import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
+import { anySandboxed, sandboxMode } from '../../backend/agents/sandbox-policy.ts'
 import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
@@ -57,7 +58,7 @@ function current(saved: Answers, plasma: boolean): Current {
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
     restartStopped: s['hub.restartStopped'],
     folder: s['general.folder'],
-    sandbox: SANDBOXED.some(k => s[k]),
+    sandbox: anySandboxed(s),
   }
 }
 
@@ -70,6 +71,8 @@ function savePicked(now: Current, picked: Picked): void {
     ['general.folder', now.folder, picked.folder],
     ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
+  const mode = sandboxMode(load())
+  if (picked.sandbox ? mode === 'none' : mode === 'all') changes.push(['sandbox.agents', mode, 'each'])
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
 }
 
@@ -105,7 +108,7 @@ async function main(argv: string[]): Promise<number> {
 
   const choices = { desktop: picked.desktop, widget: picked.widget, sandbox: picked.sandbox }
   if (flag('--links')) {
-    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [], desktop: 'keep', apparmor: false }
+    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [], desktop: 'keep', apparmor: false, bwrap: false }
     writeFileSync(planPath, planFile(links))
     return 0
   }
@@ -122,12 +125,12 @@ async function main(argv: string[]): Promise<number> {
     const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message: 'Install these?', default: true })))
     if (!yes) {
       out(tty ? 'Nothing installed. Your answers are saved; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
-      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop })
+      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, bwrap: plan.bwrap })
       return 10
     }
   }
   writeFileSync(planPath, planFile(plan))
-  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget, desktop: plan.desktop })
+  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget, desktop: plan.desktop, bwrap: plan.bwrap })
   return 0
 }
 

@@ -29,6 +29,7 @@ export type AgentWorld = StopWorld & {
   log: Pick<Logger, 'enabled' | 'debug' | 'info' | 'warn' | 'error'>
   home?: string
   fetchFirst?: () => boolean
+  sandboxHost?: (localSockets: boolean) => string | null
 }
 
 export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
@@ -226,9 +227,9 @@ export function agentServices(w: AgentWorld): AgentServices {
       spec = made.spec
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
     const data = { name: plan.name, jobId: r.jobId }
-    if (plan.refused) return { ...bad(plan.refused), data }
+    if (r.refused) return { ...bad(r.refused), data }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }
     if (r.err) return { ...bad(t('hub.notes.bgFailed', { err: brief(clean(r.out).trim()) })), data }
     return { ...ok(t('hub.notes.startedBg', { name: plan.name, out: brief(clean(r.out).trim(), 60) })), data }

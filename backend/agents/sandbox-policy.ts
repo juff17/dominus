@@ -22,3 +22,9 @@ export function sandboxed(starter: Starter, values: Readonly<Record<string, unkn
   if (mode !== 'each') return mode === 'all'
   return asked ?? values[STARTER_SETTING[starter]] === true
 }
+
+export function anySandboxed(values: Readonly<Record<string, unknown>>): boolean {
+  const mode = sandboxMode(values)
+  if (mode !== 'each') return mode === 'all'
+  return Object.values(STARTER_SETTING).some(k => values[k] === true)
+}

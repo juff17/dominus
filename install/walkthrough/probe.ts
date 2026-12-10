@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { BWRAP, bwrapAllowed, realHost, usernsRestricted } from '../../backend/agents/sandbox-host.ts'
 import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
@@ -84,6 +85,23 @@ export const desktopReady = (): boolean =>
 export const needsProfile = (): boolean =>
   read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(PROFILE).includes(`"${electronGlob()}"`)
 
+const bytesOf = (file: string): Buffer | null => {
+  try {
+    return readFileSync(file)
+  } catch {
+    return null
+  }
+}
+
+export function needsBwrapProfile(): boolean {
+  const host = realHost()
+  if (!usernsRestricted(host)) return false
+  const system = run('sh', ['-c', 'command -v bwrap']).out.trim()
+  const ours = bytesOf(BWRAP)
+  const theirs = system ? bytesOf(system) : null
+  return !bwrapAllowed(host) || !ours || !theirs || !ours.equals(theirs)
+}
+
 export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
   try {
     return !readdirSync(dir).some(f => /_Packages(\.|$)/.test(f))
@@ -114,5 +132,6 @@ export function probe(pkgs: string[]): Probe {
     toolkits: TOOLKITS.filter(k => plugins.has(k.id)).map(k => k.id),
     desktop: desktopReady(),
     apparmor: needsProfile(),
+    bwrapProfile: needsBwrapProfile(),
   }
 }

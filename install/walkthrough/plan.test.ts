@@ -22,6 +22,7 @@ const fresh: Probe = {
   toolkits: [],
   desktop: false,
   apparmor: false,
+  bwrapProfile: false,
 }
 const TOOLKIT_IDS = ['pr-review-toolkit@claude-plugins-official', 'playwright@claude-plugins-official']
 const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, chrome: true, toolkits: TOOLKIT_IDS, desktop: true }
@@ -46,6 +47,7 @@ test('a fresh machine needs everything', () => {
     toolkits: TOOLKIT_IDS,
     desktop: 'install',
     apparmor: false,
+    bwrap: false,
   })
 })
 
@@ -160,4 +162,18 @@ test('install.sh reads one step a line', () => {
   assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\nwidget on\ndesktop build\n`, 'only the toolkit that is missing')
   assert.equal(planFile(planOf({ ...all, widget: false }, done)), `${refreshed}widget off\ndesktop build\n`)
   assert.equal(planFile({ ...planOf(all, done), desktop: 'keep' }), `${refreshed}widget on\n`, '--links leaves the desktop app alone')
+})
+
+test('the sandbox under AppArmor gets its own bwrap with nothing else to install, and only when it is on', () => {
+  const p = planOf(all, { ...done, bwrapProfile: true })
+  assert.equal(p.bwrap, true)
+  assert.ok(!nothingToInstall(p), 'the profile needs sudo, so it is approved first')
+  assert.match(planFile(p), /^bwrap\n/)
+  const lines = reviewLines(p, done).map(l => [l.text, l.dim].filter(Boolean).join(' '))
+  assert.ok(lines.includes('Agent sandbox AppArmor stops it on Ubuntu, needs sudo'), lines.join('\n'))
+  assert.ok(lines.some(l => l.startsWith('  bwrap copy /usr/local/libexec/dominus/bwrap')), lines.join('\n'))
+  assert.ok(lines.some(l => l.startsWith('  sandbox.bwrapPath /etc/claude-code/managed-settings.d/dominus.json')), lines.join('\n'))
+  const off = planOf({ ...all, sandbox: false }, { ...done, bwrapProfile: true })
+  assert.equal(off.bwrap, false, 'no sandbox, no profile')
+  assert.doesNotMatch(planFile(off), /bwrap/)
 })

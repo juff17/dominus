@@ -25,6 +25,7 @@ import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
+import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
 
@@ -51,6 +52,7 @@ export type World = {
   now: () => number
   later: (fn: () => void, ms: number) => void
   home?: string
+  sandboxHost?: (localSockets: boolean) => string | null
 }
 
 export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
@@ -78,6 +80,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   linksFile: join(ticketsDir(), 'links.json'),
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
+  sandboxHost: sockets => sandboxHostRefusal(sockets),
 })
 
 const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)
@@ -419,7 +422,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
   function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string; jobId: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
-    return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home }, launch(spec), spec.cwd, what)
+    return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
   }
 
   async function findRepo(tr: Tracker, ticket: Ticket, folder: string, v: Settings): Promise<string | null> {

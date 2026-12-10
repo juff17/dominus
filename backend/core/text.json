@@ -226,7 +226,7 @@
       },
       "newAgent.task.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat"
+        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
       },
       "worktree.fetch": {
         "label": "Fetch before a worktree",
@@ -397,7 +397,7 @@
       },
       "todo.handoff.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat"
+        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
       },
       "todo.filing.model": {
         "label": "Model",
@@ -738,7 +738,7 @@
       },
       "tickets.handoff.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat"
+        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
       },
       "tickets.review.model": {
         "label": "Model",
@@ -752,7 +752,7 @@
       },
       "tickets.review.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat"
+        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
       },
       "tickets.test.model": {
         "label": "Model",
@@ -913,7 +913,9 @@
     "sandbox": {
       "holdsHome": "A sandboxed agent can't start in {path}: it holds your home folder, which the sandbox can't keep it out of. Pick a project folder, or set Settings › General › Default folder to one.",
       "holdsCheckout": "A sandboxed agent can't start in {path}: it holds Dominus itself, whose code runs outside the sandbox. Start it in a worktree of Dominus, or another folder.",
-      "worktreeFailed": "Couldn't make a worktree for the agent in {path}: {err}"
+      "worktreeFailed": "Couldn't make a worktree for the agent in {path}: {err}",
+      "packagesMissing": "A sandboxed agent can't start: the sandbox needs {packages}, which aren't installed. Run ./install.sh in a terminal in the Dominus checkout to install them (sudo), or turn off Run in the sandbox.",
+      "apparmorMissing": "A sandboxed agent can't start: Ubuntu's AppArmor would stop every command it runs. Run ./install.sh in a terminal in the Dominus checkout once (sudo) to give the sandbox its own AppArmor profile, or turn on Settings › General › Allow local sockets."
     }
   },
   "hub": {
