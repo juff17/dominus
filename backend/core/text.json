@@ -38,6 +38,7 @@
           "prs": "PRs",
           "agent": "Agent",
           "watcher": "Watcher",
+          "commentRules": "Comment rules",
           "actOnItsOwn": "Act on its own",
           "reviewAgents": "Review agents"
         },
@@ -282,7 +283,23 @@
       },
       "prBabysit.autoFix": {
         "label": "Auto-fix review comments",
-        "sub": "commit obvious fixes without asking first; off asks about each"
+        "sub": "commit obvious fixes without asking first; off asks about each. Comment rules come first"
+      },
+      "prBabysit.commentRules": {
+        "label": "Comment rules",
+        "sub": "How every PR watcher treats a review comment from these people. A rule beats Auto-fix review comments for the comments it matches, and the first rule that matches wins. Pushes and replies still go through Approvals.",
+        "choices": {
+          "fix": "Address automatically",
+          "ask": "Always ask first",
+          "reply": "Draft a reply only",
+          "ignore": "Ignore"
+        },
+        "hints": {
+          "fix": "fix it without asking first; the push still waits in Approvals",
+          "ask": "ask before fixing anything, even an obvious one",
+          "reply": "no fix; a reply waits in Approvals",
+          "ignore": "no fix and no reply; still listed in the watcher’s report"
+        }
       },
       "prBabysit.autoRebase": {
         "label": "Auto rebase",

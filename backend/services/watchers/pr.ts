@@ -12,6 +12,7 @@ import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes
 import { ShapeError, filled, isDict, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import type { HostResult } from '../monitors/forge.ts'
+import type { Rule } from '../../settings/rows.ts'
 import {
   type Emit,
   Exit,
@@ -315,13 +316,29 @@ const REPLY: Record<string, string> = {
   post: 'replies posted: propose each reply, it posts without asking',
 }
 
+const RULE: Record<string, string> = {
+  fix: 'address without asking',
+  ask: 'ask before fixing',
+  reply: 'reply only, no fix',
+  ignore: 'ignore, no fix and no reply',
+}
+
+function commentRules(rules: readonly Rule[]): string {
+  const known = rules.filter(r => RULE[r.action])
+  if (!known.length) return ''
+  return `comment rules, first match wins: ${known.map((r, i) => `${i + 1}. ${r.match.authors.join(' ')}: ${RULE[r.action]}`).join('; ')}`
+}
+
 export function babysitSettings(): string {
   const s = settings()
   return [
     s['prBabysit.autoFix'] ? 'auto-fix on' : 'auto-fix off: ask before fixing any comment',
     REBASE[s['prBabysit.autoRebase']] ?? REBASE.off,
     REPLY[s['approvals.reply']] ?? REPLY.draft,
-  ].join(', ')
+    commentRules(s['prBabysit.commentRules']),
+  ]
+    .filter(Boolean)
+    .join(', ')
 }
 
 export type PrState = State & { comments: Set<unknown>; resolved?: Set<unknown> }

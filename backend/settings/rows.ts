@@ -13,7 +13,10 @@ export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir:
 export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab'; when: string }
 export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string }
 export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string }
-export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | FileRow | HostsRow | ListRow | TextRow
+export type RuleAction = Choice & { sub: string }
+export type Rule = { match: { authors: string[] }; action: string }
+export type RulesRow<K extends string = string> = Row<K, 'rules', Rule[]> & { actions: RuleAction[]; author: RegExp; max: number; maxAuthors: number }
+export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | FileRow | HostsRow | ListRow | TextRow | RulesRow
 export type SettingValue = Setting['default']
 
 export type Heading = { head: string }
@@ -27,7 +30,7 @@ export type Section = { id: string; group: string; name: string; where: string; 
 export const isSetting = <R extends object>(r: R): r is Extract<R, { key: string }> => 'key' in r
 
 type Named = { label?: string; sub?: string }
-type RowWords = Named & { unit?: string; empty?: string; choices?: Record<string, string> }
+type RowWords = Named & { unit?: string; empty?: string; choices?: Record<string, string>; hints?: Record<string, string> }
 export type SectionWords = {
   name?: string
   where?: string
@@ -57,6 +60,17 @@ type ListOptions = { item: RegExp; max?: number; keep?: string[] }
 export const list = <K extends string>(key: K, def: string[], { item, max = 12, keep = [] }: ListOptions): ListRow<K> => ({ key, ...named(key), type: 'list', item, max, keep, empty: words(key).empty ?? '', default: def })
 type TextOptions = { item?: RegExp; max?: number }
 export const textRow = <K extends string>(key: K, { item = /^.+$/, max = 200 }: TextOptions = {}): TextRow<K> => ({ key, ...named(key), type: 'text', item, max, empty: words(key).empty ?? '', default: '' })
+type RulesOptions = { author: RegExp; max?: number; maxAuthors?: number }
+export const rules = <K extends string>(key: K, actions: readonly string[], { author, max = 30, maxAuthors = 20 }: RulesOptions): RulesRow<K> => ({
+  key,
+  ...named(key),
+  type: 'rules',
+  actions: opts(key, actions).map(a => ({ ...a, sub: words(key).hints?.[a.value] ?? '' })),
+  author,
+  max,
+  maxAuthors,
+  default: [],
+})
 
 type FixedDef = { fixedId: string }
 type AliasDef = { alias: string }

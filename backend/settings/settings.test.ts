@@ -260,3 +260,24 @@ test('auto-start: off by default, with 7 days, at most 30 so an attach record ou
   const days = row('monitors.autoStartDays')
   assert.deepEqual([days.type, days.min, days.max], ['number', 1, 30])
 })
+
+test('comment rules take usernames and a known action, and round-trip', () => {
+  const r = row('prBabysit.commentRules')
+  const alice = { match: { authors: ['alice', 'renovate[bot]'] }, action: 'fix' }
+  assert.ok(valid(r, [alice, { match: { authors: ['dependabot[bot]'] }, action: 'ignore' }]))
+  assert.ok(!valid(r, [{ match: { authors: [] }, action: 'fix' }]))
+  assert.ok(!valid(r, [{ match: { authors: ['alice', 'Alice'] }, action: 'fix' }]))
+  assert.ok(!valid(r, [{ match: { authors: ['al ice'] }, action: 'fix' }]))
+  assert.ok(!valid(r, [{ match: { authors: ['alice'] }, action: 'merge' }]))
+  assert.ok(!valid(r, [{ authors: ['alice'], action: 'fix' }]))
+  const file = fresh()
+  set('prBabysit.commentRules', [alice], file)
+  assert.deepEqual(load(file)['prBabysit.commentRules'], [alice])
+})
+
+test('saved comment rules a later version added are skipped, the rest kept', () => {
+  const file = fresh()
+  const known = { match: { authors: ['alice'] }, action: 'ask' }
+  writeFileSync(file, JSON.stringify({ 'prBabysit.commentRules': [{ match: { labels: ['docs'] }, action: 'fix' }, known, { match: { authors: ['bob'] }, action: 'label' }] }))
+  assert.deepEqual(load(file)['prBabysit.commentRules'], [known])
+})

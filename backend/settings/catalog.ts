@@ -1,5 +1,5 @@
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, list, number, prompt, textRow } from './rows.ts'
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, list, number, prompt, rules, textRow } from './rows.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
@@ -26,6 +26,8 @@ const BROKE = ['failed', 'stuck', 'conflict', 'error', 'crash']
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLOUD_ID = /^[\w-]{8,64}$/
+export const RULE_ACTIONS = ['fix', 'ask', 'reply', 'ignore'] as const
+const FORGE_USER = /^[a-z0-9_][\w.-]{0,254}(\[bot\])?$/i
 
 const DEFINED = [
   define('general', 'app', [
@@ -175,6 +177,8 @@ const DEFINED = [
     number('prBabysit.errorAfter', 5, { min: 1, max: 20 }),
     bool('prBabysit.notifyStage', false),
     bool('prBabysit.autoFix', true),
+    head('commentRules'),
+    rules('prBabysit.commentRules', RULE_ACTIONS, { author: FORGE_USER }),
     head('actOnItsOwn'),
     alias('approvals.push'),
     choice('prBabysit.autoRebase', ['off', 'clean', 'always'], 'off'),

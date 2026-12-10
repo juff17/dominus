@@ -140,8 +140,9 @@ Monitor(
   worktree exists (step 3). The whole sweep gets at most one notification,
   and none when everything in it was proposed (step 5).
 - The `[settings]` line right after `[watch]` says what Settings let you do
-  on your own: auto-fix, auto rebase and replies. It comes again whenever the
-  user changes them; the latest one holds.
+  on your own: auto-fix, auto rebase, replies and any comment rules (how to
+  treat comments from given people, [references/feedback.md](references/feedback.md)).
+  It comes again whenever the user changes them; the latest one holds.
 - Options: `--interval` (seconds between polls) and `--stuck-after` (minutes
   a job may wait for a runner). Leave them off: their defaults (60 and 30)
   come from the desktop app's Settings, under PR babysit.
