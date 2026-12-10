@@ -130,6 +130,7 @@ stage, or on GitHub the part of a job's name before ` / `.
 | `[manual] <job> is waiting ...` | A manual job, a protected-environment deployment, or (GitHub) a first-time contributor's run waits for a person; `(optional)` when it doesn't block | Propose it so it waits in Approvals: `propose_manual` with `pipelineUrl`, `jobId`, `jobName` and `jobStage` for a GitLab manual job, `propose_deploy` with `pipelineUrl`, `jobId` and `jobName` for a GitHub deployment or workflow approval. Both always wait for the user. Tell them in one line. Never run it |
 | `[pipeline] <result> ...` | The pipeline finished: passed, failed, canceled or skipped. The watcher has exited | Final report (step 5), then stop |
 | `[stopped] <job> failed ...` | `Until: fails` reached its failure. The watcher has exited | Final report (step 5), then stop |
+| `[superseded] a newer push replaced this pipeline ...` | The pipeline belongs to a PR or MR, and a newer push started its latest pipeline. The watcher withdrew this pipeline's waiting approvals and has exited | Do not re-arm, and don't propose this pipeline's manual steps again. Final report (step 5) in one line, then stop. The newer pipeline is watched on its own |
 | `[unwatched]` | The user stopped this watch from Monitors (`x`). The watcher has exited. A watcher killed that way first exits with no event; the re-arm brings this line | Do not re-arm. Final report (step 5), then stop. Start it again only if the user asks |
 | `[error]` | API calls, or reading their replies, keep failing. The watcher keeps retrying and says so again if it goes on | Tell the user, with what it says |
 
@@ -177,7 +178,7 @@ it isn't code. Say in one chat line which one you picked and why.
 ## 4. Keep it running
 
 - Monitor stops after 30 minutes. Re-arm as the shared rules say, until
-  `[pipeline]`, `[stopped]` or `[unwatched]`, or the user says stop.
+  `[pipeline]`, `[stopped]`, `[superseded]` or `[unwatched]`, or the user says stop.
 - To stop early: TaskStop on the monitor, then the report.
 - State lives in `~/.cache/pipeline-watch/`, one file per target and
   session. A new session starts clean and reports everything again. Another

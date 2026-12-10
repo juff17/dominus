@@ -395,6 +395,27 @@ describe('the watch loop', () => {
     assert.deepEqual(readdirSync(join(b.run, 'agent-hub', 'approvals')), ['p2.json'])
   })
 
+  test('a push withdraws the waiting job approvals of the old head’s pipeline and keeps the rest', async () => {
+    propose('old-deploy', { kind: 'deploy', status: 'pending', job: { id: '7', sha: A } })
+    propose('old-manual', { kind: 'manual', status: 'pending', job: { id: '8', sha: A } })
+    propose('new-deploy', { kind: 'deploy', status: 'pending', job: { id: '9', sha: B } })
+    propose('no-sha', { kind: 'retry', status: 'pending', job: { id: '10' } })
+    propose('old-failed', { kind: 'retry', status: 'failed', job: { id: '11', sha: A }, reported: true })
+    propose('a-reply', { kind: 'reply', status: 'pending' })
+    propose('other-pr', { kind: 'deploy', status: 'pending', job: { id: '12', sha: A }, pr: { key: 'github.com/u/gad#910' } })
+    const dir = join(b.run, 'agent-hub', 'approvals')
+    let left: string[] = []
+    const forge = stand([snap(), snap({ sha: B }), snap({ sha: B, state: 'merged' })], n => {
+      if (n === 1) left = readdirSync(dir).sort()
+    })
+    const [, lines] = await watch(forge, '--session', 's1')
+    assert.deepEqual(left, ['a-reply.json', 'new-deploy.json', 'no-sha.json', 'old-failed.json', 'other-pr.json'])
+    assert.deepEqual(
+      lines.filter(l => l.startsWith('[push]') || l.startsWith('[superseded]')),
+      [`[push] head moved to bbbbbbbb`, `[superseded] withdrew 2 waiting approval(s) for an older head's pipeline: old-deploy, old-manual`],
+    )
+  })
+
   test('an unreadable approvals folder is told once', () => {
     const boom = () => {
       throw Object.assign(new Error("EACCES: permission denied, scandir '/run/approvals'"), { code: 'EACCES' })

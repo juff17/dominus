@@ -222,11 +222,10 @@ export function babysits(p: Dict): boolean {
   return typeof kind === 'string' && BABYSIT_KINDS.has(kind)
 }
 
-export function expire(key: string, why: string): string[] {
+function withdraw(key: string, why: string, pick: (p: Dict) => boolean): string[] {
   const gone: string[] = []
   for (const p of every()) {
-    if (!isDict(p) || !isDict(p.pr) || p.pr.key !== key || !['pending', 'failed', 'handed'].includes(p.status as string)) continue
-    if (!babysits(p)) continue
+    if (!isDict(p) || !isDict(p.pr) || p.pr.key !== key || !pick(p)) continue
     const pid = show(p.id)
     try {
       if (removeProposal(pid)) {
@@ -239,4 +238,15 @@ export function expire(key: string, why: string): string[] {
     }
   }
   return gone
+}
+
+export const expire = (key: string, why: string): string[] => withdraw(key, why, p => ['pending', 'failed', 'handed'].includes(p.status as string) && babysits(p))
+
+const JOB_KINDS: ReadonlySet<unknown> = new Set(['retry', 'manual', 'deploy'])
+
+export function supersede(key: string, head: string): string[] {
+  return withdraw(key, 'superseded', p => {
+    const sha = isDict(p.job) ? p.job.sha : null
+    return p.status === 'pending' && JOB_KINDS.has(p.kind) && typeof sha === 'string' && sha !== '' && sha !== head
+  })
 }
