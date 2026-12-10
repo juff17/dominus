@@ -7,7 +7,7 @@ import { file } from '../core/contract.ts'
 import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
-import type { ListRow, Setting, SettingValue } from './rows.ts'
+import type { ListRow, Rule, RulesRow, Setting, SettingValue } from './rows.ts'
 import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
 const log = logger('settings')
@@ -35,7 +35,23 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
       return validList(r, v)
     case 'text':
       return v === '' || (isText(v, r.max) && r.item.test(v))
+    case 'rules':
+      return Array.isArray(v) && v.length <= r.max && v.every(x => validRule(r, x))
   }
+}
+
+export function validRule(r: RulesRow, v: unknown): v is Rule {
+  if (!isRecord(v) || !isRecord(v.match) || !r.actions.some(a => a.value === v.action)) return false
+  const authors = v.match.authors
+  if (!Array.isArray(authors) || !authors.length || authors.length > r.maxAuthors) return false
+  if (!authors.every((a: unknown) => typeof a === 'string' && a.length <= 260 && r.author.test(a))) return false
+  return new Set(authors.map((a: string) => a.toLowerCase())).size === authors.length
+}
+
+function knownRules(r: RulesRow, saved: unknown[]): Rule[] {
+  const kept = saved.filter(x => validRule(r, x)).slice(0, r.max)
+  if (kept.length < saved.length) warnOnce(log, 'rules skipped', 'not a rule this version knows', { id: r.key, saved: saved.length, kept: kept.length })
+  return kept
 }
 
 function validList(r: ListRow, v: unknown): v is string[] {
@@ -101,6 +117,7 @@ const raw = (file: string): Record<string, unknown> => {
 
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
   const v = saved[r.key]
+  if (r.type === 'rules' && Array.isArray(v)) return knownRules(r, v)
   return valid(r, v) ? v : r.default
 }
 

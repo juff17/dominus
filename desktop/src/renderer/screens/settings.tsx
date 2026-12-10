@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Empty, Search, Seg, Switch } from '../ui.tsx'
+import { RulesRow } from './rules.tsx'
 
 type Choice = { value: string; label: string }
 type Row = {
@@ -8,7 +9,7 @@ type Row = {
   head?: string
   label?: string
   sub?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | 'rules' | string
   choices?: Choice[]
   min?: number
   max?: number
@@ -19,6 +20,9 @@ type Row = {
   env?: string
   fixed?: string
   when?: string
+  actions?: { value: string; label: string; sub: string }[]
+  author?: string
+  maxAuthors?: number
 }
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string }
@@ -87,9 +91,9 @@ export function Settings() {
         {ql ? (
           <>
             <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
-            {hits.map(({ s, r }) => (
-              <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
-            ))}
+            {hits.map(({ s, r }) =>
+              r.type === 'rules' ? <RulesRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={v => change(r.key as string, v)} /> : <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />,
+            )}
             {!hits.length && <Empty>No setting has that in it.</Empty>}
           </>
         ) : (
@@ -103,6 +107,8 @@ export function Settings() {
                 <h3 key={`h${i}`} style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>
                   {r.head}
                 </h3>
+              ) : r.key && r.type === 'rules' ? (
+                <RulesRow key={r.key} r={r} change={v => change(r.key as string, v)} />
               ) : r.key ? (
                 <SettingRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (

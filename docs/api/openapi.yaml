@@ -2891,6 +2891,8 @@ components:
                   shown with them: a heading, a prompt file, a fixed value or
                   an environment variable. A hosts or number row's `when`
                   names the on/off setting that must be on for it to show.
+                  A rules row's value is an ordered list of
+                  `{match: {authors}, action}`, one of its `actions`.
                 items: { type: object }
 
     Prompt:

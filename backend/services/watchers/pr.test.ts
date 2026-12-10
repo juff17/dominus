@@ -331,6 +331,15 @@ describe('the watch loop', () => {
     assert.equal(existsSync(join(b.cache, 'pr-babysit')), false)
   })
 
+  test('comment rules join the settings line, in order', async () => {
+    writeFileSync(b.settings, JSON.stringify({ 'prBabysit.autoFix': false, 'prBabysit.commentRules': [{ match: { authors: ['alice', 'bob'] }, action: 'fix' }, { match: { authors: ['renovate[bot]'] }, action: 'ignore' }] }))
+    const [, lines] = await watch(stand([snap({ state: 'merged' })]), '--session', 's1')
+    assert.equal(
+      lines[1],
+      '[settings] auto-fix off: ask before fixing any comment, auto rebase off: rebase only for a conflict or when the host requires it, replies drafted: propose each reply for approval, comment rules, first match wins: 1. alice bob: address without asking; 2. renovate[bot]: ignore, no fix and no reply',
+    )
+  })
+
   test('settings are told again when they change, the agent policy too', async () => {
     const change = (left: number) => {
       if (left === 1) writeFileSync(b.settings, JSON.stringify({ 'prBabysit.autoFix': false, 'prBabysit.autoRebase': 'always', 'approvals.reply': 'agent' }))
