@@ -260,7 +260,7 @@ test('a hand-off gives the agent the todo’s images, and leaves their placehold
   const spec = handoffSpec(it, {}, () => true)!
   assert.equal(spec.name, 'fix-the-rail-k2x')
   assert.deepEqual(spec.images, it.images)
-  assert.match(launch(spec).argv.at(-1)!, /finish_todo, ids \["k2x"\]\. The prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\.\n\nMy todo:\nFix \[Image #1\] the rail\n\nLike \[Image #2\]\.$/)
+  assert.match(launch(spec).argv.at(-1)!, /finish_todo, ids \["k2x"\]\. The prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\. Never add code comments[^\n]*\n\nMy todo:\nFix \[Image #1\] the rail\n\nLike \[Image #2\]\.$/)
   assert.equal('images' in handoffSpec({ ...it, images: undefined }, {}, () => true)!, false)
 })
 

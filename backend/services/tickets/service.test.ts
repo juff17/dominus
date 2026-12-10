@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
+import { GENERAL } from '../../core/prompts/shared.ts'
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsService } from './service.ts'
@@ -213,6 +214,7 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
     'Started column: In Progress (status ids 3)',
     'Board: Payments, Sprint 42',
     'Folder: /work',
+    `From the hub: ${GENERAL}`,
   ])
   assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { work: { name: 'ENG-1-eng-1-title', at: 1_000_000 } } })
   assert.deepEqual(timers, [30_000, 120_000])
@@ -238,6 +240,7 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
     'Site: https://acme.atlassian.net',
     'Board: Payments, Sprint 42',
     'Folder: /work',
+    `From the hub: ${GENERAL}`,
   ])
   await fx.start(BOARD.unassigned[0], 'test', true)
   const tester = spawned.at(-1)

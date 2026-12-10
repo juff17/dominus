@@ -13,6 +13,7 @@ const { configuredHosts, inUse, pipeQueries, readCache } = await import('./cache
 const { runRows } = await import('./rows.ts')
 const { load } = await import('../../settings/settings.ts')
 const SHARED = (await import('../../agents/shared-settings.ts')).agentSettings(false, false)
+const HUB_LINE = `\nFrom the hub: ${(await import('../../core/prompts/shared.ts')).GENERAL}`
 type MonitorsWorld = import('./model.ts').MonitorsWorld
 type HostResult = import('./forge.ts').HostResult
 type Pr = import('./forge.ts').Pr
@@ -173,7 +174,7 @@ test('starting PRs runs claude --bg in each one’s clone with the options in it
     assert.deepEqual(spawned[0], [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.'],
+      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; ping on every comment; until merged or closed.' + HUB_LINE],
       '/p/gad',
     ])
     const record = JSON.parse(readFileSync(join(dir, 'attached.json'), 'utf8'))
@@ -283,7 +284,7 @@ test('a pipeline-watch starts in the background in its clone, with Settings’ p
     assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'pipeline platform/api #4512', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', '--settings', SHARED, '/dominus:pipeline-watch https://gitlab.example.com/platform/api/-/pipelines/4512\nUntil: finished'],
+      ['--bg', '--name', 'pipeline platform/api #4512', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', '--settings', SHARED, '/dominus:pipeline-watch https://gitlab.example.com/platform/api/-/pipelines/4512\nUntil: finished' + HUB_LINE],
       '/p/platform-api',
     ])
   } finally {
@@ -301,7 +302,7 @@ test('a log-watcher starts in its folder with what to watch for last', async () 
     assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'logs qa', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', '--settings', SHARED, `/dominus:log-watcher watch\nEnvironment: qa\nSource: kubernetes\nFolder: ${dir}\nLevel: warn\nFor: 2h\n\nWatch for:\n500s on /v2/export`],
+      ['--bg', '--name', 'logs qa', '--model', 'haiku', '--permission-mode', 'auto', '--effort', 'low', '--settings', SHARED, `/dominus:log-watcher watch\nEnvironment: qa\nSource: kubernetes\nFolder: ${dir}\nLevel: warn\nFor: 2h${HUB_LINE}\n\nWatch for:\n500s on /v2/export`],
       dir,
     ])
     assert.deepEqual(m.sources(dir), { elastic: 'elastic' })
@@ -483,7 +484,7 @@ test('auto-start: a refresh starts a babysit with the attach defaults on each of
     assert.deepEqual(spawned[0], [
       'spawn',
       '/bin/claude',
-      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; until merged or closed.'],
+      ['--bg', '--name', 'monitor #77', '--model', 'sonnet', '--permission-mode', 'auto', '--effort', 'medium', '--settings', SHARED, '/dominus:pr-babysit https://github.com/jl/gad/pull/77 Attach options: watch pipeline, comments, rebase; until merged or closed.' + HUB_LINE],
       gad,
     ])
     assert.deepEqual(Object.keys(m.data.attached), [PR.url])

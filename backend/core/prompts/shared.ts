@@ -13,3 +13,6 @@ export const READ_ONLY =
   "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once I approve. Write any script you make only in your scratchpad directory."
 
 export const images = (list: string): string => `The prompt has images attached: ${list}. Read each one with the Read tool before you start.`
+
+export const GENERAL =
+  'Never add code comments, in any language, whether you write new code or edit existing code. Comments that tools act on are the exception: shebangs, lint and type directives, and license headers.'

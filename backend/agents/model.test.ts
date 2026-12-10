@@ -4,7 +4,7 @@ import { type AgentState, brokeTags, classify, describeTool, monitorProcess, pai
 import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, lanes, monitorsOf, watches } from './board.ts'
-import { jobIdOf, launch } from './launch.ts'
+import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch } from './launch.ts'
 import { SANDBOX_SETTINGS } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
 
@@ -14,7 +14,9 @@ import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
-import { SANDBOX } from '../core/prompts/shared.ts'
+import { GENERAL, SANDBOX } from '../core/prompts/shared.ts'
+
+const told = (typed: string): string => `From the hub: ${GENERAL}\n\nMy prompt:\n${typed}`
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -537,10 +539,10 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
 
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
   const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
-  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', '--settings', SHARED, "fix the user's page"])
+  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', '--settings', SHARED, told("fix the user's page")])
   assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
   const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
-  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', '--settings', SHARED, 'write docs'])
+  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', '--settings', SHARED, told('write docs')])
   const bw = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true })
   assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
   assert.ok(!bw.argv.includes('--name'))
@@ -552,9 +554,9 @@ test('launch: images pasted into a task follow its prompt with their paths, and 
   const images = [{ n: 1, path: '/s/images/agent/a.png' }]
   const p = launch({ kind: 'task', cwd: '/p', prompt: 'fix [Image #1] layout', images })
   assert.equal(p.name, 'fix-layout')
-  assert.equal(p.argv.at(-1), 'From the hub: The prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start.\n\nMy prompt:\nfix [Image #1] layout')
+  assert.equal(p.argv.at(-1), `From the hub: The prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start. ${GENERAL}\n\nMy prompt:\nfix [Image #1] layout`)
   const odd = launch({ kind: 'task', cwd: '/p', prompt: 'go', images: [{ n: 'x' }] as never })
-  assert.equal(odd.argv.at(-1), 'go')
+  assert.equal(odd.argv.at(-1), told('go'))
 })
 
 test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', () => {
@@ -567,14 +569,14 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/u/gad/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', '--settings', SHARED, '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', '--settings', SHARED, `/dominus:pr-babysit https://github.com/u/gad/pull/91\nFrom the hub: ${GENERAL}`])
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'until: merged;\n brief: be  quick ' })
-  assert.equal(attached.argv.at(-1), '/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick')
+  assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick\nFrom the hub: ${GENERAL}`)
   const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
-  assert.equal(shot.argv.at(-1), '/dominus:pr-babysit https://github.com/u/gad/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.')
+  assert.equal(shot.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.\nFrom the hub: ${GENERAL}`)
   const logs = launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker compose logs api' })
-  assert.equal(logs.argv.at(-1), '/dominus:log-watcher watch docker compose logs api')
-  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '-rf everything' }).argv.at(-1), ' -rf everything')
+  assert.equal(logs.argv.at(-1), `/dominus:log-watcher watch docker compose logs api\nFrom the hub: ${GENERAL}`)
+  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '-rf everything' }).argv.at(-1), told('-rf everything'))
 })
 
 test('launch: what you typed is sent as typed, after the hub’s paragraph, and a monitor’s goes last', () => {
@@ -582,9 +584,9 @@ test('launch: what you typed is sent as typed, after the hub’s paragraph, and 
   assert.match(two.argv.at(-1)!, /\n\nMy prompt:\nfix the page\n\n {2}and the footer$/)
   assert.equal(two.argv.at(-1)!.split('\n\n').length, 3, 'the hub’s text is one paragraph')
   const brief = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'Attach options: until merged or closed.', typed: { label: 'Brief:', text: ' flaky e2e,\nretry once ' } })
-  assert.equal(brief.argv.at(-1), '/dominus:pr-babysit https://github.com/u/gad/pull/91 Attach options: until merged or closed.\n\nBrief:\nflaky e2e,\nretry once')
+  assert.equal(brief.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 Attach options: until merged or closed.\nFrom the hub: ${GENERAL}\n\nBrief:\nflaky e2e,\nretry once`)
   const none = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', typed: { label: 'Brief:', text: '  ' } })
-  assert.equal(none.argv.at(-1), '/dominus:pr-babysit https://github.com/u/gad/pull/91', 'no brief, no paragraph')
+  assert.equal(none.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91\nFrom the hub: ${GENERAL}`, 'no brief, no paragraph')
 })
 
 test('the card’s prompt line skips the hub’s paragraph and its label', () => {
@@ -596,6 +598,20 @@ test('the card’s prompt line skips the hub’s paragraph and its label', () =>
 
 test('clean strips escape sequences from other people\'s text', () => {
   assert.equal(clean('ok\x1b]52;c;evil\x07 done\n'), 'ok ]52;c;evil  done ')
+})
+
+test('every agent the hub starts gets the general prompt once: tasks, hand-offs, ticket roles and monitors', () => {
+  const specs: LaunchSpec[] = [
+    { kind: 'task', cwd: '/p', prompt: 'go' },
+    { kind: 'task', cwd: '/p', prompt: 'go', agent: 'todo-handoff', worktree: true, sandbox: true },
+    ...ROLES.map(role => ({ kind: 'ticket' as const, cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], role })),
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], role: Role.Review, readOnly: ['/p'] },
+    ...MONITORS.map(m => ({ kind: 'monitor' as const, skill: m.id, cwd: '/p', target: 'https://x/pull/1' })),
+  ]
+  for (const spec of specs) {
+    const prompt = launch(spec).argv.at(-1) ?? ''
+    assert.equal(prompt.split(GENERAL).length, 2, `${spec.kind} ${JSON.stringify(spec)}`)
+  }
 })
 
 test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
@@ -611,7 +627,7 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
   assert.match(told, /^From the hub: Your shell commands run in a sandbox\..*\n\nMy prompt:\ngo$/s, 'the rules go first, the prompt last')
   assert.ok(!(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1) ?? '').includes(SANDBOX), 'no rules without the sandbox')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv.at(-1) ?? ''
-  assert.equal(ticket.split('\n').at(-1), `From the hub: ${SANDBOX}`)
+  assert.equal(ticket.split('\n').at(-1), `From the hub: ${SANDBOX} ${GENERAL}`)
   assert.ok(!(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true }).argv.at(-1) ?? '').includes(SANDBOX))
 })
 
