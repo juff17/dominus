@@ -6,9 +6,9 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 
-import { launch } from '../agents/launch.ts'
+import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { GENERAL } from '../core/prompts/shared.ts'
-import { AGENTS, type PromptId, compose, fileOf, instructions, promptsDir } from './prompts.ts'
+import { AGENTS, type PromptId, bodyOf, compose, fileOf, instructions, promptsDir } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
 beforeEach(() => {
@@ -50,6 +50,26 @@ test('launch adds a task’s or a hand-off’s instructions after the general pr
   assert.equal(ticket.argv!.at(-1), `/dominus:ticket-work https://x/browse/A-1\nFrom the hub: ${GENERAL} TICKET RULES`)
   assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv!.at(-1), `/dominus:pr-babysit https://x/pull/1\nFrom the hub: ${GENERAL}`)
   assert.equal(launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker logs api' }).argv!.at(-1), `/dominus:log-watcher watch docker logs api\nFrom the hub: ${GENERAL}`)
+})
+
+test('the general prompt is the built-in rule until you save your own, which every agent then gets instead', () => {
+  assert.equal(bodyOf('general'), GENERAL, 'Settings opens it with the default text')
+  assert.equal(bodyOf('task'), '', 'the others start blank')
+  mkdirSync(promptsDir(), { recursive: true })
+  writeFileSync(fileOf('general'), 'Keep diffs small.\n')
+  const specs: LaunchSpec[] = [
+    { kind: 'task', cwd: '/p', prompt: 'go' },
+    { kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] },
+    { kind: 'monitor', skill: 'pipe', cwd: '/p', target: 'https://x/actions/runs/1' },
+  ]
+  for (const spec of specs) {
+    const told = launch(spec).argv.at(-1) ?? ''
+    assert.match(told, /From the hub: Keep diffs small\./, spec.kind)
+    assert.ok(!told.includes(GENERAL), spec.kind)
+  }
+  writeFileSync(fileOf('general'), '')
+  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1), 'go', 'an emptied file sends nothing')
+  assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv.at(-1), '/dominus:pr-babysit https://x/pull/1')
 })
 
 const REPO_PROMPTS = fileURLToPath(new URL('../prompts', import.meta.url))

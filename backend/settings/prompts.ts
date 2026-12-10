@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { readTextFile } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { oneLine } from '../core/plain.ts'
+import { GENERAL } from '../core/prompts/shared.ts'
 
 const log = logger('settings')
 
@@ -13,11 +14,17 @@ export const promptsDir = (): string =>
 export const AGENTS = ['task', 'todo-handoff', 'ticket', 'review', 'test'] as const
 export type PromptId = (typeof AGENTS)[number]
 
-export const fileOf = (id: PromptId): string => join(promptsDir(), `${id}.md`)
+export const PROMPTS = ['general', ...AGENTS] as const
+export type PromptFile = (typeof PROMPTS)[number]
 
-export function instructions(id: PromptId): string {
-  const body = readTextFile(fileOf(id), log, 'prompt file unreadable')
-  if (body === undefined) return ''
+export const fileOf = (id: PromptFile): string => join(promptsDir(), `${id}.md`)
+
+export const defaultOf = (id: PromptFile): string => (id === 'general' ? GENERAL : '')
+
+export const bodyOf = (id: PromptFile): string => readTextFile(fileOf(id), log, 'prompt file unreadable') ?? defaultOf(id)
+
+export function instructions(id: PromptFile): string {
+  const body = bodyOf(id)
   return body.replace(/<!--[\s\S]*?-->/g, '').trim()
 }
 

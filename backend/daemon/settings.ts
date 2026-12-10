@@ -1,9 +1,9 @@
 import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { readTextFile, writeAtomic } from '../core/json.ts'
+import { writeAtomic } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
-import { AGENTS as PROMPT_IDS, type PromptId, fileOf } from '../settings/prompts.ts'
+import { PROMPTS as PROMPT_IDS, type PromptFile, bodyOf, fileOf } from '../settings/prompts.ts'
 import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { Context } from './context.ts'
@@ -40,7 +40,7 @@ function check(o: Record<string, unknown>): SettingRow[] {
   return rows
 }
 
-const isPrompt = (id: string): id is PromptId => (PROMPT_IDS as readonly string[]).includes(id)
+const isPrompt = (id: string): id is PromptFile => (PROMPT_IDS as readonly string[]).includes(id)
 
 export function settingsRoutes(ctx: Context): Route[] {
   ctx.resource('/v1/settings', () => fileVersion(settingsFile()))
@@ -75,8 +75,7 @@ export function settingsRoutes(ctx: Context): Route[] {
     route('GET', '/v1/prompts', 'read', () =>
       ok({
         prompts: PROMPT_IDS.map(id => {
-          const body = readTextFile(fileOf(id), ctx.log, 'prompt file unreadable') ?? ''
-          return { id, path: fileOf(id), body }
+          return { id, path: fileOf(id), body: bodyOf(id) }
         }),
       }),
     ),

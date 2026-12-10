@@ -23,7 +23,7 @@ type Row = {
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string }
 
-const PROMPT_NAME: Record<string, string> = { task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
+const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 export function Settings() {

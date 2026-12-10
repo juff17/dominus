@@ -1594,7 +1594,7 @@ paths:
       summary: Save one prompt file
       tags: [Settings]
       parameters:
-        - { in: path, name: promptId, required: true, schema: { type: string, enum: [task, todo-handoff, ticket, review, test] } }
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, task, todo-handoff, ticket, review, test] } }
       requestBody:
         required: true
         content:
@@ -2897,7 +2897,7 @@ components:
       type: object
       required: [id, path, body]
       properties:
-        id: { type: string, enum: [task, todo-handoff, ticket, review, test] }
+        id: { type: string, enum: [general, task, todo-handoff, ticket, review, test] }
         path: { type: string }
         body: { type: string }
 

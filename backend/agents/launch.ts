@@ -1,6 +1,6 @@
 import { basename } from 'node:path'
 import { skillCommand } from '../core/hub-skills.ts'
-import { GENERAL, OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
+import { OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
 import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
@@ -111,12 +111,13 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
     const first = [`${skillCommand(mon.skill)} ${mon.args(target)}`.trim(), extra].filter(Boolean).join(' ')
     const name = spec.name || (mon.id === 'pipe' ? mon.name(target) : `monitor ${mon.name(target)}`)
     const images = imagesLine(imageList(spec.images))
-    const head = [first, ...(spec.lines ?? []), images, `${HUB} ${GENERAL}`].filter(Boolean).join('\n')
+    const general = oneLine(instructions('general')).trim()
+    const head = [first, ...(spec.lines ?? []), images, general && `${HUB} ${general}`].filter(Boolean).join('\n')
     return { prompt: spec.typed ? withTyped(head, spec.typed.label, spec.typed.text) : head, name }
   }
   if (spec.kind === 'ticket') {
     const role = spec.role ?? Role.Work
-    const own = [spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX, ...(spec.hub ?? []), GENERAL, oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
+    const own = [spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX, ...(spec.hub ?? []), oneLine(instructions('general')).trim(), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
     const prompt = [`${skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
@@ -124,7 +125,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   const typed = spec.prompt ?? ''
   const name = spec.name || slug(withoutImages(typed))
   const images = imagesLine(imageList(spec.images))
-  const prompt = spec.kind === 'task' ? compose(spec.agent ?? 'task', typed, [spec.worktree && OWN_WORKTREE, spec.sandbox && SANDBOX, ...(spec.hub ?? []), images, GENERAL]) : typed.trim()
+  const prompt = spec.kind === 'task' ? compose(spec.agent ?? 'task', typed, [spec.worktree && OWN_WORKTREE, spec.sandbox && SANDBOX, ...(spec.hub ?? []), images, instructions('general')]) : typed.trim()
   return { prompt, name }
 }
 
