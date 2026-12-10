@@ -22,7 +22,7 @@ export type Agent = {
   cwd: string
   branch?: string
   state: State
-  need: 'question' | 'permission' | 'input' | 'monitor' | null
+  need: 'question' | 'permission' | 'input' | null
   via?: string
   cmd: string
   since: number
@@ -49,6 +49,7 @@ export type ProposalSummary = {
   agentId: string | null
   isRunning: boolean
   isEditable: boolean
+  isOnApprovals: boolean
   canAlways: boolean
   result: { isOk: boolean; message: string; at: number } | null
 }

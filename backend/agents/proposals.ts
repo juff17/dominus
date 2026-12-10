@@ -76,6 +76,9 @@ const isProposal = (v: unknown): v is Proposal =>
 
 export const waitsOnYou = (p: Pick<Proposal, 'status'>): boolean => p.status !== 'handed'
 
+export const MONITORS_ONLY: ReadonlySet<string> = new Set(['manual', 'deploy'])
+export const onApprovals = (p: Pick<Proposal, 'kind' | 'status'>): boolean => waitsOnYou(p) && !MONITORS_ONLY.has(p.kind)
+
 export const readApprovals = (dir = APPROVALS): Proposal[] => readProposals(dir).filter(waitsOnYou)
 
 export function readProposalFile(id: string, dir = APPROVALS): Proposal | null {

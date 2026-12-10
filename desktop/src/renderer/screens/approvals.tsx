@@ -36,7 +36,7 @@ const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
 
 export function Approvals() {
   const { snapshot } = useLive()
-  const list = snapshot?.proposals ?? []
+  const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
   const handed = snapshot?.handed ?? []
   const notes = snapshot?.notes ?? []
   const chosen = usePinned(list, 'id')

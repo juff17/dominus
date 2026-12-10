@@ -107,18 +107,19 @@ test('a subagent\'s permission prompt names the subagent asking', () => {
   assert.equal(t.items[0].meta, 'dotfiles · tab 2 · agent: Test hub.ts key handling')
 })
 
-test('a monitor that saw a failure is ✗ broke; one asking for a manual step is ▲', () => {
-  const fail = agent('a', 'needs', { need: 'monitor', cmd: '[failed] job 4/9', monitor: true, monitors: [monitor('a:t1', 'action', 'failed')] })
-  const manual = agent('b', 'needs', { need: 'monitor', cmd: '[manual] deploy', monitor: true, monitors: [monitor('b:t1', 'action', 'manual')] })
+test('a monitor that saw a failure is ✗ broke; one asking for a manual step is ▲ in Watch, not Needs you', () => {
+  const fail = agent('a', 'idle', { cmd: '[failed] job 4/9', monitor: true, monitors: [monitor('a:t1', 'action', 'failed')] })
+  const manual = agent('b', 'idle', { cmd: '[manual] deploy', monitor: true, monitors: [monitor('b:t1', 'action', 'manual')] })
   const t = trayItems([fail, manual])
   assert.deepEqual(
     t.items.map(i => [i.section, i.glyph]),
     [
       ['broke', '✗'],
-      ['you', '▲'],
+      ['watch', '▲'],
     ],
   )
   assert.equal(t.items[0].meta, 'dotfiles · PR !14 pipeline')
+  assert.equal(t.counts.you, 0)
 })
 
 test('Settings decides which events count as broke', () => {
@@ -127,9 +128,9 @@ test('Settings decides which events count as broke', () => {
   const before = process.env.AGENT_HUB_SETTINGS
   process.env.AGENT_HUB_SETTINGS = file
   try {
-    const fail = agent('a', 'needs', { need: 'monitor', cmd: '[failed] job', monitor: true, monitors: [monitor('a:t1', 'action', 'failed')] })
-    const gl = agent('b', 'needs', { need: 'monitor', cmd: '[conflicts] main', monitor: true, monitors: [monitor('b:t1', 'action', 'conflicts')] })
-    assert.deepEqual(trayItems([fail, gl]).items.map(i => i.section), ['you', 'broke'])
+    const fail = agent('a', 'idle', { cmd: '[failed] job', monitor: true, monitors: [monitor('a:t1', 'action', 'failed')] })
+    const gl = agent('b', 'idle', { cmd: '[conflicts] main', monitor: true, monitors: [monitor('b:t1', 'action', 'conflicts')] })
+    assert.deepEqual(trayItems([fail, gl]).items.map(i => i.section), ['broke', 'watch'])
   } finally {
     process.env.AGENT_HUB_SETTINGS = before
   }
@@ -177,7 +178,7 @@ test('dismissed items leave the list until they change', () => {
 
 const failing = monitor('s:t1', 'watching', 'failed')
 const watching = agent('s', 'working', { monitor: true, monitors: [failing] })
-const raised = agent('s', 'needs', { need: 'monitor', cmd: '[failed] job 4/9', monitor: true, monitors: [{ ...failing, state: 'action' }] })
+const raised = agent('s', 'idle', { cmd: '[failed] job 4/9', monitor: true, monitors: [{ ...failing, state: 'action' }] })
 
 test('a monitor whose event turns from Watch into an alert rings, though its Watch row was seen', () => {
   const seen = new Set(trayItems([watching]).items.map(i => i.id))
@@ -213,8 +214,7 @@ test('dismissing an alert leaves its monitor in Watch once it is back there', ()
 
 test('every raised monitor of a session is a row; a proposal covering one leaves the others', () => {
   const line = '[failed] flaky id=55 https://github.com/o/r/actions/runs/44/job/55'
-  const two = agent('s1', 'needs', {
-    need: 'monitor',
+  const two = agent('s1', 'idle', {
     cmd: line,
     monitor: true,
     monitors: [
@@ -225,8 +225,8 @@ test('every raised monitor of a session is a row; a proposal covering one leaves
   assert.deepEqual(
     trayItems([two]).items.map(i => [i.section, i.title, i.meta, i.since]),
     [
-      ['broke', line, 'dotfiles · PR !14 pipeline', 2000],
       ['broke', '[crash] boom', 'dotfiles · app logs', 3000],
+      ['broke', line, 'dotfiles · PR !14 pipeline', 2000],
     ],
   )
   const retry = proposal('retry', { job: { id: '55', name: 'flaky' } })
@@ -321,12 +321,13 @@ function proposal(kind: string, extra: object = {}): Proposal {
   return { ...fake, ...extra }
 }
 
-test('proposals are rows with their own buttons, a reply showing its text', () => {
+test('proposals are rows with their own buttons, a reply showing its text; manual jobs and deployments stay on Monitors', () => {
   const babysit = agent('s1', 'idle', { repo: 'ci-playground' })
   const ps = [
     proposal('reply', { title: 'Reply to @alice on auth.py:42', body: 'Good catch, see 3f9a1c2.' }),
     proposal('push', { title: 'Push 2 commits to feat', local: 'babysit/128', branch: 'feat', commits: [{ added: 6, removed: 2 }, { added: 12, removed: 4 }] }),
     proposal('manual', { title: 'Run deploy:staging', job: { name: 'deploy:staging', stage: 'deploy' } }),
+    proposal('deploy', { title: 'Approve production', job: { name: 'production' } }),
     proposal('retry', { job: { name: 'test:integration', reason: 'runner lost connection' } }),
   ]
   const t = trayItems([babysit], new Set(), new Set(), [], ps)
@@ -336,13 +337,12 @@ test('proposals are rows with their own buttons, a reply showing its text', () =
     [
       ['you', '↩', 'Reply to @alice on auth.py:42', 'ci-playground !128 · babysit · reply', ['post', 'edit', 'skip']],
       ['you', '↑', 'Push 2 commits to feat', 'ci-playground !128 · babysit/128 → feat · +18 −6', ['push', 'review', 'go']],
-      ['you', '▶', 'Run deploy:staging', 'ci-playground !128 · deploy stage', ['run', 'skip']],
       ['broke', '✗', 'test:integration failed, looks flaky', 'ci-playground !128 · runner lost connection', ['retry', 'go']],
     ],
   )
   assert.equal(rows[0].preview, 'Good catch, see 3f9a1c2.')
   assert.equal(rows[0].agent, 's1', 'Go finds the session that proposed it')
-  assert.equal(t.counts.you, 3)
+  assert.equal(t.counts.you, 2)
   assert.equal(t.counts.broke, 1)
 })
 
@@ -468,7 +468,7 @@ test('↗ on a monitor opens what its latest event names, else the PR it watches
 
 test('a job a proposal covers shows once: the watcher’s own line about it is left out', () => {
   const line = '[failed] flaky id=55 https://github.com/o/r/actions/runs/44/job/55'
-  const watcher = agent('s1', 'needs', { need: 'monitor', cmd: line, monitor: true, monitors: [{ ...monitor('s1:t1', 'action', 'failed'), event: { tag: 'failed', line, at: 2000 } }] })
+  const watcher = agent('s1', 'idle', { cmd: line, monitor: true, monitors: [{ ...monitor('s1:t1', 'action', 'failed'), event: { tag: 'failed', line, at: 2000 } }] })
   const retry = proposal('retry', { pr: GH, job: { id: '55', run_id: 44, name: 'flaky' } })
   assert.deepEqual(
     trayItems([watcher], new Set(), new Set(), [], [retry]).items.map(i => i.title),
@@ -599,8 +599,7 @@ const mon = (session: string, task: string, state: Monitor['state'], tag: string
 test('dismiss reviews the session only for its Done row or its last alert; a Watch row or a prompt is only hidden', async () => {
   const reviewed = (id: string) => existsSync(join(TMP, 'agent-hub', 'reviewed', id))
   const s = fake('s', {
-    state: 'needs',
-    need: 'monitor',
+    state: 'idle',
     monitor: true,
     monitors: [mon('s', 't1', 'watching', 'comment', 5), mon('s', 't2', 'action', 'failed', 6), mon('s', 't3', 'action', 'crash', 7)],
   })
@@ -608,7 +607,7 @@ test('dismiss reviews the session only for its Done row or its last alert; a Wat
   const d = fake('d', { state: 'done', cmd: 'Merged.' })
   const agents = [s, p, d]
   const ids = trayItems(agents).items.map(i => i.id)
-  assert.deepEqual(ids.filter(i => i.includes(':s:')), ['m:s:t2:6', 'm:s:t3:7', 'mw:s:t1:5'])
+  assert.deepEqual(ids.filter(i => i.includes(':s:')), ['m:s:t3:7', 'm:s:t2:6', 'mw:s:t1:5'])
   for (const id of ['mw:s:t1:5', 'm:s:t2:6']) {
     assert.deepEqual(await act('dismiss', id, agents), { ok: true, message: 'Dismissed' })
     assert.equal(reviewed('s'), false, `${id} only hides its row`)

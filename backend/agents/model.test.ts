@@ -308,17 +308,26 @@ test('a task agent waiting on its tests with a Monitor keeps its lane, and its m
   assert.equal(monitorsOf([a]).length, 1)
 })
 
-test('a monitor needs action when its last event needs a person', () => {
+test('a monitor needs action when its last event needs a person, but its agent stays out of Needs you', () => {
   const t = feed([...babysit, user(8, notification('b5sky', '[failed] lint on job 4/9'))])
   const a = classify({ session: session('idle'), t, alive: () => true, now: at(10) })
   assert.equal(a.monitors[0].state, 'action')
-  assert.equal(a.state, 'needs')
-  assert.equal(a.need, 'monitor')
-  assert.equal(a.cmd, '[failed] lint on job 4/9')
-  assert.equal(lanes([a]).needs.length, 1)
+  assert.notEqual(a.state, 'needs')
+  assert.equal(a.need, null)
+  assert.equal(lanes([a]).needs.length, 0)
+  assert.equal(monitorsOf([a])[0].state, 'action')
   const seen = classify({ session: session('idle'), t, alive: () => true, reviewedAt: at(9), now: at(10) })
   assert.equal(seen.monitors[0].state, 'watching')
   assert.notEqual(seen.state, 'needs')
+})
+
+test('a pipeline monitor waiting on a manual job leaves Needs you to its permission prompt', () => {
+  const t = feed([...babysit, user(8, notification('b5sky', '[manual] deploy:staging is waiting id=812'))])
+  const idle = classify({ session: session('idle'), t, alive: () => true, now: at(10) })
+  assert.deepEqual([idle.monitors[0].state, idle.state === 'needs', lanes([idle]).needs.length], ['action', false, 0])
+  const asking = feed([...babysit, user(8, notification('b5sky', '[manual] deploy:staging is waiting id=812')), assistant(9, [tool('t1', 'Bash', { command: 'gh pr view' })])])
+  const waiting = classify({ session: session('waiting'), t: asking, alive: () => true, now: at(10) })
+  assert.deepEqual([waiting.state, waiting.need, lanes([waiting]).needs.length], ['needs', 'permission', 1])
 })
 
 test('a logger’s crash, OOM, restart or BackOff is a crash event; its other status lines stay status', () => {
@@ -353,7 +362,8 @@ test('a logger’s crash, OOM, restart or BackOff is a crash event; its other st
     user(5, notification('lg1', '[status] api: exited, exit code 137 (OOM killed)')),
   ]
   const a = classify({ session: session('idle'), t: feed(logger), alive: () => true, now: at(10) })
-  assert.deepEqual([a.monitors[0].kind, a.monitors[0].event!.tag, a.monitors[0].state, a.state], ['log-watcher', 'crash', 'action', 'needs'])
+  assert.deepEqual([a.monitors[0].kind, a.monitors[0].event!.tag, a.monitors[0].state], ['log-watcher', 'crash', 'action'])
+  assert.notEqual(a.state, 'needs')
 })
 
 test('a tag left out of Settings’ Count as needing you doesn’t raise a monitor', () => {

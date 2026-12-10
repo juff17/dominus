@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { readdirSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { lanes, monitorsOf } from '../../agents/board.ts'
+import { type StripMonitor, lanes, monitorsOf } from '../../agents/board.ts'
 import { brokeTags } from '../../agents/classify.ts'
 import type { Agent, Monitor } from '../../agents/classify.ts'
 import { logger, onceLogger, warnOnce } from '../../core/log.ts'
@@ -12,7 +12,7 @@ import { TRAY_LISTS } from '../../core/paths.ts'
 import { t } from '../../core/text.ts'
 import { load as settings } from '../../settings/settings.ts'
 import { ago } from '../../core/plain.ts'
-import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
+import { type Proposal, onApprovals, waitsOnYou } from '../../agents/proposals.ts'
 import { approvalRow, handedRow } from './approvals.ts'
 import { monitorLink } from './links.ts'
 import { type ApprovalRow, type MonitorRow, type Row, type Section, agentOf, asker, place, row, where } from './rows.ts'
@@ -35,25 +35,21 @@ export type TrayItems = {
 }
 
 const monitorRow = (section: Section, glyph: string, m: Monitor, a: Agent, title: string, meta: string, since: number): MonitorRow => ({
-  ...row(section, glyph, `${section === 'watch' ? 'mw' : 'm'}:${m.key}:${m.event?.at ?? 0}`, a, title, meta, since, ['go']),
+  ...row(section, glyph, `${m.state === 'action' ? 'm' : 'mw'}:${m.key}:${m.event?.at ?? 0}`, a, title, meta, since, ['go']),
   link: monitorLink(m),
 })
 
 const promptKey = (a: Pick<Agent, 'via' | 'cmd'>): string => createHash('sha1').update(`${a.via}\n${a.cmd}`).digest('hex').slice(0, 8)
 
-function needsRows(a: Agent, brokeSet: ReadonlySet<string>, repeats: (m: Monitor) => boolean): Row[] {
-  const raised = a.need === 'monitor' ? a.monitors.filter(m => m.state === 'action') : []
-  if (raised.length)
-    return raised
-      .filter(m => !repeats(m))
-      .map(m => {
-        const broke = brokeSet.has(m.event?.tag ?? '')
-        const title = m.event?.line ?? m.description
-        return monitorRow(broke ? 'broke' : 'you', broke ? '✗' : '▲', m, a, title, `${place(a)} · ${m.description}`, m.event?.at ?? a.since)
-      })
+function needsRows(a: Agent): Row[] {
   if (a.need === 'permission') return [row('you', '▲', `p:${a.id}:${promptKey(a)}:${a.since}`, a, a.cmd, asker(a), a.since, ['allow', 'deny', 'go'])]
   if (a.need === 'question') return [row('you', '?', `q:${a.id}:${a.since}`, a, a.cmd, asker(a), a.since, ['go'])]
   return [row('you', '▲', `i:${a.id}:${a.since}`, a, a.cmd, `${place(a)} · ${where(a)}`, a.since, ['go'])]
+}
+
+function raisedRow(m: StripMonitor<Agent>, brokeSet: ReadonlySet<string>): MonitorRow {
+  const broke = brokeSet.has(m.event?.tag ?? '')
+  return monitorRow(broke ? 'broke' : 'watch', broke ? '✗' : '▲', m, m.agent, m.event?.line ?? m.description, `${place(m.agent)} · ${m.description}`, m.event?.at ?? m.agent.since)
 }
 
 const wasSeen = (seen: ReadonlySet<string>, id: string): boolean => seen.has(id) || (id.startsWith('mw:') && seen.has(`m:${id.slice(3)}`))
@@ -80,16 +76,21 @@ export function trayItems(
   const byLane = lanes(agents)
   const brokeSet = brokeTags()
   const buttons = settings()['approvals.trayButtons']
-  const waiting = approvals.filter(waitsOnYou)
+  const waiting = approvals.filter(onApprovals)
   const proposed = new Set(waiting.map(p => String(p.job?.id ?? '')).filter(Boolean))
   const repeats = (m: Monitor) => proposed.has(m.event?.line?.match(/\bid=(\S+)/)?.[1] ?? '')
-  const watched = monitorsOf(agents).filter(m => m.state !== 'action' && m.state !== 'ended')
+  const asking = new Set(byLane.needs.map(a => a.id))
+  const live = monitorsOf(agents).filter(m => m.state !== 'ended')
+  const raised = live.filter(m => m.state === 'action' && !asking.has(m.agent.id) && !repeats(m))
+  const watched = live.filter(m => m.state !== 'action')
   const rows: (Row | MonitorRow | ApprovalRow)[] = [
     ...waiting.map(p => approvalRow(p, agents, buttons)),
-    ...byLane.needs.flatMap(a => needsRows(a, brokeSet, repeats)),
+    ...byLane.needs.flatMap(needsRows),
+    ...raised.filter(m => brokeSet.has(m.event?.tag ?? '')).map(m => raisedRow(m, brokeSet)),
     ...notes.map(n => noteRow(n, agents)),
     ...byLane.working.map(a => row('work', '✻', `w:${a.id}:${a.stateSince}`, a, a.title, `${place(a)} · ${a.cmd}`, a.stateSince, ['go'])),
     ...approvals.filter(p => !waitsOnYou(p)).map(p => handedRow(p, agents)),
+    ...raised.filter(m => !brokeSet.has(m.event?.tag ?? '')).map(m => raisedRow(m, brokeSet)),
     ...watched.map(m => {
       const stale = m.state === 'stale'
       const meta = `${place(m.agent)} · ${m.description}${stale ? ` · ${t('tray.where.goneQuiet')}` : ''}`
