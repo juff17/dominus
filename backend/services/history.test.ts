@@ -20,13 +20,20 @@ function spawner(out = 'backgrounded · job-9\n') {
   const calls: Spawned[] = []
   const spawn = (cmd: string, args: string[], opts: { cwd: string }): BgChild => {
     calls.push({ cmd, args, cwd: opts.cwd })
+    let onData: (chunk: string) => void = () => {}
+    let onClose: (code: number) => void = () => {}
     const child: BgChild = {
-      stdout: { on: (_e, l) => setImmediate(() => l(out)) },
+      stdout: { on: (_e, l) => { onData = l } },
       stderr: { on: () => {} },
-      on: ((e: string, l: (x: unknown) => void) => {
-        if (e === 'close') setTimeout(() => l(0), 5)
+      on: ((e: string, l: (x: number) => void) => {
+        if (e === 'close') onClose = l
       }) as BgChild['on'],
-      unref: () => {},
+      unref: () => {
+        setImmediate(() => {
+          onData(out)
+          onClose(0)
+        })
+      },
     }
     return child
   }
