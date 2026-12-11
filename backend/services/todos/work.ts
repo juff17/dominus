@@ -4,6 +4,10 @@ import { errorMessage, logger } from '../../core/log.ts'
 import { clean } from '../../core/plain.ts'
 import { t } from '../../core/text.ts'
 import { type BgSpawn, launch } from '../../agents/launch.ts'
+import { isCheckout } from '../../agents/sandbox.ts'
+import { newWorktree } from '../../agents/worktree.ts'
+import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
+import { type Runner, run as runProc } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { startInBackground } from '../launch.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
@@ -11,6 +15,7 @@ import { type Here, type Item, change, filingState, filingTimeoutMs, handoffPlac
 import { sandboxed } from '../../agents/sandbox-policy.ts'
 
 const log = logger('todo')
+const bounded: Runner = (args, opts) => runProc(args, { timeout: 30_000, ...opts })
 
 export type TodoWorld = {
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
@@ -21,6 +26,8 @@ export type TodoWorld = {
   node: string
   todoCli: string
   sandboxHost?: (localSockets: boolean) => string | null
+  run?: Runner
+  home?: string
 }
 
 export type HandoffHow = { worktree: boolean; model: string }
@@ -83,10 +90,17 @@ export function todoServices(w: TodoWorld): TodoServices {
 
   async function handOffOne(item: Item, at: Here, how: HandoffHow): Promise<HandedOff> {
     const values = w.settings()
-    const spec = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
-    if (!spec) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
-    const plan = launch({ ...spec, sandbox: sandboxed('todo', values) })
-    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: item.id, kind: 'agent' })
+    const asked = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
+    if (!asked) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
+    let spec = { ...asked, sandbox: sandboxed('todo', values) }
+    let plan = launch(spec)
+    if (plan.refused && spec.worktree && isCheckout(spec.cwd)) {
+      const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, spec.cwd, plan.name, dir => `worktree-${dir}`)
+      if ('err' in made) return { error: t('agents.sandbox.worktreeFailed', { path: spec.cwd, err: made.err }) }
+      spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
+      plan = launch(spec)
+    }
+    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, { id: item.id, kind: 'agent' })
     if (r.refused) return { error: r.refused }
     if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
     if (r.err) return { error: t('todo.handOff.bgFailed', { out: clean(r.out).trim().slice(0, 120) }) }

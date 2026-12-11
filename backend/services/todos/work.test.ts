@@ -1,7 +1,18 @@
 import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import { mkdtempSync, realpathSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { CONF } from '../../core/paths.ts'
+import { MADE_WORKTREE, OWN_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { todoServices } from './work.ts'
+import type { Item } from './store.ts'
+
+const scratch = mkdtempSync(join(tmpdir(), 'todo-work-test-'))
+process.env.TODO_FILE = join(scratch, 'todos.json')
+process.env.AGENT_HUB_SETTINGS = join(scratch, 'settings.json')
+const { todoServices } = await import('./work.ts')
 
 const svc = todoServices({ spawn: () => assert.fail('nothing runs'), kill: () => assert.fail('nothing is killed'), isFiler: () => false, settings: () => ({}) as Settings, claude: () => 'claude', node: 'node', todoCli: 'dominus-todo' })
 
@@ -15,4 +26,68 @@ test('what a hand-off says once the agents start, or fail to', () => {
   assert.deepEqual(said(svc.handoffResult([], ['One: x', 'Two: y'])), ['bad', "couldn't start One: x; Two: y"])
   assert.deepEqual(said(svc.handoffResult([], [])), ['ok', 'Handed 0 todos to agents in the background'])
   assert.deepEqual(said(svc.handoffResult([a], [], new Error('EROFS'))), ['bad', 'EROFS'])
+})
+
+const checkout = realpathSync(dirname(CONF))
+const item: Item = { id: 'abc1', title: 'Tidy the prompts', cat: 'task', note: '', created: 1, done: null, root: checkout, repo: 'dominus' }
+const here = { folder: checkout, root: checkout, repo: 'dominus', worktree: '', branch: '' }
+const sandboxedSettings = () => ({ 'sandbox.agents': 'all', 'worktree.fetch': false }) as unknown as Settings
+
+function world(gitOk: boolean) {
+  const git: string[][] = []
+  const spawned: { args: readonly string[]; cwd: string }[] = []
+  const w = todoServices({
+    spawn: (_cmd, args, opts) => {
+      spawned.push({ args, cwd: String(opts.cwd) })
+      const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
+      setImmediate(() => {
+        child.stdout.emit('data', 'backgrounded job-1\n')
+        child.emit('close', 0)
+      })
+      return child as never
+    },
+    kill: () => assert.fail('nothing is killed'),
+    isFiler: () => false,
+    settings: sandboxedSettings,
+    claude: () => 'claude',
+    node: 'node',
+    todoCli: 'dominus-todo',
+    home: scratch,
+    run: async args => {
+      git.push(args)
+      if (args.includes('worktree')) return gitOk ? { ok: true, out: '', err: '', exit: 0 } : { ok: false, out: '', err: 'fatal: not allowed', exit: 128 }
+      return { ok: true, out: '', err: '', exit: 0 }
+    },
+  })
+  return { w, git, spawned }
+}
+
+test('a sandboxed hand-off in the Dominus checkout starts in a worktree made for it', async () => {
+  const { w, git, spawned } = world(true)
+  const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
+  assert.equal(r.error, undefined)
+  const add = git.find(a => a.includes('worktree'))
+  assert.ok(add, 'a worktree is made')
+  const path = add[add.indexOf('-b') + 2]
+  assert.equal(dirname(path), join(checkout, '.claude', 'worktrees'))
+  assert.equal(spawned.length, 1)
+  assert.equal(spawned[0].cwd, path)
+  const prompt = spawned[0].args.at(-1) ?? ''
+  assert.ok(prompt.includes(MADE_WORKTREE))
+  assert.ok(!prompt.includes(OWN_WORKTREE))
+})
+
+test("a sandboxed hand-off in the checkout says so when the worktree can't be made", async () => {
+  const { w, spawned } = world(false)
+  const r = await w.handOffOne(item, here, { worktree: true, model: 'opus' })
+  assert.match(r.error ?? '', /Couldn't make a worktree .*not allowed/)
+  assert.equal(spawned.length, 0)
+})
+
+test('a sandboxed hand-off on this branch in the checkout is still refused', async () => {
+  const { w, git, spawned } = world(true)
+  const r = await w.handOffOne(item, here, { worktree: false, model: 'opus' })
+  assert.match(r.error ?? '', /Dominus itself/)
+  assert.equal(git.length, 0)
+  assert.equal(spawned.length, 0)
 })
