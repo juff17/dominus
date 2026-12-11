@@ -1,0 +1,94 @@
+import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
+import { join } from 'node:path'
+import type { Past } from '../agents/history.ts'
+import { type BgSpawn, type TaskSpec, launch } from '../agents/launch.ts'
+import { sandboxed } from '../agents/sandbox-policy.ts'
+import { findTranscript } from '../agents/tail.ts'
+import { WORKTREE_PATH, reopenWorktree } from '../agents/worktree.ts'
+import type { Logger } from '../core/log.ts'
+import { brief, clean } from '../core/plain.ts'
+import type { Runner } from '../core/proc.ts'
+import { t } from '../core/text.ts'
+import { load as settings } from '../settings/settings.ts'
+import { startInBackground } from './launch.ts'
+import { type Result, bad, info, ok } from './result.ts'
+
+export type Where = 'same' | 'new'
+export const WHERE: readonly Where[] = ['same', 'new']
+
+export type ReopenWorld = {
+  run: Runner
+  spawn: BgSpawn
+  claude: string
+  claudeDir: string
+  log: Pick<Logger, 'info' | 'warn' | 'error'>
+  now?: () => number
+  home?: string
+  fetchFirst?: () => boolean
+  sandboxHost?: (localSockets: boolean) => string | null
+  values?: () => Readonly<Record<string, unknown>>
+}
+
+export type ReopenRefusal = { code: 'folder-gone' | 'no-worktree' | 'repo-gone'; message: string }
+
+export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title'>, where: Where): ReopenRefusal | null {
+  if (where === 'same') return p.hasFolder ? null : { code: 'folder-gone', message: t('desktop.history.folderGone', { path: p.cwd }) }
+  const repo = p.cwd.match(WORKTREE_PATH)?.[1]
+  if (!repo) return { code: 'no-worktree', message: t('desktop.history.noWorktree', { title: p.title }) }
+  if (!existsSync(repo)) return { code: 'repo-gone', message: t('desktop.history.repoGone', { path: repo }) }
+  return null
+}
+
+export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readonly<Record<string, unknown>> = settings()): TaskSpec {
+  return {
+    kind: 'task',
+    cwd,
+    resume: p.id,
+    name: p.title,
+    model: String(v['newAgent.task.model'] ?? ''),
+    mode: String(v['newAgent.task.mode'] ?? ''),
+    effort: String(v['newAgent.task.effort'] ?? ''),
+    chrome: v['newAgent.task.chrome'] === 'on',
+    sandbox: sandboxed('task', v),
+  }
+}
+
+function carryTranscript(w: ReopenWorld, p: Pick<Past, 'id' | 'cwd'>, to: string): string | null {
+  const projects = join(w.claudeDir, 'projects')
+  const from = findTranscript(projects, { sessionId: p.id, cwd: p.cwd })
+  if (!from) return t('desktop.history.transcriptGone')
+  const dir = join(projects, to.replace(/[^a-zA-Z0-9]/g, '-'))
+  try {
+    mkdirSync(dir, { recursive: true })
+    copyFileSync(from, join(dir, `${p.id}.jsonl`))
+    return null
+  } catch (err) {
+    w.log.error('transcript not copied', { id: p.id, path: dir, err })
+    return err instanceof Error ? err.message : String(err)
+  }
+}
+
+export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Result<{ jobId: string }>> {
+  const refused = reopenRefusal(p, where)
+  if (refused) {
+    w.log.info('agent not reopened', { id: p.id, where, reason: refused.code })
+    return { ...info(refused.message, refused.code), data: { jobId: '' } }
+  }
+  let cwd = p.cwd
+  if (where === 'new') {
+    const made = await reopenWorktree({ run: w.run, log: w.log, fetch: w.fetchFirst?.() }, p.cwd, p.branch)
+    if ('err' in made) return { ...bad(t('desktop.history.worktreeFailed', { err: brief(made.err) })), data: { jobId: '' } }
+    if (made.isMoved) {
+      const why = carryTranscript(w, p, made.path)
+      if (why) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(why) })), data: { jobId: '' } }
+    }
+    cwd = made.path
+  }
+  const spec = reopenSpec(p, cwd, w.values?.() ?? settings())
+  const plan = launch(spec)
+  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: 'agent', fields: { reopen: where } })
+  const data = { jobId: r.jobId }
+  if (r.refused) return { ...bad(r.refused), data }
+  if (!r.ran || r.err) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(r.err || clean(r.out).trim()) })), data }
+  return { ...ok(t(where === 'new' ? 'desktop.history.reopenedNew' : 'desktop.history.reopened', { title: p.title, path: cwd })), data }
+}

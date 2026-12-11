@@ -67,6 +67,7 @@ tags:
   - name: Settings
   - name: Media
   - name: Notes
+  - name: History
 
 paths:
   /v1/health:
@@ -1680,6 +1681,101 @@ paths:
         '204': { description: Dismissed }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/history:
+    get:
+      operationId: listHistory
+      x-scope: read
+      summary: Past background agents, newest end first
+      description: |
+        Every background agent Dominus has listed that finished, was closed or
+        failed and is off the board, while its transcript still exists. Kept
+        across restarts. Entries removed from History are left out.
+      tags: [History]
+      parameters:
+        - { in: query, name: q, schema: { type: string }, description: Only those whose title, repo, worktree, branch or ticket holds this, case ignored }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The past agents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [agents, total]
+                properties:
+                  agents: { type: array, items: { $ref: '#/components/schemas/PastAgent' } }
+                  total: { type: integer, description: How many match, before the limit }
+
+  /v1/history/{agentId}:
+    delete:
+      operationId: removeFromHistory
+      x-scope: act
+      summary: Hide a past agent from History; its transcript stays on disk
+      tags: [History]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/history/{agentId}/transcript:
+    get:
+      operationId: getHistoryTranscript
+      x-scope: read
+      summary: A past agent's conversation, newest turn first, a page at a time
+      tags: [History]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+        - { in: query, name: cursor, schema: { type: string }, description: The nextCursor of the page before }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 200, default: 50 } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: One page
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TranscriptPage' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/history/{agentId}/reopen:
+    post:
+      operationId: reopenAgent
+      x-scope: spawn
+      summary: Resume a past agent's session in the background
+      description: |
+        Runs `claude --bg --resume <session>` with the settings and sandbox a
+        new task gets, so the conversation carries on and the agent shows on
+        the board. `same` uses its own folder and is refused (409
+        folder-gone) when that folder is gone. `new` makes a worktree first:
+        where the old one was, on its old branch (or from origin's default
+        branch when that is gone too), or beside it on a new branch from its
+        tip when the old one still exists. It is refused (409 no-worktree)
+        for an agent that didn't run in a worktree.
+      tags: [History]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }, { $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                where: { type: string, enum: [same, new], default: same }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
 components:
   parameters:
     ChangeBase:
@@ -2403,6 +2499,24 @@ components:
         isSandboxed: { type: boolean }
         inWorktree: { type: boolean }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
+
+    PastAgent:
+      type: object
+      required: [id, jobId, title, repo, worktree, branch, ticket, cwd, prompt, startedAt, endedAt, how, hasFolder]
+      properties:
+        id: { type: string, description: The Claude Code session id }
+        jobId: { type: string }
+        title: { type: string }
+        repo: { type: string }
+        worktree: { type: string, description: The worktree folder's name, or empty }
+        branch: { type: string, description: The git branch its transcript last named, or empty }
+        ticket: { type: string, description: The ticket key it was started on, or empty }
+        cwd: { type: string }
+        prompt: { type: string }
+        startedAt: { type: number }
+        endedAt: { type: number, description: When its transcript last changed }
+        how: { type: string, enum: [finished, closed, failed] }
+        hasFolder: { type: boolean, description: Whether its folder still exists }
 
     TranscriptPage:
       type: object

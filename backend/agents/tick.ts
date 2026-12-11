@@ -14,7 +14,7 @@ import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes
 import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
-import { parseJobs, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
+import { type Job, allJobs, isFinished, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
 import { respawnOnce } from './respawn.ts'
 
 export const TICK_MS = 1000
@@ -63,6 +63,7 @@ export type AgentdOptions = {
   review?: ReviewChecker
   onState?: (state: AgentdState) => void
   onStep?: (at: number) => void
+  onJobs?: (jobs: Job[]) => void
 }
 
 export function oneEach(agents: Agent[]): Agent[] {
@@ -98,6 +99,7 @@ export function createAgentd({
   review: checker,
   onState,
   onStep,
+  onJobs,
 }: AgentdOptions = {}): Agentd {
   const SESSIONS = join(claudeDir, 'sessions')
   const REVIEWED = join(state, 'reviewed')
@@ -178,18 +180,24 @@ export function createAgentd({
 
   function readJobs(text: string | null, live: Set<string>): void {
     if (text === null) return
-    let jobs: ReturnType<typeof parseJobs> = null
+    let all: Job[] | null = null
     try {
-      jobs = parseJobs(JSON.parse(text))
+      all = allJobs(JSON.parse(text))
     } catch (err) {
       warnOnce(log, 'agent list unreadable', err, { cmd: [CLAUDE, ...LIST_JOBS] })
       return
     }
-    if (!jobs) {
+    if (!all) {
       warnOnce(log, 'agent list unreadable', new Error('not a list'), { cmd: [CLAUDE, ...LIST_JOBS] })
       return
     }
+    const jobs = all.filter(j => !isFinished(j))
     jobsKnown = true
+    try {
+      onJobs?.(all)
+    } catch (err) {
+      warnOnce(log, 'history not recorded', err, {})
+    }
     const keys = new Set<string>()
     const at = now()
     stopped = stoppedJobs(jobs, live, at).flatMap(j => {

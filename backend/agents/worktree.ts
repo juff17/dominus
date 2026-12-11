@@ -99,3 +99,49 @@ export async function ticketWorktree(io: Io, cwd: string, key: string, fresh: st
   const made = await newWorktree({ ...io, fetch: false }, repo, fresh, dir => dir)
   return 'err' in made ? made : { ...made, found: false }
 }
+
+export const WORKTREE_PATH = /^(.*)\/\.claude\/worktrees\/([^/]+)$/
+
+export type Reopened = { path: string; branch: string; isMoved: boolean } | { err: string }
+
+export async function reopenWorktree(io: Io, cwd: string, branch: string): Promise<Reopened> {
+  const m = cwd.match(WORKTREE_PATH)
+  if (!m) return { err: `${cwd} is not a worktree` }
+  const repo = m[1] ?? ''
+  const dir = m[2] ?? ''
+  const commit = async (ref: string) => (await io.run(['git', '-C', repo, 'rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).ok
+  const remote = await fetchOrigin(io, repo)
+  const local = Boolean(branch) && (await commit(`refs/heads/${branch}`))
+  const tracked = !local && Boolean(branch) && remote && (await commit(`refs/remotes/origin/${branch}`))
+  const add = async (args: string[], path: string, name: string): Promise<Reopened | string> => {
+    const r = await io.run(['git', '-C', repo, 'worktree', 'add', ...args])
+    if (r.ok) {
+      io.log.info('agent worktree made', { id: dir, path, branch: name })
+      return { path, branch: name, isMoved: path !== cwd }
+    }
+    return (r.err || r.out).trim()
+  }
+  const name = branch || `worktree-${dir}`
+  if (!existsSync(cwd)) {
+    const pruned = await io.run(['git', '-C', repo, 'worktree', 'prune'])
+    if (!pruned.ok) io.log.warn('worktrees not pruned', { path: repo, err: (pruned.err || pruned.out).trim() })
+    const args = local ? [cwd, name] : tracked ? ['--track', '-b', name, cwd, `origin/${name}`] : ['--no-track', '-b', name, cwd, remote ? await originDefault(io, repo) : 'HEAD']
+    const made = await add(args, cwd, name)
+    if (typeof made !== 'string') return made
+    io.log.error('agent worktree not made', { id: dir, branch: name, err: made })
+    return { err: made }
+  }
+  const head = await io.run(['git', '-C', cwd, 'rev-parse', 'HEAD'])
+  if (!head.ok) return { err: (head.err || head.out).trim() }
+  let err = ''
+  for (let n = 2; n <= 9; n++) {
+    const path = join(worktrees(repo), `${dir}-${n}`)
+    if (existsSync(path)) continue
+    const made = await add(['--no-track', '-b', `${name}-${n}`, path, head.out.trim()], path, `${name}-${n}`)
+    if (typeof made !== 'string') return made
+    err = made
+    if (!/already exists/.test(err)) break
+  }
+  io.log.error('agent worktree not made', { id: dir, err })
+  return { err: err || 'every name is taken' }
+}

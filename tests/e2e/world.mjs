@@ -44,6 +44,15 @@ if (args[0] === 'agents') {
   process.stdout.write('attached to ' + args[1] + '\\r\\n> ')
   process.stdin.on('data', d => process.stdout.write(d))
   setInterval(() => {}, 1000)
+} else if (args[0] === '--bg' && args[1] === '--resume') {
+  const list = jobs()
+  const j = list.find(x => x.sessionId === args[2])
+  j.pid = Number(process.env.E2E_AGENT_PID)
+  j.state = 'running'
+  j.cwd = process.cwd()
+  writeFileSync(jobsFile, JSON.stringify(list))
+  session(j.sessionId, j.id, j.cwd, j.name, 'carry on')
+  process.stdout.write('backgrounded · ' + j.id + '\\n  claude attach ' + j.id + '    open in this terminal\\n')
 } else if (args[0] === '--bg') {
   const name = args.includes('--name') ? args[args.indexOf('--name') + 1] : ''
   const prompt = args.at(-1)
@@ -248,6 +257,11 @@ export async function world() {
   ])
   jobs.push({ kind: 'background', id: 'job-stopped', sessionId: 's-stopped', name: 'nightly', cwd: web, startedAt: min(300) })
   box.write(join(projects, slug(web), 's-stopped.jsonl'), `${JSON.stringify(user(min(300), 'Run the nightly checks'))}\n`)
+  jobs.push({ kind: 'background', id: 'job-past', sessionId: 's-past', name: 'login-retry', nameSource: 'peer', cwd: api, startedAt: min(500), state: 'done' })
+  box.write(join(projects, slug(api), 's-past.jsonl'), `${[user(min(500), 'Retry the login on a 502\nTicket: TB-61 (jira)'), assistant(min(480), text('Done: it retries twice.'))].map(e => JSON.stringify(e)).join('\n')}\n`)
+  const lost = join(root, 'projects', 'web', '.claude', 'worktrees', 'TB-62-lost')
+  jobs.push({ kind: 'background', id: 'job-lost', sessionId: 's-lost', name: 'lost-worktree', nameSource: 'peer', cwd: lost, startedAt: min(700), state: 'stopped' })
+  box.write(join(projects, slug(lost), 's-lost.jsonl'), `${JSON.stringify(user(min(700), 'Tidy the web build'))}\n`)
   writeFileSync(join(root, 'jobs.json'), JSON.stringify(jobs))
 
   for (const name of ['dotfiles', 'gad-clone']) {

@@ -677,6 +677,36 @@ test('notes: dismissed by id', async () => {
   assert.ok(!readdirSync(notes).includes('note-2.json'))
 })
 
+test('history: past agents are listed and searched, read, reopened in place, refused when their folder is gone, and removed', async () => {
+  const listed = await until('history', async () => {
+    const r = (await get('/v1/history')).body
+    return r.agents.length >= 2 ? r : null
+  })
+  const byId = Object.fromEntries(listed.agents.map(p => [p.id, p]))
+  assert.deepEqual([byId['s-past'].how, byId['s-past'].ticket, byId['s-past'].hasFolder], ['finished', 'TB-61', true])
+  assert.deepEqual([byId['s-lost'].how, byId['s-lost'].worktree, byId['s-lost'].hasFolder], ['closed', 'TB-62-lost', false])
+  assert.ok(!byId['s-done'], 'a live agent is not in History')
+  assert.deepEqual((await get('/v1/history?q=tb-62')).body.agents.map(p => p.id), ['s-lost'])
+
+  const page = (await get('/v1/history/s-past/transcript')).body
+  assert.equal(page.turns[0].text, 'Done: it retries twice.')
+
+  const gone = await post('/v1/history/s-lost/reopen', { where: 'same' })
+  assert.deepEqual([gone.status, gone.body.type], [409, 'folder-gone'])
+  const notTree = await post('/v1/history/s-past/reopen', { where: 'new' })
+  assert.deepEqual([notTree.status, notTree.body.type], [409, 'no-worktree'])
+
+  assert.equal((await del('/v1/history/s-lost')).status, 204)
+  assert.ok(!(await get('/v1/history')).body.agents.some(p => p.id === 's-lost'))
+  assert.equal((await del('/v1/history/s-lost')).status, 404)
+
+  const r = await post('/v1/history/s-past/reopen?wait=true', { where: 'same' })
+  assert.equal(r.body.isOk, true, r.body.message)
+  assert.ok(w.calls('claude-calls').some(c => c.args[0] === '--bg' && c.args[1] === '--resume' && c.args[2] === 's-past'))
+  await until('the reopened agent on the board', () => agentOf('s-past'))
+  assert.equal((await post('/v1/history/s-past/reopen', {})).status, 409)
+})
+
 test('the spec names every route dominusd serves, and no other', () => {
   const dir = join(CONF, 'daemon')
   const served = new Set()
