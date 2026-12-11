@@ -121,6 +121,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
   const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
+  const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
   const [view, setView] = useState<ChangeView>({ space: false })
@@ -175,9 +176,9 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               Details
             </button>
           )}
-          {ended ? null : a.pane && (
-            <button type="button" class="b b-line" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
-              Show in Ghostty
+          {ended ? null : (a.pane || a.jobId) && (
+            <button type="button" class="b b-line" title={terminal?.problem ?? undefined} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
+              Show in {terminal?.name ?? 'terminal'}
             </button>
           )}
           {ended ? null : a.isStopped ? (

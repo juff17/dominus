@@ -43,6 +43,13 @@ const DEFINED = [
     choice('editor.window', ['default', 'new', 'reuse'], 'default'),
     choice('editor.open', ['root', 'folder'], 'root'),
   ]),
+  define('terminal', 'app', [
+    head('showing'),
+    choice('terminal.app', ['ghostty', 'installer', 'other'], 'ghostty'),
+    file('terminal.installer', { exec: true }),
+    file('terminal.path', { exec: true }),
+    textRow('terminal.args', { def: '-e' }),
+  ]),
   define('hub', 'app', [
     head('lanes'),
     choice('hub.doneUntil', ['reviewed', 'opened'], 'reviewed'),

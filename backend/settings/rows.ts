@@ -9,7 +9,7 @@ export type ChoiceRow<K extends string = string, V extends string = string> = Ro
 export type NumberRow<K extends string = string> = Row<K, 'number', number> & { min: number; max: number; step: number; unit: string; when?: string }
 export type BoolRow<K extends string = string> = Row<K, 'bool', boolean>
 export type FlagsRow<K extends string = string> = Row<K, 'flags', string[]> & { choices: Choice[] }
-export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir: boolean; empty: string }
+export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir: boolean; exec: boolean; empty: string }
 export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab'; when: string }
 export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string }
 export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string }
@@ -53,13 +53,13 @@ type Range = { min: number; max: number; step?: number; when?: string }
 export const number = <K extends string>(key: K, def: number, { min, max, step = 1, when }: Range): NumberRow<K> => ({ key, ...named(key), type: 'number', min, max, step, unit: words(key).unit ?? '', ...(when ? { when } : {}), default: def })
 export const bool = <K extends string>(key: K, def: boolean): BoolRow<K> => ({ key, ...named(key), type: 'bool', default: def })
 export const flags = <K extends string>(key: K, choices: readonly string[], def: string[]): FlagsRow<K> => ({ key, ...named(key), type: 'flags', choices: opts(key, choices), default: def })
-type FileOptions = { dir?: boolean }
-export const file = <K extends string>(key: K, { dir = false }: FileOptions = {}): FileRow<K> => ({ key, ...named(key), type: 'file', dir, empty: words(key).empty ?? '', default: '' })
+type FileOptions = { dir?: boolean; exec?: boolean }
+export const file = <K extends string>(key: K, { dir = false, exec = false }: FileOptions = {}): FileRow<K> => ({ key, ...named(key), type: 'file', dir, exec, empty: words(key).empty ?? '', default: '' })
 export const hosts = <K extends string>(key: K, cli: HostsRow['cli'], def: string[], when: string): HostsRow<K> => ({ key, ...named(key), type: 'hosts', cli, when, default: def })
 type ListOptions = { item: RegExp; max?: number; keep?: string[] }
 export const list = <K extends string>(key: K, def: string[], { item, max = 12, keep = [] }: ListOptions): ListRow<K> => ({ key, ...named(key), type: 'list', item, max, keep, empty: words(key).empty ?? '', default: def })
-type TextOptions = { item?: RegExp; max?: number }
-export const textRow = <K extends string>(key: K, { item = /^.+$/, max = 200 }: TextOptions = {}): TextRow<K> => ({ key, ...named(key), type: 'text', item, max, empty: words(key).empty ?? '', default: '' })
+type TextOptions = { item?: RegExp; max?: number; def?: string }
+export const textRow = <K extends string>(key: K, { item = /^.+$/, max = 200, def = '' }: TextOptions = {}): TextRow<K> => ({ key, ...named(key), type: 'text', item, max, empty: words(key).empty ?? '', default: def })
 type RulesOptions = { author: RegExp; max?: number; maxAuthors?: number }
 export const rules = <K extends string>(key: K, actions: readonly string[], { author, max = 30, maxAuthors = 20 }: RulesOptions): RulesRow<K> => ({
   key,

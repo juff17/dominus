@@ -12,6 +12,8 @@ import { type Current, type Picked, type Prompts, runPages } from './pages.ts'
 import { type Line, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
 import { loggedIn, onPath, probe } from './probe.ts'
 import { checkLogins, loginLines } from './logins.ts'
+import { detectTerminal } from './terminal.ts'
+import { onPath as pathOf } from '../../backend/settings/terminal.ts'
 
 const log = logger('install')
 const RESET = '\x1b[0m'
@@ -61,6 +63,11 @@ function current(saved: Answers): Current {
     desktop: saved.desktop ?? true,
     editor: s['editor.app'],
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
+    terminal: s['terminal.app'],
+    terminalPath: s['terminal.path'],
+    terminalArgs: s['terminal.args'],
+    hasGhostty: pathOf('ghostty') !== '',
+    found: detectTerminal(),
     restartStopped: s['hub.restartStopped'],
     folder: s['general.folder'],
     sandbox: anySandboxed(s),
@@ -73,10 +80,15 @@ const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.han
 function savePicked(now: Current, picked: Picked): void {
   const changes: [string, unknown, unknown][] = [
     ['editor.app', now.editor, picked.editor],
+    ['terminal.path', now.terminalPath, picked.terminalPath],
+    ['terminal.args', now.terminalArgs, picked.terminalArgs],
+    ['terminal.app', now.terminal, picked.terminal],
     ['hub.restartStopped', now.restartStopped, picked.restartStopped],
     ['general.folder', now.folder, picked.folder],
     ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
+  const installer = load()['terminal.installer']
+  if (now.found && picked.desktop && installer !== now.found.path) changes.push(['terminal.installer', installer, now.found.path])
   const mode = sandboxMode(load())
   if (picked.sandbox ? mode === 'none' : mode === 'all') changes.push(['sandbox.agents', mode, 'each'])
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
@@ -103,7 +115,7 @@ async function main(argv: string[]): Promise<number> {
   const kind = kindAt >= 0 && argv[kindAt + 1] === 'release' ? 'release' : 'dev'
   const saved = loadAnswers()
   const now = current(saved)
-  const { editors: _, jira: __, ...kept } = now
+  const { editors: _, jira: __, hasGhostty: ___, found: ____, ...kept } = now
   let picked: Picked = { ...kept, jira: null }
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
@@ -111,7 +123,7 @@ async function main(argv: string[]): Promise<number> {
     savePicked(now, picked)
     saveAnswers({ asked: true, desktop: picked.desktop })
     answered = true
-    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, sandbox: picked.sandbox, jira: !!picked.jira })
+    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, sandbox: picked.sandbox, jira: !!picked.jira })
   }
 
   const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
