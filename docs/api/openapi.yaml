@@ -575,6 +575,31 @@ paths:
         '204': { description: Closed }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/diagrams/{diagramId}/source:
+    get:
+      operationId: getDiagramSource
+      x-scope: read
+      summary: One diagram's Mermaid or SVG source, for the desktop app to draw itself
+      description: A 404 means the diagram is gone, or the pane that drew it predates sources; fall back to its image.
+      tags: [Media]
+      parameters:
+        - { $ref: '#/components/parameters/AgentId' }
+        - { in: path, name: diagramId, required: true, schema: { type: string }, description: "The id the list gave" }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The source
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [kind, source]
+                properties:
+                  kind: { type: string, enum: [mermaid, svg] }
+                  source: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/diagrams/{diagramId}/image:
     get:
       operationId: getDiagramImage
@@ -2596,6 +2621,7 @@ components:
         title: { type: string }
         width: { type: number }
         height: { type: number }
+        kind: { type: string, enum: [mermaid, svg], description: "What the source is; missing when the pane that drew it predates sources" }
 
     PrMonitorRequest:
       type: object

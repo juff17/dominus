@@ -41,6 +41,9 @@ const ok = (stdout = '') => ({
 })
 
 const SCRATCH = '/tmp/diagram-pane.test'
+const RELEASE_ELECTRON = '/home/test/.local/share/dominus/current/desktop/electron/electron'
+const CHECKOUT_ELECTRON = '/home/test/.local/share/dominus/current/desktop/node_modules/electron/dist/electron'
+const isDraw = (argv: string[], kind?: 'mermaid' | 'svg') => argv[0] === 'env' && argv[5]?.endsWith('/render/draw.mjs') === true && (!kind || argv[6] === kind)
 
 const fakeRenders = (
   on: On,
@@ -56,6 +59,7 @@ const fakeRenders = (
     jobs = [],
     png = [720, 860],
     svgOut = '{"width":1600,"height":900,"problems":[]}',
+    electron = [RELEASE_ELECTRON],
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
@@ -68,6 +72,7 @@ const fakeRenders = (
     jobs?: string[]
     png?: [number, number]
     svgOut?: string
+    electron?: string[]
   } = {},
 ) => {
   const ran: string[][] = []
@@ -99,7 +104,7 @@ const fakeRenders = (
           ? '64769:1234\n'
         : e.argv[1] === '+show-config'
           ? 'background = #282c34\nforeground = #ffffff\n'
-          : e.argv[1]?.endsWith('/svg-render.mjs')
+          : isDraw(e.argv, 'svg')
             ? svgOut
             : ''
     const result = ok(out)
@@ -117,7 +122,11 @@ const fakeRenders = (
     if (e.path in files) return { value: files[e.path]! }
     return { value: { base64: pngHeader(...png) } }
   })
-  on('fs.stat', () => {
+  on('fs.stat', (_, e) => {
+    if (e.path.includes('/dominus/current/')) {
+      if (!electron.includes(e.path)) return { deny: 'ENOENT: no such file' }
+      return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
+    }
     if (!cached) return { deny: 'ENOENT: no such file' }
     return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
   })
@@ -148,7 +157,8 @@ const show = ($: Engine, title: string) =>
 const SVG = '<svg viewBox="0 0 400 200"><rect width="400" height="200"/></svg>'
 const showSvg = ($: Engine, title: string, force?: boolean) =>
   $.tool.call({ tool: 'mcp__diagram-pane__show_svg', title, svg: SVG, ...(force === undefined ? {} : { force }) })
-const svgRender = (ran: string[][]) => ran.find(argv => argv[0] === 'node' && argv[1]?.endsWith('/render/svg-render.mjs'))
+const drawOf = (ran: string[][], kind: 'mermaid' | 'svg') => ran.find(argv => isDraw(argv, kind))
+const svgRender = (ran: string[][]) => drawOf(ran, 'svg')
 const keptAs = (ran: string[][], from: string) => ran.find(argv => argv[0] === 'mv' && argv[2] === from)?.[3]
 const CACHE = '/home/test/.cache/claude-diagram-pane'
 
@@ -163,8 +173,8 @@ test('a rendered diagram shows as an image sized to its aspect ratio', async ($,
 
   const call = await show($, 'Loop')
   expect(call.deny).toBeUndefined()
-  const mmdc = ran.find(argv => argv[0]?.endsWith('/node_modules/.bin/mmdc'))
-  const drawn = mmdc?.[mmdc.indexOf('-o') + 1]
+  const draw = drawOf(ran, 'mermaid')
+  const drawn = draw?.[8]
   expect(drawn).toBe(`${SCRATCH}/diagram.png`)
   expect(keptAs(ran, drawn!)).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.png$/)
   expect(ran).toContainEqual(['rm', '-rf', SCRATCH])
@@ -180,7 +190,7 @@ test('a rendered diagram shows as an image sized to its aspect ratio', async ($,
 })
 
 test('a parse error goes back to the model', async ($, on) => {
-  fakeRenders(on, { exitCode: argv => (argv[0]?.endsWith('mmdc') ? 1 : 0) })
+  fakeRenders(on, { exitCode: argv => (isDraw(argv, 'mermaid') ? 1 : 0) })
 
   const call = await show($, 'Bad')
   expect(call.deny).toContain('Parse error on line 2')
@@ -251,8 +261,7 @@ test('a PNG gone from the cache is drawn again from its source', async ($, on) =
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Text', text: /drawing it again/ })).toBeDefined()
   await clock.advance(1)
-  const mmdc = ran.find(argv => argv[0]?.endsWith('/node_modules/.bin/mmdc'))
-  expect(keptAs(ran, mmdc![mmdc!.indexOf('-o') + 1]!)).toBe(`${CACHE}/a.png`)
+  expect(keptAs(ran, drawOf(ran, 'mermaid')![8]!)).toBe(`${CACHE}/a.png`)
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
 })
@@ -261,9 +270,9 @@ test('a PNG that can’t be drawn again says why, and can be tried again', async
   const { ran, clock } = fakeRenders(on, {
     store: sessions({ 'sess-1': [saved('a', 1)] }),
     cached: false,
-    exitCode: argv => (argv[0]?.endsWith('mmdc') ? 1 : 0),
+    exitCode: argv => (isDraw(argv, 'mermaid') ? 1 : 0),
   })
-  const tries = () => ran.filter(argv => argv[0]?.endsWith('mmdc')).length
+  const tries = () => ran.filter(argv => isDraw(argv, 'mermaid')).length
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
@@ -531,19 +540,19 @@ test('with no ImageMagick the diagram still shows, and the log says why', async 
   await ui.unmount()
 })
 
-test('a hand-drawn SVG is rendered by Chrome and shows as a tab', async ($, on) => {
+test('a hand-drawn SVG is drawn by Dominus’s Electron and shows as a tab', async ($, on) => {
   const { ran, written } = fakeRenders(on)
 
   const call = await showSvg($, 'Hand drawn')
   expect(call.deny).toBeUndefined()
   const argv = svgRender(ran)
-  expect(argv?.[2]).toBe(`${SCRATCH}/diagram.svg`)
-  expect(written[argv![2]!]).toBe(SVG)
-  expect(argv?.[3]).toBe(`${SCRATCH}/diagram.png`)
-  const svgAt = keptAs(ran, argv![2]!)
+  expect(argv?.slice(0, 5)).toEqual(['env', '-u', 'ELECTRON_RUN_AS_NODE', RELEASE_ELECTRON, '--ozone-platform=headless'])
+  expect(argv?.[7]).toBe(`${SCRATCH}/diagram.svg`)
+  expect(written[argv![7]!]).toBe(SVG)
+  expect(argv?.[8]).toBe(`${SCRATCH}/diagram.png`)
+  const svgAt = keptAs(ran, argv![7]!)
   expect(svgAt).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.svg$/)
-  expect(keptAs(ran, argv![3]!)).toBe(svgAt!.replace(/\.svg$/, '.png'))
-  expect(argv?.[4]).toBe('/usr/bin/google-chrome')
+  expect(keptAs(ran, argv![8]!)).toBe(svgAt!.replace(/\.svg$/, '.png'))
 
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   expect(await ui.find({ type: 'Image' })).toBeDefined()
@@ -570,7 +579,7 @@ test('layout problems go back to the model and nothing shows, unless it forces',
 })
 
 test('an SVG that won’t render says why', async ($, on) => {
-  fakeRenders(on, { exitCode: argv => (argv[1]?.endsWith('/svg-render.mjs') ? 1 : 0) })
+  fakeRenders(on, { exitCode: argv => (isDraw(argv, 'svg') ? 1 : 0) })
 
   const call = await showSvg($, 'Broken')
   expect(call.deny).toContain('The SVG failed to render')
@@ -584,8 +593,60 @@ test('an SVG diagram gone from the cache is drawn again from its SVG', async ($,
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
   await clock.advance(1)
-  expect(keptAs(ran, svgRender(ran)![3]!)).toBe(`${CACHE}/s.png`)
-  expect(ran.some(argv => argv[0]?.endsWith('mmdc'))).toBe(false)
+  expect(keptAs(ran, svgRender(ran)![8]!)).toBe(`${CACHE}/s.png`)
+  expect(drawOf(ran, 'mermaid')).toBeUndefined()
   expect(await ui.find({ type: 'Image' })).toBeDefined()
   await ui.unmount()
+})
+
+test('a release draws with the Electron it ships', async ($, on) => {
+  const { ran } = fakeRenders(on, { electron: [RELEASE_ELECTRON, CHECKOUT_ELECTRON] })
+
+  expect((await show($, 'Loop')).deny).toBeUndefined()
+  const draw = drawOf(ran, 'mermaid')
+  expect(draw?.[3]).toBe(RELEASE_ELECTRON)
+  expect(draw?.[9]).toBe(`${SCRATCH}/config.json`)
+})
+
+test('a checkout draws with the Electron in desktop/node_modules', async ($, on) => {
+  const { ran } = fakeRenders(on, { electron: [CHECKOUT_ELECTRON] })
+
+  expect((await show($, 'Loop')).deny).toBeUndefined()
+  expect(drawOf(ran, 'mermaid')?.[3]).toBe(CHECKOUT_ELECTRON)
+})
+
+test('with no Electron the model is told it can’t draw and gets the Mermaid source in a fence', async ($, on) => {
+  const { ran } = fakeRenders(on, { electron: [] })
+
+  const call = await show($, 'Loop')
+  expect(call.deny).toContain("Can't draw: Dominus's Electron isn't installed")
+  expect(call.deny).toContain('```mermaid\nflowchart TD\n A-->B\n```')
+  expect(call.deny).not.toContain('failed to render')
+  expect(ran.some(argv => isDraw(argv))).toBe(false)
+})
+
+test('with no Electron an SVG comes back in an svg fence', async ($, on) => {
+  fakeRenders(on, { electron: [] })
+
+  const call = await showSvg($, 'Hand drawn')
+  expect(call.deny).toContain("Can't draw")
+  expect(call.deny).toContain(`\`\`\`svg\n${SVG}\n\`\`\``)
+})
+
+test('a source holding a fence gets a longer one', async ($, on) => {
+  fakeRenders(on, { electron: [] })
+
+  const call = await $.tool.call({ tool: 'mcp__diagram-pane__show', title: 'Note', mermaid: 'flowchart TD\n A["```"]-->B' })
+  expect(call.deny).toContain('````mermaid\n')
+})
+
+test('the pane file carries each diagram’s source for the desktop app', async ($, on) => {
+  const { written } = fakeRenders(on, { tmux: true })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await show($, 'Loop')
+  await showSvg($, 'Hand drawn')
+  const [mermaid, svg] = JSON.parse(written[PANE_FILE]!).diagrams
+  expect(mermaid).toMatchObject({ title: 'Loop', kind: 'mermaid', source: 'flowchart TD\n A-->B' })
+  expect(svg).toMatchObject({ title: 'Hand drawn', kind: 'svg', source: SVG })
 })

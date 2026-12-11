@@ -5,7 +5,6 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { BWRAP, bwrapAllowed, realHost, usernsRestricted } from '../../backend/agents/sandbox-host.ts'
-import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
@@ -19,7 +18,6 @@ export const dominusBin = (): string => join(homedir(), '.local', 'bin', 'dominu
 export const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
 export const electronGlob = (kind: Kind): string => (kind === 'dev' ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
 const profileOf = (kind: Kind): string => (kind === 'dev' ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
-export { CHROME }
 
 const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
   const r = spawnSync(cmd, args, { encoding: 'utf8', timeout: 30_000, stdio: ['ignore', 'pipe', 'ignore'] })
@@ -75,8 +73,9 @@ const read = (file: string): string => {
   }
 }
 
-export const desktopReady = (kind: Kind): boolean =>
-  (kind === 'dev' ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON)) && read(launcherFile()).includes(`"${dominusBin()}"`)
+export const electronReady = (kind: Kind): boolean => (kind === 'dev' ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON))
+
+export const desktopReady = (kind: Kind): boolean => electronReady(kind) && read(launcherFile()).includes(`"${dominusBin()}"`)
 
 export const needsProfile = (kind: Kind): boolean =>
   read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(profileOf(kind)).includes(`"${electronGlob(kind)}"`)
@@ -124,9 +123,9 @@ export function probe(pkgs: string[], kind: Kind = 'dev'): Probe {
     plugin: plugins.has(PLUGIN),
     repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),
     diagrams: plugins.has(DIAGRAMS) && (kind === 'release' || packagesCurrent(DIAGRAM_DIR)),
-    chrome: existsSync(CHROME),
     toolkits: TOOLKITS.filter(k => plugins.has(k.id)).map(k => k.id),
     desktop: desktopReady(kind),
+    electron: electronReady(kind),
     apparmor: needsProfile(kind),
     bwrapProfile: needsBwrapProfile(),
   }

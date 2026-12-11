@@ -1,5 +1,4 @@
 import { BWRAP, BWRAP_PROFILE, BWRAP_SETTINGS } from '../../backend/agents/sandbox-host.ts'
-import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 
 export type Choices = {
   desktop: boolean
@@ -17,9 +16,9 @@ export type Probe = {
   plugin: boolean
   repoPlugins: readonly string[]
   diagrams: boolean
-  chrome: boolean
   toolkits: readonly string[]
   desktop: boolean
+  electron: boolean
   apparmor: boolean
   bwrapProfile: boolean
 }
@@ -33,9 +32,9 @@ export type Plan = {
   plugin: boolean
   diagrams: boolean
   refresh: string[]
-  chromeByHand: boolean
   toolkits: string[]
   desktop: DesktopStep
+  electron: boolean
   apparmor: boolean
   bwrap: boolean
 }
@@ -67,16 +66,16 @@ export function planOf(c: Choices, probe: Probe): Plan {
     plugin: !probe.plugin,
     diagrams: !probe.diagrams,
     refresh: REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)),
-    chromeByHand: !probe.chrome,
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
     desktop: !c.desktop ? 'off' : probe.desktop && !probe.apparmor ? 'build' : 'install',
-    apparmor: c.desktop && probe.apparmor,
+    electron: !c.desktop && (!probe.electron || probe.apparmor),
+    apparmor: probe.apparmor,
     bwrap: c.sandbox && probe.bwrapProfile,
   }
 }
 
 export const nothingToInstall = (p: Plan): boolean =>
-  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install' && !p.bwrap
+  !p.apt.length && !p.claude && !p.plugin && !p.diagrams && !p.toolkits.length && p.desktop !== 'install' && !p.electron && !p.bwrap
 
 export function parseAptShow(text: string): AptInfo | null {
   const field = (name: string) => new RegExp(`^${name}: (.+)$`, 'm').exec(text)?.[1]?.trim()
@@ -122,12 +121,17 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: 'head' }, { text: '  claude' })
   if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: 'head' })
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
-  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === 'dev' ? 'for the desktop app\'s Diagrams, with mermaid-cli from npm' : 'for the desktop app\'s Diagrams' })
+  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === 'dev' ? 'for the desktop app\'s Diagrams, with mermaid from npm' : 'for the desktop app\'s Diagrams' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
   if (p.desktop === 'install') {
     if (kind === 'dev') lines.push({ text: 'Desktop app', dim: 'built in desktop/, run from this checkout', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' })
     else lines.push({ text: 'Desktop app', dim: 'in this release', tone: 'head' })
     lines.push({ text: '  Dominus in the app menu', dim: '~/.local/share/applications, it runs ~/.local/bin/dominus' })
+    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === 'dev' ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
+  }
+  if (p.electron) {
+    lines.push({ text: 'Electron, to draw diagrams', dim: kind === 'dev' ? 'desktop/\'s npm packages, without the app' : 'in this release, without the app', tone: 'head' })
+    if (kind === 'dev') lines.push({ text: '  Electron and its npm packages', dim: 'npm ci in desktop/' })
     if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === 'dev' ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
   }
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)
@@ -141,8 +145,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
   }
   if (p.byHand.length)
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
-  if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
-  if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
+  if (!known.length && !p.byHand.length) lines.push({ text: '' })
   const where = kind === 'dev' ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
   lines.push({ text: `${where}, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched${p.bwrap ? ' (the bwrap path above is a machine-wide one)' : ''}.`, tone: 'dim' })
   return lines
@@ -157,6 +160,7 @@ export function planFile(p: Plan): string {
     p.diagrams ? 'diagrams' : '',
     ...p.refresh.map(id => `refresh ${id}`),
     ...p.toolkits.map(id => `toolkit ${id}`),
+    p.electron ? 'electron' : '',
     p.desktop === 'keep' ? '' : `desktop ${p.desktop}`,
   ]
   return `${steps.filter(Boolean).join('\n')}\n`

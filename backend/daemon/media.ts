@@ -7,7 +7,7 @@ import { filesVersion } from '../core/versions.ts'
 import { TABS_SOCKET } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { IMAGES_DIR, IMAGES_KEPT_MS, imagesOf, load as loadTodos } from '../services/todos/store.ts'
-import { type Diagram, type PaneState, askClose, closing, jobFile, idOf as modIdOf, paneFile, paneState, panesDir, takesCloses, withoutClosing, withoutDiagram } from '../services/diagrams.ts'
+import { type Diagram, type PaneState, askClose, closing, sourceOf, jobFile, idOf as modIdOf, paneFile, paneState, panesDir, takesCloses, withoutClosing, withoutDiagram } from '../services/diagrams.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, none, notFound, ok, route } from './http.ts'
 
@@ -72,7 +72,14 @@ export function mediaRoutes(ctx: Context): Route[] {
   return [
     route('GET', '/v1/agents/{agentId}/diagrams', 'read', req => {
       const list = diagramsOf(agent(req.params.agentId), ctx)
-      return ok({ diagrams: list.map(d => ({ id: idOf(d), title: d.title, width: d.width, height: d.height })) })
+      return ok({ diagrams: list.map(d => ({ id: idOf(d), title: d.title, width: d.width, height: d.height, kind: sourceOf(d)?.kind })) })
+    }),
+
+    route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/source', 'read', req => {
+      const d = diagramsOf(agent(req.params.agentId), ctx).find(x => idOf(x) === req.params.diagramId)
+      const source = d && sourceOf(d)
+      if (!source) throw notFound(t('desktop.api.diagramGone'))
+      return ok(source)
     }),
 
     route('GET', '/v1/agents/{agentId}/diagrams/{diagramId}/image', 'read', req => {

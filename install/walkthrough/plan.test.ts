@@ -18,14 +18,14 @@ const fresh: Probe = {
   plugin: false,
   repoPlugins: [],
   diagrams: false,
-  chrome: false,
   toolkits: [],
   desktop: false,
+  electron: false,
   apparmor: false,
   bwrapProfile: false,
 }
 const TOOLKIT_IDS = ['pr-review-toolkit@claude-plugins-official', 'playwright@claude-plugins-official']
-const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, chrome: true, toolkits: TOOLKIT_IDS, desktop: true }
+const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, toolkits: TOOLKIT_IDS, desktop: true, electron: true }
 
 test('the hub always needs tmux, jq and imagemagick; the sandbox adds bubblewrap and socat', () => {
   assert.deepEqual(packagesFor(all), ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
@@ -42,17 +42,16 @@ test('a fresh machine needs everything', () => {
     plugin: true,
     diagrams: true,
     refresh: [],
-    chromeByHand: true,
     toolkits: TOOLKIT_IDS,
     desktop: 'install',
+    electron: false,
     apparmor: false,
     bwrap: false,
   })
 })
 
-test('Chrome already there needs no note; diagram-pane alone still needs approval', () => {
+test('diagram-pane alone still needs approval', () => {
   const p = planOf(all, { ...done, diagrams: false })
-  assert.equal(p.chromeByHand, false)
   assert.ok(!nothingToInstall(p))
   assert.equal(planFile(p), 'diagrams\nrefresh dominus@dominus\nrefresh diagram-pane@dominus\ndesktop build\n')
 })
@@ -120,7 +119,7 @@ test('the review lists each step and totals what apt fetches', () => {
     '  claude',
     'Claude Code plugins claude plugin install',
     "  dominus the hub's skills and hooks",
-    "  diagram-pane for the desktop app's Diagrams, with mermaid-cli from npm",
+    "  diagram-pane for the desktop app's Diagrams, with mermaid from npm",
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
     '  playwright from claude-plugins-official, for the tester’s browser',
     'Desktop app built in desktop/, run from this checkout',
@@ -128,8 +127,6 @@ test('the review lists each step and totals what apt fetches', () => {
     '  Dominus in the app menu ~/.local/share/applications, it runs ~/.local/bin/dominus',
     '',
     'Need to get 1.1 MB of archives. After this operation, 3.4 MB of additional disk space will be used.',
-    '',
-    'Diagrams render with Google Chrome: install it yourself (/usr/bin/google-chrome).',
     'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched.',
   ])
 })
@@ -140,8 +137,40 @@ test('the desktop app built already is built again with nothing to approve; not 
   assert.ok(nothingToInstall(p))
   assert.ok(!reviewLines(p, done).some(l => l.text === 'Desktop app'))
   const off = planOf({ ...all, desktop: false }, { ...fresh, apparmor: true })
-  assert.deepEqual([off.desktop, off.apparmor], ['off', false], 'no profile without the app')
-  assert.match(planFile(off), /\ndesktop off\n$/)
+  assert.deepEqual([off.desktop, off.electron, off.apparmor], ['off', true, true], 'diagrams still need Electron and its profile')
+  assert.match(planFile(off), /\nelectron\ndesktop off\n$/)
+})
+
+test('with the desktop app unticked, diagrams still get Electron and its AppArmor profile, said once', () => {
+  const p = planOf({ ...all, desktop: false }, { ...done, electron: false, apparmor: true })
+  assert.deepEqual([p.desktop, p.electron, p.apparmor], ['off', true, true])
+  assert.ok(!nothingToInstall(p))
+  const dev = reviewLines(p, done).map(l => [l.text, l.dim].filter(Boolean).join(' '))
+  assert.ok(dev.includes("Electron, to draw diagrams desktop/'s npm packages, without the app"), dev.join('\n'))
+  assert.ok(dev.includes('  Electron and its npm packages npm ci in desktop/'), dev.join('\n'))
+  assert.equal(dev.filter(l => l.startsWith('  AppArmor profile')).length, 1)
+  assert.ok(!dev.some(l => l.startsWith('Desktop app')))
+  const release = reviewLines(p, done, 'release').map(l => [l.text, l.dim].filter(Boolean).join(' '))
+  assert.ok(release.includes('  AppArmor profile /etc/apparmor.d/dominus, so Electron can start (sudo)'), release.join('\n'))
+  assert.ok(!release.some(l => l.includes('npm ci')))
+})
+
+test('Electron ready and allowed, with the app unticked, needs nothing', () => {
+  const p = planOf({ ...all, desktop: false }, done)
+  assert.equal(p.electron, false)
+  assert.ok(nothingToInstall({ ...p, desktop: 'keep' }))
+})
+
+test('the desktop app ticked sets Electron up itself, so there is no separate step', () => {
+  const p = planOf(all, { ...done, electron: false, desktop: false, apparmor: true })
+  assert.deepEqual([p.desktop, p.electron], ['install', false])
+  const lines = reviewLines(p, done).map(l => l.text)
+  assert.equal(lines.filter(l => l === '  AppArmor profile').length, 1)
+})
+
+test('the review never mentions Chrome', () => {
+  const lines = reviewLines(planOf({ ...all, desktop: false }, fresh), fresh).map(l => `${l.text} ${l.dim ?? ''}`)
+  assert.ok(!lines.some(l => /chrome/i.test(l)), lines.join('\n'))
 })
 
 test('Electron with no AppArmor profile yet is an install to approve, with the sudo said', () => {

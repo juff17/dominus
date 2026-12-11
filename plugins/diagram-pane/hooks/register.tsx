@@ -90,6 +90,7 @@ export const register: Register = on => {
     const started = Date.now()
     const diagram = await renderMermaid($, title, mermaid)
     if ('error' in diagram) {
+      if (diagram.missing) return { deny: diagram.error }
       log($, 'warn', 'diagram failed', { title, err: diagram.error.split('\n')[0] })
       return { deny: `Mermaid failed to render:\n${diagram.error}` }
     }
@@ -106,6 +107,7 @@ export const register: Register = on => {
     const started = Date.now()
     const drawn = await renderSvg($, title, svg)
     if ('error' in drawn) {
+      if (drawn.missing) return { deny: drawn.error }
       log($, 'warn', 'diagram failed', { title, kind: 'svg', err: drawn.error.split('\n')[0] })
       return { deny: `The SVG failed to render:\n${drawn.error}` }
     }

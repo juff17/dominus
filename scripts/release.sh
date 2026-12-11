@@ -131,7 +131,7 @@ build() {
   (cd "$src" && npm ci --omit=dev --no-audit --no-fund >/dev/null)
   (cd "$src/desktop" && npm ci --no-audit --no-fund >/dev/null && "$NODE" build.mjs)
   [[ -x $src/desktop/node_modules/electron/dist/electron ]] || (cd "$src/desktop" && "$NODE" node_modules/electron/install.js)
-  (cd "$src/plugins/diagram-pane" && PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
+  (cd "$src/plugins/diagram-pane" && npm ci --omit=dev --no-audit --no-fund >/dev/null)
   mkdir -p "$out/desktop/app"
   for part in VERSION LICENSE README.md CHANGELOG.md .env.example install.sh package.json package-lock.json .claude-plugin backend install plugins theme node_modules; do
     [[ -e $src/$part ]] && cp -a "$src/$part" "$out/"
