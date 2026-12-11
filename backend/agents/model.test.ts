@@ -680,7 +680,8 @@ test('a spawn that throws, or a claude that fails to start, comes back as an err
 })
 
 test('a claude --bg that never answers times out, rather than starting forever', async () => {
-  const r = await startBg(() => child() as unknown as BgChild, '/bin/claude', PLAN, '/p', 10)
+  const hold = setInterval(() => {}, 1000)
+  const r = await startBg(() => child() as unknown as BgChild, '/bin/claude', PLAN, '/p', 10).finally(() => clearInterval(hold))
   assert.ok(r.error instanceof BgTimeout)
   assert.equal(r.exit, null)
 })

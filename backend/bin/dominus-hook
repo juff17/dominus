@@ -2,7 +2,7 @@
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
 if ! declare -F find_node >/dev/null || ! find_node >&2 || [[ -z ${NODE:-} ]]; then
-  echo "dominus-hook: no Node.js ${DOMINUS_NODE_MAJOR:-26} or later was found to run the dominus plugin's hook, so this tool call is refused. Ask the user to install it (install.sh does)." >&2
+  echo "dominus-hook: no Node.js ${DOMINUS_NODE_MIN:-24.15} or later with TypeScript support was found to run the dominus plugin's hook, so this tool call is refused. Ask the user to install one with fnm (fnm install 24) or from nodejs.org." >&2
   exit 2
 fi
 

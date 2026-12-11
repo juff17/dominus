@@ -1,25 +1,32 @@
 #!/usr/bin/env node
 import { spawnSync } from 'node:child_process'
-import { readdirSync, realpathSync } from 'node:fs'
+import { readdirSync, readFileSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const MAJOR = 26
-const fits = () => ['strip', 'transform'].includes(String(process.features.typescript)) && Number(process.versions.node.split('.')[0]) >= MAJOR
-if (!fits()) {
+const here = dirname(realpathSync(fileURLToPath(import.meta.url)))
+const MIN = readFileSync(join(here, 'lib/node.sh'), 'utf8').match(/^DOMINUS_NODE_MIN=([\d.]+)$/m)?.[1]
+if (!MIN) throw new Error(`no DOMINUS_NODE_MIN in ${join(here, 'lib/node.sh')}`)
+const fits = min => {
+  const [want, have] = [min, process.versions.node].map(v => v.split('.').map(Number))
+  const ts = ['strip', 'transform'].includes(String(process.features.typescript))
+  return ts && (have[0] > want[0] || (have[0] === want[0] && have[1] >= want[1])) ? 'y' : 'n'
+}
+const probe = `(${fits})(${JSON.stringify(MIN)})`
+if (fits(MIN) !== 'y') {
   const dir = join(process.env.FNM_DIR || join(homedir(), '.local/share/fnm'), 'node-versions')
   let versions = []
   try {
     versions = readdirSync(dir).sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
   } catch {
   }
-  const probe = `["strip", "transform"].includes(String(process.features.typescript)) && Number(process.versions.node.split(".")[0]) >= ${MAJOR} ? "y" : "n"`
   const other = process.env.DOMINUS_TODO_AGAIN
     ? undefined
     : versions.map(v => join(dir, v, 'installation/bin/node')).find(n => spawnSync(n, ['-p', probe], { encoding: 'utf8' }).stdout?.trim() === 'y')
   if (!other) {
-    process.stderr.write(`dominus-todo needs Node.js ${MAJOR} or later, running TypeScript; ${process.execPath} is ${process.version}.\n`)
+    const why = ['strip', 'transform'].includes(String(process.features.typescript)) ? `is ${process.version}` : `(${process.version}) was built without TypeScript support, as Ubuntu's nodejs package is`
+    process.stderr.write(`dominus-todo needs Node.js ${MIN} or later, built with TypeScript support; ${process.execPath} ${why}. Install one with fnm (fnm install 24) or from nodejs.org.\n`)
     process.exit(1)
   }
   const r = spawnSync(other, [process.argv[1], ...process.argv.slice(2)], { stdio: 'inherit', env: { ...process.env, DOMINUS_TODO_AGAIN: '1' } })
@@ -27,6 +34,5 @@ if (!fits()) {
 }
 delete process.env.DOMINUS_TODO_AGAIN
 
-const here = dirname(realpathSync(fileURLToPath(import.meta.url)))
 const { main } = await import(join(here, 'lib/todo-cli.ts'))
 process.exitCode = await main(process.argv.slice(2))
