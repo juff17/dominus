@@ -27,7 +27,7 @@ test('go: a background agent opens the desktop app; one with neither tab nor job
   const bg = { id: 'job-agent', title: 'Job', pane: null, jobId: 'j1' }
   assert.deepEqual(await go(bg, { launcher, spawn }), { ok: true, message: 'Job, in the Dominus app' })
   assert.deepEqual(started, [[launcher]])
-  assert.deepEqual(await go(bg, { launcher: join(TMP, 'no-launcher'), spawn }), { ok: false, message: "The Dominus app isn't installed: run ./install.sh --desktop" })
+  assert.deepEqual(await go(bg, { launcher: join(TMP, 'no-launcher'), spawn }), { ok: false, message: "Dominus isn't installed (~/.local/bin/dominus is missing): run its installer, or ./install.sh in a checkout" })
   assert.equal(started.length, 1, 'nothing started without the app')
   assert.deepEqual(await go({ id: 'x', title: 'X', pane: null, jobId: null }), { ok: false, message: "X runs outside the layout, so there's nowhere to take you" })
 })
