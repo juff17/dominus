@@ -88,9 +88,11 @@ async function main(argv: string[]): Promise<number> {
   const at = argv.indexOf('--plan')
   const planPath = at >= 0 ? argv[at + 1] : undefined
   if (!planPath) {
-    process.stderr.write('usage: main.ts --plan <file> [--reconfigure] [--yes] [--links]\n')
+    process.stderr.write('usage: main.ts --plan <file> [--kind dev|release] [--reconfigure] [--yes] [--links]\n')
     return 1
   }
+  const kindAt = argv.indexOf('--kind')
+  const kind = kindAt >= 0 && argv[kindAt + 1] === 'release' ? 'release' : 'dev'
   const saved = loadAnswers()
   const now = current(saved)
   let picked: Picked = { ...now }
@@ -109,7 +111,7 @@ async function main(argv: string[]): Promise<number> {
     writeFileSync(planPath, planFile(links))
     return 0
   }
-  const found = probe(packagesFor(choices))
+  const found = probe(packagesFor(choices), kind)
   const plan = planOf(choices, found)
   if (tty) process.stdout.write('\x1b[2J\x1b[H')
   out(c(P.overlay2, 'dominus setup  ·  review'))
@@ -117,7 +119,7 @@ async function main(argv: string[]): Promise<number> {
   if (nothingToInstall(plan)) {
     out('Nothing to install: everything is already here. Linking only.')
   } else {
-    for (const line of reviewLines(plan, found)) out(draw(line))
+    for (const line of reviewLines(plan, found, kind)) out(draw(line))
     out()
     const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message: 'Install these?', default: true })))
     if (!yes) {

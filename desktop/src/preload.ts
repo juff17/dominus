@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 type Reply = { status: number; type: string; body: unknown }
 type Event = { type: string; data: unknown }
+type Notice = { kind: 'update'; version: string } | { kind: 'skew'; app: string; daemon: string } | { kind: 'plugin'; app: string; plugin: string }
 
 const dominus = {
   call: (method: string, path: string, body?: unknown, key?: string): Promise<Reply> => ipcRenderer.invoke('api:call', method, path, body, key),
@@ -40,6 +41,16 @@ const dominus = {
   },
   clipboard: {
     write: (text: string) => ipcRenderer.send('clipboard:write', text),
+  },
+  app: {
+    notice: (): Promise<Notice | null> => ipcRenderer.invoke('app:notice'),
+    onNotice: (cb: (n: Notice) => void): (() => void) => {
+      const fn = (_: unknown, n: Notice) => cb(n)
+      ipcRenderer.on('app:notice', fn)
+      return () => ipcRenderer.off('app:notice', fn)
+    },
+    update: (): Promise<number | null> => ipcRenderer.invoke('app:update'),
+    restart: (): Promise<number | null> => ipcRenderer.invoke('app:restart'),
   },
   open: {
     path: (p: string): Promise<string> => ipcRenderer.invoke('open:path', p),

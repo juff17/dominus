@@ -6,7 +6,7 @@ import { dirname, join } from 'node:path'
 import { claim, holds, release } from '../agents/lifetime.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
-import { onNewBuild } from '../core/build.ts'
+import { buildVersion, onNewBuild } from '../core/build.ts'
 import { file } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { errCode, logger } from '../core/log.ts'
@@ -31,6 +31,7 @@ import { noteRoutes } from './notes.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
 
 export const VERSION = '1'
+export const BUILD = buildVersion()
 export const IDLE_EXIT_MS = 60_000
 const PUBLISH_MS = 1000
 const START_LOCK_MS = 8000
@@ -62,7 +63,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
       ctx.log.info('token revoked', { id: req.params.tokenName })
       return none()
     }),
-    route('GET', '/v1/health', 'public', () => ok({ version: VERSION, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
+    route('GET', '/v1/health', 'public', () => ok({ version: VERSION, build: BUILD, pid: process.pid, agentdAt: ctx.state()?.at ?? 0, streams: ctx.streams() })),
     route('GET', '/v1/snapshot', 'read', req => ok(req.caller ? callerSnapshot(ctx.snapshot(), req.caller, ctx.agents()) : ctx.snapshot())),
     route('GET', '/v1/agents', 'read', () => ok({ agents: ctx.snapshot({ revs: false }).agents })),
     ...agentRoutes(ctx, agents),

@@ -1,0 +1,89 @@
+import { spawn } from 'node:child_process'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
+import { CLAUDE_DIR } from '../../../backend/core/paths.ts'
+import { isNewer, latestUrl, parseLatest } from '../../../backend/release/layout.ts'
+
+const log = logger('desktop')
+
+export const CHECK_EVERY_MS = 24 * 60 * 60_000
+const CHECK_TIMEOUT_MS = 10_000
+
+export type Notice = { kind: 'update'; version: string } | { kind: 'skew'; app: string; daemon: string } | { kind: 'plugin'; app: string; plugin: string }
+
+export const isDev = (): boolean => process.env.DOMINUS_DEV === '1'
+
+export const dominusCli = (): string => join(process.env.DOMINUS_REPO ?? join(import.meta.dirname, '..', '..'), 'backend', 'bin', 'dominus')
+
+export async function newerRelease(have: string, get: typeof fetch = fetch): Promise<string | null> {
+  const res = await get(latestUrl(), { signal: AbortSignal.timeout(CHECK_TIMEOUT_MS), headers: { accept: 'application/json' } })
+  if (!res.ok) throw new Error(`latest.json answered ${res.status}`)
+  const latest = parseLatest(await res.json())
+  if (!latest) throw new Error("latest.json isn't a release description")
+  return isNewer(latest.version, have) ? latest.version : null
+}
+
+export function watchReleases(have: string, notify: (n: Notice) => void): () => void {
+  if (isDev()) return () => {}
+  const check = async () => {
+    const t0 = Date.now()
+    try {
+      const version = await newerRelease(have)
+      log.info('update checked', { id: version ?? have, newer: version !== null, ms: Date.now() - t0 })
+      if (version) notify({ kind: 'update', version })
+    } catch (err) {
+      log.warn('update check failed', { err: errorMessage(err), ms: Date.now() - t0 })
+    }
+  }
+  void check()
+  const timer = setInterval(() => void check(), CHECK_EVERY_MS)
+  timer.unref()
+  return () => clearInterval(timer)
+}
+
+export type SkewStep = 'same' | 'restart' | 'notice'
+
+export function skewStep(app: string, daemon: string, restarted: boolean): SkewStep {
+  if (!app || !daemon || app === daemon) return 'same'
+  return restarted ? 'notice' : 'restart'
+}
+
+export function pluginVersion(text: string, id = 'dominus@dominus'): string {
+  try {
+    const list = (JSON.parse(text) as { plugins?: Record<string, { scope?: string; version?: string }[]> }).plugins?.[id] ?? []
+    return list.find(p => (p.scope ?? 'user') === 'user')?.version ?? ''
+  } catch (err) {
+    log.warn('installed plugins unparsable', { err: errorMessage(err) })
+    return ''
+  }
+}
+
+export function installedPlugin(path = join(CLAUDE_DIR, 'plugins', 'installed_plugins.json')): string {
+  try {
+    return pluginVersion(readFileSync(path, 'utf8'))
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log.warn('installed plugins unreadable', { path, err: errorMessage(err) })
+    return ''
+  }
+}
+
+export function runCli(args: string[], { wait = false } = {}): Promise<number | null> {
+  const cmd = dominusCli()
+  return new Promise(resolve => {
+    const child = spawn(cmd, args, { detached: !wait, stdio: 'ignore' })
+    child.on('error', err => {
+      log.error('dominus not run', { cmd: [cmd, ...args], err: errorMessage(err) })
+      resolve(null)
+    })
+    if (!wait) {
+      child.unref()
+      log.info('dominus started', { cmd: [cmd, ...args] })
+      return resolve(0)
+    }
+    child.on('close', code => {
+      log.info('dominus ran', { cmd: [cmd, ...args], exit: code })
+      resolve(code)
+    })
+  })
+}

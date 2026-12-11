@@ -29,8 +29,8 @@ source into chat, and never repeat in chat what the picture already shows.
    `title` and the `mermaid` source. The pane renders it as an image in the
    terminal's own colors. If the tool is not listed, tell the user to run
    `/diagram-pane` to check the mod is loaded, and give the source in a
-   ```mermaid fence instead. If it fails with `mmdc` missing, tell the user to
-   re-run `./install.sh` in dominus, which installs the plugin's npm packages.
+   ```mermaid fence instead. If it fails with `mmdc` missing, tell the user
+   mermaid-cli isn't installed, and give the source in a ```mermaid fence.
 4. **On a syntax error**, the tool's result names it. Fix the source and call
    again. Don't explain the error to the user.
 5. **Write the chat part**: 2 to 5 bullets in the order the eye follows the

@@ -712,7 +712,7 @@
       "tabNotShown": "Couldn't show {title}'s tab: {err}",
       "inDesktop": "{title}, in the Dominus app",
       "desktop": "The Dominus app",
-      "noDesktop": "The Dominus app isn't installed: run ./install.sh --desktop"
+      "noDesktop": "Dominus isn't installed (~/.local/bin/dominus is missing): run its installer, or ./install.sh in a checkout"
     },
     "stale": {
       "starting": "dominusd is starting: the rows come with its first look",

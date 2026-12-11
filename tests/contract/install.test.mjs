@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -55,6 +55,18 @@ const TOOLKITS = [
   'claude plugin install playwright@claude-plugins-official --scope user',
 ]
 
+const MARKET = box => join(box.home, '.local', 'share', 'dominus', 'current')
+
+function assertDevLayout(home) {
+  const root = join(home, '.local', 'share', 'dominus')
+  assert.ok(!lstatSync(root).isSymbolicLink(), '~/.local/share/dominus is a folder')
+  assert.equal(readlinkSync(join(root, 'versions', 'dev')), REPO)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', 'dev'))
+  assert.equal(readlinkSync(join(root, 'backend')), join('current', 'backend'))
+  assert.equal(realpathSync(join(root, 'backend', 'bin', 'dominusd')), join(REPO, 'backend', 'bin', 'dominusd'), 'the hooks’ old path still reaches the backend')
+  assert.equal(readlinkSync(join(home, '.local', 'bin', 'dominus')), join(root, 'current', 'backend', 'bin', 'dominus'))
+}
+
 const changes = calls => calls.filter(c => /^(sudo|apt-get|snap install|curl|npm ci|claude plugin (install|update|marketplace add))\b/.test(c))
 
 test('without a terminal or --yes, it shows the review and installs nothing', () => {
@@ -74,7 +86,7 @@ test('with no answers yet, the desktop app is picked, and the review lists it', 
   const { r, calls, box } = install([], { answers: null })
   try {
     assert.equal(r.status, 0, r.stderr)
-    assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^Desktop app {2}built from desktop\/, installed in ~\/\.local\/share\/dominus-desktop$/m)
+    assert.match(r.stdout.replace(/\x1b\[[0-9;]*m/g, ''), /^Desktop app {2}built in desktop\/, run from this checkout$/m)
     assert.deepEqual(changes(calls), [])
   } finally {
     box.cleanup()
@@ -91,14 +103,14 @@ test('approved, it installs what is missing in order, with one sudo, then links 
       'apt-get update',
       'sudo apt-get install -y tmux jq imagemagick',
       'apt-get install -y tmux jq imagemagick',
-      `claude plugin marketplace add ${REPO}`,
+      `claude plugin marketplace add ${MARKET(box)}`,
       'claude plugin install dominus@dominus --scope user',
       'npm ci --omit=dev --no-audit --no-fund',
       'claude plugin install diagram-pane@dominus --scope user',
       ...TOOLKITS,
     ])
     assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')} skip=1`), calls.join('\n'))
-    assert.equal(readlinkSync(join(box.home, '.local', 'share', 'dominus')), REPO)
+    assertDevLayout(box.home)
     assert.ok(!existsSync(join(box.home, '.config', 'ghostty')), 'the Ghostty workspace is not installed from here')
     assert.ok(!existsSync(join(box.home, '.local', 'share', 'plasma')), 'no KDE widget')
     assert.match(r.stdout, /Need to get 6 kB of archives/)
@@ -115,7 +127,7 @@ test('on a machine without Claude Code, its installer runs first and the plugin 
     const after = changes(calls).slice(changes(calls).indexOf('curl -fsSL https://claude.ai/install.sh'))
     assert.deepEqual(after, [
       'curl -fsSL https://claude.ai/install.sh',
-      `claude plugin marketplace add ${REPO}`,
+      `claude plugin marketplace add ${MARKET(box)}`,
       'claude plugin install dominus@dominus --scope user',
       'npm ci --omit=dev --no-audit --no-fund',
       'claude plugin install diagram-pane@dominus --scope user',
@@ -150,7 +162,7 @@ test('a plugin installed already is updated, since Claude Code runs a copy made 
   try {
     assert.equal(r.status, 0, r.stderr + r.stdout)
     const plugin = changes(calls).filter(c => c.startsWith('claude plugin') && !c.includes('diagram-pane') && !TOOLKITS.includes(c))
-    assert.deepEqual(plugin, [`claude plugin marketplace add ${REPO}`, 'claude plugin update dominus@dominus --scope user'])
+    assert.deepEqual(plugin, [`claude plugin marketplace add ${MARKET(box)}`, 'claude plugin update dominus@dominus --scope user'])
   } finally {
     box.cleanup()
   }
@@ -164,7 +176,7 @@ test('every repo plugin installed already is updated on a re-run, diagram-pane t
     assert.equal(r.status, 0, r.stderr + r.stdout)
     const plugin = changes(calls).filter(c => c.startsWith('claude plugin') && !TOOLKITS.includes(c))
     assert.deepEqual(plugin, [
-      `claude plugin marketplace add ${REPO}`,
+      `claude plugin marketplace add ${MARKET(box)}`,
       'claude plugin update dominus@dominus --scope user',
       'claude plugin update diagram-pane@dominus --scope user',
     ])
@@ -180,7 +192,7 @@ test('--links only links: no questions, sudo or installers', () => {
   try {
     assert.equal(r.status, 0, r.stderr)
     assert.deepEqual(changes(calls), [])
-    assert.equal(readlinkSync(join(box.home, '.local', 'share', 'dominus')), REPO)
+    assertDevLayout(box.home)
   } finally {
     box.cleanup()
   }
@@ -232,7 +244,7 @@ test('a folder in the way goes to the backups in the state folder, outside the c
     assert.equal(r.status, 0, r.stderr)
     const backup = onlyBackup(join(box.state, 'dominus', 'backups'))
     assert.equal(readFileSync(join(backup, 'dominus', 'note'), 'utf8'), 'mine\n')
-    assert.equal(readlinkSync(join(box.home, '.local', 'share', 'dominus')), REPO)
+    assertDevLayout(box.home)
   } finally {
     box.cleanup()
   }
@@ -268,7 +280,7 @@ test('a dry run (DOMINUS_TARGET with --links) writes only under the target', () 
   })
   try {
     assert.equal(r.status, 0, r.stderr)
-    assert.equal(readlinkSync(join(target, '.local', 'share', 'dominus')), REPO)
+    assertDevLayout(target)
     assert.ok(existsSync(join(target, '.config', 'dominus', 'prompts', 'task.md')), 'prompts under the target')
     assert.ok(existsSync(join(target, '.env')), '.env under the target')
     assert.ok(existsSync(join(onlyBackup(join(target, '.local', 'state', 'dominus', 'backups')), 'dominus', 'note')))
@@ -302,14 +314,59 @@ test('--help prints the whole header, down to its last override', () => {
   assert.doesNotMatch(r.stdout, /set -euo pipefail|^#/m)
 })
 
-test('a dominus marketplace from another checkout is said, and re-read rather than added again', () => {
-  const listed = `case "$*" in "plugin marketplace list --json") echo '[{"name":"dominus","installLocation":"/elsewhere/dominus"},{"name":"claude-plugins-official"}]' ;; *"list --json"*) echo "[]" ;; esac`
+test('a dominus marketplace at a checkout moves to current, and its plugins are installed from there again', () => {
+  const ids = '[{"id":"dominus@dominus","scope":"user"},{"id":"diagram-pane@dominus","scope":"user"}]'
+  const listed = `case "$*" in "plugin marketplace list --json") echo '[{"name":"dominus","installLocation":"/elsewhere/dominus"},{"name":"claude-plugins-official"}]' ;; "plugin list --json") echo '${ids}' ;; *"list --json"*) echo "[]" ;; esac`
   const { r, calls, box } = install(['--yes'], { more: { claude: listed } })
   try {
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.match(r.stderr, /marketplace is \/elsewhere\/dominus, not this checkout/)
-    const market = calls.filter(c => c.startsWith('claude plugin marketplace') && !c.includes('list'))
-    assert.deepEqual(market, ['claude plugin marketplace update dominus'], 'neither marketplace is added again')
+    assert.match(r.stdout, /dominus marketplace: \/elsewhere\/dominus -> /)
+    const plugin = calls.filter(c => c.startsWith('claude plugin') && !c.includes('list') && !c.includes('official') && !TOOLKITS.includes(c))
+    assert.deepEqual(plugin, [
+      'claude plugin marketplace remove dominus',
+      `claude plugin marketplace add ${MARKET(box)}`,
+      'claude plugin install dominus@dominus --scope user',
+      'claude plugin install diagram-pane@dominus --scope user',
+    ])
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('an old install, ~/.local/share/dominus linked to a checkout, becomes a folder with the checkout as versions/dev', () => {
+  const { r, box } = install(['--links'], {
+    before: b => {
+      mkdirSync(join(b.home, '.local', 'share'), { recursive: true })
+      symlinkSync('/old/checkout', join(b.home, '.local', 'share', 'dominus'))
+    },
+  })
+  try {
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /unlink {2}~\/\.local\/share\/dominus \(it linked to \/old\/checkout/)
+    assertDevLayout(box.home)
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('a release, unpacked in versions/, becomes current: no versions/dev, its .env in ~/.config/dominus', () => {
+  const box = sandbox('install')
+  try {
+    const root = join(box.home, '.local', 'share', 'dominus')
+    const release = join(root, 'versions', '9.9.9')
+    mkdirSync(release, { recursive: true })
+    const files = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: REPO, encoding: 'buffer' })
+    const copy = spawnSync('sh', ['-c', 'tar --null --no-recursion --ignore-failed-read -cf - -T - | tar -xf - -C "$1"', 'sh', release], { cwd: REPO, input: files.stdout })
+    assert.equal(copy.status, 0, String(copy.stderr))
+    for (const drop of ['ghostty', 'tests']) spawnSync('rm', ['-rf', join(release, drop)])
+    box.write(join(release, 'VERSION'), '9.9.9\n')
+    const run = spawnSync('bash', [join(release, 'install.sh'), '--links'], { env: { ...box.env, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, DOMINUS_ENV_FILE: '' }, encoding: 'utf8' })
+    assert.equal(run.status, 0, run.stderr + run.stdout)
+    assert.match(run.stdout, /release install/)
+    assert.equal(readlinkSync(join(root, 'current')), join('versions', '9.9.9'))
+    assert.equal(readlinkSync(join(root, 'backend')), join('current', 'backend'))
+    assert.ok(!existsSync(join(root, 'versions', 'dev')), 'no checkout linked')
+    assert.ok(existsSync(join(box.config, 'dominus', '.env')), '.env outside the version, so an update keeps it')
   } finally {
     box.cleanup()
   }
@@ -325,6 +382,7 @@ test('the desktop app turned off takes its launcher away when it is ours, and th
     { launcher: old, kept: false },
     { launcher: elsewhere, kept: true },
     { launcher: home => `[Desktop Entry]\nExec="${join(home, ...INSTALLED, 'dominus-desktop')}"\n`, kept: false },
+    { launcher: home => `[Desktop Entry]\nExec="${join(home, '.local', 'bin', 'dominus')}"\n`, kept: false },
   ]
   for (const { launcher, kept } of cases) {
     const { r, box } = install(['--yes'], {
@@ -347,100 +405,62 @@ function desktopCheckout() {
   const box = sandbox('install')
   const checkout = join(box.root, 'checkout')
   const desktop = join(checkout, 'desktop')
+  mkdirSync(join(checkout, '.git'), { recursive: true })
   const electron = box.write(join(desktop, 'node_modules', 'electron', 'dist', 'electron'), '#!/bin/sh\necho "electron $*"\n')
   chmodSync(electron, 0o755)
-  box.write(join(desktop, 'node_modules', 'electron', 'dist', 'version'), '45.5.0')
   box.write(
     join(desktop, 'build.mjs'),
     "import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs'\nif (process.env.FAIL_BUILD) { console.error('build broke'); process.exit(1) }\nmkdirSync('dist', { recursive: true })\nwriteFileSync('dist/main.js', '// built\\n')\nappendFileSync(process.env.LOG, 'built\\n')\n",
   )
   box.write(join(checkout, 'theme', 'dominus.svg'), '<svg/>')
-  const pack = '[ "$1" = pack ] && { [ -n "$FAIL_PACK" ] && exit 1; t=$(mktemp -d); mkdir "$t/package"; cp -r package.json dist "$t/package/"; for d; do :; done; tar -czf "$d/dominus-desktop.tgz" -C "$t" package; }; :'
+  box.write(join(checkout, 'VERSION'), '2.1.0\n')
   const bin = stubs(box, {
-    npm: `${STUBS.npm}\n${pack}`,
+    npm: STUBS.npm,
     sudo: ':',
     systemctl: '[ "$1 $2" = "--user show-environment" ] && printf "HOME=/h\\nXDG_DATA_DIRS=/session/share:/usr/share\\n"',
     kbuildsycoca6: 'echo "kbuildsycoca6 dirs=$XDG_DATA_DIRS" >> "$LOG"',
     'dbus-send': ':',
   })
   const log = join(box.root, 'calls.log')
-  const run = (step, version, env = {}) => {
-    box.write(join(desktop, 'package.json'), `${JSON.stringify({ name: 'dominus-desktop', version, main: 'dist/main.js', files: ['dist'] })}\n`)
-    return spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3 DEST=$4 ENV_DEST=$2/.env; install_desktop "$5"', 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
+  const run = (step, env = {}) =>
+    spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3 KIND=dev; install_desktop "$5"', 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
       env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin`, ...env },
       encoding: 'utf8',
     })
-  }
   const steps = () => readFileSync(log, 'utf8').trim().split('\n').filter(l => l.startsWith('npm ci') || l.startsWith('npm ran') || l === 'built')
-  const root = join(box.home, ...INSTALLED)
-  const current = () => realpathSync(join(root, 'current'))
-  return { box, checkout, desktop, run, steps, root, current, log }
+  return { box, checkout, desktop, run, steps, log }
 }
 
-test('install_desktop runs npm ci only to install, builds every time, and installs a copy the app menu starts', () => {
-  const { box, checkout, desktop, run, steps, root, current, log } = desktopCheckout()
+test('install_desktop in a checkout: npm ci only to install, a build every time, and an app menu entry that runs dominus', () => {
+  const { box, checkout, desktop, run, steps, log } = desktopCheckout()
   try {
-    let r = run('install', '0.1.0')
+    box.write(join(box.home, ...INSTALLED, 'versions', '0.1.0-1', 'app', 'package.json'), '{}')
+    let r = run('install')
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop} skip=`, 'built', `npm ran in ${desktop} skip=`])
-    assert.match(r.stdout, /Dominus desktop 0\.1\.0 is in the app menu/)
-    const runner = join(root, 'dominus-desktop')
-    assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), new RegExp(`^Exec="${runner}"$`, 'm'))
-    assert.match(readFileSync(join(box.home, ...LAUNCHER), 'utf8'), /^StartupWMClass=dominus-desktop$/m)
+    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop} skip=`, 'built'])
+    assert.match(r.stdout, /Dominus desktop 2\.1\.0 is in the app menu/)
+    const entry = readFileSync(join(box.home, ...LAUNCHER), 'utf8')
+    assert.match(entry, new RegExp(`^Exec="${join(box.home, '.local', 'bin', 'dominus')}"$`, 'm'))
+    assert.match(entry, /^StartupWMClass=dominus-desktop$/m)
     assert.equal(readlinkSync(join(box.home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'dominus.svg')), join(checkout, 'theme', 'dominus.svg'))
     assert.ok(readFileSync(log, 'utf8').includes('kbuildsycoca6 dirs=/session/share:/usr/share\n'), readFileSync(log, 'utf8'))
-    const first = current()
-    assert.ok(first.startsWith(join(root, 'versions', '0.1.0-')), first)
-    assert.equal(readFileSync(join(first, 'app', 'dist', 'main.js'), 'utf8'), '// built\n')
-    assert.equal(JSON.parse(readFileSync(join(first, 'app', 'package.json'), 'utf8')).version, '0.1.0')
-    const started = spawnSync(runner, ['--x'], { env: { ...box.env, PATH: '/usr/bin:/bin' }, encoding: 'utf8' })
-    assert.equal(started.stdout, `electron ${join(first, 'app')} --x\n`, started.stderr)
-    assert.match(readFileSync(runner, 'utf8'), new RegExp(`DOMINUS_REPO="\\$\\{DOMINUS_REPO:-${checkout}\\}"`))
-    box.write(join(desktop, 'dist', 'main.js'), '// edited\n')
-    assert.equal(readFileSync(join(current(), 'app', 'dist', 'main.js'), 'utf8'), '// built\n')
+    assert.ok(!existsSync(join(box.home, ...INSTALLED)), 'the old copy in ~/.local/share/dominus-desktop is removed')
 
-    r = run('build', '0.2.0')
+    r = run('build')
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.deepEqual(steps().slice(4), ['built', `npm ran in ${desktop} skip=`], 'build alone: no npm ci')
-    assert.match(r.stdout, /Dominus desktop 0\.1\.0 -> 0\.2\.0/)
-    const second = current()
-    assert.ok(second.startsWith(join(root, 'versions', '0.2.0-')), second)
-    assert.equal(statSync(join(second, 'electron', 'electron')).ino, statSync(join(first, 'electron', 'electron')).ino)
-    assert.ok(existsSync(first), 'the replaced version stays')
-
-    r = run('build', '0.3.0')
-    assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.deepEqual(readdirSync(join(root, 'versions')).map(v => v.replace(/-.*/, '')).sort(), ['0.2.0', '0.3.0'], 'older ones go')
+    assert.deepEqual(steps().slice(3), ['built'], 'build alone: no npm ci')
   } finally {
     box.cleanup()
   }
 })
 
-test('a failed build leaves the installed version in place and fails with the build error', () => {
-  const { box, run, root, current } = desktopCheckout()
+test('a failed build fails with the build error and leaves the app menu alone', () => {
+  const { box, run } = desktopCheckout()
   try {
-    assert.equal(run('install', '0.1.0').status, 0)
-    const before = current()
-    const r = run('build', '0.2.0', { FAIL_BUILD: '1' })
+    const r = run('build', { FAIL_BUILD: '1' })
     assert.notEqual(r.status, 0)
     assert.match(r.stderr, /build broke/)
-    assert.equal(current(), before)
-    assert.deepEqual(readdirSync(join(root, 'versions')), [before.split('/').pop()])
-  } finally {
-    box.cleanup()
-  }
-})
-
-test('a failed pack leaves the installed version in place and nothing half made', () => {
-  const { box, run, root, current } = desktopCheckout()
-  try {
-    assert.equal(run('install', '0.1.0').status, 0)
-    const before = current()
-    const r = run('build', '0.2.0', { FAIL_PACK: '1' })
-    assert.notEqual(r.status, 0)
-    assert.match(r.stderr, /the version in use \(0\.1\.0\) is left as it was/)
-    assert.equal(current(), before)
-    assert.deepEqual(readdirSync(join(root, 'versions')), [before.split('/').pop()])
+    assert.ok(!existsSync(join(box.home, ...LAUNCHER)))
   } finally {
     box.cleanup()
   }

@@ -12,12 +12,13 @@ export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 const DIAGRAM_DIR = join(REPO, 'plugins', 'diagram-pane')
 const DESKTOP_DIR = join(REPO, 'desktop')
+export type Kind = 'dev' | 'release'
 export const ELECTRON = join(DESKTOP_DIR, 'node_modules', 'electron', 'dist', 'electron')
-export const desktopRoot = (): string => join(homedir(), '.local', 'share', 'dominus-desktop')
-export const runnerFile = (): string => join(desktopRoot(), 'dominus-desktop')
+export const RELEASE_ELECTRON = join(DESKTOP_DIR, 'electron', 'electron')
+export const dominusBin = (): string => join(homedir(), '.local', 'bin', 'dominus')
 export const launcherFile = (): string => join(homedir(), '.local', 'share', 'applications', 'dominus.desktop')
-export const electronGlob = (): string => join(desktopRoot(), 'versions', '*', 'electron', 'electron')
-const PROFILE = '/etc/apparmor.d/dominus'
+export const electronGlob = (kind: Kind): string => (kind === 'dev' ? ELECTRON : join(homedir(), '.local', 'share', 'dominus', 'versions', '*', 'desktop', 'electron', 'electron'))
+const profileOf = (kind: Kind): string => (kind === 'dev' ? '/etc/apparmor.d/dominus-dev' : '/etc/apparmor.d/dominus')
 export { CHROME }
 
 const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
@@ -71,14 +72,11 @@ const read = (file: string): string => {
   }
 }
 
-export const desktopReady = (): boolean =>
-  packagesCurrent(DESKTOP_DIR) &&
-  existsSync(ELECTRON) &&
-  existsSync(join(desktopRoot(), 'current', 'electron', 'electron')) &&
-  read(launcherFile()).includes(`"${runnerFile()}"`)
+export const desktopReady = (kind: Kind): boolean =>
+  (kind === 'dev' ? packagesCurrent(DESKTOP_DIR) && existsSync(ELECTRON) : existsSync(RELEASE_ELECTRON)) && read(launcherFile()).includes(`"${dominusBin()}"`)
 
-export const needsProfile = (): boolean =>
-  read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(PROFILE).includes(`"${electronGlob()}"`)
+export const needsProfile = (kind: Kind): boolean =>
+  read('/proc/sys/kernel/apparmor_restrict_unprivileged_userns').trim() === '1' && !read(profileOf(kind)).includes(`"${electronGlob(kind)}"`)
 
 const bytesOf = (file: string): Buffer | null => {
   try {
@@ -107,7 +105,7 @@ export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
 
 const BINARY: Record<string, string> = { bubblewrap: 'bwrap' }
 
-export function probe(pkgs: string[]): Probe {
+export function probe(pkgs: string[], kind: Kind = 'dev'): Probe {
   const apt = onPath('apt-get')
   const listed = apt ? installed(pkgs) : new Set<string>()
   const info = Object.fromEntries(pkgs.filter(p => apt && !listed.has(p)).map(p => [p, aptInfo(p)]))
@@ -122,11 +120,11 @@ export function probe(pkgs: string[]): Probe {
     claude: claude !== null,
     plugin: plugins.has(PLUGIN),
     repoPlugins: REPO_PLUGINS.filter(id => plugins.has(id)),
-    diagrams: plugins.has(DIAGRAMS) && packagesCurrent(DIAGRAM_DIR),
+    diagrams: plugins.has(DIAGRAMS) && (kind === 'release' || packagesCurrent(DIAGRAM_DIR)),
     chrome: existsSync(CHROME),
     toolkits: TOOLKITS.filter(k => plugins.has(k.id)).map(k => k.id),
-    desktop: desktopReady(),
-    apparmor: needsProfile(),
+    desktop: desktopReady(kind),
+    apparmor: needsProfile(kind),
     bwrapProfile: needsBwrapProfile(),
   }
 }

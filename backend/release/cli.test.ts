@@ -1,0 +1,124 @@
+import assert from 'node:assert/strict'
+import { spawn, spawnSync } from 'node:child_process'
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import { stopFrom } from './cli.ts'
+
+const CLI = join(import.meta.dirname, 'cli.ts')
+const box = mkdtempSync(join(tmpdir(), 'release-cli-'))
+after(() => rmSync(box, { recursive: true, force: true }))
+
+function release(version: string): string {
+  const src = join(box, 'src', version, `dominus-${version}`)
+  mkdirSync(join(src, 'backend'), { recursive: true })
+  writeFileSync(join(src, 'VERSION'), `${version}\n`)
+  const tarball = join(box, 'src', `dominus-${version}-linux-x64.tar.gz`)
+  const r = spawnSync('tar', ['-czf', tarball, '-C', join(box, 'src', version), `dominus-${version}`])
+  assert.equal(r.status, 0, String(r.stderr))
+  return tarball
+}
+
+function dominus(env: Record<string, string>, ...args: string[]) {
+  return spawnSync(process.execPath, [CLI, ...args], { env, encoding: 'utf8', timeout: 30_000 })
+}
+
+function world() {
+  const home = mkdtempSync(join(box, 'home-'))
+  const root = join(home, '.local', 'share', 'dominus')
+  const runtime = join(home, 'run')
+  mkdirSync(runtime)
+  const log = join(home, 'claude.log')
+  const claude = join(home, 'claude')
+  writeFileSync(claude, `#!/bin/sh\necho "$*" >> "${log}"\n`)
+  chmodSync(claude, 0o755)
+  const env = {
+    PATH: process.env.PATH ?? '/usr/bin:/bin',
+    HOME: home,
+    DOMINUS_HOME: root,
+    XDG_RUNTIME_DIR: runtime,
+    XDG_STATE_HOME: join(home, 'state'),
+    AGENT_HUB_CLAUDE: claude,
+    AGENT_HUB_LOG_DIR: join(home, 'logs'),
+    DOMINUS_LATEST_URL: 'http://127.0.0.1:9/latest.json',
+  }
+  return { home, root, env, log }
+}
+
+test('install, use, rollback: current moves, the plugins are refreshed, older versions go', () => {
+  const { root, env, log } = world()
+  let r = dominus(env, 'install', release('2.1.0'))
+  assert.equal(r.status, 0, r.stderr + r.stdout)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.1.0'))
+  assert.match(r.stdout, /installed 2\.1\.0/)
+  assert.match(r.stdout, /desktop app: the desktop app isn't installed/)
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
+    'plugin marketplace update dominus',
+    'plugin update dominus@dominus --scope user',
+    'plugin update diagram-pane@dominus --scope user',
+  ])
+
+  for (const v of ['2.2.0', '2.3.0']) assert.equal(dominus(env, 'install', release(v)).status, 0)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.3.0'))
+  assert.ok(!existsSync(join(root, 'versions', '2.1.0')), 'only the one in use and the one before stay')
+  assert.ok(existsSync(join(root, 'versions', '2.2.0')))
+
+  r = dominus(env, 'rollback')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.2.0'))
+
+  r = dominus(env, 'use', 'release')
+  assert.equal(r.status, 0, r.stderr)
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.3.0'))
+
+  r = dominus(env, 'use', 'dev')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /no checkout is linked/)
+
+  r = dominus(env, 'use', '9.9.9')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /9\.9\.9 isn't installed \(installed: 2\.3\.0, 2\.2\.0\)/)
+})
+
+test('update refuses in dev mode, and says why when it cannot reach GitHub', () => {
+  const { root, env, home } = world()
+  const checkout = join(home, 'checkout')
+  mkdirSync(join(checkout, '.git'), { recursive: true })
+  mkdirSync(join(root, 'versions'), { recursive: true })
+  spawnSync('ln', ['-s', checkout, join(root, 'versions', 'dev')])
+  spawnSync('ln', ['-s', join('versions', 'dev'), join(root, 'current')])
+  let r = dominus(env, 'update')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /dev mode\): git pull there instead/)
+
+  rmSync(join(root, 'current'))
+  r = dominus(env, 'install', release('2.1.0'))
+  assert.equal(r.status, 0, r.stderr)
+  r = dominus(env, 'update')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /couldn't check for an update/)
+})
+
+test('a tarball without VERSION is refused and leaves nothing behind', () => {
+  const { root, env } = world()
+  const empty = join(box, 'empty')
+  mkdirSync(join(empty, 'dominus-x'), { recursive: true })
+  const tarball = join(box, 'empty.tar.gz')
+  spawnSync('tar', ['-czf', tarball, '-C', empty, 'dominus-x'])
+  const r = dominus(env, 'install', tarball)
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /has no VERSION: not a Dominus release/)
+  assert.deepEqual(spawnSync('ls', ['-A', join(root, 'versions')], { encoding: 'utf8' }).stdout, '')
+})
+
+test('stopFrom stops only the process its pid file names, and kills one that ignores SIGTERM', async () => {
+  const pidFile = join(box, 'stubborn.pid')
+  assert.equal(await stopFrom(pidFile, () => true, 'none'), 'none', 'no pid file')
+  const child = spawn(process.execPath, ['-e', "process.on('SIGTERM', () => {}); setInterval(() => {}, 1000)", 'stubborn-marker'], { stdio: 'ignore' })
+  await new Promise(r => setTimeout(r, 300))
+  writeFileSync(pidFile, String(child.pid))
+  assert.equal(await stopFrom(pidFile, c => c.includes('not-this-one'), 'other'), 'none', 'another process: left alone')
+  assert.equal(await stopFrom(pidFile, c => c.includes('stubborn-marker'), 'stubborn', 500), 'killed')
+  await new Promise(r => child.once('exit', r))
+})

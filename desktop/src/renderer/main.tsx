@@ -1,6 +1,6 @@
 import { render } from 'preact'
 import 'preact/compat'
-import { useEffect } from 'preact/hooks'
+import { useEffect, useState } from 'preact/hooks'
 import { currentNav, D, holdToast, openDialog, opened, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolours.ts'
 import { showCodeColours } from './codethemes.ts'
@@ -21,6 +21,17 @@ import { links } from './refs.ts'
 
 const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, settings: Settings }
 
+type Notice = Awaited<ReturnType<ReturnType<typeof D>['app']['notice']>>
+
+function useNotice(): Notice {
+  const [notice, setNotice] = useState<Notice>(null)
+  useEffect(() => {
+    void D().app.notice().then(n => n && setNotice(n))
+    return D().app.onNotice(setNotice)
+  }, [])
+  return notice
+}
+
 function App() {
   const { route, dialog } = useNav()
   const codeColours = useSetting('general.codeColours')
@@ -29,6 +40,7 @@ function App() {
   const failed = useFailures()
   const toast = useToast()
   const question = useQuestion()
+  const notice = useNotice()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
@@ -69,6 +81,30 @@ function App() {
             </div>
           )}
           {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
+          {notice?.kind === 'update' && (
+            <div class="banner" data-testid="update" style={{ borderRadius: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ flex: 1 }}>Dominus {notice.version} is out. Updating restarts the app; your agents keep running.</span>
+              <button type="button" class="b" onClick={() => void D().app.update()}>
+                Update
+              </button>
+            </div>
+          )}
+          {notice?.kind === 'plugin' && (
+            <div class="banner" data-testid="plugin-skew" style={{ borderRadius: 0 }}>
+              Claude Code runs the Dominus plugin {notice.plugin}, not {notice.app}: run claude plugin update dominus@dominus --scope user, then /reload-plugins in open
+              sessions.
+            </div>
+          )}
+          {notice?.kind === 'skew' && (
+            <div class="banner" role="alert" data-testid="skew" style={{ borderRadius: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
+              <span style={{ flex: 1 }}>
+                This window runs Dominus {notice.app}, but dominusd runs {notice.daemon}. Restart Dominus so both run the same version.
+              </span>
+              <button type="button" class="b" onClick={() => void D().app.restart()}>
+                Restart Dominus
+              </button>
+            </div>
+          )}
           <div class="screen" style={{ flex: 1, minHeight: 0, display: 'flex' }}>
             <Screen />
           </div>

@@ -16,3 +16,4 @@ plugins/diagram-pane/.claude-plugin/types/
 
 desktop/dist/
 desktop/test-results/
+dist/

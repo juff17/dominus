@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
+
+find_node || {
+  node_missing dominus >&2
+  exit 127
+}
+exec "$NODE" "$DOMINUS_BACKEND/release/cli.ts" "$@"

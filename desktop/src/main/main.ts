@@ -1,19 +1,76 @@
 import { spawn } from 'node:child_process'
-import { basename, isAbsolute, join } from 'node:path'
+import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { basename, dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
 import { envFromExample } from '../../../backend/core/editor.ts'
 import { envFile } from '../../../backend/settings/env.ts'
-import { errorMessage, logger } from '../../../backend/core/log.ts'
+import { file } from '../../../backend/core/contract.ts'
+import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
 import { call, follow } from './api.ts'
 import * as pty from './pty.ts'
+import { type Notice, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
 const HERE = import.meta.dirname
 
 let win: BrowserWindow | null = null
 let stop: (() => void) | null = null
+let stopReleases: (() => void) | null = null
+let notice: Notice | null = null
+let restartedDaemon = false
+let checkingSkew = false
+
+const PID_FILE = file('desktopPid')
+
+function writePid(): void {
+  try {
+    mkdirSync(dirname(PID_FILE), { recursive: true })
+    writeFileSync(PID_FILE, String(process.pid))
+  } catch (err) {
+    log.warn('pid file not written', { path: PID_FILE, err: errorMessage(err) })
+  }
+}
+
+function releasePid(): void {
+  try {
+    if (Number(readFileSync(PID_FILE, 'utf8')) === process.pid) unlinkSync(PID_FILE)
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log.warn('pid file not removed', { path: PID_FILE, err: errorMessage(err) })
+  }
+}
+
+function show(n: Notice): void {
+  notice = n
+  send('app:notice', n)
+}
+
+async function checkSkew(): Promise<void> {
+  if (checkingSkew) return
+  checkingSkew = true
+  try {
+    const r = await call('GET', '/v1/health')
+    const daemon = r.status === 200 ? String((r.body as { build?: unknown }).build ?? '') : ''
+    const step = skewStep(app.getVersion(), daemon, restartedDaemon)
+    if (step === 'same') {
+      const plugin = isDev() ? '' : installedPlugin()
+      if (plugin && plugin !== app.getVersion()) {
+        log.warn('plugin skew', { id: plugin, app: app.getVersion() })
+        show({ kind: 'plugin', app: app.getVersion(), plugin })
+      }
+      return
+    }
+    log.warn('version skew', { id: daemon, app: app.getVersion(), step })
+    if (step === 'notice') return show({ kind: 'skew', app: app.getVersion(), daemon })
+    restartedDaemon = true
+    await runCli(['restart', '--daemon'], { wait: true })
+  } catch (err) {
+    log.warn('skew check failed', { err: errorMessage(err) })
+  } finally {
+    checkingSkew = false
+  }
+}
 
 function createWindow(): void {
   win = new BrowserWindow({
@@ -155,6 +212,10 @@ function runEditor(how: '--dir' | '--file', path: string, line: number): Promise
   })
 }
 
+ipcMain.handle('app:notice', () => notice)
+ipcMain.handle('app:update', () => runCli(['update']))
+ipcMain.handle('app:restart', () => runCli(['restart']))
+
 ipcMain.on('clipboard:write', (_e, text: unknown) => {
   if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text)
 })
@@ -169,13 +230,22 @@ app.on('second-instance', () => {
 
 app.whenReady().then(() => {
   if (!first) return
-  log.info('desktop started', { pid: process.pid })
-  stop = follow(ev => send('api:event', ev))
+  log.info('desktop started', { pid: process.pid, id: app.getVersion() })
+  writePid()
+  stop = follow(ev => {
+    send('api:event', ev)
+    if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
+  })
+  stopReleases = watchReleases(app.getVersion(), show)
   createWindow()
 })
 
+app.on('will-quit', releasePid)
+process.on('SIGTERM', () => app.quit())
+
 app.on('window-all-closed', () => {
   stop?.()
+  stopReleases?.()
   pty.closeAll()
   log.info('desktop stopped', {})
   app.quit()

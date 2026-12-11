@@ -12,66 +12,154 @@ server.
 
 | Folder | What's in it | Installed to |
 |---|---|---|
-| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js) | run from the checkout, through `~/.local/share/dominus`, a link to it |
-| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built here and installed as a versioned copy in `~/.local/share/dominus-desktop` by `./install.sh` when picked; `./install.sh --desktop` updates it |
+| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
-| [`install/`](install) | the install walkthrough (`install/walkthrough`, Node) and the links it makes (`install/links.sh`) | |
+| [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
+| [`scripts/`](scripts) | `release.sh`, which makes a release | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
 | [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against | |
 
 ## Install
 
-Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`dominusd` runs on it; fnm works, Ubuntu's own `nodejs` package doesn't).
+Ubuntu or Kubuntu on x86-64. One command installs the newest release:
 
 ```bash
-./install.sh                  # asks what to set up (first time), shows what it'll install, installs on yes
-./install.sh --reconfigure    # asks every page again
-./install.sh --yes            # approves the review for you (no terminal)
-./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
-./install.sh --desktop        # only the desktop app, and how to update it: a build, installed as a new version
+curl -fsSL https://github.com/juff17/dominus/releases/latest/download/install.sh | bash
 ```
 
-- **Asks first, installs after.** A short walkthrough (Inquirer, in the Verdigris colours) first asks
-  whether to install the desktop app, then the editor it opens folders in (VS Code; only with
-  the desktop app), whether to restart stopped
-  agents after a reboot, the default folder, and whether the agents Dominus starts run in Claude
-  Code's sandbox. `dominusd` and its plugin are always installed. Then a review lists, like apt,
-  what's missing: packages with versions and sizes, Claude Code, the plugins, the desktop app.
-  Nothing is installed until you say yes, and sudo asks once (on Ubuntu, once more for the
-  desktop app's AppArmor profile).
+It downloads the release, checks its sha256, unpacks it into `~/.local/share/dominus/versions/<version>`
+and runs its setup (below) once. A release brings its own Node 24 and Electron, so nothing needs
+building. Then `dominus` (in `~/.local/bin`) and the app menu's **Dominus** open the app.
+
+### Staying up to date
+
+- **`dominus`** checks for a newer release before it opens the app, installs it if there is one, then
+  opens the new version, the way Discord's launcher does.
+- **While the app is open** it checks once a day; a banner, **Dominus x.y.z is out**, has an
+  **Update** button.
+- **`dominus update`** does the same by hand: download, check, switch, update the Claude Code
+  plugins, restart dominusd and the app. Your agents keep running: Claude Code runs them, not
+  dominusd.
+
+| Command | Does |
+| --- | --- |
+| `dominus` | Check for an update, install it if there is one, open the app |
+| `dominus update` | Install the newest release, then restart |
+| `dominus restart` | Restart dominusd and the app together (`--daemon`: dominusd only) |
+| `dominus rollback` | Go back to the previous installed release |
+| `dominus use release` / `dev` / `x.y.z` | Run the newest installed release, your checkout, or one version |
+| `dominus install <file>` | Install a release tarball from disk, as an update would |
+| `dominus version` | The version in use and dominusd's build |
+
+Two versions stay installed: the one in use and the newest other one, for `dominus rollback`.
+If the app and dominusd run different versions, the app restarts dominusd once, then shows a
+**Restart Dominus** banner. If Claude Code still runs an older Dominus plugin, a banner says to
+update it and run `/reload-plugins`.
+
+### Setup
+
+The install runs a short walkthrough (Inquirer, in the Verdigris colours) once. Updates don't run
+it again; running the curl line again asks only questions added since.
+
+- **Asks first, installs after.** It asks what to install (the desktop app), the editor the desktop
+  app opens folders in (VS Code; only with the desktop app), whether to restart stopped agents
+  after a reboot, the default folder, and whether the agents Dominus starts run in Claude Code's
+  sandbox. `dominusd` and its plugin are always installed. Then a review lists, like apt, what's
+  missing: packages with versions and sizes, Claude Code, the plugins, the desktop app. Nothing is
+  installed until you say yes, and sudo asks once (on Ubuntu, once more for the desktop app's
+  AppArmor profile).
+- **AppArmor, once.** On Ubuntu 23.10 and later Electron needs an AppArmor profile to start. The
+  installer writes `/etc/apparmor.d/dominus` for every version at once
+  (`~/.local/share/dominus/versions/*/desktop/electron/electron`), so updates need no sudo.
 - **The sandbox on Ubuntu.** Ubuntu's AppArmor stops Claude Code's sandbox from running any
   command, so with the sandbox on the installer copies bwrap to `/usr/local/libexec/dominus/bwrap`,
   gives the copy its own AppArmor profile, and points every Claude Code sandbox at it with the
   managed setting `sandbox.bwrapPath` (`/etc/claude-code/managed-settings.d/dominus.json`). Turn
-  the sandbox on later in Settings and run `./install.sh` once: until then a sandboxed agent
+  the sandbox on later in Settings and run the installer once: until then a sandboxed agent
   won't start, and says so.
 - **Answers are kept.** Dominus's own settings go to its Settings (change them in the desktop app
-  later), and the rest to `~/.config/dominus/install.json`. A later run asks nothing (unless a
-  question was added since), only installs what's missing, and builds and installs the desktop
-  app again. Unticking the desktop app takes it out of the app menu and removes the installed copy.
-- **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` plugin and the two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your
-  settings, skills and other plugins aren't touched.
-- **Live.** `~/.local/share/dominus` is a link to this checkout, so edits to the backend apply at
-  once. The desktop app is a copy, not the checkout (below). The plugin
-  is a copy Claude Code makes when it installs it: after a pull that changes `plugins/dominus/` (a new
-  skill or hook), run `./install.sh` again, which updates it, then restart Claude Code or run
-  `/reload-plugins`. Install from the main checkout, not a worktree.
-- **The desktop app is a versioned copy.** It's built here and installed in
-  `~/.local/share/dominus-desktop` (one folder per `version` in `desktop/package.json`), and the
-  app menu starts that copy, so editing `desktop/` or switching branch doesn't change it. To
-  update it after a pull, run `./install.sh --desktop`: it builds this checkout, installs the
-  build, and prints the old and new version. A failed build leaves the installed version as it
-  was. An open window keeps running; the new version starts the next time you open Dominus. It
-  runs on Electron's own Node, so switching Node with fnm doesn't affect it.
-- **Safe.** A folder of yours in the way (at `~/.local/share/dominus`) is moved to
-  `~/.local/state/dominus/backups/<timestamp>/`, outside the checkout so `git clean` can't take
-  it. `~/.config/ghostty` isn't touched: the Ghostty workspace installs on its own.
-- **Idempotent.** Re-running reports `ok` for links already in place.
-- Overrides: `DOMINUS_TARGET=/path` with `--links` (a dry run that writes only under this, in place of `$HOME`) ·
-  `DOMINUS_BACKUP=/path` (backup root).
+  later), and the rest to `~/.config/dominus/install.json`. Unticking the desktop app takes it out
+  of the app menu.
+- **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` plugin and the
+  two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your settings,
+  skills and other plugins aren't touched. The `dominus` marketplace is
+  `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
+- **Your `.env`** (the Jira lines for Tickets) is `~/.config/dominus/.env` for a release, outside the
+  versions, so an update keeps it. In a checkout it stays the checkout's `.env`.
+
+### What's on disk
+
+```text
+~/.local/share/dominus/
+  versions/
+    0.1.0/            a release: backend, plugins, desktop app, Electron, Node 24
+    0.2.0/
+    dev -> checkout   only when you run from a checkout
+  current -> versions/0.2.0
+  backend -> current/backend
+~/.local/bin/dominus -> ~/.local/share/dominus/current/backend/bin/dominus
+```
+
+The plugin's hooks and skills reach the backend through `~/.local/share/dominus/backend`, which
+follows `current`. A folder of yours in the way at `~/.local/share/dominus` is moved to
+`~/.local/state/dominus/backups/<timestamp>/`.
+
+### Running from a checkout (dev mode)
+
+Needs Node.js 24.15 or later built with TypeScript support (`dominusd` runs on it; fnm
+works, Ubuntu's own `nodejs` package doesn't).
+
+```bash
+./install.sh                  # dev mode: this checkout becomes versions/dev, and current
+./install.sh --reconfigure    # asks every page again
+./install.sh --yes            # approves the review for you (no terminal)
+./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
+./install.sh --desktop        # only the desktop app: npm ci when its packages changed, then a build
+```
+
+- **Live.** `dominus`, the app menu, dominusd and the plugins run this checkout, so edits to the
+  backend apply at once. `dominus restart` rebuilds the desktop app from the checkout and restarts
+  it with dominusd, for backend and desktop changes alike. `npm start` in `desktop/` with
+  `DOMINUS_REPO=<checkout>` is the fast loop.
+- **No surprise updates.** In dev mode `dominus` skips the update check, and `dominus update`
+  refuses and says to `git pull`. `dominus use release` runs the newest installed release again;
+  `dominus use dev` comes back.
+- **The plugin** is a copy Claude Code makes when it installs it: after a pull that changes
+  `plugins/dominus/` (a new skill or hook), run `./install.sh` again, which updates it, then restart
+  Claude Code or run `/reload-plugins`. Install from the main checkout, not a worktree.
+- **An old install**, `~/.local/share/dominus` as a link to the checkout, becomes the folder above
+  the next time `./install.sh` runs, with the checkout as `versions/dev`. `~/.local/share/dominus-desktop`
+  goes: the app runs from `desktop/` now.
+- Overrides: `DOMINUS_TARGET=/path` with `--links` (a dry run that writes only under this, in place
+  of `$HOME`) · `DOMINUS_BACKUP=/path` (backup root) · `DOMINUS_HOME=/path` (where `dominus` keeps
+  versions) · `DOMINUS_LATEST_URL` (where it reads the newest release from).
+
+### Releasing
+
+A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
+user until a release is made. One command does it, on main and up to date:
+
+```bash
+scripts/release.sh minor      # or patch, major, 0.3.0
+```
+
+It bumps `VERSION`, the desktop app's and both plugins' versions, turns `## [Unreleased]` in
+`CHANGELOG.md` into the new version, runs `./test.sh`, commits and tags `vX.Y.Z`, builds the
+release from the tag (Node 24.15 and Electron included), pushes, uploads a draft GitHub Release
+and publishes it last, so nobody sees a half-uploaded one. Then it starts a new `## [Unreleased]`.
+Every change adds a line under `## [Unreleased]`.
+
+- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub;
+  `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
+- `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
+  upload failed.
+- **A hotfix while main has unreleased work:** fix it on main first, then
+  `git switch -c release-0.4 v0.4.0`, `git cherry-pick -x <fix>`, and `scripts/release.sh patch` on
+  that branch. Don't merge the branch back; delete it once the next release from main ships.
 
 The plugin's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
 Elastic, added by hand once per machine ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
@@ -97,12 +185,12 @@ its config (Ctrl+Shift+,). Dominus finds Claude's tabs on the tmux server `-L gh
 
 ### Trying a worktree's changes
 
-`~/.local/share/dominus` points at the main checkout, so the plugin runs its
+In dev mode `~/.local/share/dominus/current` points at the main checkout, so the plugin runs its
 backend. To try a worktree's:
 
-- **dominusd:** stop it (`kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`) and start
-  `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the socket. Stop it when
-  you're done, and the next client starts the main checkout's again.
+- **dominusd:** stop it (`dominus restart --daemon` stops it; `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`
+  does too) and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
+  socket. Stop it when you're done, and the next client starts the main checkout's again.
 - **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
 - **The Ghostty workspace:** point the layout's tmux at it with
   `tmux -L ghostty-layout set -g @conf <worktree>/ghostty`, and back at the main checkout's

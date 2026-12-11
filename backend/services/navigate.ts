@@ -16,7 +16,7 @@ export type Shown = { ok: boolean; message: string; raise?: boolean; layout?: st
 export type Reachable = Pick<Agent, 'id' | 'title' | 'pane' | 'jobId'>
 export type DesktopOptions = { launcher?: string; spawn?: DetachedSpawn }
 
-const LAUNCHER = process.env.DOMINUS_DESKTOP_APP || join(homedir(), '.local', 'share', 'dominus-desktop', 'dominus-desktop')
+const LAUNCHER = process.env.DOMINUS_DESKTOP_APP || join(homedir(), '.local', 'bin', 'dominus')
 
 export async function go(a: Reachable, desktop: DesktopOptions = {}): Promise<Shown> {
   if (a.pane?.session) return goToTab(a, a.pane)

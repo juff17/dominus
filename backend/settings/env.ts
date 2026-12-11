@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { join } from 'node:path'
 
 import { readTextFile } from '../core/json.ts'
@@ -6,7 +8,10 @@ import { CONF } from '../core/paths.ts'
 
 const log = logger('settings')
 
-export const envFile = (): string => process.env.DOMINUS_ENV_FILE || join(CONF, '..', '.env')
+export const envFileFor = (root: string, env: Record<string, string | undefined> = process.env): string =>
+  env.DOMINUS_ENV_FILE || (existsSync(join(root, '.git')) ? join(root, '.env') : join(env.XDG_CONFIG_HOME || join(env.HOME || homedir(), '.config'), 'dominus', '.env'))
+
+export const envFile = (): string => envFileFor(join(CONF, '..'))
 
 export const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_TOKEN_KIND'] as const
 export type JiraKey = (typeof JIRA_KEYS)[number]

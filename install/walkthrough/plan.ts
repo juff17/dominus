@@ -96,7 +96,7 @@ export function bytes(n: number): string {
 
 export type Line = { text: string; dim?: string; size?: string; tone?: 'head' | 'dim' }
 
-export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'aptInfo'>): Line[] {
+export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'aptInfo'>, kind: 'dev' | 'release' = 'dev'): Line[] {
   const lines: Line[] = [{ text: 'The following will be installed:' }, { text: '' }]
   if (p.apt.length) {
     lines.push({ text: 'System packages', dim: 'apt, needs sudo', tone: 'head' })
@@ -122,11 +122,13 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: 'Claude Code', dim: 'its own installer, from claude.ai/install.sh', tone: 'head' }, { text: '  claude' })
   if (p.plugin || p.diagrams || p.toolkits.length) lines.push({ text: 'Claude Code plugins', dim: 'claude plugin install', tone: 'head' })
   if (p.plugin) lines.push({ text: '  dominus', dim: "the hub's skills and hooks" })
-  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: 'for the desktop app\'s Diagrams, with mermaid-cli from npm' })
+  if (p.diagrams) lines.push({ text: '  diagram-pane', dim: kind === 'dev' ? 'for the desktop app\'s Diagrams, with mermaid-cli from npm' : 'for the desktop app\'s Diagrams' })
   for (const k of TOOLKITS.filter(k => p.toolkits.includes(k.id))) lines.push({ text: `  ${k.name}`, dim: `from claude-plugins-official, for ${k.why}` })
   if (p.desktop === 'install') {
-    lines.push({ text: 'Desktop app', dim: 'built from desktop/, installed in ~/.local/share/dominus-desktop', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' }, { text: '  Dominus in the app menu', dim: '~/.local/share/applications' })
-    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: '/etc/apparmor.d/dominus, so Electron can start (sudo)' })
+    if (kind === 'dev') lines.push({ text: 'Desktop app', dim: 'built in desktop/, run from this checkout', tone: 'head' }, { text: '  Electron and its npm packages', dim: 'npm ci' })
+    else lines.push({ text: 'Desktop app', dim: 'in this release', tone: 'head' })
+    lines.push({ text: '  Dominus in the app menu', dim: '~/.local/share/applications, it runs ~/.local/bin/dominus' })
+    if (p.apparmor) lines.push({ text: '  AppArmor profile', dim: `/etc/apparmor.d/${kind === 'dev' ? 'dominus-dev' : 'dominus'}, so Electron can start (sudo)` })
   }
   const known = p.apt.map(n => probe.aptInfo[n]).filter(i => i !== undefined)
   if (known.length) {
@@ -141,7 +143,8 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
   if (p.chromeByHand) lines.push({ text: '' }, { text: `Diagrams render with Google Chrome: install it yourself (${CHROME}).`, tone: 'dim' })
   if (!known.length && !p.byHand.length && !p.chromeByHand) lines.push({ text: '' })
-  lines.push({ text: `Also links ~/.local/share/dominus to this checkout. Your own Claude settings aren’t touched${p.bwrap ? ' (the bwrap path above is a machine-wide one)' : ''}.`, tone: 'dim' })
+  const where = kind === 'dev' ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
+  lines.push({ text: `${where}, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched${p.bwrap ? ' (the bwrap path above is a machine-wide one)' : ''}.`, tone: 'dim' })
   return lines
 }
 
