@@ -174,7 +174,8 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 ## Installer, tests and CI
 
 - `install.sh`: backups go outside the checkout. The walkthrough's npm install includes dev tools. stage_desktop runs inside an `if`, so each step checks its own failure. `current` switches by one rename and keeps the old version. npm scripts run for Electron.
-- `backend/bin/lib/core.sh`: old prompt files are copied, never moved.
+- `backend/bin/lib/core.sh`: old prompt files are copied, never moved. A node's remembered fit is keyed on DOMINUS_NODE_MIN too, so a new minimum checks it again.
+- `backend/bin/lib/node.sh`: DOMINUS_NODE_MIN is the one Node minimum, and `dominus-todo` reads it from there. It is 24.15 because `@inquirer/prompts` needs 24.15 on the 24 line. Node must also strip TypeScript itself, which Ubuntu's own nodejs package can't. package.json's engines, the README, install.sh's help and CI's matrix say the same.
 - `install/walkthrough/plan.ts`: packages apt has no candidate for stay off the apt-get line.
 - `test.sh`: GIT_DIR and friends from a git hook, and Claude session variables, are unset, and logs go to a temp folder.
 - `tests/fixtures/shell/lib.mjs`: on CI a missing program fails the test instead of skipping it.

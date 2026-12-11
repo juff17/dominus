@@ -26,7 +26,7 @@ server.
 
 ## Install
 
-Ubuntu or Kubuntu, with Node.js 26 or later (`dominusd` and the tray run on it; fnm works).
+Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`dominusd` and the tray run on it; fnm works, Ubuntu's own `nodejs` package doesn't).
 
 ```bash
 ./install.sh                  # asks what to set up (first time), shows what it'll install, installs on yes

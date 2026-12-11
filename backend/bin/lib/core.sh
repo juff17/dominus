@@ -38,7 +38,11 @@ find_node() {
 
 node_runs_ts() {
   local memo="$AH_LAYOUT_CACHE/node-fits/${1//\//%}" answer=no id saved='' was=''
-  id=$(stat -Lc '%i %s %Y %Z' -- "$1" 2>/dev/null) || id=''
+  if id=$(stat -Lc '%i %s %Y %Z' -- "$1" 2>/dev/null); then
+    id="$DOMINUS_NODE_MIN $id"
+  else
+    id=''
+  fi
   if [[ -f $memo && -n $id ]]; then
     read -r saved was <"$memo"
     if [[ $was == "$id" ]]; then
@@ -47,7 +51,7 @@ node_runs_ts() {
     fi
   fi
   node_fits "$1" && answer=yes
-  ah_log info "$AH_COMPONENT" "node checked" path "$1" fits "$answer" major "$DOMINUS_NODE_MAJOR"
+  ah_log info "$AH_COMPONENT" "node checked" path "$1" fits "$answer" min "$DOMINUS_NODE_MIN"
   mkdir -p "${memo%/*}" && echo "$answer $id" >"$memo"
   [[ $answer == yes ]]
 }

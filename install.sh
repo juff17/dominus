@@ -112,7 +112,8 @@ installed until you approve the review, and your own Claude settings are
 never touched. The Ghostty workspace (ghostty/) isn't installed from here:
 ghostty/README.md says how.
 
-Needs Node.js 26 or later (the hub runs on it), on PATH or from fnm.
+Needs Node.js 24.15 or later, built with TypeScript support (the hub runs on
+it), on PATH or from fnm. Ubuntu's own nodejs package has no TypeScript.
 
 ~/.local/share/dominus becomes a link to this checkout. A file already in
 the way is moved into a timestamped backup folder outside this checkout
@@ -388,7 +389,7 @@ EOF
 main() {
   parse_args "$@"
   if ! NODE=$(usable_node); then
-    echo "install.sh needs Node.js $DOMINUS_NODE_MAJOR or later (the hub runs on it): install one, for example with fnm, then run this again" >&2
+    node_missing "install.sh (the hub runs on it)" >&2
     exit 1
   fi
   if [[ $mode == desktop ]]; then

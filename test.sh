@@ -12,7 +12,7 @@ source "$ROOT/backend/bin/lib/node.sh"
 if NODE=$(usable_node); then
   PATH="${NODE%/*}:$PATH"
 else
-  echo "no Node.js $DOMINUS_NODE_MAJOR or later that runs TypeScript, on PATH or from fnm" >&2
+  node_missing test.sh >&2
 fi
 unset CLAUDE_CODE_SESSION_ID
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
