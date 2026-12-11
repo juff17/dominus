@@ -19,7 +19,19 @@ jobs:
       - run: pip install pre-commit
       - run: pre-commit run --all-files --show-diff-on-failure
         env:
-          SKIP: typecheck,test-unit,test-contract,test-api,test-hub,test-mods
+          # gitleaks scans only staged changes, so it has nothing to do here: the secrets job covers CI.
+          SKIP: gitleaks,typecheck,test-unit,test-contract,test-api,test-hub,test-mods
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: false
 
   typecheck:
     runs-on: ubuntu-latest
