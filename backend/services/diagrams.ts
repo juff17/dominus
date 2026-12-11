@@ -7,6 +7,8 @@ export const panesDir = (env: NodeJS.ProcessEnv = process.env): string => `${env
 
 export type Image = { width: number; height: number }
 export type Diagram = Image & { title: string; file: string }
+export type DiagramKind = 'mermaid' | 'svg'
+export type DiagramSource = { kind: DiagramKind; source: string }
 export type PaneState = { diagrams: Diagram[]; current?: number; [more: string]: unknown }
 
 export const paneFile = (panes: string, socket: string, pane: string): string => `${panes}/${socket}-${pane.replace('%', '')}.json`
@@ -31,6 +33,12 @@ export function paneState(json: unknown): PaneState | undefined {
   if (!Array.isArray(diagrams) || !diagrams.every(isDiagram)) return undefined
   const current = 'current' in json && typeof json.current === 'number' ? json.current : undefined
   return { ...json, diagrams, current }
+}
+
+export function sourceOf(d: Diagram): DiagramSource | undefined {
+  const { kind, source } = d as { kind?: unknown; source?: unknown }
+  if ((kind !== 'mermaid' && kind !== 'svg') || typeof source !== 'string' || !source.trim()) return undefined
+  return { kind, source }
 }
 
 export const closesDir = (paneFile: string): string => `${paneFile.replace(/\.json$/, '')}.closed`

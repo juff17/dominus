@@ -153,7 +153,7 @@ async function fileOwner($: EngineInterface, file: string): Promise<{ session: s
 async function publish($: EngineInterface, cleared = false): Promise<boolean> {
   const file = await paneFile($)
   if (!file) return false
-  const list = (await read($, diagrams)).map(({ id, title, file, width, height }) => ({ id, title, file, width, height }))
+  const list = (await read($, diagrams)).map(({ id, title, file, width, height, mermaid, svg }) => ({ id, title, file, width, height, kind: svg ? 'svg' : 'mermaid', source: svg || mermaid }))
   const session = cleared ? '' : await $.session.id()
   if (!cleared && !list.length) {
     const owner = await fileOwner($, file)

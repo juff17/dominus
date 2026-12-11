@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { sized } from './drawing.ts'
+
+test('an SVG is sized from its viewBox, losing the width, height and style that would stretch it', () => {
+  const out = sized('<svg id="d" width="100%" style="max-width: 320px;" viewBox="0 0 320 180"><rect/></svg>')
+  assert.equal(out.width, 320)
+  assert.equal(out.height, 180)
+  assert.equal(out.svg, '<svg width="320" height="180" xmlns="http://www.w3.org/2000/svg" id="d" viewBox="0 0 320 180"><rect/></svg>')
+})
+
+test('an SVG with no viewBox takes its width and height, and keeps its own xmlns', () => {
+  const out = sized(`<svg xmlns="http://www.w3.org/2000/svg" width='40px' height="30"><rect/></svg>`)
+  assert.deepEqual([out.width, out.height], [40, 30])
+  assert.match(out.svg, /^<svg width="40" height="30" xmlns="http:\/\/www.w3.org\/2000\/svg">/)
+})
+
+test('a source with no svg, or no size, is refused', () => {
+  assert.throws(() => sized('flowchart TD'), /no <svg>/)
+  assert.throws(() => sized('<svg><rect/></svg>'), /no size/)
+})

@@ -210,6 +210,9 @@ test('diagrams: listed and served as the image the pane drew', async () => {
   assert.equal(img.type, 'image/png')
   assert.equal(img.raw.subarray(1, 4).toString(), 'PNG')
   assert.equal((await get('/v1/agents/s-done/diagrams/9/image')).status, 404)
+  assert.equal(list[0].kind, 'mermaid')
+  assert.deepEqual((await get(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}/source`)).body, { kind: 'mermaid', source: 'flowchart LR\n  A-->B' })
+  assert.equal((await get('/v1/agents/s-done/diagrams/9/source')).status, 404)
   assert.deepEqual((await get('/v1/agents/s-work/diagrams')).body.diagrams, [])
   const panes = join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
   const elsewhere = join(w.box.home, 'secret.png')
@@ -218,6 +221,7 @@ test('diagrams: listed and served as the image the pane drew', async () => {
   writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Sly', file: elsewhere, width: 1, height: 1 }] }))
   try {
     assert.equal((await get('/v1/agents/s-done/diagrams/secret/image')).status, 404)
+    assert.equal((await get('/v1/agents/s-done/diagrams/secret/source')).status, 404)
   } finally {
     writeFileSync(join(panes, 'job-job-done.json'), was)
   }

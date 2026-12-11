@@ -70,11 +70,20 @@ it again; running the curl line again asks only questions added since.
   after a reboot, the default folder, and whether the agents Dominus starts run in Claude Code's
   sandbox. `dominusd` and its plugin are always installed. Then a review lists, like apt, what's
   missing: packages with versions and sizes, Claude Code, the plugins, the desktop app. Nothing is
-  installed until you say yes, and sudo asks once (on Ubuntu, once more for the desktop app's
-  AppArmor profile).
-- **AppArmor, once.** On Ubuntu 23.10 and later Electron needs an AppArmor profile to start. The
-  installer writes `/etc/apparmor.d/dominus` for every version at once
-  (`~/.local/share/dominus/versions/*/desktop/electron/electron`), so updates need no sudo.
+  installed until you say yes, and sudo asks once (on Ubuntu, once more for Electron's AppArmor
+  profile).
+- **Diagrams draw with Dominus's own Electron**, not a browser you install. The diagram-pane
+  plugin finds it through `~/.local/share/dominus/current` (`desktop/electron/electron` in a
+  release, `desktop/node_modules/electron/dist/electron` in a checkout) and runs
+  `plugins/diagram-pane/render/draw.mjs` in a hidden window to draw Mermaid (mermaid.js) or SVG to
+  a PNG, with the SVG layout check. The desktop app's Diagrams draws each one again from its
+  source, Mermaid with mermaid.js and SVG as is. So Electron is set up even with the desktop app
+  unticked: a checkout gets `desktop/node_modules`, and Ubuntu gets the profile below. With no
+  Electron, the plugin says it can't draw and gives the agent the source to show in a fence.
+- **AppArmor, once.** On Ubuntu 23.10 and later Electron needs an AppArmor profile to start, for
+  the desktop app and for diagrams alike. The installer writes `/etc/apparmor.d/dominus` for every
+  version at once (`~/.local/share/dominus/versions/*/desktop/electron/electron`), so updates need
+  no sudo.
 - **The sandbox on Ubuntu.** Ubuntu's AppArmor stops Claude Code's sandbox from running any
   command, so with the sandbox on the installer copies bwrap to `/usr/local/libexec/dominus/bwrap`,
   gives the copy its own AppArmor profile, and points every Claude Code sandbox at it with the

@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'preact/hooks'
 import { type Agent, act, call, enc, go, messageOf, openAgent, revOf, useLive, useNav } from '../api.ts'
+import { type Kind, drawSource } from '../drawing.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
-type Diagram = { id: string; title: string; width?: number; height?: number }
+type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind }
 type ByAgent = { agent: Agent; diagrams: Diagram[] }
 
 export function Diagrams() {
@@ -71,23 +72,43 @@ export function Diagrams() {
 
 function Viewer({ agent, d, prev, next, n, of }: { agent: Agent; d: Diagram; prev?: { agent: Agent; d: Diagram }; next?: { agent: Agent; d: Diagram }; n: number; of: number }) {
   const [url, setUrl] = useState<string | null>(null)
+  const [width, setWidth] = useState(d.width ?? 800)
   const [why, setWhy] = useState('')
   const [zoom, setZoom] = useState<number | 'fit'>('fit')
   useEffect(() => {
     let made = ''
     let gone = false
-    void call<Uint8Array>('GET', `/v1/agents/${enc(agent.id)}/diagrams/${enc(d.id)}/image`).then(r => {
-      if (gone) return
-      if (r.status === 404) return setWhy('The image is gone.')
-      if (r.status !== 200 || !(r.body instanceof Uint8Array)) return setWhy(messageOf(r).message || 'The image couldn’t be read.')
-      made = URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
+    const show = (blob: Blob) => {
+      made = URL.createObjectURL(blob)
       setUrl(made)
-    })
+    }
+    const base = `/v1/agents/${enc(agent.id)}/diagrams/${enc(d.id)}`
+    void (async () => {
+      let drawErr = ''
+      if (d.kind) {
+        const src = await call<{ kind: Kind; source: string }>('GET', `${base}/source`)
+        if (gone) return
+        if (src.status === 200) {
+          try {
+            const picture = await drawSource(src.body.kind, src.body.source)
+            if (gone) return
+            setWidth(picture.width)
+            return show(new Blob([picture.svg], { type: 'image/svg+xml' }))
+          } catch (err) {
+            drawErr = `Couldn’t draw it: ${err instanceof Error ? err.message : String(err)}`
+          }
+        }
+      }
+      const r = await call<Uint8Array>('GET', `${base}/image`)
+      if (gone) return
+      if (r.status === 200 && r.body instanceof Uint8Array) return show(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
+      setWhy(drawErr || (r.status === 404 ? 'The image is gone.' : messageOf(r).message || 'The image couldn’t be read.'))
+    })()
     return () => {
       gone = true
       if (made) URL.revokeObjectURL(made)
     }
-  }, [agent.id, d.id])
+  }, [agent.id, d.id, d.kind])
   const pct = zoom === 'fit' ? null : Math.round(zoom * 100)
   const step = (by: number) => setZoom(z => Math.max(0.25, Math.min(4, (z === 'fit' ? 1 : z) + by)))
   return (
@@ -124,7 +145,7 @@ function Viewer({ agent, d, prev, next, n, of }: { agent: Agent; d: Diagram; pre
       </header>
       <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: 22, display: 'flex', alignItems: zoom === 'fit' ? 'center' : 'flex-start', justifyContent: zoom === 'fit' ? 'center' : 'flex-start', background: 'var(--crust)' }}>
         {why && <span class="sub">{why}</span>}
-        {url && <img src={url} alt={d.title} data-testid="diagram-image" style={zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: (d.width ?? 800) * zoom }} />}
+        {url && <img src={url} alt={d.title} data-testid="diagram-image" style={zoom === 'fit' ? { maxWidth: '100%', maxHeight: '100%' } : { width: width * zoom }} />}
       </div>
     </section>
   )

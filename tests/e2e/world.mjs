@@ -275,7 +275,7 @@ export async function world() {
   const panes = join(box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
   mkdirSync(panes, { recursive: true })
   writeFileSync(join(panes, '..', 'login.png'), PNG)
-  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, '..', 'login.png'), width: 1, height: 1 }] }))
+  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Login flow', file: join(panes, '..', 'login.png'), width: 1, height: 1, kind: 'mermaid', source: 'flowchart LR\n  A-->B' }] }))
 
   const gad = join(root, 'projects', 'gad')
   const origin = join(root, 'remotes', 'gad.git')

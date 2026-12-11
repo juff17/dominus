@@ -1,7 +1,7 @@
 import type { EngineInterface } from 'claude-code'
 
 import type { Diagram } from '../types'
-import { CHROME } from './chrome'
+import { type Drawn, cantDraw, drawArgv, findElectron } from './electron'
 import { log } from './log'
 import { ghosttyColors, mermaidConfig } from './theme'
 
@@ -61,7 +61,12 @@ export async function renderMermaid(
   title: string,
   mermaid: string,
   id = newId(),
-): Promise<Diagram | { error: string }> {
+): Promise<Diagram | Drawn> {
+  const electron = await findElectron($)
+  if (!electron) {
+    log($, 'warn', 'electron missing', { title, kind: 'mermaid' })
+    return { error: cantDraw('mermaid', mermaid), missing: true }
+  }
   const dir = await cacheDir($)
   const output = `${dir}/${id}.png`
   const tmp = await scratch($)
@@ -69,24 +74,12 @@ export async function renderMermaid(
   try {
     const input = `${tmp}/diagram.mmd`
     const config = `${tmp}/config.json`
-    const puppeteer = `${tmp}/puppeteer.json`
     const drawn = `${tmp}/diagram.png`
     await $.fs.write(input, mermaid)
     await $.fs.write(config, JSON.stringify(mermaidConfig(await ghosttyColors($))))
-    await $.fs.write(puppeteer, JSON.stringify({ executablePath: CHROME }))
 
-    const ran = await $.process.run(
-      [
-        `${$.plugin.root}/node_modules/.bin/mmdc`,
-        ...['-q', '-i', input, '-o', drawn, '-c', config, '-p', puppeteer],
-        ...['-b', 'transparent', '-s', String(SCALE)],
-      ],
-      { timeoutMs: 60_000 },
-    )
-    if (ran.exitCode !== 0) {
-      const error = ran.stderr.match(/Error:[\s\S]*?(?=\n\s+at |$)/)?.[0] ?? ran.stderr
-      return { error: error.trim().slice(0, 1500) }
-    }
+    const ran = await $.process.run(drawArgv(electron, $.plugin.root, 'mermaid', input, drawn, config), { timeoutMs: 60_000 })
+    if (ran.exitCode !== 0) return { error: drawError(ran.stderr) }
     const size = await fitPng($, drawn)
     await $.process.run(['mkdir', '-p', dir])
     const why = await keep($, drawn, output)
@@ -96,6 +89,8 @@ export async function renderMermaid(
     await $.process.run(['rm', '-rf', tmp])
   }
 }
+
+export const drawError = (stderr: string) => (stderr.match(/Error:[\s\S]*?(?=\n\s+at |$)/)?.[0] ?? stderr).trim().slice(0, 1500)
 
 export async function fitPng($: EngineInterface, output: string) {
   let { base64 } = await $.fs.read(output, { as: 'bytes' })

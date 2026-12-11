@@ -36,7 +36,7 @@
   "should_trigger": false
  },
  {
-  "query": "the diagram pane isn't rendering, mermaid-cli keeps failing, can you debug it",
+  "query": "the diagram pane isn't rendering, the Electron draw script keeps failing, can you debug it",
   "should_trigger": false
  },
  {

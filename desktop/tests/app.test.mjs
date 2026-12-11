@@ -761,12 +761,14 @@ test('todo: one Claude is still filing offers no edit', async () => {
   await row.waitFor({ state: 'detached' })
 })
 
-test('diagrams: the one the finished agent drew, as an image', async () => {
+test('diagrams: the one the finished agent drew, drawn again from its Mermaid source', async () => {
   await nav('diagrams')
   await page.locator('[data-diagram]').first().waitFor()
   const img = page.getByTestId('diagram-image')
   await img.waitFor()
   await until('the image to load', async () => (await img.evaluate(i => i.naturalWidth)) > 0)
+  assert.ok((await img.evaluate(i => i.naturalWidth)) > 1, 'mermaid.js drew it, not the 1px PNG')
+  assert.equal(await page.evaluate(() => typeof window.mermaid?.render), 'function')
   await page.getByRole('button', { name: 'Zoom in' }).click()
   await shot('diagrams')
 })

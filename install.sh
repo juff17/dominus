@@ -86,7 +86,7 @@ install_toolkit() {
 install_diagrams() {
   if [[ $KIND == dev ]]; then
     echo "==> diagram-pane's npm packages (npm ci)"
-    (cd "$HERE/plugins/diagram-pane" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
+    (cd "$HERE/plugins/diagram-pane" && PATH="$PATH:$(dirname "$NODE")" npm ci --omit=dev --no-audit --no-fund >/dev/null)
   fi
   [[ " ${refresh[*]} " == *" $DIAGRAMS "* ]] || install_plugin "$DIAGRAMS"
 }
@@ -178,7 +178,7 @@ run_walkthrough() {
   esac
 }
 
-apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 bwrap=0 desktop=keep
+apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 bwrap=0 electron=0 desktop=keep
 read_plan() {
   local step rest
   while read -r step rest; do
@@ -190,6 +190,7 @@ read_plan() {
       refresh) refresh+=("$rest") ;;
       toolkit) toolkits+=("$rest") ;;
       diagrams) diagrams=1 ;;
+      electron) electron=1 ;;
       desktop) desktop=$rest ;;
     esac
   done <"$1"
@@ -286,14 +287,35 @@ build_desktop() {
   fi
   echo "==> [desktop] build"
   (cd "$dir" && "$NODE" build.mjs) || return 1
+  fetch_electron
+}
+
+fetch_electron() {
+  local dir=$HERE/desktop
   if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
-    echo "==> [desktop] fetching Electron's binary"
+    echo "==> [electron] fetching Electron's binary"
     (cd "$dir" && "$NODE" node_modules/electron/install.js) || return 1
   fi
   if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
     echo "Electron's binary isn't in $dir/node_modules/electron/dist: run node node_modules/electron/install.js there and look at what it says" >&2
     return 1
   fi
+}
+
+install_electron() {
+  local name glob
+  if [[ $KIND == dev ]]; then
+    if [[ ! $HERE/desktop/node_modules/.package-lock.json -nt $HERE/desktop/package-lock.json ]]; then
+      echo "==> [electron] desktop/'s npm packages (npm ci), for the Electron that draws diagrams"
+      (cd "$HERE/desktop" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund) || return 1
+    fi
+    fetch_electron || return 1
+  elif [[ ! -x $(desktop_electron) ]]; then
+    echo "This release has no Electron ($(desktop_electron) is missing)" >&2
+    return 1
+  fi
+  read -r name glob < <(electron_profile)
+  allow_electron_sandbox "$name" "$glob"
 }
 
 install_desktop() {
@@ -350,7 +372,7 @@ allow_electron_sandbox() {
   local name=$1 bin=$2 profile=/etc/apparmor.d/$1
   [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]] || return 0
   if grep -qsF "\"$bin\"" "$profile"; then return 0; fi
-  echo "==> [desktop] AppArmor profile so Electron can sandbox itself: $profile (sudo)"
+  echo "==> [electron] AppArmor profile so Electron can sandbox itself: $profile (sudo)"
   if ! sudo tee "$profile" >/dev/null <<EOF || ! sudo apparmor_parser -r "$profile"; then
 # Written by dominus's install.sh. Like Ubuntu's profile for VS Code, it
 # allows everything and only lets Electron make the user namespaces its
@@ -395,6 +417,9 @@ main() {
   echo "==> [dominus] $KIND install -> $DEST/.local/share/dominus"
   bash "$HERE/install/links.sh"
   install_plugins
+  if ((electron)) && ! install_electron; then
+    echo "Diagrams can't draw without Dominus's Electron: run ./install.sh again" >&2
+  fi
   case $desktop in
     install | build) install_desktop "$desktop" ;;
     off) remove_desktop ;;

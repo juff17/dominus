@@ -5,6 +5,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Diagrams draw with Dominus's own Electron instead of Google Chrome: diagram-pane needs only
+  `mermaid` from npm, the desktop app's Diagrams draws each one from its source, and Electron (with
+  its AppArmor profile on Ubuntu) is set up even when the desktop app is unticked.
 - Releases: one tarball per version on GitHub Releases, with Node 24 and Electron, installed by
   `curl -fsSL https://github.com/juff17/dominus/releases/latest/download/install.sh | bash`.
 - The `dominus` command opens the app after checking for an update, and updates, restarts, rolls

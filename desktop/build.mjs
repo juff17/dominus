@@ -24,4 +24,5 @@ await Promise.all([
 ])
 for (const f of ['index.html', 'app.css', 'theme.css']) copyFileSync(join(HERE, 'src/renderer', f), join(OUT, f))
 copyFileSync(join(HERE, 'node_modules/@xterm/xterm/css/xterm.css'), join(OUT, 'xterm.css'))
+copyFileSync(join(HERE, 'node_modules/mermaid/dist/mermaid.min.js'), join(OUT, 'mermaid.min.js'))
 copyFileSync(join(HERE, 'src/main/ptybridge.py'), join(OUT, 'ptybridge.py'))

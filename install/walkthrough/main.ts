@@ -107,7 +107,7 @@ async function main(argv: string[]): Promise<number> {
 
   const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
   if (flag('--links')) {
-    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, toolkits: [], desktop: 'keep', apparmor: false, bwrap: false }
+    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], toolkits: [], desktop: 'keep', electron: false, apparmor: false, bwrap: false }
     writeFileSync(planPath, planFile(links))
     return 0
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, utimesSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -14,8 +14,14 @@ const STUBS = {
   'dpkg-query': ':',
   'apt-cache': 'printf "Package: %s\\nVersion: 1.0\\nInstalled-Size: 100\\nSize: 2000\\n" "$3"',
   claude: 'case "$*" in *"list --json"*) echo "[]" ;; esac',
-  npm: 'echo "npm ran in $(pwd) skip=$PUPPETEER_SKIP_DOWNLOAD" >> "$LOG"',
+  npm: 'echo "npm ran in $(pwd)" >> "$LOG"',
 }
+
+const { ELECTRON, needsProfile, packagesCurrent } = await import(join(REPO, 'install', 'walkthrough', 'probe.ts'))
+const ELECTRON_NPM = [
+  ...(packagesCurrent(join(REPO, 'desktop')) && existsSync(ELECTRON) ? [] : ['npm ci --no-audit --no-fund']),
+  ...(needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
+]
 
 const CLAUDE_INSTALLER = `mkdir -p "$HOME/.local/bin"
 printf '#!/bin/sh\\necho "claude $*" >> "$LOG"\\ncase "$*" in *"list --json"*) echo "[]" ;; esac\\n' > "$HOME/.local/bin/claude"
@@ -108,8 +114,9 @@ test('approved, it installs what is missing in order, with one sudo, then links 
       'npm ci --omit=dev --no-audit --no-fund',
       'claude plugin install diagram-pane@dominus --scope user',
       ...TOOLKITS,
+      ...ELECTRON_NPM,
     ])
-    assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')} skip=1`), calls.join('\n'))
+    assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')}`), calls.join('\n'))
     assertDevLayout(box.home)
     assert.ok(!existsSync(join(box.home, '.config', 'ghostty')), 'the Ghostty workspace is not installed from here')
     assert.ok(!existsSync(join(box.home, '.local', 'share', 'plasma')), 'no KDE widget')
@@ -132,6 +139,7 @@ test('on a machine without Claude Code, its installer runs first and the plugin 
       'npm ci --omit=dev --no-audit --no-fund',
       'claude plugin install diagram-pane@dominus --scope user',
       ...TOOLKITS,
+      ...ELECTRON_NPM,
     ])
   } finally {
     box.cleanup()
@@ -150,7 +158,7 @@ test('the walkthrough’s npm ci keeps the dev tools, since it replaces node_mod
       encoding: 'utf8',
     })
     assert.equal(r.status, 0, r.stderr)
-    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['npm ci --no-audit --no-fund', `npm ran in ${checkout} skip=`])
+    assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['npm ci --no-audit --no-fund', `npm ran in ${checkout}`])
   } finally {
     box.cleanup()
   }
@@ -422,8 +430,8 @@ function desktopCheckout() {
     'dbus-send': ':',
   })
   const log = join(box.root, 'calls.log')
-  const run = (step, env = {}) =>
-    spawnSync('bash', ['-c', 'source "$1"; HERE=$2 NODE=$3 KIND=dev; install_desktop "$5"', 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
+  const run = (step, env = {}, fn = 'install_desktop') =>
+    spawnSync('bash', ['-c', `source "$1"; HERE=$2 NODE=$3 KIND=dev; ${fn} "$5"`, 'bash', join(REPO, 'install.sh'), checkout, process.execPath, box.home, step], {
       env: { ...box.env, LOG: log, PATH: `${bin}:/usr/bin:/bin`, ...env },
       encoding: 'utf8',
     })
@@ -437,7 +445,7 @@ test('install_desktop in a checkout: npm ci only to install, a build every time,
     box.write(join(box.home, ...INSTALLED, 'versions', '0.1.0-1', 'app', 'package.json'), '{}')
     let r = run('install')
     assert.equal(r.status, 0, r.stderr + r.stdout)
-    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop} skip=`, 'built'])
+    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop}`, 'built'])
     assert.match(r.stdout, /Dominus desktop 2\.1\.0 is in the app menu/)
     const entry = readFileSync(join(box.home, ...LAUNCHER), 'utf8')
     assert.match(entry, new RegExp(`^Exec="${join(box.home, '.local', 'bin', 'dominus')}"$`, 'm'))
@@ -449,6 +457,42 @@ test('install_desktop in a checkout: npm ci only to install, a build every time,
     r = run('build')
     assert.equal(r.status, 0, r.stderr + r.stdout)
     assert.deepEqual(steps().slice(3), ['built'], 'build alone: no npm ci')
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('install_electron in a checkout, with the app unticked: desktop/ packages when they changed, no build and no app menu entry', () => {
+  const { box, desktop, run, steps, log } = desktopCheckout()
+  try {
+    box.write(join(desktop, 'package-lock.json'), '{}')
+    let r = run('', {}, 'install_electron')
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.deepEqual(steps(), ['npm ci --no-audit --no-fund', `npm ran in ${desktop}`])
+    assert.ok(!existsSync(join(box.home, ...LAUNCHER)), 'no app menu entry without the app')
+    const lock = box.write(join(desktop, 'node_modules', '.package-lock.json'), '{}')
+    const later = new Date(Date.now() + 60_000)
+    utimesSync(lock, later, later)
+    r = run('', {}, 'install_electron')
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.equal(steps().length, 2, 'packages current: no npm ci')
+    assert.ok(!readFileSync(log, 'utf8').includes('built'))
+  } finally {
+    box.cleanup()
+  }
+})
+
+test('install_electron in a release only writes the AppArmor profile, and says so when Electron is missing', () => {
+  const { box, checkout, run } = desktopCheckout()
+  try {
+    let r = run('', {}, 'KIND=release; install_electron')
+    assert.notEqual(r.status, 0)
+    assert.match(r.stderr, /This release has no Electron/)
+    const electron = box.write(join(checkout, 'desktop', 'electron', 'electron'), '#!/bin/sh\n')
+    chmodSync(electron, 0o755)
+    r = run('', {}, 'KIND=release; install_electron')
+    assert.equal(r.status, 0, r.stderr + r.stdout)
+    assert.ok(!r.stdout.includes('npm ci'), r.stdout)
   } finally {
     box.cleanup()
   }
