@@ -20,7 +20,7 @@ const STUBS = {
 const { ELECTRON, needsProfile, packagesCurrent } = await import(join(REPO, 'install', 'walkthrough', 'probe.ts'))
 const ELECTRON_NPM = [
   ...(packagesCurrent(join(REPO, 'desktop')) && existsSync(ELECTRON) ? [] : ['npm ci --no-audit --no-fund']),
-  ...(needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
+  ...(existsSync(ELECTRON) && needsProfile('dev') ? ['sudo tee /etc/apparmor.d/dominus-dev'] : []),
 ]
 
 const CLAUDE_INSTALLER = `mkdir -p "$HOME/.local/bin"
