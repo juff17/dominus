@@ -49,7 +49,7 @@ export type Kind = {
   isDismissOnly?: boolean
   build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Built>
   mustAsk?: (p: Stored, cx: ProposeCx) => boolean
-  policy?: (p: Stored, settings: Record<string, unknown>) => 'auto' | 'ask' | null
+  policy?: (p: Stored, settings: Record<string, unknown>) => 'auto' | 'agent' | 'ask' | null
   handBack?: (p: Stored, drop: readonly string[]) => HandBack | null
   run: (p: Stored, cx: RunCx) => Promise<Ran>
 }

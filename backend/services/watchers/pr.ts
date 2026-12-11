@@ -304,11 +304,20 @@ export function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
   return p ? [forgeFor(makeForge, p.repo) as PrGitHub | PrGitLab, p.number] : null
 }
 
-const REBASE: Record<string, string> = {
-  off: 'auto rebase off: rebase only for a conflict or when the host requires it',
-  clean: 'auto rebase when clean: rebase whenever behind, but abort and ask on a conflict',
-  always: 'auto rebase always: rebase whenever behind, resolving conflicts',
+const PUSHED: Record<string, string> = {
+  ask: 'its push waits for approval',
+  agent: 'approve its push yourself once it is right',
+  auto: 'its push goes out without asking',
 }
+const REBASE: Record<string, string> = {
+  off: "clean rebase off: don't rebase a branch that is only behind",
+  on: 'clean rebase on: rebase whenever the branch is behind its base',
+}
+const CONFLICT: Record<string, string> = {
+  off: 'conflicted rebase off: on a conflict abort the rebase and leave it to the user',
+  on: 'conflicted rebase on: resolve conflicts',
+}
+const rebaseLine = (words: Record<string, string>, v: string): string => (v === 'off' ? words.off : `${words.on} (${PUSHED[v] ?? PUSHED.ask})`)
 const REPLY: Record<string, string> = {
   off: 'replies off: never propose replies, keep them for the briefing',
   draft: 'replies drafted: propose each reply for approval',
@@ -333,7 +342,8 @@ export function babysitSettings(): string {
   const s = settings()
   return [
     s['prBabysit.autoFix'] ? 'auto-fix on' : 'auto-fix off: ask before fixing any comment',
-    REBASE[s['prBabysit.autoRebase']] ?? REBASE.off,
+    rebaseLine(REBASE, s['approvals.rebase']),
+    rebaseLine(CONFLICT, s['approvals.rebaseConflict']),
     REPLY[s['approvals.reply']] ?? REPLY.draft,
     commentRules(s['prBabysit.commentRules']),
   ]

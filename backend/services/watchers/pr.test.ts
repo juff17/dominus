@@ -286,7 +286,7 @@ async function watchWith(forge: PrForge, deps: Partial<PrDeps>, ...argv: string[
   return [code, c.lines]
 }
 
-const SETTINGS_LINE = '[settings] auto-fix on, auto rebase off: rebase only for a conflict or when the host requires it, replies drafted: propose each reply for approval'
+const SETTINGS_LINE = '[settings] auto-fix on, clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), replies drafted: propose each reply for approval'
 
 describe('the watch loop', () => {
   test('a whole watch', async () => {
@@ -336,18 +336,18 @@ describe('the watch loop', () => {
     const [, lines] = await watch(stand([snap({ state: 'merged' })]), '--session', 's1')
     assert.equal(
       lines[1],
-      '[settings] auto-fix off: ask before fixing any comment, auto rebase off: rebase only for a conflict or when the host requires it, replies drafted: propose each reply for approval, comment rules, first match wins: 1. alice bob: address without asking; 2. renovate[bot]: ignore, no fix and no reply',
+      '[settings] auto-fix off: ask before fixing any comment, clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), replies drafted: propose each reply for approval, comment rules, first match wins: 1. alice bob: address without asking; 2. renovate[bot]: ignore, no fix and no reply',
     )
   })
 
   test('settings are told again when they change, the agent policy too', async () => {
     const change = (left: number) => {
-      if (left === 1) writeFileSync(b.settings, JSON.stringify({ 'prBabysit.autoFix': false, 'prBabysit.autoRebase': 'always', 'approvals.reply': 'agent' }))
+      if (left === 1) writeFileSync(b.settings, JSON.stringify({ 'prBabysit.autoFix': false, 'approvals.rebase': 'auto', 'approvals.rebaseConflict': 'off', 'approvals.reply': 'agent' }))
     }
     const [, lines] = await watch(stand([snap(), snap({ state: 'merged' })], change), '--session', 's1')
     assert.deepEqual(lines.slice(1), [
       SETTINGS_LINE,
-      "[settings] auto-fix off: ask before fixing any comment, auto rebase always: rebase whenever behind, resolving conflicts, replies yours to approve: propose each reply, then approve it yourself once it's right",
+      "[settings] auto-fix off: ask before fixing any comment, clean rebase on: rebase whenever the branch is behind its base (its push goes out without asking), conflicted rebase off: on a conflict abort the rebase and leave it to the user, replies yours to approve: propose each reply, then approve it yourself once it's right",
       `[merged] ${URL}`,
     ])
   })

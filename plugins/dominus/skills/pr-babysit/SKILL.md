@@ -3,7 +3,7 @@ name: pr-babysit
 description: >
   Babysit a GitHub PR or GitLab MR in the background until it merges: watch
   its pipeline (including runs that take hours), flag failed, manual, blocked,
-  or stuck jobs, rebase locally when the branch falls behind or conflicts,
+  or stuck jobs, rebase locally whenever the branch falls behind or conflicts,
   and triage new review comments, fixing the obvious ones as local commits.
   Pushes, replies, retries and manual jobs are proposed for the user to
   approve in the desktop app's Approvals. Uses gh or glab, logged in
@@ -140,8 +140,9 @@ Monitor(
   worktree exists (step 3). The whole sweep gets at most one notification,
   and none when everything in it was proposed (step 5).
 - The `[settings]` line right after `[watch]` says what Settings let you do
-  on your own: auto-fix, auto rebase, replies and any comment rules (how to
-  treat comments from given people, [references/feedback.md](references/feedback.md)).
+  on your own: auto-fix, clean and conflicted rebases, replies and any
+  comment rules (how to treat comments from given people,
+  [references/feedback.md](references/feedback.md)).
   It comes again whenever the user changes them; the latest one holds.
 - Options: `--interval` (seconds between polls) and `--stuck-after` (minutes
   a job may wait for a runner). Leave them off: their defaults (60 and 30)

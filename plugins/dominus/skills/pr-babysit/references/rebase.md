@@ -6,11 +6,23 @@ reviews and pushes.
 
 ## When
 
-| Event | Rebase? |
-|-------|---------|
-| `[conflict]` | Yes |
-| `[behind]` with "host requires a rebase" | Yes |
-| `[behind]` only | As the latest `[settings]` line says. Auto rebase off: no, note the count for the briefing; the user can ask for one. When clean: yes, but on any conflict abort the rebase and ask. Always: yes. |
+Keep the branch on the newest base: rebase on every `[behind]` and
+`[conflict]`, as the latest `[settings]` line allows. It names two settings:
+
+- **clean rebase**: on, rebase whenever the branch is behind. Off, don't
+  rebase a branch that is only behind: note the count for the briefing, and
+  notify once if the host requires a rebase before merge.
+- **conflicted rebase**: on, resolve conflicts as the steps below say. Off,
+  on the first conflict run `git rebase --abort`, notify once that the
+  branch conflicts, and leave it to the user.
+
+With both off, don't rebase at all. The user can always ask for one.
+
+Each setting also says how its push is approved. You don't pick that: the
+push proposal works out whether the rebase was clean from git, and Settings
+choose. A rebase that changes any commit beyond what git would do on its own
+counts as conflicted, so never fold a fix into a rebased commit: commit it on
+top.
 
 `[behind]` comes again while the PR stays behind, each time it falls further
 behind or its head moves (your push landed, but the base moved on). Rebase
@@ -39,7 +51,8 @@ fork's own commits.
    - If a conflict needs a decision you can't make from the code (two
      incompatible behaviors, deleted code the branch still needs), run
      `git rebase --abort`, notify, and ask the user to choose ("Want me to
-     keep it or drop it?"). Redo the rebase with their answer.
+     keep it or drop it?"), whatever the conflicted rebase setting says.
+     Redo the rebase with their answer.
    - Never use `git rebase --skip`, and never resolve a whole file with
      `--ours` / `--theirs` without reading it.
 6. Verify: run the repo's linter and unit tests. If something fails because of

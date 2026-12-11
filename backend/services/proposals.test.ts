@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Proposal } from '../agents/proposals.ts'
-import { type ProposalWorld, proposalServices } from './proposals.ts'
+import { type ProposalWorld, alwaysSetting, proposalServices } from './proposals.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-'))
 
@@ -57,4 +57,11 @@ test('approve always saves its setting first; one that couldn’t be saved still
   assert.equal(r.isOk, true)
   assert.match(r.message, /Pushed · .*disk full/)
   assert.equal(broken.calls.length, 1)
+})
+
+test('approve always on a rebase alone turns on its rebase setting; one with new commits turns on pushes', () => {
+  assert.deepEqual(alwaysSetting({ ...push, rebase: 'clean', fresh: 0 }), ['approvals.rebase', 'auto'])
+  assert.deepEqual(alwaysSetting({ ...push, rebase: 'conflict', fresh: 0 }), ['approvals.rebaseConflict', 'auto'])
+  assert.deepEqual(alwaysSetting({ ...push, rebase: 'clean', fresh: 1 }), ['approvals.push', 'auto'])
+  assert.deepEqual(alwaysSetting(push), ['approvals.push', 'auto'])
 })

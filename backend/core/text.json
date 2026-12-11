@@ -47,6 +47,14 @@
             "label": "Auto push changes",
             "sub": "push fixes and rebases once lint and tests pass; refused if anyone pushed since"
           },
+          "approvals.rebase": {
+            "label": "Rebase when behind",
+            "sub": "rebase onto the base whenever it moves ahead; the setting for the push when nothing conflicts"
+          },
+          "approvals.rebaseConflict": {
+            "label": "Rebase with conflicts",
+            "sub": "resolve the conflicts in the babysit worktree; the setting for that push. Off leaves conflicts to you"
+          },
           "approvals.reply": {
             "label": "Auto reply to reviewers",
             "sub": "after a fix is committed; posted under your name"
@@ -275,13 +283,6 @@
           "ignore": "no fix and no reply; still listed in the watcher’s report"
         }
       },
-      "prBabysit.autoRebase": {
-        "label": "Auto rebase",
-        "sub": "when behind the base; off rebases only for conflicts or when the host requires it",
-        "choices": {
-          "clean": "when clean"
-        }
-      },
       "approvals.retry": {
         "label": "Retry a flaky job",
         "sub": "runner lost, network, registry; once per job",
@@ -313,6 +314,20 @@
       "approvals.push": {
         "label": "Push fixes to the PR",
         "sub": "goes out under your name; same as PR babysit › Auto push",
+        "choices": {
+          "agent": "its agent approves"
+        }
+      },
+      "approvals.rebase": {
+        "label": "Push a clean rebase",
+        "sub": "the PR fell behind and rebased with no conflict; off: don't rebase until asked. Same as PR babysit › Rebase when behind",
+        "choices": {
+          "agent": "its agent approves"
+        }
+      },
+      "approvals.rebaseConflict": {
+        "label": "Push a rebase with resolved conflicts",
+        "sub": "off: leave conflicts to you. Same as PR babysit › Rebase with conflicts",
         "choices": {
           "agent": "its agent approves"
         }

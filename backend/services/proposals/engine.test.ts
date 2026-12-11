@@ -269,3 +269,19 @@ test("a Jira proposal's screenshot copies go with it, and nothing outside their 
     rmSync(images, { recursive: true, force: true })
   }
 })
+
+test("an agent may approve its own when the kind's policy says agent, even where the kind's setting says ask", async () => {
+  const kind = fakeKind({ policy: (_p, s) => (s['approvals.rebase'] === 'agent' ? 'agent' : null) })
+  const settings: Record<string, unknown> = { 'approvals.rebase': 'agent' }
+  const { w, done } = world(kind, settings)
+  try {
+    const e = engine(w)
+    const { p, policy } = await e.propose({ kind: 'move' }, who)
+    assert.equal(policy, 'agent')
+    assert.equal(e.mayAgentApprove(p), true)
+    settings['approvals.rebase'] = 'ask'
+    assert.equal(e.mayAgentApprove(p), false)
+  } finally {
+    done()
+  }
+})

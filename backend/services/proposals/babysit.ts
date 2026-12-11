@@ -116,7 +116,7 @@ async function branchFacts(cx: Caller, notes: Notes): Promise<BranchFacts> {
   }
 }
 
-async function baseRefs(cx: Caller, wt: string, f: BranchFacts): Promise<string[]> {
+async function baseRefs(cx: Caller, wt: string, f: Pick<BranchFacts, 'base' | 'base_remote'>): Promise<string[]> {
   if (!(f.base && f.base_remote)) return []
   const ref = `refs/remotes/${f.base_remote}/${f.base}`
   try {
@@ -126,6 +126,51 @@ async function baseRefs(cx: Caller, wt: string, f: BranchFacts): Promise<string[
     throw e
   }
   return [ref]
+}
+
+export type RebaseKind = 'clean' | 'conflict'
+type Shape = { ahead: number; shas: string[]; base: number; rebase?: RebaseKind; fresh: number; removes: string[] }
+
+async function keyed(cx: Caller, wt: string, ...range: string[]): Promise<Map<string, string>> {
+  const out = await git(cx, wt, 'log', '--format=%x1e%H%x00%an%x00%ae%x00%at%x00%B', ...range)
+  const keys = new Map<string, string>()
+  for (const rec of out.split('\x1e')) {
+    const at = rec.indexOf('\x00')
+    if (at > 0) keys.set(rec.slice(0, at), rec.slice(at + 1).trimEnd())
+  }
+  return keys
+}
+
+async function cleanTree(cx: Caller, wt: string, oldBase: string, onto: string, lease: string): Promise<string | null> {
+  try {
+    return words(await git(cx, wt, 'merge-tree', '--write-tree', `--merge-base=${oldBase}`, onto, lease))[0] ?? null
+  } catch (e) {
+    if (e instanceof GitError && e.code === 1) return null
+    throw e
+  }
+}
+
+async function pushShape(cx: Caller, wt: string, lease: string, head: string, refs: string[]): Promise<Shape> {
+  const every = words(await git(cx, wt, 'rev-list', '--reverse', `${lease}..${head}`))
+  const shas = words(await git(cx, wt, 'rev-list', '--reverse', head, '--not', lease, ...refs))
+  const base = every.length - shas.length
+  const gone = words(await git(cx, wt, 'rev-list', `${head}..${lease}`))
+  if (!base || !refs.length) return { ahead: every.length, shas, base, fresh: shas.length, removes: gone }
+  const own = await keyed(cx, wt, lease, '--not', ...refs)
+  const ours = shas.length ? await keyed(cx, wt, '--no-walk=unsorted', ...shas) : new Map<string, string>()
+  const ownKeys = new Set(own.values())
+  const copied = shas.map(sha => ownKeys.has(ours.get(sha) ?? '\0'))
+  const lead = copied.indexOf(false) < 0 ? copied.length : copied.indexOf(false)
+  const fresh = copied.filter(c => !c).length
+  const copiedKeys = new Set(shas.filter((_, i) => copied[i]).map(sha => ours.get(sha)))
+  const removes = gone.filter(sha => !copiedKeys.has(own.get(sha)))
+  let rebase: RebaseKind = 'conflict'
+  if (lead && lead === shas.length - fresh) {
+    const oldBase = await git(cx, wt, 'merge-base', lease, refs[0])
+    const tree = await cleanTree(cx, wt, oldBase, `${shas[0]}^`, lease)
+    if (tree && tree === (await git(cx, wt, 'rev-parse', `${shas[lead - 1]}^{tree}`))) rebase = 'clean'
+  }
+  return { ahead: every.length, shas, base, rebase, fresh, removes }
 }
 
 export async function midRebase(cx: Caller, wt: string): Promise<boolean> {
@@ -287,11 +332,9 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   if (!facts.local || (await midRebase(cx, wt)))
     throw invalid('The worktree is in the middle of a rebase, or on no branch: finish it (git rebase --continue) or abort it first', 'worktree')
   const head = await git(cx, wt, 'rev-parse', 'HEAD')
-  const every = words(await git(cx, wt, 'rev-list', '--reverse', `${lease}..${head}`))
-  if (!every.length) throw invalid(`Nothing to push: ${facts.local} has no commits past ${lease.slice(0, 7)}`, 'worktree')
+  const { ahead, shas, base, rebase, fresh, removes: gone } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, facts))
+  if (!ahead) throw invalid(`Nothing to push: ${facts.local} has no commits past ${lease.slice(0, 7)}`, 'worktree')
   if (await git(cx, wt, 'status', '--porcelain', '--untracked-files=no')) throw invalid('The worktree has uncommitted changes; commit or drop them first', 'worktree')
-  const shas = words(await git(cx, wt, 'rev-list', '--reverse', head, '--not', lease, ...(await baseRefs(cx, wt, facts))))
-  const base = every.length - shas.length
   const notesFor = new Map<string, string>()
   for (const n of notesIn) notesFor.set(n.sha, n.note)
   const commits: CommitInfo[] = []
@@ -308,12 +351,11 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
     if (!(e instanceof GitError)) throw e
   }
   const removes: CommitInfo[] = []
-  for (const sha of words(await git(cx, wt, 'rev-list', `${head}..${lease}`))) removes.push(await commitInfo(cx, wt, sha))
-  const added = base ? new Set(lines(await git(cx, wt, 'cherry', lease, head)).flatMap(l => (l.startsWith('+ ') ? [l.slice(2)] : []))) : new Set<string>()
-  const fresh = shas.filter(sha => added.has(sha)).length
-  const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base })
+  for (const sha of gone) removes.push(await commitInfo(cx, wt, sha))
+  const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === 'conflict' })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
-  return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  const shape = rebase ? { rebase, fresh } : {}
+  return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), ...shape, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export const NO_ACCESS = /^(?![\s\S]*rate limit)[\s\S]*(Resource not accessible by (personal access token|integration)|HTTP 403)/i
@@ -450,7 +492,7 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
   if (now !== head) throw new Error(`${text(p.local)} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
   const theirs = await remoteHead(cx, wt, str(p.remote), branch)
   if (theirs !== lease) throw new Error(`Someone pushed to ${branch} since ${lease.slice(0, 7)} (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
-  const removes = words(await git(cx, wt, 'rev-list', `${head}..${lease}`))
+  const { removes } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, { base: str(p.base), base_remote: str(p.base_remote) }))
   const shown = (Array.isArray(p.removes) ? p.removes : []).map(c => str(rec(c).sha))
   if (removes.length !== shown.length || removes.some((sha, i) => sha !== shown[i])) throw new Error('The commits this push would take off the branch changed; propose it again')
   await lfsFirst(cx, wt, p)
@@ -515,7 +557,20 @@ const ran = (fn: (p: Stored, cx: Sender) => Promise<Ran>): Kind['run'] => (p: St
 
 export const reply: Kind = { kinds: ['reply'], isEditable: true, build: built(buildReply), mustAsk, run: ran(runReply) }
 
-export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, handBack, run: ran(runPush) }
+const STRICTER = ['auto', 'agent', 'ask'] as const
+type Strict = (typeof STRICTER)[number]
+const strict = (v: unknown): Strict => (v === 'auto' || v === 'agent' ? v : 'ask')
+
+export const REBASE_SETTING: Record<RebaseKind, 'approvals.rebase' | 'approvals.rebaseConflict'> = { clean: 'approvals.rebase', conflict: 'approvals.rebaseConflict' }
+
+export function pushPolicy(p: Stored, settings: Record<string, unknown>): Strict | null {
+  if (p.rebase !== 'clean' && p.rebase !== 'conflict') return null
+  const parts = [strict(settings[REBASE_SETTING[p.rebase]])]
+  if (Number(p.fresh) > 0) parts.push(strict(settings['approvals.push']))
+  return parts.reduce((a, b) => (STRICTER.indexOf(a) >= STRICTER.indexOf(b) ? a : b))
+}
+
+export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, policy: pushPolicy, handBack, run: ran(runPush) }
 
 export function jobPolicy(p: Stored, settings: Record<string, unknown>): 'auto' | 'ask' | null {
   if (p.kind !== 'retry' || !p.pr.isPipeline) return null

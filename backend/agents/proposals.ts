@@ -57,6 +57,8 @@ export type Proposal = {
   from?: string
   pr_title?: string
   onto?: string
+  rebase?: string
+  fresh?: number
   job?: ProposalJob
   result?: { message?: string; at?: number }
 }
@@ -113,7 +115,7 @@ export function readProposals(dir = APPROVALS): Proposal[] {
   return out
 }
 
-const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto'] as const
+const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_session', 'pane', 'tmux', 'body', 'briefing', 'context', 'local', 'remote', 'branch', 'worktree', 'lease', 'head', 'remote_head', 'command', 'onto', 'rebase'] as const
 const RECORD_LISTS = ['commits', 'removes', 'checks'] as const
 const RECORDS = ['pr', 'thread', 'job', 'comment', 'result', 'commit'] as const
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -121,6 +123,7 @@ function textFields(p: Proposal): Proposal {
   const out: Record<string, unknown> = { ...p }
   for (const k of TEXT_FIELDS) if (k in out && typeof out[k] !== 'string') delete out[k]
   if ('at' in out && typeof out.at !== 'number') delete out.at
+  if ('fresh' in out && typeof out.fresh !== 'number') delete out.fresh
   for (const k of RECORD_LISTS) if (k in out) out[k] = Array.isArray(out[k]) ? (out[k] as unknown[]).filter(isRecordValue) : []
   for (const k of RECORDS) if (k in out && !isRecordValue(out[k])) delete out[k]
   if ('images' in out) out.images = Array.isArray(out.images) ? out.images.filter((i): i is string => typeof i === 'string') : []

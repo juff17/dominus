@@ -20,8 +20,8 @@ const AFTER_REBASE: Record<PushReason, string> = { ci: 'fix CI', review: 'addres
 
 const commits = (n: number, what = 'commit'): string => `${n} ${what}${n !== 1 ? 's' : ''}`
 
-export function pushHeadline(o: { subject: string; reason: PushReason; n: number; base: number; fresh: number; onto: string }): Headline {
-  const where = `onto ${o.onto || 'its base'} (+${o.base})`
+export function pushHeadline(o: { subject: string; reason: PushReason; n: number; base: number; fresh: number; onto: string; conflict?: boolean }): Headline {
+  const where = `onto ${o.onto || 'its base'} (+${o.base})${o.conflict ? ', conflicts resolved' : ''}`
   if (!o.base) return { subject: o.subject, action: ALONE[o.reason], detail: commits(o.n) }
   if (!o.fresh) return { subject: o.subject, action: 'Rebase', detail: `${where}, ${commits(o.n)}` }
   return { subject: o.subject, action: `Rebase + ${AFTER_REBASE[o.reason]}`, detail: `${commits(o.fresh, 'new commit')}, ${where}` }

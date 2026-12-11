@@ -5,6 +5,7 @@ export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
 export const EFFORT = ['default', ...EFFORTS] as const
 const ASK_AGENT = ['ask', 'agent', 'auto'] as const
+const REBASE = ['off', 'ask', 'agent', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
 export const CODE_COLOURS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
@@ -161,7 +162,8 @@ const DEFINED = [
     rules('prBabysit.commentRules', RULE_ACTIONS, { author: FORGE_USER }),
     head('actOnItsOwn'),
     alias('approvals.push'),
-    choice('prBabysit.autoRebase', ['off', 'clean', 'always'], 'off'),
+    alias('approvals.rebase'),
+    alias('approvals.rebaseConflict'),
     alias('approvals.reply'),
     head('reviewAgents'),
     bool('monitors.reviewAgents', false),
@@ -203,6 +205,8 @@ const DEFINED = [
     choice('approvals.move', ASK_AGENT, 'ask'),
     choice('approvals.manual', ASK_AGENT, 'ask'),
     choice('approvals.push', ASK_AGENT, 'ask'),
+    choice('approvals.rebase', REBASE, 'ask'),
+    choice('approvals.rebaseConflict', REBASE, 'ask'),
     choice('approvals.open', ASK_AGENT, 'ask'),
     choice('approvals.reply', ['off', 'draft', 'agent', 'post'], 'draft'),
     fixed('approveADeployment'),

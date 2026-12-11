@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { BABYSIT_KINDS, handBack, jobPolicy, loadNotes, mustAsk, notesPath, pushCommand } from './babysit.ts'
+import { BABYSIT_KINDS, handBack, jobPolicy, loadNotes, mustAsk, notesPath, pushCommand, pushPolicy } from './babysit.ts'
 import { parsePrUrl } from '../../core/forge.ts'
 import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored } from './types.ts'
@@ -700,4 +700,87 @@ test('a push says why in its title: a rebase from git, the rest from its reason;
   git(clone, 'commit', '-qm', 'address review')
   assert.equal((await push('review')).title, 'TB-39 · Rebase + address review: 1 new commit, onto main (+3)')
   assert.equal((await push()).title, 'TB-39 · Rebase + push: 1 new commit, onto main (+3)')
+})
+
+function behind(b: ReturnType<typeof box>, mainFiles: Record<string, string>) {
+  const { clone, lease } = pushable(b)
+  git(clone, 'push', '-q', 'origin', `${lease}:refs/heads/main`, 'HEAD:feat')
+  const head = git(clone, 'rev-parse', 'HEAD')
+  b.notes({ lease_sha: head, worktree: clone, branch: 'feat', remote: 'origin', base: 'main', base_remote: 'origin' })
+  const other = join(b.root, 'other')
+  git(b.root, 'clone', '-q', '-b', 'main', join(b.root, 'remote.git'), other)
+  for (const [name, text] of Object.entries(mainFiles)) {
+    writeFileSync(join(other, name), text)
+    git(other, 'add', '.')
+    git(other, 'commit', '-qm', `main ${name}`)
+  }
+  git(other, 'push', '-q', 'origin', 'main')
+  git(clone, 'fetch', '-q', 'origin')
+  return { clone, head }
+}
+
+const RULES = { 'approvals.push': 'ask', 'approvals.rebase': 'auto', 'approvals.rebaseConflict': 'ask' }
+
+test('a rebase with no conflict is a clean rebase: it replaces the old commits, takes none off, and follows the rebase setting', async t => {
+  const b = box(t)
+  const { clone } = behind(b, { 'main1.txt': '1\n', 'main2.txt': '2\n' })
+  git(clone, 'rebase', '-q', 'origin/main')
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.deepEqual([p.rebase, p.fresh, p.removes, p.title], ['clean', 0, [], 'feat · Rebase: onto main (+2), 2 commits'])
+  assert.equal(mustAsk(p, b.cx), false)
+  assert.equal(pushPolicy(p, RULES), 'auto')
+  assert.equal(pushPolicy(p, { ...RULES, 'approvals.rebase': 'agent' }), 'agent')
+  assert.equal(pushPolicy(p, { ...RULES, 'approvals.rebase': 'off' }), 'ask')
+  assert.equal(pushPolicy(p, {}), 'ask')
+  assert.match((await b.approve(p)).message, /^Pushed 2 commits to feat/)
+})
+
+test('a clean rebase with a new commit on top needs both the rebase and the push setting', async t => {
+  const b = box(t)
+  const { clone } = behind(b, { 'main1.txt': '1\n' })
+  git(clone, 'rebase', '-q', 'origin/main')
+  writeFileSync(join(clone, 'new.py'), 'x = 1\n')
+  git(clone, 'add', '.')
+  git(clone, 'commit', '-qm', 'address review')
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, reason: 'review' })
+  assert.deepEqual([p.rebase, p.fresh, p.title], ['clean', 1, 'feat · Rebase + address review: 1 new commit, onto main (+1)'])
+  assert.equal(pushPolicy(p, RULES), 'ask')
+  assert.equal(pushPolicy(p, { ...RULES, 'approvals.push': 'agent' }), 'agent')
+  assert.equal(pushPolicy(p, { ...RULES, 'approvals.push': 'auto' }), 'auto')
+})
+
+test('a rebase that had to resolve a conflict follows the conflict setting and says so in its title', async t => {
+  const b = box(t)
+  const { clone } = behind(b, { 'cache.py': 'ttl = 600\n' })
+  const r = execWith(b.forge)
+  await r(['git', '-C', clone, 'rebase', 'origin/main'], {})
+  writeFileSync(join(clone, 'cache.py'), 'ttl = 600\nvalid = True\n')
+  git(clone, 'add', 'cache.py')
+  await r(['git', '-C', clone, '-c', 'core.editor=true', 'rebase', '--continue'], {})
+  writeFileSync(join(clone, 'cache.py'), 'cache_ttl_seconds = 600\nvalid = True\n')
+  git(clone, 'add', 'cache.py')
+  git(clone, '-c', 'core.editor=true', 'rebase', '--continue')
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.deepEqual([p.rebase, p.fresh, p.removes, p.title], ['conflict', 0, [], 'feat · Rebase: onto main (+1), conflicts resolved, 2 commits'])
+  assert.equal(pushPolicy(p, RULES), 'ask')
+  assert.equal(pushPolicy(p, { ...RULES, 'approvals.rebaseConflict': 'auto' }), 'auto')
+})
+
+test('a rebase whose commits were changed on the way is no clean rebase', async t => {
+  const b = box(t)
+  const { clone } = behind(b, { 'main1.txt': '1\n' })
+  git(clone, 'rebase', '-q', 'origin/main')
+  writeFileSync(join(clone, 'cache.py'), 'cache_ttl_seconds = 1\nvalid = True\n')
+  git(clone, 'commit', '-q', '-a', '--amend', '--no-edit')
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.deepEqual([p.rebase, p.fresh], ['conflict', 0])
+  assert.equal(pushPolicy(p, RULES), 'ask')
+})
+
+test('a push with no rebase leaves its policy to the push setting', async t => {
+  const b = box(t)
+  const { clone } = pushable(b)
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.equal(p.rebase, undefined)
+  assert.equal(pushPolicy(p, RULES), null)
 })

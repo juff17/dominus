@@ -3,12 +3,15 @@ import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { set as setSetting } from '../settings/settings.ts'
 import type { Engine, Settled } from './proposals/engine.ts'
+import { REBASE_SETTING } from './proposals/babysit.ts'
 import { sharedEngine } from './proposals/kinds.ts'
 import { type Result, bad, ok } from './result.ts'
 
 const log = logger('approvals')
 
-export type AlwaysSetting = readonly ['approvals.reply', 'post'] | readonly ['approvals.push' | 'approvals.open' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
+export type AlwaysSetting =
+  | readonly ['approvals.reply', 'post']
+  | readonly ['approvals.push' | 'approvals.rebase' | 'approvals.rebaseConflict' | 'approvals.open' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
 const ALWAYS: Record<string, AlwaysSetting> = {
   reply: ['approvals.reply', 'post'],
   push: ['approvals.push', 'auto'],
@@ -17,7 +20,10 @@ const ALWAYS: Record<string, AlwaysSetting> = {
   manual: ['approvals.manual', 'auto'],
   move: ['approvals.move', 'auto'],
 }
-export const alwaysSetting = (p: Proposal): AlwaysSetting | null => (Object.hasOwn(ALWAYS, p.kind) ? ALWAYS[p.kind] : null)
+export function alwaysSetting(p: Proposal): AlwaysSetting | null {
+  if (p.kind === 'push' && (p.rebase === 'clean' || p.rebase === 'conflict') && !p.fresh) return [REBASE_SETTING[p.rebase], 'auto']
+  return Object.hasOwn(ALWAYS, p.kind) ? ALWAYS[p.kind] : null
+}
 
 export const canAlways = (p: Proposal): boolean => p.status === 'pending' && alwaysSetting(p) !== null
 

@@ -257,7 +257,8 @@ export function engine(w: World): Engine {
   function mayAgentApprove(p: Stored): boolean {
     const kind = w.kind(p.kind)
     if (!kind || p.kind === 'deploy') return false
-    if (policyOf(p.kind, w.settings()) !== 'agent') return false
+    const settings = w.settings()
+    if ((kind.policy?.(p, settings) ?? policyOf(p.kind, settings)) !== 'agent') return false
     return !kind.mustAsk?.(p, proposeCx())
   }
 
