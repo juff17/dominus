@@ -1658,7 +1658,7 @@ paths:
                 required: [choice, name, problem]
                 properties:
                   choice: { type: string, enum: [ghostty, installer, other] }
-                  name: { type: string, description: "The terminal's name, as the Show in button reads it" }
+                  name: { type: string, description: "The terminal's name, as the Show in button's tooltip reads it" }
                   problem: { type: [string, 'null'], description: "Why it can't start: a path missing or not executable, or none set" }
 
   /v1/prompts:

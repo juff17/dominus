@@ -177,8 +177,8 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
             </button>
           )}
           {ended ? null : (a.pane || a.jobId) && (
-            <button type="button" class="b b-line" title={terminal?.problem ?? undefined} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
-              Show in {terminal?.name ?? 'terminal'}
+            <button type="button" class="b b-line" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
+              Show in terminal
             </button>
           )}
           {ended ? null : a.isStopped ? (
