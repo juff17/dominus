@@ -331,7 +331,7 @@ install_desktop() {
   read -r name glob < <(electron_profile)
   allow_electron_sandbox "$name" "$glob" || return 1
   mkdir -p "$apps" "$icons"
-  ln -sfn "$HERE/theme/dominus.svg" "$icons/dominus.svg"
+  ln -sfn "$DEST/.local/share/dominus/current/theme/dominus.svg" "$icons/dominus.svg"
   cat >"$LAUNCHER_FILE" <<EOF
 [Desktop Entry]
 Type=Application

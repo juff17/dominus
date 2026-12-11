@@ -445,7 +445,7 @@ function desktopCheckout() {
 }
 
 test('install_desktop in a checkout: npm ci only to install, a build every time, and an app menu entry that runs dominus', () => {
-  const { box, checkout, desktop, run, steps, log } = desktopCheckout()
+  const { box, desktop, run, steps, log } = desktopCheckout()
   try {
     box.write(join(box.home, ...INSTALLED, 'versions', '0.1.0-1', 'app', 'package.json'), '{}')
     let r = run('install')
@@ -455,7 +455,7 @@ test('install_desktop in a checkout: npm ci only to install, a build every time,
     const entry = readFileSync(join(box.home, ...LAUNCHER), 'utf8')
     assert.match(entry, new RegExp(`^Exec="${join(box.home, '.local', 'bin', 'dominus')}"$`, 'm'))
     assert.match(entry, /^StartupWMClass=dominus-desktop$/m)
-    assert.equal(readlinkSync(join(box.home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'dominus.svg')), join(checkout, 'theme', 'dominus.svg'))
+    assert.equal(readlinkSync(join(box.home, '.local', 'share', 'icons', 'hicolor', 'scalable', 'apps', 'dominus.svg')), join(box.home, '.local', 'share', 'dominus', 'current', 'theme', 'dominus.svg'))
     assert.ok(readFileSync(log, 'utf8').includes('kbuildsycoca6 dirs=/session/share:/usr/share\n'), readFileSync(log, 'utf8'))
     assert.ok(!existsSync(join(box.home, ...INSTALLED)), 'the old copy in ~/.local/share/dominus-desktop is removed')
 
