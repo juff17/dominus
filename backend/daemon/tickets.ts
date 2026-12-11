@@ -1,6 +1,10 @@
 import { ROLES, type Role } from '../agents/launch.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
+import { fileVersion } from '../core/versions.ts'
+import { JIRA_KEYS, type JiraKey, type JiraValues, jiraLogin } from '../settings/env.ts'
+import type { FetchLike } from '../services/tickets/jira.ts'
+import { saveLogin } from '../services/tickets/login.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '../services/tickets/service.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
@@ -43,12 +47,50 @@ export function ticketsView(k: Tickets) {
   }
 }
 
+const FIELDS: Record<string, JiraKey> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', token: 'JIRA_API_TOKEN', kind: 'JIRA_TOKEN_KIND' }
+
+export function loginChanges(o: Record<string, unknown>): JiraValues {
+  const out: JiraValues = {}
+  for (const [field, key] of Object.entries(FIELDS)) {
+    if (!(field in o)) continue
+    const v = o[field]
+    if (v !== null && typeof v !== 'string') throw invalid(field, `${field} is a string, or null to clear it`)
+    if (field === 'kind' && v !== null && v !== 'scoped' && v !== 'classic') throw invalid(field, 'kind is scoped or classic')
+    out[key] = v
+  }
+  for (const field of Object.keys(o)) if (!(field in FIELDS)) throw invalid(field, `no Jira value ${field}`)
+  if (!Object.keys(out).length) throw invalid('body', 'name at least one of site, email, token, kind')
+  return out
+}
+
+export const loginView = (file: string) => {
+  const v = jiraLogin({ file })
+  return { ...v, fromEnv: v.fromEnv.map(key => Object.keys(FIELDS).find(f => FIELDS[f] === key) ?? key) }
+}
+
 export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
   const found = new Map<string, { board: BoardChoice; query: string }>()
   const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
   const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
   ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving])
+  ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
   return [
+    route('GET', '/v1/jira', 'read', () => ok(loginView(k.envFile))),
+
+    route('PUT', '/v1/jira', 'admin', async req => {
+      const changes = loginChanges(objectBody(await req.body()))
+      const saved = await saveLogin(changes, { file: k.envFile, environ: process.env, fetch: fetch as unknown as FetchLike })
+      if (!saved.ok) {
+        ctx.log.warn('jira login refused', { why: saved.why, keys: Object.keys(changes), err: saved.err })
+        if (saved.why === 'invalid') throw invalid('body', saved.err)
+        throw conflict('jira-refused', t('desktop.api.jiraRefused', { err: saved.err }))
+      }
+      ctx.log.info('jira login saved', { keys: Object.keys(changes), checked: !!saved.check })
+      k.svc.check().catch(err => log.warn('tickets check failed', { err: errorMessage(err) }))
+      ctx.publish()
+      return ok({ ...loginView(k.envFile), name: saved.check?.ok ? saved.check.name : null })
+    }),
+
     route('GET', '/v1/tickets', 'read', () => {
       if (!k.isOpened) {
         k.isOpened = true

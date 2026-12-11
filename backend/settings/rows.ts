@@ -22,8 +22,8 @@ export type SettingValue = Setting['default']
 export type Heading = { head: string }
 export type PromptLine = { prompt: PromptFile }
 export type FixedLine = { fixed: string; label: string; sub: string }
-export type EnvLine = { env: string; label: string; sub: string }
-export type SectionRow = SettingRow | Heading | PromptLine | FixedLine | EnvLine
+export type LoginLine = { login: 'jira'; label: string; sub: string }
+export type SectionRow = SettingRow | Heading | PromptLine | FixedLine | LoginLine
 export type SectionGroup = 'app' | 'agents' | 'monitors'
 export type Section = { id: string; group: string; name: string; where: string; rows: SectionRow[] }
 
@@ -37,7 +37,7 @@ export type SectionWords = {
   heads?: Record<string, string>
   fixed?: Record<string, Named & { value?: string }>
   aliases?: Record<string, Named>
-  env?: Record<string, Named>
+  login?: Record<string, Named>
 }
 type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords> }
 export const T = text<SettingsText>('settings')
@@ -74,11 +74,11 @@ export const rules = <K extends string>(key: K, actions: readonly string[], { au
 
 type FixedDef = { fixedId: string }
 type AliasDef = { alias: string }
-type EnvDef = { envKey: string }
-type Def = Setting | Heading | PromptLine | FixedDef | AliasDef | EnvDef
+type LoginDef = { loginId: 'jira' }
+type Def = Setting | Heading | PromptLine | FixedDef | AliasDef | LoginDef
 export const head = (id: string): Heading => ({ head: id })
 export const prompt = (id: PromptFile): PromptLine => ({ prompt: id })
 export const fixed = (id: string): FixedDef => ({ fixedId: id })
 export const alias = (key: string): AliasDef => ({ alias: key })
-export const envLine = (key: string): EnvDef => ({ envKey: key })
+export const login = (id: 'jira'): LoginDef => ({ loginId: id })
 export const define = <D extends Def>(id: string, group: SectionGroup, rows: D[]) => ({ id, group, rows })

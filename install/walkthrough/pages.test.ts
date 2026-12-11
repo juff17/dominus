@@ -14,7 +14,10 @@ const now: Current = {
   restartStopped: false,
   folder: '',
   sandbox: false,
+  jira: { site: '', email: '', kind: 'scoped', isTokenSet: false, fromEnv: [] },
 }
+
+const noCheck = async () => ({ ok: false as const, why: 'failed' as const, err: 'not asked' })
 
 function fake(answers: { desktop: boolean; editor: string; restart: boolean; folder: string; sandbox?: boolean }) {
   const shown: { pages: string[]; desktop?: boolean; select?: unknown } = { pages: [] }
@@ -23,7 +26,9 @@ function fake(answers: { desktop: boolean; editor: string; restart: boolean; fol
       shown.select = c.default
       return answers.editor as never
     },
+    password: async () => '',
     confirm: async c => {
+      if (/Jira/.test(c.message)) return false
       if (/desktop app/.test(c.message)) {
         shown.desktop = c.default
         return answers.desktop
@@ -41,23 +46,23 @@ function fake(answers: { desktop: boolean; editor: string; restart: boolean; fol
   return { ask, screen, shown }
 }
 
-test('five pages with the desktop app, each saying where you are', async () => {
+test('six pages with the desktop app, each saying where you are', async () => {
   const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
-  await runPages(f.ask, f.screen, now)
-  assert.deepEqual(f.shown.pages, ['1/5', '2/5', '3/5', '4/5', '5/5'])
+  await runPages(f.ask, f.screen, now, noCheck)
+  assert.deepEqual(f.shown.pages, ['1/6', '2/6', '3/6', '4/6', '5/6', '6/6'])
   assert.equal(f.shown.select, 'code')
 })
 
 test('the first page asks whether to install the desktop app, defaulting to the answer before', async () => {
   const f = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter' })
-  await runPages(f.ask, f.screen, { ...now, desktop: false })
+  await runPages(f.ask, f.screen, { ...now, desktop: false }, noCheck)
   assert.equal(f.shown.desktop, false)
 })
 
 test('without the desktop app there is no editor page, and the editor is left as it was', async () => {
   const f = fake({ desktop: false, editor: 'zed', restart: false, folder: 'enter' })
-  const picked = await runPages(f.ask, f.screen, now)
-  assert.deepEqual(f.shown.pages, ['1/5', '2/4', '3/4', '4/4'])
+  const picked = await runPages(f.ask, f.screen, now, noCheck)
+  assert.deepEqual(f.shown.pages, ['1/6', '2/5', '3/5', '4/5', '5/5'])
   assert.equal(f.shown.select, undefined, 'never asked')
   assert.equal(picked.desktop, false)
   assert.equal(picked.editor, 'code')
@@ -65,18 +70,18 @@ test('without the desktop app there is no editor page, and the editor is left as
 
 test('the answers come back as picked; Enter on the folder keeps the hub’s default unset', async () => {
   const f = fake({ desktop: true, editor: 'zed', restart: true, folder: 'enter', sandbox: true })
-  const picked = await runPages(f.ask, f.screen, now)
-  assert.deepEqual(picked, { desktop: true, editor: 'zed', restartStopped: true, folder: '', sandbox: true })
+  const picked = await runPages(f.ask, f.screen, now, noCheck)
+  assert.deepEqual(picked, { desktop: true, editor: 'zed', restartStopped: true, folder: '', sandbox: true, jira: null })
 })
 
 test('~ is home, the hub’s default: from a folder set before, it goes back to unset', async () => {
   const f = fake({ desktop: false, editor: 'code', restart: false, folder: '~' })
-  assert.equal((await runPages(f.ask, f.screen, { ...now, folder: '~/code' })).folder, '')
+  assert.equal((await runPages(f.ask, f.screen, { ...now, folder: '~/code' }, noCheck)).folder, '')
 })
 
 test('a folder typed is kept, trimmed', async () => {
   const f = fake({ desktop: false, editor: 'code', restart: false, folder: '  ~/code  ' })
-  assert.equal((await runPages(f.ask, f.screen, now)).folder, '~/code')
+  assert.equal((await runPages(f.ask, f.screen, now, noCheck)).folder, '~/code')
 })
 
 test('answers are saved outside the repo, and a broken file reads as none', () => {

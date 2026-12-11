@@ -1,10 +1,8 @@
 import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
-import { basename, dirname, isAbsolute, join } from 'node:path'
+import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
-import { envFromExample } from '../../../backend/core/editor.ts'
-import { envFile } from '../../../backend/settings/env.ts'
 import { file } from '../../../backend/core/contract.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
@@ -181,12 +179,6 @@ ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(
 const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'backend', 'bin', 'dominus-editor')
 ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor('--dir', path)))
 ipcMain.handle('open:file', (_e, path: unknown, line: unknown) => (!isPath(path) ? 'not a path' : inEditor('--file', path, Number.isInteger(line) && (line as number) > 0 ? (line as number) : 0)))
-ipcMain.handle('open:env', (_e, path: unknown) => {
-  if (!isPath(path) || (basename(path) !== '.env' && path !== envFile())) return 'not a .env'
-  const why = envFromExample(path)
-  if (why) log.warn('env not copied', { path, err: why })
-  return inEditor('--file', path)
-})
 async function inEditor(how: '--dir' | '--file', path: string, line = 0): Promise<string> {
   const run = () => runEditor(how, path, line)
   if (!line) return shown(editorTarget(path), run)

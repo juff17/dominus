@@ -179,19 +179,7 @@ export function Tickets() {
 }
 
 const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN'] as const
-
-const ENV_TEMPLATE = [
-  '# in .env (install copied it from .env.example):',
-  'JIRA_SITE=https://<site>.atlassian.net',
-  'JIRA_EMAIL=you@company.com',
-  'JIRA_API_TOKEN=          # a scoped token with:',
-  '#   read:jira-work  read:jira-user  read:project:jira',
-  '#   read:board-scope:jira-software  read:board-scope.admin:jira-software',
-  '#   read:sprint:jira-software  read:issue-details:jira  read:jql:jira',
-  '#   write:comment:jira  write:attachment:jira   (the comments you approve)',
-  '#   write:jira-work   (moving a ticket you drag to another column)',
-  'JIRA_TOKEN_KIND=scoped   # scoped | classic',
-]
+const JIRA_NAME: Record<(typeof JIRA_KEYS)[number], string> = { JIRA_SITE: 'Jira site', JIRA_EMAIL: 'Jira email', JIRA_API_TOKEN: 'Jira API token' }
 
 const MARK = {
   ok: { glyph: '✓', color: 'var(--green)' },
@@ -211,7 +199,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn't reach Jira: ${c.err ?? ''}`]
         : ['wait', c.state === 'running' ? 'Asking Jira who you are…' : 'Not run yet']
   const rows: [string, keyof typeof MARK, string][] = [
-    ...JIRA_KEYS.map(k => [k, u.env[k] ? 'ok' : 'no', u.env[k] ? 'set in .env' : 'not set in .env'] as [string, keyof typeof MARK, string]),
+    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Tickets'] as [string, keyof typeof MARK, string]),
     ['Team board', u.board ? 'ok' : 'no', u.board ? `board ${u.board}` : 'not chosen'],
     ['Atlassian MCP', u.mcp === true ? 'ok' : u.mcp === null ? 'wait' : 'warn', u.mcp === true ? 'set up' : u.mcp === null ? 'checking…' : "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can't assign or move tickets"],
     ...(keysMissing.length ? [] : [['Test call', ...check] as [string, keyof typeof MARK, string]]),
@@ -220,37 +208,28 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
     <section aria-label="Set up Tickets" class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
       <h2 style={{ fontSize: 15 }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
       <p class="sub">
-        Credentials live in <span class="mono">{u.envFile}</span>, never in Settings.
+        Set the Jira site, email and API token in Settings › Tickets. They are kept in <span class="mono">{u.envFile}</span>, and the token is never shown.
       </p>
       <div class="card" style={{ display: 'grid', gridTemplateColumns: '20px minmax(120px, max-content) minmax(0, 1fr)', gap: '10px 12px', alignItems: 'baseline' }}>
         {rows.map(([name, m, text]) => (
           <div key={name} data-setup={name} style={{ display: 'contents' }}>
             <span style={{ color: MARK[m].color, fontWeight: 700 }}>{MARK[m].glyph}</span>
-            <span class={name.startsWith('JIRA_') ? 'mono' : ''}>{name}</span>
+            <span>{name}</span>
             <span style={{ color: m === 'no' && name === 'Test call' ? 'var(--red)' : 'var(--subtext0)', minWidth: 0 }}>{text}</span>
           </div>
         ))}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira keys in .env first' : undefined}>
+        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Tickets first' : undefined}>
           Pick a board…
         </button>
-        <button type="button" class="b b-line" onClick={() => void D().open.env(u.envFile).then(opened)}>
-          Open .env
+        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: 'settings', id: 'tickets' })}>
+          Set up Jira in Settings…
         </button>
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
           Check again
         </button>
       </div>
-      {(keysMissing.length > 0 || c.why === 'auth') && (
-        <pre class="mono card" style={{ margin: 0, gap: 0, fontSize: 12, lineHeight: 1.6, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
-          {ENV_TEMPLATE.map(l => (
-            <div key={l} style={{ color: l.startsWith('#') ? 'var(--overlay1)' : 'var(--text)' }}>
-              {l}
-            </div>
-          ))}
-        </pre>
-      )}
     </section>
   )
 }

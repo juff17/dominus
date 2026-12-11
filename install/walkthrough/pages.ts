@@ -1,14 +1,16 @@
+import type { JiraLogin } from '../../backend/services/tickets/jira.ts'
+import { type Check, type JiraNow, type JiraScreen, askJira } from './jira.ts'
+
 export type SelectChoice<V> = { value: V; name: string; description?: string }
 
 export type Prompts = {
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
   confirm: (c: { message: string; default: boolean }) => Promise<boolean>
   input: (c: { message: string; default: string; validate?: (v: string) => true | string }) => Promise<string>
+  password: (c: { message: string; validate?: (v: string) => true | string }) => Promise<string>
 }
 
-export type Screen = {
-  page: (n: number, of: number, notes?: string[]) => void
-}
+export type Screen = JiraScreen
 
 export type Current = {
   desktop: boolean
@@ -17,11 +19,12 @@ export type Current = {
   restartStopped: boolean
   folder: string
   sandbox: boolean
+  jira: JiraNow
 }
 
-export type Picked = Omit<Current, 'editors'>
+export type Picked = Omit<Current, 'editors' | 'jira'> & { jira: JiraLogin | null }
 
-export const PAGES = 5
+export const PAGES = 6
 export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
@@ -29,7 +32,7 @@ const ALWAYS = [
   'with the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
 ]
 
-export async function runPages(ask: Prompts, screen: Screen, now: Current): Promise<Picked> {
+export async function runPages(ask: Prompts, screen: Screen, now: Current, check: Check): Promise<Picked> {
   screen.page(1, PAGES, ALWAYS)
   const desktop = await ask.confirm({ message: 'Install the desktop app?', default: now.desktop })
   const of = desktop ? PAGES : PAGES - 1
@@ -61,11 +64,14 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current): Prom
   ])
   const sandbox = await ask.confirm({ message: 'Run the agents the hub starts in the sandbox?', default: now.sandbox })
 
+  const jira = await askJira(ask, screen, now.jira, check, ++n, of)
+
   return {
     desktop,
     editor,
     restartStopped,
     sandbox,
+    jira,
     folder: !typed ? now.folder : typed === DEFAULT_FOLDER ? '' : typed,
   }
 }

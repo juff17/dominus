@@ -105,22 +105,10 @@
           "reviewer": "Reviewer",
           "tester": "Tester"
         },
-        "env": {
-          "JIRA_SITE": {
-            "label": "Site",
-            "sub": "JIRA_SITE, like https://<site>.atlassian.net"
-          },
-          "JIRA_EMAIL": {
-            "label": "Email",
-            "sub": "JIRA_EMAIL, the account the token belongs to"
-          },
-          "JIRA_API_TOKEN": {
-            "label": "API token",
-            "sub": "JIRA_API_TOKEN, a scoped token (README › Tokens lists its 10 scopes)"
-          },
-          "JIRA_TOKEN_KIND": {
-            "label": "Token kind",
-            "sub": "JIRA_TOKEN_KIND: scoped (the default) or classic"
+        "login": {
+          "jira": {
+            "label": "Jira login",
+            "sub": "the account Tickets reads your board with, and posts what you approve as. Kept in .env, and the token is never shown again"
           }
         }
       },
@@ -961,6 +949,7 @@
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
       "ticketGone": "That ticket isn't on your board.",
       "ticketsSetup": "Tickets isn't set up yet: {missing} missing",
+      "jiraRefused": "Jira didn't accept these, so nothing was saved: {err}",
       "todoHandingOff": {
         "one": "That todo is being handed off already",
         "other": "{n} of those todos are being handed off already"

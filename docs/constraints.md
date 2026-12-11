@@ -8,7 +8,8 @@ Rules the code depends on that it can't show by itself. Each one is easy to brea
 - `backend/services/tickets/jira.ts`: Jira calls use `redirect: 'manual'`, because following a redirect would send the token to another host and turn a POST into a GET.
 - `backend/services/proposals/jira.ts`: comments go only to ticket links on the hub's own site, because the token may only ever be sent there.
 - `backend/mcp/logs.ts`: KIBANA_API_KEY goes only to an https Kibana, redirects fail, and the request is never returned or logged.
-- `backend/settings/env.ts`, `backend/daemon/tickets.ts`: tracker credentials live only in .env, never in settings.json, argv or a log. The API and UI say only whether each key is set.
+- `backend/settings/env.ts`, `backend/daemon/tickets.ts`, `install/walkthrough/`: tracker credentials live only in .env (written 0600), never in settings.json, install.json, argv or a log. The API and UI show the site, email and token kind, and only whether a token is set: the token is write-only.
+- `install/walkthrough/logins.ts`: the gh and glab check reads only exit codes (`gh auth status` prints a masked token), and only tests whether GH_TOKEN, GITHUB_TOKEN and GITLAB_TOKEN are set.
 - `backend/bin/lib/core.sh`: the .env made from .env.example is created 0600, because it will hold keys.
 - `backend/core/token.ts`: errors reading api.token log only its path and the reason, never the token.
 - `backend/core/forge.ts`: forge calls never read a token. gh and glab use their own login.

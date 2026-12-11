@@ -494,6 +494,27 @@ test('monitors: the running one listed, then stopped', async () => {
   assert.equal((await post('/v1/monitors/nope/stop')).status, 404)
 })
 
+test('jira login: read without the token, checked with Jira on save, written to .env at 0600', async () => {
+  const before = (await get('/v1/jira')).body
+  assert.equal(before.file, w.env.DOMINUS_ENV_FILE)
+  assert.equal(before.isTokenSet, true)
+  assert.deepEqual(before.fromEnv.sort(), ['email', 'kind', 'site', 'token'])
+  assert.doesNotMatch(JSON.stringify(before), /not-a-real-token/)
+  const saved = await put('/v1/jira', { token: 'a-new-token', email: 'me@example.com' })
+  assert.equal(saved.status, 200, JSON.stringify(saved.body))
+  assert.equal(saved.body.name, 'Me', 'Jira was asked who you are')
+  assert.doesNotMatch(JSON.stringify(saved.body), /a-new-token/)
+  assert.match(readFileSync(w.env.DOMINUS_ENV_FILE, 'utf8'), /^JIRA_API_TOKEN=a-new-token$/m)
+  assert.equal(statSync(w.env.DOMINUS_ENV_FILE).mode & 0o777, 0o600)
+  const cleared = await put('/v1/jira', { token: null })
+  assert.equal(cleared.status, 200)
+  assert.equal(cleared.body.name, null, 'clearing asks Jira nothing')
+  assert.match(readFileSync(w.env.DOMINUS_ENV_FILE, 'utf8'), /^JIRA_API_TOKEN=$/m)
+  assert.equal((await put('/v1/jira', { kind: 'other' })).status, 422)
+  assert.equal((await put('/v1/jira', { password: 'x' })).status, 422)
+  assert.equal((await put('/v1/jira', {})).status, 422)
+})
+
 test('tickets: the board from Jira, a board search, and starting a worker', async () => {
   const r = await call('POST', '/v1/tickets/refresh?wait=true')
   assert.equal(r.body.isOk, true, r.body.message)

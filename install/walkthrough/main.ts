@@ -5,10 +5,13 @@ import { ACCENT, BOLD, P, fg } from '../../backend/core/palette.ts'
 import { anySandboxed, sandboxMode } from '../../backend/agents/sandbox-policy.ts'
 import { load, set } from '../../backend/settings/settings.ts'
 import { row } from '../../backend/settings/catalog.ts'
+import { envFile, jiraLogin, writeEnv } from '../../backend/settings/env.ts'
+import { type FetchLike, checkLogin } from '../../backend/services/tickets/jira.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
 import { type Current, type Picked, type Prompts, runPages } from './pages.ts'
-import { type Line, type Plan, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
-import { probe } from './probe.ts'
+import { type Line, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
+import { loggedIn, onPath, probe } from './probe.ts'
+import { checkLogins, loginLines } from './logins.ts'
 
 const log = logger('install')
 const RESET = '\x1b[0m'
@@ -28,11 +31,12 @@ const theme = {
 }
 
 async function loadPrompts(): Promise<Prompts> {
-  const { confirm, input, select } = await import('@inquirer/prompts')
+  const { confirm, input, password, select } = await import('@inquirer/prompts')
   return {
     select: c => select({ ...c, theme }),
     confirm: c => confirm({ ...c, theme }),
     input: c => input({ ...c, theme }),
+    password: c => password({ ...c, mask: '*', theme }),
   }
 }
 
@@ -46,7 +50,10 @@ const screen = {
     for (const note of notes) out(c(P.subtext0, note))
     out()
   },
+  say: (line: string) => out(c(P.subtext0, line)),
 }
+
+const envPath = (): string => process.env.ENV_DEST || envFile()
 
 function current(saved: Answers): Current {
   const s = load()
@@ -57,6 +64,7 @@ function current(saved: Answers): Current {
     restartStopped: s['hub.restartStopped'],
     folder: s['general.folder'],
     sandbox: anySandboxed(s),
+    jira: jiraLogin({ file: envPath() }),
   }
 }
 
@@ -95,14 +103,15 @@ async function main(argv: string[]): Promise<number> {
   const kind = kindAt >= 0 && argv[kindAt + 1] === 'release' ? 'release' : 'dev'
   const saved = loadAnswers()
   const now = current(saved)
-  let picked: Picked = { ...now }
+  const { editors: _, jira: __, ...kept } = now
+  let picked: Picked = { ...kept, jira: null }
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
-    picked = await runPages(await loadPrompts(), screen, now)
+    picked = await runPages(await loadPrompts(), screen, now, login => checkLogin(fetch as unknown as FetchLike, login))
     savePicked(now, picked)
     saveAnswers({ asked: true, desktop: picked.desktop })
     answered = true
-    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, sandbox: picked.sandbox })
+    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, sandbox: picked.sandbox, jira: !!picked.jira })
   }
 
   const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
@@ -116,16 +125,35 @@ async function main(argv: string[]): Promise<number> {
   if (tty) process.stdout.write('\x1b[2J\x1b[H')
   out(c(P.overlay2, 'dominus setup  ·  review'))
   out()
-  if (nothingToInstall(plan)) {
-    out('Nothing to install: everything is already here. Linking only.')
-  } else {
-    for (const line of reviewLines(plan, found, kind)) out(draw(line))
+  const nothing = nothingToInstall(plan)
+  if (nothing) out('Nothing to install: everything is already here. Linking only.')
+  else for (const line of reviewLines(plan, found, kind)) out(draw(line))
+  if (picked.jira) {
     out()
-    const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message: 'Install these?', default: true })))
+    for (const line of jiraLines(picked.jira, envPath())) out(draw(line))
+  }
+  out()
+  const s = load()
+  const logins = checkLogins({ gh: s['monitors.githubHosts'], glab: s['monitors.gitlabHosts'] }, { onPath, loggedIn })
+  for (const line of loginLines(logins, process.env)) out(draw(line))
+  out()
+  if (!nothing || picked.jira) {
+    const message = nothing ? 'Save the Jira login?' : 'Install these?'
+    const yes = flag('--yes') || (tty && (await (await loadPrompts()).confirm({ message, default: true })))
     if (!yes) {
-      out(tty ? 'Nothing installed. Your answers are saved; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
-      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, bwrap: plan.bwrap })
+      out(tty ? 'Nothing installed or saved. Your answers are saved, but not the Jira login; ./install.sh comes back to this review.' : 'Run ./install.sh in a terminal to approve this, or pass --yes.')
+      log.info('install declined', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, bwrap: plan.bwrap, jira: !!picked.jira })
       return 10
+    }
+  }
+  if (picked.jira) {
+    const j = picked.jira
+    try {
+      writeEnv({ JIRA_SITE: j.site, JIRA_EMAIL: j.email, JIRA_API_TOKEN: j.token, JIRA_TOKEN_KIND: j.kind }, envPath())
+      out(c(P.green, `Jira login saved to ${envPath()}.`))
+    } catch (err) {
+      log.error('jira login not saved', { path: envPath(), err: errorMessage(err) })
+      out(c(P.red, `Jira login not saved (${errorMessage(err)}): set it in Settings › Tickets.`))
     }
   }
   writeFileSync(planPath, planFile(plan))
