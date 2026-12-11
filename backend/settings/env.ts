@@ -1,8 +1,8 @@
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 
-import { readTextFile } from '../core/json.ts'
+import { readTextFile, writeAtomic } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
 
@@ -50,4 +50,69 @@ export function readEnv({ file = envFile(), environ = process.env, read = f => r
 export function envSet(source: EnvSource = {}): Record<JiraKey, boolean> {
   const env = readEnv(source)
   return Object.fromEntries(JIRA_KEYS.map(k => [k, !!env[k]])) as Record<JiraKey, boolean>
+}
+
+export type JiraValues = Partial<Record<JiraKey, string | null>>
+
+export type JiraLoginView = {
+  file: string
+  site: string
+  email: string
+  kind: 'scoped' | 'classic'
+  isTokenSet: boolean
+  fromEnv: JiraKey[]
+}
+
+export function jiraLogin(source: EnvSource = {}): JiraLoginView {
+  const env = readEnv(source)
+  const environ = source.environ ?? process.env
+  return {
+    file: source.file ?? envFile(),
+    site: env.JIRA_SITE ?? '',
+    email: env.JIRA_EMAIL ?? '',
+    kind: env.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped',
+    isTokenSet: !!env.JIRA_API_TOKEN,
+    fromEnv: JIRA_KEYS.filter(k => !!environ[k]),
+  }
+}
+
+export function envValueProblem(key: JiraKey, value: string): string | null {
+  if (/[\r\n\0]/.test(value)) return `${key} can't hold a line break`
+  if (value.includes('"') && value.includes("'")) return `${key} can't hold both kinds of quote`
+  if (key === 'JIRA_TOKEN_KIND' && value && value !== 'scoped' && value !== 'classic') return 'JIRA_TOKEN_KIND is scoped or classic'
+  return null
+}
+
+const quoted = (v: string): string => (!/[\s#"']/.test(v) ? v : v.includes('"') ? `'${v}'` : `"${v}"`)
+
+export function setEnvLines(text: string, changes: JiraValues): string {
+  const lines = text ? text.replace(/\n$/, '').split('\n') : []
+  for (const [key, value] of Object.entries(changes) as [JiraKey, string | null | undefined][]) {
+    if (value === undefined) continue
+    const line = `${key}=${value ? quoted(value) : ''}`
+    const at = lines.findIndex(l => new RegExp(`^\\s*(export\\s+)?${key}\\s*=`).test(l))
+    if (at >= 0) lines[at] = line
+    else lines.push(line)
+  }
+  return `${lines.join('\n')}\n`
+}
+
+export const exampleFile = (): string => join(CONF, '..', '.env.example')
+
+export function writeEnv(changes: JiraValues, file = envFile(), example = exampleFile()): void {
+  for (const [key, value] of Object.entries(changes) as [JiraKey, string | null | undefined][]) {
+    if (!JIRA_KEYS.includes(key)) throw new Error(`${key} isn't a Jira key`)
+    const problem = value ? envValueProblem(key, value) : null
+    if (problem) throw new Error(problem)
+  }
+  const read = (f: string): string => {
+    try {
+      return readFileSync(f, 'utf8')
+    } catch {
+      return ''
+    }
+  }
+  const before = existsSync(file) ? read(file) : read(example)
+  writeAtomic(file, setEnvLines(before, changes), 0o600)
+  log.info('env written', { path: file, keys: Object.keys(changes).filter(k => changes[k as JiraKey] !== undefined) })
 }

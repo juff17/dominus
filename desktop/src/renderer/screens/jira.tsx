@@ -1,0 +1,166 @@
+import { useEffect, useState } from 'preact/hooks'
+import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/settings/scopes.ts'
+import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
+import { Seg } from '../ui.tsx'
+
+export type Field = 'site' | 'email' | 'kind' | 'token'
+export type JiraLogin = { file: string; site: string; email: string; kind: 'scoped' | 'classic'; isTokenSet: boolean; fromEnv: Field[]; name?: string | null }
+
+const ENV_NAME: Record<Field, string> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', kind: 'JIRA_TOKEN_KIND', token: 'JIRA_API_TOKEN' }
+
+export function changesOf(now: JiraLogin, draft: { site: string; email: string; kind: 'scoped' | 'classic'; token: string }): Partial<Record<Field, string>> {
+  const out: Partial<Record<Field, string>> = {}
+  if (draft.site.trim() !== now.site) out.site = draft.site.trim()
+  if (draft.email.trim() !== now.email) out.email = draft.email.trim()
+  if (draft.kind !== now.kind) out.kind = draft.kind
+  if (draft.token.trim()) out.token = draft.token.trim()
+  for (const f of now.fromEnv) delete out[f]
+  return out
+}
+
+const row = { display: 'grid', gridTemplateColumns: '120px minmax(0, 1fr)', gap: 12, alignItems: 'center' } as const
+
+export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
+  const { data, reload } = useApi<JiraLogin>('/v1/jira')
+  const [site, setSite] = useState('')
+  const [email, setEmail] = useState('')
+  const [kind, setKind] = useState<'scoped' | 'classic'>('scoped')
+  const [token, setToken] = useState('')
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    if (!data) return
+    setSite(data.site)
+    setEmail(data.email)
+    setKind(data.kind)
+  }, [data?.site, data?.email, data?.kind])
+  if (!data) return null
+  const changes = changesOf(data, { site, email, kind, token })
+  const dirty = Object.keys(changes).length > 0
+  const env = (f: Field) => data.fromEnv.includes(f)
+  const envNote = (f: Field) =>
+    env(f) && (
+      <span class="sub" data-jira-env={f} style={{ fontSize: 11.5 }}>
+        set in the environment as <span class="mono">{ENV_NAME[f]}</span>, which wins over .env
+      </span>
+    )
+  const put = async (body: Partial<Record<Field, string | null>>, done: string): Promise<boolean> => {
+    setBusy(true)
+    const r = await call<JiraLogin>('PUT', '/v1/jira', body)
+    setBusy(false)
+    const res = messageOf(r)
+    if (!res.isOk) {
+      say(res)
+      return false
+    }
+    const name = (r.body as JiraLogin | null)?.name
+    say({ isOk: true, message: name ? `Jira accepted it: you are ${name}. Saved.` : done })
+    setToken('')
+    reload()
+    return true
+  }
+  const save = () => void put(changes, 'Saved.')
+  const clear = async (f: Field) => {
+    const what = f === 'token' ? 'the API token' : `the ${f}`
+    if (!(await ask(`Clear ${what} from .env? Tickets stops reading the board until it's set again.`, 'Clear', true))) return
+    await put({ [f]: null }, `Cleared ${what}.`)
+  }
+  const input = (f: 'site' | 'email', value: string, set: (v: string) => void, placeholder: string) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+      <div style={{ display: 'flex', gap: 6 }}>
+        <input aria-label={f === 'site' ? 'Jira site' : 'Jira email'} class="field mono" disabled={env(f)} placeholder={placeholder} value={value} onInput={e => set((e.target as HTMLInputElement).value)} style={{ width: 320, outline: 'none', fontSize: 12 }} />
+        {!env(f) && data[f] && (
+          <button type="button" class="b b-line" disabled={busy} onClick={() => void clear(f)}>
+            Clear
+          </button>
+        )}
+      </div>
+      {envNote(f)}
+    </div>
+  )
+  return (
+    <section data-setting-fact="jira-login" aria-label={label} style={{ display: 'flex', flexDirection: 'column', gap: 12, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <b style={{ fontWeight: 600 }}>{label}</b>
+        <span class="sub" style={{ fontSize: 12 }}>
+          {sub} <span class="mono">{data.file}</span>
+        </span>
+      </div>
+      <form
+        style={{ display: 'flex', flexDirection: 'column', gap: 10 }}
+        onSubmit={e => {
+          e.preventDefault()
+          if (dirty) save()
+        }}
+      >
+        <div style={row}>
+          <span>Site</span>
+          {input('site', site, setSite, 'https://<site>.atlassian.net')}
+        </div>
+        <div style={row}>
+          <span>Email</span>
+          {input('email', email, setEmail, 'you@company.com')}
+        </div>
+        <div style={row}>
+          <span>Token kind</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            {env('kind') ? <span class="mono">{data.kind}</span> : <Seg label="Token kind" value={kind} options={['scoped', 'classic'] as const} onChange={setKind} />}
+            {envNote('kind')}
+          </div>
+        </div>
+        <div style={row}>
+          <span>API token</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+            <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input
+                aria-label="Jira API token"
+                type="password"
+                autocomplete="off"
+                class="field mono"
+                disabled={env('token')}
+                placeholder={data.isTokenSet ? 'set: paste a new one to replace it' : 'not set: paste the token'}
+                value={token}
+                onInput={e => setToken((e.target as HTMLInputElement).value)}
+                style={{ width: 320, outline: 'none', fontSize: 12 }}
+              />
+              {!env('token') && data.isTokenSet && (
+                <button type="button" class="b b-line" disabled={busy} onClick={() => void clear('token')}>
+                  Clear
+                </button>
+              )}
+            </div>
+            <span class="sub" data-jira-token={data.isTokenSet ? 'set' : 'unset'} style={{ fontSize: 11.5 }}>
+              {data.isTokenSet ? 'A token is set. It is never shown.' : 'No token set.'}
+            </span>
+            {envNote('token')}
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button type="submit" class="b b-accent" disabled={!dirty || busy}>
+            {busy ? 'Checking with Jira…' : 'Check and save'}
+          </button>
+        </div>
+      </form>
+      <details>
+        <summary class="sub" style={{ cursor: 'pointer', fontSize: 12 }}>
+          The scopes to tick on the token
+        </summary>
+        <div class="card" style={{ marginTop: 8, gap: 4, fontSize: 12 }}>
+          <span>
+            Make it at{' '}
+            <button type="button" class="link mono" onClick={() => void D().open.url(JIRA_TOKEN_PAGE).then(opened)}>
+              {JIRA_TOKEN_PAGE}
+            </button>{' '}
+            as a token with scopes, and tick:
+          </span>
+          {JIRA_SCOPES.map(s => (
+            <span key={s.scope} data-scope={s.scope}>
+              <span class="mono">{s.scope}</span>
+              {s.why && <span class="sub"> · {s.why}</span>}
+            </span>
+          ))}
+          <span class="sub">{JIRA_CLASSIC}</span>
+        </div>
+      </details>
+    </section>
+  )
+}

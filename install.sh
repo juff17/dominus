@@ -401,8 +401,8 @@ main() {
   esac
   echo "==> Done"
   if [[ $mode == install ]]; then
-    echo "    The PR and pipeline features call GitHub and GitLab through gh and glab: log each in to your hosts"
-    echo "    (gh auth login, glab auth login --use-keyring). README.md, under Tokens, lists the permissions each needs."
+    echo "    The review above shows each gh and glab login, and the command for any that's missing."
+    echo "    Tickets' Jira login is in Settings › Tickets (or ./install.sh --reconfigure). README.md › Tokens has the details."
   fi
 }
 

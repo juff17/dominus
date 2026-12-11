@@ -1146,6 +1146,61 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '204': { description: Back in the list }
 
+  /v1/jira:
+    get:
+      operationId: getJiraLogin
+      x-scope: read
+      summary: The Jira login Tickets uses, from .env and the environment, without the token
+      tags: [Tickets]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The login
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraLogin' }
+    put:
+      operationId: setJiraLogin
+      x-scope: admin
+      summary: Set, replace or clear Jira values in .env, checked with Jira first
+      description: >-
+        Only the fields named change; null clears one. When the values that
+        result are complete, one read call to Jira checks them first, and if
+        Jira refuses them nothing is saved (409, with Jira's reason). A key
+        exported in dominusd's environment still wins over .env. The token is
+        written, never returned.
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                site: { type: [string, 'null'] }
+                email: { type: [string, 'null'] }
+                token: { type: [string, 'null'] }
+                kind: { type: [string, 'null'], enum: [scoped, classic, null] }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The login after the change, and who Jira says you are when it checked
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: '#/components/schemas/JiraLogin' }
+                  - type: object
+                    required: [name]
+                    properties:
+                      name: { type: [string, 'null'] }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets:
     get:
       operationId: getTickets
@@ -2777,6 +2832,20 @@ components:
             work: { type: [string, 'null'] }
             review: { type: [string, 'null'] }
             test: { type: [string, 'null'] }
+
+    JiraLogin:
+      type: object
+      required: [file, site, email, kind, isTokenSet, fromEnv]
+      properties:
+        file: { type: string, description: The .env file the values are kept in }
+        site: { type: string }
+        email: { type: string }
+        kind: { type: string, enum: [scoped, classic] }
+        isTokenSet: { type: boolean, description: Whether a token is set; the token itself is never returned }
+        fromEnv:
+          type: array
+          description: The fields an exported JIRA_ variable sets, which win over .env
+          items: { type: string, enum: [site, email, token, kind] }
 
     Tickets:
       type: object

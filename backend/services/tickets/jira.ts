@@ -100,7 +100,27 @@ export async function cloudBase(fetch: FetchLike, c: JiraLogin, timeoutMs?: numb
   return { base: `https://api.atlassian.com/ex/jira/${id}`, cloudId: id }
 }
 
+export type LoginCheck = { ok: true; name: string } | { ok: false; why: Why; err: string }
+
+export async function checkLogin(fetch: FetchLike, c: JiraLogin, timeoutMs = 10000): Promise<LoginCheck> {
+  const login = { ...c, site: trimSite(c.site) }
+  const gone = [!login.site && 'site', !login.email && 'email', !login.token && 'token'].filter(Boolean)
+  if (gone.length) return { ok: false, why: 'missing', err: `no ${gone.join(', ')}` }
+  try {
+    const base = login.kind === 'classic' ? login.site : (await cloudBase(fetch, login, timeoutMs)).base
+    const me = rec(await jiraCall(fetch, login, `${base}/rest/api/3/myself`, { timeoutMs }))
+    return { ok: true, name: str(me.displayName) || str(me.accountId) }
+  } catch (e) {
+    const f = fail(e)
+    return { ok: false, why: f.why, err: f.err }
+  }
+}
+
 export const trimSite = (site: string): string => site.trim().replace(/\/+$/, '')
+export const siteUrl = (site: string): string => {
+  const s = trimSite(site)
+  return !s || /^https?:\/\//i.test(s) ? s : `https://${s}`
+}
 export const browseUrl = (site: string, key: string): string => `${trimSite(site)}/browse/${encodeURIComponent(key)}`
 
 const PHASE: Record<string, Phase> = { new: 'todo', indeterminate: 'doing', done: 'done' }

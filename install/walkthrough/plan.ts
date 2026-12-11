@@ -161,3 +161,12 @@ export function planFile(p: Plan): string {
   ]
   return `${steps.filter(Boolean).join('\n')}\n`
 }
+
+export type JiraReview = { site: string; email: string; kind: 'scoped' | 'classic' }
+
+export const jiraLines = (j: JiraReview, file: string): Line[] => [
+  { text: 'Jira login for Tickets', dim: `saved to ${file}, kept at 0600`, tone: 'head' },
+  { text: '  site', dim: j.site },
+  { text: '  email', dim: j.email },
+  { text: '  token', dim: `set, ${j.kind} (not shown)` },
+]

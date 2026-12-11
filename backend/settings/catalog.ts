@@ -1,5 +1,5 @@
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, envLine, file, fixed, flags, head, hosts, isSetting, list, number, prompt, rules, textRow } from './rows.ts'
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, prompt, rules, textRow } from './rows.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
@@ -84,10 +84,7 @@ const DEFINED = [
   define('tickets', 'agents', [
     head('tracker'),
     choice('tickets.provider', ['jira'], 'jira'),
-    envLine('JIRA_SITE'),
-    envLine('JIRA_EMAIL'),
-    envLine('JIRA_API_TOKEN'),
-    envLine('JIRA_TOKEN_KIND'),
+    login('jira'),
     head('board'),
     textRow('jira.team', { max: 100 }),
     textRow('jira.board', { item: DIGITS }),
@@ -229,7 +226,7 @@ export function section(id: string, group: SectionGroup, defs: readonly Defined[
 
 function sectionRow(d: Defined, w: SectionWords): SectionRow {
   if ('head' in d) return { head: w.heads?.[d.head] ?? d.head }
-  if ('envKey' in d) return { env: d.envKey, label: w.env?.[d.envKey]?.label ?? d.envKey, sub: w.env?.[d.envKey]?.sub ?? '' }
+  if ('loginId' in d) return { login: d.loginId, label: w.login?.[d.loginId]?.label ?? d.loginId, sub: w.login?.[d.loginId]?.sub ?? '' }
   if ('fixedId' in d) {
     const f = w.fixed?.[d.fixedId] ?? {}
     return { fixed: f.value ?? '', label: f.label ?? d.fixedId, sub: f.sub ?? '' }

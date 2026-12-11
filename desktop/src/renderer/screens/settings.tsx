@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Empty, Search, Seg, Switch } from '../ui.tsx'
+import { JiraLoginRow } from './jira.tsx'
 import { RulesRow } from './rules.tsx'
 
 type Choice = { value: string; label: string }
@@ -17,7 +18,7 @@ type Row = {
   default?: unknown
   value?: unknown
   prompt?: string
-  env?: string
+  login?: string
   fixed?: string
   when?: string
   actions?: { value: string; label: string; sub: string }[]
@@ -113,8 +114,10 @@ export function Settings() {
                 <SettingRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (
                 <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
-              ) : r.env || r.fixed !== undefined ? (
-                <div key={`f${i}`} data-setting-fact={r.env ?? r.label} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+              ) : r.login === 'jira' ? (
+                <JiraLoginRow key="jira-login" label={r.label ?? 'Jira login'} sub={r.sub ?? ''} />
+              ) : r.fixed !== undefined ? (
+                <div key={`f${i}`} data-setting-fact={r.label} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <b style={{ fontWeight: 600 }}>{r.label}</b>
                     {r.sub && (
@@ -124,7 +127,7 @@ export function Settings() {
                     )}
                   </div>
                   <span class="sub mono" style={{ fontSize: 12 }}>
-                    {r.env ? `${r.env} in .env` : r.fixed}
+                    {r.fixed}
                   </span>
                 </div>
               ) : null,

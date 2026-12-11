@@ -28,6 +28,9 @@ const run = (cmd: string, args: string[]): { ok: boolean; out: string } => {
 
 export const onPath = (cmd: string): boolean => run('sh', ['-c', 'command -v "$1"', 'sh', cmd]).ok
 
+export const loggedIn = (cli: 'gh' | 'glab', host: string): boolean =>
+  spawnSync(cli, ['auth', 'status', '--hostname', host], { timeout: 20_000, stdio: 'ignore' }).status === 0
+
 export function claudeCommand(): string | null {
   if (onPath('claude')) return 'claude'
   const local = join(homedir(), '.local', 'bin', 'claude')

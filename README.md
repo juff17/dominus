@@ -88,7 +88,7 @@ it again; running the curl line again asks only questions added since.
   two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your settings,
   skills and other plugins aren't touched. The `dominus` marketplace is
   `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
-- **Your `.env`** (the Jira lines for Tickets) is `~/.config/dominus/.env` for a release, outside the
+- **Your `.env`** (the Jira login for Tickets, set by the walkthrough or Settings › Tickets) is `~/.config/dominus/.env` for a release, outside the
   versions, so an update keeps it. In a checkout it stays the checkout's `.env`.
 
 ### What's on disk
@@ -213,7 +213,8 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 Everything that talks to GitHub or GitLab runs the `gh` or `glab` CLI (`gh api …`,
 `glab api …`), so it uses the CLI's own login. Dominus keeps no tokens, and reads one only
 for Jira, from `.env`, to fetch your board (below). Log each CLI in to every host you list in
-Settings › Monitors:
+Settings › Monitors. `./install.sh` checks each login at its review, and for one that's missing
+gives the command and the permissions below:
 
 ```bash
 gh auth login                                   # github.com; add --hostname for GitHub Enterprise
@@ -249,9 +250,11 @@ key or a credential helper), for GitHub too.
 API token. Drag a card to another column of its lane and the same token moves the ticket in Jira, through
 the workflow transition that reaches that column; if Jira refuses, the card goes back and Tickets says why.
 The same token posts the comments you approve (a tester's evidence, a comment you asked
-a ticket agent for): agents only propose them, and Dominus posts exactly the approved text. Install copies `.env.example` to `.env` at the repo root (git ignores it,
-and it's kept at 0600); open it and fill in `JIRA_SITE`, `JIRA_EMAIL` and `JIRA_API_TOKEN`. Make
-the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
+a ticket agent for): agents only propose them, and Dominus posts exactly the approved text. Set it up
+on the walkthrough's Jira page (`./install.sh`, or `./install.sh --reconfigure` later) or in Settings ›
+Tickets: both ask for the site, email, token kind and token, check them with Jira before saving, and
+write them to `.env` (git ignores it, and it's kept at 0600). A hand-edited `.env` works too, and a
+`JIRA_…` key exported in the environment wins over it. Make the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
 as a token with scopes, and tick these:
 
 ```text
@@ -268,9 +271,9 @@ write:attachment:jira                  # their screenshots
 write:jira-work                        # moving a ticket you drag to another column
 ```
 
-A token made without scopes works too: set `JIRA_TOKEN_KIND=classic`. Only the board fetch, a
-drag's move and posting an approved comment read `.env`; Settings › Tickets and Tickets' setup screen show whether each value is set, never the
-value, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
+A token made without scopes works too: set the token kind to classic. Only the board fetch, a
+drag's move, posting an approved comment and the check on save read the token; Settings › Tickets
+shows the site and email and whether a token is set, never the token, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
 started column) go through the Atlassian MCP server, which holds its own login, and Dominus denies
 them its comment tools. Add it at user
