@@ -18,7 +18,6 @@ const exists = f => {
   }
 }
 const GHOSTTY_BIN = join(GHOSTTY, 'bin')
-const TRAY = join(REPO, 'plasmoid', 'tray')
 const tree = dir => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter(f => statSync(join(dir, f)).isFile())
 
 function references() {
@@ -34,7 +33,6 @@ function references() {
     for (const m of text.matchAll(/source "\$\(dirname "\$\(readlink -f "\$0"\)"\)\/([\w./-]+)"/g)) add(`backend/bin/${s}`, `backend/bin/${m[1]}`)
     for (const m of text.matchAll(/\$DOMINUS_BACKEND\/((?:bin|core|daemon|mcp|services|settings|agents)(?:\/[\w.-]+)+)/g)) add(`backend/bin/${s}`, `backend/${m[1]}`)
   }
-  for (const m of read(join(TRAY, 'dominus-tray')).matchAll(/\$here\/([\w./-]+)/g)) add('plasmoid/tray/dominus-tray', join('plasmoid/tray', m[1]))
   for (const f of tree(CONF).filter(f => f.endsWith('.ts') && !f.endsWith('.test.ts'))) {
     const text = read(join(CONF, f))
     for (const m of text.matchAll(/\bbin\('([\w.-]+)'\)/g)) add(`backend/${f}`, `backend/bin/${m[1]}`)
@@ -44,7 +42,6 @@ function references() {
   const linked = [
     ['dominus plugin hooks.json', join(REPO, 'plugins', 'dominus', 'hooks', 'hooks.json')],
     ['dominus plugin plugin.json', join(REPO, 'plugins', 'dominus', '.claude-plugin', 'plugin.json')],
-    ['plasmoid main.qml', join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui', 'main.qml')],
     ['backend core/prompts/todo-handoff.ts', join(CONF, 'core', 'prompts', 'todo-handoff.ts')],
     ['backend services/todos/store.ts', join(CONF, 'services', 'todos', 'store.ts')],
     ...tree(join(REPO, 'plugins', 'dominus', 'skills'))
@@ -68,8 +65,6 @@ test('the scan finds references in every kind of file that names one', () => {
     'backend/bin/dominus-lib.sh': /^backend\/bin\/lib\/core\.sh$/,
     'backend/daemon/': /^backend\/bin\/dominus-term$/,
     'desktop/src/main/': /^backend\/bin\/dominus-editor$/,
-    'plasmoid/tray/dominus-tray': /^plasmoid\/tray\/tray\.ts$/,
-    'plasmoid main.qml': /^plasmoid\/tray\/dominus-tray$/,
     'dominus plugin hooks.json': /^backend\/bin\/dominus-hook$/,
     'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp$/,
     'dominus plugin skills/': /^backend\/bin\/dominus-watch-pr$/,

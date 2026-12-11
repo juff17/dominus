@@ -92,7 +92,7 @@ const OPS = {
 
 const some = (a: Args, keys: string[]): Args => Object.fromEntries(keys.filter(k => a[k] !== undefined).map(k => [k, a[k]]))
 
-const PROPOSED = ' It waits for the user in the desktop app and the Agents tray (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
+const PROPOSED = ' It waits for the user in the desktop app\'s Approvals (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
 const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool =>
   apiTool(
@@ -414,12 +414,12 @@ export const TOOLS: readonly Tool[] = [
 
   apiTool(
     'add_note',
-    'Put a "needs you" row in the Agents tray for this session, when something needs the user. Its Go button brings them here.',
+    'Put a "needs you" note in the desktop app\'s Approvals for this session, when something needs the user. Going to it from there brings them here.',
     obj({ title: prop("What it's about, such as acme/api !412", { minLength: 1, maxLength: 120 }), message: prop('One line: what needs them', { minLength: 1, maxLength: 500 }) }, ['title', 'message']),
     OPS.createNote,
     a => ({ body: some(a, ['title', 'message']) }),
   ),
-  apiTool('dismiss_note', 'Dismiss one of your own tray notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
+  apiTool('dismiss_note', 'Dismiss one of your own notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
 
   {
     name: 'add_todo',

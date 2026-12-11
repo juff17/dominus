@@ -1,8 +1,7 @@
 import type { Agent } from '../agents/classify.ts'
 import type { Proposal } from '../agents/proposals.ts'
-import { sessionOf } from '../services/inbox/approvals.ts'
-import type { Note } from '../services/inbox/items.ts'
-import { agentOf } from '../services/inbox/rows.ts'
+import type { Note } from '../services/notes.ts'
+import { agentOf, sessionOf } from '../services/owner.ts'
 import type { Snapshot } from '../services/snapshot.ts'
 import { Problem } from './http.ts'
 

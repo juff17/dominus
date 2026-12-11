@@ -398,10 +398,10 @@ export function trayNote(title: string, message: string, log: Logger): boolean {
   try {
     writeNote(title, message, { session: process.env.CLAUDE_CODE_SESSION_ID ?? '', pane: process.env.TMUX_PANE ?? '', pid: process.pid, tmux: process.env.TMUX ?? '' })
   } catch (err) {
-    log.warn('tray note failed', { title, ...errFields(err) })
+    log.warn('note failed', { title, ...errFields(err) })
     return false
   }
-  log.info('tray note written', { title })
+  log.info('note written', { title })
   return true
 }
 

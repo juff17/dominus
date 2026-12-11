@@ -64,6 +64,6 @@ test("the MCP server's token is new each start, holds read, act and propose, and
 })
 
 test('a caller-bound token reaches no route that answers, spawns, approves another way, or acts on the desktop', () => {
-  const bad = [...BOUND_ROUTES].filter(r => /\/(answer|approve|reject|go|terminal|transcript|close|restart|stop|run|tray|proposal-records|tokens|settings\/)/.test(r) || r.startsWith('DELETE /v1/proposals/'))
+  const bad = [...BOUND_ROUTES].filter(r => /\/(answer|approve|reject|go|terminal|transcript|close|restart|stop|run|proposal-records|tokens|settings\/)/.test(r) || r.startsWith('DELETE /v1/proposals/'))
   assert.deepEqual(bad, [])
 })

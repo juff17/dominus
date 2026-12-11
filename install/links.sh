@@ -17,28 +17,10 @@ else
   echo "  link    ~/.local/share/dominus (this checkout)"
 fi
 
-widgets="$DEST/.local/share/plasma/plasmoids"
-widget="$widgets/dev.dotfiles.agents"
-if [ "${DOMINUS_WIDGET:-on}" != off ]; then
-  mkdir -p "$widgets"
-  if [ -d "$widget" ] && [ ! -L "$widget" ]; then
-    if [ -z "$(find "$widget" ! -type d ! -lname "$repo/*" -print -quit)" ]; then
-      rm -r "$widget"
-    else
-      mkdir -p "$BACKUP_ROOT/plasmoids"
-      mv "$widget" "$BACKUP_ROOT/plasmoids/dev.dotfiles.agents"
-      echo "  backup  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents -> ${BACKUP_ROOT/#$HOME/\~}/plasmoids/"
-    fi
-  fi
-  ln -sfn "$repo/plasmoid/dev.dotfiles.agents" "$widget"
-  echo "  link    ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (the folder)"
-  icons="$DEST/.local/share/icons/hicolor/scalable/apps"
-  mkdir -p "$icons"
-  ln -sfn "$repo/theme/dominus.svg" "$icons/dominus.svg"
-  echo "  link    ~/.local/share/icons/hicolor/scalable/apps/dominus.svg"
-elif [ -L "$widget" ] && [ "$(readlink "$widget")" = "$repo/plasmoid/dev.dotfiles.agents" ]; then
+widget="$DEST/.local/share/plasma/plasmoids/dev.dotfiles.agents"
+if [ -L "$widget" ] && [ "$(readlink "$widget")" = "$repo/plasmoid/dev.dotfiles.agents" ]; then
   rm "$widget"
-  echo "  unlink  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (turned off)"
+  echo "  unlink  ~/.local/share/plasma/plasmoids/dev.dotfiles.agents (the KDE widget is gone)"
 fi
 
 source "$repo/backend/bin/dominus-lib.sh"

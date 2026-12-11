@@ -3,8 +3,7 @@
 A home for your Claude Code agents. A desktop app shows every running
 session (what each one is doing, what needs you, the monitors they armed),
 your PRs and pipelines, the approvals agents propose, your Jira board and a
-todo list, all from one backend, `dominusd`. A Plasma panel widget raises what
-needs you. A Ghostty workspace (btop above tmux tabs) is where Claude's tabs
+todo list, all from one backend, `dominusd`. A Ghostty workspace (btop above tmux tabs) is where Claude's tabs
 run, and the desktop app shows and attaches to them. It also carries what
 Dominus needs from Claude Code, as one plugin: its skills, hooks and MCP
 server.
@@ -16,7 +15,6 @@ server.
 | [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, and the code they share (Node.js) | run from the checkout, through `~/.local/share/dominus`, a link to it |
 | [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built here and installed as a versioned copy in `~/.local/share/dominus-desktop` by `./install.sh` when picked; `./install.sh --desktop` updates it |
 | [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
-| [`plasmoid/`](plasmoid) | the KDE Agents panel widget (QML) and its bridge to `dominusd` (`plasmoid/tray/`); KDE only, installed only when picked | `~/.local/share/plasma/plasmoids/`, as one folder |
 | [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
 | [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
@@ -26,7 +24,7 @@ server.
 
 ## Install
 
-Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`dominusd` and the tray run on it; fnm works, Ubuntu's own `nodejs` package doesn't).
+Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`dominusd` runs on it; fnm works, Ubuntu's own `nodejs` package doesn't).
 
 ```bash
 ./install.sh                  # asks what to set up (first time), shows what it'll install, installs on yes
@@ -37,8 +35,8 @@ Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`d
 ```
 
 - **Asks first, installs after.** A short walkthrough (Inquirer, in the Verdigris colours) first asks
-  what to install: the desktop app, and the KDE tray widget under Plasma 6. Then the editor the
-  desktop app opens folders in (VS Code; only with the desktop app), whether to restart stopped
+  whether to install the desktop app, then the editor it opens folders in (VS Code; only with
+  the desktop app), whether to restart stopped
   agents after a reboot, the default folder, and whether the agents Dominus starts run in Claude
   Code's sandbox. `dominusd` and its plugin are always installed. Then a review lists, like apt,
   what's missing: packages with versions and sizes, Claude Code, the plugins, the desktop app.
@@ -68,7 +66,7 @@ Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`d
   build, and prints the old and new version. A failed build leaves the installed version as it
   was. An open window keeps running; the new version starts the next time you open Dominus. It
   runs on Electron's own Node, so switching Node with fnm doesn't affect it.
-- **Safe.** A folder of yours in the way (at `~/.local/share/dominus` or the widget's) is moved to
+- **Safe.** A folder of yours in the way (at `~/.local/share/dominus`) is moved to
   `~/.local/state/dominus/backups/<timestamp>/`, outside the checkout so `git clean` can't take
   it. `~/.config/ghostty` isn't touched: the Ghostty workspace installs on its own.
 - **Idempotent.** Re-running reports `ok` for links already in place.
@@ -78,25 +76,7 @@ Ubuntu or Kubuntu, with Node.js 24.15 or later built with TypeScript support (`d
 The plugin's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
 Elastic, added by hand once per machine ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 Claude Code sends no desktop notifications: what needs you
-shows in the desktop app and the Agents widget (below).
-
-### Agents widget
-
-With the KDE tray widget ticked, `./install.sh --links` links
-`plasmoid/dev.dotfiles.agents/` to `~/.local/share/plasma/plasmoids/dev.dotfiles.agents`
-as one link (Plasma refuses a widget whose files lead outside its folder). Check that Plasma
-sees it with `kpackagetool6 --type Plasma/Applet --show dev.dotfiles.agents`, then put it in
-the panel once:
-
-1. Right-click an empty part of the panel and choose **Add Widgets…**, then search for **Agents**.
-2. Drag the **Agents** card onto the panel, left of the system tray. It shows as a small chip:
-   `✻2` with two agents working, `○` with none.
-3. Right-click the chip, **Configure Agents…**, **Keyboard Shortcuts**, and set **Meta+A**. Set it
-   there rather than over D-Bus, which can crash KWin.
-
-Plasma loads the widget's files when its panel starts, so after a change restart the panel with
-`systemctl --user restart plasma-plasmashell`. If the chip says the package doesn't exist, the
-folder isn't one link: run `./install.sh --links`, then restart the panel.
+shows in the desktop app.
 
 ### Ghostty workspace
 
@@ -117,7 +97,7 @@ its config (Ctrl+Shift+,). Dominus finds Claude's tabs on the tmux server `-L gh
 
 ### Trying a worktree's changes
 
-`~/.local/share/dominus` points at the main checkout, so the plugin and the widget run its
+`~/.local/share/dominus` points at the main checkout, so the plugin runs its
 backend. To try a worktree's:
 
 - **dominusd:** stop it (`kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`) and start
@@ -232,8 +212,8 @@ Run every suite before committing a change, agents included:
 
 | Suite | Covers | Runner |
 |---|---|---|
-| `unit` | unit tests beside each `backend/**/*.ts`, the tray's, the install walkthrough's and the desktop app's own | `node --test`, nothing to install |
-| `contract` | `tests/contract`: what the Node, shell, tmux and QML sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
+| `unit` | unit tests beside each `backend/**/*.ts`, the install walkthrough's and the desktop app's own | `node --test`, nothing to install |
+| `contract` | `tests/contract`: what the Node, shell and tmux sides must agree on, and that `ghostty/` needs nothing of the rest | `node --test` |
 | `api` | `tests/e2e`: dominusd end to end in a fake world, every response checked against `docs/api/openapi.yaml` | `node --test` |
 | `desktop` | the desktop app driven by Playwright (`desktop/tests`), on a private X display or headless | `npm test` in `desktop/`, skipped without `npm ci` there, except on CI |
 | `hub` | the plugin's TypeScript hooks and the code they share, `plugins/dominus/**/*.test.ts` | `node --test`, nothing to install |
@@ -259,7 +239,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `ruff check` | Python: the desktop app's `desktop/src/main/ptybridge.py`, the one Python file | [`ruff.toml`](ruff.toml) |
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
-| `typecheck (tsc)` | the types in `backend/`, `plasmoid/tray/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
+| `typecheck (tsc)` | the types in `backend/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
 | `tests (unit / contract / api / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged; `desktop` takes minutes, so only CI runs it | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI

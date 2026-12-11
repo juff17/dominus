@@ -2,11 +2,17 @@ import type { Agent } from '../agents/classify.ts'
 import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
 import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
-import { staleness } from './inbox/inbox.ts'
-import { type Note, readNotes } from './inbox/items.ts'
-import { sessionOf } from './inbox/approvals.ts'
-import { agentOf } from './inbox/rows.ts'
+import { t } from '../core/text.ts'
+import { type Note, readNotes } from './notes.ts'
+import { agentOf, sessionOf } from './owner.ts'
 import { canAlways } from './proposals.ts'
+
+const BEHIND_MS = 10_000
+
+export function staleness(steppedAt: number, now = Date.now()): string {
+  const behind = now - steppedAt
+  return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
+}
 
 export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string }
 

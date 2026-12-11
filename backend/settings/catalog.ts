@@ -6,9 +6,7 @@ export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
 export const EFFORT = ['default', ...EFFORTS] as const
 const ASK_AGENT = ['ask', 'agent', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
-const TRAY_SECTIONS = ['you', 'broke', 'work', 'watch', 'done']
 export const CODE_COLOURS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
-const SOUNDS = ['message-new-instant', 'bell', 'complete', 'dialog-warning', 'message', 'custom'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.model`, MODEL, model),
   choice(`${prefix}.mode`, MODE, 'auto'),
@@ -22,7 +20,6 @@ const REF = /^(default branch|[\w./*+-]+)$/
 const ENV = /^[\w.-]+$/
 const ENV_GLOB = /^[\w.*?-]+$/
 const EVENTS = ['failed', 'manual', 'stuck', 'conflict', 'error', 'crash', 'auth', 'setup', 'blocked']
-const BROKE = ['failed', 'stuck', 'conflict', 'error', 'crash']
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLOUD_ID = /^[\w-]{8,64}$/
@@ -38,28 +35,6 @@ const DEFINED = [
     bool('sandbox.localSockets', false),
     head('appearance'),
     choice('general.codeColours', CODE_COLOURS, 'dominus'),
-  ]),
-  define('tray', 'app', [
-    head('panelChip'),
-    flags('tray.count', TRAY_SECTIONS, TRAY_SECTIONS),
-    number('tray.flash', 2, { min: 0, max: 10 }),
-    bool('tray.ring', true),
-    fixed('shortcut'),
-    number('tray.pollSecs', 2, { min: 1, max: 10 }),
-    head('inbox'),
-    number('tray.noteHours', 24, { min: 1, max: 168 }),
-    bool('tray.foldDone', true),
-    alias('approvals.trayButtons'),
-    bool('tray.desktop', false),
-    number('tray.messageSecs', 6, { min: 2, max: 30 }),
-    number('tray.inboxWidth', 600, { min: 400, max: 1200, step: 50 }),
-    number('tray.inboxHeight', 540, { min: 300, max: 2400, step: 60 }),
-    head('sounds'),
-    bool('tray.soundYou', false),
-    bool('tray.soundBroke', false),
-    choice('tray.sound', SOUNDS, 'message-new-instant'),
-    file('tray.soundFile'),
-    bool('tray.quiet', true),
     bool('tray.tabBell', true),
   ]),
   define('editor', 'app', [
@@ -153,7 +128,6 @@ const DEFINED = [
     number('hub.maxEvents', 20, { min: 5, max: 100, step: 5 }),
     bool('hub.askStopMonitor', true),
     flags('hub.attention', EVENTS, EVENTS),
-    flags('hub.broke', BROKE, BROKE),
     head('key'),
   ]),
   define('prs', 'monitors', [
@@ -228,8 +202,8 @@ const DEFINED = [
     choice('approvals.open', ASK_AGENT, 'ask'),
     choice('approvals.reply', ['off', 'draft', 'agent', 'post'], 'draft'),
     fixed('approveADeployment'),
-    head('whenYouApprove'),
-    bool('approvals.trayButtons', true),
+    head('notes'),
+    number('tray.noteHours', 24, { min: 1, max: 168 }),
   ]),
 ]
 

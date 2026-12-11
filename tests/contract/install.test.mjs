@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, statSync, symlinkSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -14,7 +14,6 @@ const STUBS = {
   'dpkg-query': ':',
   'apt-cache': 'printf "Package: %s\\nVersion: 1.0\\nInstalled-Size: 100\\nSize: 2000\\n" "$3"',
   claude: 'case "$*" in *"list --json"*) echo "[]" ;; esac',
-  plasmashell: 'echo "plasmashell 6.4.0"',
   npm: 'echo "npm ran in $(pwd) skip=$PUPPETEER_SKIP_DOWNLOAD" >> "$LOG"',
 }
 
@@ -32,7 +31,7 @@ function stubs(box, bodies) {
   return bin
 }
 
-const NO_DESKTOP = { asked: true, desktop: false, widget: null }
+const NO_DESKTOP = { asked: true, desktop: false }
 
 /**
  * @param {string[]} args
@@ -101,8 +100,7 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assert.ok(calls.includes(`npm ran in ${join(REPO, 'plugins', 'diagram-pane')} skip=1`), calls.join('\n'))
     assert.equal(readlinkSync(join(box.home, '.local', 'share', 'dominus')), REPO)
     assert.ok(!existsSync(join(box.home, '.config', 'ghostty')), 'the Ghostty workspace is not installed from here')
-    const widget = join(box.home, '.local', 'share', 'plasma', 'plasmoids', 'dev.dotfiles.agents')
-    assert.ok(lstatSync(widget).isSymbolicLink(), 'Plasma 6, so the widget is linked')
+    assert.ok(!existsSync(join(box.home, '.local', 'share', 'plasma')), 'no KDE widget')
     assert.match(r.stdout, /Need to get 6 kB of archives/)
   } finally {
     box.cleanup()
@@ -240,17 +238,20 @@ test('a folder in the way goes to the backups in the state folder, outside the c
   }
 })
 
-test('a widget folder of your own goes to the backups, so plasmoids/ never holds two of it', () => {
+test('the old KDE widget link into this checkout is removed, and a widget folder of your own is left alone', () => {
   const box = sandbox('install')
   try {
-    const mine = join(box.home, ...PLASMOIDS, 'dev.dotfiles.agents')
+    const plasmoids = join(box.home, ...PLASMOIDS)
+    mkdirSync(plasmoids, { recursive: true })
+    symlinkSync(join(REPO, 'plasmoid', 'dev.dotfiles.agents'), join(plasmoids, 'dev.dotfiles.agents'))
+    const { r } = install(['--links'], { box })
+    assert.equal(r.status, 0, r.stderr)
+    assert.match(r.stdout, /unlink {2}~\/\.local\/share\/plasma\/plasmoids\/dev\.dotfiles\.agents/)
+    assert.deepEqual(readdirSync(plasmoids), [])
+    const mine = join(plasmoids, 'dev.dotfiles.agents')
     box.write(join(mine, 'metadata.json'), '{}\n')
-    for (let run = 0; run < 2; run++) assert.equal(install(['--links'], { box }).r.status, 0)
-    assert.deepEqual(readdirSync(join(box.home, ...PLASMOIDS)), ['dev.dotfiles.agents'])
-    assert.ok(lstatSync(mine).isSymbolicLink())
-    const backups = join(box.state, 'dominus', 'backups')
-    const kept = readdirSync(backups).map(stamp => join(backups, stamp, 'plasmoids', 'dev.dotfiles.agents', 'metadata.json'))
-    assert.deepEqual(kept.filter(f => existsSync(f)).length, 1)
+    assert.equal(install(['--links'], { box }).r.status, 0)
+    assert.equal(readFileSync(join(mine, 'metadata.json'), 'utf8'), '{}\n')
   } finally {
     box.cleanup()
   }

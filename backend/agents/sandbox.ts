@@ -9,7 +9,7 @@ import sandboxFile from './sandbox.json' with { type: 'json' }
 
 export const SANDBOX_FILE = fileURLToPath(new URL('./sandbox.json', import.meta.url))
 
-const LIVE = ['backend', 'ghostty', 'theme', 'plugins', 'plasmoid', 'install', 'install.sh', 'desktop', 'package.json', 'node_modules', '.pre-commit-config.yaml', 'test.sh', 'tests']
+const LIVE = ['backend', 'ghostty', 'theme', 'plugins', 'install', 'install.sh', 'desktop', 'package.json', 'node_modules', '.pre-commit-config.yaml', 'test.sh', 'tests']
 const OPEN = ['.claude', '.git']
 const CLOSED_INSIDE = ['.git/hooks', '.git/config', '.claude/settings.json', '.claude/settings.local.json']
 const real = (p: string): string => (existsSync(p) ? realpathSync(p) : p)
@@ -35,7 +35,6 @@ export const isCheckout = (cwd: string, checkout = real(dirname(CONF))): boolean
 const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/settings.json': '{}\n',
   '~/.local/state/agent-hub/api-tokens.json': '{ "tokens": [] }\n',
-  '~/.local/state/agent-hub/tray.json': '{}\n',
   '~/.local/state/agent-hub/monitors': null,
   '~/.local/state/agent-hub/tickets': null,
   '~/.local/state/agent-hub/reviewed': null,

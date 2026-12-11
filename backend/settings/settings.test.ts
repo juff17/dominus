@@ -27,12 +27,12 @@ test('no file reads as every default', () => {
 
 test('a bad or unknown value reads as the default', () => {
   const file = fresh()
-  writeFileSync(file, JSON.stringify({ 'newAgent.task.model': 'gpt', 'todo.keepDone': 99, 'tray.foldDone': 'yes', 'hub.broke': ['failed', 'boom'] }))
+  writeFileSync(file, JSON.stringify({ 'newAgent.task.model': 'gpt', 'todo.keepDone': 99, 'tray.tabBell': 'yes', 'hub.attention': ['failed', 'boom'] }))
   const v = load(file)
   assert.equal(v['newAgent.task.model'], 'opus')
   assert.equal(v['todo.keepDone'], 7)
-  assert.equal(v['tray.foldDone'], true)
-  assert.deepEqual(v['hub.broke'], row('hub.broke').default)
+  assert.equal(v['tray.tabBell'], true)
+  assert.deepEqual(v['hub.attention'], row('hub.attention').default)
 })
 
 test('a broken file reads as every default', () => {
@@ -107,7 +107,7 @@ test('an alias row is its setting under another name, in another section', () =>
 
 test('fixed rows show a value but are not settings', () => {
   const fixed = SECTIONS.flatMap(s => s.rows).filter((r): r is FixedLine => 'fixed' in r && Boolean(r.fixed))
-  assert.ok(fixed.some(r => r.label === 'Shortcut' && r.fixed === 'Meta+A'))
+  assert.ok(fixed.some(r => r.label === 'Approve a deployment' && r.fixed === 'ask, always'))
   for (const r of fixed) assert.equal((r as { key?: string }).key, undefined)
 })
 
@@ -160,7 +160,7 @@ test('forges: a file from before the switches with GitLab hosts reads GitLab on,
   let v = load(file)
   assert.equal(v['monitors.gitlab'], true)
   assert.equal(v['monitors.github'], true, 'GitHub stays as it was asked before')
-  set('tray.foldDone', false, file)
+  set('tray.tabBell', false, file)
   assert.equal(JSON.parse(readFileSync(file, 'utf8'))['monitors.gitlab'], true)
   writeFileSync(file, JSON.stringify({ 'monitors.gitlabHosts': [] }))
   v = load(file)

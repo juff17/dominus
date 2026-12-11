@@ -37,8 +37,8 @@ chat. With `--feedback`, nothing goes to Jira and the findings stay in
    as `![caption](<its file name>)`; one the text doesn't place goes at the
    end.
 2. Propose it for approval with the
-   `mcp__plugin_dominus_dominus__propose_jira` tool. It shows in the Agents
-   tray and the desktop app's Approvals, where the user posts, edits or rejects it. Approving posts
+   `mcp__plugin_dominus_dominus__propose_jira` tool. It shows in the desktop
+   app's Approvals, where the user posts, edits or rejects it. Approving posts
    it: the hub attaches the screenshots and posts exactly the approved text
    itself. You never post to the ticket, and the comment tools are denied to
    you.

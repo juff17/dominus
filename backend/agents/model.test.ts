@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type AgentState, brokeTags, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
+import { type AgentState, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
 import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, lanes, monitorsOf, watches } from './board.ts'
@@ -355,7 +355,6 @@ test('a logger’s crash, OOM, restart or BackOff is a crash event; its other st
   for (const line of calm) assert.equal(eventTag(line), 'status', line)
   assert.equal(eventTag('[error] api: Traceback (most recent call last):'), 'error')
   assert.equal(eventTag('[watch] attached to api (since 2026-11-10T12:00:00Z)'), 'watch')
-  assert.ok(brokeTags().has('crash'))
 
   const logger = [
     user(1, 'watch the api logs'),

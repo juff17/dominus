@@ -75,7 +75,7 @@ approves it, or on its own when Settings say replies post.
 
 After the items, one plain line per thing the user can do:
 
-- Proposals waiting: `Waiting for approval: push, 2 replies.` They're in the desktop app's Approvals and the Agents tray.
+- Proposals waiting: `Waiting for approval: push, 2 replies.` They're in the desktop app's Approvals.
 - Something I can do for them that isn't a proposal, as a question:
   `Want me to cancel it?`, `Want me to keep it or drop it?`
 

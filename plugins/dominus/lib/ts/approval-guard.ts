@@ -23,8 +23,8 @@ export const LOG = logger('approval_guard')
 
 export const API_REASON =
   "dominusd's API socket and tokens are the user's: an agent doesn't call the API. Use the dominus MCP " +
-  'tools (propose_reply, propose_jira and the rest), and leave approvals to the user in the Agents tray or ' +
-  "the desktop app's Approvals."
+  'tools (propose_reply, propose_jira and the rest), and leave approvals to the user in the desktop ' +
+  "app's Approvals."
 export const JIRA_REASON =
   "The Jira token in .env is the hub's, for posting what the user approves: an agent never reads it or " +
   'posts to Jira itself. Propose the comment with the dominus MCP tool propose_jira, and the hub posts ' +

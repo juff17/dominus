@@ -98,9 +98,8 @@ dominus installer.
                                Electron needs to start (sudo, once)
 
 The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
-what to install: the desktop app, and under KDE Plasma 6 the tray widget.
-Then the editor the desktop app opens (with the desktop app only),
-restarting stopped agents, the default folder, and whether the agents the
+whether to install the desktop app, then the editor it opens (with the
+desktop app only), restarting stopped agents, the default folder, and whether the agents the
 hub starts run in Claude Code's sandbox (on Ubuntu, with the AppArmor profile
 it needs: a copy of bwrap that Claude Code's managed sandbox.bwrapPath names;
 turned on later in Settings, run this again). dominusd, and the skills and hooks
@@ -119,8 +118,8 @@ it), on PATH or from fnm. Ubuntu's own nodejs package has no TypeScript.
 the way is moved into a timestamped backup folder outside this checkout
 (~/.local/state/dominus/backups/<stamp>), so git clean never takes it.
   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
-                        standing in for $HOME: the links, the widget, the
-                        backups, the prompts (.config/dominus/prompts) and the
+                        standing in for $HOME: the links, the backups, the
+                        prompts (.config/dominus/prompts) and the
                         copy of .env.example (.env)
   DOMINUS_BACKUP=/path  backup root (default ~/.local/state/dominus/backups)
 EOF
@@ -162,7 +161,7 @@ run_walkthrough() {
   esac
 }
 
-apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 bwrap=0 widget=off desktop=keep
+apt=() toolkits=() refresh=() claude=0 plugin=0 diagrams=0 bwrap=0 desktop=keep
 read_plan() {
   local step rest
   while read -r step rest; do
@@ -174,7 +173,6 @@ read_plan() {
       refresh) refresh+=("$rest") ;;
       toolkit) toolkits+=("$rest") ;;
       diagrams) diagrams=1 ;;
-      widget) widget=$rest ;;
       desktop) desktop=$rest ;;
     esac
   done <"$1"
@@ -406,7 +404,7 @@ main() {
   read_plan "$plan"
   install_system
   echo "==> [dominus] link -> $DEST"
-  DOMINUS_WIDGET=$widget bash "$HERE/install/links.sh"
+  bash "$HERE/install/links.sh"
   install_plugins
   case $desktop in
     install | build) install_desktop "$desktop" ;;

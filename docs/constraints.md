@@ -52,15 +52,13 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 
 ## Approvals
 
-- `backend/services/inbox/inbox.ts`, `backend/services/inbox/approvals.ts`: the tray approves only a proposal it shows whole (a short reply, a push that drops nothing), however the action arrives.
-- `backend/services/inbox/inbox.ts`: answering a prompt or settling a proposal needs a token with the approve scope.
 - `backend/services/proposals/types.ts`: settings may make a kind ask but never skip asking. Deploy-like jobs, pushes that drop commits, briefed replies and repeated auto-retries always ask.
-- `backend/services/proposals/types.ts`, `backend/services/proposals/engine.ts`: no step that sends something starts with under 90 s left of the 180 s approval, so nothing goes out after the tray says it stopped.
+- `backend/services/proposals/types.ts`, `backend/services/proposals/engine.ts`: no step that sends something starts with under 90 s left of the 180 s approval, so nothing goes out after the desktop app says it stopped.
 - `backend/agents/proposals.ts`: the approval limit stays longer than its slowest step (a two-minute push). An approval runs in its own process group, and the whole group is killed on timeout, so a push can't land late and run twice on retry.
 - `backend/services/proposals/engine.ts`: an approval found with a stale `running` marker is never rerun blind, because it may already have posted.
 - `backend/services/watchers/babysit.ts`: watchers take no lock on proposals, so they check the `running` marker before changing or removing one. Each outcome is told before its proposal is removed, so a watcher stopped in between tells it again.
 - `backend/agents/orphans.ts`: the orphan sweep is skipped when the sessions folder exists but can't be read, and leaves a proposal alone while its approval runs.
-- `backend/core/api.ts`, `plasmoid/tray/tray.ts`, `desktop/src/main/api.ts`: client timeouts for `?wait=true` calls stay longer than the action (3 min approval, 90 s locate), or the client reports a failure that succeeded.
+- `backend/core/api.ts`, `desktop/src/main/api.ts`: client timeouts for `?wait=true` calls stay longer than the action (3 min approval, 90 s locate), or the client reports a failure that succeeded.
 
 ## Hooks and guards
 
@@ -77,12 +75,11 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/mcp/server.ts`, `backend/bin/dominus-mcp`: stdout is JSON-RPC only, each reply whole on its own line. Logs go to mcp.log. dominus-mcp execs the server so Claude Code stays its parent.
 - `backend/services/watchers/shared.ts`, `backend/bin/dominus-watch-*`: watcher stdout belongs to Claude Code's Monitor. Each event goes to the fd as one whole line, line breaks in forge-supplied names are flattened, and the wrappers exec Node so the Monitor can signal the watcher. SIGTERM exits through `process.exit` so cleanups run.
 - `ghostty/bin/lib/workspace.sh`, `plugins/dominus/lib/ts/log.ts`: logs never go to stdout or stderr there, because those belong to the terminal or the hook decision.
-- `plasmoid/tray/tray.ts`: `act` and `desktop` always print JSON, failures included, because the widget can't parse a stack trace.
 - `backend/core/crash.ts`: crash logging uses uncaughtExceptionMonitor, so Node's own stderr and exit code stay as the bin/ scripts expect.
 
 ## Concurrency and ordering
 
-- `backend/services/inbox/items.ts`, `backend/services/todos/store.ts`, `install/walkthrough/answers.ts`: shared JSON files are changed under a lock and written whole through a rename.
+- `backend/services/todos/store.ts`, `install/walkthrough/answers.ts`: shared JSON files are changed under a lock and written whole through a rename.
 - `backend/core/versions.ts`: every writer of a versioned resource renames a new file into place, because versions come from inode, size and mtime only.
 - `backend/services/todos/store.ts`: a broken store throws instead of reading as empty, so the next write can't overwrite it. The old-store migration runs from the programs that open the store, never on import.
 - `backend/services/todos/store.ts`, `backend/bin/lib/todo-cli.ts`: a recorded pid is signalled only after its command line shows it is still a filer, and the filer writes its final record without its pid.
@@ -124,18 +121,17 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/services/watchers/logs.ts`: `kubectl logs -l` never picks up new pods, so the stream restarts when the pod set changes, and `--tail=-1` stays.
 - `backend/core/procfs.ts`: /proc/<pid>/stat is split at the last `)`.
 - `backend/core/plain.ts`: control stripping covers C1 too, because some terminals read U+009B as ESC [.
-- `backend/settings/settings.ts`: settings.json stays a flat object of non-default values, because Python and QML read it too. Sizes stay whole numbers for tmux.
+- `backend/settings/settings.ts`: settings.json stays a flat object of non-default values, because Python reads it too. Sizes stay whole numbers for tmux.
 
 ## Contracts between parts
 
 - `backend/agents/client.ts`: stop requests are written whole, named `<session>.<task>`, in step with `plugins/dominus/lib/py/agent_hub/stops.py`.
 - `backend/mcp/logs.ts`: markers are escaped the way Python's re.escape does.
-- `backend/services/inbox/rows.ts`: the row button list matches the tray route and `openapi.yaml`. Pane ids are matched only on the tab server.
+- `backend/services/owner.ts`: pane ids are matched only on the tab server.
 - `backend/services/monitors/attach.ts`: the "Attach options:" line and prompt labels are parsed by the pr-babysit skill.
 - `backend/settings/prompts.ts`: the hub's paragraph and the user's instructions stay on one line.
 - `backend/services/navigate.ts`, `ghostty/layout.conf`: windows are found by a title holding `layout-<n>` as its own word.
 - `backend/services/watchers/pipeline.ts`: the pipeline watcher reads pr-babysit's "Warn after failed checks" on purpose.
-- `plasmoid/dev.dotfiles.agents/contents/ui/main.qml`: the `count` fallback stays a JSON literal for the settings contract test.
 
 ## Desktop app
 
@@ -154,14 +150,6 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `desktop/src/renderer/toasts.ts`: setTimeout is called bare, not as `timers.set()`, or Electron throws "Illegal invocation".
 - `desktop/src/renderer/screens/approvals.tsx`: each push file's diff is fetched on its own, because the whole diff is cut at 1 MB. A new head resets the seen files.
 - `desktop/src/renderer/screens/settings.tsx`: a number field never sends NaN.
-
-## KDE widget
-
-- `plasmoid/dev.dotfiles.agents/contents/ui/main.qml`: `snap` changes only when the text changed, rows stay busy until a later snapshot lands, one snapshot runs at a time under `timeout -k`, and each exec source gets a unique `#n` suffix because Plasma merges identical commands.
-- `plasmoid/dev.dotfiles.agents/contents/ui/main.qml`: no Object.fromEntries (Qt's JS lacks it), the widget raises the Ghostty window because only the panel can on Wayland, and the popup's min and max height equal its content height.
-- `plasmoid/dev.dotfiles.agents/contents/ui/Inbox.qml`: selection follows a row's id, and a held key never acts on the same row again.
-- `plasmoid/tray/dominus-tray`: Node is found through find_node, because KDE's PATH often lacks one.
-- `install/links.sh`: the widget is linked as one folder and old copies go to backups, because Plasma rejects links out of the package.
 
 ## Ghostty and tmux
 

@@ -1,7 +1,7 @@
 {
 	"$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
 	"files": {
-		"includes": ["**", "!**/plasmoid/**/*.js"]
+		"includes": ["**"]
 	},
 	"formatter": { "enabled": false },
 	"assist": { "enabled": false },

@@ -1,7 +1,7 @@
 # Proposing comments for approval
 
 Every comment on someone else's PR goes through the user. You propose it,
-and they approve it in the Agents tray or the desktop app, edited or as it is.
+and they approve it in the desktop app's Approvals, edited or as it is.
 Approving posts that one comment, on its line or on the PR as a whole, as
 the user. Never post a comment any other way.
 
@@ -95,7 +95,7 @@ Then call `get_proposal` with each id. Each has a `title` and a `status`.
 | `rejected` | The user turned it down |
 | `failed` | GitHub or GitLab refused it, often for a line outside the diff. `result.message` says why |
 
-A failed comment stays in the tray. Move it to a changed line and propose it
+A failed comment stays in Approvals. Move it to a changed line and propose it
 again: a comment on another line is a new proposal, which doesn't replace the
 failed one. Once every failed comment is proposed again, withdraw all the
 failed ones in one `withdraw_proposal` call, with their ids in `ids`. It

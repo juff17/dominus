@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import vm from 'node:vm'
 
 import { CONF, GHOSTTY, REPO } from '../harness.mjs'
 
@@ -11,34 +10,6 @@ const P = theme.palette
 const ACCENT = P[theme.roles.accent]
 const ACCENT_INK = P[theme.roles.accentInk]
 const state = name => ({ glyph: theme.states[name].glyph, color: P[theme.states[name].color] })
-const TRAY_FILE = join(REPO, 'plasmoid', 'dev.dotfiles.agents', 'contents', 'ui', 'palette.js')
-
-function loadTray() {
-  const ctx = {}
-  vm.runInNewContext(readFileSync(TRAY_FILE, 'utf8').replace(/^\.pragma library$/m, ''), ctx)
-  return ctx
-}
-const M = loadTray()
-
-test('palette.js gives each of its colours the theme’s hex', () => {
-  for (const name of ['crust', 'mantle', 'base', 'surface0', 'surface1', 'overlay0', 'overlay1', 'subtext0', 'subtext1', 'text', 'blue', 'peach', 'red', 'green', 'mauve', 'rose', 'patina'])
-    assert.equal(M[name].toLowerCase(), P[name], name)
-  assert.equal(M.accent, ACCENT)
-})
-
-test('the tray’s section colours and glyphs are the theme’s states', () => {
-  assert.equal(M.section.you, state('needs').color)
-  assert.equal(M.section.broke, state('broke').color)
-  assert.equal(M.section.work, state('working').color)
-  assert.equal(M.section.done, state('done').color)
-  assert.equal(M.section.watch, state('watching').color)
-  assert.equal(M.tint.you, `#14${M.section.you.slice(1)}`)
-  assert.equal(M.tint.broke, `#14${M.section.broke.slice(1)}`)
-  const chip = readFileSync(join(TRAY_FILE, '..', 'Chip.qml'), 'utf8')
-  assert.match(chip, new RegExp(`border\\.color: "#38${M.section.you.slice(1)}"`))
-  const kinds = Object.fromEntries([...chip.matchAll(/\["(\w+)", "(.)", (?:true|false)\]/g)].map(m => [m[1], m[2]]))
-  assert.deepEqual(kinds, { you: state('needs').glyph, broke: state('broke').glyph, work: state('working').glyph, watch: state('watching').glyph, done: state('done').glyph })
-})
 
 test('a Claude tab’s glyph and colour are the theme’s state', async () => {
   const { STATE, WATCHING } = await import(join(CONF, 'core/palette.ts'))

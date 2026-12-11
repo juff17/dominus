@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { BIN, CONF, sandbox } from '../harness.mjs'
-import { PLASMOID, needs, nodeJson } from '../fixtures/shell/lib.mjs'
+import { needs } from '../fixtures/shell/lib.mjs'
 
 const settings = await import(join(CONF, 'settings/catalog.ts'))
 const read = f => readFileSync(f, 'utf8')
@@ -87,46 +87,4 @@ test('dominus-claude-ping’s jq reads tray.tabBell with the same default', { sk
 
 test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', { skip: needs('jq') }, () => {
   readsBool(join(CONF, '../plugins/dominus/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
-})
-
-test('the inbox’s widgetSettings reads keys settings.ts has', () => {
-  const inbox = read(join(CONF, 'services/inbox/inbox.ts'))
-  const from = inbox.indexOf('export function widgetSettings')
-  const body = inbox.slice(from, inbox.indexOf('\n}\n', from))
-  const keys = [...new Set([...body.matchAll(/s\['([\w.]+)'\]/g)].map(m => m[1]))]
-  assert.ok(keys.length >= 14)
-  for (const k of keys) assert.ok(settings.row(k), k)
-})
-
-test('every setting("…", fallback) the widget reads is in widgetSettings, with the fallback as its default', () => {
-  const qml = readdirSync(PLASMOID)
-    .filter(f => f.endsWith('.qml'))
-    .flatMap(f => [...read(join(PLASMOID, f)).matchAll(/\bsetting\("(\w+)", ([^)]*?)\)/g)].map(m => [m[1], JSON.parse(m[2])]))
-  const box = sandbox('contract-widget')
-  let defaults
-  try {
-    defaults = nodeJson(box, `const t = await import(${JSON.stringify(join(CONF, 'services/inbox/inbox.ts'))}); console.log(JSON.stringify(t.widgetSettings()))`)
-  } finally {
-    box.cleanup()
-  }
-  assert.deepEqual([...new Set(qml.map(([k]) => k))].sort(), [
-    'count',
-    'desktop',
-    'flashMs',
-    'foldDone',
-    'inboxHeight',
-    'inboxWidth',
-    'messageMs',
-    'pollMs',
-    'quiet',
-    'ring',
-    'sound',
-    'soundBroke',
-    'soundFile',
-    'soundYou',
-  ])
-  for (const [k, fallback] of qml) {
-    assert.ok(k in defaults, `the widget reads ${k}, which widgetSettings doesn't give`)
-    assert.deepEqual(fallback, defaults[k], `${k}: the widget's fallback`)
-  }
 })

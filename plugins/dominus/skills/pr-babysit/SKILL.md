@@ -6,7 +6,7 @@ description: >
   or stuck jobs, rebase locally when the branch falls behind or conflicts,
   and triage new review comments, fixing the obvious ones as local commits.
   Pushes, replies, retries and manual jobs are proposed for the user to
-  approve in the Agents tray or the desktop app. Uses gh or glab, logged in
+  approve in the desktop app's Approvals. Uses gh or glab, logged in
   with gh auth login / glab auth login. Use when the user wants to babysit, watch,
   monitor, or keep an eye on a PR or MR, its pipeline or CI, or its review
   comments. A pipeline with no PR or MR (a branch, a tag, an Actions run or
@@ -30,12 +30,12 @@ yourself in a loop.
 
 Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`, do the rest:
 
-- `add_note`: puts an item in the Agents tray, under Needs you, that takes
-  the user to this session. There are no desktop pop-ups.
+- `add_note`: puts a note in the desktop app's Approvals that takes the
+  user to this session. There are no desktop pop-ups.
 - `propose_reply`, `propose_push`, `propose_retry`, `propose_manual`,
   `propose_deploy` and `propose_move`: ask the user to approve one action
-  that goes out under their name. It shows in the desktop app's Approvals
-  and the Agents tray, and runs exactly as proposed once approved (step 6).
+  that goes out under their name. It shows in the desktop app's Approvals,
+  and runs exactly as proposed once approved (step 6).
 - `list_my_proposals`, `get_proposal` and `withdraw_proposal`: read and
   withdraw this session's own proposals.
 
@@ -206,7 +206,7 @@ so the push lists only the branch's own commits.
 |-------|---------|----|
 | `[failed]` | A job or check failed | [references/pipelines.md](references/pipelines.md) |
 | `[manual]` | A blocking manual job, environment approval, or workflow approval is waiting | Propose it (step 6); the proposal is the notification |
-| `[stuck]` | A job has waited for a runner longer than `--stuck-after` | One chat line. The tray already shows the stuck job, so no notification |
+| `[stuck]` | A job has waited for a runner longer than `--stuck-after` | One chat line. The desktop app already shows the stuck job, so no notification |
 | `[stage]` | Every job in one stage finished. On GitLab a stage; on GitHub the part of the check name before ` / ` | Chat line only, no desktop notification |
 | `[pipeline]` | All checks for the head commit finished: passed, failed, or canceled (none failed, at least one canceled) | Notify with the result |
 | `[behind]` | The base branch moved ahead; may say the host requires a rebase. Comes again while it stays behind and falls further behind | [references/rebase.md](references/rebase.md) |
@@ -242,9 +242,9 @@ Fetch the new head first. Whenever `lease_sha` changes, save it at once with
 
 Notify only when the user has something to do that isn't a proposal: a
 failure that needs them, a finished pipeline, changes requested, or a rebase
-conflict you can't settle. The Agents tray already shows the monitor's
+conflict you can't settle. The desktop app already shows the monitor's
 failed, manual, stuck and conflicted jobs on its own, and every pending
-proposal with its buttons. So a proposal or a stuck job needs no note,
+proposal in Approvals. So a proposal or a stuck job needs no note,
 and a note never sums up or repeats proposals: when everything new was
 proposed, don't notify at all.
 

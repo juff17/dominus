@@ -7,7 +7,7 @@ info:
     dominusd (`backend/daemon/dominusd.ts`) serves this over HTTP on a Unix
     socket, `$XDG_RUNTIME_DIR/agent-hub/api.sock` (mode 0600), never on a TCP
     port. It watches the agents itself, once a second, and what it does to
-    them runs the same code as the tray's buttons.
+    them runs the same code whichever client asks.
 
     - Times are epoch milliseconds.
     - Every error is a problem details object (RFC 9457) with
@@ -24,7 +24,7 @@ info:
       `act`, `spawn` (starting an agent, a monitor or a todo filer, each of
       which runs Claude), `approve` (what goes out under your name), `admin`
       (settings, prompt files and tokens), `local` (what acts on this
-      desktop), `terminal` or `propose` (what an agent asks of you: a tray
+      desktop), `terminal` or `propose` (what an agent asks of you: a
       note, a proposal, withdrawing its own). No token, or one dominusd
       doesn't know, is `401`; one without the scope is `403`.
       `POST /v1/tokens` gives another client a token with less, kept across
@@ -40,8 +40,7 @@ info:
       `BOUND_ROUTES`): any other is `403 forbidden`, whatever its scope. It
       sees and changes only its own agent's proposals and notes: another's
       is left out of a list, and asked for by id it's `404`. Your token is
-      not caller-bound, so the tray and the desktop app see
-      everything.
+      not caller-bound, so the desktop app sees everything.
     - Any `POST`, `PATCH` or `DELETE` may send an `Idempotency-Key` (1 to 200
       printable characters, such as a UUID). Sent again within an hour with
       the same key and body, by the same token (and agent, for a
@@ -67,7 +66,7 @@ tags:
   - name: Todos
   - name: Settings
   - name: Media
-  - name: Tray
+  - name: Notes
 
 paths:
   /v1/health:
@@ -90,7 +89,7 @@ paths:
       x-scope: read
       summary: The agents, proposals, notes and counts every screen starts from
       description: |
-        One read on purpose: the Board, the sidebar counts and the tray all
+        One read on purpose: the Board, the sidebar counts and Approvals all
         draw from the same tick. Proposal detail is read from
         `GET /v1/proposals/{proposalId}`.
 
@@ -298,7 +297,7 @@ paths:
     post:
       operationId: goToAgent
       x-scope: local
-      summary: Show the agent in the Ghostty workspace, as the tray's Go does
+      summary: Show the agent in the Ghostty workspace
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
@@ -306,21 +305,6 @@ paths:
         '403': { $ref: '#/components/responses/Forbidden' }
         '200': { $ref: '#/components/responses/Result' }
         '404': { $ref: '#/components/responses/Problem' }
-
-  /v1/desktop/open:
-    post:
-      operationId: openDesktop
-      x-scope: local
-      summary: Start the desktop app, or bring its window forward, as the Agents widget's Dominus button does
-      tags: [Agents]
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: How it went
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/ActionResult' }
 
   /v1/agents/{agentId}/seen:
     post:
@@ -654,7 +638,7 @@ paths:
 
         What happens next follows Settings > Approvals for the kind
         (`policy` in the response):
-        - `ask`: it waits in the tray and the desktop app.
+        - `ask`: it waits in the desktop app's Approvals.
         - `agent`: it waits as with `ask`, and the proposing agent may also
           approve it itself with `POST /v1/proposals/{proposalId}/self-approve`.
         - `auto`: dominusd approves it at once, as if you had.
@@ -749,7 +733,7 @@ paths:
     delete:
       operationId: dismissProposal
       x-scope: approve
-      summary: Dismiss a proposal, pending, failed or handed back, without telling its agent (the tray turns a pending one down instead)
+      summary: Dismiss a proposal, pending, failed or handed back, without telling its agent
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/ProposalId' }]
       responses:
@@ -1645,86 +1629,17 @@ paths:
         '415': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
-  /v1/tray:
-    get:
-      operationId: getTray
-      x-scope: read
-      summary: The KDE tray's rows, counts and widget settings
-      tags: [Tray]
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: The tray
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Tray' }
-        '503': { $ref: '#/components/responses/Problem' }
-
-  /v1/tray/seen:
-    post:
-      operationId: markTraySeen
-      x-scope: act
-      summary: Mark the tray rows named as seen, or every one
-      tags: [Tray]
-      requestBody:
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                itemIds: { type: array, items: { type: string } }
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: Marked
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [count]
-                properties:
-                  count: { type: integer, minimum: 0 }
-
-  /v1/tray/act:
-    post:
-      operationId: actOnTrayItem
-      x-scope: act
-      summary: Press one of a tray row's buttons
-      description: Allow, deny and a proposal's settling buttons also need the approve scope; go, review and edit need local, as going to an agent does.
-      tags: [Tray]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [action, itemId]
-              properties:
-                action: { type: string, enum: [allow, deny, go, dismiss, skip, post, push, run, approve, retry, move, again, review, edit] }
-                itemId: { type: string }
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: How it went
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/Shown' }
-        '422': { $ref: '#/components/responses/Problem' }
-
   /v1/notes:
     post:
       operationId: createNote
       x-scope: propose
-      summary: Put a "needs you" row in the Agents tray for the calling agent
+      summary: Put a "needs you" note in the desktop app's Approvals for the calling agent
       description: |
         Only with a caller-bound token: dominusd fills in the agent's session
-        and pane from its own record of the caller, so the row's Go button
-        finds it. Control characters in the text become spaces. Any other
+        and pane from its own record of the caller, so going to it from the
+        note finds it. Control characters in the text become spaces. Any other
         token has no agent to name, and is refused with `403 unknown-caller`.
-      tags: [Tray]
+      tags: [Notes]
       parameters: [{ $ref: '#/components/parameters/Caller' }]
       requestBody:
         required: true
@@ -1755,7 +1670,7 @@ paths:
       x-scope: act
       summary: Dismiss a note an agent left for you
       description: A caller-bound token may dismiss only its own agent's notes; another's is 404.
-      tags: [Tray]
+      tags: [Notes]
       parameters:
         - { in: path, name: noteId, required: true, schema: { type: string } }
         - { $ref: '#/components/parameters/Caller' }
@@ -1881,16 +1796,6 @@ components:
           description: How it reads. ok went as asked, warn went but not as hoped, bad failed, info did nothing and says why
         name: { type: string, description: "Starting an agent: the name it was started under. A task's title is Claude Code's own, so look for it by jobId" }
         jobId: { type: string, description: "Starting an agent: its background job, as the agent's jobId says once it's listed, so the caller can find it" }
-
-    Shown:
-      description: An action's result, for one that may have shown something in Ghostty
-      allOf:
-        - { $ref: '#/components/schemas/ActionResult' }
-        - type: object
-          required: [shouldRaise]
-          properties:
-            shouldRaise: { type: boolean, description: Bring Ghostty's window to the front, which only a client on the desktop can do }
-            layout: { type: string, description: The tmux layout session it was shown in }
 
     ActionResultEvent:
       type: object
@@ -2047,7 +1952,7 @@ components:
         pane: { type: string }
         tmux: { type: string }
         at: { type: number }
-        agentId: { type: [string, 'null'], description: "The agent it's from, as the tray finds it; null when its session is gone" }
+        agentId: { type: [string, 'null'], description: "The agent it's from; null when its session is gone" }
 
     NoteCreated:
       type: object
@@ -2902,28 +2807,3 @@ components:
         id: { type: string, enum: [general, task, todo-handoff, ticket, review, test] }
         path: { type: string }
         body: { type: string }
-
-    Tray:
-      type: object
-      required: [at, counts, unseen, alert, items, settings]
-      properties:
-        at: { type: number }
-        counts: { type: object }
-        unseen: { type: boolean }
-        alert: { type: boolean }
-        items:
-          type: array
-          items:
-            type: object
-            required: [section, id, title, actions]
-            properties:
-              section: { type: string }
-              glyph: { type: string }
-              id: { type: string }
-              agent: { type: string }
-              title: { type: string }
-              meta: { type: string }
-              since: { type: number }
-              actions: { type: array, items: { type: string } }
-        stale: { type: string }
-        settings: { type: object }

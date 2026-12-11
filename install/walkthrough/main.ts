@@ -8,7 +8,7 @@ import { row } from '../../backend/settings/catalog.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
 import { type Current, type Picked, type Prompts, runPages } from './pages.ts'
 import { type Line, type Plan, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
-import { plasma6, probe } from './probe.ts'
+import { probe } from './probe.ts'
 
 const log = logger('install')
 const RESET = '\x1b[0m'
@@ -28,9 +28,8 @@ const theme = {
 }
 
 async function loadPrompts(): Promise<Prompts> {
-  const { checkbox, confirm, input, select } = await import('@inquirer/prompts')
+  const { confirm, input, select } = await import('@inquirer/prompts')
   return {
-    checkbox: c => checkbox({ ...c, theme }),
     select: c => select({ ...c, theme }),
     confirm: c => confirm({ ...c, theme }),
     input: c => input({ ...c, theme }),
@@ -49,11 +48,10 @@ const screen = {
   },
 }
 
-function current(saved: Answers, plasma: boolean): Current {
+function current(saved: Answers): Current {
   const s = load()
   return {
     desktop: saved.desktop ?? true,
-    widget: saved.widget ?? plasma,
     editor: s['editor.app'],
     editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
     restartStopped: s['hub.restartStopped'],
@@ -94,21 +92,20 @@ async function main(argv: string[]): Promise<number> {
     return 1
   }
   const saved = loadAnswers()
-  const plasma = plasma6()
-  const now = current(saved, plasma)
+  const now = current(saved)
   let picked: Picked = { ...now }
   const unanswered = !saved.asked || saved.desktop === null
   if (!flag('--links') && tty && (flag('--reconfigure') || unanswered)) {
-    picked = await runPages(await loadPrompts(), screen, now, plasma)
+    picked = await runPages(await loadPrompts(), screen, now)
     savePicked(now, picked)
-    saveAnswers({ asked: true, desktop: picked.desktop, widget: plasma ? picked.widget : saved.widget })
+    saveAnswers({ asked: true, desktop: picked.desktop })
     answered = true
-    log.info('answers saved', { desktop: picked.desktop, widget: picked.widget, editor: picked.editor, sandbox: picked.sandbox })
+    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, sandbox: picked.sandbox })
   }
 
-  const choices = { desktop: picked.desktop, widget: picked.widget, sandbox: picked.sandbox }
+  const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
   if (flag('--links')) {
-    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, widget: choices.widget, toolkits: [], desktop: 'keep', apparmor: false, bwrap: false }
+    const links: Plan = { apt: [], byHand: [], claude: false, plugin: false, diagrams: false, refresh: [], chromeByHand: false, toolkits: [], desktop: 'keep', apparmor: false, bwrap: false }
     writeFileSync(planPath, planFile(links))
     return 0
   }
@@ -130,7 +127,7 @@ async function main(argv: string[]): Promise<number> {
     }
   }
   writeFileSync(planPath, planFile(plan))
-  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, widget: plan.widget, desktop: plan.desktop, bwrap: plan.bwrap })
+  log.info('install approved', { apt: plan.apt, claude: plan.claude, plugin: plan.plugin, diagrams: plan.diagrams, desktop: plan.desktop, bwrap: plan.bwrap })
   return 0
 }
 

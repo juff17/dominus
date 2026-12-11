@@ -2,8 +2,7 @@
 
 You never push or open it yourself. You propose it with the dominus MCP
 tool `propose_open`, and the hub pushes the branch and opens it once the
-user approves the proposal in the desktop app's Approvals or the Agents
-tray. Approving it is the user's permission: don't also ask for it with
+user approves the proposal in the desktop app's Approvals. Approving it is the user's permission: don't also ask for it with
 AskUserQuestion.
 
 ## The branch
@@ -37,8 +36,7 @@ GitHub or GitLab app for Jira. Put the key in the MR or PR title too.
    changes, no commits past the default branch, a remote branch with
    commits the worktree lacks, or an MR or PR already open. Fix what it
    says and propose again; a newer proposal replaces the older one.
-4. Tell the user it's waiting in the desktop app's Approvals and the Agents
-   tray. When the answer's `policy` is `agent`, the user has let you approve
+4. Tell the user it's waiting in the desktop app's Approvals. When the answer's `policy` is `agent`, the user has let you approve
    it yourself with `approve_my_proposal`, after reading it once more.
 5. Wait for it with `wait_for_proposal`, given the answer's `id`:
    - **done**: its message names the MR or PR's link. Give it to the user.

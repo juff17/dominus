@@ -64,10 +64,10 @@
       },
       "approvals": {
         "name": "Approvals",
-        "where": "what babysitters do on their own, and what waits for you in Approvals and the tray",
+        "where": "what babysitters do on their own, and what waits for you in Approvals",
         "heads": {
           "autoApprove": "Auto-approve",
-          "whenYouApprove": "When you approve"
+          "notes": "Notes"
         },
         "fixed": {
           "approveADeployment": {
@@ -139,28 +139,6 @@
           "stopping": "Stopping",
           "stopped": "Stopped agents",
           "everyAgent": "Every agent"
-        }
-      },
-      "tray": {
-        "name": "Tray",
-        "where": "the Agents widget in the panel and its Meta+A inbox",
-        "heads": {
-          "panelChip": "Panel chip",
-          "inbox": "Inbox",
-          "sounds": "Sounds"
-        },
-        "fixed": {
-          "shortcut": {
-            "label": "Shortcut",
-            "value": "Meta+A",
-            "sub": "set in KDE’s Keyboard Shortcuts, shown here"
-          }
-        },
-        "aliases": {
-          "approvals.trayButtons": {
-            "label": "Approve buttons on babysit rows",
-            "sub": "Post, Push, Retry and Run; same as Approvals › Also show buttons"
-          }
         }
       },
       "editor": {
@@ -280,7 +258,7 @@
       },
       "prBabysit.notifyStage": {
         "label": "Notify on stage finished",
-        "sub": "[stage] events in the tray, not just chat"
+        "sub": "[stage] events as notes in Approvals, not just chat"
       },
       "prBabysit.autoFix": {
         "label": "Auto-fix review comments",
@@ -351,10 +329,6 @@
           "draft": "draft for approval",
           "agent": "its agent approves"
         }
-      },
-      "approvals.trayButtons": {
-        "label": "Also show buttons in the tray",
-        "sub": "Post, Push, Retry and Run on babysit rows in the Meta+A inbox"
       },
       "newAgent.logs.model": {
         "label": "Model",
@@ -457,83 +431,10 @@
         "label": "Count as needing you",
         "sub": "events that put a monitor’s agent in Needs you"
       },
-      "hub.broke": {
-        "label": "Count as broke",
-        "sub": "events that turn a monitor ✗ red in the tray"
-      },
-      "tray.count": {
-        "label": "Count",
-        "sub": "glyphs shown on the chip",
-        "choices": {
-          "you": "▲ you",
-          "broke": "✗ broke",
-          "work": "✻ work",
-          "watch": "◉ watch",
-          "done": "✓ done"
-        }
-      },
-      "tray.flash": {
-        "label": "Flash on a new ▲ or ✗",
-        "sub": "0 turns the flash off",
-        "unit": "s"
-      },
-      "tray.ring": {
-        "label": "Ring until the inbox opens",
-        "sub": "a ring round the chip while something is new"
-      },
-      "tray.pollSecs": {
-        "label": "Check agents every",
-        "unit": "s"
-      },
       "tray.noteHours": {
         "label": "Notes expire after",
-        "sub": "notify.sh items you haven’t opened",
+        "sub": "notes agents leave for you in Approvals",
         "unit": "h"
-      },
-      "tray.foldDone": {
-        "label": "Fold done items",
-        "sub": "into one line until you press Show"
-      },
-      "tray.desktop": {
-        "label": "Desktop pop-up too",
-        "sub": "a KDE notification for a new ▲ or ✗"
-      },
-      "tray.messageSecs": {
-        "label": "Results show for",
-        "sub": "what the inbox says after a button",
-        "unit": "s"
-      },
-      "tray.inboxWidth": {
-        "label": "Width",
-        "unit": " px"
-      },
-      "tray.inboxHeight": {
-        "label": "Most height",
-        "sub": "it grows with its items up to this",
-        "unit": " px"
-      },
-      "tray.soundYou": {
-        "label": "Sound when something needs you",
-        "sub": "a new ▲ in the tray"
-      },
-      "tray.soundBroke": {
-        "label": "Sound when something breaks",
-        "sub": "a new ✗ in the tray"
-      },
-      "tray.sound": {
-        "label": "Sound",
-        "sub": "from the freedesktop sound theme, or the file below",
-        "choices": {
-          "custom": "custom file"
-        }
-      },
-      "tray.soundFile": {
-        "label": "Sound file",
-        "sub": "for Sound › custom file: an .oga, .ogg or .wav; ↵ to type its path"
-      },
-      "tray.quiet": {
-        "label": "Quiet while Ghostty is focused",
-        "sub": "only play when you are in another window"
       },
       "tray.tabBell": {
         "label": "Tab bell",
@@ -803,46 +704,7 @@
     "act": {
       "dismissed": "Dismissed",
       "beingApproved": "It's being approved right now",
-      "itemGone": "That item is gone",
-      "approvalGone": "That approval is gone",
-      "sessionGone": "The session that sent this is gone",
-      "noButton": "This row has no {action} button",
-      "unknownAction": "Unknown action {action}",
-      "notPermission": "Only a permission prompt takes allow or deny",
-      "changed": "That changed since the inbox showed it; look again",
-      "movedOn": "{title} has moved on since the inbox showed it",
-      "failed": "That didn't work: {err}"
-    },
-    "approval": {
-      "failed": "{title} failed",
-      "retryTitle": "{name} failed, looks flaky",
-      "reply": "babysit · reply",
-      "stage": "{stage} stage",
-      "manualJob": "manual job",
-      "deployment": "deployment",
-      "flaky": "looks flaky",
-      "onto": "onto {sha}",
-      "replaces": "replaces {n} on the remote",
-      "handed": "{title}: approved, its session does it now",
-      "handedMeta": "handed back to its session",
-      "comment": "review · comment",
-      "general": "review · general comment",
-      "open": "{branch} → {base}",
-      "notice": {
-        "released": "fix in released code · {cause}",
-        "setting": "not code · {cause}"
-      },
-      "jira": {
-        "one": "Jira comment · {n} screenshot",
-        "other": "Jira comment · {n} screenshots"
-      }
-    },
-    "links": {
-      "comment": "Comment",
-      "job": "Job",
-      "run": "Run",
-      "pr": "PR",
-      "mr": "MR"
+      "approvalGone": "That approval is gone"
     },
     "go": {
       "outside": "{title} runs outside the layout, so there's nowhere to take you",
@@ -855,69 +717,7 @@
     "stale": {
       "starting": "dominusd is starting: the rows come with its first look",
       "behind": "dominusd last looked {secs}s ago"
-    },
-    "where": {
-      "tab": "tab {tab}",
-      "background": "background",
-      "terminal": "terminal",
-      "via": "agent: {name}",
-      "goneQuiet": "gone quiet"
     }
-  },
-  "widget": {
-    "title": "Agents",
-    "openDesktop": "Open Dominus",
-    "nothingRunning": "Nothing running",
-    "allQuiet": "All quiet. No agent is running.",
-    "counts": {
-      "you": "{n} need you",
-      "broke": "{n} broke",
-      "work": "{n} working",
-      "watch": "{n} watching",
-      "done": "{n} done"
-    },
-    "sections": {
-      "you": "NEEDS YOU",
-      "broke": "BROKE",
-      "work": "WORKING",
-      "watch": "WATCHING"
-    },
-    "actions": {
-      "allow": "Allow",
-      "deny": "Deny",
-      "go": "Go",
-      "dismiss": "Dismiss",
-      "post": "Post",
-      "edit": "Edit",
-      "skip": "Skip",
-      "push": "Push",
-      "review": "Review",
-      "run": "Run",
-      "retry": "Retry",
-      "approve": "Approve",
-      "move": "Move",
-      "again": "Try again"
-    },
-    "done": {
-      "count": "{n} done",
-      "note": "leave once you open them",
-      "show": "Show",
-      "hide": "Hide"
-    },
-    "keys": {
-      "move": "move",
-      "first": "first",
-      "buttons": "buttons",
-      "open": "open",
-      "dismiss": "dismiss"
-    },
-    "actFailed": "The tray command failed: {err}",
-    "stale": "Not updating: {err}",
-    "staleSince": "Not updating since {time}: {err}",
-    "exited": "it exited with {code}",
-    "printedNothing": "it printed nothing",
-    "timedOut": "it took too long and was stopped",
-    "noSnapshot": "it printed no snapshot"
   },
   "agents": {
     "cmd": {

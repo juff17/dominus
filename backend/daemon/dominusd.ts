@@ -11,7 +11,7 @@ import { file } from '../core/contract.ts'
 import { logCrashes } from '../core/crash.ts'
 import { errCode, logger } from '../core/log.ts'
 import { LockHeld, lock } from '../core/lock.ts'
-import { REVIEWED, RUN, STOPPED, TRAY_LISTS, VIEWED } from '../core/paths.ts'
+import { REVIEWED, RUN, STOPPED, VIEWED } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { reviewChecker } from '../services/review.ts'
 import { agentRoutes, servicesOf } from './agents.ts'
@@ -27,7 +27,7 @@ import { proposalRoutes } from './proposals.ts'
 import { settingsRoutes } from './settings.ts'
 import { openTickets, ticketRoutes } from './tickets.ts'
 import { todoRoutes } from './todos.ts'
-import { trayRoutes } from './tray.ts'
+import { noteRoutes } from './notes.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
 
 export const VERSION = '1'
@@ -73,7 +73,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
     ...todoRoutes(ctx),
     ...settingsRoutes(ctx),
     ...mediaRoutes(ctx),
-    ...trayRoutes(ctx, agents),
+    ...noteRoutes(ctx),
   ]
 }
 
@@ -232,7 +232,7 @@ async function main(): Promise<void> {
     log.debug('another copy starting', { pid: process.pid })
     return
   }
-  for (const [from, to] of [[join(RUN, 'reviewed'), REVIEWED], [join(RUN, 'tray.json'), TRAY_LISTS]]) {
+  for (const [from, to] of [[join(RUN, 'reviewed'), REVIEWED]]) {
     const moved = moveOld(from, to)
     if (moved) log.info('old marks moved', { from, to, moved })
   }

@@ -37,20 +37,20 @@ repos:
         entry: npm run --silent typecheck
         language: system
         pass_filenames: false
-        files: ^((backend|plasmoid/tray|theme|install)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
+        files: ^((backend|theme|install)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
       - id: test-unit
         name: tests (unit)
         entry: ./test.sh unit
         language: system
         pass_filenames: false
-        files: ^(backend/|plasmoid/tray/|theme/|install/walkthrough/|desktop/src/|tests/(harness\.mjs|fixtures/))
+        files: ^(backend/|theme/|install/walkthrough/|desktop/src/|tests/(harness\.mjs|fixtures/))
         exclude: \.md$
       - id: test-contract
         name: tests (contract)
         entry: ./test.sh contract
         language: system
         pass_filenames: false
-        files: ^(backend/|ghostty/|theme/|tests/|plasmoid/|install|plugins/dominus/)
+        files: ^(backend/|ghostty/|theme/|tests/|install|plugins/dominus/)
         exclude: \.md$
       - id: test-api
         name: tests (api)

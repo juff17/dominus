@@ -1,7 +1,6 @@
 import { basename, relative } from 'node:path'
 import * as text from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
-import type { SettingKey } from '../settings/catalog.ts'
 import type { Proc } from '../core/procfs.ts'
 import type { Session } from './sessions.ts'
 import type { Pane } from './panes.ts'
@@ -107,13 +106,11 @@ export function describeTool(tool: Pick<ToolCall, 'name' | 'input'> | null, cwd 
   return arg ? `${name}(${short(firstLine(arg), ARG_MOST)})` : name
 }
 
-const tagSet = (key: Extract<SettingKey, 'hub.attention' | 'hub.broke'>): Set<string> => {
-  const tags = new Set(settings()[key])
+export const attentionTags = (): Set<string> => {
+  const tags = new Set(settings()['hub.attention'])
   if (tags.has('conflict')) tags.add('conflicts')
   return tags
 }
-export const attentionTags = (): Set<string> => tagSet('hub.attention')
-export const brokeTags = (): Set<string> => tagSet('hub.broke')
 
 export function monitorKind(command: string): string {
   if (/watch_pr\.py|dominus-watch-pr\b/.test(command)) return 'pr-babysit'

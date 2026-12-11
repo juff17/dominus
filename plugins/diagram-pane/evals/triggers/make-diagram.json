@@ -8,7 +8,7 @@
   "should_trigger": true
  },
  {
-  "query": "sequence diagram of what happens when claude asks for a permission and I hit Allow in the widget",
+  "query": "sequence diagram of what happens when claude asks for a permission and I hit Allow in the desktop app",
   "should_trigger": true
  },
  {
@@ -24,7 +24,7 @@
   "should_trigger": true
  },
  {
-  "query": "make a high-quality, polished diagram of how an approval reaches the tray, I want it for a slide",
+  "query": "make a high-quality, polished diagram of how an approval reaches the desktop app, I want it for a slide",
   "should_trigger": true
  },
  {

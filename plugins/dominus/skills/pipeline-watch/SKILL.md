@@ -5,7 +5,7 @@ description: >
   a GitLab CI pipeline, until it finishes or until it fails: one line per
   stage started or finished, failed job (with its link), manual job or
   protected deployment waiting, and the final result, with a note in the
-  Agents tray when a manual step waits or the pipeline ends. Each failed job
+  desktop app's Approvals when a manual step waits or the pipeline ends. Each failed job
   is read and sorted by what it needs: a fix commit proposed as a push to its
   open PR, a retry, or a notice in Approvals. Manual jobs and deployments
   wait in Approvals. Dominus starts one on every pipeline the user triggers.
@@ -29,7 +29,7 @@ loop.
 event and remembers what it reported per session, so re-arming it never
 repeats an event. When a manual job or deployment starts waiting, when the
 pipeline finishes, and when an `Until: fails` watch hits its failure, it
-also puts a note in the Agents tray under Needs you itself. You never add a
+also puts a note in the desktop app's Approvals itself. You never add a
 note here.
 
 ## Hard rules
@@ -69,7 +69,7 @@ It's the same watch.
   to suggest. It never overrides a hard rule.
 - **Started this way, never ask the user anything.** Nobody may be reading
   the chat. When something is missing or wrong, the watcher says so in a
-  `[setup]` line and leaves a tray note itself. Relay it and stop.
+  `[setup]` line and leaves a note itself. Relay it and stop.
 
 A user asking in chat ("watch this pipeline", "tell me when main's CI is
 done") gets the same watch. Work out the target from what they said (a link,

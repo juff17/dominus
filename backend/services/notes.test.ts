@@ -1,9 +1,24 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { test } from 'node:test'
-import { MESSAGE_MOST, oneLine, writeNote } from './notes.ts'
+import { after, test } from 'node:test'
+
+import type { Agent } from '../agents/classify.ts'
+
+const TMP = mkdtempSync(join(tmpdir(), 'notes-test-'))
+after(() => rmSync(TMP, { recursive: true, force: true }))
+process.env.XDG_RUNTIME_DIR = TMP
+process.env.XDG_STATE_HOME = TMP
+const SETTINGS = join(TMP, 'settings.json')
+process.env.AGENT_HUB_SETTINGS = SETTINGS
+process.env.AGENT_HUB_TABS_SOCKET = 'notes-test-tabs'
+const { TABS_SOCKET } = await import('../core/paths.ts')
+const { MESSAGE_MOST, dropNote, oneLine, readNotes, writeNote } = await import('./notes.ts')
+const { agentOf } = await import('./owner.ts')
+
+const NOTES = join(TMP, 'notes')
+const HOUR = 3_600_000
 
 test('a note is one file, named for its moment and pid, in the shape the inbox reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'notes-'))
@@ -21,4 +36,59 @@ test('a note is one file, named for its moment and pid, in the shape the inbox r
 
 test('one line: control characters and line separators become spaces', () => {
   assert.equal(oneLine(' a\r\n\tb\u2028c\u0007 '), 'a b c')
+})
+
+test('readNotes: oldest file first, expired and time-less notes removed, broken ones kept and hidden', () => {
+  rmSync(NOTES, { recursive: true, force: true })
+  mkdirSync(NOTES, { recursive: true })
+  const now = 1_800_000_000_000
+  const put = (name: string, text: string | object) => writeFileSync(join(NOTES, name), typeof text === 'string' ? text : JSON.stringify(text))
+  put('b.json', { message: 'B', at: now - HOUR })
+  put('a.json', { message: 'A', at: String(now - 2 * HOUR) })
+  put('edge.json', { message: 'exactly a day', at: now - 24 * HOUR })
+  put('old.json', { message: 'old', at: now - 24 * HOUR - 1 })
+  put('none.json', { message: 'no time' })
+  put('empty.json', '')
+  put('other.txt', 'x')
+  const notes = readNotes(now, NOTES)
+  assert.deepEqual(
+    notes.map(n => [n.file, n.message, n.at]),
+    [
+      ['a', 'A', now - 2 * HOUR],
+      ['b', 'B', now - HOUR],
+      ['edge', 'exactly a day', now - 24 * HOUR],
+    ],
+  )
+  assert.deepEqual(readdirSync(NOTES).sort(), ['a.json', 'b.json', 'edge.json', 'empty.json', 'other.txt'])
+  rmSync(NOTES, { recursive: true, force: true })
+  assert.deepEqual(readNotes(now, NOTES), [])
+})
+
+test('readNotes follows Settings’ tray.noteHours', () => {
+  mkdirSync(NOTES, { recursive: true })
+  const now = 1_800_000_000_000
+  writeFileSync(join(NOTES, 'n.json'), JSON.stringify({ message: 'two hours', at: now - 2 * HOUR }))
+  writeFileSync(SETTINGS, JSON.stringify({ 'tray.noteHours': 1 }))
+  try {
+    assert.deepEqual(readNotes(now, NOTES), [])
+    assert.equal(existsSync(join(NOTES, 'n.json')), false)
+  } finally {
+    rmSync(SETTINGS, { force: true })
+  }
+})
+
+test('dropNote removes the note, and one already gone is only logged', () => {
+  mkdirSync(NOTES, { recursive: true })
+  writeFileSync(join(NOTES, 'n.json'), '{}')
+  dropNote('n', NOTES)
+  assert.equal(existsSync(join(NOTES, 'n.json')), false)
+  assert.doesNotThrow(() => dropNote('n', NOTES))
+})
+
+test('a pane names a session only on the tab server: one from another tmux server is some other tab', () => {
+  const tab = { id: 'tab', pane: { pane: '%3', tab: 1 } } as Pick<Agent, 'id' | 'pane'>
+  const agentFor = (tmux?: string) => agentOf([tab], 'gone', '%3', tmux)?.id ?? ''
+  assert.equal(agentFor(), 'tab', 'a writer that did not say which server')
+  assert.equal(agentFor(`/tmp/tmux-1000/${TABS_SOCKET},4242,0`), 'tab')
+  assert.equal(agentFor(`/tmp/tmux-1000/${TABS_SOCKET}-layout,4343,1`), '')
 })

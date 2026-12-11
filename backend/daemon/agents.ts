@@ -15,7 +15,7 @@ import { EFFORT, MODE, MODEL } from '../settings/catalog.ts'
 import { load as settings } from '../settings/settings.ts'
 import { recents, remember, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
-import { go, openDesktop } from '../services/navigate.ts'
+import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
@@ -99,11 +99,6 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
 
     route('POST', '/v1/agents/{agentId}/go', 'local', async req => {
       const r = await go(need(ctx, req.params.agentId))
-      return ok({ isOk: r.ok, message: r.message })
-    }),
-
-    route('POST', '/v1/desktop/open', 'local', () => {
-      const r = openDesktop()
       return ok({ isOk: r.ok, message: r.message })
     }),
 

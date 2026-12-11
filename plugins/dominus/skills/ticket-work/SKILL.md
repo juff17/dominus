@@ -213,7 +213,7 @@ worktree path, and what you did on the ticket (assigned, moved, or why not).
 Then propose opening the MR or PR with the dominus MCP tool `propose_open`,
 as `references/forge.md` says, or a push to it with `propose_push` when the
 branch already has one open. Don't ask first: the proposal waits in the
-desktop app's Approvals and the Agents tray, where the user reads the
+desktop app's Approvals, where the user reads the
 commits, the diff, the title and the body, and approving it is their
 permission. Tell them it's waiting there, then wait for it with
 `wait_for_proposal`:
@@ -244,7 +244,7 @@ permission. Tell them it's waiting there, then wait for it with
 - Never post a comment yourself. When the user asks for one, propose it with
   the `mcp__plugin_dominus_dominus__propose_jira` tool (`ticket` the key,
   `body` the comment in Markdown), and the hub posts exactly the text they
-  approve. It shows in the desktop app's Approvals and the Agents tray. Tell the user it's waiting
+  approve. It shows in the desktop app's Approvals. Tell the user it's waiting
   there. One waits at a time: proposing another replaces the one still
   waiting. The `wait_for_proposal` tool, given the answer's `id`, tells you
   how it went. When the answer's `policy` is `agent`, the user has let you

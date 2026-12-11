@@ -6,7 +6,6 @@ import { isRecord, readJsonFile, writeAtomic } from '../../backend/core/json.ts'
 export type Answers = {
   asked: boolean
   desktop: boolean | null
-  widget: boolean | null
 }
 
 export const answersFile = (): string =>
@@ -14,9 +13,9 @@ export const answersFile = (): string =>
 
 export function loadAnswers(file = answersFile()): Answers {
   const saved = readJsonFile(file)
-  if (!isRecord(saved)) return { asked: false, desktop: null, widget: null }
+  if (!isRecord(saved)) return { asked: false, desktop: null }
   const yesNo = (v: unknown): boolean | null => (typeof v === 'boolean' ? v : null)
-  return { asked: saved.asked === true, desktop: yesNo(saved.desktop), widget: yesNo(saved.widget) }
+  return { asked: saved.asked === true, desktop: yesNo(saved.desktop) }
 }
 
 export function saveAnswers(answers: Answers, file = answersFile()): void {

@@ -44,7 +44,7 @@ test('with local sockets allowed, an agent gets the same settings with sockets o
 test('a sandboxed agent may not write the checkout the hub runs from, nor the logs and caches unsandboxed processes trust', () => {
   const s = JSON.parse(SANDBOX_SETTINGS)
   const deny: string[] = s.sandbox.filesystem.denyWrite
-  for (const live of ['ghostty', 'plugins', 'plasmoid', '.pre-commit-config.yaml', 'package.json']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
+  for (const live of ['ghostty', 'plugins', '.pre-commit-config.yaml', 'package.json']) assert.ok(deny.some(p => p.endsWith(`/${live}`) && !p.startsWith('~')), live)
   for (const p of ['~/.local/state/agent-hub/logs', '~/.local/state/agent-hub/images', '~/.cache/ghostty-layout']) assert.ok(deny.includes(p), p)
   assert.match(s.env.AGENT_HUB_SANDBOX_LOG_DIR, /\/sandbox-logs$/)
   assert.equal(s.env.AGENT_HUB_LOG_DIR, undefined)
@@ -69,10 +69,10 @@ test('what the sandbox denies is made before an agent starts, as what it is, and
 
 test('every entry of the checkout is closed but .claude, where worktrees are, and .git, less its hooks and config', () => {
   const co = mkdtempSync(join(tmpdir(), 'sandbox-checkout-'))
-  for (const d of ['.claude/worktrees/x', '.git/objects', '.git/hooks', 'plasmoid', 'docs', 'newthing', 'ghostty']) mkdirSync(join(co, d), { recursive: true })
+  for (const d of ['.claude/worktrees/x', '.git/objects', '.git/hooks', 'docs', 'newthing', 'ghostty']) mkdirSync(join(co, d), { recursive: true })
   writeFileSync(join(co, '.git', 'config'), '')
   const denied = checkoutDenies(co)
-  for (const p of ['plasmoid', 'docs', 'newthing', 'ghostty', '.git/hooks', '.git/config']) assert.ok(denied.includes(join(co, p)), p)
+  for (const p of ['docs', 'newthing', 'ghostty', '.git/hooks', '.git/config']) assert.ok(denied.includes(join(co, p)), p)
   assert.ok(!denied.includes(join(co, 'plugins')), 'one not there gets no deny, which would leave an empty file in its place')
   for (const p of ['.claude', '.git', '.claude/worktrees', '.git/objects']) assert.ok(!denied.includes(join(co, p)), `${p} stays open`)
 })

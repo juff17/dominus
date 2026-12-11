@@ -3,7 +3,6 @@ import { CHROME } from '../../plugins/diagram-pane/hooks/chrome.ts'
 
 export type Choices = {
   desktop: boolean
-  widget: boolean
   sandbox: boolean
 }
 
@@ -35,7 +34,6 @@ export type Plan = {
   diagrams: boolean
   refresh: string[]
   chromeByHand: boolean
-  widget: boolean
   toolkits: string[]
   desktop: DesktopStep
   apparmor: boolean
@@ -70,7 +68,6 @@ export function planOf(c: Choices, probe: Probe): Plan {
     diagrams: !probe.diagrams,
     refresh: REPO_PLUGINS.filter(id => probe.repoPlugins.includes(id)),
     chromeByHand: !probe.chrome,
-    widget: c.widget,
     toolkits: TOOLKITS.filter(k => !probe.toolkits.includes(k.id)).map(k => k.id),
     desktop: !c.desktop ? 'off' : probe.desktop && !probe.apparmor ? 'build' : 'install',
     apparmor: c.desktop && probe.apparmor,
@@ -157,7 +154,6 @@ export function planFile(p: Plan): string {
     p.diagrams ? 'diagrams' : '',
     ...p.refresh.map(id => `refresh ${id}`),
     ...p.toolkits.map(id => `toolkit ${id}`),
-    `widget ${p.widget ? 'on' : 'off'}`,
     p.desktop === 'keep' ? '' : `desktop ${p.desktop}`,
   ]
   return `${steps.filter(Boolean).join('\n')}\n`

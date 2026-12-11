@@ -63,11 +63,6 @@ export function packagesCurrent(dir: string): boolean {
   }
 }
 
-export function plasma6(): boolean {
-  const m = /plasmashell (\d+)\./.exec(run('plasmashell', ['--version']).out)
-  return !!m && Number(m[1]) >= 6
-}
-
 const read = (file: string): string => {
   try {
     return readFileSync(file, 'utf8')

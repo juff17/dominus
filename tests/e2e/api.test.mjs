@@ -131,13 +131,10 @@ test('answer: a background agent has no prompt on screen to answer; one not aski
   assert.equal(changed.body.type, 'changed')
 })
 
-test('go and the desktop app: with neither there, each says so and raises nothing', async () => {
+test('go: with nowhere to show the agent, it says so and raises nothing', async () => {
   const r = await post('/v1/agents/s-done/go')
   assert.equal(r.body.isOk, false)
   assert.ok(r.body.message)
-  const desktop = (await post('/v1/desktop/open')).body
-  assert.equal(typeof desktop.isOk, 'boolean')
-  assert.ok(desktop.message)
 })
 
 test('terminal and transcript', async () => {
@@ -664,21 +661,13 @@ test('images: saved where prompts name them; anything else refused', async () =>
   assert.equal((await call('POST', '/v1/images', Buffer.alloc(0), { 'content-type': 'image/png' })).status, 422)
 })
 
-test('tray: its rows, seen, a button, and dismissing a note', async () => {
-  const tray = (await get('/v1/tray')).body
-  assert.ok(tray.items.length > 0)
-  const seen = (await post('/v1/tray/seen', {})).body
-  assert.ok(seen.count >= 0)
-  const note = tray.items.find(i => i.id.startsWith('n:'))
-  assert.ok(note, 'no note row')
-  const r = (await post('/v1/tray/act', { action: 'dismiss', itemId: note.id })).body
-  assert.equal(r.isOk, true, r.message)
-  assert.equal(r.shouldRaise, false)
-  assert.ok(!(await get('/v1/tray')).body.items.some(i => i.id === note.id), 'the cached rows were dropped once it was acted on')
+test('notes: listed in the snapshot with the agent they came from, then dismissed', async () => {
+  const note = (await get('/v1/snapshot')).body.notes.find(n => n.file === 'note-1')
+  assert.ok(note, 'no note')
+  assert.equal(note.agentId, 's-mon')
+  assert.equal((await del('/v1/notes/note-1')).status, 204)
+  assert.ok(!(await get('/v1/snapshot')).body.notes.some(n => n.file === 'note-1'))
   assert.equal((await del('/v1/notes/note-1')).status, 404)
-  assert.equal((await post('/v1/tray/act', { action: 'explode', itemId: note.id })).status, 422)
-  const gone = (await post('/v1/tray/act', { action: 'go', itemId: 'x:nothing:1' })).body
-  assert.equal(gone.isOk, false)
 })
 
 test('notes: dismissed by id', async () => {
@@ -744,8 +733,6 @@ test('tokens: a minted one reads and acts, and is refused what goes out under yo
     assert.equal(r.body.type, 'forbidden')
   }
   assert.equal((await d.call('GET', '/v1/snapshot', undefined, agent)).status, 200)
-  const allow = await d.call('POST', '/v1/tray/act', { action: 'allow', itemId: 'p:s-perm:x' }, agent)
-  assert.deepEqual([allow.status, allow.body.type], [403, 'forbidden'])
   assert.equal((await post('/v1/tokens', { name: 'x', scopes: ['approve'] })).status, 422)
   assert.equal((await post('/v1/tokens', { name: 'x', scopes: [] })).status, 422)
   assert.equal((await post('/v1/tokens', { name: 'x'.repeat(81), scopes: ['read'] })).status, 422)

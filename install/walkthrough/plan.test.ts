@@ -3,7 +3,7 @@ import { test } from 'node:test'
 
 import { type Probe, REPO_PLUGINS, bytes, nothingToInstall, packagesFor, parseAptShow, planFile, planOf, reviewLines } from './plan.ts'
 
-const all = { desktop: true, widget: true, sandbox: true }
+const all = { desktop: true, sandbox: true }
 const fresh: Probe = {
   apt: true,
   installed: new Set(),
@@ -30,7 +30,7 @@ const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 
 test('the hub always needs tmux, jq and imagemagick; the sandbox adds bubblewrap and socat', () => {
   assert.deepEqual(packagesFor(all), ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
   assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['tmux', 'jq', 'imagemagick'], 'no sandbox, no bubblewrap or socat')
-  assert.deepEqual(packagesFor({ ...all, desktop: false, widget: false }), packagesFor(all), 'the desktop app and widget need no system package')
+  assert.deepEqual(packagesFor({ ...all, desktop: false }), packagesFor(all), 'the desktop app needs no system package')
 })
 
 test('a fresh machine needs everything', () => {
@@ -43,7 +43,6 @@ test('a fresh machine needs everything', () => {
     diagrams: true,
     refresh: [],
     chromeByHand: true,
-    widget: true,
     toolkits: TOOLKIT_IDS,
     desktop: 'install',
     apparmor: false,
@@ -55,7 +54,7 @@ test('Chrome already there needs no note; diagram-pane alone still needs approva
   const p = planOf(all, { ...done, diagrams: false })
   assert.equal(p.chromeByHand, false)
   assert.ok(!nothingToInstall(p))
-  assert.equal(planFile(p), 'diagrams\nrefresh dominus@dominus\nrefresh diagram-pane@dominus\nwidget on\ndesktop build\n')
+  assert.equal(planFile(p), 'diagrams\nrefresh dominus@dominus\nrefresh diagram-pane@dominus\ndesktop build\n')
 })
 
 test('every repo plugin installed already is refreshed, with nothing to approve', () => {
@@ -156,12 +155,11 @@ test('Electron with no AppArmor profile yet is an install to approve, with the s
 test('install.sh reads one step a line', () => {
   assert.equal(
     planFile(planOf(all, fresh)),
-    'apt tmux jq imagemagick bubblewrap socat\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\nwidget on\ndesktop install\n',
+    'apt tmux jq imagemagick bubblewrap socat\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\ndesktop install\n',
   )
   const refreshed = 'refresh dominus@dominus\nrefresh diagram-pane@dominus\n'
-  assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\nwidget on\ndesktop build\n`, 'only the toolkit that is missing')
-  assert.equal(planFile(planOf({ ...all, widget: false }, done)), `${refreshed}widget off\ndesktop build\n`)
-  assert.equal(planFile({ ...planOf(all, done), desktop: 'keep' }), `${refreshed}widget on\n`, '--links leaves the desktop app alone')
+  assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\ndesktop build\n`, 'only the toolkit that is missing')
+  assert.equal(planFile({ ...planOf(all, done), desktop: 'keep' }), refreshed, '--links leaves the desktop app alone')
 })
 
 test('the sandbox under AppArmor gets its own bwrap with nothing else to install, and only when it is on', () => {

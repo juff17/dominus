@@ -48,7 +48,7 @@ export function Settings() {
     return res.isOk
   }
   const resetAll = async () => {
-    if (!(await ask('Put every setting back to its default? The tray and this app both change at once. Your instructions are kept.', 'Reset all', true))) return
+    if (!(await ask('Put every setting back to its default? Your instructions are kept.', 'Reset all', true))) return
     await act('DELETE', '/v1/settings')
     reload()
   }
@@ -100,7 +100,7 @@ export function Settings() {
           <>
             <h2 style={{ fontSize: 18 }}>{sec.name}</h2>
             <span class="sub" style={{ marginBottom: 10 }}>
-              {sec.where || 'The tray and this app read the same file, so a change here shows in both at once.'}
+              {sec.where || 'Every part of Dominus reads the same file, so a change here shows everywhere at once.'}
             </span>
             {sec.rows.filter(shown).map((r, i) =>
               r.head ? (

@@ -48,7 +48,6 @@
         "~/.local/state/agent-hub/api-tokens.json",
         "~/.local/state/agent-hub/reviewed",
         "~/.local/state/agent-hub/viewed",
-        "~/.local/state/agent-hub/tray.json",
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
         "~/.cache/ghostty-layout",

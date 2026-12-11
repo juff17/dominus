@@ -51,7 +51,7 @@ export function Approvals() {
       <aside class="side" aria-label="Waiting for you" style={{ width: 300, padding: '18px 12px' }}>
         <h1 style={{ margin: '0 6px 4px' }}>Approvals</h1>
         <span class="sub" style={{ margin: '0 6px', fontSize: 12 }}>
-          Nothing runs under your name until you approve it here or in the tray.
+          Nothing runs under your name until you approve it here.
         </span>
         {[...groups].map(([g, rows]) => (
           <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>

@@ -1,8 +1,6 @@
-export type CheckChoice<V> = { value: V; name: string; description?: string; checked?: boolean; disabled?: string | boolean }
 export type SelectChoice<V> = { value: V; name: string; description?: string }
 
 export type Prompts = {
-  checkbox: <V>(c: { message: string; choices: CheckChoice<V>[] }) => Promise<V[]>
   select: <V>(c: { message: string; choices: SelectChoice<V>[]; default?: V }) => Promise<V>
   confirm: (c: { message: string; default: boolean }) => Promise<boolean>
   input: (c: { message: string; default: string; validate?: (v: string) => true | string }) => Promise<string>
@@ -14,7 +12,6 @@ export type Screen = {
 
 export type Current = {
   desktop: boolean
-  widget: boolean
   editor: string
   editors: SelectChoice<string>[]
   restartStopped: boolean
@@ -32,23 +29,9 @@ const ALWAYS = [
   'with the skills it runs on: pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test.',
 ]
 
-export async function runPages(ask: Prompts, screen: Screen, now: Current, plasma6: boolean): Promise<Picked> {
+export async function runPages(ask: Prompts, screen: Screen, now: Current): Promise<Picked> {
   screen.page(1, PAGES, ALWAYS)
-  const parts = await ask.checkbox<'desktop' | 'widget'>({
-    message: 'What to install',
-    choices: [
-      {
-        value: 'desktop',
-        name: 'Desktop app',
-        checked: now.desktop,
-        description: 'The Dominus app: your agents, board, monitors, approvals and todos. Built in this checkout and added to the app menu.',
-      },
-      plasma6
-        ? { value: 'widget', name: 'KDE tray widget', checked: now.widget, description: 'An Agents widget in the KDE Plasma panel that raises what needs you; its button opens the desktop app.' }
-        : { value: 'widget', name: 'KDE tray widget', disabled: '(skipped: needs KDE Plasma 6)' },
-    ],
-  })
-  const desktop = parts.includes('desktop')
+  const desktop = await ask.confirm({ message: 'Install the desktop app?', default: now.desktop })
   const of = desktop ? PAGES : PAGES - 1
   let n = 1
 
@@ -80,7 +63,6 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, plasm
 
   return {
     desktop,
-    widget: plasma6 ? parts.includes('widget') : now.widget,
     editor,
     restartStopped,
     sandbox,
