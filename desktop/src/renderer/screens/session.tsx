@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, D, type PastAgent, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
+import { PastGroup, PastView, pastMatches } from './past.tsx'
 
 const GROUPS: [State, string][] = [
   ['needs', 'NEEDS YOU'],
@@ -45,8 +46,14 @@ export function Session() {
   const [shellOf, setShellOf] = useState<string | null>(null)
   const held = !a && shellOf !== null && shellOf === route.agentId && last.current?.id === shellOf ? last.current : null
   const shown = a ?? held
+  const history = useApi<{ agents: PastAgent[]; total: number }>('/v1/history')
+  const lastPast = useRef<string | null>(null)
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
+  const live = new Set(snapshot.agents.map(x => x.id))
+  const past = (history.data?.agents ?? []).filter(p => !live.has(p.id))
+  const pastShown = !shown && route.agentId ? past.find(p => p.id === route.agentId) : undefined
+  if (pastShown) lastPast.current = pastShown.id
   return (
     <div class="page">
       <aside class="side" aria-label="Agents" style={{ width: 250, padding: '14px 10px' }}>
@@ -84,8 +91,15 @@ export function Session() {
             </div>
           )
         })}
+        <PastGroup list={past.filter(p => pastMatches(p, ql))} total={past.length} selected={route.agentId} isSearching={Boolean(ql)} />
       </aside>
-      {shown ? <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} /> : <Empty>{route.agentId ? 'That agent has ended or was closed. Pick another on the left.' : 'No agents yet. Start one with New agent.'}</Empty>}
+      {shown ? (
+        <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
+      ) : pastShown ? (
+        <PastView key={pastShown.id} p={pastShown} />
+      ) : (
+        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : history.isLoading ? 'Loading…' : 'That agent has ended or was closed. Pick another on the left.'}</Empty>
+      )}
     </div>
   )
 }

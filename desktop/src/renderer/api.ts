@@ -65,6 +65,7 @@ export type Snapshot = {
   revs?: Record<string, string>
 }
 export type Result = { isOk: boolean; message: string }
+export type PastAgent = { id: string; jobId: string; title: string; repo: string; worktree: string; branch: string; ticket: string; cwd: string; prompt: string; startedAt: number; endedAt: number; how: 'finished' | 'closed' | 'failed'; hasFolder: boolean }
 export type Reply<T = unknown> = { status: number; type: string; body: T }
 
 type Live = { snapshot: Snapshot | null; isUp: boolean; isDown: boolean; result: (Result & { actionId: string }) | null; tick: number }

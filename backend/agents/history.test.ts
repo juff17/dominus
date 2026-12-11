@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+import { history, howOf, matches, ticketOf } from './history.ts'
+import type { Job } from './stopped.ts'
+
+const log = { warn: () => {}, info: () => {} }
+const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
+
+function world(t: { after: (fn: () => void) => void }) {
+  const root = mkdtempSync(join(tmpdir(), 'history-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const projects = join(root, 'projects')
+  const transcript = (id: string, cwd: string, prompt: string, branch = '') => {
+    const dir = join(projects, slug(cwd))
+    mkdirSync(dir, { recursive: true })
+    const path = join(dir, `${id}.jsonl`)
+    writeFileSync(path, `${JSON.stringify({ type: 'user', timestamp: new Date().toISOString(), gitBranch: branch, message: { role: 'user', content: prompt } })}\n`)
+    return path
+  }
+  return { root, projects, transcript, h: history({ file: join(root, 'history.json'), projects, log }) }
+}
+
+const job = (id: string, state: string, cwd = '/r/payments', over: Partial<Job> = {}): Job => ({ id: `job-${id}`, sessionId: id, name: '', nameSource: '', cwd, startedAt: 1000, live: state === 'running', state, ...over })
+
+test("how a job ended: done is finished, failed is failed, and stopped or vanished is closed", () => {
+  assert.deepEqual(['done', 'failed', 'stopped', 'running'].map(howOf), ['finished', 'failed', 'closed', 'closed'])
+})
+
+test('the ticket comes from the hand-off, the Jira link, or the worktree or branch name', () => {
+  assert.equal(ticketOf('/dominus:ticket-work https://x.atlassian.net/browse/TB-61\nTicket: TB-61 (jira)', '', ''), 'TB-61')
+  assert.equal(ticketOf('look at https://x.atlassian.net/browse/ENG-4', '', ''), 'ENG-4')
+  assert.equal(ticketOf('fix it', 'TB-7-retry', ''), 'TB-7')
+  assert.equal(ticketOf('fix it', '', 'ENG-412-payouts'), 'ENG-412')
+  assert.equal(ticketOf('fix it', 'rm-guard', 'main'), '')
+})
+
+test('finished and closed agents are listed newest first with their title, worktree, branch and ticket; live ones are not', t => {
+  const w = world(t)
+  const wt = '/r/payments/.claude/worktrees/TB-61-retry'
+  utimesSync(w.transcript('a', wt, '/dominus:ticket-work https://x.atlassian.net/browse/TB-61', 'TB-61-retry'), 2000, 2000)
+  utimesSync(w.transcript('b', '/r/jstack', 'Make rm-guard approve worktrees'), 3000, 3000)
+  w.transcript('c', '/r/live', 'still going')
+  w.h.record([job('a', 'done', wt, { startedAt: 2000 }), job('b', 'stopped', '/r/jstack', { startedAt: 1000 }), job('c', 'running', '/r/live')])
+  const list = w.h.list(new Set(['c']))
+  assert.deepEqual(
+    list.map(p => [p.id, p.how, p.repo, p.worktree, p.branch, p.ticket, p.title]),
+    [
+      ['b', 'closed', 'jstack', '', '', '', 'Make rm-guard approve worktrees'],
+      ['a', 'finished', 'payments', 'TB-61-retry', 'TB-61-retry', 'TB-61', '/dominus:ticket-work https://x.atlassian.net/browse/TB-61'],
+    ],
+  )
+  assert.deepEqual(list.map(p => p.endedAt), [3_000_000, 2_000_000])
+  assert.equal(list.find(p => p.id === 'a')?.hasFolder, false)
+})
+
+test('history survives a restart: a new reader finds what the last one recorded', t => {
+  const w = world(t)
+  w.transcript('a', '/r/x', 'hello')
+  w.h.record([job('a', 'done', '/r/x')])
+  const again = history({ file: join(w.root, 'history.json'), projects: w.projects, log })
+  assert.deepEqual(again.list(new Set()).map(p => p.id), ['a'])
+})
+
+test('a job that vanished from the list while running counts as closed once the list is known', t => {
+  const w = world(t)
+  w.transcript('a', '/r/x', 'hello')
+  w.h.record([job('a', 'running', '/r/x')])
+  assert.deepEqual(w.h.list(new Set()), [])
+  w.h.record([])
+  assert.deepEqual(w.h.list(new Set()).map(p => [p.id, p.how]), [['a', 'closed']])
+})
+
+test('an agent back on the board is not in History', t => {
+  const w = world(t)
+  w.transcript('a', '/r/x', 'hello')
+  w.h.record([job('a', 'done', '/r/x')])
+  assert.equal(w.h.find('a', new Set(['a'])), undefined)
+  assert.equal(w.h.find('a', new Set())?.id, 'a')
+})
+
+test('an entry whose transcript Claude Code deleted drops out, and removing one hides it but keeps the transcript', t => {
+  const w = world(t)
+  const gone = w.transcript('a', '/r/x', 'one')
+  const kept = w.transcript('b', '/r/x', 'two')
+  w.h.record([job('a', 'done', '/r/x'), job('b', 'done', '/r/x')])
+  rmSync(gone)
+  assert.deepEqual(w.h.list(new Set()).map(p => p.id), ['b'])
+  assert.equal(w.h.hide('b'), true)
+  assert.deepEqual(w.h.list(new Set()), [])
+  assert.equal(w.h.hide('a'), false)
+  assert.ok(existsSync(kept))
+})
+
+test('a removed entry comes back after it runs again and ends', t => {
+  const w = world(t)
+  w.transcript('a', '/r/x', 'hello')
+  w.h.record([job('a', 'done', '/r/x')])
+  w.h.hide('a')
+  w.h.record([job('a', 'running', '/r/x')])
+  w.h.record([job('a', 'done', '/r/x')])
+  assert.deepEqual(w.h.list(new Set()).map(p => p.id), ['a'])
+})
+
+test('search matches the title, repo, worktree, branch or ticket', () => {
+  const p = { title: 'Retry payouts', repo: 'payments', worktree: 'TB-61-retry', branch: 'TB-61-retry', ticket: 'TB-61' }
+  for (const q of ['retry', 'payments', 'tb-61', '']) assert.ok(matches(p as never, q), q)
+  assert.ok(!matches(p as never, 'jstack'))
+})

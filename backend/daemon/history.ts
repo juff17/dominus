@@ -1,0 +1,77 @@
+import { spawn } from 'node:child_process'
+import { type History, type Past, history, matches, projectsOf } from '../agents/history.ts'
+import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
+import { join } from 'node:path'
+import { CLAUDE_DIR, STATE, claudeBin } from '../core/paths.ts'
+import { type Runner, run as runProc } from '../core/proc.ts'
+import { t } from '../core/text.ts'
+import { type ReopenWorld, WHERE, reopen, reopenRefusal } from '../services/history.ts'
+import { load as settings } from '../settings/settings.ts'
+import { type Context, actionBody as body } from './context.ts'
+import { type Route, conflict, none, notFound, objectBody, ok, oneOf, route } from './http.ts'
+import { transcriptPage } from './transcript.ts'
+
+const RUN_MS = 30_000
+const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
+
+export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): History {
+  return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log })
+}
+
+function reopenWorld(ctx: Context): ReopenWorld {
+  return {
+    run: bounded,
+    spawn: (cmd, args, opts) => spawn(cmd, args, opts),
+    claude: claudeBin(),
+    claudeDir: CLAUDE_DIR,
+    log: ctx.log,
+    now: Date.now,
+    fetchFirst: () => settings()['worktree.fetch'],
+    sandboxHost: sockets => sandboxHostRefusal(sockets),
+  }
+}
+
+export function historyRoutes(ctx: Context, past: History, w: ReopenWorld = reopenWorld(ctx)): Route[] {
+  const onBoard = () => new Set(ctx.agents().map(a => a.id))
+  ctx.resource('/v1/history', () => [past.version(), [...onBoard()].sort().join(',')])
+
+  const need = (id: string): Past => {
+    const p = past.find(id, onBoard())
+    if (p) return p
+    if (ctx.agent(id)) throw conflict('on-board', t('desktop.history.onBoard'))
+    throw notFound(t('desktop.history.gone'))
+  }
+
+  return [
+    route('GET', '/v1/history', 'read', req => {
+      const q = (req.query.get('q') ?? '').trim().toLowerCase()
+      const limit = Math.min(500, Math.max(1, Number(req.query.get('limit') ?? 200) || 200))
+      const all = past.list(onBoard()).filter(p => matches(p, q))
+      return ok({ agents: all.slice(0, limit), total: all.length })
+    }),
+
+    route('GET', '/v1/history/{agentId}/transcript', 'read', req => {
+      const p = need(req.params.agentId)
+      const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
+      return ok(transcriptPage(p, req.query.get('cursor'), limit))
+    }),
+
+    route('POST', '/v1/history/{agentId}/reopen', 'spawn', async req => {
+      const p = need(req.params.agentId)
+      const where = oneOf(objectBody(await req.body()), 'where', WHERE) ?? 'same'
+      const refused = reopenRefusal(p, where)
+      if (refused) throw conflict(refused.code, refused.message)
+      return ctx.act(req, 'reopen agent', { id: p.id, where }, async () => {
+        const r = await reopen(w, p, where)
+        return { ...body(r), ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) }
+      })
+    }),
+
+    route('DELETE', '/v1/history/{agentId}', 'act', req => {
+      const p = need(req.params.agentId)
+      past.hide(p.id)
+      ctx.log.info('history entry removed', { id: p.id })
+      return none()
+    }),
+  ]
+}

@@ -17,6 +17,7 @@ export const ICON = {
   close: 'M6 6l12 12M18 6L6 18',
   folder: 'M3 6h7l2 2h9v11H3z',
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
+  lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',
 }
 
 export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d: string; size?: number; width?: number; color?: string }) {

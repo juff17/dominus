@@ -15,14 +15,15 @@ const FINISHED = new Set(['done', 'stopped'])
 
 export type Job = { id: string; sessionId: string; name: string; nameSource: string; cwd: string; startedAt: number; live: boolean; state: string }
 
-export function parseJobs(json: unknown): Job[] | null {
+export const isFinished = (j: Pick<Job, 'state'>): boolean => FINISHED.has(j.state)
+
+export function allJobs(json: unknown): Job[] | null {
   if (!Array.isArray(json)) return null
   return json.flatMap((v): Job[] => {
     if (!isRecord(v) || v.kind !== 'background') return []
     const { id, sessionId } = v
     if (typeof id !== 'string' || !id || typeof sessionId !== 'string' || !sessionId) return []
     const state = typeof v.state === 'string' ? v.state : ''
-    if (FINISHED.has(state)) return []
     return [
       {
         id,
@@ -43,9 +44,9 @@ export const stoppedJobs = (jobs: readonly Job[], live: ReadonlySet<string>, now
 
 export const shown = (j: Job, since: number, now: number): boolean => j.state !== 'failed' || now - since < FAILED_KEEP_MS
 
-type Head = { prompt: string; said: string; names: Names }
+export type Head = { prompt: string; said: string; names: Names; branch: string }
 
-function readHead(path: string): Head {
+export function readHead(path: string): Head {
   const fd = openSync(path, 'r')
   try {
     const head = Buffer.alloc(HEAD_BYTES)
@@ -59,7 +60,7 @@ function readHead(path: string): Head {
       if (line.trim()) addEntry(tr, JSON.parse(line))
     }
     const said = tr.startPrompt?.text ?? ''
-    return { prompt: promptLine(said), said, names: tr.names }
+    return { prompt: promptLine(said), said, names: tr.names, branch: tr.branch }
   } finally {
     closeSync(fd)
   }
@@ -76,19 +77,27 @@ function fromTranscript(path: string | null): { head: Head | null; at: number } 
   }
 }
 
+export function headOf(path: string | null): { head: Head | null; at: number } {
+  return fromTranscript(path)
+}
+
+export function jobTitle(j: Pick<Job, 'name' | 'nameSource'>, head: Head | null, repo: string): string {
+  const named = j.nameSource ? namedBy(j.nameSource) : j.name !== head?.names.auto
+  const given = head && named && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
+  const listed = j.nameSource && namedBy(j.nameSource) ? j.name : short(promptLine(j.name), 60)
+  return head ? titleOf(head.names, head.prompt, given) : listed || repo
+}
+
 export function stoppedAgent(projects: string, j: Job): Agent {
   const { repo, worktree } = repoOf(j.cwd)
   const { head, at } = fromTranscript(findTranscript(projects, { sessionId: j.sessionId, cwd: j.cwd }))
   const prompt = head?.prompt ?? ''
   const since = at || j.startedAt
-  const named = j.nameSource ? namedBy(j.nameSource) : j.name !== head?.names.auto
-  const given = head && named && !head.said.trim().startsWith(j.name.trim()) ? j.name : ''
-  const listed = j.nameSource && namedBy(j.nameSource) ? j.name : short(promptLine(j.name), 60)
   return {
     id: j.sessionId,
     pid: 0,
     kind: 'bg',
-    title: head ? titleOf(head.names, prompt, given) : listed || repo,
+    title: jobTitle(j, head, repo),
     repo,
     worktree,
     cwd: j.cwd,

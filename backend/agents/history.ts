@@ -1,0 +1,185 @@
+import { existsSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { isRecord, num, str } from '../core/json.ts'
+import type { Logger } from '../core/log.ts'
+import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
+import { repoOf } from './classify.ts'
+import { type Head, type Job, headOf, isFinished, jobTitle } from './stopped.ts'
+import { findTranscript } from './tail.ts'
+
+export type How = 'finished' | 'closed' | 'failed'
+
+export type Kept = { id: string; jobId: string; cwd: string; name: string; nameSource: string; startedAt: number; state: string; isHidden?: boolean }
+
+export type Past = {
+  id: string
+  jobId: string
+  title: string
+  repo: string
+  worktree: string
+  branch: string
+  ticket: string
+  cwd: string
+  prompt: string
+  startedAt: number
+  endedAt: number
+  how: How
+  hasFolder: boolean
+}
+
+type Store = { v: 1; agents: Record<string, Kept> }
+
+const KEY = /\b([A-Z][A-Z0-9_]+-\d+)\b/
+const TICKET_LINE = /^Ticket: ([A-Z][A-Z0-9_]+-\d+)\b/m
+const BROWSE = /\/browse\/([A-Z][A-Z0-9_]+-\d+)\b/
+
+export function ticketOf(said: string, worktree: string, branch: string): string {
+  return said.match(TICKET_LINE)?.[1] ?? said.match(BROWSE)?.[1] ?? worktree.match(KEY)?.[1] ?? branch.match(KEY)?.[1] ?? ''
+}
+
+export function howOf(state: string): How {
+  if (state === 'done') return 'finished'
+  if (state === 'failed') return 'failed'
+  return 'closed'
+}
+
+function parse(v: unknown): Store {
+  const agents: Record<string, Kept> = {}
+  const raw = isRecord(v) && isRecord(v.agents) ? v.agents : {}
+  for (const [id, e] of Object.entries(raw)) {
+    if (!isRecord(e) || !str(e.cwd)) continue
+    agents[id] = { id, jobId: str(e.jobId), cwd: str(e.cwd), name: str(e.name), nameSource: str(e.nameSource), startedAt: num(e.startedAt), state: str(e.state), ...(e.isHidden === true ? { isHidden: true } : {}) }
+  }
+  return { v: 1, agents }
+}
+
+const same = (a: Kept, b: Kept): boolean => a.jobId === b.jobId && a.cwd === b.cwd && a.name === b.name && a.nameSource === b.nameSource && a.startedAt === b.startedAt && a.state === b.state && a.isHidden === b.isHidden
+
+export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
+
+export type History = {
+  record(jobs: readonly Job[]): void
+  list(onBoard: ReadonlySet<string>): Past[]
+  find(id: string, onBoard: ReadonlySet<string>): Past | undefined
+  hide(id: string): boolean
+  version(): string
+}
+
+type Seen = { at: number; past: Past }
+
+export function history(w: HistoryWorld): History {
+  const read = (): Store => readStateFile({ file: w.file, parse, log: w.log, unreadable: 'history unreadable' })
+  let listed: Set<string> | null = null
+  const seen = new Map<string, Seen>()
+
+  function merge(s: Store, jobs: readonly Job[]): boolean {
+    let changed = false
+    for (const j of jobs) {
+      const had = s.agents[j.sessionId]
+      const live = !isFinished(j) && j.live
+      const next: Kept = { id: j.sessionId, jobId: j.id, cwd: j.cwd, name: j.name, nameSource: j.nameSource, startedAt: j.startedAt, state: j.state, ...(had?.isHidden && !live ? { isHidden: true } : {}) }
+      if (!next.cwd || (had && same(had, next))) continue
+      s.agents[j.sessionId] = next
+      changed = true
+    }
+    return changed
+  }
+
+  function record(jobs: readonly Job[]): void {
+    listed = new Set(jobs.map(j => j.sessionId))
+    if (!merge(read(), jobs)) return
+    withFileLock(w.file, () => {
+      const s = read()
+      if (merge(s, jobs)) writeStateFile(w.file, s)
+    })
+  }
+
+  const isPast = (k: Kept, onBoard: ReadonlySet<string>): boolean => !onBoard.has(k.id) && (isFinished(k) || k.state === 'failed' || (listed !== null && !listed.has(k.id)))
+
+  function pastOf(k: Kept): Past | null {
+    const path = findTranscript(w.projects, { sessionId: k.id, cwd: k.cwd })
+    if (!path) return null
+    const at = statSync(path, { throwIfNoEntry: false })?.mtimeMs ?? 0
+    const cached = seen.get(k.id)
+    if (cached?.past && cached.at === at && cached.past.how === howOf(k.state)) return { ...cached.past, hasFolder: existsSync(k.cwd) }
+    const { head } = headOf(path)
+    const past = toPast(k, head, at)
+    seen.set(k.id, { at, past })
+    return past
+  }
+
+  function list(onBoard: ReadonlySet<string>): Past[] {
+    const s = read()
+    const out: Past[] = []
+    const gone: string[] = []
+    for (const k of Object.values(s.agents)) {
+      if (k.isHidden || !isPast(k, onBoard)) continue
+      const p = pastOf(k)
+      if (p) out.push(p)
+      else gone.push(k.id)
+    }
+    if (gone.length) drop(gone)
+    return out.sort((a, b) => b.endedAt - a.endedAt)
+  }
+
+  function drop(ids: string[]): void {
+    withFileLock(w.file, () => {
+      const s = read()
+      for (const id of ids) {
+        if (findTranscript(w.projects, { sessionId: id, cwd: s.agents[id]?.cwd ?? '' })) continue
+        delete s.agents[id]
+        seen.delete(id)
+      }
+      writeStateFile(w.file, s)
+    })
+    w.log.info('history entries dropped', { n: ids.length, ids })
+  }
+
+  function find(id: string, onBoard: ReadonlySet<string>): Past | undefined {
+    const k = read().agents[id]
+    if (!k || k.isHidden || !isPast(k, onBoard)) return undefined
+    return pastOf(k) ?? undefined
+  }
+
+  function hide(id: string): boolean {
+    return withFileLock(w.file, () => {
+      const s = read()
+      const k = s.agents[id]
+      if (!k) return false
+      s.agents[id] = { ...k, isHidden: true }
+      writeStateFile(w.file, s)
+      return true
+    })
+  }
+
+  function version(): string {
+    const st = statSync(w.file, { throwIfNoEntry: false })
+    return `${st?.mtimeMs ?? 0}:${listed?.size ?? -1}`
+  }
+
+  return { record, list, find, hide, version }
+}
+
+export function toPast(k: Kept, head: Head | null, endedAt: number): Past {
+  const { repo, worktree } = repoOf(k.cwd)
+  const branch = head?.branch ?? ''
+  return {
+    id: k.id,
+    jobId: k.jobId,
+    title: jobTitle(k, head, repo),
+    repo,
+    worktree,
+    branch,
+    ticket: ticketOf(head?.said ?? '', worktree, branch),
+    cwd: k.cwd,
+    prompt: head?.prompt ?? '',
+    startedAt: k.startedAt,
+    endedAt: endedAt || k.startedAt,
+    how: howOf(k.state),
+    hasFolder: existsSync(k.cwd),
+  }
+}
+
+export const projectsOf = (claudeDir: string): string => join(claudeDir, 'projects')
+
+export const matches = (p: Past, q: string): boolean => !q || [p.title, p.repo, p.worktree, p.branch, p.ticket].some(s => s.toLowerCase().includes(q))

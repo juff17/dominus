@@ -28,6 +28,8 @@ import { settingsRoutes } from './settings.ts'
 import { openTickets, ticketRoutes } from './tickets.ts'
 import { todoRoutes } from './todos.ts'
 import { noteRoutes } from './notes.ts'
+import { historyRoutes, openHistory } from './history.ts'
+import type { History } from '../agents/history.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
 
 export const VERSION = '1'
@@ -38,7 +40,7 @@ const START_LOCK_MS = 8000
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context, tok: Tokens): Route[] {
+export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx)): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   const agents = servicesOf(ctx)
@@ -75,6 +77,7 @@ export function routes(ctx: Context, tok: Tokens): Route[] {
     ...settingsRoutes(ctx),
     ...mediaRoutes(ctx),
     ...noteRoutes(ctx),
+    ...historyRoutes(ctx, past),
   ]
 }
 
@@ -239,6 +242,7 @@ async function main(): Promise<void> {
   }
   let ctx: Context
   let tok: Tokens
+  let past: History
   const requests = inflight()
   let server: Server
   let lastUsed = Date.now()
@@ -258,7 +262,8 @@ async function main(): Promise<void> {
     retireAgentd()
     ctx = createContext(log)
     tok = tokens()
-    server = createServer(handler(ctx, routes(ctx, tok), touch, tok, idempotency(), requests))
+    past = openHistory(ctx)
+    server = createServer(handler(ctx, routes(ctx, tok, past), touch, tok, idempotency(), requests))
     await listen(server, sock)
   } finally {
     starting()
@@ -268,7 +273,7 @@ async function main(): Promise<void> {
   } catch (err) {
     log.warn('old images not swept', { err })
   }
-  const agentd = createAgentd({ review: reviewChecker({ dir: VIEWED }), onState: state => ctx.setState(state), onStep: at => ctx.stepped(at) })
+  const agentd = createAgentd({ review: reviewChecker({ dir: VIEWED }), onState: state => ctx.setState(state), onStep: at => ctx.stepped(at), onJobs: jobs => past.record(jobs) })
   const ticks = ticker(stepper(agentd))
   const publish = setInterval(() => ctx.publish(), PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })

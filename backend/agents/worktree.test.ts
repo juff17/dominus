@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, realpathSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, realpathSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { run } from '../core/proc.ts'
-import { newWorktree, ticketWorktree } from './worktree.ts'
+import { newWorktree, reopenWorktree, ticketWorktree } from './worktree.ts'
 
 const log = { info: () => {}, warn: () => {}, error: () => {} }
 const io = { run, log }
@@ -101,4 +101,39 @@ test('with fetching off, a known origin default is still the base', async t => {
   const made = await newWorktree({ ...io, fetch: false }, repo, 'fix-it', dir => `worktree-${dir}`)
   assert.ok(!('err' in made))
   assert.equal(await git(made.path, 'rev-parse', 'HEAD'), await git(bare, 'rev-parse', 'master'))
+})
+
+test('reopening in a new worktree puts a deleted one back where it was, on its old branch with its commits', async t => {
+  const repo = await repoWithCommit(t)
+  const path = join(repo, '.claude', 'worktrees', 'fix-it')
+  await git(repo, 'worktree', 'add', '-q', '-b', 'worktree-fix-it', path)
+  await git(path, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'agent work')
+  rmSync(path, { recursive: true, force: true })
+  const made = await reopenWorktree(io, path, 'worktree-fix-it')
+  assert.deepEqual(made, { path, branch: 'worktree-fix-it', isMoved: false })
+  assert.equal(await git(path, 'log', '-1', '--format=%s'), 'agent work')
+})
+
+test('reopening in a new worktree with its branch gone starts that branch again from the default branch', async t => {
+  const repo = await repoWithCommit(t)
+  const path = join(repo, '.claude', 'worktrees', 'gone')
+  const made = await reopenWorktree(io, path, 'TB-9-gone')
+  assert.deepEqual(made, { path, branch: 'TB-9-gone', isMoved: false })
+  assert.equal(await git(path, 'log', '-1', '--format=%s'), 'first')
+})
+
+test('reopening in a new worktree beside one that still exists branches from its tip, next to it', async t => {
+  const repo = await repoWithCommit(t)
+  const path = join(repo, '.claude', 'worktrees', 'fix-it')
+  await git(repo, 'worktree', 'add', '-q', '-b', 'worktree-fix-it', path)
+  await git(path, '-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'agent work')
+  const made = await reopenWorktree(io, path, 'worktree-fix-it')
+  const next = join(repo, '.claude', 'worktrees', 'fix-it-2')
+  assert.deepEqual(made, { path: next, branch: 'worktree-fix-it-2', isMoved: true })
+  assert.equal(await git(next, 'log', '-1', '--format=%s'), 'agent work')
+  assert.ok(existsSync(path))
+})
+
+test('reopening in a new worktree refuses a folder that is not a worktree', async () => {
+  assert.deepEqual(await reopenWorktree(io, '/tmp/somewhere', 'main'), { err: '/tmp/somewhere is not a worktree' })
 })

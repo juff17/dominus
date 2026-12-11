@@ -976,6 +976,18 @@
       "notInPush": "{path} isn't one of the files this push changes.",
       "changedSince": "{path} has changed in the worktree since it was proposed, so the Viewed mark can't be kept.",
       "noFolderOf": "{title} has no folder to read changes from."
+    },
+    "history": {
+      "folderGone": "Its folder {path} is gone, so it can't reopen there. Reopen in new worktree makes a fresh one.",
+      "noWorktree": "{title} didn't run in a worktree, so there's no new one to make: use Reopen.",
+      "repoGone": "Its repo {path} is gone.",
+      "transcriptGone": "Its transcript is gone.",
+      "worktreeFailed": "Couldn't make the worktree: {err}",
+      "reopenFailed": "Couldn't reopen {title}: {err}",
+      "reopened": "Reopened {title} in {path}",
+      "reopenedNew": "Reopened {title} in a new worktree, {path}",
+      "gone": "That agent isn't in History.",
+      "onBoard": "That agent is running again: it's on the Board."
     }
   },
   "api": {
