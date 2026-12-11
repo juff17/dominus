@@ -2,6 +2,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ -e $HERE/.git ]]; then KIND=dev; else KIND=release; fi
 DEST="${DOMINUS_TARGET:-$HOME}"
 if [[ -n ${DOMINUS_TARGET:-} ]]; then
   STATE_HOME=$DEST/.local/state
@@ -10,13 +11,18 @@ if [[ -n ${DOMINUS_TARGET:-} ]]; then
 else
   STATE_HOME=${XDG_STATE_HOME:-$HOME/.local/state}
   PROMPTS_DEST=${XDG_CONFIG_HOME:-$HOME/.config}/dominus/prompts
-  ENV_DEST=${DOMINUS_ENV_FILE:-$HERE/.env}
+  if [[ $KIND == dev ]]; then
+    ENV_DEST=${DOMINUS_ENV_FILE:-$HERE/.env}
+  else
+    ENV_DEST=${DOMINUS_ENV_FILE:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/.env}
+  fi
 fi
 BACKUP_ROOT="${DOMINUS_BACKUP:-$STATE_HOME/dominus/backups}/$(date +%Y%m%d%H%M%S)"
 export DEST BACKUP_ROOT PROMPTS_DEST ENV_DEST
 # shellcheck source=backend/bin/lib/node.sh
 source "$HERE/backend/bin/lib/node.sh"
 MARKETPLACE=dominus
+MARKET_DIR=$HOME/.local/share/dominus/current
 PLUGIN=dominus@$MARKETPLACE
 DIAGRAMS=diagram-pane@$MARKETPLACE
 
@@ -37,16 +43,20 @@ marketplace_dir() {
     console.log(m.installLocation ?? m.path ?? source ?? "")' "$1"
 }
 
+moved_market=0
 ensure_marketplace() {
   local claude where
   claude=$(claude_cmd)
   if ! where=$(marketplace_dir "$MARKETPLACE"); then
-    "$claude" plugin marketplace add "$HERE"
+    "$claude" plugin marketplace add "$MARKET_DIR"
     return
   fi
-  if [[ -n $where && $(readlink -f "$where") != "$(readlink -f "$HERE")" ]]; then
-    echo "    warning: Claude Code's $MARKETPLACE marketplace is $where, not this checkout, so its plugins come from there." >&2
-    echo "    To use this checkout: claude plugin marketplace remove $MARKETPLACE, then run ./install.sh again." >&2
+  if [[ -n $where && $where != "$MARKET_DIR" ]]; then
+    echo "==> Claude Code's $MARKETPLACE marketplace: $where -> $MARKET_DIR, so dominus update and dominus use move it too"
+    "$claude" plugin marketplace remove "$MARKETPLACE" || echo "    couldn't remove the old $MARKETPLACE marketplace: run claude plugin marketplace remove $MARKETPLACE" >&2
+    "$claude" plugin marketplace add "$MARKET_DIR"
+    moved_market=1
+    return
   fi
   "$claude" plugin marketplace update "$MARKETPLACE"
 }
@@ -74,28 +84,30 @@ install_toolkit() {
 }
 
 install_diagrams() {
-  echo "==> diagram-pane's npm packages (npm ci)"
-  (cd "$HERE/plugins/diagram-pane" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
+  if [[ $KIND == dev ]]; then
+    echo "==> diagram-pane's npm packages (npm ci)"
+    (cd "$HERE/plugins/diagram-pane" && PATH="$PATH:$(dirname "$NODE")" PUPPETEER_SKIP_DOWNLOAD=1 npm ci --omit=dev --no-audit --no-fund >/dev/null)
+  fi
   [[ " ${refresh[*]} " == *" $DIAGRAMS "* ]] || install_plugin "$DIAGRAMS"
 }
 
 usage() {
   cat <<'EOF'
-dominus installer.
+dominus installer. In a git checkout it installs that checkout (dev mode);
+in a release, the one-line installer runs it for you.
 
   ./install.sh                 asks what to set up (the first time), shows
                                what it will install, and installs it once you
                                say yes
   ./install.sh --reconfigure   asks every page again
   ./install.sh --yes           says yes to the review for you (no terminal)
+  ./install.sh --dev           the same as ./install.sh, in a checkout
   ./install.sh --links         only the links: no questions, sudo or installers
-  ./install.sh --desktop       only the desktop app (desktop/), and how to
-                               update it: its npm packages when they
-                               changed, a build, that build installed as a
-                               new version in ~/.local/share/dominus-desktop
-                               (old and new version printed), Dominus in the
-                               app menu, and on Ubuntu the AppArmor profile
-                               Electron needs to start (sudo, once)
+  ./install.sh --desktop       only the desktop app: in a checkout its npm
+                               packages when they changed and a build, then
+                               Dominus in the app menu (it runs dominus), and
+                               on Ubuntu the AppArmor profile Electron needs
+                               to start (sudo, once)
 
 The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
 whether to install the desktop app, then the editor it opens (with the
@@ -111,10 +123,14 @@ installed until you approve the review, and your own Claude settings are
 never touched. The Ghostty workspace (ghostty/) isn't installed from here:
 ghostty/README.md says how.
 
-Needs Node.js 24.15 or later, built with TypeScript support (the hub runs on
-it), on PATH or from fnm. Ubuntu's own nodejs package has no TypeScript.
+Needs Node.js 24.15 or later in a checkout, built with TypeScript support
+(the hub runs on it), on PATH or from fnm. Ubuntu's own nodejs package has no
+TypeScript. A release brings its own Node.
 
-~/.local/share/dominus becomes a link to this checkout. A file already in
+~/.local/share/dominus holds versions/ (each release, and dev: a link to the
+checkout) and current, a link to the one in use; ~/.local/bin/dominus opens,
+updates and restarts it (dominus --help). An old link from
+~/.local/share/dominus to a checkout becomes versions/dev. A folder already in
 the way is moved into a timestamped backup folder outside this checkout
 (~/.local/state/dominus/backups/<stamp>), so git clean never takes it.
   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
@@ -132,6 +148,7 @@ parse_args() {
   for a in "$@"; do
     case "$a" in
       --links) mode=links flags+=(--links) ;;
+      --dev) [[ $KIND == dev ]] || { echo "--dev needs a git checkout" >&2; exit 1; } ;;
       --desktop) mode=desktop ;;
       --reconfigure | --yes) flags+=("$a") ;;
       -h | --help)
@@ -139,7 +156,7 @@ parse_args() {
         exit 0
         ;;
       *)
-        echo "unknown argument: $a (--reconfigure, --yes, --links, --desktop)" >&2
+        echo "unknown argument: $a (--reconfigure, --yes, --dev, --links, --desktop)" >&2
         exit 1
         ;;
     esac
@@ -153,7 +170,7 @@ parse_args() {
 run_walkthrough() {
   local status=0
   if [[ $mode != links && -t 0 && -t 1 ]]; then ensure_prompts; fi
-  "$NODE" "$HERE/install/walkthrough/main.ts" --plan "$1" "${flags[@]}" || status=$?
+  "$NODE" "$HERE/install/walkthrough/main.ts" --plan "$1" --kind "$KIND" "${flags[@]}" || status=$?
   case $status in
     0) ;;
     10) exit 0 ;;
@@ -226,62 +243,33 @@ EOF
 install_plugins() {
   local id t
   if ((plugin || diagrams || ${#refresh[@]})); then ensure_marketplace; fi
+  if ((moved_market)); then
+    plugin=1 diagrams=1 refresh=()
+  fi
   if ((plugin)); then install_plugin "$PLUGIN"; fi
   if ((diagrams)); then install_diagrams; fi
   for id in "${refresh[@]}"; do refresh_plugin "$id"; done
   for t in "${toolkits[@]}"; do install_toolkit "$t"; done
 }
 
-desktop_root() { printf '%s\n' "$DEST/.local/share/dominus-desktop"; }
+OLD_DESKTOP=$DEST/.local/share/dominus-desktop
+LAUNCHER_FILE=$DEST/.local/share/applications/dominus.desktop
+DOMINUS_BIN=$DEST/.local/bin/dominus
 
-installed_desktop_version() {
-  local pkg
-  pkg=$(desktop_root)/current/app/package.json
-  if [[ -f $pkg ]]; then "$NODE" -p 'require(process.argv[1]).version' "$pkg"; fi
-}
-
-stage_desktop() {
-  local src=$HERE/desktop out=$1 prev tgz
-  mkdir -p "$out/pack" "$out/app" || return 1
-  (cd "$src" && PATH="$PATH:$(dirname "$NODE")" npm pack --silent --pack-destination "$out/pack" >/dev/null) || return 1
-  tgz=("$out"/pack/*.tgz)
-  tar -xzf "${tgz[0]}" -C "$out/app" --strip-components=1 || return 1
-  rm -r "$out/pack" || return 1
-  prev=$(desktop_root)/current/electron
-  if [[ -f $prev/version && $(cat "$prev/version") == "$(cat "$src/node_modules/electron/dist/version" 2>/dev/null)" ]]; then
-    cp -al "$(readlink -f "$prev")" "$out/electron"
+desktop_electron() {
+  if [[ $KIND == dev ]]; then
+    printf '%s\n' "$HERE/desktop/node_modules/electron/dist/electron"
   else
-    cp -a "$src/node_modules/electron/dist" "$out/electron"
+    printf '%s\n' "$HERE/desktop/electron/electron"
   fi
 }
 
-switch_desktop() {
-  local root versions keep v
-  root=$(desktop_root)
-  versions=$root/versions
-  keep=$(readlink -f "$root/current" 2>/dev/null || true)
-  ln -sfn "versions/${1##*/}" "$root/current.new"
-  mv -T "$root/current.new" "$root/current"
-  for v in "$versions"/*/; do
-    v=${v%/}
-    [[ $v == "$1" || $v == "$keep" ]] || rm -rf "$v"
-  done
-}
-
-write_desktop_runner() {
-  local root
-  root=$(desktop_root)
-  cat >"$root/dominus-desktop" <<EOF
-#!/bin/sh
-# Written by dominus's install.sh: starts the installed desktop app.
-v=\$(readlink -e "$root/current") || {
-  echo "dominus-desktop: nothing installed in $root: run ./install.sh --desktop in $HERE" >&2
-  exit 1
-}
-export DOMINUS_REPO="\${DOMINUS_REPO:-$HERE}" DOMINUS_ENV_FILE="\${DOMINUS_ENV_FILE:-$ENV_DEST}"
-exec "\$v/electron/electron" "\$v/app" "\$@"
-EOF
-  chmod +x "$root/dominus-desktop"
+electron_profile() {
+  if [[ $KIND == dev ]]; then
+    printf 'dominus-dev %s\n' "$HERE/desktop/node_modules/electron/dist/electron"
+  else
+    printf 'dominus %s\n' "$DEST/.local/share/dominus/versions/*/desktop/electron/electron"
+  fi
 }
 
 session_data_dirs() {
@@ -290,96 +278,95 @@ session_data_dirs() {
   printf '%s\n' "${dirs:-${XDG_DATA_DIRS-}}"
 }
 
-install_desktop() {
-  local dir=$HERE/desktop apps=$DEST/.local/share/applications icons=$DEST/.local/share/icons/hicolor/scalable/apps
-  local root old new version_dir
-  root=$(desktop_root)
+build_desktop() {
+  local dir=$HERE/desktop
   if [[ $1 == install ]]; then
     echo "==> [desktop] npm ci"
-    (cd "$dir" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund)
+    (cd "$dir" && PATH="$PATH:$(dirname "$NODE")" npm ci --no-audit --no-fund) || return 1
   fi
   echo "==> [desktop] build"
-  (cd "$dir" && "$NODE" build.mjs)
+  (cd "$dir" && "$NODE" build.mjs) || return 1
   if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
     echo "==> [desktop] fetching Electron's binary"
-    (cd "$dir" && "$NODE" node_modules/electron/install.js)
+    (cd "$dir" && "$NODE" node_modules/electron/install.js) || return 1
   fi
   if [[ ! -x $dir/node_modules/electron/dist/electron ]]; then
     echo "Electron's binary isn't in $dir/node_modules/electron/dist: run node node_modules/electron/install.js there and look at what it says" >&2
     return 1
   fi
-  old=$(installed_desktop_version)
-  new=$("$NODE" -p 'require(process.argv[1]).version' "$dir/package.json")
-  echo "==> [desktop] install $new -> $root"
-  mkdir -p "$root/versions"
-  version_dir=$(mktemp -d "$root/versions/$new-$(date +%Y%m%d%H%M%S)-XXXX")
-  chmod 755 "$version_dir"
-  if ! stage_desktop "$version_dir" || ! allow_electron_sandbox "$root/versions/*/electron/electron"; then
-    rm -rf "$version_dir"
-    echo "Couldn't install the desktop app: the version in use (${old:-none}) is left as it was" >&2
+}
+
+install_desktop() {
+  local apps icons name glob version
+  apps=$(dirname "$LAUNCHER_FILE")
+  icons=$DEST/.local/share/icons/hicolor/scalable/apps
+  if [[ $KIND == dev ]]; then
+    build_desktop "$1" || return 1
+  elif [[ ! -x $(desktop_electron) ]]; then
+    echo "This release has no desktop app ($(desktop_electron) is missing)" >&2
     return 1
   fi
-  write_desktop_runner
-  switch_desktop "$version_dir"
+  read -r name glob < <(electron_profile)
+  allow_electron_sandbox "$name" "$glob" || return 1
   mkdir -p "$apps" "$icons"
   ln -sfn "$HERE/theme/dominus.svg" "$icons/dominus.svg"
-  cat >"$apps/dominus.desktop" <<EOF
+  cat >"$LAUNCHER_FILE" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Dominus
 Comment=Your Claude agents, monitors and approvals
-Exec="$root/dominus-desktop"
+Exec="$DOMINUS_BIN"
 Icon=dominus
 Terminal=false
 StartupWMClass=dominus-desktop
 Categories=Development;
 EOF
+  if [[ -d $OLD_DESKTOP ]]; then
+    rm -rf "$OLD_DESKTOP"
+    echo "  remove  ~/.local/share/dominus-desktop (the app now lives in each version)"
+  fi
   if command -v kbuildsycoca6 >/dev/null && ! XDG_DATA_DIRS=$(session_data_dirs) kbuildsycoca6 >/dev/null 2>&1; then
     echo "KDE's app cache didn't refresh: run kbuildsycoca6 to see the new icon" >&2
   fi
   if command -v dbus-send >/dev/null && ! dbus-send --session --type=signal /KIconLoader org.kde.KIconLoader.iconChanged int32:0 2>/dev/null; then
     echo "KDE wasn't told the icon changed: log out and in to see it" >&2
   fi
-  if [[ -z $old ]]; then
-    echo "==> Done: Dominus desktop $new is in the app menu ($apps/dominus.desktop)"
-  else
-    echo "==> Done: Dominus desktop $old -> $new (an open window runs $old until you start it again)"
-  fi
+  version=$(cat "$HERE/VERSION" 2>/dev/null || echo "?")
+  echo "==> Done: Dominus desktop $version is in the app menu ($LAUNCHER_FILE); dominus opens it, dominus restart restarts it"
 }
 
 remove_desktop() {
-  local launcher=$DEST/.local/share/applications/dominus.desktop root
-  root=$(desktop_root)
-  if grep -qsF -e "\"$HERE/desktop/" -e "\"$root/" "$launcher"; then
-    rm "$launcher"
+  if grep -qsF -e "\"$HERE/desktop/" -e "\"$OLD_DESKTOP/" -e "\"$DOMINUS_BIN\"" "$LAUNCHER_FILE"; then
+    rm "$LAUNCHER_FILE"
     echo "  unlink  ~/.local/share/applications/dominus.desktop (the desktop app is turned off)"
   fi
-  if [[ -d $root ]]; then
-    rm -rf "$root"
+  if [[ -d $OLD_DESKTOP ]]; then
+    rm -rf "$OLD_DESKTOP"
     echo "  remove  ~/.local/share/dominus-desktop (the desktop app is turned off)"
   fi
 }
 
 allow_electron_sandbox() {
-  local bin=$1 profile=/etc/apparmor.d/dominus
+  local name=$1 bin=$2 profile=/etc/apparmor.d/$1
   [[ $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null) == 1 ]] || return 0
   if grep -qsF "\"$bin\"" "$profile"; then return 0; fi
   echo "==> [desktop] AppArmor profile so Electron can sandbox itself: $profile (sudo)"
   if ! sudo tee "$profile" >/dev/null <<EOF || ! sudo apparmor_parser -r "$profile"; then
-# Written by dominus's install.sh --desktop. Like Ubuntu's profile for VS
-# Code, it allows everything and only lets Electron make the user namespaces
-# its sandbox needs.
+# Written by dominus's install.sh. Like Ubuntu's profile for VS Code, it
+# allows everything and only lets Electron make the user namespaces its
+# sandbox needs. A release's path is a glob over every installed version,
+# so an update needs no sudo.
 
 abi <abi/4.0>,
 include <tunables/global>
 
-profile dominus "$bin" flags=(unconfined) {
+profile $name "$bin" flags=(unconfined) {
   userns,
 
-  include if exists <local/dominus>
+  include if exists <local/$name>
 }
 EOF
-    echo "Electron can't start without that profile: run ./install.sh --desktop again where sudo works" >&2
+    echo "Electron can't start without that profile: run the installer again where sudo works" >&2
     return 1
   fi
 }
@@ -391,7 +378,9 @@ main() {
     exit 1
   fi
   if [[ $mode == desktop ]]; then
-    if [[ $HERE/desktop/node_modules/.package-lock.json -nt $HERE/desktop/package-lock.json ]]; then
+    if [[ $KIND == release ]]; then
+      install_desktop keep
+    elif [[ $HERE/desktop/node_modules/.package-lock.json -nt $HERE/desktop/package-lock.json ]]; then
       install_desktop build
     else
       install_desktop install
@@ -403,7 +392,7 @@ main() {
   run_walkthrough "$plan"
   read_plan "$plan"
   install_system
-  echo "==> [dominus] link -> $DEST"
+  echo "==> [dominus] $KIND install -> $DEST/.local/share/dominus"
   bash "$HERE/install/links.sh"
   install_plugins
   case $desktop in

@@ -123,14 +123,14 @@ test('the review lists each step and totals what apt fetches', () => {
     "  diagram-pane for the desktop app's Diagrams, with mermaid-cli from npm",
     '  pr-review-toolkit from claude-plugins-official, for the reviewer’s general pass',
     '  playwright from claude-plugins-official, for the tester’s browser',
-    'Desktop app built from desktop/, installed in ~/.local/share/dominus-desktop',
+    'Desktop app built in desktop/, run from this checkout',
     '  Electron and its npm packages npm ci',
-    '  Dominus in the app menu ~/.local/share/applications',
+    '  Dominus in the app menu ~/.local/share/applications, it runs ~/.local/bin/dominus',
     '',
     'Need to get 1.1 MB of archives. After this operation, 3.4 MB of additional disk space will be used.',
     '',
     'Diagrams render with Google Chrome: install it yourself (/usr/bin/google-chrome).',
-    'Also links ~/.local/share/dominus to this checkout. Your own Claude settings aren’t touched.',
+    'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched.',
   ])
 })
 
@@ -149,7 +149,7 @@ test('Electron with no AppArmor profile yet is an install to approve, with the s
   assert.deepEqual([p.desktop, p.apparmor], ['install', true])
   assert.ok(!nothingToInstall(p))
   const lines = reviewLines(p, done).map(l => [l.text, l.dim].filter(Boolean).join(' '))
-  assert.ok(lines.includes('  AppArmor profile /etc/apparmor.d/dominus, so Electron can start (sudo)'), lines.join('\n'))
+  assert.ok(lines.includes('  AppArmor profile /etc/apparmor.d/dominus-dev, so Electron can start (sudo)'), lines.join('\n'))
 })
 
 test('install.sh reads one step a line', () => {

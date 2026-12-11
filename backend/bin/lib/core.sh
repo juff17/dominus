@@ -15,6 +15,10 @@ tab_server() {
 find_node() {
   NODE=''
   local on_path='' cached='' n
+  if n=$(bundled_node) && node_runs_ts "$n"; then
+    NODE=$n
+    return 0
+  fi
   hash node 2>/dev/null && on_path=${BASH_CMDS[node]}
   { IFS= read -r -d '' cached <"$AH_LAYOUT_CACHE/node"; } 2>/dev/null
   while [[ $cached == *$'\n' ]]; do cached=${cached%$'\n'}; done
@@ -101,6 +105,7 @@ copy_env_example() {
   local example=$root/.env.example env=${2:-${DOMINUS_ENV_FILE:-$root/.env}}
   [[ -e $example ]] || return 0
   if [[ ! -e $env ]]; then
+    mkdir -p "$(dirname "$env")"
     (umask 077 && cp "$example" "$env")
     chmod 600 "$env"
     echo "  copied  .env from .env.example: fill in the JIRA_ lines for Tickets"

@@ -4,18 +4,41 @@ set -e
 repo=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 data="$DEST/.local/share"
+root="$data/dominus"
 mkdir -p "$data"
-if [ -e "$data/dominus" ] && [ ! -L "$data/dominus" ]; then
+if [ -L "$root" ]; then
+  was=$(readlink "$root")
+  rm "$root"
+  echo "  unlink  ~/.local/share/dominus (it linked to $was; it's a folder of versions now)"
+elif [ -e "$root" ] && [ ! -d "$root/versions" ]; then
   mkdir -p "$BACKUP_ROOT"
-  mv "$data/dominus" "$BACKUP_ROOT/dominus"
+  mv "$root" "$BACKUP_ROOT/dominus"
   echo "  backup  ~/.local/share/dominus -> ${BACKUP_ROOT/#$HOME/\~}/dominus"
 fi
-if [ "$(readlink "$data/dominus" 2>/dev/null)" = "$repo" ]; then
-  echo "  ok      ~/.local/share/dominus"
+mkdir -p "$root/versions"
+
+if [ -e "$repo/.git" ]; then
+  name=dev
+  if [ "$(readlink "$root/versions/dev" 2>/dev/null)" = "$repo" ]; then
+    echo "  ok      ~/.local/share/dominus/versions/dev"
+  else
+    ln -sfn "$repo" "$root/versions/dev"
+    echo "  link    ~/.local/share/dominus/versions/dev (this checkout)"
+  fi
 else
-  ln -sfn "$repo" "$data/dominus"
-  echo "  link    ~/.local/share/dominus (this checkout)"
+  name=$(basename "$repo")
 fi
+if [ "$(readlink "$root/current" 2>/dev/null)" = "versions/$name" ]; then
+  echo "  ok      ~/.local/share/dominus/current -> versions/$name"
+else
+  ln -sfn "versions/$name" "$root/current.new"
+  mv -T "$root/current.new" "$root/current"
+  echo "  link    ~/.local/share/dominus/current -> versions/$name"
+fi
+ln -sfn current/backend "$root/backend"
+mkdir -p "$DEST/.local/bin"
+ln -sfn "$root/current/backend/bin/dominus" "$DEST/.local/bin/dominus"
+echo "  link    ~/.local/bin/dominus"
 
 widget="$DEST/.local/share/plasma/plasmoids/dev.dotfiles.agents"
 if [ -L "$widget" ] && [ "$(readlink "$widget")" = "$repo/plasmoid/dev.dotfiles.agents" ]; then

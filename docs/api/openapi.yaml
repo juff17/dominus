@@ -74,7 +74,7 @@ paths:
       operationId: getHealth
       x-scope: public
       security: []
-      summary: Whether dominusd is up, and which API version it serves
+      summary: Whether dominusd is up, which API version it serves, and which release it runs
       tags: [State]
       responses:
         '200':
@@ -1806,9 +1806,10 @@ components:
 
     Health:
       type: object
-      required: [version, pid, agentdAt, streams]
+      required: [version, build, pid, agentdAt, streams]
       properties:
-        version: { type: string }
+        version: { type: string, description: The API version }
+        build: { type: string, description: "The Dominus release dominusd runs (VERSION at the install's root, such as 2.1.0); the desktop app compares it with its own" }
         pid: { type: integer }
         agentdAt: { type: number, description: When the agent watch last wrote its state; 0 for never }
         streams: { type: integer, description: Event streams open now }

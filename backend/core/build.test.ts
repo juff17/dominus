@@ -52,3 +52,18 @@ test('onNewBuild says once that the commit moved, and never without one', async 
   await new Promise(r => setTimeout(r, 20))
   assert.equal(none, false)
 })
+
+test('a release follows the current link: it moves when an update or dominus use moves it', async () => {
+  const { releaseBuild, installBuild } = await import('./build.ts')
+  const { symlinkSync, renameSync } = await import('node:fs')
+  const install = join(root, 'install')
+  for (const v of ['2.1.0', '2.2.0']) mkdirSync(join(install, 'versions', v), { recursive: true })
+  symlinkSync(join('versions', '2.1.0'), join(install, 'current'))
+  const repo = join(install, 'versions', '2.1.0')
+  assert.equal(releaseBuild(repo), join(install, 'versions', '2.1.0'))
+  assert.equal(installBuild(repo), join(install, 'versions', '2.1.0'))
+  symlinkSync(join('versions', '2.2.0'), join(install, 'current.new'))
+  renameSync(join(install, 'current.new'), join(install, 'current'))
+  assert.equal(releaseBuild(repo), join(install, 'versions', '2.2.0'))
+  assert.equal(releaseBuild(join(root, 'repo')), '', 'a checkout follows its commit instead')
+})

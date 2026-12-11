@@ -19,6 +19,7 @@
     "mcpToken": { "dir": "run", "path": "mcp.token", "override": "DOMINUS_MCP_TOKEN_FILE" },
     "apiTokens": { "dir": "state", "path": "api-tokens.json" },
     "dominusdPid": { "dir": "run", "path": "dominusd.pid" },
+    "desktopPid": { "dir": "run", "path": "desktop.pid" },
     "claude": { "dir": "layoutCache", "path": "claude" }
   },
   "sockets": {

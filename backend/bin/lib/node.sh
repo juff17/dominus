@@ -44,8 +44,19 @@ fnm_nodes() {
   done | sort -rV
 }
 
+bundled_node() {
+  local n
+  n=$(readlink -f "${BASH_SOURCE[0]}")
+  n=${n%/backend/bin/lib/node.sh}/node/bin/node
+  [[ -x $n ]] && printf '%s\n' "$n"
+}
+
 usable_node() {
   local n
+  if n=$(bundled_node) && node_fits "$n"; then
+    printf '%s\n' "$n"
+    return 0
+  fi
   if n=$(command -v node) && node_fits "$n"; then
     printf '%s\n' "$n"
     return 0
