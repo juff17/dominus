@@ -96,10 +96,10 @@ it again; running the curl line again asks only questions added since.
 ```text
 ~/.local/share/dominus/
   versions/
-    2.1.0/            a release: backend, plugins, desktop app, Electron, Node 24
-    2.2.0/
+    0.1.0/            a release: backend, plugins, desktop app, Electron, Node 24
+    0.2.0/
     dev -> checkout   only when you run from a checkout
-  current -> versions/2.2.0
+  current -> versions/0.2.0
   backend -> current/backend
 ~/.local/bin/dominus -> ~/.local/share/dominus/current/backend/bin/dominus
 ```
@@ -144,7 +144,7 @@ A release is a tag on one commit plus a tarball on GitHub Releases. Commits on m
 user until a release is made. One command does it, on main and up to date:
 
 ```bash
-scripts/release.sh minor      # or patch, major, 2.3.0
+scripts/release.sh minor      # or patch, major, 0.3.0
 ```
 
 It bumps `VERSION`, the desktop app's and both plugins' versions, turns `## [Unreleased]` in

@@ -217,7 +217,7 @@ case ${1:-} in
     rm -rf "$src"
     ;;
   --publish-only)
-    [[ ${2:-} == v* ]] || die "--publish-only needs a tag, such as v2.1.0"
+    [[ ${2:-} == v* ]] || die "--publish-only needs a tag, such as v0.1.0"
     git -C "$ROOT" rev-parse -q --verify "refs/tags/$2" >/dev/null || die "no tag $2 here"
     build_tag "$2"
     publish "$2"

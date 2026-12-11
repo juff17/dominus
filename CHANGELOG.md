@@ -14,3 +14,4 @@ release's version and date, and uses the section as the GitHub Release's notes.
 - The desktop app shows when a new release is out, and when it and dominusd, or Claude Code's
   plugin, run different versions. `/v1/health` reports dominusd's `build`.
 - `scripts/release.sh` makes a release in one command, publishing the GitHub Release last.
+- One version for the whole of Dominus: the desktop app and both plugins restart at 0.0.1, and the first release is 0.1.0.
