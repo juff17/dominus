@@ -84,20 +84,15 @@ words() {
   echo "$1"
 }
 
-copy_prompt_examples() {
-  local src=${1:-$DOMINUS_BACKEND/prompts} dest=${2:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/prompts} example name old
-  mkdir -p "$dest"
-  for example in "$src"/*.md.example; do
-    [[ -e $example ]] || continue
-    name=$(basename "${example%.example}")
-    [[ -e $dest/$name ]] && continue
-    old=$(readlink -f "$src/$name" 2>/dev/null)
-    if [[ -n $old && -f $old ]]; then
-      cp "$old" "$dest/$name"
-    else
-      cp "$example" "$dest/$name"
+drop_blank_prompts() {
+  local dest=${1:-${XDG_CONFIG_HOME:-$HOME/.config}/dominus/prompts} name dropped=0
+  for name in task todo-handoff ticket review test; do
+    if [[ -f $dest/$name.md && ! -L $dest/$name.md && ! -s $dest/$name.md ]]; then
+      rm -f "$dest/$name.md"
+      dropped=$((dropped + 1))
     fi
   done
+  echo "$dropped"
 }
 
 copy_env_example() {

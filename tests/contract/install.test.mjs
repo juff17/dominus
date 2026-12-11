@@ -284,12 +284,17 @@ test('a dry run (DOMINUS_TARGET with --links) writes only under the target', () 
     box,
     answers: null,
     env: { DOMINUS_TARGET: target, DOMINUS_ENV_FILE: undefined },
-    before: b => b.write(join(target, '.local', 'share', 'dominus', 'note'), 'mine\n'),
+    before: b => {
+      b.write(join(target, '.local', 'share', 'dominus', 'note'), 'mine\n')
+      b.write(join(target, '.config', 'dominus', 'prompts', 'task.md'), '')
+      b.write(join(target, '.config', 'dominus', 'prompts', 'ticket.md'), 'my ticket rules\n')
+    },
   })
   try {
     assert.equal(r.status, 0, r.stderr)
     assertDevLayout(target)
-    assert.ok(existsSync(join(target, '.config', 'dominus', 'prompts', 'task.md')), 'prompts under the target')
+    assert.ok(!existsSync(join(target, '.config', 'dominus', 'prompts', 'task.md')), 'a blank prompt file is dropped')
+    assert.equal(readFileSync(join(target, '.config', 'dominus', 'prompts', 'ticket.md'), 'utf8'), 'my ticket rules\n', 'your instructions are kept')
     assert.ok(existsSync(join(target, '.env')), '.env under the target')
     assert.ok(existsSync(join(onlyBackup(join(target, '.local', 'state', 'dominus', 'backups')), 'dominus', 'note')))
     for (const real of [join(box.config, 'dominus'), join(box.state, 'dominus'), join(box.home, '.config'), join(box.home, '.local')])

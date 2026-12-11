@@ -26,7 +26,7 @@ type Row = {
   maxAuthors?: number
 }
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
-type Prompt = { id: string; path: string; body: string }
+type Prompt = { id: string; path: string; body: string; default: string; custom: boolean }
 
 const PROMPT_NAME: Record<string, string> = { general: 'Your instructions for every agent', task: 'Your instructions', 'todo-handoff': 'Your instructions for a todo', ticket: 'Your instructions for a ticket', review: 'Your instructions for a reviewer', test: 'Your instructions for a tester' }
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
@@ -237,34 +237,40 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
 }
 
 function PromptRow({ id, label }: { id: string; label: string }) {
-  const { data } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
+  const { data, reload } = useApi<{ prompts: Prompt[] }>('/v1/prompts')
   const p = data?.prompts.find(x => x.id === id)
-  const [open, setOpen] = useState(false)
   const [body, setBody] = useState('')
   useEffect(() => setBody(p?.body ?? ''), [p?.body])
+  const save = async () => {
+    if (!p || body === p.body) return
+    const res = messageOf(await call('PUT', `/v1/prompts/${enc(id)}`, { body }))
+    if (!res.isOk) {
+      say(res)
+      setBody(p.body)
+    }
+    reload()
+  }
+  const reset = async () => {
+    const res = messageOf(await call('DELETE', `/v1/prompts/${enc(id)}`))
+    if (!res.isOk) say(res)
+    reload()
+  }
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+    <div data-prompt={id} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <b style={{ fontWeight: 600 }}>{label}</b>
           <span class="sub" style={{ fontSize: 12 }}>
-            Added to every new agent’s first prompt. <span class="mono">{p?.path}</span>
+            Added to every new agent’s first prompt. {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
           </span>
         </div>
-        <button type="button" class="b b-line" onClick={() => setOpen(o => !o)}>
-          {open ? 'Close' : 'Edit'}
-        </button>
+        {p?.custom && (
+          <button type="button" class="b b-line" onClick={() => void reset()}>
+            Reset to default
+          </button>
+        )}
       </div>
-      {open && (
-        <>
-          <textarea class="textarea mono" aria-label={`${label} text`} rows={10} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} style={{ fontSize: 12 }} />
-          <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
-            <button type="button" class="b b-fill" onClick={() => void act('PUT', `/v1/prompts/${enc(id)}`, { body }).then(r => r.isOk && setOpen(false))}>
-              Save
-            </button>
-          </div>
-        </>
-      )}
+      <textarea class="textarea mono" aria-label={`${label} text`} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} style={{ fontSize: 12 }} />
     </div>
   )
 }

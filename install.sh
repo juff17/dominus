@@ -135,8 +135,8 @@ the way is moved into a timestamped backup folder outside this checkout
 (~/.local/state/dominus/backups/<stamp>), so git clean never takes it.
   DOMINUS_TARGET=/path  with --links: a dry run that writes only under this,
                         standing in for $HOME: the links, the backups, the
-                        prompts (.config/dominus/prompts) and the
-                        copy of .env.example (.env)
+                        blank prompt files it drops (.config/dominus/prompts)
+                        and the copy of .env.example (.env)
   DOMINUS_BACKUP=/path  backup root (default ~/.local/state/dominus/backups)
 EOF
 }

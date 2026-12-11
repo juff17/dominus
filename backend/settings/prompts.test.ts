@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { tmpdir } from 'node:os'
@@ -8,7 +8,7 @@ import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
 import { GENERAL } from '../core/prompts/shared.ts'
-import { AGENTS, type PromptId, bodyOf, compose, fileOf, instructions, promptsDir } from './prompts.ts'
+import { AGENTS, type PromptId, bodyOf, compose, fileOf, instructions, promptsDir, resetPrompt, savePrompt, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
 beforeEach(() => {
@@ -72,46 +72,32 @@ test('the general prompt is the built-in rule until you save your own, which eve
   assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv.at(-1), '/dominus:pr-babysit https://x/pull/1')
 })
 
-const REPO_PROMPTS = fileURLToPath(new URL('../prompts', import.meta.url))
-
-test('the repo keeps an example for each agent’s instructions, with nothing to send', () => {
-  for (const id of AGENTS) {
-    const example = join(REPO_PROMPTS, `${id}.md.example`)
-    assert.ok(existsSync(example), example)
-    process.env.AGENT_HUB_PROMPTS = mkdtempSync(join(tmpdir(), 'prompts-'))
-    writeFileSync(fileOf(id), readFileSync(example))
-    assert.equal(instructions(id), '', `${id}.md.example is only a comment`)
-  }
+test('saving writes a file only when it differs from the default, and reset puts the default back', () => {
+  assert.deepEqual(viewOf('task'), { id: 'task', path: fileOf('task'), body: '', default: '', custom: false })
+  assert.equal(savePrompt('task', 'Run the tests.').custom, true)
+  assert.equal(readFileSync(fileOf('task'), 'utf8'), 'Run the tests.')
+  assert.equal(savePrompt('task', '').custom, false, 'a blank agent prompt is the default, so no file')
+  assert.ok(!existsSync(fileOf('task')))
+  assert.equal(savePrompt('general', '').custom, true, 'an emptied general prompt is a choice: it sends nothing')
+  assert.equal(viewOf('general').body, '')
+  const back = resetPrompt('general')
+  assert.equal(back.custom, false)
+  assert.equal(back.body, GENERAL)
+  assert.equal(savePrompt('general', GENERAL).custom, false, 'the default text keeps following Dominus')
+  assert.equal(resetPrompt('review').custom, false, 'reset with no file is fine')
 })
 
-test('install copies the examples once to the config folder, leaving your own files alone', () => {
-  const src = mkdtempSync(join(tmpdir(), 'prompts-'))
+test('install drops the blank prompt files older installs copied, and keeps every other file', () => {
   const dest = join(mkdtempSync(join(tmpdir(), 'config-')), 'dominus', 'prompts')
-  writeFileSync(join(src, 'task.md.example'), 'example task')
-  writeFileSync(join(src, 'todo-handoff.md.example'), 'example hand-off')
-  const lib = fileURLToPath(new URL('../bin/dominus-lib.sh', import.meta.url))
-  const copy = () => execFileSync('bash', ['-c', 'source "$1"; copy_prompt_examples "$2" "$3"', 'bash', lib, src, dest])
   mkdirSync(dest, { recursive: true })
-  writeFileSync(join(dest, 'todo-handoff.md'), 'mine')
-  copy()
-  assert.equal(readFileSync(join(dest, 'task.md'), 'utf8'), 'example task')
-  assert.equal(readFileSync(join(dest, 'todo-handoff.md'), 'utf8'), 'mine')
-  writeFileSync(join(dest, 'task.md'), 'edited')
-  copy()
-  assert.equal(readFileSync(join(dest, 'task.md'), 'utf8'), 'edited', 'a second install keeps your edits')
-})
-
-test('install copies the instructions an older install kept beside the examples, through a link too, and leaves them', () => {
-  const repo = mkdtempSync(join(tmpdir(), 'prompts-'))
-  const links = mkdtempSync(join(tmpdir(), 'links-'))
-  const dest = join(mkdtempSync(join(tmpdir(), 'config-')), 'dominus', 'prompts')
-  writeFileSync(join(repo, 'task.md'), 'my task rules')
-  writeFileSync(join(links, 'task.md.example'), 'example task')
-  symlinkSync(join(repo, 'task.md'), join(links, 'task.md'))
+  for (const id of AGENTS) writeFileSync(join(dest, `${id}.md`), '')
+  writeFileSync(join(dest, 'ticket.md'), 'my ticket rules')
+  writeFileSync(join(dest, 'general.md'), '')
   const lib = fileURLToPath(new URL('../bin/dominus-lib.sh', import.meta.url))
-  execFileSync('bash', ['-c', 'source "$1"; copy_prompt_examples "$2" "$3"', 'bash', lib, links, dest])
-  assert.equal(readFileSync(join(dest, 'task.md'), 'utf8'), 'my task rules')
-  assert.equal(readFileSync(join(repo, 'task.md'), 'utf8'), 'my task rules', 'copied, never moved: an install with another HOME must not take it')
+  const drop = () => execFileSync('bash', ['-c', 'source "$1"; drop_blank_prompts "$2"', 'bash', lib, dest], { encoding: 'utf8' }).trim()
+  assert.equal(drop(), String(AGENTS.length - 1))
+  assert.deepEqual(readdirSync(dest).sort(), ['general.md', 'ticket.md'], 'an emptied general prompt means send nothing, so it stays')
+  assert.equal(drop(), '0')
 })
 
 test('your instructions live in the config folder, outside the repo', () => {

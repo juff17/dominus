@@ -1,9 +1,6 @@
-import { mkdirSync } from 'node:fs'
-import { dirname } from 'node:path'
-import { writeAtomic } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
-import { PROMPTS as PROMPT_IDS, type PromptFile, bodyOf, fileOf } from '../settings/prompts.ts'
+import { PROMPTS as PROMPT_IDS, type PromptFile, fileOf, resetPrompt, savePrompt, viewOf } from '../settings/prompts.ts'
 import { problemWith, terminalOf } from '../settings/terminal.ts'
 import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
@@ -43,7 +40,10 @@ function check(o: Record<string, unknown>): SettingRow[] {
   return rows
 }
 
-const isPrompt = (id: string): id is PromptFile => (PROMPT_IDS as readonly string[]).includes(id)
+function promptOf(id: string): PromptFile {
+  if (!(PROMPT_IDS as readonly string[]).includes(id)) throw notFound(t('desktop.api.noPrompt', { id }))
+  return id as PromptFile
+}
 
 export function settingsRoutes(ctx: Context): Route[] {
   ctx.resource('/v1/settings', () => fileVersion(settingsFile()))
@@ -81,24 +81,21 @@ export function settingsRoutes(ctx: Context): Route[] {
       return ok(settingsView())
     }),
 
-    route('GET', '/v1/prompts', 'read', () =>
-      ok({
-        prompts: PROMPT_IDS.map(id => {
-          return { id, path: fileOf(id), body: bodyOf(id) }
-        }),
-      }),
-    ),
+    route('GET', '/v1/prompts', 'read', () => ok({ prompts: PROMPT_IDS.map(viewOf) })),
 
     route('PUT', '/v1/prompts/{promptId}', 'admin', async req => {
-      const id = req.params.promptId
-      if (!isPrompt(id)) throw notFound(t('desktop.api.noPrompt', { id }))
+      const id = promptOf(req.params.promptId)
       const body = str(objectBody(await req.body()), 'body', { required: true, empty: true }) ?? ''
-      const path = fileOf(id)
-      mkdirSync(dirname(path), { recursive: true })
-      writeAtomic(path, body)
-      ctx.log.info('prompt saved', { id, chars: body.length })
-      return ok({ id, path, body })
+      const view = savePrompt(id, body)
+      ctx.log.info('prompt saved', { id, chars: body.length, custom: view.custom })
+      return ok(view)
     }),
 
+    route('DELETE', '/v1/prompts/{promptId}', 'admin', req => {
+      const id = promptOf(req.params.promptId)
+      const view = resetPrompt(id)
+      ctx.log.info('prompt reset', { id })
+      return ok(view)
+    }),
   ]
 }

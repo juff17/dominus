@@ -1684,7 +1684,7 @@ paths:
     put:
       operationId: savePrompt
       x-scope: admin
-      summary: Save one prompt file
+      summary: Save one prompt file; text equal to the default removes the file
       tags: [Settings]
       parameters:
         - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, task, todo-handoff, ticket, review, test] } }
@@ -1707,6 +1707,22 @@ paths:
               schema: { $ref: '#/components/schemas/Prompt' }
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: resetPrompt
+      x-scope: admin
+      summary: Put one prompt back to its default by removing its file
+      tags: [Settings]
+      parameters:
+        - { in: path, name: promptId, required: true, schema: { type: string, enum: [general, task, todo-handoff, ticket, review, test] } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Reset
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Prompt' }
+        '404': { $ref: '#/components/responses/Problem' }
 
   /v1/images:
     post:
@@ -3040,8 +3056,10 @@ components:
 
     Prompt:
       type: object
-      required: [id, path, body]
+      required: [id, path, body, default, custom]
       properties:
         id: { type: string, enum: [general, task, todo-handoff, ticket, review, test] }
         path: { type: string }
         body: { type: string }
+        default: { type: string }
+        custom: { type: boolean, description: The file exists, so this text replaces the default }

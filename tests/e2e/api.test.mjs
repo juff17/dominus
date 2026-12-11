@@ -690,9 +690,14 @@ test('prompts', async () => {
   assert.deepEqual(prompts.map(p => p.id), ['general', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
   assert.match(prompts[0].body, /^Never add code comments/, 'the general prompt opens with its default')
   assert.equal(prompts[1].body, '', 'the others open blank')
+  assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
+  assert.equal(saved.custom, true)
   assert.equal(readFileSync(saved.path, 'utf8'), 'Be brief.\n')
   assert.equal((await get('/v1/prompts')).body.prompts.find(p => p.id === 'review').body, 'Be brief.\n')
+  const reset = (await del('/v1/prompts/review')).body
+  assert.deepEqual([reset.custom, reset.body, existsSync(saved.path)], [false, '', false])
+  assert.equal((await del('/v1/prompts/nope')).status, 404)
   assert.equal((await put('/v1/prompts/nope', { body: 'x' })).status, 404)
   assert.equal((await put('/v1/prompts/task', {})).status, 422)
 })

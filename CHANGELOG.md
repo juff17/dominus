@@ -5,6 +5,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Settings edits your instructions like any other setting: the text box saves when you leave it,
+  a prompt file exists only while it differs from the default, and Reset to default removes it.
+  Install no longer copies blank `prompts/*.md` files and removes the ones older installs left.
 - Diagrams draw with Dominus's own Electron instead of Google Chrome: diagram-pane needs only
   `mermaid` from npm, the desktop app's Diagrams draws each one from its source, and Electron (with
   its AppArmor profile on Ubuntu) is set up even when the desktop app is unticked.

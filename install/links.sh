@@ -48,8 +48,8 @@ fi
 
 source "$repo/backend/bin/dominus-lib.sh"
 
-copy_prompt_examples "$repo/backend/prompts" "$PROMPTS_DEST"
-echo "  copied  any missing prompts/*.md from their .example to ${PROMPTS_DEST/#$HOME/\~}"
+dropped=$(drop_blank_prompts "$PROMPTS_DEST")
+if [ "$dropped" != 0 ]; then echo "  removed $dropped blank prompts/*.md from ${PROMPTS_DEST/#$HOME/\~}: Settings edits your instructions"; fi
 copy_env_example "$repo" "$ENV_DEST"
 
 if [ "$DEST" = "$HOME" ] && pid=$(cat "$AH_DOMINUSD_PID" 2>/dev/null) &&

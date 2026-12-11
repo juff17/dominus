@@ -1,7 +1,8 @@
+import { existsSync, mkdirSync, rmSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 
-import { readTextFile } from '../core/json.ts'
+import { readTextFile, writeAtomic } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { oneLine } from '../core/plain.ts'
 import { GENERAL } from '../core/prompts/shared.ts'
@@ -22,6 +23,22 @@ export const fileOf = (id: PromptFile): string => join(promptsDir(), `${id}.md`)
 export const defaultOf = (id: PromptFile): string => (id === 'general' ? GENERAL : '')
 
 export const bodyOf = (id: PromptFile): string => readTextFile(fileOf(id), log, 'prompt file unreadable') ?? defaultOf(id)
+
+export type PromptView = { id: PromptFile; path: string; body: string; default: string; custom: boolean }
+
+export const viewOf = (id: PromptFile): PromptView => ({ id, path: fileOf(id), body: bodyOf(id), default: defaultOf(id), custom: existsSync(fileOf(id)) })
+
+export function savePrompt(id: PromptFile, body: string): PromptView {
+  if (body === defaultOf(id)) return resetPrompt(id)
+  mkdirSync(dirname(fileOf(id)), { recursive: true })
+  writeAtomic(fileOf(id), body)
+  return viewOf(id)
+}
+
+export function resetPrompt(id: PromptFile): PromptView {
+  rmSync(fileOf(id), { force: true })
+  return viewOf(id)
+}
 
 export function instructions(id: PromptFile): string {
   const body = bodyOf(id)
