@@ -52,6 +52,10 @@ test('the app draws its own title bar: the screen shown, and the window buttons'
   assert.match(await bar.innerText(), /Monitors/)
   await nav('board')
   for (const name of ['Minimize', 'Maximize', 'Close']) await bar.getByRole('button', { name }).waitFor()
+})
+
+test('Maximize fills the screen and Restore gives the window its size back', { skip: !isHeadless && 'Xvfb has no window manager to maximize a window' }, async () => {
+  const bar = page.getByTestId('titlebar')
   const isMaximized = () => t.app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized())
   const area = () => page.evaluate(() => innerWidth * innerHeight)
   const before = await area()
@@ -147,7 +151,7 @@ test('a drag on Claude Code in tmux selects whole lines and copies them', { skip
   const term = page.getByTestId('terminal')
   try {
     await term.click()
-    await page.keyboard.type(`env -u TMUX ${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
+    await page.keyboard.type(`${TMUX} set -s set-clipboard on; env -u TMUX ${TMUX} -S ${sock} -f ${join(dir, 'tmux.conf')} new-session ${join(dir, 'claude')} ${join(dir, 'tui.sh')}\n`)
     await until('the stand-in for Claude Code', async () => /line 8 some/.test(await term.innerText()))
     assert.equal(tmux('display', '-p', '#{pane_current_command} #{mouse_any_flag}'), 'claude 1')
     const row = async n => (await page.locator('.term .xterm-rows > div', { hasText: new RegExp(`^line ${n} some`) }).boundingBox()) ?? assert.fail(`line ${n} not drawn`)
@@ -471,13 +475,13 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
 
   await page.locator('[data-proposal="1004-push-fail"]').click()
   await page.getByTestId('proposal-title').filter({ hasText: 'FAIL push' }).waitFor()
-  assert.equal(await push.isDisabled(), true)
-  await page.getByTestId('diff').first().waitFor()
-  await readEveryFile()
-  await until('Push to unlock', async () => !(await push.isDisabled()))
+  await until('Push to unlock on the Viewed marks 1001 left at the same session and head', async () => !(await push.isDisabled()))
+  assert.ok((await files.count()) >= 1)
+  assert.equal(await files.locator('button[aria-expanded="true"]').count(), 0, 'files viewed already come folded')
+  assert.equal(await files.getByRole('checkbox', { name: 'Viewed', checked: false }).count(), 0)
   await push.click()
   await page.locator('.banner').filter({ hasText: 'This failed' }).waitFor()
-  await page.getByRole('button', { name: 'Dismiss' }).click()
+  await page.getByRole('toolbar', { name: 'Actions' }).getByRole('button', { name: 'Dismiss' }).click()
   await until('1004 gone', async () => (await d.get('/v1/proposals/1004-push-fail')).status === 404)
 })
 
