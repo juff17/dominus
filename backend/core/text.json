@@ -135,6 +135,13 @@
         "heads": {
           "opening": "Opening"
         }
+      },
+      "terminal": {
+        "name": "Terminal",
+        "where": "what Show in opens an agent in",
+        "heads": {
+          "showing": "Showing an agent"
+        }
       }
     },
     "rows": {
@@ -451,6 +458,30 @@
           "folder": "tab’s folder"
         }
       },
+      "terminal.app": {
+        "label": "Terminal",
+        "sub": "Ghostty switches to the agent's tab when its workspace is open; otherwise a new window attaches to the agent",
+        "choices": {
+          "ghostty": "Ghostty",
+          "installer": "install's terminal",
+          "other": "other"
+        }
+      },
+      "terminal.installer": {
+        "label": "Install's terminal",
+        "sub": "the terminal ./install.sh ran in, found when it ran",
+        "empty": "none found"
+      },
+      "terminal.path": {
+        "label": "Other terminal",
+        "sub": "the path to its program, used when Terminal is other",
+        "empty": "/usr/bin/…"
+      },
+      "terminal.args": {
+        "label": "Other terminal's arguments",
+        "sub": "what goes before the command to run, split on spaces: -e for most, -- for GNOME Terminal, none for kitty",
+        "empty": "none"
+      },
       "monitors.github": {
         "label": "GitHub",
         "sub": "ask GitHub for PRs and pipelines; off hides its hosts and keeps them"
@@ -683,6 +714,15 @@
           "opened": "opened"
         }
       }
+    },
+    "terminal": {
+      "unnamed": "terminal",
+      "missing": "{path} doesn't exist",
+      "notFile": "{path} isn't a program",
+      "notExecutable": "{path} isn't executable",
+      "noGhostty": "Ghostty isn't on PATH: install it, or pick another terminal in Settings › Terminal",
+      "noInstaller": "No terminal was found when install ran: pick another in Settings › Terminal",
+      "noPath": "No path is set for the other terminal: add it in Settings › Terminal"
     }
   },
   "newAgent": {
@@ -698,9 +738,8 @@
       "outside": "{title} runs outside the layout, so there's nowhere to take you",
       "inTab": "{title}, in its tab",
       "tabNotShown": "Couldn't show {title}'s tab: {err}",
-      "inDesktop": "{title}, in the Dominus app",
-      "desktop": "The Dominus app",
-      "noDesktop": "Dominus isn't installed (~/.local/bin/dominus is missing): run its installer, or ./install.sh in a checkout"
+      "opened": "{title}, in a new {terminal} window",
+      "notOpened": "Couldn't open {terminal} for {title}: {err}"
     },
     "stale": {
       "starting": "dominusd is starting: the rows come with its first look",

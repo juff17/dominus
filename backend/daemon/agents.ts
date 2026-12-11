@@ -98,7 +98,8 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
     }),
 
     route('POST', '/v1/agents/{agentId}/go', 'local', async req => {
-      const r = await go(need(ctx, req.params.agentId))
+      const a = need(ctx, req.params.agentId)
+      const r = await go(a, { argv: terminalArgv(a, `show-${process.pid}-${Date.now().toString(36)}`), cwd: a.cwd || homedir() })
       return ok({ isOk: r.ok, message: r.message })
     }),
 

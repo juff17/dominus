@@ -178,6 +178,9 @@ export async function world() {
   writeFileSync(join(root, 'claude.mjs'), CLAUDE)
   program(bin, 'gh', `#!/bin/sh\nexec "${node}" "${FORGE}" gh "$@"\n`)
   program(bin, 'glab', `#!/bin/sh\nexec "${node}" "${FORGE}" glab "$@"\n`)
+  const terminal = `#!/bin/sh\nexec "${node}" -e 'require("node:fs").appendFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)) + "\\n")' "${join(root, 'terminal-calls')}" "$@"\n`
+  program(bin, 'ghostty', terminal)
+  program(bin, 'myterm', terminal)
   writeFileSync(join(root, 'jobs.json'), '[]')
   writeFileSync(join(root, 'claude-calls'), '')
   writeFileSync(join(root, 'forge-calls'), '')
@@ -194,7 +197,6 @@ export async function world() {
     FAKE_FORGE_CALLS: join(root, 'forge-calls'),
     AGENT_HUB_CLAUDE: join(bin, 'claude'),
     DOMINUS_ENV_FILE: envFile,
-    DOMINUS_DESKTOP_APP: join(root, 'no-desktop'),
     JIRA_SITE: `http://127.0.0.1:${jira.address().port}`,
     JIRA_EMAIL: 'me@example.com',
     JIRA_API_TOKEN: 'not-a-real-token',
@@ -387,6 +389,7 @@ export async function world() {
   return {
     box,
     root,
+    bin,
     env,
     shas,
     origin,

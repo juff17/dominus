@@ -131,10 +131,30 @@ test('answer: a background agent has no prompt on screen to answer; one not aski
   assert.equal(changed.body.type, 'changed')
 })
 
-test('go: with nowhere to show the agent, it says so and raises nothing', async () => {
+test('go: the chosen terminal opens attached to the agent, and one that cannot start says why', async () => {
+  assert.deepEqual((await get('/v1/terminal')).body, { choice: 'ghostty', name: 'Ghostty', problem: null })
   const r = await post('/v1/agents/s-done/go')
-  assert.equal(r.body.isOk, false)
-  assert.ok(r.body.message)
+  assert.deepEqual(r.body, { isOk: true, message: 'login-bug, in a new Ghostty window' })
+  const ran = await until('the terminal to run', () => w.calls('terminal-calls')[0])
+  assert.equal(ran[0], '-e')
+  assert.match(ran[1], /bin\/dominus-attach$/)
+  assert.deepEqual(ran.slice(2), ['job-done'])
+
+  const missing = await patch('/v1/settings', { 'terminal.path': join(w.root, 'no-such-term') })
+  assert.equal(missing.status, 422)
+  assert.match(missing.body.errors[0].message, /doesn't exist/)
+  await patch('/v1/settings', { 'terminal.app': 'other' })
+  const unset = await post('/v1/agents/s-done/go')
+  assert.equal(unset.body.isOk, false)
+  assert.match(unset.body.message, /No path is set for the other terminal/)
+  await patch('/v1/settings', { 'terminal.path': join(w.bin, 'myterm'), 'terminal.args': '--hold -e' })
+  assert.deepEqual((await get('/v1/terminal')).body, { choice: 'other', name: 'myterm', problem: null })
+  assert.equal((await post('/v1/agents/s-done/go')).body.isOk, true)
+  const other = await until('the other terminal to run', () => w.calls('terminal-calls')[1])
+  assert.deepEqual([other[0], other[1], other.at(-1)], ['--hold', '-e', 'job-done'])
+  await del('/v1/settings/terminal.app')
+  await del('/v1/settings/terminal.path')
+  await del('/v1/settings/terminal.args')
 })
 
 test('terminal and transcript', async () => {

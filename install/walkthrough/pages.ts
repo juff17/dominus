@@ -1,5 +1,9 @@
+import { basename } from 'node:path'
+
 import type { JiraLogin } from '../../backend/services/tickets/jira.ts'
+import { FORMS, problemWith } from '../../backend/settings/terminal.ts'
 import { type Check, type JiraNow, type JiraScreen, askJira } from './jira.ts'
+import type { Found } from './terminal.ts'
 
 export type SelectChoice<V> = { value: V; name: string; description?: string }
 
@@ -16,15 +20,21 @@ export type Current = {
   desktop: boolean
   editor: string
   editors: SelectChoice<string>[]
+  terminal: TerminalPick
+  terminalPath: string
+  terminalArgs: string
+  hasGhostty: boolean
+  found: Found | null
   restartStopped: boolean
   folder: string
   sandbox: boolean
   jira: JiraNow
 }
 
-export type Picked = Omit<Current, 'editors' | 'jira'> & { jira: JiraLogin | null }
+export type TerminalPick = 'ghostty' | 'installer' | 'other'
+export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
-export const PAGES = 6
+export const PAGES = 7
 export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
@@ -35,13 +45,26 @@ const ALWAYS = [
 export async function runPages(ask: Prompts, screen: Screen, now: Current, check: Check): Promise<Picked> {
   screen.page(1, PAGES, ALWAYS)
   const desktop = await ask.confirm({ message: 'Install the desktop app?', default: now.desktop })
-  const of = desktop ? PAGES : PAGES - 1
+  const of = desktop ? PAGES : PAGES - 2
   let n = 1
 
   let editor = now.editor
   if (desktop) {
     screen.page(++n, of)
     editor = await ask.select({ message: 'Editor that the desktop app opens', choices: now.editors, default: now.editor })
+  }
+
+  let terminal = now.terminal
+  let terminalPath = now.terminalPath
+  let terminalArgs = now.terminalArgs
+  if (desktop) {
+    screen.page(++n, of, now.found ? [] : ["Install couldn't tell which terminal it runs in (over ssh, or with no graphical session), so it isn't offered."])
+    terminal = await ask.select({ message: 'Terminal that Show in opens agents in', choices: terminalChoices(now), default: defaultTerminal(now) })
+    if (terminal === 'other') {
+      terminalPath = (await ask.input({ message: 'Path to the terminal', default: now.terminalPath, validate: pathOk })).trim()
+      const known = FORMS[basename(terminalPath)]
+      terminalArgs = (await ask.input({ message: 'Arguments before the command to run (-e for most terminals)', default: known ? known.args.join(' ') : now.terminalArgs })).trim()
+    }
   }
 
   screen.page(++n, of, ['Background agents left with no process, as after a reboot: restarted once each per login.'])
@@ -69,9 +92,31 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   return {
     desktop,
     editor,
+    terminal,
+    terminalPath,
+    terminalArgs,
     restartStopped,
     sandbox,
     jira,
     folder: !typed ? now.folder : typed === DEFAULT_FOLDER ? '' : typed,
   }
+}
+
+function terminalChoices(now: Current): SelectChoice<TerminalPick>[] {
+  return [
+    { value: 'ghostty', name: 'Ghostty', description: now.hasGhostty ? "switches to the agent's tab when its workspace is open" : "isn't installed yet" },
+    ...(now.found ? [{ value: 'installer' as const, name: `${now.found.name}, the terminal install runs in`, description: now.found.path }] : []),
+    { value: 'other', name: 'Other', description: 'any terminal, by its path' },
+  ]
+}
+
+export function defaultTerminal(now: Current): TerminalPick {
+  if (now.terminal === 'other' || (now.terminal === 'installer' && now.found)) return now.terminal
+  return now.hasGhostty || !now.found ? 'ghostty' : 'installer'
+}
+
+function pathOk(v: string): true | string {
+  const path = v.trim()
+  if (!/^(\/|~\/)/.test(path)) return 'A path from / or ~/, such as /usr/bin/konsole'
+  return problemWith(path) ?? true
 }

@@ -4,6 +4,7 @@ import { writeAtomic } from '../core/json.ts'
 import { t } from '../core/text.ts'
 import { BY_KEY, SECTIONS, type SettingKey, type SettingRow } from '../settings/catalog.ts'
 import { PROMPTS as PROMPT_IDS, type PromptFile, bodyOf, fileOf } from '../settings/prompts.ts'
+import { problemWith, terminalOf } from '../settings/terminal.ts'
 import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { Context } from './context.ts'
@@ -35,6 +36,8 @@ function check(o: Record<string, unknown>): SettingRow[] {
     const r = BY_KEY.get(key) as SettingRow | undefined
     if (!r) throw invalid(key, t('desktop.api.noSetting', { key }))
     if (!valid(r, value)) throw invalid(key, t('desktop.api.badValue', { key }))
+    const problem = r.type === 'file' && r.exec && value !== '' ? problemWith(value as string) : null
+    if (problem) throw invalid(key, problem)
     return r
   })
   return rows
@@ -44,9 +47,15 @@ const isPrompt = (id: string): id is PromptFile => (PROMPT_IDS as readonly strin
 
 export function settingsRoutes(ctx: Context): Route[] {
   ctx.resource('/v1/settings', () => fileVersion(settingsFile()))
+  ctx.resource('/v1/terminal', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id))))
   return [
     route('GET', '/v1/settings', 'read', () => ok(settingsView())),
+
+    route('GET', '/v1/terminal', 'read', () => {
+      const term = terminalOf(load())
+      return ok({ choice: term.choice, name: term.name, problem: term.problem })
+    }),
 
     route('PATCH', '/v1/settings', 'admin', async req => {
       const o = objectBody(await req.body())

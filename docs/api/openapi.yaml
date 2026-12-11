@@ -298,7 +298,14 @@ paths:
     post:
       operationId: goToAgent
       x-scope: local
-      summary: Show the agent in the Ghostty workspace
+      summary: Show the agent in the terminal Settings chose
+      description: |
+        With Ghostty chosen and the agent's tab in an attached Ghostty
+        workspace, it switches to that tab. Otherwise it opens a new window
+        of the chosen terminal running the command `GET
+        /v1/agents/{agentId}/terminal` gives, from the terminal's path with
+        an argument list and never through a shell. A terminal that can't
+        start comes back as a failed result saying why.
       tags: [Agents]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
@@ -1555,7 +1562,7 @@ paths:
       operationId: changeSettings
       x-scope: admin
       summary: Change settings by key; every value is checked before any is saved
-      description: A keybind that another key holds, counting the others in the same change, is refused (409). A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty.
+      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.installer, terminal.path) must be an executable file. A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty.
       tags: [Settings]
       requestBody:
         required: true
@@ -1607,6 +1614,27 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Settings' }
         '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/terminal:
+    get:
+      operationId: getTerminal
+      x-scope: read
+      summary: The terminal Show in opens an agent in, as Settings chose it
+      tags: [Settings]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The terminal
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [choice, name, problem]
+                properties:
+                  choice: { type: string, enum: [ghostty, installer, other] }
+                  name: { type: string, description: "The terminal's name, as the Show in button reads it" }
+                  problem: { type: [string, 'null'], description: "Why it can't start: a path missing or not executable, or none set" }
 
   /v1/prompts:
     get:
