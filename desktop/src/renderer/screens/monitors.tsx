@@ -35,12 +35,27 @@ export function Monitors() {
   const gates = pipes.data?.waiting ?? 0
   const count = (id: string) => (id === 'running' ? String(live.length) : id === 'prs' ? String(prs.data?.prs.filter(p => p.mine).length ?? '') : id === 'pipelines' ? (gates ? `⏸ ${gates}` : String(pipes.data?.pipelines.filter(p => !p.isAged).length ?? '')) : '')
   const toApprove = snapshot?.counts.proposals ?? 0
+  const fetched = Math.max(0, ...(prs.data?.hosts ?? []).map(h => h.at), ...(pipes.data?.hosts ?? []).map(h => h.at))
+  const isRefreshing = prs.data?.isRefreshing || pipes.data?.isRefreshing
+  const refresh = async () => {
+    await act('POST', '/v1/prs/refresh')
+    prs.reload()
+    pipes.reload()
+    running.reload()
+  }
   return (
     <main class="main" aria-label="Monitors">
       <header class="head">
         <h1>Monitors</h1>
         {tab === 'pipelines' ? gates > 0 && <span style={{ color: 'var(--peach)' }}>⏸ {gates} waiting for you</span> : toApprove > 0 && <span style={{ color: 'var(--peach)' }}>▲ {toApprove} to approve</span>}
         {tab === 'logs' && <span class="sub">New log watcher</span>}
+        <span class="grow" />
+        <span class="sub" style={{ fontSize: 12 }}>
+          {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
+        </span>
+        <button type="button" class="b b-line" onClick={() => void refresh()}>
+          Refresh
+        </button>
       </header>
       <nav aria-label="Monitor views" class="tabs">
         {TABS.map(([id, name]) => (
@@ -50,7 +65,7 @@ export function Monitors() {
         ))}
       </nav>
       {tab === 'running' && <RunningView list={running.data?.monitors ?? []} sel={route.id} />}
-      {tab === 'prs' && <PrsView data={prs.data} reload={prs.reload} />}
+      {tab === 'prs' && <PrsView data={prs.data} />}
       {tab === 'pipelines' && <PipelinesView data={pipes.data} />}
       {tab === 'logs' && <LogsView />}
     </main>
@@ -246,7 +261,7 @@ function reviewText(r: Pr['reviews']): string {
 }
 const branchText = (b: Pr['branch']) => (b.state === 'conflict' ? '⚠ conflicts' : b.state === 'behind' ? `↓ behind${b.behind ? ` ${b.behind}` : ''}` : b.state === 'ok' ? 'up to date' : '—')
 
-function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) {
+function PrsView({ data }: { data: PrList | null }) {
   const { snapshot } = useLive()
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
@@ -272,13 +287,8 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
   if (!data) return <Empty>Reading your PRs and MRs…</Empty>
   const ql = q.toLowerCase()
   const prs = data.prs.filter(p => (whose === 'mine' ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
-  const fetched = Math.max(0, ...data.hosts.map(h => h.at))
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
   const mark = (url: string, on: boolean) => setMarked(m => (on ? new Set([...m, url]) : new Set([...m].filter(x => x !== url))))
-  const refresh = async () => {
-    await act('POST', '/v1/prs/refresh')
-    reload()
-  }
   const start = async () => {
     const start = { prUrls: chosen.map(p => p.url), watch, until, model, effort, brief }
     const res = await once(() => act('POST', '/v1/monitors/pr', start, keyOf(start)))
@@ -299,12 +309,6 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
               {h.host}: {h.why ?? 'not read'}
             </span>
           ))}
-          <span class="sub" style={{ fontSize: 12 }}>
-            {data.isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
-          </span>
-          <button type="button" class="b b-line" onClick={() => void refresh()}>
-            Refresh
-          </button>
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>
           <table class="grid" aria-label="PRs">
@@ -479,7 +483,6 @@ function PipelinesView({ data }: { data: PipeList | null }) {
     ['NOT FROM A PR', shown.filter(p => !p.pr)],
     ['FROM WATCHED PRS', shown.filter(p => p.pr)],
   ]
-  const fetched = Math.max(0, ...data.hosts.map(h => h.at))
   const watchStart = async () => {
     const start = { target: link.trim() }
     const res = await once(() => act('POST', '/v1/monitors/pipeline', start, keyOf(start)))
@@ -502,12 +505,6 @@ function PipelinesView({ data }: { data: PipeList | null }) {
             </button>
           </span>
         )}
-        <span class="sub" style={{ fontSize: 12 }}>
-          {data.isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
-        </span>
-        <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/prs/refresh')}>
-          Refresh
-        </button>
       </div>
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
         {groups.map(([name, rows]) =>
