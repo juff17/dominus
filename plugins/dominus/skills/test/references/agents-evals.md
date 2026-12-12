@@ -44,7 +44,8 @@ now failing. The user's instructions can set other limits.
 
 With `--fix`, try to fix it and run again. If the fix needs the user's call,
 ask with AskUserQuestion, giving the scores before and after. Options: "I'll
-look", "Keep fixing", "Stop". With `--feedback`, report the drop and stop
+look", "Keep fixing", "Fine, defer it", "Stop". "Fine, defer it" marks the
+drop deferred (`evidence.md`). With `--feedback`, report the drop and stop
 this track.
 
 The proof is screenshots of the eval output (`terminal-capture.md`), the base

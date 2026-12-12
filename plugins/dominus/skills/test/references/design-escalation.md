@@ -15,10 +15,12 @@ To ask, use AskUserQuestion:
 - Question: name the screen, what's unclear, and that design must confirm
   it, with the screenshot's path
 - Options: "I'll ask design, skip it for now", "Do it this way" (the user
-  types how), "Stop"
+  types how), "Fine, defer it", "Stop"
 
 On "I'll ask design, skip it for now", record it as open in the report, and
-don't post to Jira until it's settled.
+don't post to Jira until it's settled. On "Fine, defer it", the user accepts
+it as it is for now: record it as deferred, with their reason
+(`evidence.md`). It no longer holds the Jira comment back.
 
 Never invent a component, a flow or copy that the ticket and Figma don't
 give.

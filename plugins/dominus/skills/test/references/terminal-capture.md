@@ -15,4 +15,5 @@ tmux pane, or the user's hub.
    run.
 
 Look at each image before it goes in the report. Only a fully passing run is
-captured. A failing run's output stays as text in the run folder.
+captured, with any deferred cases left out of it. A failing run's output
+stays as text in the run folder.
