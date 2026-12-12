@@ -1,7 +1,8 @@
 import { EDITORS, EDITOR_IDS } from './apps.ts'
 import { MERGES } from '../core/prompts/merge.ts'
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, picker, prompt, rules, textRow } from './rows.ts'
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, picker, prompt, rules, skill, textRow } from './rows.ts'
+import { HUB_PLUGIN } from '../core/hub-skills.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
@@ -125,16 +126,19 @@ const DEFINED = [
     choice('tickets.handoff.model', MODEL_IDS, 'opus'),
     choice('tickets.handoff.mode', MODE, 'auto'),
     choice('tickets.handoff.effort', EFFORT, 'medium'),
+    skill('tickets.handoff.skill', `${HUB_PLUGIN}:ticket-work`),
     prompt('ticket'),
     head('reviewer'),
     choice('tickets.review.model', MODEL_IDS, 'opus'),
     choice('tickets.review.mode', MODE, 'auto'),
     choice('tickets.review.effort', EFFORT, 'high'),
+    skill('tickets.review.skill', `${HUB_PLUGIN}:review`),
     prompt('review'),
     head('tester'),
     choice('tickets.test.model', MODEL_IDS, 'opus'),
     choice('tickets.test.mode', MODE, 'auto'),
     choice('tickets.test.effort', EFFORT, 'medium'),
+    skill('tickets.test.skill', `${HUB_PLUGIN}:test`),
     prompt('test'),
   ]),
   define('monitors', 'monitors', [
