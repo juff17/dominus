@@ -34,7 +34,8 @@ one", "Stop".
 5. After any fix, walk the flow again, so the screenshots show the fixed
    app.
 6. From the clean run, pick the screenshots that show the flow working, in
-   order, each with a caption, for `evidence.md`.
+   order, each with a caption, for `evidence.md`. Leave out every screenshot
+   of a deferred case.
 
 Use real interactions: click, type, resize. Don't set state with `evaluate`,
 except to throttle the network or resize. Never post a screenshot of a

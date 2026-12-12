@@ -14,10 +14,12 @@ until every case passes, then screenshot its output as proof.
    the cases below that the change calls for. Save it in the run folder as
    `api-test.sh` (curl and jq) or `api_test.py`, whichever suits the repo.
    It prints one line per case (`✓` or `✗`, the case, method, path, status
-   and a trimmed body) and ends with a pass count.
+   and a trimmed body) and ends with a pass count. It can leave cases out
+   by name, so a deferred case stays out of the captured run.
 4. Run it, saving each request and response to `http/NN-<case>.http` with
    secrets blanked.
 5. With `--fix`, fix each failure and run it again until every case passes.
+   A failure you can't fix goes to the user as SKILL.md's step 6 says.
    With `--feedback`, record the failures.
 6. Capture the passing run's output as screenshots (`terminal-capture.md`).
 7. Offer to commit the script to the repo, where its tests live, as a

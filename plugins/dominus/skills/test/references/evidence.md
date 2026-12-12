@@ -1,7 +1,8 @@
 # Evidence and the Jira comment
 
 Every run keeps a record of what was tested and how. A run with a ticket
-where every track passes proposes one Jira comment with the proof.
+where every case passes, or was deferred by the user, proposes one Jira
+comment with the proof.
 
 ## The run folder
 
@@ -11,7 +12,7 @@ repo. With no ticket, `<KEY>` is the branch name.
 | File | Holds |
 | --- | --- |
 | `plan.md` | The cases, written before running, each with where it came from, its steps and the expected result |
-| `report.md` | The verdict, branch@sha, env, and one row per case with pass or fail, what was fixed, and links to its evidence |
+| `report.md` | The verdict, branch@sha, env, and one row per case with its status, what was fixed, and links to its evidence |
 | `screens/NN-*.png` | Frontend screenshots, in flow order |
 | `terminal/NN-*.png` | Backend and eval output screenshots in order, beside the `.ansi` they came from |
 | `http/NN-*.http` | Each request, secrets blanked, and its response |
@@ -19,21 +20,41 @@ repo. With no ticket, `<KEY>` is the branch name.
 | `fixes.md` | What you changed and why, with commit shas |
 
 Write as you go, so a run cut short still shows what was tested. Blank
-secrets in every file. The first line of `report.md` is the verdict with
-the counts: `PASS 23/23`, `FAIL 19/23`, or `BLOCKED 4/23: the app won't
-boot`.
+secrets in every file.
+
+Each case has one status.
+
+| Status | When |
+| --- | --- |
+| pass | It passed |
+| fail | It failed, and the user hasn't deferred it |
+| deferred | It failed or can't be met here, and the user answered "Fine, defer it". Keep their reason |
+| open | It waits on design (`design-escalation.md`) |
+
+The first line of `report.md` is the verdict with the counts. Passes come
+first, then deferred and open cases apart from them.
+
+| Verdict | When | Example |
+| --- | --- | --- |
+| `PASS` | Every case passed or was deferred | `PASS 23/23`, `PASS 21/23, 2 deferred` |
+| `FAIL` | Any case failed or is open | `FAIL 19/23`, `FAIL 20/23, 1 deferred, 1 open` |
+| `BLOCKED` | The run couldn't finish | `BLOCKED 4/23: the app won't boot` |
 
 ## The Jira comment
 
-Propose it only when there's a ticket, every track passes, and nothing is
-open in `design-escalation.md`. With no ticket, the summary stays in the
-chat. With `--feedback`, nothing goes to Jira and the findings stay in
-`report.md` and the chat.
+Propose it only when there's a ticket and the verdict is `PASS`, so every
+case passed or the user deferred it. A failure the user hasn't deferred,
+an open design question or a blocked run means no comment. With no ticket,
+the summary stays in the chat. With `--feedback`, nothing goes to Jira and
+the findings stay in `report.md` and the chat.
 
 1. Draft it in Markdown: two or three lines on what was tested, on which
    commit, and the result, then the screenshots in order with a caption
    each, every page of the terminal screenshots for backend and eval runs,
-   and one line per fix with its commit. Put each screenshot where it goes
+   one line per fix with its commit, and, when any case was deferred, a
+   "Deferred" list with one line per case or criterion and the user's
+   reason when they gave one. A deferred case's screenshots and output are
+   never posted. Put each screenshot where it goes
    as `![caption](<its file name>)`; one the text doesn't place goes at the
    end.
 2. Propose it for approval with the

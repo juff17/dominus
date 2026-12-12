@@ -5,13 +5,14 @@ description: >
   Boots the app and logs in, then tests what the change calls for: the UI
   in a browser with screenshots, the API with a script of real calls and a
   screenshot of its output, or an agent through its evals and repeated real
-  runs. Keeps a record of what was tested and, once everything passes,
-  proposes the proof as a Jira comment for the user to approve. With --fix
-  it fixes what it finds, with --feedback it only reports. Use when a prompt
-  starts with `/dominus:test`, or when the user asks to "test ENG-412", "QA
-  this ticket", "test the app end to end", "check this PR works in the
-  browser" or "run the API against my branch". Not for reviewing code,
-  writing a ticket's code, or running unit tests alone.
+  runs. Keeps a record of what was tested and, once every case passes or
+  the user has deferred it, proposes the proof as a Jira comment for the
+  user to approve. With --fix it fixes what it finds, with --feedback it
+  only reports. Use when a prompt starts with `/dominus:test`, or when the
+  user asks to "test ENG-412", "QA this ticket", "test the app end to
+  end", "check this PR works in the browser" or "run the API against my
+  branch". Not for reviewing code, writing a ticket's code, or running unit
+  tests alone.
 license: MIT
 ---
 
@@ -104,10 +105,24 @@ in the browser", "Stop".
 Follow the track's file. With `--fix`, fix a failure and run that track
 again from its start. With `--feedback`, record it in the report.
 
+When a failure can't be fixed, or an acceptance criterion can't be met or
+checked here, ask with AskUserQuestion:
+
+- Header: "Failing"
+- Question: name the case or criterion, what failed, and the evidence's
+  path
+- Options: "Keep fixing" (with `--fix` only), "Fine, defer it", "I'll look
+  into it", "Stop"
+
+On "Fine, defer it", mark the case deferred, with the reason the user gave
+in their notes, if any (`evidence.md`). On "I'll look into it", it stays a
+failure. With `--feedback`, don't ask: record the failure.
+
 ## 7. Evidence
 
 Follow `references/evidence.md`. The proof goes to Jira only when there's a
-ticket, every track passes, and the user approves the comment.
+ticket, every case passed or the user deferred it, nothing waits on design,
+the run wasn't blocked, and the user approves the comment.
 
 ## 8. Clean up
 
@@ -123,6 +138,7 @@ Then sum it up in the chat in a few lines, verdict first, so the main point
 reads at a glance:
 
 - "All 23 passed"
+- "21 of 23 passed, 2 deferred:", then which, with the user's reasons
 - "3 of 23 failing:", then which
 - "Blocked: the app won't boot", when it couldn't finish
 
@@ -133,7 +149,8 @@ paste the whole report.
 Then ask one AskUserQuestion:
 
 - Header: "Test"
-- Question: "<KEY or branch> testing is done (<passed>/<total> passed). What next?"
+- Question: "<KEY or branch> testing is done (<passed>/<total> passed). What next?",
+  with ", <n> deferred" after "passed" when any were
 - Options: "Walk me through it", "Done"
 
 ## Hard rules
