@@ -18,7 +18,10 @@ export const ICON = {
   folder: 'M3 6h7l2 2h9v11H3z',
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
   lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',
+  note: 'M4 5h16v11H10l-4 3.5V16H4zM8 9h8M8 12.5h5',
 }
+
+export const NOTE = { color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }
 
 export function Icon({ d, size = 18, width = 1.8, color = 'currentColor' }: { d: string; size?: number; width?: number; color?: string }) {
   return (
