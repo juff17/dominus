@@ -10,6 +10,7 @@ import { type Current, type Prompts, type TerminalPick, defaultTerminal, runPage
 const now: Current = {
   desktop: true,
   editor: 'code',
+  editorCommand: '',
   editors: [{ value: 'code', name: 'VS Code' }],
   terminal: 'ghostty',
   terminalPath: '',
@@ -24,7 +25,7 @@ const now: Current = {
 
 const noCheck = async () => ({ ok: false as const, why: 'failed' as const, err: 'not asked' })
 
-type Fake = { desktop: boolean; editor: string; restart: boolean; folder: string; sandbox?: boolean; terminal?: TerminalPick; path?: string; args?: string }
+type Fake = { desktop: boolean; editor: string; command?: string; restart: boolean; folder: string; sandbox?: boolean; terminal?: TerminalPick; path?: string; args?: string }
 function fake(answers: Fake) {
   const shown: { pages: string[]; desktop?: boolean; select?: unknown; terminal?: unknown; terminals?: string[]; argsDefault?: string } = { pages: [] }
   const ask: Prompts = {
@@ -47,6 +48,11 @@ function fake(answers: Fake) {
       return /sandbox/.test(c.message) ? (answers.sandbox ?? false) : answers.restart
     },
     input: async c => {
+      if (/editor's command/.test(c.message)) {
+        const ok = c.validate?.(answers.command ?? '') ?? true
+        if (ok !== true) throw new Error(`refused: ${ok}`)
+        return answers.command ?? ''
+      }
       if (/Path to the terminal/.test(c.message)) {
         const ok = c.validate?.(answers.path ?? '') ?? true
         if (ok !== true) throw new Error(`refused: ${ok}`)
@@ -93,7 +99,7 @@ test('without the desktop app there is no editor page, and the editor is left as
 test('the answers come back as picked; Enter on the folder keeps the hub’s default unset', async () => {
   const f = fake({ desktop: true, editor: 'zed', restart: true, folder: 'enter', sandbox: true })
   const picked = await runPages(f.ask, f.screen, now, noCheck)
-  assert.deepEqual(picked, { desktop: true, editor: 'zed', terminal: 'ghostty', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', sandbox: true, jira: null })
+  assert.deepEqual(picked, { desktop: true, editor: 'zed', editorCommand: '', terminal: 'ghostty', terminalPath: '', terminalArgs: '-e', restartStopped: true, folder: '', sandbox: true, jira: null })
 })
 
 test('the terminal install runs in is offered by name, and the default is Ghostty only when it is installed', async () => {
@@ -122,6 +128,15 @@ test('other asks for a path that must be an executable, then its arguments, know
   await assert.rejects(runPages(kitty.ask, kitty.screen, now, noCheck), /refused: \/nowhere\/kitty doesn't exist/)
   const relative = fake({ desktop: true, editor: 'code', restart: false, folder: 'enter', terminal: 'other', path: 'kitty' })
   await assert.rejects(runPages(relative.ask, relative.screen, now, noCheck), /refused: A path from/)
+})
+
+test('other editor asks for a command whose program can be found', async () => {
+  const f = fake({ desktop: true, editor: 'other', command: ' sh -c true ', restart: false, folder: 'enter' })
+  assert.equal((await runPages(f.ask, f.screen, now, noCheck)).editorCommand, 'sh -c true')
+  const gone = fake({ desktop: true, editor: 'other', command: 'no-such-editor-here', restart: false, folder: 'enter' })
+  await assert.rejects(runPages(gone.ask, gone.screen, now, noCheck), /refused: no-such-editor-here isn't on PATH/)
+  const empty = fake({ desktop: true, editor: 'other', command: '', restart: false, folder: 'enter' })
+  await assert.rejects(runPages(empty.ask, empty.screen, now, noCheck), /refused: No command is set/)
 })
 
 test('~ is home, the hub’s default: from a folder set before, it goes back to unset', async () => {

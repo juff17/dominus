@@ -13,7 +13,7 @@ import { type Line, type Plan, jiraLines, nothingToInstall, packagesFor, planFil
 import { loggedIn, onPath, probe } from './probe.ts'
 import { checkLogins, loginLines } from './logins.ts'
 import { detectTerminal } from './terminal.ts'
-import { onPath as pathOf } from '../../backend/settings/terminal.ts'
+import { EDITORS, onPath as pathOf } from '../../backend/settings/apps.ts'
 
 const log = logger('install')
 const RESET = '\x1b[0m'
@@ -62,7 +62,8 @@ function current(saved: Answers): Current {
   return {
     desktop: saved.desktop ?? true,
     editor: s['editor.app'],
-    editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: `runs ${ch.value}; it has to be on PATH` })),
+    editorCommand: s['editor.command'],
+    editors: row('editor.app').choices.map(ch => ({ value: ch.value, name: ch.label, description: ch.value === 'other' ? 'any editor, by its command' : `runs ${EDITORS[ch.value].cmds[0]}; it has to be on PATH` })),
     terminal: s['terminal.app'],
     terminalPath: s['terminal.path'],
     terminalArgs: s['terminal.args'],
@@ -75,10 +76,11 @@ function current(saved: Answers): Current {
   }
 }
 
-const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.handoff.sandbox'] as const
+const SANDBOXED = ['newAgent.task.sandbox', 'todo.handoff.sandbox', 'tickets.sandbox'] as const
 
 function savePicked(now: Current, picked: Picked): void {
   const changes: [string, unknown, unknown][] = [
+    ['editor.command', now.editorCommand, picked.editorCommand],
     ['editor.app', now.editor, picked.editor],
     ['terminal.path', now.terminalPath, picked.terminalPath],
     ['terminal.args', now.terminalArgs, picked.terminalArgs],
@@ -165,7 +167,7 @@ async function main(argv: string[]): Promise<number> {
       out(c(P.green, `Jira login saved to ${envPath()}.`))
     } catch (err) {
       log.error('jira login not saved', { path: envPath(), err: errorMessage(err) })
-      out(c(P.red, `Jira login not saved (${errorMessage(err)}): set it in Settings › Tickets.`))
+      out(c(P.red, `Jira login not saved (${errorMessage(err)}): set it in Settings › Tracker.`))
     }
   }
   writeFileSync(planPath, planFile(plan))

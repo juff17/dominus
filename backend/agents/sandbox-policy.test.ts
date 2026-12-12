@@ -15,6 +15,8 @@ test('with each (the default), every starter goes by its own switch, and a start
   }
   assert.equal(sandboxed('task', { 'newAgent.task.sandbox': true }, false), false, 'the desktop switch turned off')
   assert.equal(sandboxed('task', {}, true), true, 'the desktop switch turned on')
+  const tickets: Starter[] = ['ticket-work', 'ticket-review', 'ticket-test']
+  assert.deepEqual(tickets.map(s => sandboxed(s, { 'tickets.sandbox': true })), [true, true, true], 'one Tickets switch for the worker, reviewer and tester')
 })
 
 test('all or none decides for every starter at once, whatever their switches or a start asks', () => {

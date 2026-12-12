@@ -1,4 +1,3 @@
-import { spawn } from 'node:child_process'
 import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -6,6 +5,8 @@ import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
+import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
+import { load } from '../../../backend/settings/settings.ts'
 import { call, follow } from './api.ts'
 import * as pty from './pty.ts'
 import { type Notice, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
@@ -176,32 +177,24 @@ async function openUrl(url: string): Promise<string> {
   })
 }
 ipcMain.handle('open:url', (_e, url: string) => (/^https?:/.test(url) ? openUrl(url) : 'not a web link'))
-const EDITOR = join(process.env.DOMINUS_REPO ?? join(HERE, '..', '..'), 'backend', 'bin', 'dominus-editor')
-ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor('--dir', path)))
-ipcMain.handle('open:file', (_e, path: unknown, line: unknown) => (!isPath(path) ? 'not a path' : inEditor('--file', path, Number.isInteger(line) && (line as number) > 0 ? (line as number) : 0)))
-async function inEditor(how: '--dir' | '--file', path: string, line = 0): Promise<string> {
-  const run = () => runEditor(how, path, line)
-  if (!line) return shown(editorTarget(path), run)
-  const why = await run()
-  return why || shown(editorTarget(path), async () => '')
-}
-function runEditor(how: '--dir' | '--file', path: string, line: number): Promise<string> {
-  return new Promise<string>(resolve => {
-    const child = spawn(EDITOR, [how, path, ...(line ? ['--line', String(line)] : [])], { stdio: ['ignore', 'ignore', 'pipe'] })
-    let said = ''
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (d: string) => (said += d))
-    child.on('error', err => {
-      log.warn('editor not opened', { path, err: errorMessage(err) })
-      resolve(errorMessage(err))
-    })
-    child.on('close', code => {
-      if (code === 0) return resolve('')
-      const why = said.trim().split('\n').at(-1) || `exit ${code}`
-      log.warn('editor not opened', { path, exit: code, err: why })
-      resolve(why)
-    })
-  })
+ipcMain.handle('open:editor', (_e, path: unknown) => (!isPath(path) ? 'not a path' : inEditor({ dir: path })))
+ipcMain.handle('open:file', (_e, path: unknown, line: unknown) => (!isPath(path) ? 'not a path' : inEditor({ file: path, line: Number.isInteger(line) && (line as number) > 0 ? (line as number) : 0 })))
+async function inEditor(place: Place): Promise<string> {
+  const plan = await editorPlan(place, load())
+  if ('problem' in plan) {
+    log.warn('editor not opened', { place, err: plan.problem })
+    return plan.problem
+  }
+  const run = async () => {
+    const why = await launch(plan)
+    if (why) log.warn('editor not opened', { cmd: [plan.cmd, ...plan.args], err: why })
+    else log.info('editor opened', { cmd: [plan.cmd, ...plan.args] })
+    return why
+  }
+  if (!plan.titles.length) return run()
+  const target = editorTarget(plan.target, plan.titles)
+  if (!('line' in place && place.line)) return shown(target, run)
+  return (await run()) || shown(target, async () => '')
 }
 
 ipcMain.handle('app:notice', () => notice)

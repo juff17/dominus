@@ -338,7 +338,7 @@ test('a stopped job is named as a live one is: Claude Code’s title, never its 
   assert.equal(agents.find(a => a.id === 'stopped-monitor')?.title, 'pipeline ci', 'a name the listing has that is not its prompt')
 })
 
-const STARTING_JOB = { id: 'new1', sessionId: 'starting', kind: 'background', name: 'add a dark theme\n\nkeep the accent colour', cwd: '/p/web', startedAt: BASE, state: 'working' }
+const STARTING_JOB = { id: 'new1', sessionId: 'starting', kind: 'background', name: 'add a dark theme\n\nkeep the accent color', cwd: '/p/web', startedAt: BASE, state: 'working' }
 
 test('a job just started is not shown stopped until it has had time to come up, and then by its first line', async () => {
   setRestart(true)

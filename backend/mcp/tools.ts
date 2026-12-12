@@ -312,7 +312,7 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'remote', 'forge', 'checks']) } }),
   ),
-  jobTool('retry', "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Settings › Pipelines' Retry flaky jobs is on, once per job: a second retry of the same job asks the user."),
+  jobTool('retry', "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Settings › Approvals' Retry a flaky job in a watched pipeline is automatically, once per job: a second retry of the same job asks the user."),
   jobTool('manual', 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
   jobTool('deploy', 'Propose approving a protected deployment. It always asks the user.'),
   apiTool(

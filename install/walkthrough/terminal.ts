@@ -3,7 +3,8 @@ import { readlinkSync } from 'node:fs'
 import { basename } from 'node:path'
 
 import { parentPid, readStat } from '../../backend/core/procfs.ts'
-import { FORMS, onPath, terminalName } from '../../backend/settings/terminal.ts'
+import { TERMINALS, onPath } from '../../backend/settings/apps.ts'
+import { terminalName } from '../../backend/settings/terminal.ts'
 
 export type Found = { path: string; name: string }
 
@@ -59,7 +60,7 @@ export function detectTerminal(env: NodeJS.ProcessEnv = process.env, procs: Proc
       pid = client
       continue
     }
-    const launcher = LAUNCHERS[name] ?? (name in FORMS ? name : '')
+    const launcher = LAUNCHERS[name] ?? (name in TERMINALS ? name : '')
     if (launcher) {
       const path = procs.find(launcher) || (launcher === name ? exe : '')
       if (path) return { path, name: terminalName(path) }

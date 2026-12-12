@@ -1,5 +1,6 @@
+import { EDITORS, EDITOR_IDS } from './apps.ts'
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, alias, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, prompt, rules, textRow } from './rows.ts'
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, picker, prompt, rules, textRow } from './rows.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
@@ -7,7 +8,7 @@ export const EFFORT = ['default', ...EFFORTS] as const
 const ASK_AGENT = ['ask', 'agent', 'auto'] as const
 const REBASE = ['off', 'ask', 'agent', 'auto'] as const
 export const OFF_ON = ['off', 'on'] as const
-export const CODE_COLOURS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
+export const CODE_COLORS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.model`, MODEL, model),
   choice(`${prefix}.mode`, MODE, 'auto'),
@@ -19,8 +20,6 @@ const UNTIL = ['merged', 'pipeline', '8h', '24h'] as const
 const PROJECT = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d{1,5})?(\/[\w.-]+){2,}$/i
 const REF = /^(default branch|[\w./*+-]+)$/
 const ENV = /^[\w.-]+$/
-const ENV_GLOB = /^[\w.*?-]+$/
-const EVENTS = ['failed', 'manual', 'stuck', 'conflict', 'error', 'crash', 'auth', 'setup', 'blocked']
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const CLOUD_ID = /^[\w-]{8,64}$/
@@ -35,14 +34,13 @@ const DEFINED = [
     choice('sandbox.agents', ['each', 'all', 'none'], 'each'),
     bool('sandbox.localSockets', false),
     head('appearance'),
-    choice('general.codeColours', CODE_COLOURS, 'dominus'),
-    bool('tray.tabBell', true),
+    choice('general.codeColors', CODE_COLORS, 'dominus'),
   ]),
   define('editor', 'app', [
     head('opening'),
-    choice('editor.app', ['code'], 'code'),
+    choice('editor.app', [...EDITOR_IDS.map(id => [id, EDITORS[id].name] as const), 'other'], 'code'),
+    textRow('editor.command'),
     choice('editor.window', ['default', 'new', 'reuse'], 'default'),
-    choice('editor.open', ['root', 'folder'], 'root'),
   ]),
   define('terminal', 'app', [
     head('showing'),
@@ -60,6 +58,28 @@ const DEFINED = [
     bool('hub.restartStopped', false),
     head('everyAgent'),
     prompt('general'),
+  ]),
+  define('forges', 'app', [
+    head('github'),
+    bool('monitors.github', true),
+    hosts('monitors.githubHosts', 'gh', ['github.com'], 'monitors.github'),
+    number('monitors.githubPoll', 60, { min: 30, max: 3600, step: 15, when: 'monitors.github' }),
+    head('gitlab'),
+    bool('monitors.gitlab', false),
+    hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
+    number('monitors.gitlabPoll', 120, { min: 30, max: 3600, step: 15, when: 'monitors.gitlab' }),
+  ]),
+  define('tracker', 'app', [
+    head('tracker'),
+    choice('tickets.provider', ['jira'], 'jira'),
+    login('jira'),
+    head('board'),
+    picker('board'),
+    textRow('jira.board', { item: DIGITS, hidden: true }),
+    textRow('jira.boardName', { max: 200, hidden: true }),
+    textRow('jira.teamId', { item: UUID }),
+    textRow('jira.cloudId', { item: CLOUD_ID }),
+    bool('tickets.showDone', false),
   ]),
   define('newAgent', 'agents', [
     head('task'),
@@ -79,7 +99,6 @@ const DEFINED = [
     choice('todo.handoff.mode', MODE, 'auto'),
     choice('todo.handoff.effort', EFFORT, 'medium'),
     choice('todo.handoff.branch', ['worktree', 'branch'], 'worktree'),
-    choice('todo.handoff.merge', ['ask', 'never'], 'ask'),
     bool('todo.handoff.sandbox', false),
     prompt('todo-handoff'),
     head('filing'),
@@ -90,118 +109,90 @@ const DEFINED = [
     number('todo.keepDone', 7, { min: 1, max: 60 }),
   ]),
   define('tickets', 'agents', [
-    head('tracker'),
-    choice('tickets.provider', ['jira'], 'jira'),
-    login('jira'),
-    head('board'),
-    textRow('jira.team', { max: 100 }),
-    textRow('jira.board', { item: DIGITS }),
-    textRow('jira.teamId', { item: UUID }),
-    textRow('jira.cloudId', { item: CLOUD_ID }),
-    bool('tickets.showDone', false),
     head('agents'),
     file('tickets.folder', { dir: true }),
     bool('tickets.findRepo', true),
+    bool('tickets.sandbox', false),
+    head('repoFinder'),
+    choice('locate.model', MODEL_IDS, 'haiku'),
+    choice('locate.effort', EFFORT, 'low'),
+    number('locate.timeoutSecs', 90, { min: 15, max: 300, step: 15 }),
+    number('locate.depth', 3, { min: 1, max: 5 }),
+    head('worker'),
     choice('tickets.handoff.model', MODEL_IDS, 'opus'),
     choice('tickets.handoff.mode', MODE, 'auto'),
     choice('tickets.handoff.effort', EFFORT, 'medium'),
-    bool('tickets.handoff.sandbox', false),
     prompt('ticket'),
     head('reviewer'),
     choice('tickets.review.model', MODEL_IDS, 'opus'),
     choice('tickets.review.mode', MODE, 'auto'),
     choice('tickets.review.effort', EFFORT, 'high'),
-    bool('tickets.review.sandbox', false),
     prompt('review'),
     head('tester'),
     choice('tickets.test.model', MODEL_IDS, 'opus'),
     choice('tickets.test.mode', MODE, 'auto'),
     choice('tickets.test.effort', EFFORT, 'medium'),
-    bool('tickets.test.sandbox', false),
     prompt('test'),
-  ]),
-  define('repoFinder', 'agents', [
-    head('scout'),
-    choice('locate.model', MODEL_IDS, 'haiku'),
-    choice('locate.effort', EFFORT, 'low'),
-    number('locate.timeoutSecs', 90, { min: 15, max: 300, step: 15 }),
-    number('locate.depth', 3, { min: 1, max: 5 }),
   ]),
   define('monitors', 'monitors', [
     head('running'),
     number('hub.endedFor', 5, { min: 1, max: 60 }),
     number('hub.maxEvents', 20, { min: 5, max: 100, step: 5 }),
     bool('hub.askStopMonitor', true),
-    flags('hub.attention', EVENTS, EVENTS),
-    head('key'),
   ]),
   define('prs', 'monitors', [
     head('prs'),
-    bool('monitors.github', true),
-    hosts('monitors.githubHosts', 'gh', ['github.com'], 'monitors.github'),
-    number('monitors.githubPoll', 60, { min: 30, max: 3600, step: 15, when: 'monitors.github' }),
-    bool('monitors.gitlab', false),
-    hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
-    number('monitors.gitlabPoll', 120, { min: 30, max: 3600, step: 15, when: 'monitors.gitlab' }),
     flags('monitors.watch', WATCH, ['pipeline', 'comments', 'rebase']),
     choice('monitors.until', UNTIL, 'merged'),
-    bool('monitors.autoStart', false),
-    number('monitors.autoStartDays', 7, { min: 1, max: 30 }),
     head('agent'),
     choice('newAgent.pr.model', MODEL, 'sonnet'),
     choice('newAgent.pr.effort', EFFORT, 'medium'),
     choice('newAgent.pr.mode', MODE, 'auto'),
-    choice('newAgent.pr.chrome', OFF_ON, 'off'),
     head('watcher'),
     number('prBabysit.interval', 60, { min: 15, max: 600, step: 15 }),
     number('prBabysit.stuckAfter', 30, { min: 5, max: 240, step: 5 }),
     number('prBabysit.errorAfter', 5, { min: 1, max: 20 }),
     bool('prBabysit.notifyStage', false),
-    bool('prBabysit.autoFix', true),
-    head('commentRules'),
-    rules('prBabysit.commentRules', RULE_ACTIONS, { author: FORGE_USER }),
-    head('actOnItsOwn'),
-    alias('approvals.push'),
-    alias('approvals.rebase'),
-    alias('approvals.rebaseConflict'),
-    alias('approvals.reply'),
-    head('reviewAgents'),
+    head('automation'),
     bool('monitors.reviewAgents', false),
+    bool('monitors.autoStart', false),
+    number('monitors.autoStartDays', 7, { min: 1, max: 30 }),
+    head('reviewComments'),
+    bool('prBabysit.autoFix', true),
+    rules('prBabysit.commentRules', RULE_ACTIONS, { author: FORGE_USER }),
   ]),
   define('pipelines', 'monitors', [
     head('pipelines'),
     bool('monitors.pipelines.fromPrs', true),
     list('monitors.pipelines.projects', [], { item: PROJECT, max: 20 }),
     list('monitors.pipelines.refs', ['default branch', 'v*'], { item: REF }),
-    choice('monitors.pipelines.keepFinished', ['6h', '24h', '3d', '7d', 'always'], '24h'),
+    number('monitors.pipelines.keepMins', 5, { min: 1, max: 43200, none: true }),
     head('agent'),
     choice('monitors.pipelines.model', MODEL, 'haiku'),
     choice('monitors.pipelines.effort', EFFORT, 'low'),
     head('yours'),
     bool('monitors.pipelines.autoWatch', true),
-    bool('monitors.pipelines.autoRetry', true),
   ]),
   define('logs', 'monitors', [
     head('logs'),
     list('monitors.logs.envs', ['local', 'qa', 'stage', 'eu', 'ca', 'us'], { item: ENV, keep: ['local'] }),
     file('monitors.logs.kubeconfig'),
-    list('monitors.logs.protected', [], { item: ENV_GLOB }),
     choice('monitors.logs.level', ['warn', 'error', 'info'], 'warn'),
     choice('monitors.logs.for', ['30m', '1h', '2h', '4h', '8h', '24h'], '2h'),
     head('agent'),
     choice('newAgent.logs.model', MODEL, 'haiku'),
     choice('newAgent.logs.effort', EFFORT, 'low'),
     choice('newAgent.logs.mode', MODE, 'auto'),
-    choice('newAgent.logs.chrome', OFF_ON, 'off'),
     head('watcher'),
     number('logger.dedup', 120, { min: 0, max: 3600, step: 30 }),
     number('logger.floodLimit', 25, { min: 5, max: 200, step: 5 }),
     number('logger.traceLines', 15, { min: 0, max: 100, step: 5 }),
-    number('logger.lineChars', 400, { min: 80, max: 2000, step: 40 }),
+    number('logger.lineChars', 0, { min: 80, max: 2000, step: 40, none: true }),
   ]),
   define('approvals', 'monitors', [
     head('autoApprove'),
     choice('approvals.retry', ASK_AGENT, 'ask'),
+    choice('approvals.pipelineRetry', ASK_AGENT, 'auto'),
     choice('approvals.move', ASK_AGENT, 'ask'),
     choice('approvals.manual', ASK_AGENT, 'ask'),
     choice('approvals.push', ASK_AGENT, 'ask'),
@@ -211,7 +202,7 @@ const DEFINED = [
     choice('approvals.reply', ['off', 'draft', 'agent', 'post'], 'draft'),
     fixed('approveADeployment'),
     head('notes'),
-    number('tray.noteHours', 24, { min: 1, max: 168 }),
+    number('tray.noteMins', 30, { min: 1, max: 10080 }),
   ]),
 ]
 
@@ -236,17 +227,15 @@ export function section(id: string, group: SectionGroup, defs: readonly Defined[
 }
 
 function sectionRow(d: Defined, w: SectionWords): SectionRow {
-  if ('head' in d) return { head: w.heads?.[d.head] ?? d.head }
+  if ('head' in d) {
+    const h = w.heads?.[d.head]
+    return typeof h === 'object' ? { head: h.name, ...(h.sub ? { sub: h.sub } : {}) } : { head: h ?? d.head }
+  }
   if ('loginId' in d) return { login: d.loginId, label: w.login?.[d.loginId]?.label ?? d.loginId, sub: w.login?.[d.loginId]?.sub ?? '' }
+  if ('pickerId' in d) return { picker: d.pickerId, label: w.pickers?.[d.pickerId]?.label ?? d.pickerId, sub: w.pickers?.[d.pickerId]?.sub ?? '' }
   if ('fixedId' in d) {
     const f = w.fixed?.[d.fixedId] ?? {}
     return { fixed: f.value ?? '', label: f.label ?? d.fixedId, sub: f.sub ?? '' }
-  }
-  if ('alias' in d) {
-    const label = w.aliases?.[d.alias]?.label ?? d.alias
-    const r = BY_KEY.get(d.alias)
-    if (!r) throw new Error(`No setting ${d.alias} for ${label}`)
-    return { ...r, label, sub: w.aliases?.[d.alias]?.sub ?? '' }
   }
   return d
 }

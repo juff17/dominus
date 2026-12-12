@@ -19,10 +19,6 @@ import { GENERAL as GENERAL_TEXT, SANDBOX } from '../core/prompts/shared.ts'
 const GENERAL = oneLine(GENERAL_TEXT)
 
 const told = (typed: string): string => `From the hub: ${GENERAL}\n\nMy prompt:\n${typed}`
-import { mkdtempSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { set as setSetting } from '../settings/settings.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
@@ -369,18 +365,11 @@ test('a logger’s crash, OOM, restart or BackOff is a crash event; its other st
   assert.notEqual(a.state, 'needs')
 })
 
-test('a tag left out of Settings’ Count as needing you doesn’t raise a monitor', () => {
-  const before = process.env.AGENT_HUB_SETTINGS
-  process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'hub-attention-')), 'settings.json')
-  try {
-    setSetting('hub.attention', ['stuck'])
-    const t = feed([...babysit, user(8, notification('b5sky', '[failed] lint on job 4/9'))])
-    assert.equal(classify({ session: session('idle'), t, alive: () => true, now: at(10) }).monitors[0].state, 'watching')
-    const stuck = feed([...babysit, user(8, notification('b5sky', '[stuck] build waiting for a runner'))])
-    assert.equal(classify({ session: session('idle'), t: stuck, alive: () => true, now: at(10) }).monitors[0].state, 'action')
-  } finally {
-    process.env.AGENT_HUB_SETTINGS = before
-  }
+test('only an event that needs you raises a monitor', () => {
+  const comment = feed([...babysit, user(8, notification('b5sky', '[comment] alice: rename this'))])
+  assert.equal(classify({ session: session('idle'), t: comment, alive: () => true, now: at(10) }).monitors[0].state, 'watching')
+  const stuck = feed([...babysit, user(8, notification('b5sky', '[stuck] build waiting for a runner'))])
+  assert.equal(classify({ session: session('idle'), t: stuck, alive: () => true, now: at(10) }).monitors[0].state, 'action')
 })
 
 test('the line that came with a watcher’s end is its last event', () => {
@@ -573,7 +562,7 @@ test('launch: images pasted into a task follow its prompt with their paths, and 
 test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', () => {
   const out = 'backgrounded · 4bf9ec39\n  claude agents             list sessions\n  claude attach 4bf9ec39    open in this terminal\n'
   assert.equal(jobIdOf(out), '4bf9ec39')
-  assert.equal(jobIdOf('\x1b[2mbackgrounded\x1b[0m · \x1b[1m4bf9ec39\x1b[0m'), '4bf9ec39', 'colour codes around it')
+  assert.equal(jobIdOf('\x1b[2mbackgrounded\x1b[0m · \x1b[1m4bf9ec39\x1b[0m'), '4bf9ec39', 'color codes around it')
   assert.equal(jobIdOf('started\n  claude attach 6633dea9    open in this terminal'), '6633dea9')
   assert.equal(jobIdOf('Workspace not trusted.'), '')
 })

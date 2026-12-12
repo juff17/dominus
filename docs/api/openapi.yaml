@@ -786,7 +786,7 @@ paths:
         - { $ref: '#/components/parameters/ProposalId' }
         - { in: query, name: commit, schema: { type: string }, description: One commit's sha; left out, the whole push }
         - { in: query, name: path, schema: { type: string }, description: "One file's diff (its old path too, for a rename); left out, every file's. The file list is always whole" }
-        - { in: query, name: full, schema: { type: boolean }, description: "With path, the whole file as context: what its code is coloured from" }
+        - { in: query, name: full, schema: { type: boolean }, description: "With path, the whole file as context: what its code is colored from" }
       description: |
         The whole push's file list, with neither commit nor path, says of each
         file whether it's marked Viewed in the proposing agent's Changes marks
@@ -1075,7 +1075,7 @@ paths:
       summary: Your PRs and MRs, and those waiting for your review, on every host
       description: |
         As dominusd last read them. It reads each forge's again on its own,
-        every Settings › PRs interval (monitors.githubPoll,
+        every Settings › GitHub and GitLab interval (monitors.githubPoll,
         monitors.gitlabPoll), and a PR's forge as soon as approving its
         opening ends. Those reads are of the PRs alone; the pipelines are
         read with a refresh.
@@ -2300,8 +2300,8 @@ components:
       description: >-
         A job on a PR (prUrl) or on a pipeline outside one (pipelineUrl):
         exactly one of the two. On a pipeline, a manual job always asks, and a
-        retry runs without asking while Settings › Pipelines' Retry flaky jobs
-        is on (a second retry of the same job, or one that deploys, asks).
+        retry runs without asking while Settings › Approvals' Retry a flaky job
+        in a watched pipeline is automatically (a second retry of the same job, or one that deploys, asks).
       required: [kind, job]
       additionalProperties: false
       properties:
@@ -2697,12 +2697,11 @@ components:
         watchFor: { type: string }
         model: { type: string }
         effort: { type: string }
-        isProtected: { type: boolean }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
 
     LogSources:
       type: object
-      required: [folder, sources, envs, protectedEnvs, levels, fors, models, efforts, defaults]
+      required: [folder, sources, envs, levels, fors, models, efforts, defaults]
       properties:
         folder: { type: string }
         sources:
@@ -2715,7 +2714,6 @@ components:
               isAvailable: { type: boolean }
               blockedBy: { type: [string, 'null'], description: 'What is missing: kubectl, kubeconfig, elastic' }
         envs: { type: array, items: { type: string } }
-        protectedEnvs: { type: array, items: { type: string }, description: 'The envs Settings › Log watcher › Protected names: starting on one needs isProtected, after asking once more' }
         levels: { type: array, items: { type: string } }
         fors: { type: array, items: { type: string } }
         models: { type: array, items: { type: string }, description: The models a watcher can run on (settings/models.ts) }
@@ -2778,7 +2776,7 @@ components:
         asked: { type: boolean, description: You're asked to review it now (a review request on GitHub, a reviewer on GitLab) }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
-        autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start monitors on their own on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
+        autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start a PR monitor on everything you open on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
         reviewAgent:
           type: [object, 'null']
           description: The review agent Settings › PRs started on its own, or why none did; null when it didn't look at this PR

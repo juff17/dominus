@@ -17,6 +17,7 @@ fi
 unset CLAUDE_CODE_SESSION_ID
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR
+export AGENT_HUB_PROMPTS=$AGENT_HUB_LOG_DIR/prompts
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
 suite_unit() { node --test "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }

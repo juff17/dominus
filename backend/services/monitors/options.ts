@@ -24,5 +24,4 @@ export const logsDefaults = (v: Settings): LogsOptions => ({
   for: v['monitors.logs.for'],
   model: chosen(v['newAgent.logs.model'], 'haiku'),
   effort: chosen(v['newAgent.logs.effort'], 'low'),
-  protect: v['monitors.logs.protected'],
 })

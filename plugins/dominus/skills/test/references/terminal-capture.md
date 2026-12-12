@@ -4,7 +4,7 @@ The proof for backend and eval runs is a picture of the terminal output.
 Render it from saved output. Never screenshot or drive a live terminal, a
 tmux pane, or the user's hub.
 
-1. Run the command with colour on, and save its output with a header line
+1. Run the command with color on, and save its output with a header line
    naming the command, the branch and the short commit:
    `FORCE_COLOR=1 <command> 2>&1 | tee <run>/terminal/NN-<name>.ansi`.
 2. Remove tokens, passwords and auth headers from the file.

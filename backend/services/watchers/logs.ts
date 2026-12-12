@@ -39,7 +39,7 @@ export type Out = (line: string) => void
 
 export function lineOut(write: Write, limits: Pick<Limits, 'line'>): Out {
   return line => {
-    const shown = length(line) > limits.line ? cut(line, limits.line) : line
+    const shown = limits.line > 0 && length(line) > limits.line ? cut(line, limits.line) : line
     write(shown)
     if (LOG.enabled('debug')) LOG.debug('event', { text: shown })
   }

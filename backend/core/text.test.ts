@@ -5,7 +5,7 @@ import { fill, lookup, t, text } from './text.ts'
 
 test('t gives the string at a path, filled from the values passed', () => {
   assert.equal(t('tray.act.dismissed'), 'Dismissed')
-  assert.equal(t('shell.editor.noFile', { file: '/x/.env' }), "/x/.env isn't there, so there is nothing to open.")
+  assert.equal(t('settings.editor.noFile', { file: '/x/.env' }), "/x/.env isn't there, so there is nothing to open.")
 })
 
 test('t picks one or other by n', () => {

@@ -64,7 +64,6 @@ test('the scan finds references in every kind of file that names one', () => {
     'backend/bin/dominusd': /^backend\/daemon\/dominusd\.ts$/,
     'backend/bin/dominus-lib.sh': /^backend\/bin\/lib\/core\.sh$/,
     'backend/daemon/': /^backend\/bin\/dominus-term$/,
-    'desktop/src/main/': /^backend\/bin\/dominus-editor$/,
     'dominus plugin hooks.json': /^backend\/bin\/dominus-hook$/,
     'dominus plugin plugin.json': /^backend\/bin\/dominus-mcp$/,
     'dominus plugin skills/': /^backend\/bin\/dominus-watch-pr$/,

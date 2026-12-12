@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { onPath, problemWith, splitArgs, terminalName, terminalOf } from './terminal.ts'
+import { onPath, problemWith, splitArgs } from './apps.ts'
+import { terminalName, terminalOf } from './terminal.ts'
 
 const TMP = mkdtempSync(join(tmpdir(), 'terminal-test-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))

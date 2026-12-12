@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { RunResult } from './proc.ts'
+import { EDITORS } from '../settings/apps.ts'
 import { type Backend, type Win, backendOf, editorTarget, folderTarget, kwinMatches, openOrFocus, pageHints, pageTarget, swayWindows, wmctrlWindows } from './windows.ts'
 
 const log = { info: () => {}, warn: () => {}, debug: () => {} }
@@ -46,16 +47,19 @@ test('a folder is its file manager window, an editor its folder’s window', () 
   assert.ok(!f.is(win('api - Visual Studio Code')))
   assert.ok(folderTarget('/home/u', 'Dolphin', '/home/u').is(win('Home — Dolphin')))
   assert.ok(folderTarget('/x/api', 'Files', '/home/u').is(win('api')), 'GNOME Files titles it with the name alone')
-  const e = editorTarget('/w/.claude/worktrees/desktop-app-design')
+  const code = EDITORS.code.titles
+  const e = editorTarget('/w/.claude/worktrees/desktop-app-design', code)
   assert.ok(e.is(win('Welcome - desktop-app-design - Visual Studio Code')))
   assert.ok(e.is(win('desktop-app-design - Visual Studio Code')))
   assert.ok(!e.is(win('Welcome - other - Visual Studio Code')))
   assert.ok(!e.is(win('desktop-app-design — Dolphin')))
   assert.ok(!e.is(win('desktop-app-design - other - Visual Studio Code')), 'a file of that name in another folder')
-  const env = editorTarget('/home/u/dominus/.env')
+  const env = editorTarget('/home/u/dominus/.env', code)
   assert.ok(env.is(win('● .env - dominus - Visual Studio Code')))
   assert.ok(!env.is(win('.env - otherproj - Visual Studio Code')), "another project's .env")
-  assert.ok(!editorTarget('').is(win('a - b - Visual Studio Code')), 'no path is no window')
+  assert.ok(!editorTarget('', code).is(win('a - b - Visual Studio Code')), 'no path is no window')
+  assert.ok(!editorTarget('/w/api', EDITORS.cursor.titles).is(win('api - Visual Studio Code')), "only the chosen editor's windows")
+  assert.ok(editorTarget('/w/api', EDITORS.cursor.titles).is(win('api - Cursor')))
   assert.ok(e.is(win('README.md - desktop-app-design - Work - Visual Studio Code')), 'with a profile named after the folder')
   assert.ok(!folderTarget('', 'Dolphin', '/home/u').is(win('')))
 })

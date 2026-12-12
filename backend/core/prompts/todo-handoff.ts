@@ -1,14 +1,10 @@
-export type Handoff = { id: string; about: string; worktree: boolean; merge: 'ask' | 'never' }
+export type Handoff = { id: string; about: string; worktree: boolean }
 
-export function todoHandoff({ id, about, worktree, merge }: Handoff): string[] {
+export function todoHandoff({ id, about, worktree }: Handoff): string[] {
   const lines = [`Work on todo ${id} from my todo list, ${about}.`]
   if (worktree) {
     lines.push(`End the worktree's name with the todo's id, ${id}.`)
-    lines.push(
-      merge === 'never'
-        ? 'When the work is ready, commit it in the worktree and tell me; never merge it, I merge it myself. Never remove the worktree.'
-        : "When the work is ready, commit it in the worktree and ask me whether to merge it; never merge unasked. After it's merged, ask me whether to remove the worktree; never remove it unasked.",
-    )
+    lines.push('When the work is ready, commit it in the worktree.')
   }
   lines.push(`Once it's finished, mark it done with the dominus MCP tool finish_todo, ids ["${id}"].`)
   return lines

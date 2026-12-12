@@ -19,6 +19,7 @@ const { agentOf } = await import('./owner.ts')
 
 const NOTES = join(TMP, 'notes')
 const HOUR = 3_600_000
+const MIN = 60 * 1000
 
 test('a note is one file, named for its moment and pid, in the shape the inbox reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'notes-'))
@@ -43,10 +44,10 @@ test('readNotes: oldest file first, expired and time-less notes removed, broken 
   mkdirSync(NOTES, { recursive: true })
   const now = 1_800_000_000_000
   const put = (name: string, text: string | object) => writeFileSync(join(NOTES, name), typeof text === 'string' ? text : JSON.stringify(text))
-  put('b.json', { message: 'B', at: now - HOUR })
-  put('a.json', { message: 'A', at: String(now - 2 * HOUR) })
-  put('edge.json', { message: 'exactly a day', at: now - 24 * HOUR })
-  put('old.json', { message: 'old', at: now - 24 * HOUR - 1 })
+  put('b.json', { message: 'B', at: now - 10 * MIN })
+  put('a.json', { message: 'A', at: String(now - 20 * MIN) })
+  put('edge.json', { message: 'exactly the limit', at: now - 30 * MIN })
+  put('old.json', { message: 'old', at: now - 30 * MIN - 1 })
   put('none.json', { message: 'no time' })
   put('empty.json', '')
   put('other.txt', 'x')
@@ -54,9 +55,9 @@ test('readNotes: oldest file first, expired and time-less notes removed, broken 
   assert.deepEqual(
     notes.map(n => [n.file, n.message, n.at]),
     [
-      ['a', 'A', now - 2 * HOUR],
-      ['b', 'B', now - HOUR],
-      ['edge', 'exactly a day', now - 24 * HOUR],
+      ['a', 'A', now - 20 * MIN],
+      ['b', 'B', now - 10 * MIN],
+      ['edge', 'exactly the limit', now - 30 * MIN],
     ],
   )
   assert.deepEqual(readdirSync(NOTES).sort(), ['a.json', 'b.json', 'edge.json', 'empty.json', 'other.txt'])
@@ -64,14 +65,17 @@ test('readNotes: oldest file first, expired and time-less notes removed, broken 
   assert.deepEqual(readNotes(now, NOTES), [])
 })
 
-test('readNotes follows Settings’ tray.noteHours', () => {
+test('readNotes follows Settings’ tray.noteMins, and an old tray.noteHours carries over', () => {
   mkdirSync(NOTES, { recursive: true })
   const now = 1_800_000_000_000
   writeFileSync(join(NOTES, 'n.json'), JSON.stringify({ message: 'two hours', at: now - 2 * HOUR }))
-  writeFileSync(SETTINGS, JSON.stringify({ 'tray.noteHours': 1 }))
+  writeFileSync(SETTINGS, JSON.stringify({ 'tray.noteMins': 90 }))
   try {
     assert.deepEqual(readNotes(now, NOTES), [])
     assert.equal(existsSync(join(NOTES, 'n.json')), false)
+    writeFileSync(join(NOTES, 'm.json'), JSON.stringify({ message: 'two hours', at: now - 2 * HOUR }))
+    writeFileSync(SETTINGS, JSON.stringify({ 'tray.noteHours': 3 }))
+    assert.equal(readNotes(now, NOTES).length, 1, 'three hours, from the old setting, keeps it')
   } finally {
     rmSync(SETTINGS, { force: true })
   }

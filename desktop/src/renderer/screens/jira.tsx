@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { JIRA_CLASSIC, JIRA_SCOPES, JIRA_TOKEN_PAGE } from '../../../../backend/settings/scopes.ts'
 import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
-import { Seg } from '../ui.tsx'
+import { Pick } from '../ui.tsx'
 
 export type Field = 'site' | 'email' | 'kind' | 'token'
 export type JiraLogin = { file: string; site: string; email: string; kind: 'scoped' | 'classic'; isTokenSet: boolean; fromEnv: Field[]; name?: string | null }
@@ -103,7 +103,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
         <div style={row}>
           <span>Token kind</span>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-            {env('kind') ? <span class="mono">{data.kind}</span> : <Seg label="Token kind" value={kind} options={['scoped', 'classic'] as const} onChange={setKind} />}
+            {env('kind') ? <span class="mono">{data.kind}</span> : <Pick label="Token kind" value={kind} options={['scoped', 'classic'] as const} onChange={setKind} />}
             {envNote('kind')}
           </div>
         </div>

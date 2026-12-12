@@ -61,7 +61,8 @@ test('every setting, section, heading and fixed row has its words in text.json',
     if (!TEXT.settings.sections[s.id]?.name) bad.push(`section ${s.id}`)
     for (const r of s.rows) {
       if (r.key && !TEXT.settings.rows[r.key]?.label) bad.push(`row ${r.key}`)
-      if (r.head && !Object.values(TEXT.settings.sections[s.id]?.heads ?? {}).includes(r.head)) bad.push(`heading ${s.id}: ${r.head}`)
+      const heads = Object.values(TEXT.settings.sections[s.id]?.heads ?? {}).map(h => (typeof h === 'object' ? h.name : h))
+      if (r.head && !heads.includes(r.head)) bad.push(`heading ${s.id}: ${r.head}`)
     }
   }
   assert.deepEqual(bad, [])

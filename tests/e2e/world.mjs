@@ -210,7 +210,6 @@ export async function world() {
     'monitors.gitlabHosts': ['gitlab.example.com'],
     'monitors.githubPoll': 3600,
     'monitors.gitlabPoll': 3600,
-    'monitors.logs.protected': ['u*'],
     'jira.board': '42',
     'general.folder': join(root, 'projects'),
   })

@@ -5,7 +5,7 @@ user can reach design.
 
 | Level | Examples | `--fix` | `--feedback` |
 | --- | --- | --- | --- |
-| Clear fix | Misaligned padding, text overflow, a missing ellipsis, the wrong token colour against Figma, z-index, broken scroll | Fix it, and note it in `fixes.md` | Report it |
+| Clear fix | Misaligned padding, text overflow, a missing ellipsis, the wrong token color against Figma, z-index, broken scroll | Fix it, and note it in `fixes.md` | Report it |
 | Judgement | Spacing differs from Figma for no clear reason, or empty-state copy is missing | Fix it only when the fix matches Figma or an existing pattern in the app. Otherwise ask | Report it |
 | Needs design | A flow change, a new component, a state with no design (error, empty, loading), or behaviour Figma doesn't show | Stop and ask | Report it as needing design |
 

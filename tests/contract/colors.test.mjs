@@ -11,7 +11,7 @@ const ACCENT = P[theme.roles.accent]
 const ACCENT_INK = P[theme.roles.accentInk]
 const state = name => ({ glyph: theme.states[name].glyph, color: P[theme.states[name].color] })
 
-test('a Claude tab’s glyph and colour are the theme’s state', async () => {
+test('a Claude tab’s glyph and color are the theme’s state', async () => {
   const { STATE, WATCHING } = await import(join(CONF, 'core/palette.ts'))
   for (const s of ['needs', 'working', 'done', 'idle']) assert.deepEqual(STATE[s], state(s), s)
   assert.deepEqual(WATCHING, state('watching'))
@@ -26,7 +26,7 @@ function hexes() {
   return out
 }
 
-test('every hex the workspace’s tmux configs use is a theme colour', () => {
+test('every hex the workspace’s tmux configs use is a theme color', () => {
   const name = Object.fromEntries(Object.entries(P).map(([k, v]) => [v, k]))
   assert.deepEqual(
     Object.fromEntries(Object.keys(hexes()).sort().map(h => [h, name[h] ?? null])),

@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { call, enc, home, messageOf, useApi } from '../api.ts'
-import { ICON, Icon, type Pasted, Scrim, Seg, Thumbs, autoFocus } from '../ui.tsx'
+import { ICON, Icon, type Pasted, Pick, Scrim, Thumbs, autoFocus } from '../ui.tsx'
 
 export type Editable = { id: string; title: string; category: string; type: string | null; note: string; root: string; repo: string }
 type Repo = { repo: string; root: string }
@@ -67,11 +67,11 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
           </div>
           <span class="lbl">Category</span>
           <div>
-            <Seg label="Category" value={cat} options={categories} onChange={setCat} />
+            <Pick label="Category" value={cat} options={categories} onChange={setCat} />
           </div>
           <span class="lbl">Type</span>
           <div>
-            <Seg label="Type" value={type} options={['none', ...types]} onChange={setType} />
+            <Pick label="Type" value={type} options={['none', ...types]} onChange={setType} />
           </div>
           <span class="lbl" style={{ alignSelf: 'start', paddingTop: 10 }}>
             Note

@@ -35,7 +35,7 @@ export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
     return []
   }
   const notes: Note[] = []
-  const most = settings()['tray.noteHours'] * 60 * 60 * 1000
+  const most = settings()['tray.noteMins'] * 60 * 1000
   for (const file of files.sort()) {
     const path = join(dir, file)
     const n = readJsonFile(path, onceLogger(log), 'note skipped')

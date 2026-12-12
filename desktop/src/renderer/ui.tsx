@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { createPortal } from 'preact/compat'
-import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'preact/hooks'
 import { type Question, type Reply, type State, messageOf, say } from './api.ts'
 
 export const ICON = {
@@ -38,16 +38,105 @@ export const STATE: Record<State | 'watching' | 'broke' | 'stopped', { glyph: st
   stopped: { glyph: '■', color: 'var(--overlay1)', wash: 'var(--surface0)', name: 'Stopped' },
 }
 
+// A bar that doesn't fit becomes a menu. The bar stays laid out, hidden, so it keeps the space it
+// would take and tells when it fits again.
 export function Seg<T extends string>({ label, value, options, onChange, names }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>> }) {
+  const bar = useRef<HTMLDivElement>(null)
+  const isFolded = useRef(false)
+  const [folded, setFolded] = useState(false)
+  const fit = () => {
+    const el = bar.current
+    if (!el) return
+    const over = el.scrollWidth > el.clientWidth + 1
+    if (over === isFolded.current) return
+    isFolded.current = over
+    setFolded(over)
+  }
+  useLayoutEffect(fit)
+  useEffect(() => {
+    if (!bar.current) return
+    const watch = new ResizeObserver(fit)
+    watch.observe(bar.current)
+    return () => watch.disconnect()
+  }, [])
   return (
-    <div class="box" role="radiogroup" aria-label={label}>
-      {options.map(o => (
-        // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-        <button type="button" key={o} class="seg" role="radio" aria-checked={o === value} onClick={() => onChange(o)}>
-          {names?.[o] ?? o}
-        </button>
-      ))}
+    <div class="seg-fit">
+      <div ref={bar} class="box seg-bar" role="radiogroup" aria-label={label} aria-hidden={folded || undefined}>
+        {options.map(o => (
+          // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
+          <button type="button" key={o} class="seg" role="radio" aria-checked={o === value} tabIndex={folded ? -1 : undefined} onClick={() => onChange(o)}>
+            {names?.[o] ?? o}
+          </button>
+        ))}
+      </div>
+      {folded && (
+        <select class="field seg-menu" aria-label={label} value={value} onChange={e => onChange((e.target as HTMLSelectElement).value as T)}>
+          {options.map(o => (
+            <option key={o} value={o}>
+              {names?.[o] ?? o}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
+  )
+}
+
+// Options that don't fit on one line stack into a column. A hidden one-line copy keeps the width
+// the line would take, so it can tell when the line fits again.
+export function Radios<T extends string>({ label, value, options, onChange, names, end = false }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; end?: boolean }) {
+  const group = useId()
+  const line = useRef<HTMLDivElement>(null)
+  const isStacked = useRef(false)
+  const [stacked, setStacked] = useState(false)
+  const fit = () => {
+    const el = line.current
+    if (!el) return
+    const over = el.scrollWidth > el.clientWidth + 1
+    if (over === isStacked.current) return
+    isStacked.current = over
+    setStacked(over)
+  }
+  useLayoutEffect(fit)
+  useEffect(() => {
+    if (!line.current) return
+    const watch = new ResizeObserver(fit)
+    watch.observe(line.current)
+    return () => watch.disconnect()
+  }, [])
+  return (
+    <div class="radios-fit">
+      <div ref={line} class="radios radios-line" aria-hidden="true">
+        {options.map(o => (
+          <span key={o} class="radio">
+            <span class="radio-dot" />
+            {names?.[o] ?? o}
+          </span>
+        ))}
+      </div>
+      <div class={['radios', end && 'radios-end', stacked && 'radios-stacked'].filter(Boolean).join(' ')} role="radiogroup" aria-label={label}>
+        {options.map(o => (
+          <label key={o} class="radio">
+            <input type="radio" name={group} value={o} checked={o === value} onChange={() => onChange(o)} />
+            {names?.[o] ?? o}
+          </label>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// A short list is radio buttons. Model, mode, effort and a list of 5 or more are a dropdown.
+export function Pick<T extends string>({ label, value, options, onChange, names, menu, end }: { label: string; value: T; options: readonly T[]; onChange: (v: T) => void; names?: Partial<Record<T, string>>; menu?: boolean; end?: boolean }) {
+  if (!(menu ?? options.length >= 5)) return <Radios label={label} value={value} options={options} names={names} onChange={onChange} end={end} />
+  return (
+    <select class="field" aria-label={label} value={value} onChange={e => onChange((e.target as HTMLSelectElement).value as T)}>
+      {options.map(o => (
+        <option key={o} value={o}>
+          {names?.[o] ?? o}
+        </option>
+      ))}
+    </select>
   )
 }
 

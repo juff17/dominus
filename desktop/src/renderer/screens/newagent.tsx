@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
-import { autoFocus, ICON, Icon, Scrim, Seg, Switch, Thumbs, usePasted } from '../ui.tsx'
+import { autoFocus, ICON, Icon, Pick, Scrim, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
@@ -135,7 +135,7 @@ export function NewAgent() {
           <div style={{ display: 'grid', gridTemplateColumns: '110px minmax(0, 1fr)', gap: '14px 16px', alignItems: 'center' }}>
             <span class="lbl">Runs in</span>
             <div>
-              <Seg label="Runs in" value={runsIn} options={['select', 'default'] as const} names={{ select: 'Select folder', default: 'Default folder' }} onChange={setRunsIn} />
+              <Pick label="Runs in" value={runsIn} options={['select', 'default'] as const} names={{ select: 'Select folder', default: 'Default folder' }} onChange={setRunsIn} />
             </div>
             <span class="lbl" style={{ alignSelf: 'start', paddingTop: 8 }}>
               Folder
@@ -163,19 +163,19 @@ export function NewAgent() {
             </div>
             <span class="lbl">Branch</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-              <Seg label="Branch" value={branch} options={['worktree', 'current'] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={setBranch} />
+              <Pick label="Branch" value={branch} options={['worktree', 'current'] as const} names={{ worktree: 'Own worktree', current: 'Current branch' }} onChange={setBranch} />
             </div>
             <span class="lbl">Model</span>
             <div>
-              <Seg label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
+              <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
             </div>
             <span class="lbl">Mode</span>
             <div>
-              <Seg label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={setMode} />
+              <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={setMode} />
             </div>
             <span class="lbl">Effort</span>
             <div>
-              <Seg label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={setEffort} />
+              <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={setEffort} />
             </div>
             <span class="lbl">Options</span>
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>

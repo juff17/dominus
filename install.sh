@@ -427,7 +427,7 @@ main() {
   echo "==> Done"
   if [[ $mode == install ]]; then
     echo "    The review above shows each gh and glab login, and the command for any that's missing."
-    echo "    Tickets' Jira login is in Settings › Tickets (or ./install.sh --reconfigure). README.md › Tokens has the details."
+    echo "    Tickets' Jira login is in Settings › Tracker (or ./install.sh --reconfigure). README.md › Tokens has the details."
   fi
 }
 

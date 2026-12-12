@@ -1,7 +1,7 @@
-import { basename } from 'node:path'
-
 import type { JiraLogin } from '../../backend/services/tickets/jira.ts'
-import { FORMS, problemWith } from '../../backend/settings/terminal.ts'
+import { problemWith, terminalApp } from '../../backend/settings/apps.ts'
+import type { Settings } from '../../backend/settings/catalog.ts'
+import { editorOf } from '../../backend/settings/editor.ts'
 import { type Check, type JiraNow, type JiraScreen, askJira } from './jira.ts'
 import type { Found } from './terminal.ts'
 
@@ -18,8 +18,9 @@ export type Screen = JiraScreen
 
 export type Current = {
   desktop: boolean
-  editor: string
-  editors: SelectChoice<string>[]
+  editor: EditorPick
+  editorCommand: string
+  editors: SelectChoice<EditorPick>[]
   terminal: TerminalPick
   terminalPath: string
   terminalArgs: string
@@ -32,6 +33,7 @@ export type Current = {
 }
 
 export type TerminalPick = 'ghostty' | 'installer' | 'other'
+export type EditorPick = Settings['editor.app']
 export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
 export const PAGES = 7
@@ -49,9 +51,11 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   let n = 1
 
   let editor = now.editor
+  let editorCommand = now.editorCommand
   if (desktop) {
     screen.page(++n, of)
     editor = await ask.select({ message: 'Editor that the desktop app opens', choices: now.editors, default: now.editor })
+    if (editor === 'other') editorCommand = (await ask.input({ message: "The editor's command (the folder or file goes at the end)", default: now.editorCommand, validate: commandOk })).trim()
   }
 
   let terminal = now.terminal
@@ -62,7 +66,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
     terminal = await ask.select({ message: 'Terminal that Show in opens agents in', choices: terminalChoices(now), default: defaultTerminal(now) })
     if (terminal === 'other') {
       terminalPath = (await ask.input({ message: 'Path to the terminal', default: now.terminalPath, validate: pathOk })).trim()
-      const known = FORMS[basename(terminalPath)]
+      const known = terminalApp(terminalPath)
       terminalArgs = (await ask.input({ message: 'Arguments before the command to run (-e for most terminals)', default: known ? known.args.join(' ') : now.terminalArgs })).trim()
     }
   }
@@ -92,6 +96,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   return {
     desktop,
     editor,
+    editorCommand,
     terminal,
     terminalPath,
     terminalArgs,
@@ -113,6 +118,10 @@ function terminalChoices(now: Current): SelectChoice<TerminalPick>[] {
 export function defaultTerminal(now: Current): TerminalPick {
   if (now.terminal === 'other' || (now.terminal === 'installer' && now.found)) return now.terminal
   return now.hasGhostty || !now.found ? 'ghostty' : 'installer'
+}
+
+function commandOk(v: string): true | string {
+  return editorOf({ 'editor.app': 'other', 'editor.command': v.trim() }).problem ?? true
 }
 
 function pathOk(v: string): true | string {

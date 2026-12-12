@@ -9,10 +9,6 @@ import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
 import { type FixedLine, isSetting } from './rows.ts'
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json')
-const shownAs = (id: string, label: string) =>
-  SECTIONS.find(s => s.id === id)!
-    .rows.filter(isSetting)
-    .find(r => r.label === label)!
 
 test('keys are unique and every default is a valid value', () => {
   assert.equal(new Set(ROWS.map(r => r.key)).size, ROWS.length)
@@ -27,12 +23,12 @@ test('no file reads as every default', () => {
 
 test('a bad or unknown value reads as the default', () => {
   const file = fresh()
-  writeFileSync(file, JSON.stringify({ 'newAgent.task.model': 'gpt', 'todo.keepDone': 99, 'tray.tabBell': 'yes', 'hub.attention': ['failed', 'boom'] }))
+  writeFileSync(file, JSON.stringify({ 'newAgent.task.model': 'gpt', 'todo.keepDone': 99, 'hub.askStopAgent': 'yes', 'monitors.watch': ['pipeline', 'boom'] }))
   const v = load(file)
   assert.equal(v['newAgent.task.model'], 'opus')
   assert.equal(v['todo.keepDone'], 7)
-  assert.equal(v['tray.tabBell'], true)
-  assert.deepEqual(v['hub.attention'], row('hub.attention').default)
+  assert.equal(v['hub.askStopAgent'], true)
+  assert.deepEqual(v['monitors.watch'], row('monitors.watch').default)
 })
 
 test('a broken file reads as every default', () => {
@@ -95,19 +91,16 @@ test('every section starts with a heading', () => {
   }
 })
 
-test('an alias row is its setting under another name, in another section', () => {
-  const file = fresh()
-  const babysit = shownAs('prs', 'Auto push changes')
-  assert.equal(babysit.key, 'approvals.push')
-  assert.deepEqual(babysit.choices, row('approvals.push').choices)
-  set(babysit.key, 'auto', file)
-  assert.equal(load(file)['approvals.push'], 'auto')
-  assert.equal(ROWS.filter(r => r.key === 'approvals.push').length, 1)
+test('a choice under 5 options is radio buttons; model, mode, effort and 5 or more are a dropdown', () => {
+  const look = (key: string) => (row(key as never) as { look?: string }).look
+  assert.deepEqual(['newAgent.task.chrome', 'approvals.retry', 'sandbox.agents'].map(look), ['radio', 'radio', 'radio'])
+  assert.deepEqual(['newAgent.task.model', 'todo.handoff.mode', 'todo.filing.effort', 'general.codeColors'].map(look), ['menu', 'menu', 'menu', 'menu'])
+  assert.deepEqual(['newAgent.recent', 'locate.depth', 'todo.keepDone'].map(look), ['menu', 'menu', undefined], 'a short range of numbers is a dropdown, a long one a box')
 })
 
 test('fixed rows show a value but are not settings', () => {
   const fixed = SECTIONS.flatMap(s => s.rows).filter((r): r is FixedLine => 'fixed' in r && Boolean(r.fixed))
-  assert.ok(fixed.some(r => r.label === 'Approve a deployment' && r.fixed === 'ask, always'))
+  assert.ok(fixed.some(r => r.label === 'Approve a deployment' && r.fixed === 'always asks you'))
   for (const r of fixed) assert.equal((r as { key?: string }).key, undefined)
 })
 
@@ -160,7 +153,7 @@ test('forges: a file from before the switches with GitLab hosts reads GitLab on,
   let v = load(file)
   assert.equal(v['monitors.gitlab'], true)
   assert.equal(v['monitors.github'], true, 'GitHub stays as it was asked before')
-  set('tray.tabBell', false, file)
+  set('hub.askStopAgent', false, file)
   assert.equal(JSON.parse(readFileSync(file, 'utf8'))['monitors.gitlab'], true)
   writeFileSync(file, JSON.stringify({ 'monitors.gitlabHosts': [] }))
   v = load(file)
@@ -177,12 +170,12 @@ test('Settings › Monitors, PRs, Pipelines, Logs: each monitor type keeps its o
   const sec = SECTIONS.find(s => s.id === 'monitors')!
   assert.deepEqual(
     sec.rows.filter(r => 'head' in r).map(r => ('head' in r ? r.head : '')),
-    ['Running', 'Key'],
+    ['Running'],
   )
   const expected: Record<string, string[]> = {
-    prs: ['newAgent.pr.model', 'newAgent.pr.effort', 'newAgent.pr.mode', 'newAgent.pr.chrome'],
+    prs: ['newAgent.pr.model', 'newAgent.pr.effort', 'newAgent.pr.mode'],
     pipelines: ['monitors.pipelines.model', 'monitors.pipelines.effort'],
-    logs: ['newAgent.logs.model', 'newAgent.logs.effort', 'newAgent.logs.mode', 'newAgent.logs.chrome'],
+    logs: ['newAgent.logs.model', 'newAgent.logs.effort', 'newAgent.logs.mode'],
   }
   for (const [id, list] of Object.entries(expected)) {
     const keys = SECTIONS.find(s => s.id === id)!.rows.filter(isSetting).map(r => r.key)
@@ -205,11 +198,8 @@ test('a list: words comma apart, each once and matching its row; too many or a b
   const refs = row('monitors.pipelines.refs')
   assert.deepEqual(parseList(refs, 'default branch, v*, release/*'), ['default branch', 'v*', 'release/*'])
   assert.equal(parseList(refs, 'two words'), null)
-  const prot = row('monitors.logs.protected')
-  assert.deepEqual(parseList(prot, 'eu, prod-*, us-?'), ['eu', 'prod-*', 'us-?'])
-  assert.deepEqual(row('monitors.logs.protected').default, [], 'none ask first')
-  assert.equal(valid(prot, Array.from({ length: 13 }, (_, i) => `c${i}`)), false, 'no more than twelve')
-  assert.equal(valid(prot, ['a', 'a']), false, 'each once')
+  assert.equal(valid(refs, Array.from({ length: 13 }, (_, i) => `c${i}`)), false, 'no more than twelve')
+  assert.equal(valid(refs, ['v1', 'v1']), false, 'each once')
 })
 
 test('Environments always has local: typed without it, it goes first; a saved list without it isn’t taken', () => {
@@ -231,6 +221,28 @@ test('Reset to defaults clears every setting and keeps a key that is not one; a 
   writeFileSync(file, '{ broken')
   resetAll(file)
   assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), {})
+})
+
+test('Keep finished is minutes now: an old 24h, 7d or always carries over, and none set is 5', () => {
+  const file = fresh()
+  const kept = (old?: string) => (writeFileSync(file, JSON.stringify(old ? { 'monitors.pipelines.keepFinished': old } : {})), load(file)['monitors.pipelines.keepMins'])
+  assert.deepEqual([kept('24h'), kept('7d'), kept('always'), kept()], [1440, 10080, 0, 5])
+})
+
+test('the old Retry flaky jobs switch, turned off, carries over to Approvals as ask me', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.autoRetry': false }))
+  assert.equal(load(file)['approvals.pipelineRetry'], 'ask')
+  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.autoRetry': true }))
+  assert.equal(load(file)['approvals.pipelineRetry'], 'auto')
+})
+
+test('a code color saved under its old British key carries over, and the old key goes on the next save', () => {
+  const file = fresh()
+  writeFileSync(file, JSON.stringify({ 'general.codeColours': 'nord' }))
+  assert.equal(load(file)['general.codeColors'], 'nord')
+  set('hub.askStopAgent', false, file)
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { 'general.codeColors': 'nord', 'hub.askStopAgent': false })
 })
 
 test('Default folder is General’s, first; Todo’s old Default repo carries over until it’s saved', () => {

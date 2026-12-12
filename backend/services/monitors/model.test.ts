@@ -299,7 +299,7 @@ test('a log-watcher starts in its folder with what to watch for last', async () 
   try {
     const { w, calls } = world(dir)
     const m = monitors(w, () => [], () => [])
-    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '500s on /v2/export', model: 'haiku', effort: 'low', protected: false }
+    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '500s on /v2/export', model: 'haiku', effort: 'low' }
     assert.equal((await m.startLogs(spec)).isOk, true)
     assert.deepEqual(calls.filter(c => c[0] === 'spawn').at(-1), [
       'spawn',
@@ -320,7 +320,7 @@ test('a kubernetes log-watcher is told the kubeconfig Settings name', async () =
     const v = w.settings()
     w.settings = () => ({ ...v, 'monitors.logs.kubeconfig': '/k/config' }) as typeof v
     const m = monitors(w, () => [], () => [])
-    await m.startLogs({ env: 'qa', source: 'kubernetes', folder: dir, level: 'warn', for: '2h', watchFor: 'x', model: 'haiku', effort: 'low', protected: false })
+    await m.startLogs({ env: 'qa', source: 'kubernetes', folder: dir, level: 'warn', for: '2h', watchFor: 'x', model: 'haiku', effort: 'low' })
     const argv = (calls.filter(c => c[0] === 'spawn').at(-1)?.[2] ?? []) as string[]
     const prompt = argv.at(-1) ?? ''
     assert.match(prompt, /\nFor: 2h\nKubeconfig: \/k\/config\n/)
@@ -336,7 +336,7 @@ test('a pipeline-watch or log-watcher asked for again while it starts starts no 
     const m = monitors(w, () => [], () => [])
     await Promise.all([m.watchPipe(PIPE.url), m.watchPipe(PIPE.url)])
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 1)
-    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '', model: 'haiku', effort: 'low', protected: false }
+    const spec = { env: 'qa', source: 'kubernetes' as const, folder: dir, level: 'warn', for: '2h', watchFor: '', model: 'haiku', effort: 'low' }
     const [, again] = await Promise.all([m.startLogs(spec), m.startLogs(spec)])
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 2)
     assert.deepEqual([again.tone, again.message], ['info', 'Starting a monitor…'])

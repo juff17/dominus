@@ -2,8 +2,8 @@ import { render } from 'preact'
 import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
 import { currentNav, D, holdToast, openDialog, opened, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
-import { schemeOf } from './codecolours.ts'
-import { showCodeColours } from './codethemes.ts'
+import { schemeOf } from './codecolors.ts'
+import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
@@ -34,8 +34,8 @@ function useNotice(): Notice {
 
 function App() {
   const { route, dialog } = useNav()
-  const codeColours = useSetting('general.codeColours')
-  useEffect(() => showCodeColours(schemeOf(codeColours)), [codeColours])
+  const codeColors = useSetting('general.codeColors')
+  useEffect(() => showCodeColors(schemeOf(codeColors)), [codeColors])
   const { isUp, isDown, snapshot } = useLive()
   const failed = useFailures()
   const toast = useToast()

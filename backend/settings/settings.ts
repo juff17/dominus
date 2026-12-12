@@ -24,7 +24,7 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
     case 'bool':
       return typeof v === 'boolean'
     case 'number':
-      return typeof v === 'number' && Number.isInteger(v) && v >= r.min && v <= r.max
+      return typeof v === 'number' && Number.isInteger(v) && ((r.none === true && v === 0) || (v >= r.min && v <= r.max))
     case 'flags':
       return Array.isArray(v) && v.every((x: unknown) => r.choices.some(c => c.value === x))
     case 'file':
@@ -99,11 +99,15 @@ export function readObject(file: string): Record<string, unknown> {
   }
 }
 
-const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder' }
+const RENAMED: Record<string, string> = { 'todo.handoff.defaultRepo': 'general.folder', 'general.codeColours': 'general.codeColors', 'tickets.handoff.sandbox': 'tickets.sandbox' }
 const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
   Object.fromEntries(Object.entries(RENAMED).flatMap(([from, to]) => (from in saved && !(to in saved) ? [[to, saved[from]]] : [])))
 
+const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, always: 0 }
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
+  'monitors.pipelines.keepMins': s => KEPT_MINS[String(s['monitors.pipelines.keepFinished'])],
+  'approvals.pipelineRetry': s => (s['monitors.pipelines.autoRetry'] === false ? 'ask' : undefined),
+  'tray.noteMins': s => (typeof s['tray.noteHours'] === 'number' ? Math.min(s['tray.noteHours'] * 60, 10080) : undefined),
   'monitors.gitlab': s => (Array.isArray(s['monitors.gitlabHosts']) && s['monitors.gitlabHosts'].length ? true : undefined),
 }
 const derived = (saved: Record<string, unknown>): Record<string, unknown> =>

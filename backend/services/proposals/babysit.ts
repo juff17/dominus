@@ -572,9 +572,10 @@ export function pushPolicy(p: Stored, settings: Record<string, unknown>): Strict
 
 export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, policy: pushPolicy, handBack, run: ran(runPush) }
 
-export function jobPolicy(p: Stored, settings: Record<string, unknown>): 'auto' | 'ask' | null {
+export function jobPolicy(p: Stored, settings: Record<string, unknown>): Strict | null {
   if (p.kind !== 'retry' || !p.pr.isPipeline) return null
-  return settings['monitors.pipelines.autoRetry'] === false ? 'ask' : 'auto'
+  const v = settings['approvals.pipelineRetry']
+  return v === 'ask' || v === 'agent' ? v : 'auto'
 }
 
 export const job: Kind = { kinds: JOB_KINDS, isEditable: false, build: built(buildJob), mustAsk, policy: jobPolicy, run: ran(runJob) }

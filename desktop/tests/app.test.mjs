@@ -260,7 +260,7 @@ test('Changes: the files against main, side by side or inline, another base, key
   }
 })
 
-test('Changes: code coloured by its language, from the whole file, plain where unknown', async () => {
+test('Changes: code colored by its language, from the whole file, plain where unknown', async () => {
   const api = join(w.root, 'projects', 'api')
   const git = (...a) => {
     const r = spawnSync('git', ['-C', api, '-c', 'user.name=Test', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...a], { encoding: 'utf8' })
@@ -289,16 +289,16 @@ test('Changes: code coloured by its language, from the whole file, plain where u
     for (const layout of ['Side by side', 'Inline']) {
       await ch.getByRole('radio', { name: layout }).click()
       await open(/a\.ts/, /changed doc/)
-      await until(`a.ts coloured, ${layout}`, async () => (await body.locator('.cd-add .hljs-comment').filter({ hasText: 'changed doc' }).count()) === 1)
+      await until(`a.ts colored, ${layout}`, async () => (await body.locator('.cd-add .hljs-comment').filter({ hasText: 'changed doc' }).count()) === 1)
       assert.ok(await body.locator('.cd-del .hljs-comment').filter({ hasText: 'doc 15' }).count())
       assert.ok(await body.locator('.hljs-comment').filter({ hasText: 'doc 13' }).count())
       await open(/run/, /echo/)
-      await until(`bin/run coloured, ${layout}`, async () => (await body.locator('.cd-add .hljs-string').filter({ hasText: '"hi"' }).count()) === 1)
+      await until(`bin/run colored, ${layout}`, async () => (await body.locator('.cd-add .hljs-string').filter({ hasText: '"hi"' }).count()) === 1)
       await open(/notes\.xyz/, /plain/)
       assert.equal(await body.locator('.cd-t span').count(), 0)
     }
     await open(/a\.ts/, /changed doc/)
-    await shot('changes-coloured')
+    await shot('changes-colored')
     assert.equal(await page.locator('.banner[role=alert]').count(), 0)
   } finally {
     for (const f of ['a.ts', 'bin', 'notes.xyz', '.git']) rmSync(join(api, f), { recursive: true, force: true })
@@ -314,9 +314,9 @@ test('New agent starts a background agent with what the form says', async () => 
   await dialog.getByLabel('Task').fill('Add a health check endpoint')
   await dialog.locator('button[aria-pressed]').filter({ hasText: 'web' }).click()
   await dialog.getByRole('radio', { name: 'Current branch' }).click()
-  await dialog.getByRole('radio', { name: 'Sonnet' }).click()
-  await dialog.getByRole('radio', { name: 'plan' }).click()
-  await dialog.getByRole('radio', { name: 'high', exact: true }).click()
+  await dialog.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Sonnet' })
+  await dialog.getByRole('combobox', { name: 'Permission mode' }).selectOption('plan')
+  await dialog.getByRole('combobox', { name: 'Effort' }).selectOption('high')
   await shot('new-agent')
   const before = w.calls('claude-calls').length
   await dialog.getByRole('button', { name: 'Start agent' }).click()
@@ -396,12 +396,12 @@ test('a dialog keeps Tab inside it, and New agent keeps what was chosen while th
   await page.keyboard.press('Control+n')
   const dialog = page.getByRole('dialog', { name: 'New agent' })
   await dialog.waitFor()
-  await dialog.getByRole('radio', { name: 'Haiku' }).click()
-  await dialog.getByRole('radio', { name: 'max' }).click()
+  await dialog.getByRole('combobox', { name: 'Model' }).selectOption({ label: 'Haiku' })
+  await dialog.getByRole('combobox', { name: 'Effort' }).selectOption('max')
   await d.post('/v1/prs/refresh?wait=true')
   await new Promise(r => setTimeout(r, 1000))
-  assert.equal(await dialog.getByRole('radio', { name: 'Haiku' }).getAttribute('aria-checked'), 'true')
-  assert.equal(await dialog.getByRole('radio', { name: 'max' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await dialog.getByRole('combobox', { name: 'Model' }).evaluate(s => s.selectedOptions[0]?.textContent), 'Haiku')
+  assert.equal(await dialog.getByRole('combobox', { name: 'Effort' }).inputValue(), 'max')
   for (let i = 0; i < 30; i++) await page.keyboard.press('Tab')
   assert.equal(await inDialog(), true, 'Tab left New agent')
   await t.escape()
@@ -610,7 +610,6 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   assert.equal(await drawer.count(), 1)
   await page.getByRole('button', { name: 'Board…' }).click()
   await picker.getByLabel('Board name').fill('Pay')
-  await picker.getByRole('button', { name: 'Search' }).click()
   await picker.getByRole('option').filter({ hasText: 'Payments' }).click()
   await picker.waitFor({ state: 'detached' })
 })
@@ -647,7 +646,7 @@ test('tickets: with no Jira token, setup says what is missing', async () => {
     const panel = s.page.getByRole('region', { name: 'Set up Tickets' })
     await panel.waitFor()
     const row = name => panel.locator(`[data-setup="${name}"]`).textContent()
-    assert.match(await row('Jira API token'), /not set: Settings › Tickets/)
+    assert.match(await row('Jira API token'), /not set: Settings › Tracker/)
     assert.match(await row('Jira site'), /set$/)
     assert.match(await row('Team board'), /board 42/)
     assert.equal(await panel.getByRole('button', { name: 'Pick a board…' }).isDisabled(), true)
@@ -702,8 +701,8 @@ test('todo: add by hand with every field, and edit one', async () => {
   await form.getByLabel('Title').fill('   ')
   assert.ok(await save.isDisabled(), 'only spaces, no save')
   await form.getByLabel('Title').fill('Tidy the web client')
-  await form.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'bug' }).click()
-  await form.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'chore' }).click()
+  await form.getByRole('combobox', { name: 'Category' }).selectOption('bug')
+  await form.getByRole('combobox', { name: 'Type' }).selectOption('chore')
   await form.getByLabel('Note').fill('Two lines\nof note')
   await form.getByRole('group', { name: 'Repo' }).getByRole('button', { name: 'web', exact: true }).click()
   await shot('todo-add')
@@ -718,8 +717,8 @@ test('todo: add by hand with every field, and edit one', async () => {
   const edit = page.getByRole('dialog', { name: 'Edit todo' })
   assert.equal(await edit.getByLabel('Title').inputValue(), 'Tidy the web client')
   assert.equal(await edit.getByLabel('Note').inputValue(), 'Two lines\nof note')
-  assert.equal(await edit.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'bug' }).getAttribute('aria-checked'), 'true')
-  assert.equal(await edit.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'chore' }).getAttribute('aria-checked'), 'true')
+  assert.equal(await edit.getByRole('combobox', { name: 'Category' }).inputValue(), 'bug')
+  assert.equal(await edit.getByRole('combobox', { name: 'Type' }).inputValue(), 'chore')
   assert.equal(await edit.getByRole('group', { name: 'Repo' }).getByRole('button', { name: 'web', exact: true }).getAttribute('aria-pressed'), 'true')
   await edit.getByLabel('Title').fill('Something else')
   await edit.getByRole('button', { name: 'Cancel' }).click()
@@ -728,8 +727,8 @@ test('todo: add by hand with every field, and edit one', async () => {
 
   await row.getByRole('button', { name: 'Edit' }).click()
   await edit.getByLabel('Title').fill('Tidy the API client')
-  await edit.getByRole('radiogroup', { name: 'Category' }).getByRole('radio', { name: 'feature' }).click()
-  await edit.getByRole('radiogroup', { name: 'Type' }).getByRole('radio', { name: 'none' }).click()
+  await edit.getByRole('combobox', { name: 'Category' }).selectOption('feature')
+  await edit.getByRole('combobox', { name: 'Type' }).selectOption('none')
   assert.equal(await edit.getByRole('note').count(), 0, 'no move, no warning')
   await edit.getByRole('group', { name: 'Repo' }).getByRole('button', { name: 'api', exact: true }).click()
   await edit.getByRole('note').filter({ hasText: /drops its branch, worktree and Claude session/ }).waitFor()
@@ -788,7 +787,7 @@ test('settings: change one, see it saved, reset it, search them all', async () =
   await page.locator('[data-section=newAgent]').click()
   const model = page.locator('[data-setting="newAgent.task.model"]')
   await model.waitFor()
-  await model.getByRole('radio', { name: 'sonnet' }).click()
+  await model.getByRole('combobox', { name: 'Model' }).selectOption('sonnet')
   await until('the setting saved', async () => {
     const s = (await d.get('/v1/settings')).body
     return s.sections.flatMap(x => x.rows).find(r => r.key === 'newAgent.task.model')?.value === 'sonnet'

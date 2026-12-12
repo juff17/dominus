@@ -22,7 +22,7 @@ export type JiraScreen = { page: (n: number, of: number, notes?: string[]) => vo
 export type Check = (login: JiraLogin) => Promise<LoginCheck>
 
 export const JIRA_INTRO = [
-  'Optional: Tickets, your sprint board. Skip it now and set it any time in Settings › Tickets.',
+  'Optional: Tickets, your sprint board. Skip it now and set it any time in Settings › Tracker.',
   'Tickets reads the board with a Jira API token, kept in .env (only you can read it) and never shown again.',
 ]
 
@@ -72,7 +72,7 @@ export async function askJira(ask: JiraAsk, screen: JiraScreen, now: JiraNow, ch
       message: 'What now?',
       choices: [
         { value: 'again', name: 'Try again' },
-        { value: 'skip', name: 'Skip Jira for now', description: 'set it later in Settings › Tickets' },
+        { value: 'skip', name: 'Skip Jira for now', description: 'set it later in Settings › Tracker' },
       ],
     })
     if (next === 'skip') return null

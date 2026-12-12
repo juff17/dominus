@@ -62,16 +62,16 @@ update it and run `/reload-plugins`.
 
 ### Setup
 
-The install runs a short walkthrough (Inquirer, in the Verdigris colours) once. Updates don't run
+The install runs a short walkthrough (Inquirer, in the Verdigris colors) once. Updates don't run
 it again; running the curl line again asks only questions added since.
 
 - **Asks first, installs after.** It asks what to install (the desktop app), the editor the desktop
-  app opens folders in (VS Code; only with the desktop app), whether to restart stopped agents
-  after a reboot, the default folder, and whether the agents Dominus starts run in Claude Code's
-  sandbox. `dominusd` and its plugin are always installed. Then a review lists, like apt, what's
-  missing: packages with versions and sizes, Claude Code, the plugins, the desktop app. Nothing is
-  installed until you say yes, and sudo asks once (on Ubuntu, once more for Electron's AppArmor
-  profile).
+  app opens folders in (VS Code, Cursor, VSCodium, Zed, Sublime Text or any command; only with the
+  desktop app), whether to restart stopped agents after a reboot, the default folder, and whether
+  the agents Dominus starts run in Claude Code's sandbox. `dominusd` and its plugin are always
+  installed. Then a review lists, like apt, what's missing: packages with versions and sizes,
+  Claude Code, the plugins, the desktop app. Nothing is installed until you say yes, and sudo asks
+  once (on Ubuntu, once more for Electron's AppArmor profile).
 - **Diagrams draw with Dominus's own Electron**, not a browser you install. The diagram-pane
   plugin finds it through `~/.local/share/dominus/current` (`desktop/electron/electron` in a
   release, `desktop/node_modules/electron/dist/electron` in a checkout) and runs
@@ -97,7 +97,7 @@ it again; running the curl line again asks only questions added since.
   two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your settings,
   skills and other plugins aren't touched. The `dominus` marketplace is
   `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
-- **Your `.env`** (the Jira login for Tickets, set by the walkthrough or Settings › Tickets) is `~/.config/dominus/.env` for a release, outside the
+- **Your `.env`** (the Jira login for Tickets, set by the walkthrough or Settings › Tracker) is `~/.config/dominus/.env` for a release, outside the
   versions, so an update keeps it. In a checkout it stays the checkout's `.env`.
 
 ### What's on disk
@@ -281,7 +281,7 @@ write:jira-work                        # moving a ticket you drag to another col
 ```
 
 A token made without scopes works too: set the token kind to classic. Only the board fetch, a
-drag's move, posting an approved comment and the check on save read the token; Settings › Tickets
+drag's move, posting an approved comment and the check on save read the token; Settings › Tracker
 shows the site and email and whether a token is set, never the token, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
 started column) go through the Atlassian MCP server, which holds its own login, and Dominus denies

@@ -140,9 +140,9 @@ ah_log_dir; printf 'users.logs=%s\\n' "$REPLY"`
   })
 })
 
-test('the settings path the per-turn hook and the plugin hook work out is the contract’s', () => {
+test('the settings path the plugin hook works out is the contract’s', () => {
   const lineOf = path => readFileSync(path, 'utf8').split('\n').find(l => l.startsWith('settings='))
-  const scripts = [join(BIN, 'dominus-claude-ping'), join(REPO, 'plugins', 'dominus', 'hooks', 'fetch-before-worktree.sh')]
+  const scripts = [join(REPO, 'plugins', 'dominus', 'hooks', 'fetch-before-worktree.sh')]
   each((name, env, want) => {
     for (const path of scripts) {
       const line = lineOf(path)
@@ -155,7 +155,7 @@ test('the settings path the per-turn hook and the plugin hook work out is the co
 
 test('the hooks’ and the Ghostty workspace’s tab socket is the contract’s', () => {
   const tabs = contract.sockets.tabs
-  for (const hook of ['dominus-claude-start', 'dominus-claude-ping'])
+  for (const hook of ['dominus-claude-start'])
     assert.ok(readFileSync(join(BIN, hook), 'utf8').includes(`\${${tabs.env}:-${tabs.default}}`), `${hook} checks the tab socket the contract names`)
   assert.match(readFileSync(join(GHOSTTY, 'bin', 'lib', 'workspace.sh'), 'utf8'), new RegExp(`^GL_TABS_SOCKET=\\$\\{GHOSTTY_TABS_SOCKET:-${tabs.default}\\}$`, 'm'))
 })

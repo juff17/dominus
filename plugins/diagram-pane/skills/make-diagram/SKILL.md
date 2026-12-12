@@ -51,7 +51,7 @@ draw it as hand-placed SVG:
 3. Send it with `mcp__diagram-pane__show_svg`. Fix what the layout check
    lists and send it again.
 
-It takes longer than Mermaid, so use it only when asked. The kit's colours
+It takes longer than Mermaid, so use it only when asked. The kit's colors
 and layouts replace the Mermaid table and rules below. Reading enough and
 short labels still apply.
 

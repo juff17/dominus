@@ -14,9 +14,9 @@ import { isBoard } from './tracker.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 
-const SETTINGS = { 'jira.board': '42', 'jira.team': 'Payments', 'jira.teamId': '', 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false } as unknown as Settings
+const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false } as unknown as Settings
 const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
-const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', team: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
+const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 
 function world(dir: string, clock: { now: number }) {
   const calls = { board: 0 }

@@ -8,7 +8,7 @@ import monokai from 'highlight.js/styles/monokai.css'
 import nord from 'highlight.js/styles/nord.css'
 import tokyoNight from 'highlight.js/styles/tokyo-night-dark.css'
 import vs2015 from 'highlight.js/styles/vs2015.css'
-import { SCHEMES, type Scheme, scoped } from './codecolours.ts'
+import { SCHEMES, type Scheme, scoped } from './codecolors.ts'
 
 const CSS: Record<(typeof SCHEMES)[keyof typeof SCHEMES], string> = {
   'github-dark': githubDark,
@@ -24,10 +24,10 @@ const CSS: Record<(typeof SCHEMES)[keyof typeof SCHEMES], string> = {
 }
 
 let added = false
-export function showCodeColours(scheme: Scheme): void {
+export function showCodeColors(scheme: Scheme): void {
   if (!added) {
     const style = document.createElement('style')
-    style.id = 'code-colours'
+    style.id = 'code-colors'
     style.textContent = Object.entries(SCHEMES)
       .map(([name, file]) => scoped(CSS[file], name))
       .join('\n')

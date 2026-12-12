@@ -2,7 +2,7 @@ import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
-import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColours } from '../diffview.tsx'
+import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, ICON, Icon, Scrim, autoFocus } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 
@@ -687,7 +687,7 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setView
   const url = `/v1/proposals/${enc(id)}/diff?path=${encodeURIComponent(f.path)}`
   const d = useApi<Diff>(isNear ? url : null, [head])
   const whole = useApi<Diff>(isNear && !f.binary ? `${url}&full=true` : null, [head])
-  const colours = useColours(f.path, whole.data?.diff, `${head}:${f.path}`)
+  const colors = useColors(f.path, whole.data?.diff, `${head}:${f.path}`)
   const parsed = useMemo(() => parseHunks(d.data?.diff ?? ''), [d.data?.diff])
   const rows = useMemo(() => (layout === 'split' ? splitRows(parsed) : inlineRows(parsed)), [parsed, layout])
   const [dir, name] = splitPath(f.path)
@@ -727,7 +727,7 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setView
           ) : !parsed.hunks.length ? (
             <div class="empty">{f.old ? `Renamed from ${f.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
           ) : (
-            <DiffRows rows={rows} colours={colours} />
+            <DiffRows rows={rows} colors={colors} />
           )}
           {d.data?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
         </div>

@@ -255,7 +255,6 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
         model: o.model,
         effort: o.effort,
         mode: v['newAgent.pr.mode'],
-        chrome: v['newAgent.pr.chrome'] === 'on',
         extra: attachLine(o),
         ...(images.length ? { images: [...images] } : {}),
         typed: { label: BRIEF_LABEL, text: o.brief },
@@ -405,10 +404,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           model: spec.model,
           effort: spec.effort,
           mode: v['newAgent.logs.mode'],
-          chrome: v['newAgent.logs.chrome'] === 'on',
         },
         spec.env,
-        { path: spec.folder, source: spec.source, level: spec.level, for: spec.for, protected: spec.protected },
+        { path: spec.folder, source: spec.source, level: spec.level, for: spec.for },
       )
       return err ? bad(t('monitors.logs.notes.startFailed', { env: spec.env, err })) : ok(t('monitors.logs.notes.started', { env: spec.env }))
     })

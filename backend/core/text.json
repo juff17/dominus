@@ -8,7 +8,7 @@
     "sections": {
       "general": {
         "name": "General",
-        "where": "what every part of Dominus shares",
+        "where": "What every part of Dominus shares",
         "heads": {
           "folders": "Folders",
           "sandbox": "Sandbox",
@@ -17,7 +17,7 @@
       },
       "newAgent": {
         "name": "New agent",
-        "where": "what New agent (alt+n) starts with; the form can still change it",
+        "where": "What New agent starts with. The form can still change it.",
         "heads": {
           "task": "Task",
           "folders": "Folders"
@@ -25,54 +25,34 @@
       },
       "monitors": {
         "name": "Monitors",
-        "where": "running monitors, attention and stop behaviour",
+        "where": "Running monitors and how they stop",
         "heads": {
-          "running": "Running",
-          "key": "Key"
+          "running": "Running"
         }
       },
       "prs": {
         "name": "PRs",
-        "where": "the desktop app’s PR list and pr-babysit monitors",
+        "where": "The desktop app’s PR list and pr-babysit monitors",
         "heads": {
           "prs": "PRs",
           "agent": "Agent",
           "watcher": "Watcher",
-          "commentRules": "Comment rules",
-          "actOnItsOwn": "Act on its own",
-          "reviewAgents": "Review agents"
-        },
-        "aliases": {
-          "approvals.push": {
-            "label": "Auto push changes",
-            "sub": "push fixes and rebases once lint and tests pass; refused if anyone pushed since"
-          },
-          "approvals.rebase": {
-            "label": "Rebase when behind",
-            "sub": "rebase onto the base whenever it moves ahead; the setting for the push when nothing conflicts"
-          },
-          "approvals.rebaseConflict": {
-            "label": "Rebase with conflicts",
-            "sub": "resolve the conflicts in the babysit worktree; the setting for that push. Off leaves conflicts to you"
-          },
-          "approvals.reply": {
-            "label": "Auto reply to reviewers",
-            "sub": "after a fix is committed; posted under your name"
-          }
+          "automation": "Automation",
+          "reviewComments": "Review comments"
         }
       },
       "pipelines": {
         "name": "Pipelines",
-        "where": "the desktop app’s Pipelines view and pipeline-watch monitors",
+        "where": "The desktop app’s Pipelines view and pipeline-watch monitors",
         "heads": {
           "pipelines": "Pipelines",
           "agent": "Agent",
-          "yours": "Pipelines you start"
+          "yours": "Automation"
         }
       },
       "approvals": {
         "name": "Approvals",
-        "where": "what babysitters do on their own, and what waits for you in Approvals",
+        "where": "What agents may do for you. Ask me: it waits for you in Approvals. Agent decides: the agent that asked approves it. Automatically: it happens right away.",
         "heads": {
           "autoApprove": "Auto-approve",
           "notes": "Notes"
@@ -80,14 +60,14 @@
         "fixed": {
           "approveADeployment": {
             "label": "Approve a deployment",
-            "value": "ask, always",
-            "sub": "GitHub environment rules"
+            "value": "always asks you",
+            "sub": "A deployment to a protected GitHub environment"
           }
         }
       },
       "logs": {
         "name": "Logs",
-        "where": "the desktop app’s Logs view and log-watcher monitors",
+        "where": "The desktop app’s Logs view and log-watcher monitors",
         "heads": {
           "logs": "Sources & defaults",
           "agent": "Agent",
@@ -96,7 +76,7 @@
       },
       "todo": {
         "name": "Todo",
-        "where": "the Todo list: w hands todos to agents, a files one with Claude",
+        "where": "The Todo list: handing todos to agents, and filing new ones with Claude",
         "heads": {
           "handOff": "Hand-off",
           "filing": "Filing",
@@ -107,29 +87,22 @@
         "name": "Tickets",
         "where": "Tickets: your sprint board, and agents started on its tickets",
         "heads": {
-          "tracker": "Tracker",
-          "board": "Board",
-          "agents": "Agents",
+          "agents": {
+            "name": "Agents",
+            "sub": "For every agent Tickets starts: the worker, reviewer, tester and Repo finder"
+          },
+          "repoFinder": {
+            "name": "Repo finder",
+            "sub": "A read-only agent that looks at the repos in the Agent folder and picks the ticket's repo before the worker starts. It runs when Find the repo first is on."
+          },
           "reviewer": "Reviewer",
-          "tester": "Tester"
-        },
-        "login": {
-          "jira": {
-            "label": "Jira login",
-            "sub": "the account Tickets reads your board with, and posts what you approve as. Kept in .env, and the token is never shown again"
-          }
-        }
-      },
-      "repoFinder": {
-        "name": "Repo finder",
-        "where": "picks the repo an agent starts in, with a quick read-only look at the repos in its folder",
-        "heads": {
-          "scout": "Scout"
+          "tester": "Tester",
+          "worker": "Ticket worker"
         }
       },
       "hub": {
         "name": "Agents",
-        "where": "the agents you start, as the desktop app shows them",
+        "where": "The agents you start, as the desktop app shows them",
         "heads": {
           "lanes": "Lanes",
           "stopping": "Stopping",
@@ -139,36 +112,65 @@
       },
       "editor": {
         "name": "Editor",
-        "where": "what alt+e opens the current tab or agent in",
+        "where": "What the desktop app's Editor and Open in editor buttons open a repo or file in",
         "heads": {
           "opening": "Opening"
         }
       },
       "terminal": {
         "name": "Terminal",
-        "where": "what Show in opens an agent in",
+        "where": "What Show in opens an agent in",
         "heads": {
           "showing": "Showing an agent"
+        }
+      },
+      "forges": {
+        "name": "GitHub and GitLab",
+        "where": "Where PRs, MRs and pipelines come from",
+        "heads": {
+          "github": "GitHub",
+          "gitlab": "GitLab"
+        }
+      },
+      "tracker": {
+        "name": "Tracker",
+        "where": "Where Tickets reads your sprint board from",
+        "heads": {
+          "tracker": "Tracker",
+          "board": "Board"
+        },
+        "login": {
+          "jira": {
+            "label": "Jira login",
+            "sub": "The account Tickets reads your board with, and posts what you approve as. Kept in .env, and the token is never shown again."
+          }
+        },
+        "pickers": {
+          "board": {
+            "label": "Board",
+            "sub": "The board whose sprint Tickets shows, found by its name"
+          }
         }
       }
     },
     "rows": {
       "sandbox.agents": {
         "label": "Run agents in the sandbox",
-        "sub": "for every agent Dominus starts at once, or as each one's own Run in the sandbox switch says (New agent, Todo, and Tickets' worker, reviewer and tester); all includes Tickets' tester, whose app can't be reached from inside the sandbox",
+        "sub": "**As each switch says**: each agent follows its own Run in the sandbox switch, in New agent, Todo and Tickets\n**All of them**: every agent Dominus starts, even Tickets' tester, whose app can't be reached from inside the sandbox\n**None of them**: no agent runs in the sandbox",
         "choices": {
           "each": "as each switch says",
           "all": "all of them",
           "none": "none of them"
-        }
+        },
+        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run ./install.sh once."
       },
       "sandbox.localSockets": {
         "label": "Allow local sockets",
-        "sub": "lets sandboxed agents reach Unix sockets on this computer, such as a local database's, and also the tab server's tmux, through which an agent could run commands outside the sandbox; Linux can't allow one socket alone, so it's all of them or none"
+        "sub": "Lets sandboxed agents reach Unix sockets on this computer, such as a local database's. That includes the tab server's tmux, through which an agent could run commands outside the sandbox. Linux can't allow one socket alone, so it's all of them or none."
       },
-      "general.codeColours": {
-        "label": "Code colours",
-        "sub": "how code is coloured in the desktop app's diffs, as in an editor's colour theme",
+      "general.codeColors": {
+        "label": "Code colors",
+        "sub": "How code is colored in the desktop app's diffs, as in an editor's color theme",
         "choices": {
           "dominus": "Dominus",
           "github-dark": "GitHub Dark",
@@ -185,7 +187,7 @@
       },
       "general.folder": {
         "label": "Default folder",
-        "sub": "where an agent starts when nothing names a folder: New agent, Logs, a pipeline with no clone, a todo with no repo",
+        "sub": "Where an agent starts when nothing names a folder: New agent, Logs, a pipeline with no clone, a todo with no repo",
         "empty": "~"
       },
       "newAgent.task.model": {
@@ -199,7 +201,7 @@
       },
       "newAgent.task.chrome": {
         "label": "Chrome",
-        "sub": "claude --chrome: Claude in Chrome browser tools"
+        "sub": "Gives the agent Claude in Chrome's browser tools"
       },
       "newAgent.task.branch": {
         "label": "Branch",
@@ -209,31 +211,31 @@
       },
       "newAgent.task.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
+        "sub": "Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy",
+        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run ./install.sh once."
       },
       "worktree.fetch": {
         "label": "Fetch before a worktree",
-        "sub": "git fetch before Dominus or any Claude session makes a worktree, so it starts from the remote’s latest"
+        "sub": "Runs git fetch before Dominus or any Claude session makes a worktree, so it starts from the remote’s latest"
       },
       "newAgent.recent": {
-        "label": "Recent folders shown",
-        "sub": "under Folder; 8 is all the form has room for"
+        "label": "Recent folders shown"
       },
       "newAgent.rankBy": {
         "label": "Rank folders by",
-        "sub": "frecency from ~/.z, merged with folders agents ran in; without ~/.z, last used",
+        "sub": "**Most used**: folders you visit often and recently, from z.sh\n**Last used**: the most recent first",
         "choices": {
-          "frecency": "z.sh frecency",
+          "frecency": "most used",
           "recent": "last used"
         }
       },
       "newAgent.gitOnly": {
-        "label": "Only git repos",
-        "sub": "a subfolder counts as its repo; folders outside git are left out"
+        "label": "Only show git repos",
+        "sub": "A subfolder counts as its repo, and folders outside git are left out"
       },
       "newAgent.pr.model": {
         "label": "Model",
-        "sub": "pr-babysit monitors the attach drawer starts"
+        "sub": "For the pr-babysit monitors the attach drawer starts"
       },
       "newAgent.pr.mode": {
         "label": "Permission mode"
@@ -241,23 +243,19 @@
       "newAgent.pr.effort": {
         "label": "Effort"
       },
-      "newAgent.pr.chrome": {
-        "label": "Chrome",
-        "sub": "claude --chrome: Claude in Chrome browser tools"
-      },
       "prBabysit.interval": {
         "label": "Check the PR every",
-        "sub": "dominus-watch-pr --interval; it asks the host only when dominusd's read of your PRs shows a change, or after 5 min",
-        "unit": "s"
+        "sub": "It asks the host only when Dominus sees a change in your PRs, or after 5 minutes",
+        "unit": "seconds"
       },
       "prBabysit.stuckAfter": {
         "label": "A job is stuck after",
-        "sub": "waiting for a runner; dominus-watch-pr --stuck-after",
-        "unit": "m"
+        "sub": "A job waiting this long for a runner counts as stuck",
+        "unit": "minutes"
       },
       "prBabysit.errorAfter": {
         "label": "Warn after failed checks",
-        "sub": "API calls failing this many checks in a row raise an error; it keeps trying"
+        "sub": "API calls failing this many checks in a row raise an error. The watcher keeps trying."
       },
       "prBabysit.notifyStage": {
         "label": "Notify on stage finished",
@@ -265,7 +263,7 @@
       },
       "prBabysit.autoFix": {
         "label": "Auto-fix review comments",
-        "sub": "commit obvious fixes without asking first; off asks about each. Comment rules come first"
+        "sub": "**On**: commits obvious fixes without asking first\n**Off**: asks about each\nThe comment rules below come first"
       },
       "prBabysit.commentRules": {
         "label": "Comment rules",
@@ -277,72 +275,99 @@
           "ignore": "Ignore"
         },
         "hints": {
-          "fix": "fix it without asking first; the push still waits in Approvals",
+          "fix": "fix it without asking first, and the push still waits in Approvals",
           "ask": "ask before fixing anything, even an obvious one",
-          "reply": "no fix; a reply waits in Approvals",
-          "ignore": "no fix and no reply; still listed in the watcher’s report"
+          "reply": "no fix, and a reply waits in Approvals",
+          "ignore": "no fix and no reply, but still listed in the watcher’s report"
         }
       },
       "approvals.retry": {
-        "label": "Retry a flaky job",
-        "sub": "runner lost, network, registry; once per job",
+        "label": "Retry a flaky job on a PR",
+        "sub": "A CI job that failed for a reason like a lost runner or a network error, at most once per job",
         "choices": {
-          "agent": "its agent approves"
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
+        }
+      },
+      "approvals.pipelineRetry": {
+        "label": "Retry a flaky job in a watched pipeline",
+        "sub": "A pipeline watcher's retry of a job that failed for a reason like a lost runner or a network error, at most once per job",
+        "choices": {
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.move": {
         "label": "Move local commits after a push",
-        "sub": "rebase babysit commits onto the new head",
+        "sub": "After someone else pushes to the PR, put the agent's unpushed commits on top",
         "choices": {
-          "agent": "its agent approves"
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.manual": {
         "label": "Run a manual job",
-        "sub": "GitLab play button; deploy stages always ask",
+        "sub": "A GitLab job that waits for someone to press play. Deploy jobs always ask.",
         "choices": {
-          "agent": "its agent approves"
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.open": {
         "label": "Open a ticket's PR or MR",
-        "sub": "pushes the ticket's branch and opens it; goes out under your name",
+        "sub": "Push a ticket's branch and open its PR or MR, under your name",
         "choices": {
-          "agent": "its agent approves"
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.push": {
         "label": "Push fixes to the PR",
-        "sub": "goes out under your name; same as PR babysit › Auto push",
+        "sub": "Commits an agent made to fix the PR, pushed under your name",
         "choices": {
-          "agent": "its agent approves"
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.rebase": {
         "label": "Push a clean rebase",
-        "sub": "the PR fell behind and rebased with no conflict; off: don't rebase until asked. Same as PR babysit › Rebase when behind",
+        "sub": "When the PR falls behind its base branch and rebases without conflicts",
         "choices": {
-          "agent": "its agent approves"
+          "off": "never",
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.rebaseConflict": {
         "label": "Push a rebase with resolved conflicts",
-        "sub": "off: leave conflicts to you. Same as PR babysit › Rebase with conflicts",
+        "sub": "When the rebase had conflicts and the agent resolved them",
         "choices": {
-          "agent": "its agent approves"
+          "off": "never",
+          "ask": "ask me",
+          "agent": "agent decides",
+          "auto": "automatically"
         }
       },
       "approvals.reply": {
         "label": "Post a reply",
-        "sub": "same as PR babysit › Auto reply",
+        "sub": "An answer to a review comment, posted under your name",
         "choices": {
-          "draft": "draft for approval",
-          "agent": "its agent approves"
+          "off": "never",
+          "draft": "ask me",
+          "agent": "agent decides",
+          "post": "automatically"
         }
       },
       "newAgent.logs.model": {
         "label": "Model",
-        "sub": "log watchers the Logs view starts"
+        "sub": "Log watchers the Logs view starts"
       },
       "newAgent.logs.mode": {
         "label": "Permission mode"
@@ -350,31 +375,28 @@
       "newAgent.logs.effort": {
         "label": "Effort"
       },
-      "newAgent.logs.chrome": {
-        "label": "Chrome",
-        "sub": "claude --chrome: Claude in Chrome browser tools"
-      },
       "logger.dedup": {
         "label": "Hide repeats for",
-        "sub": "the same line again within this is dropped; 0 keeps every one; --dedup",
-        "unit": "s"
+        "sub": "The same line again within this time is dropped. 0 keeps every one.",
+        "unit": "seconds"
       },
       "logger.floodLimit": {
         "label": "Most lines per 10 s",
-        "sub": "past this, lines are dropped and counted"
+        "sub": "Past this, lines are dropped and counted"
       },
       "logger.traceLines": {
         "label": "Stack trace lines kept",
-        "sub": "after the error line that starts one"
+        "sub": "After the error line that starts one"
       },
       "logger.lineChars": {
         "label": "Longest line",
-        "sub": "longer lines are cut",
-        "unit": " chars"
+        "sub": "Longer lines are cut. Empty keeps every line whole.",
+        "unit": "characters",
+        "empty": "no limit"
       },
       "todo.handoff.model": {
         "label": "Model",
-        "sub": "m in the hand-off picker"
+        "sub": "The agent a todo is handed to"
       },
       "todo.handoff.mode": {
         "label": "Permission mode"
@@ -384,98 +406,77 @@
       },
       "todo.handoff.branch": {
         "label": "Branch",
-        "sub": "b in the picker; only for todos added in git",
+        "sub": "Only for todos added in a git repo",
         "choices": {
           "worktree": "own worktree",
           "branch": "branch it was added on"
         }
       },
-      "todo.handoff.merge": {
-        "label": "Before merging into main",
-        "sub": "own-worktree agents only",
-        "choices": {
-          "never": "never merge"
-        }
-      },
       "todo.handoff.sandbox": {
         "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
+        "sub": "Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy",
+        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run ./install.sh once."
       },
       "todo.filing.model": {
         "label": "Model",
-        "sub": "writes the title, category and note"
+        "sub": "Writes the title, category and note"
       },
       "todo.filing.effort": {
         "label": "Effort"
       },
       "todo.filing.limit": {
-        "label": "Give up after",
-        "sub": "then the item shows the error",
-        "unit": "m"
+        "label": "Filing time limit",
+        "sub": "How long the filing agent may take to sort a new todo before the todo shows its error",
+        "unit": "minutes"
       },
       "todo.keepDone": {
-        "label": "Keep done items",
-        "sub": "under “done today”, then dropped",
-        "unit": "d"
+        "label": "Keep done items for",
+        "sub": "How long a finished todo is kept before it's deleted. The Todo screen lists the ones done today.",
+        "unit": "days"
       },
       "hub.askStopAgent": {
         "label": "Ask before stopping a background agent",
-        "sub": "Stop in the desktop app asks first; closing a tab always asks"
+        "sub": "Stop in the desktop app asks first. Closing a tab always asks."
       },
       "hub.restartStopped": {
         "label": "Restart stopped agents",
-        "sub": "background agents left with no process, as after a reboot: once each per login"
+        "sub": "Background agents left with no process, as after a reboot: once each per login"
       },
       "hub.endedFor": {
         "label": "Ended monitors leave after",
-        "unit": "m"
+        "unit": "minutes"
       },
       "hub.maxEvents": {
         "label": "Events kept per monitor"
       },
       "hub.askStopMonitor": {
         "label": "Ask before stopping a monitor",
-        "sub": "stopping one in the desktop app asks “Stop monitor …?”; its session keeps running"
-      },
-      "hub.attention": {
-        "label": "Count as needing you",
-        "sub": "events that put a monitor’s agent in Needs you"
-      },
-      "tray.noteHours": {
-        "label": "Notes expire after",
-        "sub": "notes agents leave for you in Approvals",
-        "unit": "h"
-      },
-      "tray.tabBell": {
-        "label": "Tab bell",
-        "sub": "ghostty-claude-ping turns a tab red when Claude stops or asks"
+        "sub": "Stopping a monitor in the desktop app asks first. Its session keeps running."
       },
       "editor.app": {
         "label": "Editor",
-        "sub": "its command (code) has to be on PATH",
+        "sub": "Opens the repo or worktree, or outside git the folder. Its command has to be on PATH.",
         "choices": {
-          "code": "VS Code"
+          "other": "other"
         }
+      },
+      "editor.command": {
+        "label": "Other editor's command",
+        "sub": "Used when Editor is other: a program on PATH or its path, then any arguments. The folder or file goes at the end, as in flatpak run com.vscodium.codium or kitty -e nvim.",
+        "empty": "zed"
       },
       "editor.window": {
         "label": "Window",
+        "sub": "An editor that can't do this decides for itself",
         "choices": {
           "default": "editor decides",
           "new": "new window",
           "reuse": "reuse a window"
         }
       },
-      "editor.open": {
-        "label": "Open",
-        "sub": "outside git it opens the folder either way",
-        "choices": {
-          "root": "repo or worktree",
-          "folder": "tab’s folder"
-        }
-      },
       "terminal.app": {
         "label": "Terminal",
-        "sub": "Ghostty switches to the agent's tab when its workspace is open; otherwise a new window attaches to the agent",
+        "sub": "Ghostty switches to the agent's tab when its workspace is open. Otherwise a new window attaches to the agent.",
         "choices": {
           "ghostty": "Ghostty",
           "installer": "install's terminal",
@@ -484,52 +485,54 @@
       },
       "terminal.installer": {
         "label": "Install's terminal",
-        "sub": "the terminal ./install.sh ran in, found when it ran",
+        "sub": "The terminal ./install.sh ran in, found when it ran",
         "empty": "none found"
       },
       "terminal.path": {
         "label": "Other terminal",
-        "sub": "the path to its program, used when Terminal is other",
+        "sub": "The path to its program, used when Terminal is other",
         "empty": "/usr/bin/…"
       },
       "terminal.args": {
         "label": "Other terminal's arguments",
-        "sub": "what goes before the command to run, split on spaces: -e for most, -- for GNOME Terminal, none for kitty",
+        "sub": "What goes before the command to run, split on spaces: -e for most, -- for GNOME Terminal, none for kitty",
         "empty": "none"
       },
       "monitors.github": {
         "label": "GitHub",
-        "sub": "ask GitHub for PRs and pipelines; off hides its hosts and keeps them"
+        "sub": "**On**: asks GitHub for PRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
       "monitors.gitlab": {
         "label": "GitLab",
-        "sub": "ask GitLab for MRs and pipelines; off hides its hosts and keeps them"
+        "sub": "**On**: asks GitLab for MRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
       "monitors.reviewAgents": {
         "label": "Start on review requests",
-        "sub": "a read-only review agent for each PR or MR you're asked to review, once; its comments wait in Approvals. Model and effort are Tickets' reviewer's"
+        "sub": "A read-only review agent for each PR or MR you're asked to review, once. Its comments wait in Approvals, and it uses Tickets' reviewer model and effort."
       },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
-        "sub": "gh reads each; ✓ when gh is installed and logged in there (gh auth login); ↵ to change"
+        "sub": "The hosts PRs and pipelines are read from",
+        "note": "gh has to be installed and logged in to each host: gh auth login"
       },
       "monitors.gitlabHosts": {
         "label": "GitLab hosts",
-        "sub": "glab reads each; ✓ when glab is installed and logged in there (glab auth login); ↵ to add one"
+        "sub": "The hosts MRs and pipelines are read from",
+        "note": "glab has to be installed and logged in to each host: glab auth login"
       },
       "monitors.githubPoll": {
         "label": "Read GitHub's PRs every",
-        "sub": "dominusd asks again on its own, so a monitor can start on a new PR, and a babysit sees its PR change",
-        "unit": "s"
+        "sub": "Dominusd asks again on its own, so a monitor can start on a new PR, and a babysit sees its PR change",
+        "unit": "seconds"
       },
       "monitors.gitlabPoll": {
         "label": "Read GitLab's MRs every",
-        "sub": "dominusd asks again on its own, so a monitor can start on a new MR, and a babysit sees its MR change",
-        "unit": "s"
+        "sub": "Dominusd asks again on its own, so a monitor can start on a new MR, and a babysit sees its MR change",
+        "unit": "seconds"
       },
       "monitors.watch": {
         "label": "Watch by default",
-        "sub": "what the attach drawer starts with on",
+        "sub": "What the attach drawer starts with on",
         "choices": {
           "pipeline": "pipeline",
           "comments": "comments",
@@ -539,7 +542,7 @@
       },
       "monitors.until": {
         "label": "Until",
-        "sub": "when a PR monitor stops on its own; m in the drawer changes it",
+        "sub": "When a PR monitor stops on its own. The attach drawer can change it for one monitor.",
         "choices": {
           "merged": "merged",
           "pipeline": "pipeline passes",
@@ -548,71 +551,51 @@
         }
       },
       "monitors.autoStart": {
-        "label": "Start monitors on their own",
-        "sub": "a babysit for each PR or MR you open, and your open ones younger than the age below; once each, as the attach drawer starts"
+        "label": "Start a PR monitor on everything you open",
+        "sub": "Each PR or MR you open gets a monitor once, and so do your open ones younger than the age below"
       },
       "monitors.autoStartDays": {
         "label": "Only PRs younger than",
-        "sub": "days since it was opened",
-        "unit": "d"
+        "sub": "Days since it was opened",
+        "unit": "days"
       },
       "monitors.pipelines.fromPrs": {
         "label": "Pipelines from PR monitors",
-        "sub": "list the pipelines of PRs a monitor watches, under From watched PRs; P in the view too"
+        "sub": "List the pipelines of PRs a monitor watches, under From watched PRs"
       },
       "monitors.pipelines.projects": {
         "label": "Projects",
-        "sub": "host/group/project, comma apart; ↵ to type them",
+        "sub": "Projects whose pipelines the Pipelines view lists, as host/group/project. Empty uses the repos your PRs are in.",
         "empty": "ones with an open PR"
       },
       "monitors.pipelines.refs": {
         "label": "Branches and tags",
-        "sub": "which refs show under Not from a PR; globs like v*"
-      },
-      "monitors.pipelines.keepFinished": {
-        "label": "Keep finished",
-        "sub": "how long a passed or canceled pipeline shows after it ended; failed ones stay. x hides one sooner",
-        "choices": {
-          "6h": "6h",
-          "24h": "24h",
-          "3d": "3 days",
-          "7d": "7 days",
-          "always": "until a newer run"
-        }
+        "sub": "Which refs show under Not from a PR. Globs like v* work."
       },
       "monitors.pipelines.model": {
         "label": "Model",
-        "sub": "pipeline-watch monitors m and + watch start"
+        "sub": "For pipeline-watch monitors, started from Pipelines or on their own"
       },
       "monitors.pipelines.effort": {
         "label": "Effort",
-        "sub": "they run in auto mode, without Chrome"
+        "sub": "They run in auto mode, without Chrome"
       },
       "monitors.pipelines.autoWatch": {
         "label": "Watch every one",
-        "sub": "a watcher starts on each pipeline or run you trigger on a forge switched on in PRs; not scheduled ones, nor a PR a babysitter watches"
-      },
-      "monitors.pipelines.autoRetry": {
-        "label": "Retry flaky jobs",
-        "sub": "on: a job that failed for a runner, network or timeout is retried once without asking; off: the retry waits in Approvals"
+        "sub": "A watcher starts on each pipeline or run you trigger on a forge switched on in GitHub and GitLab. Scheduled ones are left out, and so is a PR a babysitter watches."
       },
       "monitors.logs.envs": {
         "label": "Environments",
-        "sub": "the Logs form’s envs; local is always one"
+        "sub": "The envs the Logs form offers, always including local"
       },
       "monitors.logs.kubeconfig": {
         "label": "Kubeconfig",
-        "sub": "and every file in $KUBECONFIG; ↵ to pick another",
+        "sub": "The file log watchers read clusters from, along with every file in $KUBECONFIG",
         "empty": "~/.kube/config"
-      },
-      "monitors.logs.protected": {
-        "label": "Protected",
-        "sub": "shown in red; asks before it starts",
-        "empty": "none"
       },
       "monitors.logs.level": {
         "label": "Level",
-        "sub": "what a new log watcher reports",
+        "sub": "What a new log watcher reports",
         "choices": {
           "warn": "warn and up",
           "error": "errors only",
@@ -621,67 +604,62 @@
       },
       "monitors.logs.for": {
         "label": "For",
-        "sub": "how long a new log watcher runs"
+        "sub": "How long a new log watcher runs"
       },
       "tickets.provider": {
         "label": "Tracker",
-        "sub": "the only one for now",
+        "sub": "The only one for now",
         "choices": {
           "jira": "Jira"
         }
       },
-      "jira.team": {
-        "label": "Team",
-        "sub": "your sprint team's name: Tickets searches boards for it",
-        "empty": "not set"
-      },
       "jira.board": {
-        "label": "Board",
-        "sub": "its id; Tickets picks it from a list",
-        "empty": "not chosen"
+        "label": "Board id"
+      },
+      "jira.boardName": {
+        "label": "Board name"
       },
       "jira.teamId": {
-        "label": "Team id",
-        "sub": "a Team field UUID, only for a board several teams share",
+        "label": "Team id (optional)",
+        "sub": "A Team field UUID, only for a board several teams share",
         "empty": "none"
       },
       "jira.cloudId": {
-        "label": "Cloud id",
-        "sub": "found on first use for a scoped token; set it only to override",
+        "label": "Cloud id (optional)",
+        "sub": "Found on first use for a scoped token. Set it only to override.",
         "empty": "found on first use"
       },
       "tickets.showDone": {
         "label": "Show Done",
-        "sub": "off: Done columns show only a count"
+        "sub": "**On**: Done columns list their tickets\n**Off**: they show only a count"
       },
       "tickets.folder": {
         "label": "Agent folder",
-        "sub": "the folder that holds your repos; a ticket's agent starts in its repo, or here when none is found",
+        "sub": "The folder that holds your repos. A ticket's agent starts in its repo, or here when none is found.",
         "empty": "the Default folder"
       },
       "tickets.findRepo": {
         "label": "Find the repo first",
-        "sub": "on: the Repo finder picks the ticket's repo and the agent starts there; off, or when it isn't sure: the agent starts in the Agent folder and looks itself"
+        "sub": "**On**: the Repo finder below picks the ticket's repo, and the agent starts there\n**Off**, or when it isn't sure: the agent starts in the Agent folder and looks itself"
       },
       "locate.model": {
-        "label": "Model",
-        "sub": "the read-only claude -p that picks the repo: it can read, never write"
+        "label": "Model"
       },
       "locate.effort": {
         "label": "Effort"
       },
       "locate.timeoutSecs": {
         "label": "Give up after",
-        "sub": "then the agent starts in the folder and looks for the repo itself",
-        "unit": "s"
+        "sub": "Then the agent starts in the folder and looks for the repo itself",
+        "unit": "seconds"
       },
       "locate.depth": {
         "label": "Folder depth",
-        "sub": "how many folders down to look for repos"
+        "sub": "How many folders down to look for repos"
       },
       "tickets.handoff.model": {
         "label": "Model",
-        "sub": "the worker (w, or a then w): builds the ticket and commits it"
+        "sub": "The agent that builds the ticket and commits it"
       },
       "tickets.handoff.mode": {
         "label": "Permission mode"
@@ -689,13 +667,9 @@
       "tickets.handoff.effort": {
         "label": "Effort"
       },
-      "tickets.handoff.sandbox": {
-        "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
-      },
       "tickets.review.model": {
         "label": "Model",
-        "sub": "the reviewer: reviews the ticket’s branch or PR with pr-review-toolkit and Dominus’s own checks"
+        "sub": "The reviewer: reviews the ticket’s branch or PR with pr-review-toolkit and Dominus’s own checks"
       },
       "tickets.review.mode": {
         "label": "Permission mode"
@@ -703,13 +677,9 @@
       "tickets.review.effort": {
         "label": "Effort"
       },
-      "tickets.review.sandbox": {
-        "label": "Run in the sandbox",
-        "sub": "shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy; needs bubblewrap and socat, and on Ubuntu an AppArmor profile: after turning it on, run ./install.sh once"
-      },
       "tickets.test.model": {
         "label": "Model",
-        "sub": "the tester: boots the app, tests it in Chrome and posts the proof to Jira; always starts with --chrome"
+        "sub": "The tester, which boots the app, tests it in Chrome and posts the proof to Jira"
       },
       "tickets.test.mode": {
         "label": "Permission mode"
@@ -717,24 +687,45 @@
       "tickets.test.effort": {
         "label": "Effort"
       },
-      "tickets.test.sandbox": {
-        "label": "Run in the sandbox",
-        "sub": "off by default: in the sandbox each command has its own network, so the app it boots can’t be reached"
-      },
       "hub.doneUntil": {
         "label": "Done until",
-        "sub": "what moves a finished agent to Idle; with nothing changed to review, opening it does",
+        "sub": "What moves a finished agent to Idle. With nothing changed to review, opening it does.",
         "choices": {
           "reviewed": "changes reviewed",
           "opened": "opened"
         }
+      },
+      "tickets.sandbox": {
+        "label": "Run in the sandbox",
+        "sub": "For the worker, reviewer and tester. Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy. The tester's app can't be reached from inside the sandbox.",
+        "note": "Needs bubblewrap and socat, and on Ubuntu an AppArmor profile. After turning it on, run ./install.sh once."
+      },
+      "monitors.pipelines.keepMins": {
+        "label": "Keep finished",
+        "sub": "How long a passed or canceled pipeline shows after it ended. Failed ones stay, and Hide removes one sooner. Empty keeps them.",
+        "unit": "minutes",
+        "empty": "always"
+      },
+      "tray.noteMins": {
+        "label": "Notes expire after",
+        "sub": "Notes agents leave for you in Approvals",
+        "unit": "minutes"
       }
+    },
+    "apps": {
+      "missing": "{path} doesn't exist",
+      "notFile": "{path} isn't a program",
+      "notExecutable": "{path} isn't executable"
+    },
+    "editor": {
+      "unnamed": "editor",
+      "notOnPath": "{editor} isn't on PATH ({command}): install it, or pick another editor in Settings › Editor",
+      "noCommand": "No command is set for the other editor: add it in Settings › Editor",
+      "noFolder": "{dir} isn't there any more, so there is nothing to open.",
+      "noFile": "{file} isn't there, so there is nothing to open."
     },
     "terminal": {
       "unnamed": "terminal",
-      "missing": "{path} doesn't exist",
-      "notFile": "{path} isn't a program",
-      "notExecutable": "{path} isn't executable",
       "noGhostty": "Ghostty isn't on PATH: install it, or pick another terminal in Settings › Terminal",
       "noInstaller": "No terminal was found when install ran: pick another in Settings › Terminal",
       "noPath": "No path is set for the other terminal: add it in Settings › Terminal"
@@ -833,11 +824,6 @@
     }
   },
   "shell": {
-    "editor": {
-      "noFolder": "{dir} isn't there any more, so there is nothing to open.",
-      "noFile": "{file} isn't there, so there is nothing to open.",
-      "notInstalled": "{editor} ({command}) isn't installed."
-    },
     "attachFailed": "claude attach {id} failed (exit {exit}).\nPress any key to close."
   },
   "todo": {

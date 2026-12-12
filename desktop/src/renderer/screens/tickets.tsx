@@ -9,7 +9,7 @@ type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?:
 type View = {
   showDone: boolean
   missing: string[]
-  setup: { env: Record<string, boolean>; envFile: string; board: string; team: string; mcp: boolean | null; check: Check }
+  setup: { env: Record<string, boolean>; envFile: string; board: string; boardName: string; mcp: boolean | null; check: Check }
   fetch: { state: 'idle' | 'loading' | 'failed'; why?: string; err?: string }
   fetchedAt: number
   board: { id: string; name: string; sprint: { name: string; ends?: string } | null; columns: Column[] } | null
@@ -199,8 +199,8 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn't reach Jira: ${c.err ?? ''}`]
         : ['wait', c.state === 'running' ? 'Asking Jira who you are…' : 'Not run yet']
   const rows: [string, keyof typeof MARK, string][] = [
-    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Tickets'] as [string, keyof typeof MARK, string]),
-    ['Team board', u.board ? 'ok' : 'no', u.board ? `board ${u.board}` : 'not chosen'],
+    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Tracker'] as [string, keyof typeof MARK, string]),
+    ['Team board', u.board ? 'ok' : 'no', u.board ? u.boardName || `board ${u.board}` : 'not chosen'],
     ['Atlassian MCP', u.mcp === true ? 'ok' : u.mcp === null ? 'wait' : 'warn', u.mcp === true ? 'set up' : u.mcp === null ? 'checking…' : "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can't assign or move tickets"],
     ...(keysMissing.length ? [] : [['Test call', ...check] as [string, keyof typeof MARK, string]]),
   ]
@@ -208,7 +208,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
     <section aria-label="Set up Tickets" class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
       <h2 style={{ fontSize: 15 }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
       <p class="sub">
-        Set the Jira site, email and API token in Settings › Tickets. They are kept in <span class="mono">{u.envFile}</span>, and the token is never shown.
+        Set the Jira site, email and API token in Settings › Tracker. They are kept in <span class="mono">{u.envFile}</span>, and the token is never shown.
       </p>
       <div class="card" style={{ display: 'grid', gridTemplateColumns: '20px minmax(120px, max-content) minmax(0, 1fr)', gap: '10px 12px', alignItems: 'baseline' }}>
         {rows.map(([name, m, text]) => (
@@ -220,10 +220,10 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         ))}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Tickets first' : undefined}>
+        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Tracker first' : undefined}>
           Pick a board…
         </button>
-        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: 'settings', id: 'tickets' })}>
+        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: 'settings', id: 'tracker' })}>
           Set up Jira in Settings…
         </button>
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
@@ -298,21 +298,55 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
   )
 }
 
-function BoardPicker({ close }: { close: () => void }) {
+type BoardChoice = { id: string; name: string; project?: string }
+type BoardList = { boards: BoardChoice[] } | { why: string }
+
+const BOARDS_FOR_MS = 5 * 60 * 1000
+let boardList: { at: number; got: Promise<BoardList> } | null = null
+
+const askBoards = (q: string): Promise<BoardList> =>
+  call<{ boards: BoardChoice[] }>('GET', `/v1/tickets/boards?q=${enc(q)}`).then(r => (r.status === 200 ? { boards: r.body.boards } : { why: messageOf(r).message }))
+
+// Every board Jira lists, read once and kept a few minutes, so the picker opens with them all.
+export function loadBoards(): Promise<BoardList> {
+  if (boardList && Date.now() - boardList.at < BOARDS_FOR_MS) return boardList.got
+  const got = askBoards('')
+  const mine = { at: Date.now(), got }
+  boardList = mine
+  void got.then(v => {
+    if ('why' in v && boardList === mine) boardList = null
+  })
+  return got
+}
+
+const matches = (b: BoardChoice, words: string): boolean => `${b.name} ${b.project ?? ''}`.toLowerCase().includes(words)
+
+export function BoardPicker({ close }: { close: () => void }) {
   const [q, setQ] = useState('')
-  const [boards, setBoards] = useState<{ id: string; name: string; project?: string }[] | null>(null)
+  const [all, setAll] = useState<BoardChoice[] | null>(null)
+  const [found, setFound] = useState<BoardChoice[] | null>(null)
   const [why, setWhy] = useState('')
   const asked = useRef(0)
-  const search = async () => {
+  useEffect(() => {
+    void loadBoards().then(v => ('why' in v ? setWhy(v.why) : setAll(v.boards)))
+  }, [])
+  const words = q.trim().toLowerCase()
+  const near = all ? all.filter(b => !words || matches(b, words)) : null
+  useEffect(() => {
+    setFound(null)
+    if (!words || !near || near.length) return
     const mine = ++asked.current
-    setWhy('')
-    setBoards(null)
-    const r = await call<{ boards: { id: string; name: string; project?: string }[] }>('GET', `/v1/tickets/boards?q=${enc(q)}`)
-    if (mine !== asked.current) return
-    if (r.status === 200) setBoards(r.body.boards)
-    else setWhy(messageOf(r).message)
-  }
-  const pick = async (b: { id: string; name: string; project?: string }) => {
+    const timer = setTimeout(() => {
+      void askBoards(words).then(v => {
+        if (mine !== asked.current) return
+        if ('why' in v) setWhy(v.why)
+        else setFound(v.boards)
+      })
+    }, 300)
+    return () => clearTimeout(timer)
+  }, [words, all])
+  const shown = near?.length ? near : found
+  const pick = async (b: BoardChoice) => {
     const res = await act('PUT', '/v1/tickets/board', { boardId: b.id, name: b.name, project: b.project })
     if (res.isOk) {
       close()
@@ -333,28 +367,26 @@ function BoardPicker({ close }: { close: () => void }) {
         </header>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
           <form
-            style={{ display: 'flex', gap: 8 }}
             onSubmit={e => {
               e.preventDefault()
-              void search()
+              if (shown?.length === 1) void pick(shown[0])
             }}
           >
-            <input aria-label="Board name" class="field grow" ref={autoFocus} placeholder="Part of the board's name" value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} style={{ outline: 'none' }} />
-            <button type="submit" class="b b-accent">
-              Search
-            </button>
+            <input aria-label="Board name" class="field" ref={autoFocus} placeholder="Type part of the board's name" value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} style={{ width: '100%', outline: 'none' }} />
           </form>
           {why && <div class="banner">{why}</div>}
           <div class="stack" role="listbox" aria-label="Boards" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
-            {boards?.map(b => (
+            {!all && !why && <span class="sub">Reading your boards from Jira…</span>}
+            {shown?.map(b => (
               <button type="button" key={b.id} role="option" class="link row" onClick={() => void pick(b)} style={{ display: 'flex', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
                 <span class="grow">{b.name}</span>
                 <span class="sub mono" style={{ fontSize: 11.5 }}>
-                  {b.project} · {b.id}
+                  {b.project}
                 </span>
               </button>
             ))}
-            {boards && !boards.length && <span class="sub">No board's name has that in it.</span>}
+            {words && near && !near.length && !found && <span class="sub">Looking in Jira…</span>}
+            {words && near && !near.length && found && !found.length && <span class="sub">No board's name has that in it.</span>}
           </div>
         </div>
       </div>

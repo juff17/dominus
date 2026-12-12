@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
-import { Empty, Search, Seg, Switch } from '../ui.tsx'
+import { Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { RulesRow } from './rules.tsx'
+import { BoardPicker, loadBoards } from './tickets.tsx'
 
 type Choice = { value: string; label: string }
 type Row = {
@@ -10,15 +11,23 @@ type Row = {
   head?: string
   label?: string
   sub?: string
+  note?: string
   type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | 'rules' | string
   choices?: Choice[]
+  look?: 'radio' | 'menu'
   min?: number
+  step?: number
   max?: number
+  unit?: string
   empty?: string
   default?: unknown
   value?: unknown
   prompt?: string
   login?: string
+  picker?: string
+  hidden?: boolean
+  none?: boolean
+  keep?: string[]
   fixed?: string
   when?: string
   actions?: { value: string; label: string; sub: string }[]
@@ -40,7 +49,7 @@ export function Settings() {
   const ql = q.toLowerCase()
   const sec = data.sections.find(s => s.id === route.id) ?? data.sections[0]
   const values = new Map(data.sections.flatMap(s => s.rows.flatMap(r => (r.key ? [[r.key, r.value] as const] : []))))
-  const shown = (r: Row) => !r.when || values.get(r.when) !== false
+  const shown = (r: Row) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   const change = async (key: string, value: unknown): Promise<boolean> => {
     const res = messageOf(await call('PATCH', '/v1/settings', { [key]: value }))
@@ -105,9 +114,14 @@ export function Settings() {
             </span>
             {sec.rows.filter(shown).map((r, i) =>
               r.head ? (
-                <h3 key={`h${i}`} style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>
-                  {r.head}
-                </h3>
+                <div key={`h${i}`} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+                  <h3 style={{ marginTop: 22, paddingBottom: 2, fontSize: 15, fontWeight: 700, color: 'var(--patina)' }}>{r.head}</h3>
+                  {r.sub && (
+                    <span class="sub" style={{ fontSize: 12 }}>
+                      <Rich text={r.sub} />
+                    </span>
+                  )}
+                </div>
               ) : r.key && r.type === 'rules' ? (
                 <RulesRow key={r.key} r={r} change={v => change(r.key as string, v)} />
               ) : r.key ? (
@@ -116,13 +130,15 @@ export function Settings() {
                 <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
               ) : r.login === 'jira' ? (
                 <JiraLoginRow key="jira-login" label={r.label ?? 'Jira login'} sub={r.sub ?? ''} />
+              ) : r.picker === 'board' ? (
+                <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} reload={reload} />
               ) : r.fixed !== undefined ? (
                 <div key={`f${i}`} data-setting-fact={r.label} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <b style={{ fontWeight: 600 }}>{r.label}</b>
                     {r.sub && (
                       <span class="sub" style={{ fontSize: 12 }}>
-                        {r.sub}
+                        <Rich text={r.sub} />
                       </span>
                     )}
                   </div>
@@ -139,7 +155,7 @@ export function Settings() {
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <b style={{ fontWeight: 600 }}>Reset to defaults</b>
                     <span class="sub" style={{ fontSize: 12 }}>
-                      every setting in every section back to its default; your instructions are kept
+                      Every setting in every section back to its default. Your instructions are kept.
                     </span>
                   </div>
                   <button type="button" class="b b-danger" onClick={() => void resetAll()}>
@@ -166,7 +182,12 @@ function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: 
         </span>
         {r.sub && (
           <span class="sub" style={{ fontSize: 12 }}>
-            {r.sub}
+            <Rich text={r.sub} />
+          </span>
+        )}
+        {r.note && (
+          <span class="note">
+            <Rich text={r.note} />
           </span>
         )}
       </div>
@@ -179,24 +200,15 @@ function SettingRow({ r, where, change }: { r: Row; where?: string; change: (k: 
 
 function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolean> }) {
   const [text, setText] = useState('')
-  const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null ? '' : String(v))
+  const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null || (r.none && v === 0) ? '' : String(v))
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
-  if (r.type === 'choice' && r.choices && r.choices.length > 6)
-    return (
-      <select class="field" aria-label={label} value={String(r.value)} onChange={e => void change((e.target as HTMLSelectElement).value)}>
-        {r.choices.map(c => (
-          <option key={c.value} value={c.value}>
-            {c.label}
-          </option>
-        ))}
-      </select>
-    )
-  if (r.type === 'choice' && r.choices) return <Seg label={label} value={String(r.value)} options={r.choices.map(c => c.value)} names={Object.fromEntries(r.choices.map(c => [c.value, c.label]))} onChange={v => void change(v)} />
-  if (r.type === 'number' && r.min !== undefined && r.max !== undefined && r.max - r.min <= 8) {
-    const opts = Array.from({ length: r.max - r.min + 1 }, (_, i) => String((r.min as number) + i))
-    return <Seg label={label} value={String(r.value)} options={opts} onChange={v => void change(Number(v))} />
+  if (r.type === 'choice' && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void change(v)} />
+  if (r.type === 'number' && r.look && r.min !== undefined && r.max !== undefined) {
+    const step = r.step || 1
+    const values = Array.from({ length: Math.floor((r.max - r.min) / step) + 1 }, (_, i) => String((r.min as number) + i * step))
+    return <SettingPick label={label} look={r.look} value={String(r.value)} choices={values.map(v => ({ value: v, label: r.unit ? `${v} ${r.unit}` : v }))} onChange={v => void change(Number(v))} />
   }
   if (r.type === 'flags' && r.choices) {
     const on = new Set(Array.isArray(r.value) ? (r.value as string[]) : [])
@@ -210,12 +222,13 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
       </div>
     )
   }
-  const isList = r.type === 'list' || r.type === 'hosts' || Array.isArray(r.default)
+  if (r.type === 'list' || r.type === 'hosts') return <ListControl r={r} label={label} change={change} />
+  const isList = Array.isArray(r.default)
   const save = () => {
-    const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? Number(text) : text
-    if (r.type === 'number' && (text.trim() === '' || !Number.isFinite(v))) {
+    const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? (r.none && text.trim() === '' ? 0 : Number(text)) : text
+    if (r.type === 'number' && ((text.trim() === '' && !r.none) || !Number.isFinite(v))) {
       say({ isOk: false, message: `${label} takes a number` })
-      setText(String(r.value ?? ''))
+      setText(asText(r.value))
       return
     }
     if (!same(v, r.value))
@@ -225,14 +238,113 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   }
   return (
     <form
-      style={{ display: 'flex', gap: 6 }}
+      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
       onSubmit={e => {
         e.preventDefault()
         save()
       }}
     >
-      <input aria-label={label} class="field mono" placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} style={{ width: 280, outline: 'none', fontSize: 12 }} />
+      <input aria-label={label} class="field mono" placeholder={r.empty ?? ''} value={text} onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={save} style={{ width: r.type === 'number' ? 100 : 280, outline: 'none', fontSize: 12 }} />
+      {r.unit && (
+        <span class="sub" style={{ fontSize: 12 }}>
+          {r.unit}
+        </span>
+      )}
     </form>
+  )
+}
+
+function SettingPick({ label, look, value, choices, onChange }: { label: string; look?: 'radio' | 'menu'; value: string; choices: Choice[]; onChange: (v: string) => void }) {
+  return <Pick label={label} value={value} options={choices.map(c => c.value)} names={Object.fromEntries(choices.map(c => [c.value, c.label]))} onChange={onChange} menu={look === 'menu'} end />
+}
+
+function ListControl({ r, label, change }: { r: Row; label: string; change: (v: unknown) => Promise<boolean> }) {
+  const items = Array.isArray(r.value) ? (r.value as string[]) : []
+  const keep = new Set(r.keep ?? [])
+  const [adding, setAdding] = useState(false)
+  const [text, setText] = useState('')
+  const stop = () => (setText(''), setAdding(false))
+  const add = async () => {
+    const v = text.trim()
+    if (!v || items.includes(v)) return stop()
+    if (await change([...items, v])) stop()
+  }
+  return (
+    <ul class="chips" aria-label={label}>
+      {items.map(x => (
+        <li key={x} class="chip mono">
+          {x}
+          {!keep.has(x) && (
+            <button type="button" class="chip-x" aria-label={`Remove ${x}`} onClick={() => void change(items.filter(y => y !== x))}>
+              ×
+            </button>
+          )}
+        </li>
+      ))}
+      <li>
+        {adding ? (
+          <form
+          onSubmit={e => {
+            e.preventDefault()
+            void add()
+          }}
+        >
+          <input
+            aria-label={`New ${label}`}
+            class="field mono"
+            ref={el => el?.focus()}
+            placeholder="Type one, then Enter"
+            value={text}
+            onInput={e => setText((e.target as HTMLInputElement).value)}
+            onBlur={() => void add()}
+            onKeyDown={e => e.key === 'Escape' && stop()}
+            style={{ width: 'calc(20ch + 26px)', height: 26, outline: 'none', fontSize: 12 }}
+          />
+        </form>
+      ) : (
+        <button type="button" class="b b-line" onClick={() => setAdding(true)}>
+          + Add
+        </button>
+      )}
+      </li>
+    </ul>
+  )
+}
+
+// Descriptions put each line on its own line, and **text** in bold.
+function Rich({ text }: { text: string }) {
+  return (
+    <>
+      {text.split('\n').map((line, i) => (
+        <span key={i} style={{ display: 'block' }}>
+          {line.split(/\*\*(.+?)\*\*/).map((part, j) => (j % 2 ? <b key={j} style={{ fontWeight: 600, color: 'var(--subtext1)' }}>{part}</b> : part))}
+        </span>
+      ))}
+    </>
+  )
+}
+
+function BoardRow({ label, sub, id, name, reload }: { label: string; sub: string; id: string; name: string; reload: () => void }) {
+  const [picking, setPicking] = useState(false)
+  useEffect(() => void loadBoards(), [])
+  return (
+    <div data-setting-fact="board" style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
+      <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+        <b style={{ fontWeight: 600 }}>{label}</b>
+        {sub && (
+          <span class="sub" style={{ fontSize: 12 }}>
+            <Rich text={sub} />
+          </span>
+        )}
+      </div>
+      <span class={name ? undefined : 'sub'} style={{ fontSize: 12.5 }}>
+        {name || (id ? `Board ${id}` : 'Not chosen')}
+      </span>
+      <button type="button" class="b b-line" onClick={() => setPicking(true)}>
+        Pick a board…
+      </button>
+      {picking && <BoardPicker close={() => (setPicking(false), reload())} />}
+    </div>
   )
 }
 

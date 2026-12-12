@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { say } from './api.ts'
 import { type InlineRow, type Line, type Side, type SplitRow, noteLine, parseHunks } from './diffrows.ts'
-import { type Coloured, type Token, colourFiles, filesOf, langOf, tokensFor } from './highlight.ts'
+import { type Colored, type Token, colorFiles, filesOf, langOf, tokensFor } from './highlight.ts'
 
 export type TreeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean }
 
@@ -97,13 +97,13 @@ type Row = SplitRow | InlineRow
 
 const code = (text: string, toks: Token[] | null) => (toks ? toks.map(([t, cls], i) => (cls ? <span key={i} class={cls}>{t}</span> : t)) : text)
 
-export function DiffRows({ rows, colours, cur = -1, onGap, plus, after }: { rows: readonly Row[]; colours?: { old?: Coloured; new?: Coloured } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren }) {
+export function DiffRows({ rows, colors, cur = -1, onGap, plus, after }: { rows: readonly Row[]; colors?: { old?: Colored; new?: Colored } | null; cur?: number; onGap?: (key: number) => void; plus?: (l: Line | null) => ComponentChildren; after?: (r: Row) => ComponentChildren }) {
   const sideOf = (s: Side, r: Row, right: boolean) =>
     s ? (
       <div class={`cd-side ${s.kind === 'del' ? 'cd-del' : s.kind === 'add' ? 'cd-add' : ''}`}>
         <span class="cd-n">{s.num}</span>
         <span class="cd-sign">{s.kind === 'del' ? '−' : s.kind === 'add' ? '+' : ''}</span>
-        <span class="cd-t">{code(s.text, tokensFor(s.kind === 'del' || !right ? colours?.old : colours?.new, s.num, s.text))}</span>
+        <span class="cd-t">{code(s.text, tokensFor(s.kind === 'del' || !right ? colors?.old : colors?.new, s.num, s.text))}</span>
         {right && plus?.(noteLine(r))}
       </div>
     ) : (
@@ -145,7 +145,7 @@ export function DiffRows({ rows, colours, cur = -1, onGap, plus, after }: { rows
               <span class="cd-sign" style={{ width: 16 }}>
                 {r.line.kind === 'del' ? '−' : r.line.kind === 'add' ? '+' : ''}
               </span>
-              <span class="cd-t">{code(r.line.text, r.line.kind === 'del' ? tokensFor(colours?.old, r.line.o, r.line.text) : tokensFor(colours?.new, r.line.n, r.line.text))}</span>
+              <span class="cd-t">{code(r.line.text, r.line.kind === 'del' ? tokensFor(colors?.old, r.line.o, r.line.text) : tokensFor(colors?.new, r.line.n, r.line.text))}</span>
               {plus?.(noteLine(r))}
             </div>
           )
@@ -173,33 +173,33 @@ export function LayoutSeg({ layout, narrow, setLayout }: { layout: Layout; narro
   )
 }
 
-let saidColourFail = false
+let saidColorFail = false
 
-export type Colours = { old?: Coloured; new?: Coloured }
+export type Colors = { old?: Colored; new?: Colored }
 
-export function useColours(path: string | null, wholeText: string | undefined, read: string): Colours | null {
-  const [colours, setColours] = useState<(Colours & { read: string }) | null>(null)
+export function useColors(path: string | null, wholeText: string | undefined, read: string): Colors | null {
+  const [colors, setColors] = useState<(Colors & { read: string }) | null>(null)
   useEffect(() => {
     if (wholeText === undefined || !path) return
     const files = filesOf(parseHunks(wholeText))
     const lang = langOf(path, files.new.split('\n', 1)[0] || files.old.split('\n', 1)[0])
     if (!lang) {
-      setColours({ read })
+      setColors({ read })
       return
     }
     let gone = false
-    colourFiles(lang, [files.old, files.new]).then(
-      ([o, n]) => !gone && setColours({ read, old: o, new: n }),
+    colorFiles(lang, [files.old, files.new]).then(
+      ([o, n]) => !gone && setColors({ read, old: o, new: n }),
       (err: Error) => {
         if (gone) return
-        setColours({ read })
-        if (!saidColourFail) say({ isOk: false, message: `Couldn't colour the code, so it shows plain: ${err.message}` })
-        saidColourFail = true
+        setColors({ read })
+        if (!saidColorFail) say({ isOk: false, message: `Couldn't color the code, so it shows plain: ${err.message}` })
+        saidColorFail = true
       },
     )
     return () => {
       gone = true
     }
   }, [wholeText, read])
-  return colours?.read === read ? colours : null
+  return colors?.read === read ? colors : null
 }

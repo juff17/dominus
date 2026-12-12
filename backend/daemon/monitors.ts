@@ -29,12 +29,12 @@ const ENV_NAME = /^[\w.-]+$/
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
-import { LOCAL, SOURCES, type Source, matchesAny } from '../services/monitors/sources.ts'
+import { LOCAL, SOURCES, type Source } from '../services/monitors/sources.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
 import { agentsPart } from './context.ts'
-import { type Route, bool, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
+import { type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 
 
 const POLL_TICK_MS = 5000
@@ -111,7 +111,7 @@ export function prsView(m: Monitors) {
 export function pipesView(m: Monitors, now = Date.now()) {
   const p = m.data.pipes
   const v = settings()
-  const keepMs = keepMsOf(v['monitors.pipelines.keepFinished'])
+  const keepMs = keepMsOf(v['monitors.pipelines.keepMins'])
   const hosts = inUse(p.hosts, v)
   const pipelines = hosts.flatMap(h =>
     h.pipes
@@ -285,7 +285,6 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         folder,
         sources: SOURCES.map(id => ({ id, isAvailable: !(id in blocked), blockedBy: blocked[id] ?? null })),
         envs: o.envs,
-        protectedEnvs: o.envs.filter(e => matchesAny(e, o.protect)),
         levels: o.levels,
         fors: o.fors,
         models: [...o.models],
@@ -310,7 +309,6 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
         watchFor: str(o, 'watchFor', { empty: true }) ?? '',
         model: picked(o, 'model', MODEL_IDS) ?? d.model,
         effort: picked(o, 'effort', effortChoices()) ?? d.effort,
-        protected: (bool(o, 'isProtected') ?? false) || matchesAny(str(o, 'env', { required: true }) ?? '', d.protect),
         images: images(o),
       }
       if (!isFolder(spec.folder)) throw invalid('folder', t('newAgent.noFolder', { path: spec.folder }))

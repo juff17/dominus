@@ -464,14 +464,15 @@ test('a GitHub run outside a PR retries only its own jobs', async t => {
   assert.deepEqual(b.forge.paths(), [['gh', 'POST', 'repos/u/gad/actions/jobs/77/rerun']])
 })
 
-test('on a pipeline, a retry runs on its own while Retry flaky jobs is on, once a job; a manual job always asks', async t => {
+test('on a pipeline, a retry runs on its own unless Approvals says otherwise, once a job; a manual job always asks', async t => {
   const b = box(t, {
     [`${GL_PROJ}/jobs/12`]: { id: 12, name: 'lint', stage: 'test', pipeline: { id: 700 } },
     [`${GL_PROJ}/jobs/15`]: { id: 15, name: 'smoke', stage: 'test', pipeline: { id: 700 } },
   })
   const retry = await b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '12', name: 'lint' } })
   assert.equal(jobPolicy(retry, {}), 'auto')
-  assert.equal(jobPolicy(retry, { 'monitors.pipelines.autoRetry': false, 'approvals.retry': 'auto' }), 'ask')
+  assert.equal(jobPolicy(retry, { 'approvals.pipelineRetry': 'ask', 'approvals.retry': 'auto' }), 'ask')
+  assert.equal(jobPolicy(retry, { 'approvals.pipelineRetry': 'agent' }), 'agent')
   assert.equal(mustAsk(retry, b.cx), false)
   b.history.push({ pr: 'gitlab.com/grp/sub/gad/pipelines/700', kind: 'retry', job: '12', name: 'lint', ok: true, auto: true })
   assert.equal(mustAsk(retry, b.cx), true)

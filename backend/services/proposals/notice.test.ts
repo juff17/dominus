@@ -67,7 +67,7 @@ test('a notice always asks, is never approved, and is dismissed', async () => {
       kind: name => (name === 'notice' ? notice : undefined),
       exec: cx.exec,
       fetch: cx.fetch,
-      settings: () => ({ 'approvals.notice': 'auto', 'monitors.pipelines.autoRetry': true }),
+      settings: () => ({ 'approvals.notice': 'auto', 'approvals.pipelineRetry': 'auto' }),
       env: {},
       now: () => 1000,
       clock: s => realClock(s),

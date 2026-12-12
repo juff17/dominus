@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, ask, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { D, type ProposalSummary, act, ago, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
-import { Empty, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
+import { Empty, Pick, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
 const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
@@ -416,11 +416,11 @@ function PrsView({ data, reload }: { data: PrList | null; reload: () => void }) 
             </fieldset>
             <div style={{ display: 'grid', gridTemplateColumns: '60px 1fr', gap: '10px 12px', alignItems: 'center' }}>
               <span class="lbl">Until</span>
-              <Seg label="Until" value={until} options={['merged', 'pipeline', '8h', '24h'] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
+              <Pick label="Until" value={until} options={['merged', 'pipeline', '8h', '24h'] as const} names={{ pipeline: 'passes' }} onChange={setUntil} />
               <span class="lbl">Model</span>
-              <Seg label="Model" value={model} options={attach?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
+              <Pick menu label="Model" value={model} options={attach?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
               <span class="lbl">Effort</span>
-              <Seg label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={setEffort} />
+              <Pick menu label="Effort" value={effort} options={modelEfforts(attach?.efforts ?? [effort], model)} onChange={setEffort} />
             </div>
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span class="lbl">Brief (optional)</span>
@@ -591,7 +591,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
   )
 }
 
-type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; protectedEnvs: string[]; levels: string[]; fors: string[]; models: string[]; efforts: string[]; defaults: { level: string; for: string; model: string; effort: string } }
+type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; levels: string[]; fors: string[]; models: string[]; efforts: string[]; defaults: { level: string; for: string; model: string; effort: string } }
 const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elastic' }
 const fitsEnv = (env: string, source: string) => !env || (env === 'local' ? source === 'docker' : source !== 'docker')
 
@@ -630,9 +630,7 @@ function LogsView() {
     if (!source || !fitsEnv(e, source)) setSource(d.sources.find(x => x.isAvailable && fitsEnv(e, x.id))?.id ?? '')
   }
   const start = async () => {
-    const isProtected = d.protectedEnvs.includes(env)
-    if (isProtected && !(await ask(`${env} is protected. Watch its logs anyway?`, 'Watch anyway'))) return
-    const start = { env, source, folder, level, for: forTime, watchFor, model, effort, isProtected, images: images.map(({ path }, i) => ({ n: i + 1, path })) }
+    const start = { env, source, folder, level, for: forTime, watchFor, model, effort, images: images.map(({ path }, i) => ({ n: i + 1, path })) }
     const res = await once(() => act('POST', '/v1/monitors/logs', start, keyOf(start)))
     if (res?.isOk && currentNav().route.screen === 'monitors' && currentNav().route.tab === 'logs') go({ screen: 'monitors', tab: 'running' })
   }
@@ -648,17 +646,16 @@ function LogsView() {
           <div role="radiogroup" aria-label="Environment" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {d.envs.map(e => {
               const on = e === env
-              const prot = d.protectedEnvs.includes(e)
               return (
                 // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-                <button type="button" key={e} role="radio" aria-checked={on} onClick={() => pickEnv(e)} class="mono" style={{ height: 28, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : prot ? 'rgba(242, 100, 126, 0.6)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : prot ? 'var(--red)' : 'var(--text)', fontSize: 12 }}>
+                <button type="button" key={e} role="radio" aria-checked={on} onClick={() => pickEnv(e)} class="mono" style={{ height: 28, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 12 }}>
                   {e}
                 </button>
               )
             })}
           </div>
           <span class="sub" style={{ fontSize: 12 }}>
-            From Settings › Monitors › Environments. Red ones are protected and ask once more.
+            From Settings › Logs › Environments.
           </span>
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
@@ -698,13 +695,13 @@ function LogsView() {
         </label>
         <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: '12px 14px', alignItems: 'center' }}>
           <span class="lbl">Level</span>
-          <Seg label="Level" value={level} options={d.levels} names={{ error: 'errors only', warn: 'warn and up', info: 'info and up' }} onChange={setLevel} />
+          <Pick label="Level" value={level} options={d.levels} names={{ error: 'errors only', warn: 'warn and up', info: 'info and up' }} onChange={setLevel} />
           <span class="lbl">For</span>
-          <Seg label="For" value={forTime} options={d.fors} onChange={setFor} />
+          <Pick label="For" value={forTime} options={d.fors} onChange={setFor} />
           <span class="lbl">Model</span>
-          <Seg label="Model" value={model} options={d?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
+          <Pick menu label="Model" value={model} options={d?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
           <span class="lbl">Effort</span>
-          <Seg label="Effort" value={effort} options={modelEfforts(d?.efforts ?? [effort], model)} onChange={setEffort} />
+          <Pick menu label="Effort" value={effort} options={modelEfforts(d?.efforts ?? [effort], model)} onChange={setEffort} />
         </div>
       </form>
       <aside aria-label="What starts" style={{ width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: 12, background: 'var(--mantle)', alignSelf: 'flex-start' }}>

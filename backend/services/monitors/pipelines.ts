@@ -72,9 +72,7 @@ export function shownPipe(pipe: Pipe, v: Showing): boolean {
   return (v.now ?? Date.now()) - (pipe.settledAt || pipe.at) <= v.keepMs
 }
 
-const HOUR = 3600_000
-const KEEP: Record<string, number> = { '6h': 6 * HOUR, '24h': 24 * HOUR, '3d': 72 * HOUR, '7d': 168 * HOUR }
-export const keepMsOf = (value: string): number => KEEP[value] ?? 0
+export const keepMsOf = (mins: number): number => Math.max(0, mins) * 60_000
 
 export function refMatches(ref: string, patterns: readonly string[], defaultBranch: string): boolean {
   return patterns.some(p => {

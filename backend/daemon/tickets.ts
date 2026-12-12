@@ -31,7 +31,7 @@ export function ticketsView(k: Tickets) {
   const tickets = m.board ? [...m.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...m.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
   return {
     missing: missing(m.setup),
-    setup: { env: m.setup.env, envFile: k.envFile, board: m.setup.board, team: m.setup.team, mcp: m.setup.mcp, check: m.setup.check },
+    setup: { env: m.setup.env, envFile: k.envFile, board: m.setup.board, boardName: m.setup.boardName, mcp: m.setup.mcp, check: m.setup.check },
     fetch: m.fetch,
     fetchedAt: m.fetchedAt,
     me: m.me,
@@ -69,7 +69,7 @@ export const loginView = (file: string) => {
 }
 
 export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
-  const found = new Map<string, { board: BoardChoice; query: string }>()
+  const found = new Map<string, BoardChoice>()
   const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
   const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
   ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving])
@@ -109,16 +109,15 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       const query = req.query.get('q') ?? ''
       const r = await k.svc.boards(query)
       if (!r.ok) throw conflict('jira-failed', r.err || t('desktop.api.jiraFailed'))
-      for (const b of r.value) found.set(b.id, { board: b, query })
+      for (const b of r.value) found.set(b.id, b)
       return ok({ boards: r.value })
     }),
 
     route('PUT', '/v1/tickets/board', 'act', async req => {
       const o = objectBody(await req.body())
       const id = str(o, 'boardId', { required: true }) ?? ''
-      const had = found.get(id)
-      const board = had?.board ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
-      return ctx.act(req, 'pick board', { id }, async () => actionBody(await k.svc.pick(board, had?.query ?? '')))
+      const board = found.get(id) ?? { id, name: str(o, 'name') ?? id, project: str(o, 'project') ?? '' }
+      return ctx.act(req, 'pick board', { id }, async () => actionBody(await k.svc.pick(board)))
     }),
 
     route('POST', '/v1/tickets/{ticketKey}/move', 'act', async req => {

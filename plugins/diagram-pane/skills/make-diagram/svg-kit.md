@@ -40,7 +40,7 @@ Draw for engineers who know the code unless the request names someone else.
 | Engineers in the team | real names: files, endpoints, commands, every hop | |
 | Engineering leaders | the 5 to 8 parts that matter, the change or risk highlighted | file names, internal hops |
 | Product and business | people and what they see, verbs on arrows ("asks", "approves") | code names, internals |
-| People outside the team | plain words, a legend for every colour or dash, 7 boxes at most | internal names, unless explained |
+| People outside the team | plain words, a legend for every color or dash, 7 boxes at most | internal names, unless explained |
 
 The subtitle states the one point in a sentence, in the reader's words. Less
 context means fewer boxes, never smaller text.
@@ -68,7 +68,7 @@ then labels. A label that has to cross a line gets a rect behind it in
 `#161818`, 4 wider than the text on each side, from 11 above its baseline to
 2 below, drawn after the line.
 
-A legend, only where a colour or dash needs explaining: a 24-long line
+A legend, only where a color or dash needs explaining: a 24-long line
 sample at (40, H - 22) and its meaning in arrow-label style at (72, H - 18),
 with 32 added to the height.
 

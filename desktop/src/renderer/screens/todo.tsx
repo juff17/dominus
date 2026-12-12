@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks'
 import { type Agent, act, ago, call, enc, home, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, Seg, Thumbs, usePasted } from '../ui.tsx'
+import { Empty, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { type Editable, TodoForm } from './todoform.tsx'
 
 type Todo = { id: string; title: string; category: string; type: string | null; note: string; by: 'you' | 'claude'; createdAt: number; doneAt: number | null; root: string; repo: string; branch?: string | null; filing: 'filing' | 'failed' | null; filingError?: string | null; handoff: { name: string; where: 'tab' | 'bg'; at: number; pane: string | null; server: string | null; agentId?: string | null } | null; images?: { n: number; path: string }[] }
@@ -220,7 +220,7 @@ export function TodoScreen() {
           <b>
             {chosen.length} todo{chosen.length > 1 ? 's' : ''} →
           </b>
-          <Seg label="Where" value={where ?? handoffWhere} options={['worktree', 'branch'] as const} names={{ worktree: 'worktree', branch: 'this branch' }} onChange={setWhere} />
+          <Pick label="Where" value={where ?? handoffWhere} options={['worktree', 'branch'] as const} names={{ worktree: 'worktree', branch: 'this branch' }} onChange={setWhere} />
           <span class="sub" style={{ fontSize: 12 }}>
             one agent each, in their repos
           </span>

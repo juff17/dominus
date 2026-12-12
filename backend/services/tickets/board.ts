@@ -6,7 +6,7 @@ import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
 export type Setup = {
   env: Record<JiraKey, boolean>
   board: string
-  team: string
+  boardName: string
   mcp: boolean | null
   check: { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: Why; err?: string }
 }

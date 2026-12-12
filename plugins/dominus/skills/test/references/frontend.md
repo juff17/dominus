@@ -26,7 +26,7 @@ one", "Stop".
 2. Run the checks from `ui-qa-checklist.md` that fit what the change
    touched.
 3. If the ticket links a Figma frame and the Figma MCP is connected, compare
-   each changed screen with its frame for layout, spacing, type, colour and
+   each changed screen with its frame for layout, spacing, type, color and
    states. If the MCP isn't connected, say so in the report and go on.
 4. After each step, read the console and the failed network requests. An
    error there is a failure too. Decide each failure with

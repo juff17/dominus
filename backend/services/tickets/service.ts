@@ -40,7 +40,7 @@ export type World = {
   envSet: () => Record<JiraKey, boolean>
   envFile: string
   settings: () => Settings
-  setSetting: (key: 'jira.board' | 'jira.team' | 'jira.cloudId', value: string) => void
+  setSetting: (key: 'jira.board' | 'jira.boardName' | 'jira.cloudId', value: string) => void
   tracker: (config: JiraConfig, found?: (cloudId: string) => void) => JiraTracker
   run: Runner
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
@@ -140,7 +140,7 @@ export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
 
 export const setupOf = (w: Pick<World, 'envSet' | 'settings'>, mcp: boolean | null = null): Setup => {
   const v = w.settings()
-  return { env: w.envSet(), board: v['jira.board'], team: v['jira.team'], mcp, check: { state: 'idle' } }
+  return { env: w.envSet(), board: v['jira.board'], boardName: v['jira.boardName'], mcp, check: { state: 'idle' } }
 }
 
 export const prefsOf = (v: Settings): Prefs => ({
@@ -165,7 +165,7 @@ export type TicketsService = {
   check: () => Promise<Result>
   refresh: (o?: { fresh?: boolean; reconcile?: string[] }) => Promise<Result>
   boards: (query: string) => Promise<TrackerResult<BoardChoice[]>>
-  pick: (board: BoardChoice, query: string) => Promise<Result>
+  pick: (board: BoardChoice) => Promise<Result>
   move: (key: string, columnId: string) => Promise<Result>
   start: (ticket: Ticket, role: Role, fix: boolean) => Promise<Result>
   checkMcp: (force?: boolean) => Promise<void>
@@ -351,6 +351,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       }
       if (r.ok) {
         takeBoard(s, r.value, io.now())
+        rememberName(r.value.name)
         if (s.setup.check.state !== 'ok') s.setup.check = { state: 'ok', name: s.me?.name ?? '' }
         saveCache()
         return ok('')
@@ -362,23 +363,27 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     }
   }
 
-  async function pick(board: BoardChoice, query: string): Promise<Result> {
+  function rememberName(name: string): void {
+    const clean = name.replace(/\s+/g, ' ').trim().slice(0, 200)
+    if (!clean || clean === s.setup.boardName) return
+    try {
+      io.setSetting('jira.boardName', clean)
+      s.setup = { ...s.setup, boardName: clean }
+    } catch (err) {
+      log.warn('board name not saved', { id: s.setup.board, err: errorMessage(err) })
+    }
+  }
+
+  async function pick(board: BoardChoice): Promise<Result> {
     try {
       io.setSetting('jira.board', board.id)
     } catch (err) {
       log.error('board not saved', { id: board.id, err: errorMessage(err) })
       return bad(t('tickets.notes.notSaved', { err: errorMessage(err) }))
     }
-    const team = (query.trim() || board.name).replace(/\s+/g, ' ').trim().slice(0, 100)
-    if (!s.setup.team && team) {
-      try {
-        io.setSetting('jira.team', team)
-      } catch (err) {
-        log.warn('team not saved', { id: board.id, err: errorMessage(err) })
-      }
-    }
     log.info('board picked', { id: board.id, project: board.project })
     s.setup = { ...setupOf(io, s.setup.mcp), check: s.setup.check }
+    rememberName(board.name)
     s.board = null
     s.fetchedAt = 0
     const joined = current

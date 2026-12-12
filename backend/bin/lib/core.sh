@@ -103,7 +103,7 @@ copy_env_example() {
     mkdir -p "$(dirname "$env")"
     (umask 077 && cp "$example" "$env")
     chmod 600 "$env"
-    echo "  copied  .env from .env.example: set Jira for Tickets in Settings › Tickets"
+    echo "  copied  .env from .env.example: set Jira for Tickets in Settings › Tracker"
     return 0
   fi
   while IFS= read -r key; do

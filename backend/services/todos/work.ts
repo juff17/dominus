@@ -90,7 +90,7 @@ export function todoServices(w: TodoWorld): TodoServices {
 
   async function handOffOne(item: Item, at: Here, how: HandoffHow): Promise<HandedOff> {
     const values = w.settings()
-    const asked = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
+    const asked = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'] })
     if (!asked) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
     let spec = { ...asked, sandbox: sandboxed('todo', values) }
     let plan = launch(spec)

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
-import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColours } from '../diffview.tsx'
+import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
@@ -65,7 +65,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }, [diff.data])
   const wholeRead = useApi<FileDiff>(diffPath && !opens ? `${diffPath}&full=true` : null, [a.cmd, a.state, tick])
   const wholeText = opens ? diff.data?.diff : wholeRead.data?.diff
-  const shownColours = useColours(path, wholeText, sameRead)
+  const shownColors = useColors(path, wholeText, sameRead)
   const rows: (SplitRow | InlineRow)[] = useMemo(() => (shownLayout === 'split' ? splitRows(parsed, isFull, opens) : inlineRows(parsed, isFull, opens)), [parsed, shownLayout, isFull, opens])
   const starts = useMemo(() => changeStarts(rows), [rows])
   const marks = useMemo(() => marksOf(rows), [rows])
@@ -388,7 +388,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
                   ) : !parsed.hunks.length ? (
                     <div class="empty">{file.old ? `Renamed from ${file.old}, nothing in it changed.` : 'No text changes in this file.'}</div>
                   ) : (
-                    <DiffRows rows={rows} colours={shownColours} cur={curRow} onGap={openGap} plus={plus} after={r => isNoteRow(r) && noteForm()} />
+                    <DiffRows rows={rows} colors={shownColors} cur={curRow} onGap={openGap} plus={plus} after={r => isNoteRow(r) && noteForm()} />
                   )}
                   {shownDiff?.isCut && <div class="empty">This file's diff was cut at 1 MB.</div>}
                 </div>

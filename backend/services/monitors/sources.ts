@@ -15,9 +15,6 @@ export const LOCAL = 'local'
 
 export type Blocked = Partial<Record<Remote, 'kubectl' | 'kubeconfig' | 'elastic'>>
 
-export const matchesAny = (name: string, patterns: readonly string[]): boolean =>
-  patterns.some(p => new RegExp(`^${p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`).test(name))
-
 export function kubeconfigs(setting: string, env: string | undefined, home: string): string[] {
   const files = [setting ? expandHome(setting) : '', ...(env ?? '').split(delimiter)].filter(Boolean)
   return files.length ? [...new Set(files)] : [join(home, '.kube', 'config')]

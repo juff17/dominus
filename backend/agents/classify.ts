@@ -106,11 +106,7 @@ export function describeTool(tool: Pick<ToolCall, 'name' | 'input'> | null, cwd 
   return arg ? `${name}(${short(firstLine(arg), ARG_MOST)})` : name
 }
 
-export const attentionTags = (): Set<string> => {
-  const tags = new Set(settings()['hub.attention'])
-  if (tags.has('conflict')) tags.add('conflicts')
-  return tags
-}
+const NEEDS_YOU = new Set(['failed', 'manual', 'stuck', 'conflict', 'conflicts', 'error', 'crash', 'auth', 'setup', 'blocked'])
 
 export function monitorKind(command: string): string {
   if (/watch_pr\.py|dominus-watch-pr\b/.test(command)) return 'pr-babysit'
@@ -218,7 +214,7 @@ type MonitorContext = { session: Session; status: Status; state: AgentState; rev
 function monitorState(m: TranscriptMonitor, event: MonitorEvent | null, ended: Ended | null, context: MonitorContext): MonitorState {
   if (ended) return 'ended'
   if (context.state === 'needs') return 'action'
-  if (context.status === 'idle' && event && attentionTags().has(event.tag) && event.at > context.reviewedAt) return 'action'
+  if (context.status === 'idle' && event && NEEDS_YOU.has(event.tag) && event.at > context.reviewedAt) return 'action'
   return context.alive(m.command, m.runningAt) === false ? 'stale' : 'watching'
 }
 

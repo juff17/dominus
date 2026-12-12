@@ -133,11 +133,10 @@ const words = (title: string): string[] =>
     .map(s => s.trim())
     .filter(Boolean)
 
-const EDITORS = ['Visual Studio Code', 'VSCodium', 'Code - OSS', 'Cursor']
-export function editorTarget(path: string): Target {
+export function editorTarget(path: string, titles: readonly string[]): Target {
   const name = basename(path)
   const parent = basename(dirname(path))
-  const app = (w: Win) => EDITORS.find(e => w.title.endsWith(e))
+  const app = (w: Win) => titles.find(e => w.title.endsWith(e))
   return {
     is: w => {
       const e = app(w)

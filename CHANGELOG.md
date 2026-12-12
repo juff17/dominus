@@ -5,6 +5,73 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Settings › Editor offers VS Code, Cursor, VSCodium, Zed and Sublime Text, each opened at the
+  line with its own flags, or any other editor by its command. Editors and terminals come from one
+  list in `backend/settings/apps.ts`.
+- Settings › Editor's Open setting is gone: the editor always opens the repo or worktree, or
+  outside git the folder.
+- Choice bars that don't fit turn into a menu instead of wrapping onto a second line.
+- Settings › New agent's Recent folders shown is a dropdown.
+- Rank folders by says most used instead of z.sh frecency, and its description says where it comes from.
+- Settings › Tickets drops Team, which nothing read, and marks Team id and Cloud id optional.
+- Settings › Todo drops Before merging into main: a todo agent is told only to commit in its
+  worktree, and merging is left to your own instructions.
+- Settings shows each number's unit beside it (seconds, minutes, hours, days), and Todo's filing
+  limit and Keep done items for say what they measure.
+- Settings › Repo finder moves into Settings › Tickets, the only screen that uses it.
+- Settings › Approvals picks each action's mode with radio buttons.
+- Settings shows a choice of up to 4 as radio buttons, and model, permission mode, effort and any
+  longer list as a dropdown.
+- The Tab bell is gone: Claude stopping or asking no longer rings the Ghostty tab's bell, and
+  General › Tab bell and `dominus-claude-ping` are removed.
+- American spelling: color, not colour, everywhere. The Code colors setting keeps what you
+  saved under its old key.
+- Settings descriptions start with a capital letter, and end with a period only when they have
+  more than one sentence.
+- Radio buttons that don't fit on one line stack into a column instead of wrapping.
+- Settings › Tickets shows the board by name, with Pick a board… to search for another; its id
+  stays hidden. The name is saved when a board is picked or read.
+- Settings descriptions can put each case on its own line, and On and Off switches say what each
+  does in bold.
+- Setup steps, such as running ./install.sh after turning on the sandbox, show in a note under
+  the description.
+- Settings descriptions no longer name keys from the old terminal UI or command-line flags.
+- Settings descriptions use no semicolons: they split into sentences or lines.
+- Settings headings can carry a description: Repo finder's says it is a read-only agent, and its
+  Model row no longer names the command it runs.
+- The board picker reads every board once and filters as you type, so only a real board can be
+  picked. Settings › Tickets loads the list ahead, and a name it doesn't have is looked up in Jira.
+- Settings › Tickets has one Run in the sandbox switch for the worker, reviewer and tester, in
+  place of one each. The worker's old switch carries over.
+- Settings › Tickets splits Agents, the settings every ticket agent shares, from Ticket worker,
+  the worker's model, mode, effort and instructions.
+- Settings lists such as Environments, Protected and the forge hosts show each entry as a chip with
+  × to remove it, and + Add to type a new one, in place of a comma-separated text box.
+- Forms use the same controls as Settings: radio buttons for short lists, and dropdowns for model,
+  mode, effort and lists of 5 or more. That covers New agent, Logs, the attach drawer, the todo form
+  and the Jira login. View toggles stay segmented bars.
+- Settings › GitHub and GitLab is its own section under App, out of PRs.
+- Settings › Tracker, under App, holds the Jira login and board, out of Tickets.
+- Settings › PRs drops Act on its own: those four choices live only in Settings › Approvals.
+- Settings › Logs drops Protected: the Logs form no longer marks environments red or asks again
+  before watching one.
+- Settings › Pipelines' Retry flaky jobs moves to Approvals as Retry a flaky job in a watched
+  pipeline, with ask me, agent decides or automatically. Approvals' other retry row is now Retry a
+  flaky job on a PR. A switch turned off carries over as ask me.
+- Settings › PRs gathers Start on review requests and Start a PR monitor on everything you open
+  under one Automation heading.
+- Settings › PRs puts Auto-fix review comments and the comment rules together under Review
+  comments, after Automation.
+- Log watchers and PR monitors no longer have a Chrome setting: they never start with Claude in
+  Chrome.
+- Settings › Logs › Longest line can be empty for no limit, and is by default.
+- Settings › Pipelines › Keep finished is a number of minutes, 5 by default, and empty keeps them.
+  A saved 6h, 24h, 3d, 7d or always carries over.
+- Notes expire after is in minutes, 30 by default. A saved number of hours carries over.
+- Settings › Approvals explains each action in plain words, and its modes read never, ask me,
+  agent decides and automatically.
+- Settings › Monitors drops Count as needing you: a monitor is marked needs you on every event
+  that needs you (failed, manual, stuck, conflict, error, crash, auth, setup, blocked).
 - Settings edits your instructions like any other setting: the text box saves when you leave it,
   a prompt file exists only while it differs from the default, and Reset to default removes it.
   Install no longer copies blank `prompts/*.md` files and removes the ones older installs left.

@@ -21,6 +21,7 @@ import {
   dockerState,
   feedPrefixed,
   kubectl,
+  lineOut,
   normalize,
   parseLogs,
   parseSince,
@@ -384,4 +385,13 @@ describe('the command line', () => {
     }
     assert.deepEqual(parseLogs(['docker', 'api', '--dedup', '5']).dedup, 5)
   })
+})
+
+test('a line limit cuts long lines, and no limit keeps them whole', () => {
+  const said: string[] = []
+  const long = 'x'.repeat(500)
+  lineOut(l => void said.push(l), { line: 100 })(long)
+  lineOut(l => void said.push(l), { line: 0 })(long)
+  assert.ok(said[0].length < long.length, 'cut at the limit')
+  assert.equal(said[1], long, 'no limit')
 })

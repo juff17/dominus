@@ -7,9 +7,9 @@ export const SANDBOX_MODES: readonly SandboxMode[] = ['each', 'all', 'none']
 export const STARTER_SETTING = {
   task: 'newAgent.task.sandbox',
   todo: 'todo.handoff.sandbox',
-  'ticket-work': 'tickets.handoff.sandbox',
-  'ticket-review': 'tickets.review.sandbox',
-  'ticket-test': 'tickets.test.sandbox',
+  'ticket-work': 'tickets.sandbox',
+  'ticket-review': 'tickets.sandbox',
+  'ticket-test': 'tickets.sandbox',
 } as const satisfies Record<Starter, string>
 
 export const sandboxMode = (values: Readonly<Record<string, unknown>>): SandboxMode => {

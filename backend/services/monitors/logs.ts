@@ -11,7 +11,6 @@ export type LogsOptions = {
   for: string
   model: string
   effort: string
-  protect: readonly string[]
 }
 
 export type LogsSpec = {
@@ -23,7 +22,6 @@ export type LogsSpec = {
   watchFor: string
   model: string
   effort: string
-  protected: boolean
   images?: Image[]
   kubeconfig?: string
 }

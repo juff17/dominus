@@ -21,7 +21,7 @@ const GENERAL = oneLine(GENERAL_TEXT)
 
 const SETTINGS = {
   'jira.board': '42',
-  'jira.team': 'Payments',
+  'jira.boardName': 'Payments',
   'jira.teamId': '',
   'jira.cloudId': '',
   'tickets.folder': '/work',
@@ -81,7 +81,7 @@ function fakeWorld(dir: string) {
   return { w, spawned, timers }
 }
 
-const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', team: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
+const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
 
 const sandboxedArgs = (args: readonly string[] = []): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
@@ -131,12 +131,15 @@ test('picking a board fetches it straight away', async t => {
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
   let board = ''
-  const settings = () => ({ ...SETTINGS, 'jira.board': board }) as Settings
-  const s = start({ ...setup, board: '' }, prefs)
-  const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
-  await fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
+  const saved: Record<string, string> = {}
+  const settings = () => ({ ...SETTINGS, 'jira.board': board, 'jira.boardName': saved['jira.boardName'] ?? '' }) as Settings
+  const s = start({ ...setup, board: '', boardName: '' }, prefs)
+  const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void ((saved[k] = v), k === 'jira.board' && (board = v)) })
+  await fx.pick({ id: '42', name: 'Payments', project: 'ENG' })
   await new Promise(r => setImmediate(r))
   assert.equal(s.board?.unassigned.length, 4)
+  assert.equal(saved['jira.boardName'], 'Payments', 'its name is kept beside its id, for Settings to show')
+  assert.equal(s.setup.boardName, 'Payments')
 })
 
 const limited = { state: 'failed' as const, why: 'limited' as const, err: 'HTTP 429', retryAfter: 60, at: 1_000_000 }
@@ -151,7 +154,7 @@ test('a board picked while Jira says to wait is saved and said, the read waiting
   s.board = structuredClone(BOARD)
   s.fetch = limited
   const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
-  const r = await fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
+  const r = await fx.pick({ id: '42', name: 'Payments', project: 'ENG' })
   assert.equal(board, '42')
   assert.equal(s.setup.board, '42')
   assert.deepEqual([r.isOk, r.message], [true, 'Board set to Payments'])
@@ -269,7 +272,7 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   const scouted: string[][] = []
   let sure = true
   const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.folder': folder, 'tickets.findRepo': true, 'tickets.handoff.sandbox': true, 'locate.model': 'haiku', 'locate.effort': 'low', 'locate.timeoutSecs': 90, 'locate.depth': 3 }) as Settings
+  w.settings = () => ({ ...SETTINGS, 'tickets.folder': folder, 'tickets.findRepo': true, 'tickets.sandbox': true, 'locate.model': 'haiku', 'locate.effort': 'low', 'locate.timeoutSecs': 90, 'locate.depth': 3 }) as Settings
   w.run = async args => {
     scouted.push(args)
     return { ok: true, out: JSON.stringify({ structured_output: { repo: payouts, sure, candidates: [payouts] } }), err: '', exit: 0 }
@@ -295,7 +298,7 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   const checkout = realpathSync(join(import.meta.dirname, '..', '..', '..'))
   const made = join(checkout, '.claude', 'worktrees', 'ENG-1-eng-1-title')
   const { w, spawned } = fakeWorld(dir)
-  w.settings = () => ({ ...SETTINGS, 'tickets.folder': checkout, 'tickets.handoff.sandbox': true, 'tickets.review.sandbox': true }) as Settings
+  w.settings = () => ({ ...SETTINGS, 'tickets.folder': checkout, 'tickets.sandbox': true }) as Settings
   const ran: string[][] = []
   w.run = async args => {
     ran.push(args)
@@ -524,7 +527,7 @@ test('a board picked while the old board’s read fails is read itself', async t
   const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
   const first = fx.refresh()
   await new Promise(r => setImmediate(r))
-  const picked = fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
+  const picked = fx.pick({ id: '42', name: 'Payments', project: 'ENG' })
   release()
   await first
   assert.equal((await picked).isOk, true)
@@ -551,7 +554,7 @@ test("a board picked while a read is on its way isn't cached under its id: the r
   const fx = ticketsService(s, { ...io(w), settings, setSetting: (k, v) => void (k === 'jira.board' && (board = v)) })
   const first = fx.refresh()
   await new Promise(r => setImmediate(r))
-  const picked = fx.pick({ id: '42', name: 'Payments', project: 'ENG' }, 'Payments')
+  const picked = fx.pick({ id: '42', name: 'Payments', project: 'ENG' })
   release()
   await first
   assert.equal((await picked).message, 'Board set to Payments')

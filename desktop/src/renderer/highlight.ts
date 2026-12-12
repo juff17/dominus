@@ -1,7 +1,7 @@
 import type { Parsed } from './diffrows.ts'
 
 export type Token = [text: string, cls: string]
-export type Coloured = Token[][]
+export type Colored = Token[][]
 
 const BY_EXT: Record<string, string> = {
   ts: 'typescript', tsx: 'typescript', mts: 'typescript', cts: 'typescript',
@@ -73,8 +73,8 @@ export function filesOf(p: Parsed): { old: string; new: string } {
 const ENTITY: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', '#x27': "'", '#39': "'" }
 const unentity = (s: string): string => s.replace(/&(amp|lt|gt|quot|#x27|#39);/g, (_, e: string) => ENTITY[e])
 
-export function linesOfHtml(html: string): Coloured {
-  const lines: Coloured = [[]]
+export function linesOfHtml(html: string): Colored {
+  const lines: Colored = [[]]
   const open: string[] = []
   for (const m of html.matchAll(/<span class="([^"]*)">|<\/span>|[^<]+/g)) {
     if (m[1] !== undefined) open.push(m[1])
@@ -92,7 +92,7 @@ export function linesOfHtml(html: string): Coloured {
   return lines
 }
 
-export function tokensFor(lines: Coloured | undefined, num: number | null, text: string): Token[] | null {
+export function tokensFor(lines: Colored | undefined, num: number | null, text: string): Token[] | null {
   const toks = num ? lines?.[num - 1] : undefined
   if (!toks) return null
   let joined = ''
@@ -101,13 +101,13 @@ export function tokensFor(lines: Coloured | undefined, num: number | null, text:
 }
 
 export type Ask = { id: number; lang: string; texts: string[] }
-export type Answer = { id: number; files: Coloured[] } | { id: number; err: string }
+export type Answer = { id: number; files: Colored[] } | { id: number; err: string }
 
 let worker: Worker | null = null
 let nextId = 0
-const waiting = new Map<number, { ok: (files: Coloured[]) => void; fail: (err: Error) => void }>()
+const waiting = new Map<number, { ok: (files: Colored[]) => void; fail: (err: Error) => void }>()
 
-export function colourFiles(lang: string, texts: string[]): Promise<Coloured[]> {
+export function colorFiles(lang: string, texts: string[]): Promise<Colored[]> {
   return new Promise((ok, fail) => {
     try {
       if (!worker) {

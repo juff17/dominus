@@ -1,5 +1,5 @@
 {
-  "$comment": "Verdigris, the one palette every Dominus client draws with. The TUI's copy is tui/term.ts P; tests/contract/colours.test.mjs holds it to this file. The desktop's CSS is made from it by theme/build.mjs.",
+  "$comment": "Verdigris, the one palette every Dominus client draws with. The TUI's copy is tui/term.ts P; tests/contract/colors.test.mjs holds it to this file. The desktop's CSS is made from it by theme/build.mjs.",
   "name": "Verdigris",
   "palette": {
     "crust": "#0a0b0b",

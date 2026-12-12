@@ -4,56 +4,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { BIN, CONF, sandbox } from '../harness.mjs'
+import { CONF, sandbox } from '../harness.mjs'
 import { needs } from '../fixtures/shell/lib.mjs'
 
 const settings = await import(join(CONF, 'settings/catalog.ts'))
 const read = f => readFileSync(f, 'utf8')
-const EDITOR = join(BIN, 'dominus-editor')
-
-const calls = read(EDITOR)
-  .split('\n')
-  .filter(l => !/^\s*#/.test(l))
-  .flatMap(l => [...l.matchAll(/\bsetting ([\w.]+) ([\w.+-]+)/g)].map(m => [m[1], m[2]]))
-
-test('each key dominus-editor reads exists as a choice, its fallback the default', () => {
-  assert.deepEqual(calls.map(([key]) => key), ['editor.app', 'editor.window', 'editor.open'])
-  for (const [key, fallback] of calls) {
-    const r = settings.row(key)
-    assert.ok(r, `dominus-editor reads ${key}, which settings.ts doesn't have`)
-    assert.equal(r.type, 'choice', key)
-    assert.equal(String(r.default), fallback, `${key}'s fallback`)
-  }
-})
-
-test('dominus-editor’s setting reads the saved value, else the fallback', { skip: needs('jq') }, () => {
-  const box = sandbox('contract-editor')
-  try {
-    const fn = read(EDITOR).match(/^setting\(\) \{\n[\s\S]*?^\}$/m)?.[0]
-    assert.ok(fn, 'dominus-editor defines setting()')
-    const run = values => {
-      box.settings(values)
-      return spawnSync('bash', ['-c', `${fn}\nsetting editor.window default`], { env: { ...box.env, AH_SETTINGS: box.env.AGENT_HUB_SETTINGS }, encoding: 'utf8' }).stdout.trim()
-    }
-    assert.equal(run({}), 'default')
-    assert.equal(run({ 'editor.window': 'reuse' }), 'reuse')
-  } finally {
-    box.cleanup()
-  }
-})
-
-test('the values the scripts compare a choice with are its choices', () => {
-  const values = key => settings.row(key).choices.map(c => c.value)
-  const editor = read(EDITOR)
-  const named = [...editor.matchAll(/\b(\w+)\) name=/g)].map(m => m[1])
-  assert.deepEqual(named, ['code'])
-  assert.deepEqual(values('editor.app'), named)
-  assert.match(editor, /^ {2}new\) args=\(-n\) ;;$/m)
-  assert.match(editor, /^ {2}reuse\) /m)
-  assert.deepEqual(values('editor.window'), ['default', 'new', 'reuse'])
-  assert.match(editor, /\[\[ \$open == root \]\]/)
-  assert.deepEqual(values('editor.open'), ['root', 'folder'])
-})
 
 function jqReads(script, key, files) {
   const program = [...read(script).matchAll(/\bjq -r '([^']*)' "\$settings"/g)].map(m => m[1]).find(p => p.includes(`"${key}"`))
@@ -80,10 +35,6 @@ function readsBool(script, key) {
     'true',
   ])
 }
-
-test('dominus-claude-ping’s jq reads tray.tabBell with the same default', { skip: needs('jq') }, () => {
-  readsBool(join(BIN, 'dominus-claude-ping'), 'tray.tabBell')
-})
 
 test('the fetch-before-worktree hook’s jq reads worktree.fetch with the same default', { skip: needs('jq') }, () => {
   readsBool(join(CONF, '../plugins/dominus/hooks/fetch-before-worktree.sh'), 'worktree.fetch')
