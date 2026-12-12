@@ -144,9 +144,10 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   }, [isShown])
 
   const menu = useRef<HTMLDivElement>(null)
+  const toggle = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     if (!picker) return
-    const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && setPicker(false)
+    const away = (e: MouseEvent) => !menu.current?.contains(e.target as Node) && !toggle.current?.contains(e.target as Node) && setPicker(false)
     const esc = (e: KeyboardEvent) => e.key === 'Escape' && setPicker(false)
     window.addEventListener('mousedown', away)
     window.addEventListener('keydown', esc)
@@ -262,7 +263,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   return (
     <div class="cd" hidden={!isShown} data-testid="changes">
       <div class="cd-bar">
-        <button type="button" class="b" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)} style={{ maxWidth: '100%', borderColor: picker ? 'var(--patina)' : undefined }}>
+        <button ref={toggle} type="button" class="b" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)} style={{ maxWidth: '100%', borderColor: picker ? 'var(--patina)' : undefined }}>
           <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--patina)', strokeWidth: 2, strokeLinecap: 'round' }}>
             <circle cx="6" cy="6" r="2.5" />
             <circle cx="6" cy="18" r="2.5" />
