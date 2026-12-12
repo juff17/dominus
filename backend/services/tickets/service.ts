@@ -8,6 +8,8 @@ import { type TicketSpec, launch } from '../../agents/launch.ts'
 import { ROLES, Role, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
+import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
+import { row } from '../../settings/catalog.ts'
 import { isRecord, readJsonFile } from '../../core/json.ts'
 import { workSet } from '../../core/work.ts'
 import { errorMessage, logger } from '../../core/log.ts'
@@ -47,6 +49,7 @@ export type World = {
   agents: () => Agent[] | null
   claude: () => string
   plugin: () => boolean
+  skills: () => InstalledSkill[]
   cacheFile: string
   linksFile: string
   now: () => number
@@ -76,6 +79,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   agents,
   claude: () => claudeBin(),
   plugin: pluginInstalled,
+  skills: () => installedSkills(),
   cacheFile: join(ticketsDir(), 'cache.json'),
   linksFile: join(ticketsDir(), 'links.json'),
   now: Date.now,
@@ -120,10 +124,14 @@ function linksOf(v: unknown): Record<string, Links> {
 
 const LINK_DAYS = 30
 
-export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; sandbox: boolean } {
-  const rows = role === Role.Review ? 'tickets.review' : role === Role.Test ? 'tickets.test' : 'tickets.handoff'
+const rowsOf = (role: Role) => (role === Role.Review ? 'tickets.review' : role === Role.Test ? 'tickets.test' : 'tickets.handoff')
+
+export const roleSkill = (role: Role): string => row(`${rowsOf(role)}.skill`).default
+
+export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; skill: string; sandbox: boolean } {
+  const rows = rowsOf(role)
   const starter = role === Role.Review ? 'ticket-review' : role === Role.Test ? 'ticket-test' : 'ticket-work'
-  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], sandbox: sandboxed(starter, v) }
+  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], skill: v[`${rows}.skill`], sandbox: sandboxed(starter, v) }
 }
 
 export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
@@ -461,6 +469,11 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       s.me = me.value
     }
     const v = io.settings()
+    const chosen = roleSettings(v, role).skill
+    if (chosen !== roleSkill(role) && !io.skills().some(sk => sk.id === chosen)) {
+      log.warn('ticket skill missing', { id: ticket.key, role, skill: chosen })
+      return bad(t('tickets.notes.noSkill', { key: ticket.key, role: t(`tickets.roles.${role}`), skill: chosen }), 'no-skill')
+    }
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
     const facts = handoffFacts(tr.id, configOf(io.env(), v).site, ticket, s.me, b)
     const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
@@ -491,6 +504,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       model: run.model,
       mode: run.mode,
       effort: run.effort,
+      ...(run.skill === roleSkill(role) ? {} : { skill: run.skill }),
       sandbox: run.sandbox,
       url: ticket.url,
       lines: [...lines, ...where],

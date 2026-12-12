@@ -12,7 +12,7 @@ type Row = {
   label?: string
   sub?: string
   note?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | 'rules' | string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | 'rules' | 'skill' | string
   choices?: Choice[]
   look?: 'radio' | 'menu'
   min?: number
@@ -204,7 +204,7 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
-  if (r.type === 'choice' && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void change(v)} />
+  if ((r.type === 'choice' || r.type === 'skill') && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void change(v)} />
   if (r.type === 'number' && r.look && r.min !== undefined && r.max !== undefined) {
     const step = r.step || 1
     const values = Array.from({ length: Math.floor((r.max - r.min) / step) + 1 }, (_, i) => String((r.min as number) + i * step))

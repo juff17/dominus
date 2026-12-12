@@ -5,19 +5,25 @@ import { problemWith } from '../settings/apps.ts'
 import { terminalOf } from '../settings/terminal.ts'
 import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, valid } from '../settings/settings.ts'
 import { fileVersion } from '../core/versions.ts'
+import { type InstalledSkill, installedSkills } from '../core/skills.ts'
+import { skillChoices } from '../settings/rows.ts'
 import type { Context } from './context.ts'
 import { type Route, invalid, notFound, objectBody, ok, route, str } from './http.ts'
 
-function rowView(r: object, values: Record<string, unknown>) {
+function rowView(r: object, values: Record<string, unknown>, skills: () => InstalledSkill[]) {
   const out: Record<string, unknown> = {}
   for (const [k, v] of Object.entries(r)) out[k] = v instanceof RegExp ? v.source : v
   if ('key' in r && typeof r.key === 'string') out.value = values[r.key]
+  const s = BY_KEY.get(String(out.key))
+  if (s?.type === 'skill') out.choices = skillChoices(s, String(out.value), skills())
   return out
 }
 
-export function settingsView() {
+export function settingsView(found: () => InstalledSkill[] = installedSkills) {
   const values = load() as unknown as Record<string, unknown>
-  return { sections: SECTIONS.map(s => ({ id: s.id, group: s.group, name: s.name, where: s.where, rows: s.rows.map(r => rowView(r, values)) })) }
+  let listed: InstalledSkill[] | undefined
+  const skills = () => (listed ??= found())
+  return { sections: SECTIONS.map(s => ({ id: s.id, group: s.group, name: s.name, where: s.where, rows: s.rows.map(r => rowView(r, values, skills)) })) }
 }
 
 function cleaned(r: SettingRow | undefined, v: unknown): unknown {

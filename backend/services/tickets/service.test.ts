@@ -34,6 +34,9 @@ const SETTINGS = {
   'tickets.test.model': 'opus',
   'tickets.test.mode': 'auto',
   'tickets.test.effort': 'medium',
+  'tickets.handoff.skill': 'dominus:ticket-work',
+  'tickets.review.skill': 'dominus:review',
+  'tickets.test.skill': 'dominus:test',
   'tickets.showDone': false,
   'general.folder': '',
 } as unknown as Settings
@@ -73,6 +76,7 @@ function fakeWorld(dir: string) {
     agents: () => [],
     claude: () => 'claude',
     plugin: () => true,
+    skills: () => [],
     cacheFile: join(dir, 'cache.json'),
     linksFile: join(dir, 'links.json'),
     now: () => 1_000_000,
@@ -253,6 +257,42 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   assert.match(tester?.args.at(-1) ?? '', /^\/dominus:test https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --fix\n/)
   assert.deepEqual(Object.keys(readLinks(w.linksFile)['ENG-1'] ?? {}), ['review', 'test'])
   assert.deepEqual(timers, [])
+})
+
+test('a role set to another installed skill runs it with the same link, mode and facts', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, 'tickets.review.skill': 'acme:deep-review', 'tickets.handoff.skill': 'my-work' }) as Settings
+  w.skills = () => [
+    { id: 'acme:deep-review', name: 'deep-review', plugin: 'acme' },
+    { id: 'my-work', name: 'my-work', plugin: '' },
+  ]
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  await fx.refresh()
+  await fx.start(BOARD.unassigned[0], 'review', true)
+  const lines = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
+  assert.equal(lines[0], '/acme:deep-review https://acme.atlassian.net/browse/ENG-1 --fix')
+  assert.deepEqual(lines.slice(1, 3), ['Ticket: ENG-1 (jira)', 'Link: https://acme.atlassian.net/browse/ENG-1'])
+  assert.equal(lines.at(-1), `From the hub: ${GENERAL}`)
+  await fx.start(BOARD.unassigned[0], 'work', false)
+  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^\/my-work https:\/\/acme\.atlassian\.net\/browse\/ENG-1\nTicket: ENG-1/)
+})
+
+test('a role set to a skill that is gone starts nothing and names the skill', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w, spawned } = fakeWorld(dir)
+  w.settings = () => ({ ...SETTINGS, 'tickets.test.skill': 'acme:qa' }) as Settings
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  await fx.refresh()
+  const r = await fx.start(BOARD.unassigned[0], 'test', false)
+  assert.equal(r.isOk, false)
+  assert.equal(r.code, 'no-skill')
+  assert.match(r.message, /acme:qa/)
+  assert.equal(spawned.filter(x => x.cmd === 'claude').length, 0)
 })
 
 test('links kept before roles read as the worker’s', t => {

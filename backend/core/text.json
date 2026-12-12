@@ -685,6 +685,10 @@
       "tickets.handoff.effort": {
         "label": "Effort"
       },
+      "tickets.handoff.skill": {
+        "label": "Skill",
+        "sub": "The skill the worker runs, given the ticket's link and facts. Pick one of yours to run it in place of Dominus's"
+      },
       "tickets.review.model": {
         "label": "Model",
         "sub": "The reviewer: reviews the ticket’s branch or PR with pr-review-toolkit and Dominus’s own checks"
@@ -695,6 +699,10 @@
       "tickets.review.effort": {
         "label": "Effort"
       },
+      "tickets.review.skill": {
+        "label": "Skill",
+        "sub": "The skill the reviewer runs, given the ticket's link, its facts and --fix or --feedback"
+      },
       "tickets.test.model": {
         "label": "Model",
         "sub": "The tester, which boots the app, tests it in Chrome and posts the proof to Jira"
@@ -704,6 +712,10 @@
       },
       "tickets.test.effort": {
         "label": "Effort"
+      },
+      "tickets.test.skill": {
+        "label": "Skill",
+        "sub": "The skill the tester runs, given the ticket's link, its facts and --fix or --feedback"
       },
       "hub.doneUntil": {
         "label": "Done until",
@@ -747,6 +759,10 @@
       "noGhostty": "Ghostty isn't on PATH: install it, or pick another terminal in Settings › Terminal",
       "noInstaller": "No terminal was found when install ran: pick another in Settings › Terminal",
       "noPath": "No path is set for the other terminal: add it in Settings › Terminal"
+    },
+    "skills": {
+      "dominus": "{name} (Dominus)",
+      "missing": "{id} (not installed)"
     }
   },
   "newAgent": {
@@ -973,7 +989,8 @@
       "needsFields": "{key} can't go to {column} from here: Jira asks for {fields}. Move it in Jira",
       "moveDenied": "{key} wasn't moved: Jira refused ({err}). The token needs write:jira-work, and you need permission to move it",
       "moveLimited": "{key} wasn't moved: Jira asked us to wait {secs} s",
-      "moveFailed": "{key} wasn't moved: {err}"
+      "moveFailed": "{key} wasn't moved: {err}",
+      "noSkill": "{key}: the {role} didn't start. Its skill {skill} isn't installed any more. Install it again, or pick another in Settings"
     },
     "roles": {
       "work": "worker",
