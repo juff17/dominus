@@ -36,7 +36,7 @@ export type Typer = (text: string) => Promise<void>
 const SETTLE_MS = 400
 const START_MS = 8000
 
-export function Term({ argv, cwd, onExit, onTyper, isShown = true }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; isShown?: boolean }) {
+export function Term({ argv, cwd, onExit, onTyper, isShown = true, testId = 'terminal' }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; isShown?: boolean; testId?: string }) {
   const host = useRef<HTMLDivElement>(null)
   const live = useRef<Terminal | null>(null)
   const shown = useRef(isShown)
@@ -117,5 +117,5 @@ export function Term({ argv, cwd, onExit, onTyper, isShown = true }: { argv: str
       term.dispose()
     }
   }, [argv.join('\0'), cwd])
-  return <div ref={host} class="term" data-testid="terminal" hidden={!isShown} />
+  return <div ref={host} class="term" data-testid={testId} hidden={!isShown} />
 }

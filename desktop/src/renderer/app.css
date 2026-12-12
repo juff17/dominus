@@ -31,6 +31,7 @@ h2, h3 { margin: 0; }
 .win-btns { display: flex; height: 100%; -webkit-app-region: no-drag; }
 .win-btn { width: 46px; height: 100%; border: 0; border-radius: 0; background: transparent; color: var(--subtext0); display: flex; align-items: center; justify-content: center; }
 .win-btn:hover { background: var(--surface0); color: var(--text); }
+.win-btn.on { color: var(--patina); }
 .win-btn.close:hover { background: var(--red); color: var(--crust); }
 
 .nav { flex-shrink: 0; height: 100%; display: flex; flex-direction: column; gap: 14px; background: var(--mantle); border-right: 1px solid #1d2120; transition: width .18s; overflow: hidden auto; }
@@ -150,6 +151,8 @@ select.field option { background: var(--base); color: var(--text); }
   }
 }
 .sel { background: #1f2625; outline: 1px solid var(--patina); outline-offset: -1px; }
+.termpanel { position: fixed; top: 32px; right: 0; bottom: 0; z-index: 15; width: min(720px, 60vw); display: flex; background: var(--mantle); border-left: 1px solid var(--surface1); box-shadow: -14px 0 32px rgba(0, 0, 0, .45); transform: translateX(100%); visibility: hidden; }
+.termpanel.open { transform: none; visibility: visible; transition: transform .16s ease-out; }
 .scrim { position: fixed; inset: 0; border: 0; padding: 0; cursor: default; background: rgba(5, 6, 6, .6); backdrop-filter: blur(2px); z-index: 20; }
 .dialog { position: fixed; left: 50%; z-index: 21; display: flex; flex-direction: column; border-radius: 14px; background: var(--base); border: 1px solid var(--surface1); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); overflow: hidden; }
 .dialog > header, .dialog > footer { display: flex; align-items: center; gap: 10px; padding: 14px 20px; }
