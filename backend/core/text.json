@@ -973,7 +973,10 @@
       "needsFields": "{key} can't go to {column} from here: Jira asks for {fields}. Move it in Jira",
       "moveDenied": "{key} wasn't moved: Jira refused ({err}). The token needs write:jira-work, and you need permission to move it",
       "moveLimited": "{key} wasn't moved: Jira asked us to wait {secs} s",
-      "moveFailed": "{key} wasn't moved: {err}"
+      "moveFailed": "{key} wasn't moved: {err}",
+      "noBoard": "Pick a board first: rules belong to a board's columns",
+      "rulesSaved": "Rules saved",
+      "rulesNotSaved": "Couldn't save the rules: {err}"
     },
     "roles": {
       "work": "worker",

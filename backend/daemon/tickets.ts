@@ -8,12 +8,12 @@ import { saveLogin } from '../services/tickets/login.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '../services/tickets/service.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
-import { type TicketsModel, agentsOf, missing, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
+import { STARTING_MS, type TicketsModel, agentsOf, missing, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
+import { type Rule, ruleOf } from '../services/tickets/rules.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
 import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 
 const log = logger('dominusd')
-const STARTING_MS = 30_000
 
 export type Tickets = { m: TicketsModel; svc: TicketsService; envFile: string; isOpened: boolean }
 
@@ -38,10 +38,12 @@ export function ticketsView(k: Tickets) {
     showDone: settings()['tickets.showDone'],
     board: m.board ? { id: m.board.id, name: m.board.name, sprint: m.board.sprint, next: m.board.next ?? null, others: m.board.others, columns: m.board.columns } : null,
     links: m.links,
+    rules: m.rules,
     sessions: Object.fromEntries(Object.entries(ticketsOfAgents(m)).map(([id, x]) => [id, { ...x, url: k.svc.url(x.key) || null }])),
     tickets: tickets.map(x => ({
       ...x,
       isMoving: !!m.moving[x.key],
+      startFailed: m.failed[x.key] ?? null,
       agents: Object.fromEntries(ROLES.map(r => [r, null as string | null]).concat(agentsOf(m, x.key).map(({ role, agent }) => [role, agent.id]))),
     })),
   }
@@ -72,7 +74,7 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
   const found = new Map<string, BoardChoice>()
   const agentsShown = agentsPart(ctx, a => [a.id, a.kind, a.title, a.state])
   const columns = () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.column) : [])
-  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving])
+  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.rules, k.m.failed])
   ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
   return [
     route('GET', '/v1/jira', 'read', () => ok(loginView(k.envFile))),
@@ -130,6 +132,24 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
         const moving = k.svc.move(key, column)
         ctx.publish()
         return actionBody(await moving)
+      })
+    }),
+
+    route('PUT', '/v1/tickets/rules', 'spawn', async req => {
+      const o = objectBody(await req.body())
+      if (!Array.isArray(o.rules)) throw invalid('rules', 'rules is a list of { column, role, isFix }')
+      const board = k.m.board
+      if (!board) throw notFound(t('tickets.notes.noBoard'))
+      const rules = o.rules.map((x: unknown, i: number): Rule => {
+        const r = ruleOf(x)
+        if (!r) throw invalid(`rules[${i}]`, 'a rule is { column, role, isFix } with role work, review or test')
+        if (!board.columns.some(c => c.id === r.column)) throw invalid(`rules[${i}].column`, 'no such column on the board')
+        return r
+      })
+      return ctx.act(req, 'save ticket rules', { id: board.id, n: rules.length }, async () => {
+        const r = k.svc.setRules(rules)
+        ctx.publish()
+        return actionBody(r)
       })
     }),
 

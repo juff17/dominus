@@ -2,6 +2,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import type { Board, Person, Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
+import type { Rule } from './rules.ts'
 
 export type Setup = {
   env: Record<JiraKey, boolean>
@@ -39,6 +40,10 @@ export function mergeLinks(onDisk: Record<string, Links>, mine: Record<string, L
 export type RolePrefs = { model: string; effort: string }
 export type Prefs = { showDone: boolean; folder: string; roles: Record<Role, RolePrefs> }
 
+export const STARTING_MS = 30_000
+
+export type StartFailure = { role: Role; message: string; at: number }
+
 export type TicketsModel = {
   setup: Setup
   board: Board | null
@@ -49,6 +54,8 @@ export type TicketsModel = {
   agents: Agent[]
   prefs: Prefs
   moving: Record<string, { from: string; to: string }>
+  rules: Rule[]
+  failed: Record<string, StartFailure>
 }
 
 export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
@@ -61,6 +68,8 @@ export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
   agents: [],
   prefs,
   moving: {},
+  rules: [],
+  failed: {},
 })
 
 export function missing(setup: Setup): string[] {
