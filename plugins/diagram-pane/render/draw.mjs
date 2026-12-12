@@ -1,17 +1,17 @@
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { app, BrowserWindow, session } from 'electron'
 
 const HERE = dirname(fileURLToPath(import.meta.url))
-const SELF = fileURLToPath(import.meta.url)
+const SELF = realpathSync(fileURLToPath(import.meta.url))
 const MERMAID = join(HERE, '..', 'node_modules', 'mermaid', 'dist', 'mermaid.min.js')
 const MAX_SIDE = 2048
 const MAX_SCALE = 4
 const MAX_PROBLEMS = 12
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"
 
-const args = process.argv.slice(process.argv.findIndex(a => resolve(a) === SELF) + 1)
+const args = process.argv.slice(process.argv.findIndex(a => existsSync(a) && realpathSync(a) === SELF) + 1)
 const [kind, input, output, configFile] = args
 
 const fail = message => {
