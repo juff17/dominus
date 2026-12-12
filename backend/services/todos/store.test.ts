@@ -193,14 +193,16 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   assert.deepEqual(spec.hub, [
     'Work on todo k2x from my todo list, a feature in dot, added on wt.',
     "End the worktree's name with the todo's id, k2x.",
-    'When the work is ready, commit it in the worktree.',
+    "When the work is ready, commit it in the worktree and ask me whether to merge it; never merge unasked. After it's merged, ask me whether to remove the worktree; never remove it unasked.",
     'Once it\'s finished, mark it done with the dominus MCP tool finish_todo, ids ["k2x"].',
   ])
   assert.deepEqual(launch(spec).argv.slice(2, 8), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium'])
   assert.match(launch(spec).argv.at(-1)!, /EnterWorktree/, 'the agent makes and names its worktree')
   assert.equal(handoffSpec(it, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'on the current branch, where it was added')
-  assert.doesNotMatch(handoffSpec(it, { worktree: false }, all)!.hub!.join(' '), /in the worktree/, 'no worktree sentence without a worktree of its own')
-  assert.doesNotMatch(spec.hub!.join(' '), /merge/, 'merging is left to your own instructions')
+  assert.doesNotMatch(handoffSpec(it, { worktree: false }, all)!.hub!.join(' '), /remove the worktree/, 'no cleanup offer without a worktree of its own')
+  assert.match(spec.hub!.join(' '), /ask me whether to merge it; never merge unasked/, 'merging waits for the user')
+  assert.match(handoffSpec(it, { merge: 'never' }, all)!.hub!.join(' '), /never merge it, I merge it myself/, 'Settings can rule merging out')
+  assert.match(handoffSpec(it, { merge: 'pr' }, all)!.hub!.join(' '), /propose_open/, 'Settings can send it to a PR or MR instead')
   assert.equal(handoffSpec(it, { worktree: false }, d => d === '/r/dot')!.cwd, '/r/dot', 'falls back when its worktree is gone')
   assert.equal(handoffSpec(it, {}, () => false), undefined)
   const loose = handoffSpec({ ...it, repo: 'none', root: '/r/pix', worktree: '', cwd: '/r/pix' }, {}, all)!

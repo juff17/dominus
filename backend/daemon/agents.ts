@@ -6,6 +6,7 @@ import type { Agent } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
 import { type Image, imageList } from '../core/images.ts'
+import { mergeLine } from '../core/prompts/merge.ts'
 import { CLAUDE_DIR, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { processes } from '../core/procfs.ts'
@@ -43,6 +44,7 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   const images = Array.isArray(o.images) ? imageList(o.images) : []
   const cwd = expandHome(folder)
   if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
+  const worktree = bool(o, 'inWorktree') ?? v['newAgent.task.branch'] === 'worktree'
   return {
     kind: 'task',
     cwd,
@@ -53,7 +55,8 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
     effort: oneOf(o, 'effort', EFFORT) ?? v['newAgent.task.effort'],
     chrome: bool(o, 'hasChrome') ?? v['newAgent.task.chrome'] === 'on',
     sandbox: sandboxed('task', v, bool(o, 'isSandboxed')),
-    worktree: bool(o, 'inWorktree') ?? v['newAgent.task.branch'] === 'worktree',
+    worktree,
+    ...(worktree ? { hub: [mergeLine(v['newAgent.task.merge'])] } : {}),
     ...(images.length ? { images: images as Image[] } : {}),
   }
 }

@@ -14,8 +14,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
 - Settings › New agent's Recent folders shown is a dropdown.
 - Rank folders by says most used instead of z.sh frecency, and its description says where it comes from.
 - Settings › Tickets drops Team, which nothing read, and marks Team id and Cloud id optional.
-- Settings › Todo drops Before merging into main: a todo agent is told only to commit in its
-  worktree, and merging is left to your own instructions.
+- Settings › Todo and Settings › New agent have Before merging into main: ask, never merge, or
+  open a PR or MR for you to approve. It applies to agents in their own worktree.
 - Settings shows each number's unit beside it (seconds, minutes, hours, days), and Todo's filing
   limit and Keep done items for say what they measure.
 - Settings › Repo finder moves into Settings › Tickets, the only screen that uses it.

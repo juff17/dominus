@@ -209,6 +209,15 @@
           "current": "current branch"
         }
       },
+      "newAgent.task.merge": {
+        "label": "Before merging into main",
+        "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR/MR**: commits, then proposes a PR or MR for you to approve in Approvals",
+        "choices": {
+          "ask": "ask",
+          "never": "never merge",
+          "pr": "open PR/MR"
+        }
+      },
       "newAgent.task.sandbox": {
         "label": "Run in the sandbox",
         "sub": "Shell commands can write only in the folder the agent starts in, can't read secrets, and reach the network through a proxy",
@@ -410,6 +419,15 @@
         "choices": {
           "worktree": "own worktree",
           "branch": "branch it was added on"
+        }
+      },
+      "todo.handoff.merge": {
+        "label": "Before merging into main",
+        "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR/MR**: commits, then proposes a PR or MR for you to approve in Approvals",
+        "choices": {
+          "ask": "ask",
+          "never": "never merge",
+          "pr": "open PR/MR"
         }
       },
       "todo.handoff.sandbox": {

@@ -1,4 +1,5 @@
 import { EDITORS, EDITOR_IDS } from './apps.ts'
+import { MERGES } from '../core/prompts/merge.ts'
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
 import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, picker, prompt, rules, textRow } from './rows.ts'
 
@@ -85,6 +86,7 @@ const DEFINED = [
     head('task'),
     ...agent('newAgent.task', 'opus'),
     choice('newAgent.task.branch', ['worktree', 'current'], 'worktree'),
+    choice('newAgent.task.merge', MERGES, 'ask'),
     bool('newAgent.task.sandbox', false),
     bool('worktree.fetch', true),
     prompt('task'),
@@ -99,6 +101,7 @@ const DEFINED = [
     choice('todo.handoff.mode', MODE, 'auto'),
     choice('todo.handoff.effort', EFFORT, 'medium'),
     choice('todo.handoff.branch', ['worktree', 'branch'], 'worktree'),
+    choice('todo.handoff.merge', MERGES, 'ask'),
     bool('todo.handoff.sandbox', false),
     prompt('todo-handoff'),
     head('filing'),

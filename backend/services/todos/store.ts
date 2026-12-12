@@ -366,18 +366,18 @@ export async function handoffHere(
 
 export type HandoffSpec = TaskSpec & { name: string; prompt: string }
 
-export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string; effort?: string }
+export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string; effort?: string; merge?: Settings['todo.handoff.merge'] }
 
 const handoffTask = (item: Item): string => [item.title.trim(), item.note?.trim()].filter(Boolean).join('\n\n')
 
-function handoffHub(item: Item, worktree: boolean): string[] {
+function handoffHub(item: Item, worktree: boolean, merge: Settings['todo.handoff.merge']): string[] {
   const about = [`a ${item.cat} in ${item.repo}`, item.branch && `added on ${item.branch}`].filter(Boolean).join(', ')
-  return todoHandoff({ id: item.id, about, worktree })
+  return todoHandoff({ id: item.id, about, worktree, merge })
 }
 
 export function handoffSpec(
   item: Item,
-  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium' }: HandoffOptions = {},
+  { worktree = true, model = 'opus', mode = 'auto', effort = 'medium', merge = 'ask' }: HandoffOptions = {},
   exists: Exists = existsSync,
 ): HandoffSpec | undefined {
   const own = worktree && inGit(item, exists)
@@ -394,7 +394,7 @@ export function handoffSpec(
     cwd,
     name,
     prompt: handoffTask(item),
-    hub: handoffHub(item, own),
+    hub: handoffHub(item, own, merge),
     worktree: own,
     model,
     mode,

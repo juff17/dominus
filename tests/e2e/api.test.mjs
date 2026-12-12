@@ -107,6 +107,18 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
   assert.ok((await get('/v1/folders?q=API')).body.folders.length >= 1)
 })
 
+test('start an agent: one in its own worktree is told what to do before merging, one on its branch is not', async () => {
+  const folder = join(w.root, 'projects', 'api')
+  const started = async inWorktree => {
+    const before = w.calls('claude-calls').length
+    const r = await call('POST', '/v1/agents?wait=true', { folder, prompt: `Merge rule ${inWorktree}`, inWorktree })
+    assert.equal(r.body.isOk, true, r.body.message)
+    return w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg').args.at(-1)
+  }
+  assert.match(await started(true), /ask me whether to merge it; never merge unasked/)
+  assert.doesNotMatch(await started(false), /whether to merge/)
+})
+
 test('start an agent: what it refuses', async () => {
   assert.equal((await post('/v1/agents', { folder: '/tmp' })).status, 422)
   const bad = await post('/v1/agents', { folder: '/tmp', prompt: 'x', model: 'gpt' })
