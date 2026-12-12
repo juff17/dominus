@@ -1351,6 +1351,35 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/rules:
+    put:
+      operationId: setTicketRules
+      x-scope: spawn
+      summary: Set the board's automation rules
+      description: >-
+        Replaces the picked board's rules. Each starts its agent on a ticket
+        you move into its column on Dominus's board, as a start by hand would,
+        unless the ticket already has that role's agent. A move made in Jira
+        starts nothing. A column and role named twice count once.
+      tags: [Tickets]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules: { type: array, items: { $ref: '#/components/schemas/TicketRule' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/{ticketKey}/agents:
     post:
       operationId: startTicketAgent
@@ -2872,15 +2901,31 @@ components:
         waiting: { type: integer, description: "Gates waiting for you in the pipelines a list shows: not skipped, not aged out" }
         pipelines: { type: array, items: { $ref: '#/components/schemas/Pipeline' } }
 
+    TicketRule:
+      type: object
+      required: [column, role]
+      properties:
+        column: { type: string, description: The board column's id }
+        role: { $ref: '#/components/schemas/Role' }
+        isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds }
+
     Ticket:
       type: object
-      required: [key, title, url, column, type, lane, isMoving, agents]
+      required: [key, title, url, column, type, lane, isMoving, startFailed, agents]
       properties:
         key: { type: string }
         title: { type: string }
         url: { type: string }
         column: { type: string, description: "The board column's id: where it was dragged, while it moves" }
         isMoving: { type: boolean, description: Dragged to its column and Jira hasn't answered yet }
+        startFailed:
+          type: ['object', 'null']
+          description: The last agent a rule failed to start on it, until that role starts
+          required: [role, message, at]
+          properties:
+            role: { $ref: '#/components/schemas/Role' }
+            message: { type: string }
+            at: { type: number }
         type: { type: string }
         priority: { type: string }
         points: { type: number }
@@ -2917,7 +2962,7 @@ components:
 
     Tickets:
       type: object
-      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, sessions, tickets]
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, rules, sessions, tickets]
       properties:
         missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
         setup: { type: object }
@@ -2963,6 +3008,7 @@ components:
                 name: { type: string }
                 at: { type: number }
                 jobId: { type: string, description: The job claude --bg printed, when it printed one }
+        rules: { type: array, items: { $ref: '#/components/schemas/TicketRule' }, description: The picked board's automation rules }
         sessions:
           type: object
           description: The ticket each listed agent was started on as a worker, reviewer or tester, by agent id, whether or not the board shows the ticket

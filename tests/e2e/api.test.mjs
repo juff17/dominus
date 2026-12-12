@@ -587,6 +587,24 @@ test('tickets: a card dragged to another column moves in Jira, and a refused mov
   assert.equal((await post('/v1/tickets/ENG-4/move', {})).status, 422)
   assert.equal((await post('/v1/tickets/ENG-99/move', { columnId: '1' })).status, 404)
 })
+
+test('tickets: a rule starts its agent on a ticket moved into its column', async () => {
+  await call('POST', '/v1/tickets/refresh?wait=true')
+  const saved = await call('PUT', '/v1/tickets/rules?wait=true', { rules: [{ column: '2', role: 'review', isFix: true }] })
+  assert.equal(saved.body.isOk, true, saved.body.message)
+  assert.deepEqual((await get('/v1/tickets')).body.rules, [{ column: '2', role: 'review', isFix: true }])
+  const before = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
+  const moved = await call('POST', '/v1/tickets/ENG-1/move?wait=true', { columnId: '2' })
+  assert.equal(moved.body.isOk, true, moved.body.message)
+  const started = await until('the reviewer linked', async () => (await get('/v1/tickets')).body.links['ENG-1']?.review)
+  assert.match(started.name, /^ENG-1-review-/)
+  assert.equal(w.calls('claude-calls').filter(c => c.args[0] === '--bg').length, before + 1)
+  assert.equal((await put('/v1/tickets/rules', { rules: [{ column: '9', role: 'review' }] })).status, 422)
+  assert.equal((await put('/v1/tickets/rules', { rules: [{ column: '2', role: 'boss' }] })).status, 422)
+  assert.equal((await put('/v1/tickets/rules', {})).status, 422)
+  assert.equal((await call('PUT', '/v1/tickets/rules?wait=true', { rules: [] })).body.isOk, true)
+  assert.deepEqual((await get('/v1/tickets')).body.rules, [])
+})
 test('todos: list, add, change, finish, delete', async () => {
   const list = (await get('/v1/todos')).body
   assert.equal(list.todos.length, 3)
