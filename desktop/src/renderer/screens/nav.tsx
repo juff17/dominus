@@ -1,13 +1,16 @@
 import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
-import { ICON, Icon } from '../ui.tsx'
+import type { ComponentChildren } from 'preact'
+import { ICON, Icon, NOTE } from '../ui.tsx'
 
 const GEAR_PATH = artPath(GEAR)
 
-type Tone = 'peach' | 'rose' | 'grey'
+type Tone = 'peach' | 'rose' | 'note' | 'grey'
+type Badge = { text: ComponentChildren; tone: Tone; label?: string }
 const TONE: Record<Tone, [string, string]> = {
   peach: ['rgba(255, 160, 77, 0.16)', 'var(--peach)'],
   rose: ['rgba(217, 139, 196, 0.16)', 'var(--rose)'],
+  note: [NOTE.badge, NOTE.color],
   grey: ['var(--surface0)', 'var(--subtext0)'],
 }
 
@@ -17,19 +20,20 @@ export function Nav() {
   const shut = sidebar === 'shut'
   const c = snapshot?.counts
   const todoOpen = useTodoCount()
-  const item = (key: Screen, label: string, icon: string, badge: string, tone: Tone = 'grey') => {
+  const item = (key: Screen, label: string, icon: string, badge: string, tone: Tone = 'grey', more: Badge[] = []) => {
     const on = route.screen === key
-    const [bg, color] = TONE[tone]
+    const badges = [...(badge ? [{ text: badge, tone }] : []), ...more]
     return (
       <button type="button" key={key} class="link item" aria-current={on ? 'page' : undefined} aria-label={label} title={label} onClick={() => go({ screen: key })} data-screen={key}>
         <Icon d={icon} />
         {!shut && <span class="grow">{label}</span>}
-        {badge && !shut && (
-          <span class="badge" style={{ background: bg, color }}>
-            {badge}
-          </span>
-        )}
-        {badge && shut && <span class="dot" aria-hidden="true" style={{ background: color }} />}
+        {!shut &&
+          badges.map(b => (
+            <span key={b.tone} class="badge" title={b.label} style={{ background: TONE[b.tone][0], color: TONE[b.tone][1] }}>
+              {b.text}
+            </span>
+          ))}
+        {shut && badges.map((b, i) => <span key={b.tone} class="dot" aria-hidden="true" style={{ background: TONE[b.tone][1], right: 10 + i * 9 }} />)}
       </button>
     )
   }
@@ -45,7 +49,7 @@ export function Nav() {
       'WATCH',
       [
         item('monitors', 'Monitors', ICON.monitors, c?.watching ? `◉ ${c.watching}` : '', 'rose'),
-        item('approvals', 'Approvals', ICON.approvals, c && c.proposals + c.notes ? String(c.proposals + c.notes) : '', 'peach'),
+        item('approvals', 'Approvals', ICON.approvals, c?.proposals ? String(c.proposals) : '', 'peach', c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note', label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : []),
       ],
     ],
     ['WORK', [item('tickets', 'Tickets', ICON.tickets, ''), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, '')]],
@@ -89,6 +93,15 @@ export function Nav() {
       <div style={{ flex: 1 }} />
       {item('settings', 'Settings', ICON.settings, '')}
     </nav>
+  )
+}
+
+function NoteCount({ n }: { n: number }) {
+  return (
+    <span style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+      <Icon d={ICON.note} size={11} width={2.4} />
+      {n}
+    </span>
   )
 }
 

@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
-import { Empty, ICON, Icon, Scrim, autoFocus } from '../ui.tsx'
+import { Empty, ICON, Icon, NOTE, Scrim, autoFocus } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
@@ -95,8 +95,8 @@ export function Approvals() {
               const drop = () => act('DELETE', `/v1/notes/${enc(n.file)}`)
               return (
                 <div key={n.file} data-note={n.file} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8, alignItems: 'center' }}>
-                  <span class="glyph-box" style={{ background: 'rgba(255, 160, 77, 0.14)', color: 'var(--peach)' }}>
-                    ▲
+                  <span class="glyph-box" style={{ background: NOTE.wash, color: NOTE.color }}>
+                    <Icon d={ICON.note} size={14} width={2.2} />
                   </span>
                   <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
                     <span class="ellipsis" style={{ fontWeight: 600 }} title={n.message}>
