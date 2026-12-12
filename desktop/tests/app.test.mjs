@@ -782,6 +782,22 @@ test('diagrams: the one the finished agent drew, drawn again from its Mermaid so
   await shot('diagrams')
 })
 
+test('session Diagrams tab: flips through that agent’s diagrams in place', async () => {
+  await nav('session')
+  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
+  await page.getByRole('tab', { name: /Diagrams/ }).click()
+  const view = page.locator('section[aria-label="Session diagrams"]')
+  await view.locator('[data-diagram][aria-current=page]').waitFor()
+  assert.match(await view.textContent(), /Login flow/)
+  assert.match(await view.textContent(), /1 of 1/)
+  const img = view.getByTestId('diagram-image')
+  await until('the image to load', async () => (await img.evaluate(i => i.naturalWidth)) > 0)
+  assert.equal(await page.getByRole('tab', { name: /Diagrams/ }).getAttribute('aria-selected'), 'true')
+  await shot('session-diagrams')
+  await view.getByRole('button', { name: 'Full view' }).click()
+  await page.locator('aside[aria-label=Diagrams] [data-diagram][aria-current=page]').waitFor()
+})
+
 test('settings: change one, see it saved, reset it, search them all', async () => {
   await nav('settings')
   await page.locator('[data-section=newAgent]').click()

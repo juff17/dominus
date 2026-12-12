@@ -4,6 +4,7 @@ import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
+import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { PastGroup, PastView, pastMatches } from './past.tsx'
 
 const GROUPS: [State, string][] = [
@@ -113,14 +114,14 @@ function noteBlockOf(a: Agent): string {
 }
 
 function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
-  const [tab, setTab] = useState(first === 'shell' || first === 'changes' ? first : 'terminal')
+  const [tab, setTab] = useState(first === 'shell' || first === 'changes' || first === 'diagrams' ? first : 'terminal')
   useEffect(() => {
     onShell(tab === 'shell')
     return () => onShell(false)
   }, [tab])
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
-  const diagrams = useApi<{ diagrams: unknown[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
+  const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
   const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
@@ -171,7 +172,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" class="b b-line" onClick={() => void D().open.editor(a.cwd).then(opened)}>
             Editor
           </button>
-          {tab !== 'changes' && (
+          {tab !== 'changes' && tab !== 'diagrams' && (
             <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
               Details
             </button>
@@ -207,17 +208,18 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" role="tab" class="tab" aria-selected={tab === 'changes'} disabled={ended} title={ended ? 'It has ended: its changes are in its folder' : undefined} onClick={() => setTab('changes')}>
             Changes {changes.data && <span class="pill">{changes.data.files.length}</span>}
           </button>
-          <button type="button" role="tab" class="tab" aria-selected="false" disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => go({ screen: 'diagrams', agentId: a.id })}>
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
             Diagrams <span class="pill">{ndiagrams}</span>
           </button>
         </div>
-        {(tab === 'terminal' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
+        {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
               typer.current = t
             }} />}
         {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
+        {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
-      {tab !== 'changes' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
+      {tab !== 'changes' && tab !== 'diagrams' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
     </>
   )
 }
