@@ -241,7 +241,7 @@ export async function world() {
     assistant(min(2), [tool('b1', 'Bash', { command: 'npm test -- checkout' })], { usage: { input_tokens: 2, cache_creation_input_tokens: 473, cache_read_input_tokens: 164_000 } }),
   ])
   agent('s-work', { cwd: web, jobId: 'job-work', name: 'parser', status: 'busy', statusUpdatedAt: min(4) }, [
-    user(min(12), 'Refactor the parser'),
+    { ...user(min(12), 'Refactor the parser'), gitBranch: 'worktree-refactor-the-parser-into-a-streaming-tokenizer' },
     assistant(min(4), [tool('r1', 'Read', { file_path: join(web, 'src/parse.js') })]),
   ])
   agent('s-done', { cwd: api, jobId: 'job-done', name: 'login-bug', statusUpdatedAt: min(15) }, [

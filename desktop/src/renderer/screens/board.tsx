@@ -160,9 +160,13 @@ export function Board() {
                   <span class="sub" style={{ fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
                     {tip.title.toUpperCase()} · TASK
                   </span>
-                  <span>{tip.prompt || tip.cmd}</span>
+                  <span class="tip-text">{tip.prompt || tip.cmd}</span>
                   <span style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {tip.branch && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>⑂ {tip.branch}</span>}
+                    {tip.branch && (
+                      <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
+                        <span class="ellipsis">⑂ {tip.branch}</span>
+                      </span>
+                    )}
                     {tip.model && <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>{tip.model}</span>}
                     <span class="chip" style={{ background: 'var(--base)', color: 'var(--text)' }}>
                       ctx {Math.round(ctxPct(tip))}%

@@ -50,7 +50,8 @@ function measure() {
     const floats = el.matches('[role=tooltip], [role=dialog]')
     let clipped = null
     let reachable = false
-    for (let a = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
+    const fixed = getComputedStyle(el).position === 'fixed'
+    for (let a = fixed ? null : el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
       const cs = getComputedStyle(a)
       if (scrolls(cs) && !floats) {
         reachable = true
@@ -65,6 +66,11 @@ function measure() {
       }
     }
     if (clipped && !ellipsis(el)) out.push(`${labelOf(el)} is cut off by ${labelOf(clipped)}`)
+    const float = el.parentElement?.closest('[role=tooltip], [role=dialog]')
+    if (float) {
+      const fr = float.getBoundingClientRect()
+      if (r.right > fr.right + 1 || r.left < fr.left - 1) out.push(`${labelOf(el)} hangs off ${labelOf(float)}`)
+    }
     if (!reachable && !clipped && (r.right > W + 1 || r.bottom > H + 1 || r.left < -1 || r.top < -1)) out.push(`${labelOf(el)} is outside the window (${Math.round(r.left)},${Math.round(r.top)} to ${Math.round(r.right)},${Math.round(r.bottom)})`)
     if ((el.tagName === 'BUTTON' || el.getAttribute('role') === 'tab') && !ellipsis(el) && !el.closest('.card') && el.scrollWidth > el.clientWidth + 2) out.push(`${labelOf(el)}: its text is ${el.scrollWidth}px in ${el.clientWidth}px`)
   }
@@ -177,6 +183,7 @@ const STATES = [
       await page.locator('section[aria-label=Working] [data-agent=s-work]').hover()
       await page.getByRole('tooltip').waitFor()
     },
+    { hover: true },
   ],
   [
     'session, terminal',
@@ -370,7 +377,7 @@ for (const [width, height] of sizes) {
   test(`every screen fits a ${width}×${height} window, sidebar open and folded`, async () => {
     const from = problems.length
     await resize(width, height)
-    for (const [name, go] of STATES) {
+    for (const [name, go, { hover } = {}] of STATES) {
       try {
         await go()
       } catch (e) {
@@ -380,6 +387,7 @@ for (const [width, height] of sizes) {
       }
       for (const open of [true, false]) {
         if (!(await page.locator('.scrim').count())) await setSidebar(open)
+        if (hover) await go()
         await check(`${width}×${height}, sidebar ${(await sidebar()) > 64 ? 'open' : 'folded'}, ${name}`)
       }
     }
