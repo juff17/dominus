@@ -6,6 +6,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
+process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'monitors-model-'))
 
 const { monitors } = await import('./model.ts')
@@ -13,7 +14,8 @@ const { configuredHosts, inUse, pipeQueries, readCache } = await import('./cache
 const { runRows } = await import('./rows.ts')
 const { load } = await import('../../settings/settings.ts')
 const SHARED = (await import('../../agents/shared-settings.ts')).agentSettings(false, false)
-const HUB_LINE = `\nFrom the hub: ${(await import('../../core/prompts/shared.ts')).GENERAL}`
+const { oneLine } = await import('../../core/plain.ts')
+const HUB_LINE = `\nFrom the hub: ${oneLine((await import('../../core/prompts/shared.ts')).GENERAL)}`
 type MonitorsWorld = import('./model.ts').MonitorsWorld
 type HostResult = import('./forge.ts').HostResult
 type Pr = import('./forge.ts').Pr

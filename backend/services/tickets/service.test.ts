@@ -6,7 +6,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { GENERAL } from '../../core/prompts/shared.ts'
+import { GENERAL as GENERAL_TEXT } from '../../core/prompts/shared.ts'
+import { oneLine } from '../../core/plain.ts'
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, configOf, readCache, readLinks, ticketsService } from './service.ts'
@@ -16,6 +17,7 @@ import { startModel as start, ticketsOfAgents } from './board.ts'
 import type { Agent } from '../../agents/classify.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
+const GENERAL = oneLine(GENERAL_TEXT)
 
 const SETTINGS = {
   'jira.board': '42',

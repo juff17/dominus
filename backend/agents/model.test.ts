@@ -10,11 +10,13 @@ import { agentSettings } from './shared-settings.ts'
 
 const SHARED = agentSettings(false, false)
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
-import { clean } from '../core/plain.ts'
+import { clean, oneLine } from '../core/plain.ts'
 import { promptLine } from './text.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
-import { GENERAL, SANDBOX } from '../core/prompts/shared.ts'
+import { GENERAL as GENERAL_TEXT, SANDBOX } from '../core/prompts/shared.ts'
+
+const GENERAL = oneLine(GENERAL_TEXT)
 
 const told = (typed: string): string => `From the hub: ${GENERAL}\n\nMy prompt:\n${typed}`
 import { mkdtempSync } from 'node:fs'
