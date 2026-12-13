@@ -656,6 +656,29 @@ paths:
                         isGitRepo: { type: boolean }
                         branch: { type: [string, 'null'] }
 
+  /v1/folders/check:
+    get:
+      operationId: checkFolder
+      x-scope: read
+      summary: Whether a folder New agent was given exists and sits in a git repo
+      tags: [Agents]
+      parameters:
+        - { in: query, name: path, required: true, schema: { type: string }, description: The folder, ~ allowed }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The folder
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, exists, isGitRepo]
+                properties:
+                  path: { type: string }
+                  exists: { type: boolean }
+                  isGitRepo: { type: boolean, description: Whether it or a folder above it holds .git }
+
   /v1/proposals:
     post:
       operationId: createProposal

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -105,6 +105,16 @@ test('start an agent: claude --bg with New agent’s options, then it is on the 
   assert.equal(started.title, 'Add a health check', 'its prompt until Claude Code titles it, never the session file’s copy of it')
   assert.ok((await get('/v1/folders')).body.folders.some(f => f.path === folder))
   assert.ok((await get('/v1/folders?q=API')).body.folders.length >= 1)
+})
+
+test('check a folder: a repo, a folder inside one, a plain folder and a missing one', async () => {
+  const of = async path => (await get(`/v1/folders/check?path=${encodeURIComponent(path)}`)).body
+  const api = join(w.root, 'projects', 'api')
+  mkdirSync(join(api, 'src'), { recursive: true })
+  assert.deepEqual(await of(api), { path: api, exists: true, isGitRepo: true })
+  assert.deepEqual(await of(join(api, 'src')), { path: join(api, 'src'), exists: true, isGitRepo: true })
+  assert.deepEqual(await of(join(w.root, 'projects')), { path: join(w.root, 'projects'), exists: true, isGitRepo: false })
+  assert.deepEqual(await of(join(w.root, 'nowhere')), { path: join(w.root, 'nowhere'), exists: false, isGitRepo: false })
 })
 
 test('start an agent: one in its own worktree is told what to do before merging, one on its branch is not', async () => {
