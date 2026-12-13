@@ -500,7 +500,9 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 ### Releasing
 
 A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
-user until a release is made. One command does it, on main and up to date:
+user until a release is made. Test it in a fresh VM first, as
+[docs/release-testing.md](docs/release-testing.md) says. Then one command makes it, on main and up
+to date:
 
 ```bash
 scripts/release.sh minor      # or patch, major, 0.3.0
