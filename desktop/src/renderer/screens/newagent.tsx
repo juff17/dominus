@@ -58,6 +58,14 @@ export function NewAgent() {
 
   const close = () => openDialog(null)
   const where = runsIn === 'default' ? defaultFolder : folder
+  const [checked, setChecked] = useState('')
+  useEffect(() => {
+    const t = setTimeout(() => setChecked(where.trim()), 250)
+    return () => clearTimeout(t)
+  }, [where])
+  const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
+  const notRepo = sandboxSetBy === 'each' && check.data?.path === where.trim() && check.data.exists && !check.data.isGitRepo
+  const inSandbox = sandbox && !notRepo
   const start = async () => {
     if (!prompt.trim() || !where || !settings.data || sending.current) return
     sending.current = true
@@ -68,7 +76,7 @@ export function NewAgent() {
       model,
       permissionMode: mode,
       effort,
-      isSandboxed: sandbox,
+      isSandboxed: inSandbox,
       inWorktree: branch === 'worktree',
       images: images.map(({ path }, i) => ({ n: i + 1, path })),
     }
@@ -178,10 +186,10 @@ export function NewAgent() {
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
               <Switch
                 label="Run in the sandbox"
-                on={sandbox}
+                on={inSandbox}
                 onChange={setSandbox}
-                disabled={sandboxSetBy !== 'each'}
-                title={sandboxSetBy === 'each' ? undefined : `Settings › General › Sandbox runs ${sandboxSetBy === 'all' ? 'every agent in the sandbox' : 'no agent in the sandbox'}`}
+                disabled={sandboxSetBy !== 'each' || notRepo}
+                title={sandboxSetBy !== 'each' ? `Settings › General › Sandbox runs ${sandboxSetBy === 'all' ? 'every agent in the sandbox' : 'no agent in the sandbox'}` : notRepo ? 'The folder isn’t a git repo, so the agent runs outside the sandbox' : undefined}
               >
                 Run in the sandbox
               </Switch>

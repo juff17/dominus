@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process'
-import { existsSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
@@ -14,7 +13,7 @@ import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
 import { EFFORT, MODE, MODEL } from '../settings/catalog.ts'
 import { load as settings } from '../settings/settings.ts'
-import { recents, remember, storePaths } from '../settings/prefs.ts'
+import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
@@ -162,7 +161,14 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 12) || 12))
       const list = recents(store.recents, ctx.agents(), homedir())
       const hits = q ? list.filter(d => d.toLowerCase().includes(q)) : list
-      return ok({ folders: hits.slice(0, limit).map(path => ({ path, isGitRepo: existsSync(join(path, '.git')), branch: null })) })
+      return ok({ folders: hits.slice(0, limit).map(path => ({ path, isGitRepo: repoRoot(path) !== null, branch: null })) })
+    }),
+
+    route('GET', '/v1/folders/check', 'read', req => {
+      const path = req.query.get('path') ?? ''
+      const dir = expandHome(path)
+      const exists = path !== '' && (statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false)
+      return ok({ path, exists, isGitRepo: exists && repoRoot(dir) !== null })
     }),
   ]
 }
