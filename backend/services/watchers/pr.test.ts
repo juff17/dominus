@@ -332,7 +332,7 @@ describe('the watch loop', () => {
     const ran: string[] = []
     const git = (args: string[]) => {
       ran.push(args.slice(2).join(' '))
-      const out = args[2] === 'worktree' && args[3] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit/91\n` : args[2] === 'rev-list' ? '0\n' : ''
+      const out = args[2] === 'worktree' && args[3] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit-PR91\n` : args[2] === 'rev-list' ? '0\n' : ''
       return { ok: true, out, err: '', exit: 0 }
     }
     const [, off] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
@@ -340,8 +340,8 @@ describe('the watch loop', () => {
     assert.deepEqual(ran, [])
     writeFileSync(b.settings, JSON.stringify({ 'prBabysit.removeWorktree': true }))
     const [, on] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
-    assert.equal(on.at(-1), `[merged] ${URL} | worktree ${real} and branch babysit/91 removed`)
-    assert.deepEqual(ran, ['worktree list --porcelain', 'status --porcelain', 'rev-list --count HEAD --not --remotes', `worktree remove ${real}`, 'branch -D babysit/91'])
+    assert.equal(on.at(-1), `[merged] ${URL} | worktree ${real} and branch babysit-PR91 removed`)
+    assert.deepEqual(ran, ['worktree list --porcelain', 'status --porcelain', 'rev-list --count HEAD --not --remotes', `worktree remove ${real}`, 'branch -D babysit-PR91'])
   })
 
   test('once has no settings line, saves nothing, and ends after one poll', async () => {

@@ -25,7 +25,7 @@ const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.
 const PR: MergedPr = { forge: 'gh', host: 'github.com', repo: 'u/app', number: 7, url: 'https://github.com/u/app/pull/7', head: 'feat' }
 
 let n = 0
-function babysat(session = 's1') {
+function babysat(session = 's1', local = 'babysit-PR7') {
   const dir = join(root, `case-${++n}`)
   const origin = join(dir, 'origin.git')
   const clone = join(dir, 'clone')
@@ -37,7 +37,7 @@ function babysat(session = 's1') {
   sh(clone, 'commit', '-q', '-m', 'first')
   sh(clone, 'push', '-q', 'origin', 'HEAD:refs/heads/feat')
   const worktree = join(clone, '.claude', 'worktrees', 'babysit-7')
-  sh(clone, 'worktree', 'add', '-q', '-b', 'babysit/7', worktree, 'HEAD')
+  sh(clone, 'worktree', 'add', '-q', '-b', local, worktree, 'HEAD')
   const head = sh(worktree, 'rev-parse', 'HEAD')
   rmSync(join(process.env.XDG_CACHE_HOME as string, 'pr-babysit'), { recursive: true, force: true })
   const path = notesPath(prBase({ host: PR.host, project: PR.repo }, PR.number), session)
@@ -65,14 +65,29 @@ describe('babysit worktree', () => {
     const b = babysat()
     const { w, notes } = world({ worktree: true })
     const o = cleanBabysitWorktree(PR, b.path, w)
-    assert.deepEqual(o, { kind: 'removed', worktree: b.worktree, branch: 'babysit/7' })
+    assert.deepEqual(o, { kind: 'removed', worktree: b.worktree, branch: 'babysit-PR7' })
     assert.ok(!existsSync(b.worktree))
-    assert.ok(!hasBranch(b.clone, 'babysit/7'))
+    assert.ok(!hasBranch(b.clone, 'babysit-PR7'))
     assert.ok(existsSync(join(b.clone, 'a.txt')))
     assert.equal(loadNotes(b.path).cleanup, 'removed')
     assert.deepEqual(cleanBabysitWorktree(PR, b.path, w), o)
     assert.equal(notes.length, 0)
-    assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit\/7 removed/)
+    assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit-PR7 removed/)
+  })
+
+  test('a babysit started before the branch rename, on babysit/<n>, is cleaned too', () => {
+    const b = babysat('s1', 'babysit/7')
+    const { w } = world({ worktree: true })
+    assert.equal(cleanBabysitWorktree(PR, b.path, w).kind, 'removed')
+    assert.ok(!existsSync(b.worktree) && !hasBranch(b.clone, 'babysit/7'))
+  })
+
+  test('a GitLab MR\'s babysit branch is babysit-MR<n>', () => {
+    const b = babysat('s1', 'babysit-MR7')
+    const { w } = world({ worktree: true })
+    assert.deepEqual(cleanBabysitWorktree({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-MR7' })
+    const c = babysat('s1', 'babysit-MR7')
+    assert.deepEqual(cleanBabysitWorktree(PR, c.path, w), { kind: 'none' })
   })
 
   test('uncommitted changes keep it and ask the user once', () => {
@@ -82,7 +97,7 @@ describe('babysit worktree', () => {
     const o = cleanBabysitWorktree(PR, b.path, w)
     assert.deepEqual(o, { kind: 'kept', worktree: b.worktree, lost: ['1 uncommitted change'] })
     assert.ok(existsSync(b.worktree))
-    assert.ok(hasBranch(b.clone, 'babysit/7'))
+    assert.ok(hasBranch(b.clone, 'babysit-PR7'))
     assert.equal(notes.length, 1)
     assert.equal(notes[0].session, 's9')
     assert.match(notes[0].message, /would lose 1 uncommitted change/)
