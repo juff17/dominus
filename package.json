@@ -33,7 +33,7 @@
     "yaml": "2.9.1"
   },
   "dependencies": {
-    "@inquirer/prompts": "8.8.0",
+    "@inquirer/prompts": "9.0.0",
     "sherpa-onnx-node": "2.0.4"
   }
 }
