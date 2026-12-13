@@ -6,7 +6,8 @@ import { test } from 'node:test'
 
 import { type RunResult, type Runner, run } from '../../core/proc.ts'
 import { onPath, whyFailed } from '../../core/forge.ts'
-import { type Pr, forgeClient, githubPipeline, gitlabPipeline, othersThan, parseGithub, watchedSearches } from './forge.ts'
+import { type Pr, forgeClient, githubPipeline, gitlabPipeline, parseGithub } from './forge.ts'
+import { othersThan, watchedSearches } from './watching.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')

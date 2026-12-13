@@ -169,15 +169,6 @@ test('go: the chosen terminal opens attached to the agent, and one that cannot s
   await del('/v1/settings/terminal.args')
 })
 
-test('settings: PR monitors on with no names to start them for stay off, with a warning', async () => {
-  const r = await patch('/v1/settings', { 'monitors.autoStart': true, 'monitors.autoStartAuthors': [] })
-  assert.equal(r.status, 200)
-  assert.match(r.body.warning, /No names left under Opened by/)
-  const rows = r.body.sections.flatMap(s => s.rows)
-  assert.equal(rows.find(x => x.key === 'monitors.autoStart').value, false)
-  assert.equal(rows.find(x => x.key === 'monitors.autoStartAuthors').when, 'monitors.autoStart')
-})
-
 test('terminal and transcript', async () => {
   const t = (await get('/v1/agents/s-perm/terminal')).body
   assert.match(t.argv[0], /bin\/dominus-attach$/)

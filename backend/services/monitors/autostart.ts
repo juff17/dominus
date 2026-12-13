@@ -1,6 +1,7 @@
 import { t } from '../../core/text.ts'
 import { type Settings, row } from '../../settings/catalog.ts'
-import { type HostResult, type Pr, sameLogin } from './forge.ts'
+import type { HostResult, Pr } from './forge.ts'
+import { sameLogin } from './watching.ts'
 
 export const ON = 'monitors.autoStart'
 export const NAMES = 'monitors.autoStartAuthors'

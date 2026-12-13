@@ -6,6 +6,7 @@ import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { type Runner, pool } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
+import { type Watching, othersThan, watchedSearches } from './watching.ts'
 
 export type PipelineState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
 export type Pipeline = { state: PipelineState; job: string; done: number; total: number }
@@ -40,34 +41,7 @@ export type HostResult = { forge: ForgeId; host: string; me: string; at: number;
 
 export const LIMITED_MS = 5 * 60_000
 
-export type Watching = { authors: readonly string[]; repos: readonly string[] }
-
 export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostResult, watching?: Watching) => Promise<HostResult> }
-
-const loginOf = (name: string): string => name.toLowerCase().replace(/\[bot\]$/, '')
-
-export const sameLogin = (a: string, b: string): boolean => !!a && !!b && loginOf(a) === loginOf(b)
-
-export const othersThan = (authors: readonly string[], me: string): string[] => authors.filter(a => !sameLogin(a, me))
-
-const SEARCH_MOST = 256
-
-export function watchedSearches(authors: readonly string[], repos: readonly string[]): string[] {
-  const out: string[] = []
-  for (const a of authors) {
-    const base = `is:pr is:open archived:false author:${/\[bot\]$/i.test(a) ? `app/${a.slice(0, -5)}` : a}`
-    let q = base
-    for (const r of repos) {
-      const more = `${q} repo:${r}`
-      if (more.length > SEARCH_MOST && q !== base) {
-        out.push(q)
-        q = `${base} repo:${r}`
-      } else q = more
-    }
-    if (q !== base) out.push(q)
-  }
-  return out
-}
 
 const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
@@ -174,13 +148,13 @@ function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: ('mine' | 'r
   }
 }
 
-export function withWatched(prs: readonly Pr[], found: readonly (Pr | null)[]): Pr[] {
+function withWatched(prs: readonly Pr[], found: readonly (Pr | null)[]): Pr[] {
   const out = new Map(prs.map(p => [p.url, p]))
   for (const pr of found) if (pr && !out.has(pr.url)) out.set(pr.url, { ...pr, watched: true })
   return [...out.values()]
 }
 
-export const githubWatched = (data: unknown, host: string): (Pr | null)[] => nodes(rec(data).search).map(n => githubPr(n, host))
+const githubWatched = (data: unknown, host: string): (Pr | null)[] => nodes(rec(data).search).map(n => githubPr(n, host))
 
 export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[] } | null {
   const data = rec(rec(json).data)
