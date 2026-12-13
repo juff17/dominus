@@ -75,13 +75,6 @@ describe('babysit worktree', () => {
     assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit-PR7 removed/)
   })
 
-  test('a babysit started before the branch rename, on babysit/<n>, is cleaned too', () => {
-    const b = babysat('s1', 'babysit/7')
-    const { w } = world({ worktree: true })
-    assert.equal(cleanBabysitWorktree(PR, b.path, w).kind, 'removed')
-    assert.ok(!existsSync(b.worktree) && !hasBranch(b.clone, 'babysit/7'))
-  })
-
   test('a GitLab MR\'s babysit branch is babysit-MR<n>', () => {
     const b = babysat('s1', 'babysit-MR7')
     const { w } = world({ worktree: true })
