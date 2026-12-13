@@ -4,12 +4,10 @@ import { realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type TicketSpec, launch } from '../../agents/launch.ts'
-import { ROLES, Role, slug } from '../../agents/launch.ts'
+import { ROLES, Role, type TicketSpec, launch, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
-import { row } from '../../settings/catalog.ts'
 import { isRecord, readJsonFile } from '../../core/json.ts'
 import { workSet } from '../../core/work.ts'
 import { errorMessage, logger } from '../../core/log.ts'
@@ -17,7 +15,7 @@ import { claudeBin, expandHome, tilde } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
-import type { Settings } from '../../settings/catalog.ts'
+import { type Settings, row } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
 import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, isLinked, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
@@ -25,7 +23,7 @@ import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
 import { type Board, type BoardChoice, type Failure, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
-import { newSessionBrowser, withBrowser } from '../../browser/session.ts'
+import { withBrowser } from '../../browser/session.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
@@ -90,7 +88,6 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
   sandboxHost: sockets => sandboxHostRefusal(sockets),
-  browser: () => newSessionBrowser(),
 })
 
 const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)

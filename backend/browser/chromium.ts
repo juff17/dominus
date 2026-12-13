@@ -12,8 +12,8 @@ const log = logger('browser')
 export const SYSTEM = ['/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/opt/google/chrome/chrome', '/usr/bin/chromium']
 const STDERR_KEPT = 4000
 
-export const WIDTH = 1280
-export const HEIGHT = 800
+const WIDTH = 1280
+const HEIGHT = 800
 
 const ARGS = [
   '--remote-debugging-pipe',

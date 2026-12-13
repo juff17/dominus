@@ -2,7 +2,7 @@ import { isRecord } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import type { Mux } from './mux.ts'
 
-export const POLL_MS = 1000
+const POLL_MS = 1000
 const QUALITY = 70
 const TEXT_MOST = 10_000
 const KEY_MOST = 40
@@ -11,7 +11,7 @@ const log = logger('browser')
 
 type Params = Record<string, unknown>
 
-export type Tab = { id: string; url: string; title: string }
+type Tab = { id: string; url: string; title: string }
 export type ViewEvent =
   | { type: 'state'; isRunning: boolean }
   | { type: 'tabs'; tabs: Tab[]; active: string | null; isFollowing: boolean }
@@ -24,7 +24,7 @@ export type Input =
   | { type: 'text'; text: string }
   | { type: 'nav'; action: 'back' | 'forward' | 'reload' }
 
-export type Sink = { send: (e: ViewEvent) => void; isBusy?: () => boolean }
+type Sink = { send: (e: ViewEvent) => void; isBusy?: () => boolean }
 
 export type Viewer = {
   add: (sink: Sink) => () => void

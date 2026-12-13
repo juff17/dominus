@@ -10,7 +10,7 @@ import { PROFILES, SOCKETS, profileOf, recordOf, socketOf } from './paths.ts'
 import { inputOf, viewer } from './view.ts'
 import { type Ws, accept, handshakeProblem } from './ws.ts'
 
-export const IDLE_MS = 10 * 60_000
+const IDLE_MS = 10 * 60_000
 const IDLE_CHECK_MS = 30_000
 const READY_MS = 20_000
 const BODY_MOST = 64 * 1024

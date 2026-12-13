@@ -7,8 +7,8 @@ import { findChromium } from './chromium.ts'
 import { type Host, isSocket, readRecord, startHost } from './host.ts'
 import { SOCKETS, endpointOf, idOfSocket, newBrowserId, recordOf, socketOf } from './paths.ts'
 
-export const SOCKET_ENV = 'DOMINUS_BROWSER_SOCKET'
-export const ENDPOINT_ENV = 'PLAYWRIGHT_MCP_CDP_ENDPOINT'
+const SOCKET_ENV = 'DOMINUS_BROWSER_SOCKET'
+const ENDPOINT_ENV = 'PLAYWRIGHT_MCP_CDP_ENDPOINT'
 
 const log = logger('browser')
 

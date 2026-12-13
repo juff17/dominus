@@ -1,4 +1,5 @@
 import { ROLES, type Role } from '../agents/launch.ts'
+import { newSessionBrowser } from '../browser/session.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
@@ -18,7 +19,7 @@ const log = logger('dominusd')
 export type Tickets = { m: TicketsModel; svc: TicketsService; envFile: string; isOpened: boolean }
 
 export function openTickets(ctx: Context): Tickets {
-  const w = world(() => ctx.agents())
+  const w = { ...world(() => ctx.agents()), browser: () => newSessionBrowser() }
   const m = startModel(setupOf(w), prefsOf(settings()))
   const svc = ticketsService(m, w)
   svc.load()
