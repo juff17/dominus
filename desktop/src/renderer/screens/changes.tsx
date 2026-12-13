@@ -280,7 +280,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           {files(c.files.length)} · <b class="mono" style={{ color: 'var(--green)' }}>+{add}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{del}</b>
         </span>
         <span class="grow" />
-        {order.length > 1 && <AllViewed done={order.filter(isViewed).length} total={order.length} set={markAllViewed} />}
+        <AllViewed done={order.filter(isViewed).length} total={order.length} set={markAllViewed} />
         <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
         <button type="button" class="b" aria-label="Previous change" title="Previous change (p)" onClick={() => step(-1)}>
           ↑
