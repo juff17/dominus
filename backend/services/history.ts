@@ -48,7 +48,6 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readon
     model: String(v['newAgent.task.model'] ?? ''),
     mode: String(v['newAgent.task.mode'] ?? ''),
     effort: String(v['newAgent.task.effort'] ?? ''),
-    chrome: v['newAgent.task.chrome'] === 'on',
     sandbox: sandboxed('task', v),
   }
 }

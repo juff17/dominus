@@ -93,7 +93,7 @@ test('every section starts with a heading', () => {
 
 test('a choice under 5 options is radio buttons; model, mode, effort and 5 or more are a dropdown', () => {
   const look = (key: string) => (row(key as never) as { look?: string }).look
-  assert.deepEqual(['newAgent.task.chrome', 'approvals.retry', 'sandbox.agents'].map(look), ['radio', 'radio', 'radio'])
+  assert.deepEqual(['approvals.retry', 'sandbox.agents'].map(look), ['radio', 'radio'])
   assert.deepEqual(['newAgent.task.model', 'todo.handoff.mode', 'todo.filing.effort', 'general.codeColors'].map(look), ['menu', 'menu', 'menu', 'menu'])
   assert.deepEqual(['newAgent.recent', 'locate.depth', 'todo.keepDone'].map(look), ['menu', 'menu', undefined], 'a short range of numbers is a dropdown, a long one a box')
 })

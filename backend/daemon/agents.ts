@@ -53,7 +53,6 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
     model: oneOf(o, 'model', MODEL) ?? v['newAgent.task.model'],
     mode: oneOf(o, 'permissionMode', MODE) ?? v['newAgent.task.mode'],
     effort: oneOf(o, 'effort', EFFORT) ?? v['newAgent.task.effort'],
-    chrome: bool(o, 'hasChrome') ?? v['newAgent.task.chrome'] === 'on',
     sandbox: sandboxed('task', v, bool(o, 'isSandboxed')),
     worktree,
     ...(worktree ? { hub: [mergeLine(v['newAgent.task.merge'])] } : {}),

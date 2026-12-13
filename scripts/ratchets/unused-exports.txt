@@ -74,7 +74,7 @@ backend/services/watchers/fixtures/box.ts 1
 backend/services/watchers/forge.ts 1
 backend/services/watchers/shared-read.ts 2
 backend/services/watchers/shared.ts 2
-backend/settings/catalog.ts 4
+backend/settings/catalog.ts 3
 backend/settings/editor.ts 1
 backend/settings/env.ts 3
 backend/settings/prompts.ts 1

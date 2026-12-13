@@ -242,7 +242,6 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   assert.ok(review)
   assert.deepEqual(review.args.slice(0, 3), ['--bg', '--name', 'ENG-1-review-eng-1-title'])
   assert.ok(review.args.includes('sonnet') && review.args.includes('high'))
-  assert.ok(!review.args.includes('--chrome'))
   assert.deepEqual((review.args.at(-1) ?? '').split('\n'), [
     '/dominus:review https://acme.atlassian.net/browse/ENG-1 --feedback',
     'Ticket: ENG-1 (jira)',
@@ -254,7 +253,7 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
   ])
   await fx.start(BOARD.unassigned[0], 'test', true)
   const tester = spawned.at(-1)
-  assert.ok(tester?.args.includes('--chrome'), 'a tester always starts with Chrome')
+  assert.ok(!tester?.args.includes('--chrome'), 'a tester starts without Chrome: agents test in a browser through Playwright')
   assert.match(tester?.args.at(-1) ?? '', /^\/dominus:test https:\/\/acme\.atlassian\.net\/browse\/ENG-1 --fix\n/)
   assert.deepEqual(Object.keys(readLinks(w.linksFile)['ENG-1'] ?? {}), ['review', 'test'])
   assert.deepEqual(timers, [])

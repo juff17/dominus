@@ -6,16 +6,12 @@ run's screenshots go to Jira.
 
 ## The browser
 
-| Use | Tools | When |
-| --- | --- | --- |
-| Playwright | `mcp__plugin_playwright_playwright__*`, from the plugin `playwright@claude-plugins-official` | First choice |
-| Claude in Chrome | `mcp__claude-in-chrome__*`, since test sessions start with `--chrome`. Read the `chrome-browser` skill first when it's listed | When Playwright isn't there |
-
-Find both with ToolSearch, and call them as installed. If neither is there,
-ask with AskUserQuestion: "Neither Playwright nor Claude in Chrome is
-connected. Install the playwright plugin (the dominus install script adds
-it) or connect Chrome, then start a new session." Options: "I've connected
-one", "Stop".
+Use Playwright: `mcp__plugin_playwright_playwright__*`, from the plugin
+`playwright@claude-plugins-official`. Find its tools with ToolSearch, and
+call them as installed. If they aren't there, ask with AskUserQuestion:
+"Playwright isn't connected. Install the playwright plugin (the dominus
+install script adds it), then start a new session." Options: "I've
+installed it", "Stop".
 
 ## Workflow
 

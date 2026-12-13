@@ -11,7 +11,7 @@ import { reopen, reopenRefusal, reopenSpec } from './history.ts'
 
 const log = { info: () => {}, warn: () => {}, error: () => {} }
 const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
-const VALUES = { 'newAgent.task.model': 'opus', 'newAgent.task.mode': 'auto', 'newAgent.task.effort': 'high', 'newAgent.task.chrome': 'off', 'sandbox.mode': 'off' }
+const VALUES = { 'newAgent.task.model': 'opus', 'newAgent.task.mode': 'auto', 'newAgent.task.effort': 'high', 'sandbox.mode': 'off' }
 
 const past = (p: Partial<Past>): Past => ({ id: 'sess-1', jobId: 'job-1', title: 'Retry payouts', repo: 'payments', worktree: '', branch: '', ticket: '', cwd: '/r/payments', prompt: '', startedAt: 1, endedAt: 2, how: 'finished', hasFolder: true, ...p })
 
@@ -49,7 +49,7 @@ test('Reopen is refused when the folder is gone; Reopen in new worktree when it 
 
 test('a reopened agent resumes the same session with the shared settings a new task gets', () => {
   const spec = reopenSpec(past({}), '/r/payments', VALUES)
-  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', chrome: false, sandbox: false })
+  assert.deepEqual(spec, { kind: 'task', cwd: '/r/payments', resume: 'sess-1', name: 'Retry payouts', model: 'opus', mode: 'auto', effort: 'high', sandbox: false })
 })
 
 test('Reopen runs claude --bg --resume with the session id in its own folder', async () => {
