@@ -6,8 +6,10 @@ updates:
       - /desktop
       - /plugins/diagram-pane
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    cooldown:
+      default-days: 7
+      semver-major-days: 14
     open-pull-requests-limit: 5
     assignees: [juff17]
     groups:
@@ -17,8 +19,9 @@ updates:
   - package-ecosystem: github-actions
     directory: /
     schedule:
-      interval: weekly
-      day: monday
+      interval: monthly
+    cooldown:
+      default-days: 7
     assignees: [juff17]
     groups:
       actions:
