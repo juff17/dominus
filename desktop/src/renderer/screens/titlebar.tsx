@@ -44,7 +44,7 @@ export function TitleBar() {
         <span class="ellipsis">{NAME[route.screen]}</span>
       </span>
       <div class="win-btns">
-        <button type="button" class={`win-btn${isOpen ? ' on' : ''}`} aria-label="Terminal" aria-pressed={isOpen} title="Terminal (Ctrl+`)" onClick={toggleTermPanel}>
+        <button type="button" class={`win-btn${isOpen ? ' on' : ''}`} data-termpanel-toggle aria-label="Terminal" aria-pressed={isOpen} title="Terminal (Ctrl+`)" onClick={toggleTermPanel}>
           <Icon d={ICON.terminal} size={15} />
         </button>
         <WinButton label="Minimize" d={MINIMIZE} onClick={() => D().win.minimize()} />
