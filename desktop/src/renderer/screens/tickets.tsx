@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, act, ago, call, enc, go, messageOf, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { autoFocus, Empty, Scrim, STATE, Switch, useEscape } from '../ui.tsx'
+import { useEffect, useState } from 'preact/hooks'
+import { BoardPicker } from './boardpicker.tsx'
+import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { Empty, ICON, Icon, STATE, Switch, useEscape } from '../ui.tsx'
 
 type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null> }
@@ -334,17 +335,46 @@ function Automation({ columns, rules, saved }: { columns: Column[]; rules: Rule[
   const [column, setColumn] = useState(columns.find(c => c.phase === 'doing')?.id ?? columns[0]?.id ?? '')
   const [role, setRole] = useState<Role>('review')
   const [isFix, setIsFix] = useState(true)
+  const [isAdding, setIsAdding] = useState(false)
   const [busy, once] = useOnce()
   const nameOf = (id: string) => columns.find(c => c.id === id)?.name ?? `a column no longer on the board (${id})`
-  const save = (next: Rule[]) => void once(() => act('PUT', '/v1/tickets/rules', { rules: next }).then(() => saved()))
+  const save = (next: Rule[]) =>
+    once(() =>
+      act('PUT', '/v1/tickets/rules', { rules: next }).then(r => {
+        saved()
+        return r.isOk
+      }),
+    )
   const draft: Rule = { column, role, isFix: role !== 'work' && isFix }
   const taken = rules.some(r => sameRule(r, draft))
   return (
     <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 18, overflow: 'auto', maxWidth: 760 }}>
       <section aria-label="Rules" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <h2 style={{ fontSize: 15 }}>Rules</h2>
-        <p class="sub">When you move a ticket into a column on this board, start an agent on it, as Start would in its drawer. A ticket that already has that agent doesn't get a second one, and moves made in Jira start nothing.</p>
-        {rules.length ? (
+        <div style={{ display: 'flex', alignItems: 'flex-start', gap: 20 }}>
+          <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
+            <h2 style={{ fontSize: 15 }}>Rules</h2>
+            <p class="sub">When you move a ticket into a column on this board, start an agent on it, as Start would in its drawer. A ticket that already has that agent doesn't get a second one, and moves made in Jira start nothing.</p>
+          </span>
+          {rules.length > 0 && (
+            <button type="button" class="b b-line" disabled={isAdding} onClick={() => setIsAdding(true)}>
+              <Icon d={ICON.plus} size={12} width={2.4} />
+              Add rule
+            </button>
+          )}
+        </div>
+        {!rules.length && !isAdding && (
+          <div data-rules-empty style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 10, padding: '18px 20px', border: '1px dashed var(--surface1)', borderRadius: 12 }}>
+            <b style={{ fontWeight: 600 }}>No automation rules</b>
+            <span class="sub" style={{ fontSize: 12.5 }}>
+              Moving a ticket starts no agent. Add a rule to start a worker, reviewer or tester when a ticket enters a column.
+            </span>
+            <button type="button" class="b b-fill" disabled={!columns.length} onClick={() => setIsAdding(true)}>
+              <Icon d={ICON.plus} size={12} width={2.4} />
+              Add rule
+            </button>
+          </div>
+        )}
+        {rules.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {columns
               .map(c => c.id)
@@ -356,147 +386,63 @@ function Automation({ columns, rules, saved }: { columns: Column[]; rules: Rule[
                     When a ticket enters <b>{nameOf(r.column)}</b>, start the <b>{ROLE_NAME[r.role].toLowerCase()}</b>
                     {r.role !== 'work' && <span class="sub">{r.isFix ? ' · fixes allowed' : ' · reports only'}</span>}
                   </span>
-                  <button type="button" class="b b-line" disabled={busy} aria-label={`Remove the rule for ${nameOf(r.column)} and the ${ROLE_NAME[r.role].toLowerCase()}`} onClick={() => save(rules.filter(x => !sameRule(x, r)))}>
-                    Remove
+                  <button type="button" class="icon-btn" disabled={busy} aria-label={`Remove the rule for ${nameOf(r.column)} and the ${ROLE_NAME[r.role].toLowerCase()}`} title="Remove rule" onClick={() => void save(rules.filter(x => !sameRule(x, r)))}>
+                    <Icon d={ICON.close} size={14} width={2.2} />
                   </button>
                 </div>
               ))}
           </div>
-        ) : (
-          <span class="sub">No rules yet: moving a ticket starts no agent.</span>
         )}
-        <form
-          aria-label="Add a rule"
-          class="card"
-          style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 10, padding: '10px 12px' }}
-          onSubmit={e => {
-            e.preventDefault()
-            if (!taken && column) save([...rules, draft])
-          }}
-        >
-          <span>When a ticket enters</span>
-          <select class="field" aria-label="Column" value={column} onChange={e => setColumn((e.target as HTMLSelectElement).value)}>
-            {columns.map(c => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-          <span>start the</span>
-          <select class="field" aria-label="Agent" value={role} onChange={e => setRole((e.target as HTMLSelectElement).value as Role)}>
-            {(['work', 'review', 'test'] as const).map(r => (
-              <option key={r} value={r}>
-                {ROLE_NAME[r].toLowerCase()}
-              </option>
-            ))}
-          </select>
-          {role !== 'work' && (
-            <Switch label="Rule's agent may fix" on={isFix} onChange={setIsFix}>
-              Fixes allowed
-            </Switch>
-          )}
-          <span class="grow" />
-          <button type="submit" class="b b-fill" disabled={busy || taken || !column} title={taken ? 'That column already starts this agent' : undefined}>
-            Add rule
-          </button>
-        </form>
-      </section>
-    </div>
-  )
-}
-
-type BoardChoice = { id: string; name: string; project?: string }
-type BoardList = { boards: BoardChoice[] } | { why: string }
-
-const BOARDS_FOR_MS = 5 * 60 * 1000
-let boardList: { at: number; got: Promise<BoardList> } | null = null
-
-const askBoards = (q: string): Promise<BoardList> =>
-  call<{ boards: BoardChoice[] }>('GET', `/v1/tickets/boards?q=${enc(q)}`).then(r => (r.status === 200 ? { boards: r.body.boards } : { why: messageOf(r).message }))
-
-// Every board Jira lists, read once and kept a few minutes, so the picker opens with them all.
-export function loadBoards(): Promise<BoardList> {
-  if (boardList && Date.now() - boardList.at < BOARDS_FOR_MS) return boardList.got
-  const got = askBoards('')
-  const mine = { at: Date.now(), got }
-  boardList = mine
-  void got.then(v => {
-    if ('why' in v && boardList === mine) boardList = null
-  })
-  return got
-}
-
-const matches = (b: BoardChoice, words: string): boolean => `${b.name} ${b.project ?? ''}`.toLowerCase().includes(words)
-
-export function BoardPicker({ close }: { close: () => void }) {
-  const [q, setQ] = useState('')
-  const [all, setAll] = useState<BoardChoice[] | null>(null)
-  const [found, setFound] = useState<BoardChoice[] | null>(null)
-  const [why, setWhy] = useState('')
-  const asked = useRef(0)
-  useEffect(() => {
-    void loadBoards().then(v => ('why' in v ? setWhy(v.why) : setAll(v.boards)))
-  }, [])
-  const words = q.trim().toLowerCase()
-  const near = all ? all.filter(b => !words || matches(b, words)) : null
-  useEffect(() => {
-    setFound(null)
-    if (!words || !near || near.length) return
-    const mine = ++asked.current
-    const timer = setTimeout(() => {
-      void askBoards(words).then(v => {
-        if (mine !== asked.current) return
-        if ('why' in v) setWhy(v.why)
-        else setFound(v.boards)
-      })
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [words, all])
-  const shown = near?.length ? near : found
-  const pick = async (b: BoardChoice) => {
-    const res = await act('PUT', '/v1/tickets/board', { boardId: b.id, name: b.name, project: b.project })
-    if (res.isOk) {
-      close()
-      void act('POST', '/v1/tickets/refresh')
-    }
-  }
-  return (
-    <>
-      <Scrim close={close} />
-      <div role="dialog" aria-modal="true" aria-label="Pick a board" class="dialog" style={{ top: 120, transform: 'translateX(-50%)', width: 'min(520px, 92vw)' }}>
-        <header>
-          <h2 class="grow" style={{ fontSize: 15 }}>
-            Pick a board
-          </h2>
-          <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
-            ×
-          </button>
-        </header>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 16 }}>
+        {isAdding && (
           <form
+            aria-label="Add a rule"
+            style={{ display: 'flex', flexDirection: 'column', gap: 14, padding: '16px 16px 14px', border: '1px solid var(--patina)', borderRadius: 12, background: '#121615' }}
             onSubmit={e => {
               e.preventDefault()
-              if (shown?.length === 1) void pick(shown[0])
+              if (!taken && column) void save([...rules, draft]).then(isOk => isOk && setIsAdding(false))
             }}
           >
-            <input aria-label="Board name" class="field" ref={autoFocus} placeholder="Type part of the board's name" value={q} onInput={e => setQ((e.target as HTMLInputElement).value)} style={{ width: '100%', outline: 'none' }} />
-          </form>
-          {why && <div class="banner">{why}</div>}
-          <div class="stack" role="listbox" aria-label="Boards" style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
-            {!all && !why && <span class="sub">Reading your boards from Jira…</span>}
-            {shown?.map(b => (
-              <button type="button" key={b.id} role="option" class="link row" onClick={() => void pick(b)} style={{ display: 'flex', gap: 10, padding: '8px 10px', borderRadius: 8 }}>
-                <span class="grow">{b.name}</span>
-                <span class="sub mono" style={{ fontSize: 11.5 }}>
-                  {b.project}
-                </span>
+            <b style={{ fontWeight: 600, fontSize: 14 }}>New rule</b>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <span>When a ticket enters</span>
+              <select class="field" aria-label="Column" value={column} onChange={e => setColumn((e.target as HTMLSelectElement).value)}>
+                {columns.map(c => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+              <span>start the</span>
+              <select class="field" aria-label="Agent" value={role} onChange={e => setRole((e.target as HTMLSelectElement).value as Role)}>
+                {(['work', 'review', 'test'] as const).map(r => (
+                  <option key={r} value={r}>
+                    {ROLE_NAME[r].toLowerCase()}
+                  </option>
+                ))}
+              </select>
+              {role !== 'work' && (
+                <Switch label="Rule's agent may fix" on={isFix} onChange={setIsFix}>
+                  Fixes allowed
+                </Switch>
+              )}
+            </div>
+            {taken && (
+              <span class="sub" style={{ fontSize: 12, color: 'var(--yellow)' }}>
+                That column already starts this agent.
+              </span>
+            )}
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingTop: 12, borderTop: '1px solid var(--surface0)' }}>
+              <span class="grow" />
+              <button type="button" class="b b-line" onClick={() => setIsAdding(false)}>
+                Cancel
               </button>
-            ))}
-            {words && near && !near.length && !found && <span class="sub">Looking in Jira…</span>}
-            {words && near && !near.length && found && !found.length && <span class="sub">No board's name has that in it.</span>}
-          </div>
-        </div>
-      </div>
-    </>
+              <button type="submit" class="b b-fill" disabled={busy || taken || !column}>
+                Save rule
+              </button>
+            </div>
+          </form>
+        )}
+      </section>
+    </div>
   )
 }
