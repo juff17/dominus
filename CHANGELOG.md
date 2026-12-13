@@ -5,6 +5,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- The diagram-pane mod no longer draws its own pane inside Claude Code, and `/diagram-pane` is gone:
+  diagrams show only in the desktop app's Diagrams.
 - Settings › Editor offers VS Code, Cursor, VSCodium, Zed and Sublime Text, each opened at the
   line with its own flags, or any other editor by its command. Editors and terminals come from one
   list in `backend/settings/apps.ts`.

@@ -7,12 +7,13 @@ import { cacheDir, drawError, fitPng, keep, newId, scratch } from './mermaid'
 
 export type SvgRender = { diagram: Diagram; problems: string[] } | Drawn
 
-export async function renderSvg($: EngineInterface, title: string, svg: string, id = newId()): Promise<SvgRender> {
+export async function renderSvg($: EngineInterface, title: string, svg: string): Promise<SvgRender> {
   const electron = await findElectron($)
   if (!electron) {
     log($, 'warn', 'electron missing', { title, kind: 'svg' })
     return { error: cantDraw('svg', svg), missing: true }
   }
+  const id = newId()
   const dir = await cacheDir($)
   const output = `${dir}/${id}.png`
   const tmp = await scratch($)

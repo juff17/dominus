@@ -3,27 +3,18 @@ import type { EngineInterface, Register } from 'claude-code'
 import type { Diagram } from '../types'
 import { describe, log } from './log'
 import { renderMermaid } from './mermaid'
-import { addDiagram, drawPane, endSession, restore, scrollPane } from './pane'
+import { addDiagram, endSession, restore } from './pane'
 import { renderSvg } from './svg'
 
-const PANE = 'diagram'
-const TITLE = 'Diagram'
 const TOOL = 'mcp__diagram-pane__show'
 const SVG_TOOL = 'mcp__diagram-pane__show_svg'
-const VIEWER = 'ghostty' as 'claude' | 'ghostty'
-
-async function openPane($: EngineInterface, focus = false) {
-  const opened = await $.ui.open(focus ? { id: PANE, title: TITLE, focus } : { id: PANE, title: TITLE })
-  if (!opened.isPlaced) log($, 'warn', 'pane not placed', { reason: opened.reason })
-}
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    await $.command.register({ name: 'diagram-pane', description: 'Show the diagram pane' })
     await $.tool.register({
       name: 'show',
       description:
-        'Render a Mermaid diagram as an image in the diagram pane beside the chat. ' +
+        "Render a Mermaid diagram as an image in the Dominus app's Diagrams. " +
         'Returns the parse error when the source is invalid.',
       inputSchema: {
         type: 'object',
@@ -38,7 +29,7 @@ export const register: Register = on => {
     await $.tool.register({
       name: 'show_svg',
       description:
-        "Render a hand-drawn SVG diagram (make-diagram's high-quality mode) as an image in the diagram pane. " +
+        "Render a hand-drawn SVG diagram (make-diagram's high-quality mode) as an image in the Dominus app's Diagrams. " +
         'It measures the layout first: labels that overlap, sit on a line or cross the edge of a box, and lines ' +
         'through a box, come back as problems and nothing is shown, unless force is true. ' +
         'Returns the error when the SVG is invalid.',
@@ -55,7 +46,6 @@ export const register: Register = on => {
     })
     const restored = await restore($)
     log($, 'info', 'session started', { surface: e.surface, restored })
-    if (VIEWER === 'claude' && restored > 0 && e.surface === 'terminal') void openPane($)
 
     return next(e)
   })
@@ -79,12 +69,6 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { command: 'diagram-pane' }, async $ => {
-    await openPane($, true)
-
-    return { text: 'Diagram pane opened.' }
-  })
-
   on('tool.call', { tool: TOOL }, async ($, e) => {
     const { title, mermaid } = e as unknown as { title: string; mermaid: string }
     const started = Date.now()
@@ -99,7 +83,7 @@ export const register: Register = on => {
     return { result: await showDiagram($, diagram) }
   }).catch(($, _, next) => {
     log($, 'error', 'show threw', { kind: next.error.kind, err: next.error.message ?? '' })
-    return { deny: 'diagram-pane: rendering failed; press `d` in the diagram pane to see its log.' }
+    return { deny: "diagram-pane: rendering failed; see diagram-pane.log in the hub's logs." }
   })
 
   on('tool.call', { tool: SVG_TOOL }, async ($, e) => {
@@ -126,33 +110,11 @@ export const register: Register = on => {
     return { result: await showDiagram($, diagram) }
   }).catch(($, _, next) => {
     log($, 'error', 'show_svg threw', { kind: next.error.kind, err: next.error.message ?? '' })
-    return { deny: 'diagram-pane: rendering failed; press `d` in the diagram pane to see its log.' }
-  })
-
-  on('ui.scroll', { component: 'Pane', requestId: PANE }, async ($, e) => scrollPane($, e))
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e, next) => {
-    if (e.surface !== 'terminal') {
-      log($, 'debug', 'render skipped', { surface: e.surface })
-      return next(e)
-    }
-    try {
-      return await drawPane($, e)
-    } catch (error) {
-      log($, 'error', 'render threw', { err: describe(error), stack: error instanceof Error ? error.stack : undefined })
-      const { Box, Text } = $.ui.resolve(e)
-      return (
-        <Box paddingX={1}>
-          <Text color="error">diagram-pane: {String(error)}</Text>
-        </Box>
-      )
-    }
+    return { deny: "diagram-pane: rendering failed; see diagram-pane.log in the hub's logs." }
   })
 }
 
 async function showDiagram($: EngineInterface, diagram: Diagram) {
   const count = await addDiagram($, diagram)
-  if (VIEWER === 'claude') await openPane($)
-  const where = VIEWER === 'claude' ? 'the diagram pane' : "the Dominus app's Diagrams"
-  return `Shown in ${where} as "${diagram.title}" (${count} of ${count}).`
+  return `Shown in the Dominus app's Diagrams as "${diagram.title}" (${count} of ${count}).`
 }
