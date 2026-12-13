@@ -51,7 +51,7 @@ export function babysitNotes(pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): st
 export const notesSession = (path: string, pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): string =>
   basename(path).slice(basename(prBase({ host: pr.host, project: pr.repo }, pr.number)).length + 1, -'.notes.json'.length)
 
-const real = (p: string): string => {
+export const real = (p: string): string => {
   try {
     return realpathSync(p)
   } catch {
@@ -74,7 +74,7 @@ function listedBranch(git: Git, clone: string, worktree: string): string | null 
 
 const count = (r: RunResult): number => (r.ok ? Number(r.out.trim()) || 0 : 0)
 
-function whatWouldBeLost(git: Git, worktree: string, lease: string | undefined): string[] | null {
+export function whatWouldBeLost(git: Git, worktree: string, lease: string | undefined): string[] | null {
   const status = git(['-C', worktree, 'status', '--porcelain'])
   const ahead = git(['-C', worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ...(lease ? [lease] : [])])
   if (!status.ok || !ahead.ok) return null
