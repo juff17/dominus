@@ -3,6 +3,7 @@ import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents
 import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { t } from '../core/text.ts'
+import type { AgentPr } from './monitors/agent-prs.ts'
 import { type Note, readNotes } from './notes.ts'
 import { agentOf, sessionOf } from './owner.ts'
 import { canAlways } from './proposals.ts'
@@ -14,7 +15,10 @@ export function staleness(steppedAt: number, now = Date.now()): string {
   return behind > BEHIND_MS ? t('tray.stale.behind', { secs: Math.round(behind / 1000) }) : ''
 }
 
-export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string }
+export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[] }
+
+export type PrsOf = (a: Agent) => AgentPr[]
+const noPrs: PrsOf = () => []
 
 export type ProposalSummary = {
   id: string
@@ -61,9 +65,15 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
   }
 }
 
-export const apiAgent = (a: Agent): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0) })
+export const apiAgent = (a: Agent, prsOf: PrsOf = noPrs): ApiAgent => ({ ...a, isWatcher: watches(a), isStopped: Boolean(a.stopped), lane: laneOf(a), where: where(a, 0), prs: prsOf(a) })
 
-export function buildSnapshot(state: AgentdState | null, readProposals: () => Proposal[], steppedAt: number, revs: () => Record<string, string> = () => ({})): Snapshot {
+export function buildSnapshot(
+  state: AgentdState | null,
+  readProposals: () => Proposal[],
+  steppedAt: number,
+  revs: () => Record<string, string> = () => ({}),
+  prsOf: PrsOf = noPrs,
+): Snapshot {
   const list = state?.agents ?? []
   const all = readProposals()
     .map(p => summary(p, list))
@@ -73,7 +83,7 @@ export function buildSnapshot(state: AgentdState | null, readProposals: () => Pr
   const c = counts(list)
   return {
     at: state?.at ?? 0,
-    agents: list.map(apiAgent),
+    agents: list.map(a => apiAgent(a, prsOf)),
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,
     handed: all.filter(p => !waitsOnYou(p)),

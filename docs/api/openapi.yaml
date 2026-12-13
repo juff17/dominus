@@ -2120,7 +2120,7 @@ components:
 
     Agent:
       type: object
-      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where]
+      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs]
       properties:
         id: { type: string }
         pid: { type: integer }
@@ -2152,6 +2152,22 @@ components:
           description: The board lane it shows in, as every client draws it. A watcher shows only in needs, and in none while it needs nothing.
         where: { type: string, description: "Where it runs, in words (core/text.json hub.where): a tab, w2 · tab 3, bg, terminal, stopped" }
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
+        prs:
+          type: array
+          description: "The open PRs and MRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, lowest number first"
+          items: { $ref: '#/components/schemas/AgentPr' }
+
+    AgentPr:
+      type: object
+      required: [forge, host, repo, number, url, title, ref]
+      properties:
+        forge: { type: string, enum: [gh, gl] }
+        host: { type: string }
+        repo: { type: string }
+        number: { type: integer }
+        url: { type: string }
+        title: { type: string }
+        ref: { type: string, description: "#123 for a GitHub PR, !45 for a GitLab MR" }
 
     Monitor:
       type: object

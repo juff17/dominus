@@ -166,6 +166,14 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               Jira ↗
             </button>
           )}
+          {(a.prs ?? []).map(p => {
+            const what = `${p.forge === 'gl' ? 'MR' : 'PR'} ${p.ref}`
+            return (
+              <button type="button" key={p.url} class="b b-line" data-testid="session-pr" aria-label={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)}>
+                {p.ref} ↗
+              </button>
+            )
+          })}
           <button type="button" class="b b-line" onClick={() => void D().open.path(a.cwd).then(opened)}>
             Open folder
           </button>
