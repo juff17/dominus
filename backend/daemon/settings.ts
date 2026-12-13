@@ -7,6 +7,8 @@ import { load, parseHosts, parseList, reset, resetAll, setMany, settingsFile, va
 import { fileVersion } from '../core/versions.ts'
 import { type InstalledSkill, installedSkills } from '../core/skills.ts'
 import { skillChoices } from '../settings/rows.ts'
+import { autoStartPatch, loginsOf } from '../services/monitors/autostart.ts'
+import type { HostResult } from '../services/monitors/forge.ts'
 import type { Context } from './context.ts'
 import { type Route, invalid, notFound, objectBody, ok, route, str } from './http.ts'
 
@@ -52,7 +54,7 @@ function promptOf(id: string): PromptFile {
   return id as PromptFile
 }
 
-export function settingsRoutes(ctx: Context): Route[] {
+export function settingsRoutes(ctx: Context, hosts: () => readonly HostResult[] = () => []): Route[] {
   ctx.resource('/v1/settings', () => fileVersion(settingsFile()))
   ctx.resource('/v1/terminal', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prompts', () => PROMPT_IDS.map(id => fileVersion(fileOf(id))))
@@ -68,9 +70,10 @@ export function settingsRoutes(ctx: Context): Route[] {
       const o = objectBody(await req.body())
       if (!Object.keys(o).length) throw invalid('body', 'name at least one setting')
       const rows = check(o)
-      setMany(Object.fromEntries(rows.map(r => [r.key, o[r.key]])) as Partial<Record<SettingKey, never>>)
-      ctx.log.info('settings changed', { keys: Object.keys(o) })
-      return ok(settingsView())
+      const { patch, warning } = autoStartPatch(Object.fromEntries(rows.map(r => [r.key, o[r.key]])), load(), loginsOf(hosts()))
+      setMany(patch as Partial<Record<SettingKey, never>>)
+      ctx.log.info('settings changed', { keys: Object.keys(patch), ...(warning ? { warned: true } : {}) })
+      return ok({ ...settingsView(), ...(warning ? { warning } : {}) })
     }),
 
     route('DELETE', '/v1/settings', 'admin', () => {

@@ -6,6 +6,7 @@ import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { type Runner, pool } from '../../core/proc.ts'
 import { graphqlPages, restPages, withPage } from './pages.ts'
+import { type Watching, othersThan, watchedSearches } from './watching.ts'
 
 export type PipelineState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
 export type Pipeline = { state: PipelineState; job: string; done: number; total: number }
@@ -31,6 +32,7 @@ export type Pr = {
   mine: boolean
   review: boolean
   asked: boolean
+  watched?: true
   gitlab?: { stamp: string; at: number; pipeline: string }
   mark?: string
 }
@@ -39,7 +41,7 @@ export type HostResult = { forge: ForgeId; host: string; me: string; at: number;
 
 export const LIMITED_MS = 5 * 60_000
 
-export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostResult) => Promise<HostResult> }
+export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostResult, watching?: Watching) => Promise<HostResult> }
 
 const nodes = (v: unknown): JsonRecord[] => list(rec(v).nodes).filter(isRecord)
 
@@ -145,6 +147,14 @@ function merge(into: Map<string, Pr>, prs: (Pr | null)[], ...flags: ('mine' | 'r
     into.set(pr.url, had)
   }
 }
+
+function withWatched(prs: readonly Pr[], found: readonly (Pr | null)[]): Pr[] {
+  const out = new Map(prs.map(p => [p.url, p]))
+  for (const pr of found) if (pr && !out.has(pr.url)) out.set(pr.url, { ...pr, watched: true })
+  return [...out.values()]
+}
+
+const githubWatched = (data: unknown, host: string): (Pr | null)[] => nodes(rec(data).search).map(n => githubPr(n, host))
 
 export function parseGithub(json: unknown, host: string): { me: string; prs: Pr[] } | null {
   const data = rec(rec(json).data)
@@ -265,6 +275,11 @@ ${PR_FRAGMENT}`
 
 const SEARCH_PAGE = `query($q: String!, $after: String!) {
   search(query: $q, type: ISSUE, first: 50, after: $after) { ${PAGE_INFO} nodes { ...pr } }
+}
+${PR_FRAGMENT}`
+
+const WATCHED_SEARCH = `query($q: String!) {
+  search(query: $q, type: ISSUE, first: 50) { ${PAGE_INFO} nodes { ...pr } }
 }
 ${PR_FRAGMENT}`
 
@@ -391,17 +406,22 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     }
   }
 
-  async function github(host: string): Promise<{ me: string; prs: Pr[] }> {
+  async function github(host: string, watching?: Watching): Promise<{ me: string; prs: Pr[] }> {
     const cmd = [CLI.gh, ...githubArgs(host)]
     const answer = await partial(cmd)
     const data = rec(rec(answer).data)
     if (isRecord(data.viewer)) await githubMore(host, data)
     const parsed = parseGithub(answer, host)
     if (!parsed) throw new ApiError('not a GraphQL answer', 'failed', cmd, 0)
-    return parsed
+    const found: (Pr | null)[] = []
+    for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? []))
+      await partly(host, 'watched', '', async () => {
+        found.push(...githubWatched(await gql(host, WATCHED_SEARCH, { q }), host))
+      })
+    return { me: parsed.me, prs: withWatched(parsed.prs, found) }
   }
 
-  async function gitlab(host: string, before?: HostResult): Promise<{ me: string; prs: Pr[] }> {
+  async function gitlab(host: string, before?: HostResult, watching?: Watching): Promise<{ me: string; prs: Pr[] }> {
     const api = (path: string) => [CLI.gl, ...gitlabArgs(host, path)]
     const cutGl = (what: string, id = '') => (pages: number) => log.debug('pages truncated', { forge: 'gl', host, what, pages, ...(id ? { id } : {}) })
     const pages = (path: string, most: number, what: string, id = '') =>
@@ -409,19 +429,31 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const me = str(rec(await json(api('user'))).username)
     const mine = await pages('merge_requests?scope=created_by_me&state=opened', GITLAB_PAGES.mrs, 'mine')
     const asked = me ? await pages(`merge_requests?scope=all&state=opened&reviewer_username=${encodeURIComponent(me)}`, GITLAB_PAGES.mrs, 'review') : []
-    const flags = new Map<string, { item: unknown; mine: boolean; review: boolean }>()
+    const others = othersThan(watching?.authors ?? [], me)
+    const watched: unknown[] = []
+    for (const project of others.length ? (watching?.repos ?? []) : [])
+      for (const author of others)
+        try {
+          watched.push(...(await pages(`projects/${encodeURIComponent(project)}/merge_requests?state=opened&author_username=${encodeURIComponent(author)}`, GITLAB_PAGES.mrs, 'watched', project)))
+        } catch (err) {
+          const { why, err: message, fields } = failure(err)
+          log.warn('pages not fetched', { forge: 'gl', host, what: 'watched', id: project, why, err: message, ...fields })
+        }
+    const flags = new Map<string, { item: unknown; mine: boolean; review: boolean; watched: boolean }>()
     for (const [items, flag] of [
       [mine, 'mine'],
       [asked, 'review'],
+      [watched, 'watched'],
     ] as const)
       for (const item of items) {
         const key = `${num(rec(item).project_id)}!${num(rec(item).iid)}`
-        const had = flags.get(key) ?? { item, mine: false, review: false }
+        const had = flags.get(key) ?? { item, mine: false, review: false, watched: false }
         had[flag] = true
         flags.set(key, had)
       }
     const prev = new Map((before?.prs ?? []).map(p => [p.url, p]))
-    const prs = await pool([...flags.values()], 4, async ({ item, mine, review }): Promise<Pr | null> => {
+    const prs = await pool([...flags.values()], 4, async ({ item, mine, review, watched: other }): Promise<Pr | null> => {
+      const seen = other && !mine && !review ? { watched: true as const } : {}
       const it = rec(item)
       const base = `projects/${num(it.project_id)}/merge_requests/${num(it.iid)}`
       const url = str(it.web_url)
@@ -456,11 +488,11 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         at: reuse?.gitlab?.at ?? now(),
         pipeline: jobsRead ? pipelineKey : '',
       }
-      if (mr === null) return { ...pr, ...(had ? { pipeline: had.pipeline, branch: had.branch } : {}), reviews, mine, review, asked: review, gitlab, mark: '' }
+      if (mr === null) return { ...pr, ...(had ? { pipeline: had.pipeline, branch: had.branch } : {}), reviews, mine, review, asked: review, ...seen, gitlab, mark: '' }
       const shown = sameJobs && !green && had ? had.pipeline : pr.pipeline
       const detail = rec(mr)
       const mark = markOf([stamp, detail.detailed_merge_status, detail.has_conflicts, detail.diverged_commits_count, pipelineKey, shown, [...approvedBy].sort(), threads])
-      return { ...pr, pipeline: shown, reviews, mine, review, asked: review, gitlab, mark }
+      return { ...pr, pipeline: shown, reviews, mine, review, asked: review, ...seen, gitlab, mark }
     })
     return { me, prs: prs.filter((p): p is Pr => p !== null) }
   }
@@ -480,13 +512,13 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
   }
 
   return {
-    async fetch(forge, host, before) {
+    async fetch(forge, host, before, watching) {
       const started = now()
       log.debug('prs fetch started', { forge, host })
       try {
-        const { me, prs } = forge === 'gh' ? await github(host) : await gitlab(host, before)
+        const { me, prs } = forge === 'gh' ? await github(host, watching) : await gitlab(host, before, watching)
         const ms = now() - started
-        log.debug('prs fetched', { forge, host, ms, prs: prs.length, mine: prs.filter(p => p.mine).length, review: prs.filter(p => p.review).length })
+        log.debug('prs fetched', { forge, host, ms, prs: prs.length, mine: prs.filter(p => p.mine).length, review: prs.filter(p => p.review).length, watched: prs.filter(p => p.watched).length })
         return { forge, host, me, at: now(), ms, prs, ok: true }
       } catch (err) {
         const ms = now() - started

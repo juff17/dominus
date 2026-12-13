@@ -1704,7 +1704,7 @@ paths:
       operationId: changeSettings
       x-scope: admin
       summary: Change settings by key; every value is checked before any is saved
-      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.installer, terminal.path) must be an executable file. A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty.
+      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.installer, terminal.path) must be an executable file. A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty. Turning on monitors.autoStart with no monitors.autoStartAuthors adds your GitHub and GitLab logins; with none to add, or with the last name taken away, monitors.autoStart is saved off and the answer carries a warning.
       tags: [Settings]
       requestBody:
         required: true
@@ -2909,7 +2909,7 @@ components:
         asked: { type: boolean, description: You're asked to review it now (a review request on GitHub, a reviewer on GitLab) }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
-        autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start a PR monitor on everything you open on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
+        autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start a PR monitor on new PRs on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
         reviewAgent:
           type: [object, 'null']
           description: The review agent Settings › PRs started on its own, or why none did; null when it didn't look at this PR
@@ -3201,6 +3201,7 @@ components:
       type: object
       required: [sections]
       properties:
+        warning: { type: string, description: "Sent only by a change that was saved in another way than asked, as PRs' Start a PR monitor on new PRs left off with no name under Opened by" }
         sections:
           type: array
           items:

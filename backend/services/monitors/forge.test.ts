@@ -7,6 +7,7 @@ import { test } from 'node:test'
 import { type RunResult, type Runner, run } from '../../core/proc.ts'
 import { onPath, whyFailed } from '../../core/forge.ts'
 import { type Pr, forgeClient, githubPipeline, gitlabPipeline, parseGithub } from './forge.ts'
+import { othersThan, watchedSearches } from './watching.ts'
 
 const FIXTURES = join(import.meta.dirname, '../../../tests/fixtures/forge')
 const FAKE = join(FIXTURES, 'fake-forge.mjs')
@@ -190,6 +191,60 @@ test('a host that can’t be read shows no rows; one that failed this time keeps
   const missing: Runner = async () => ({ ok: false, out: '', err: 'spawn gh ENOENT', exit: null })
   const gone = await forgeClient({ run: missing, log: quiet }).fetch('gh', 'github.com', before)
   assert.deepEqual([!gone.ok && gone.why, gone.prs.length], ['missing', 0])
+})
+
+test('watched searches: one per name, a bot by its app, cut into pieces GitHub takes, and none with no repo', () => {
+  assert.deepEqual(watchedSearches(['renovate[bot]', 'sam'], ['jl/gad', 'jl/api']), [
+    'is:pr is:open archived:false author:app/renovate repo:jl/gad repo:jl/api',
+    'is:pr is:open archived:false author:sam repo:jl/gad repo:jl/api',
+  ])
+  const repos = Array.from({ length: 20 }, (_, i) => `group/project-${i}`)
+  const qs = watchedSearches(['sam'], repos)
+  assert.ok(qs.length > 1)
+  assert.ok(qs.every(q => q.length <= 256 && q.startsWith('is:pr is:open archived:false author:sam repo:')))
+  assert.deepEqual(qs.flatMap(q => q.split(' repo:').slice(1)), repos)
+  assert.deepEqual(watchedSearches(['sam'], []), [])
+  assert.deepEqual(othersThan(['JL', 'renovate[bot]', 'sam'], 'jl'), ['renovate[bot]', 'sam'])
+  assert.deepEqual(othersThan(['renovate[bot]'], 'renovate'), [])
+})
+
+const answer = (out: unknown) => ({ ok: true, out: JSON.stringify(out), err: '', exit: 0 })
+
+test('GitHub: PRs opened by a watched name come from a search in your repos, flagged watched, and yours stay mine', async () => {
+  const asked: string[] = []
+  const node = (n: number, who: string) => ({ number: n, url: `https://github.com/jl/gad/pull/${n}`, title: 'Bump', author: { login: who }, repository: { nameWithOwner: 'jl/gad' }, createdAt: '2026-11-11T00:00:00Z' })
+  const runner: Runner = async args => {
+    const q = args.find(a => a.startsWith('q='))
+    if (!q) return answer({ data: { viewer: { login: 'jl' }, mine: { nodes: [node(1, 'jl')] }, review: { nodes: [] }, reviewed: { nodes: [] } } })
+    asked.push(q.slice(2))
+    return answer({ data: { search: { nodes: [node(1, 'jl'), node(2, 'renovate')] } } })
+  }
+  const r = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: ['jl', 'renovate[bot]'], repos: ['jl/gad'] })
+  assert.deepEqual(asked, ['is:pr is:open archived:false author:app/renovate repo:jl/gad'])
+  assert.deepEqual(r.prs.map(p => [p.number, p.mine, p.watched ?? false]), [[1, true, false], [2, false, true]])
+  const plain = await forgeClient({ run: runner, log: quiet }).fetch('gh', 'github.com', undefined, { authors: ['jl'], repos: ['jl/gad'] })
+  assert.equal(plain.prs.length, 1)
+  assert.equal(asked.length, 1, 'only your own name searches nothing more')
+})
+
+test('GitLab: MRs opened by a watched name are read per project, and a project that fails is skipped', async () => {
+  const paths: string[] = []
+  const mr = { iid: 9, project_id: 4, web_url: 'https://gitlab.example.com/platform/api/-/merge_requests/9', author: { username: 'renovate-bot' }, references: { full: 'platform/api!9' } }
+  const runner: Runner = async args => {
+    const path = args.at(-1) ?? ''
+    paths.push(path)
+    if (path === 'user') return answer({ username: 'jl' })
+    if (path.startsWith('projects/platform%2Fapi/merge_requests?')) return answer([mr])
+    if (path.startsWith('projects/broken')) return { ok: false, out: '', err: 'glab: 404 Not Found', exit: 1 }
+    return answer(path.startsWith('merge_requests') ? [] : {})
+  }
+  const warned: unknown[][] = []
+  const r = await forgeClient({ run: runner, log: { ...quiet, warn: (...a: unknown[]) => warned.push(a) } }).fetch('gl', 'gitlab.example.com', undefined, { authors: ['jl', 'renovate-bot'], repos: ['broken/one', 'platform/api'] })
+  assert.equal(r.ok, true)
+  assert.deepEqual(r.prs.map(p => [p.repo, p.number, p.mine, p.watched ?? false]), [['platform/api', 9, false, true]])
+  assert.ok(paths.some(p => p.startsWith('projects/platform%2Fapi/merge_requests?state=opened&author_username=renovate-bot')))
+  assert.ok(!paths.some(p => p.includes('author_username=jl')))
+  assert.equal(warned[0]?.[0], 'pages not fetched')
 })
 
 test('onPath: finds an executable in a PATH folder', () => {

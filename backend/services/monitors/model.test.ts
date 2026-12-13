@@ -94,6 +94,7 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     forge: { fetch: async (forge, h) => (calls.push(['fetch', forge, h]), host([PR, OTHER])) },
     spawn: ((cmd: string, args: readonly string[], opts: { cwd?: string }) => (calls.push(['spawn', cmd, args, opts.cwd]), child(0, 'started job 1'))) as unknown as MonitorsWorld['spawn'],
     settings: () => settings,
+    saveSettings: values => void Object.assign(settings, values),
     claude: () => '/bin/claude',
     plugin: () => true,
     pipelines: {
@@ -506,7 +507,7 @@ test('auto-start: none for a PR someone else opened, one older than the days, or
   const { dir, done } = fresh()
   try {
     cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
-    const theirs = { ...PR, number: 78, url: 'https://github.com/jl/gad/pull/78', mine: false, review: true }
+    const theirs = { ...PR, number: 78, url: 'https://github.com/jl/gad/pull/78', author: 'sam', mine: false, review: true }
     const old = { ...PR, number: 79, url: 'https://github.com/jl/gad/pull/79', createdAt: NOW - 7 * DAY }
     const young = { ...PR, number: 80, url: 'https://github.com/jl/gad/pull/80', createdAt: NOW - 7 * DAY + 60_000 }
     const { w, calls } = autoWorld(dir, [theirs, old, young])
@@ -518,6 +519,35 @@ test('auto-start: none for a PR someone else opened, one older than the days, or
     await m.refresh()
     assert.equal(off.calls.filter(c => c[0] === 'spawn').length, 0)
     assert.equal(m.data.autoWaits.size, 0)
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: with no names yet, your login is saved as the one name and your PRs start', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const { w, calls, settings } = autoWorld(dir, [PR])
+    await monitors(w, () => [], () => []).refresh()
+    assert.deepEqual(settings['monitors.autoStartAuthors'], ['jl'])
+    assert.deepEqual(spawnedFor(calls), [PR.url])
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: only PRs opened by a name on the list, a bot’s included, and the read asks for them in your repos', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const bot = { ...PR, number: 90, url: 'https://github.com/jl/gad/pull/90', author: 'renovate', mine: false, watched: true as const }
+    const asked: unknown[] = []
+    const made = world(dir, { forge: { fetch: async (_f, _h, _b, watching) => (asked.push(watching), host([PR, bot])) } })
+    Object.assign(made.settings, { 'monitors.autoStart': true, 'monitors.autoStartDays': 7, 'monitors.autoStartAuthors': ['renovate[bot]'] })
+    await monitors(made.w, () => [], () => []).refresh()
+    assert.deepEqual(spawnedFor(made.calls), [bot.url])
+    assert.deepEqual(asked[0], { authors: ['renovate[bot]'], repos: ['jl/gad'] })
   } finally {
     done()
   }
