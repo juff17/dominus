@@ -17,8 +17,8 @@ export function open(id: string, argv: string[], cwd: string, cols: number, rows
   if (!argv.length) argv = [process.env.SHELL || 'bash', '-l']
   const env: NodeJS.ProcessEnv = { ...process.env, TERM: 'xterm-256color', COLORTERM: 'truecolor' }
   delete env.ELECTRON_RUN_AS_NODE
-  const gone = !existsSync(cwd)
-  const child = spawn('python3', ['-I', join(import.meta.dirname, 'ptybridge.py'), ...argv], { cwd: gone ? homedir() : cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }) as unknown as ChildProcessByStdio<Writable, Readable, Readable>
+  const gone = cwd !== '' && !existsSync(cwd)
+  const child = spawn('python3', ['-I', join(import.meta.dirname, 'ptybridge.py'), ...argv], { cwd: gone || !cwd ? homedir() : cwd, env, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }) as unknown as ChildProcessByStdio<Writable, Readable, Readable>
   const ctl = (child.stdio as unknown as Writable[])[3]
   const t: Term = { child, ctl }
   terms.set(id, t)

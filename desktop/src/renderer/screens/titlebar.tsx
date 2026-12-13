@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { D, type Screen, useNav } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
+import { toggleTermPanel, useTermPanel } from './termpanel.tsx'
 
 const NAME: Record<Screen, string> = {
   board: 'Board',
@@ -31,6 +32,7 @@ function WinButton({ label, d, onClick, isClose = false }: { label: string; d: s
 export function TitleBar() {
   const { route } = useNav()
   const [isMaximized, setMaximized] = useState(false)
+  const { isOpen } = useTermPanel()
   useEffect(() => {
     void D().win.isMaximized().then(setMaximized)
     return D().win.onMaximized(setMaximized)
@@ -42,6 +44,9 @@ export function TitleBar() {
         <span class="ellipsis">{NAME[route.screen]}</span>
       </span>
       <div class="win-btns">
+        <button type="button" class={`win-btn${isOpen ? ' on' : ''}`} aria-label="Terminal" aria-pressed={isOpen} title="Terminal (Ctrl+`)" onClick={toggleTermPanel}>
+          <Icon d={ICON.terminal} size={15} />
+        </button>
         <WinButton label="Minimize" d={MINIMIZE} onClick={() => D().win.minimize()} />
         <WinButton label={isMaximized ? 'Restore' : 'Maximize'} d={isMaximized ? RESTORE : MAXIMIZE} onClick={() => D().win.maximize()} />
         <WinButton label="Close" d={CLOSE} onClick={() => D().win.close()} isClose />

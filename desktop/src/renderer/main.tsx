@@ -13,6 +13,7 @@ import { NewAgent } from './screens/newagent.tsx'
 import { Palette } from './screens/palette.tsx'
 import { Session } from './screens/session.tsx'
 import { Settings } from './screens/settings.tsx'
+import { TermPanel } from './screens/termpanel.tsx'
 import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
@@ -109,6 +110,7 @@ function App() {
             <Screen />
           </div>
         </div>
+        <TermPanel />
         {dialog === 'newAgent' && <NewAgent />}
         {dialog === 'palette' && <Palette />}
         {question && <AskDialog key={question.text} q={question} />}
