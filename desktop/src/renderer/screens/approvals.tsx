@@ -26,7 +26,7 @@ type DiffFile = { path: string; old?: string; status: string; add?: number; del?
 type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: boolean }
 
 const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!' }
-const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move' }
+const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete' }
 
 const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
   const pr = 'pr' in p ? p.pr : null
@@ -378,7 +378,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           </button>
         ) : (
           <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
-            Reject
+            {p.kind === 'worktree' ? 'Keep' : 'Reject'}
           </button>
         )}
         {p.canAlways && !p.notice && (

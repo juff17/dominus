@@ -1,0 +1,264 @@
+import { readdirSync, realpathSync, statSync } from 'node:fs'
+import { basename, dirname, join, resolve } from 'node:path'
+import type { Agent } from '../agents/classify.ts'
+import { withLockSync } from '../core/lock.ts'
+import { type Logger, errorMessage } from '../core/log.ts'
+import type { RunResult } from '../core/proc.ts'
+import { readStateFile, writeStateFile } from '../core/state-file.ts'
+import { t } from '../core/text.ts'
+import type { Settings } from '../settings/catalog.ts'
+import { type AgentPr, prRef } from './monitors/agent-prs.ts'
+import type { MergedPr } from './monitors/merges.ts'
+import { sameUrl } from './monitors/rows.ts'
+import type { Result } from './result.ts'
+import { loadNotes, prBase, setNotes } from './watchers/babysit.ts'
+
+export type { MergedPr }
+
+type Log = Pick<Logger, 'debug' | 'info' | 'warn' | 'error'>
+export type Git = (args: string[]) => RunResult
+
+export type WorktreeOutcome =
+  | { kind: 'off' | 'none' }
+  | { kind: 'removed'; worktree: string; branch: string }
+  | { kind: 'kept'; worktree: string; lost: string[] }
+  | { kind: 'failed'; worktree: string; err: string }
+
+export type WorktreeWorld = {
+  settings: () => Settings
+  git: Git
+  note: (title: string, message: string, session: string) => void
+  log: Log
+}
+
+const LOCK_STALE_MS = 30_000
+
+export function babysitNotes(pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): string[] {
+  const base = prBase({ host: pr.host, project: pr.repo }, pr.number)
+  const name = basename(base)
+  let names: string[]
+  try {
+    names = readdirSync(dirname(base))
+  } catch {
+    return []
+  }
+  return names
+    .filter(f => f.startsWith(`${name}.`) && f.endsWith('.notes.json'))
+    .map(f => join(dirname(base), f))
+    .sort()
+}
+
+export const notesSession = (path: string, pr: Pick<MergedPr, 'host' | 'repo' | 'number'>): string =>
+  basename(path).slice(basename(prBase({ host: pr.host, project: pr.repo }, pr.number)).length + 1, -'.notes.json'.length)
+
+export const real = (p: string): string => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return resolve(p)
+  }
+}
+
+const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false
+
+function listedBranch(git: Git, clone: string, worktree: string): string | null {
+  const r = git(['-C', clone, 'worktree', 'list', '--porcelain'])
+  if (!r.ok) return null
+  let at: string | null = null
+  for (const line of r.out.split('\n')) {
+    if (line.startsWith('worktree ')) at = real(line.slice('worktree '.length))
+    else if (line.startsWith('branch ') && at === worktree) return line.slice('branch refs/heads/'.length)
+  }
+  return null
+}
+
+const count = (r: RunResult): number => (r.ok ? Number(r.out.trim()) || 0 : 0)
+
+export function whatWouldBeLost(git: Git, worktree: string, lease: string | undefined): string[] | null {
+  const status = git(['-C', worktree, 'status', '--porcelain'])
+  const ahead = git(['-C', worktree, 'rev-list', '--count', 'HEAD', '--not', '--remotes', ...(lease ? [lease] : [])])
+  if (!status.ok || !ahead.ok) return null
+  const dirty = status.out.split('\n').filter(l => l.trim()).length
+  const unpushed = count(ahead)
+  return [...(dirty ? [t('monitors.merged.uncommitted', { n: dirty })] : []), ...(unpushed ? [t('monitors.merged.unpushed', { n: unpushed })] : [])]
+}
+
+export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
+  if (!w.settings()['prBabysit.removeWorktree']) return { kind: 'off' }
+  return withLockSync(`${path}.cleanup.lock`, { staleMs: LOCK_STALE_MS, log: w.log }, () => cleanLocked(pr, path, w))
+}
+
+const babysitBranch = (pr: Pick<MergedPr, 'forge' | 'number'>): string => `babysit-${pr.forge === 'gl' ? 'MR' : 'PR'}${pr.number}`
+
+function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
+  const notes = loadNotes(path)
+  if (!notes.worktree || !notes.clone) return { kind: 'none' }
+  const clone = real(notes.clone)
+  const worktree = real(notes.worktree)
+  if (notes.cleanup === 'removed') return { kind: 'removed', worktree, branch: babysitBranch(pr) }
+  const ours = basename(worktree) === `babysit-${pr.number}` && dirname(worktree) === join(clone, '.claude', 'worktrees')
+  const branch = ours && isDir(worktree) ? listedBranch(w.git, clone, worktree) : null
+  if (!branch || branch !== babysitBranch(pr)) {
+    w.log.info('babysit worktree skipped', { id: pr.url, path: worktree, why: ours ? 'not a babysit worktree now' : 'not made by babysit' })
+    return { kind: 'none' }
+  }
+  const lost = whatWouldBeLost(w.git, worktree, notes.lease_sha)
+  if (lost === null) {
+    w.log.error('babysit worktree not checked', { id: pr.url, path: worktree })
+    return { kind: 'failed', worktree, err: t('monitors.merged.unchecked') }
+  }
+  if (lost.length) {
+    if (notes.cleanup !== 'kept') {
+      const words = { ref: `${pr.repo}${prRef(pr.forge, pr.number)}`, path: worktree, lost: lost.join(t('monitors.merged.and')) }
+      w.note(t('monitors.merged.keptTitle', words), t('monitors.merged.keptMessage', words), notesSession(path, pr))
+      setNotes(path, ['cleanup=kept'])
+    }
+    w.log.info('babysit worktree kept', { id: pr.url, path: worktree, lost })
+    return { kind: 'kept', worktree, lost }
+  }
+  const removed = w.git(['-C', clone, 'worktree', 'remove', worktree])
+  if (!removed.ok) {
+    w.log.error('babysit worktree not removed', { id: pr.url, path: worktree, err: removed.err.trim() })
+    return { kind: 'failed', worktree, err: removed.err.trim() }
+  }
+  const deleted = w.git(['-C', clone, 'branch', '-D', branch])
+  if (!deleted.ok) w.log.warn('babysit branch not deleted', { id: pr.url, branch, err: deleted.err.trim() })
+  setNotes(path, ['cleanup=removed'])
+  w.log.info('babysit worktree removed', { id: pr.url, path: worktree, branch, ok: deleted.ok })
+  return { kind: 'removed', worktree, branch }
+}
+
+export function worktreeLine(o: WorktreeOutcome): string {
+  if (o.kind === 'removed') return t('monitors.merged.lineRemoved', { path: o.worktree, branch: o.branch })
+  if (o.kind === 'kept') return t('monitors.merged.lineKept', { path: o.worktree, lost: o.lost.join(t('monitors.merged.and')) })
+  if (o.kind === 'failed') return t('monitors.merged.lineFailed', { path: o.worktree, err: o.err })
+  return ''
+}
+
+export type Closable = 'yes' | 'busy' | 'never'
+
+export type CleanupWorld = WorktreeWorld & {
+  agents: () => readonly Agent[]
+  prsOf: (a: Agent) => AgentPr[]
+  closable: (a: Agent) => Closable
+  close: (a: Agent) => Promise<Result>
+  babysitLive: (pr: MergedPr, session: string) => boolean
+  file: string
+  now: () => number
+}
+
+export type MergeCleanup = {
+  merged: (pr: MergedPr) => Promise<void>
+  tick: () => Promise<void>
+}
+
+type Saved = { matched: Record<string, string[]>; merged: Record<string, number> }
+
+const KEEP_MERGED_MS = 7 * 24 * 3600_000
+
+const parseSaved = (v: unknown): Saved => {
+  const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
+  const obj = (x: unknown): Record<string, unknown> => (typeof x === 'object' && x !== null && !Array.isArray(x) ? (x as Record<string, unknown>) : {})
+  return {
+    matched: Object.fromEntries(Object.entries(obj(o.matched)).flatMap(([k, urls]) => (Array.isArray(urls) ? [[k, urls.filter((u): u is string => typeof u === 'string')]] : []))),
+    merged: Object.fromEntries(Object.entries(obj(o.merged)).filter((e): e is [string, number] => typeof e[1] === 'number')),
+  }
+}
+
+export function mergeCleanup(w: CleanupWorld): MergeCleanup {
+  const saved = readStateFile({ file: w.file, parse: parseSaved, log: w.log, unreadable: 'merge cleanup file unreadable' })
+  const matched = new Map(Object.entries(saved.matched).map(([id, urls]) => [id, new Set(urls)]))
+  const merged = new Map(Object.entries(saved.merged))
+  const done = new Set<string>()
+  let closing: Promise<void> | null = null
+  let said = ''
+
+  const save = () => {
+    const now = w.now()
+    for (const [url, at] of merged) if (now - at > KEEP_MERGED_MS) merged.delete(url)
+    const next = JSON.stringify({ v: 1, matched: Object.fromEntries([...matched].map(([id, urls]) => [id, [...urls].sort()])), merged: Object.fromEntries(merged) })
+    if (next === said) return
+    try {
+      writeStateFile(w.file, JSON.parse(next))
+      said = next
+    } catch (err) {
+      w.log.warn('merge cleanup file not written', { path: w.file, err: errorMessage(err) })
+    }
+  }
+
+  function track(agents: readonly Agent[]): void {
+    const here = new Set(agents.map(a => a.id))
+    for (const id of matched.keys()) if (!here.has(id)) matched.delete(id)
+    for (const id of done) if (!here.has(id)) done.delete(id)
+    for (const a of agents) {
+      if (done.has(a.id)) continue
+      const prs = w.prsOf(a)
+      if (!prs.length) continue
+      const had = matched.get(a.id) ?? new Set<string>()
+      for (const p of prs) had.add(sameUrl(p.url))
+      matched.set(a.id, had)
+    }
+  }
+
+  async function closeMerged(): Promise<void> {
+    if (!w.settings()['hub.closeMerged']) {
+      if (matched.size) {
+        matched.clear()
+        save()
+      }
+      return
+    }
+    const agents = w.agents()
+    track(agents)
+    for (const a of agents) {
+      const urls = matched.get(a.id)
+      if (!urls?.size || ![...urls].every(u => merged.has(u))) continue
+      const can = w.closable(a)
+      if (can === 'busy') continue
+      matched.delete(a.id)
+      done.add(a.id)
+      const prs = [...urls].sort()
+      if (can === 'never') {
+        w.log.info('merged session not closed', { id: a.id, prs, why: 'nothing to close' })
+        continue
+      }
+      try {
+        const r = await w.close(a)
+        if (r.isOk) w.log.info('merged session closed', { id: a.id, title: a.title, prs })
+        else w.log.warn('merged session not closed', { id: a.id, prs, err: r.message })
+      } catch (err) {
+        w.log.error('merged session not closed', { id: a.id, prs, err: errorMessage(err) })
+      }
+    }
+    save()
+  }
+
+  const tick = (): Promise<void> => {
+    closing ??= closeMerged().finally(() => {
+      closing = null
+    })
+    return closing
+  }
+
+  return {
+    tick,
+    merged: async pr => {
+      const v = w.settings()
+      if (!v['hub.closeMerged'] && !v['prBabysit.removeWorktree']) return
+      w.log.info('pr merged', { id: pr.url })
+      if (v['hub.closeMerged']) {
+        merged.set(sameUrl(pr.url), w.now())
+        save()
+        await tick()
+      }
+      for (const path of babysitNotes(pr)) {
+        if (w.babysitLive(pr, notesSession(path, pr))) continue
+        try {
+          cleanBabysitWorktree(pr, path, w)
+        } catch (err) {
+          w.log.error('babysit worktree not cleaned', { id: pr.url, path, err: errorMessage(err) })
+        }
+      }
+    },
+  }
+}

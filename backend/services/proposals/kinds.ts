@@ -5,8 +5,9 @@ import { notice } from './notice.ts'
 import { open } from './open.ts'
 import { comment, general } from './review.ts'
 import type { Kind } from './types.ts'
+import { worktree } from './worktree.ts'
 
-export const KINDS: readonly Kind[] = [...BABYSIT_KINDS, open, comment, general, jira, notice]
+export const KINDS: readonly Kind[] = [...BABYSIT_KINDS, open, comment, general, jira, notice, worktree]
 
 export const kindNamed = (name: string): Kind | undefined => KINDS.find(k => k.kinds.includes(name))
 

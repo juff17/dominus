@@ -8,7 +8,7 @@ import { processes } from '../core/procfs.ts'
 import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
 import { jsonCall } from '../core/forge.ts'
-import { run } from '../core/proc.ts'
+import { run, runSync } from '../core/proc.ts'
 import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
@@ -22,6 +22,13 @@ import { type Monitors, monitors, monitorsWorld } from '../services/monitors/mod
 import { attachDefaults, effortChoices, logsDefaults } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
 import { row } from '../settings/catalog.ts'
+import { writeNote } from '../services/notes.ts'
+import { closeQuestion } from '../services/agents.ts'
+import { mergeCleanup } from '../services/merge-cleanup.ts'
+import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
+import type { HostResult } from '../services/monitors/forge.ts'
+import { mergeWatch } from '../services/monitors/merges.ts'
+import { servicesOf } from './agents.ts'
 
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
 const choicesOf = (key: 'monitors.logs.level' | 'monitors.logs.for'): string[] => row(key).choices.map(c => c.value)
@@ -57,6 +64,7 @@ export function openMonitors(ctx: Context): Monitors {
     log.info('prs read after open', { id: p.id, forge })
     void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
+  watchMerges(ctx, m, log)
   autoWatcher({
     settings,
     hosts: () => m.data.hosts,
@@ -70,6 +78,59 @@ export function openMonitors(ctx: Context): Monitors {
     log,
   }).start()
   return m
+}
+
+const GIT_MS = 30_000
+
+function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>): void {
+  const svc = servicesOf(ctx)
+  const remotes = checkoutRemotes()
+  const call = forgeCall(jsonCall(run, 30_000))
+  const merges = mergeWatch({ call, log })
+  const cleanup = mergeCleanup({
+    settings,
+    git: args => runSync(['git', ...args], { timeout: GIT_MS }),
+    note: (title, message, session) => {
+      const a = ctx.agent(session)
+      writeNote(title, message, { session, pane: a?.pane?.pane ?? '', pid: a?.pid ?? process.pid })
+    },
+    log,
+    agents: () => ctx.agents(),
+    prsOf: a => prsOfAgent(a, m.data.hosts, remotes),
+    closable: a => {
+      const q = closeQuestion(a, '')
+      if (q.refuse === undefined) return 'yes'
+      return a.state === 'working' || a.state === 'needs' ? 'busy' : 'never'
+    },
+    close: a => svc.close(a, ''),
+    babysitLive: (pr, session) => m.running().some(r => r.kind === 'pr' && r.m.agent.id === session && r.m.state !== 'ended' && sameUrl(r.url) === sameUrl(pr.url)),
+    file: join(monitorsDir(), 'merge-cleanup.json'),
+    now: Date.now,
+  })
+  let seen: readonly HostResult[] | null = null
+  let busy = false
+  setInterval(() => {
+    if (busy) return
+    const v = settings()
+    if (!v['hub.closeMerged'] && !v['prBabysit.removeWorktree']) {
+      seen = null
+      return
+    }
+    const hosts = m.data.hosts
+    busy = true
+    const step = async () => {
+      if (hosts !== seen) {
+        seen = hosts
+        for (const pr of await merges.seen(hosts)) await cleanup.merged(pr)
+      }
+      await cleanup.tick()
+    }
+    step()
+      .catch(err => log.error('merge cleanup failed', { err: errorMessage(err) }))
+      .finally(() => {
+        busy = false
+      })
+  }, POLL_TICK_MS).unref()
 }
 
 const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; why?: unknown; err?: unknown; until?: number }) => ({

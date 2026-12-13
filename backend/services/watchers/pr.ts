@@ -1,17 +1,20 @@
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { basename, resolve } from 'node:path'
+import { resolve } from 'node:path'
 
 import { ApiError, AuthError, CLI, loginHint, parsePrUrl, parseRemote, quote } from '../../core/forge.ts'
-import { writeAtomic } from '../../core/json.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
 import { type Notes, NotesError, type Outcome, type Tell, expire, loadNotes, notesPath, outcomes, prBase, prKey, setNotes, showNotes, supersede } from './babysit.ts'
 import { cli, sessionOr } from './cli.ts'
 import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes, callFor, duration, forgeFor, progress, stages } from './forge.ts'
-import { ShapeError, filled, isDict, items, need, opt, parseJson, show, textIn } from './reply.ts'
+import { ShapeError, filled, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import type { HostResult } from '../monitors/forge.ts'
+import type { Git } from '../merge-cleanup.ts'
+import { cleanedWorktree } from './pr-cleanup.ts'
+import { takeLock } from './pr-lock.ts'
+
+export { TAKEOVER_S, holderPath, isWatcher, takeLock } from './pr-lock.ts'
 import type { Rule } from '../../settings/rows.ts'
 import {
   type Emit,
@@ -36,13 +39,11 @@ import {
   settings,
   sleepS,
   stoppedByUser,
-  takeLock as takePidLock,
   trayNote,
 } from './shared.ts'
 
 export const LOG = logger('watch_pr')
 export const COMMAND = 'dominus-watch-pr'
-const ENTRY = 'services/watchers/pr.ts'
 
 export type Comment = { id: unknown; author: unknown; where: unknown; body: unknown; url: unknown; resolved: unknown; thread?: unknown }
 export type Review = { id: unknown; author: unknown; state: unknown; url: unknown }
@@ -493,63 +494,6 @@ export async function findRemote(forge: Pick<Forge, 'host' | 'project'>, cwd: st
   return byPath.size === 1 ? [...byPath][0] : null
 }
 
-export const TAKEOVER_S = 10
-
-export const holderPath = (base: string): string => `${base}.lock-holder`
-
-export function isWatcher(pid: number, session: string, readArgv: (pid: number) => string[] = p => readFileSync(`/proc/${p}/cmdline`, 'utf8').split('\0')): boolean {
-  let argv: string[]
-  try {
-    argv = readArgv(pid)
-  } catch {
-    return false
-  }
-  const named = argv.some(a => a.endsWith(ENTRY) || basename(a) === 'watch_pr.py')
-  return named && (argv.includes(`--session=${session}`) || argv.some((a, i) => a === '--session' && argv[i + 1] === session))
-}
-
-export async function takeLock(base: string, session: string, sleep: Sleep = sleepS, waitS = TAKEOVER_S): Promise<Held | null> {
-  const path = `${base}.lock`
-  let lock = takePidLock(path)
-  if (!lock) {
-    let held: unknown
-    try {
-      held = JSON.parse(readFileSync(holderPath(base), 'utf8'))
-    } catch {
-      held = {}
-    }
-    if (!isDict(held) || held.session !== session) return null
-    lock = await takeOver(path, held.pid, session, sleep, waitS)
-  }
-  if (lock) {
-    try {
-      writeAtomic(holderPath(base), JSON.stringify({ session, pid: process.pid }))
-    } catch (err) {
-      LOG.warn('lock holder not written', { path: holderPath(base), ...errFields(err) })
-    }
-  }
-  return lock
-}
-
-async function takeOver(path: string, pid: unknown, session: string, sleep: Sleep, waitS: number): Promise<Held | null> {
-  if (typeof pid === 'number' && Number.isInteger(pid) && pid !== process.pid && isWatcher(pid, session)) {
-    try {
-      process.kill(pid, 'SIGTERM')
-      LOG.info('old watcher stopped', { pid, session })
-    } catch (err) {
-      LOG.warn('old watcher not stopped', { pid, session, ...errFields(err) })
-    }
-  }
-  const deadline = performance.now() + waitS * 1000
-  while (performance.now() < deadline) {
-    const lock = takePidLock(path)
-    if (lock) return lock
-    await sleep(0.2)
-  }
-  LOG.warn('old watcher kept the lock', { pid, session })
-  return null
-}
-
 export const APPROVAL_CHECK = 2
 export const FULL_READ_S = 300
 export const TOLD = new Set<string>()
@@ -583,6 +527,7 @@ export type PrDeps = {
   note?: Note
   hosts?: () => readonly HostResult[]
   now?: () => number
+  git?: Git
 }
 
 class Watch {
@@ -725,9 +670,17 @@ class Watch {
       if (!isSystemError(err)) throw err
       this.log.warn('proposals not expired', errFields(err))
     }
-    this.emit(show(snap.state), show(snap.url))
+    this.emit(show(snap.state), show(snap.url) + (snap.state === 'merged' ? this.cleaned(show(snap.url)) : ''))
     this.log.info('watch ended', { state: snap.state, expired: expired.length })
     return 0
+  }
+
+  cleaned(url: string): string {
+    if (!this.path) return ''
+    const forge = this.forge.cli === CLI.gh ? 'gh' : 'gl'
+    const pr = { forge, host: this.forge.host, repo: this.forge.project, number: this.n, url, head: '' } as const
+    const note = this.deps.note ?? ((title: string, message: string) => void trayNote(title, message, LOG))
+    return cleanedWorktree({ pr, notesFile: notesPath(this.base, this.args.session ?? ''), note, log: this.log, git: this.deps.git })
   }
 
   async waitForApprovals(): Promise<void> {
@@ -759,7 +712,7 @@ function spec(): Spec {
       { flags: ['--stuck-after'], dest: 'stuck_after', int: true, dflt: stuck, help: `minutes a job may wait for a runner before [stuck] (default ${stuck}, from Settings)` },
       { flags: ['--session'], dest: 'session', help: 'babysit session id; reuse it on every re-arm (default: $CLAUDE_CODE_SESSION_ID; required unless --once)' },
       { flags: ['--once'], dest: 'once', kind: 'flag', help: 'poll once and print events; no lock, state not saved' },
-      { flags: ['--set'], dest: 'set', kind: 'append', metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote; empty VALUE clears it), print what is saved, and exit; repeatable' },
+      { flags: ['--set'], dest: 'set', kind: 'append', metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup; empty VALUE clears it), print what is saved, and exit; repeatable' },
     ],
   }
 }

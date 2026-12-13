@@ -951,7 +951,7 @@ test('proposals made through the API: an agent proposes, may not approve what as
   assert.ok((await call('GET', '/v1/proposals', undefined, mcp)).body.proposals.some(p => p.id === again.body.id))
   const self = await call('POST', `/v1/proposals/${again.body.id}/self-approve`, {}, mcp)
   assert.deepEqual([self.status, self.body.type], [403, 'policy'])
-  assert.equal((await call('POST', '/v1/proposals', { kind: 'merge' }, mcp)).status, 422)
+  for (const kind of ['merge', 'worktree']) assert.deepEqual(await call('POST', '/v1/proposals', { kind, path: '/r/a/.claude/worktrees/x', repo: '/r/a', branch: 'x' }, mcp).then(r => [r.status, r.body.errors?.[0]?.field]), [422, 'kind'])
   assert.equal((await call('POST', '/v1/proposals', { kind: 'jira', ticket: 'ENG-7' }, mcp)).body.errors[0].field, 'body')
   assert.equal((await post('/v1/proposals', { kind: 'jira', ticket: 'ENG-7', body: 'x' })).status, 403)
   assert.equal((await post(`/v1/proposals/${again.body.id}/withdraw`)).status, 403)

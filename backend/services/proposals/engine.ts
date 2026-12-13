@@ -27,6 +27,7 @@ export function policyOf(kind: string, settings: Record<string, unknown>): Polic
   const v = settings[`approvals.${kind}`]
   if (kind === 'reply') return v === 'post' ? 'auto' : v === 'off' ? 'off' : v === 'agent' ? 'agent' : 'ask'
   if (kind === 'retry' || kind === 'manual' || kind === 'push' || kind === 'move' || kind === 'open') return v === 'auto' || v === 'agent' ? v : 'ask'
+  if (kind === 'worktree') return v === 'auto' ? 'auto' : 'ask'
   return 'ask'
 }
 
@@ -265,7 +266,7 @@ export function engine(w: World): Engine {
   async function propose(req: Record<string, unknown>, who: Who): Promise<Proposed> {
     const name = typeof req.kind === 'string' ? req.kind : ''
     const kind = w.kind(name)
-    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira, notice`, 'kind')
+    if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira, notice, worktree`, 'kind')
     const cx = proposeCx()
     let policy = policyOf(name, cx.settings)
     if (policy === 'off') throw new ProposeError(422, 'kind-off', `Settings > Approvals turns ${name} off`)

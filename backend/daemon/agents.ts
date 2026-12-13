@@ -7,7 +7,9 @@ import { type TaskSpec, launch } from '../agents/launch.ts'
 import { type Image, imageList } from '../core/images.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
 import { CLAUDE_DIR, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
-import { type Runner, run as runProc } from '../core/proc.ts'
+import { type Runner, run as runProc, runSync } from '../core/proc.ts'
+import { type CloseWorld, cleanSessionTree } from '../services/close-cleanup.ts'
+import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
@@ -27,7 +29,29 @@ const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts
 
 export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
-  return agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) })
+  return withTreeCleanup(ctx, agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) }))
+}
+
+const GIT_MS = 30_000
+
+function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
+  const w: CloseWorld = {
+    settings,
+    git: args => runSync(['git', ...args], { timeout: GIT_MS }),
+    agents: () => ctx.agents(),
+    propose: (req, session) => sharedEngine().propose(req, { session, pane: '', tmux: '' }),
+    log: ctx.log,
+  }
+  return {
+    ...svc,
+    close: async (a, place, before) => {
+      const r = await svc.close(a, place, before)
+      if (!r.isOk) return r
+      const tree = await cleanSessionTree(a, w)
+      const said = tree.kind === 'removed' ? t('hub.notes.treeRemoved', { path: tree.path }) : tree.kind === 'asked' ? t('hub.notes.treeAsked', { path: tree.path }) : ''
+      return said ? { ...r, message: [r.message, said].filter(Boolean).join(' ') } : r
+    },
+  }
 }
 
 function need(ctx: Context, id: string): Agent {

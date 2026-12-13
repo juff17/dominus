@@ -66,6 +66,8 @@ function waiting(id: string): Proposal {
 }
 
 
+const HUB_ONLY: ReadonlySet<string> = new Set(['worktree'])
+
 const isLive = (p: Proposal): boolean => p.kind === 'open' && (p.status === 'pending' || p.status === 'failed')
 const git = { exec: runExec }
 
@@ -205,6 +207,7 @@ export function proposalRoutes(ctx: Context): Route[] {
     route('POST', '/v1/proposals', 'propose', async req => {
       const a = needCaller(req)
       const o = objectBody(await req.body())
+      if (HUB_ONLY.has(String(o.kind))) throw invalid('kind', t('desktop.api.hubOnlyKind', { kind: String(o.kind) }))
       let made: Awaited<ReturnType<typeof eng.propose>>
       try {
         made = await eng.propose(o, whoOf(a))

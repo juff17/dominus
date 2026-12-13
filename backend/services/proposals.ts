@@ -11,7 +11,7 @@ const log = logger('approvals')
 
 export type AlwaysSetting =
   | readonly ['approvals.reply', 'post']
-  | readonly ['approvals.push' | 'approvals.rebase' | 'approvals.rebaseConflict' | 'approvals.open' | 'approvals.retry' | 'approvals.manual' | 'approvals.move', 'auto']
+  | readonly ['approvals.push' | 'approvals.rebase' | 'approvals.rebaseConflict' | 'approvals.open' | 'approvals.retry' | 'approvals.manual' | 'approvals.move' | 'approvals.worktree', 'auto']
 const ALWAYS: Record<string, AlwaysSetting> = {
   reply: ['approvals.reply', 'post'],
   push: ['approvals.push', 'auto'],
@@ -19,6 +19,7 @@ const ALWAYS: Record<string, AlwaysSetting> = {
   retry: ['approvals.retry', 'auto'],
   manual: ['approvals.manual', 'auto'],
   move: ['approvals.move', 'auto'],
+  worktree: ['approvals.worktree', 'auto'],
 }
 export function alwaysSetting(p: Proposal): AlwaysSetting | null {
   if (p.kind === 'push' && (p.rebase === 'clean' || p.rebase === 'conflict') && !p.fresh) return [REBASE_SETTING[p.rebase], 'auto']
