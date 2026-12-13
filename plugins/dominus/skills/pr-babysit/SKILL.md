@@ -45,7 +45,8 @@ The watcher and the proposals share this session's id by themselves.
 
 - Never push, merge, or force anything to the remote yourself. A push goes
   out only through the `propose_push` tool (step 6).
-- Commit only in the babysit worktree, on the local `babysit/<number>` branch.
+- Commit only in the babysit worktree, on its local `babysit-PR<number>` or
+  `babysit-MR<number>` branch.
 - Never reply to comments except through the `propose_reply` tool. Never
   resolve or react to them.
 - Retry or play jobs, and approve deployments, only through a proposal.
@@ -108,8 +109,9 @@ With no `Attach options` line, watch everything until it merges.
 ## 2. Start the watcher
 
 Several babysitters can run on the same repo at once, one per PR. Each one
-works only in its own worktree, on its own local branch `babysit/<number>`, so
-they never touch each other's files or the user's checkout.
+works only in its own worktree, on its own local branch, `babysit-PR<number>`
+for a GitHub PR or `babysit-MR<number>` for a GitLab MR, so they never touch
+each other's files or the user's checkout.
 
 Run this from the user's clone of the repo (or pass `-C <clone>`):
 
@@ -167,10 +169,14 @@ one; it may be the user's or another babysitter's.
    `git check-ignore -q .claude/worktrees/babysit-<number>` fails, append
    `.claude/worktrees/` to `$(git rev-parse --git-common-dir)/info/exclude`.
    That file is local to the clone, so no tracked file changes.
-3. `git worktree add -b babysit/<number> .claude/worktrees/babysit-<number> <head sha>`.
+3. `git worktree add -b <local> .claude/worktrees/babysit-<number> <head sha>`,
+   where `<local>` is `babysit-PR<number>` on GitHub and `babysit-MR<number>`
+   on GitLab (`babysit-PR42`, `babysit-MR17`).
    If that path or branch already exists from an earlier run, check that it
    has no uncommitted changes and no commits outside the PR, then reuse it
    after `git -C <worktree> reset --hard <head sha>`; otherwise ask the user.
+   A worktree from an earlier run may be on a branch named the old way.
+   Reuse it on that branch as it is, and never rename it.
 4. Confirm `git -C <worktree> rev-parse HEAD` equals the head sha. If not,
    stop and tell the user.
 5. Record the head sha as `lease_sha`. It is what the user's push compares
@@ -185,7 +191,7 @@ Then tell the user in 2 or 3 bullets: which PR, which worktree, what is watched.
 
 ### Getting changes back to the PR
 
-`babysit/<number>` is local only. Fixes and rebases are committed there, one
+The babysit branch is local only. Fixes and rebases are committed there, one
 commit per fix. Once lint and tests pass on everything you'd push, propose
 the push (step 6). Approving it runs
 
