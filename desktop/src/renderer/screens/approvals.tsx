@@ -507,13 +507,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   </h3>
                   <span class="grow" />
                   {diff.error && <span class="sub">{diff.error}</span>}
+                  <AllViewed done={files.filter(f => viewed.has(f.path)).length} total={files.length} set={markAllViewed} />
                   {files.length > 1 && (
-                    <>
-                      <AllViewed done={files.filter(f => viewed.has(f.path)).length} total={files.length} set={markAllViewed} />
-                      <button type="button" class="b b-line" onClick={() => setShut(shut.size ? new Set() : new Set(files.map(f => f.path)))}>
-                        {shut.size ? 'Expand all' : 'Collapse all'}
-                      </button>
-                    </>
+                    <button type="button" class="b b-line" onClick={() => setShut(shut.size ? new Set() : new Set(files.map(f => f.path)))}>
+                      {shut.size ? 'Expand all' : 'Collapse all'}
+                    </button>
                   )}
                   <LayoutSeg layout={layout} narrow={narrow} setLayout={setLayout} />
                 </div>
