@@ -110,18 +110,19 @@ in a release, the one-line installer runs it for you.
                                to start (sudo, once)
 
 The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
-whether to install the desktop app, then the editor it opens (with the
-desktop app only), restarting stopped agents, the default folder, and whether the agents the
-hub starts run in Claude Code's sandbox (on Ubuntu, with the AppArmor profile
-it needs: a copy of bwrap that Claude Code's managed sandbox.bwrapPath names;
-turned on later in Settings, run this again). dominusd, and the skills and hooks
-it needs from Claude Code (the dominus plugin in plugins/dominus/), are
-always installed, with the diagram-pane plugin (plugins/diagram-pane/) for
-the desktop app's Diagrams. Answers go to the hub's Settings and to
-~/.config/dominus/install.json, so a later run asks nothing. Nothing is
-installed until you approve the review, and your own Claude settings are
-never touched. The Ghostty workspace (ghostty/) isn't installed from here:
-ghostty/README.md says how.
+whether to install the desktop app, then the editor it opens and the terminal
+Show in opens agents in (both with the desktop app only), restarting stopped
+agents, the default folder, whether the agents the hub starts run in Claude
+Code's sandbox (on Ubuntu, with the AppArmor profile it needs: a copy of bwrap
+that Claude Code's managed sandbox.bwrapPath names; turned on later in
+Settings, run this again), and, optionally, the Jira login for Tickets.
+dominusd, and the skills and hooks it needs from Claude Code (the dominus
+plugin in plugins/dominus/), are always installed, with the diagram-pane
+plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to
+the hub's Settings and to ~/.config/dominus/install.json, so a later run asks
+nothing. Nothing is installed until you approve the review, and your own
+Claude settings are never touched. The Ghostty workspace (ghostty/) isn't
+installed from here: README.md › Ghostty workspace says how.
 
 Needs Node.js 24.15 or later in a checkout, built with TypeScript support
 (the hub runs on it), on PATH or from fnm. Ubuntu's own nodejs package has no
@@ -427,7 +428,7 @@ main() {
   echo "==> Done"
   if [[ $mode == install ]]; then
     echo "    The review above shows each gh and glab login, and the command for any that's missing."
-    echo "    Tickets' Jira login is in Settings › Tracker (or ./install.sh --reconfigure). README.md › Tokens has the details."
+    echo "    Tickets' Jira login is in Settings › Jira (or ./install.sh --reconfigure). README.md › Tokens has the details."
   fi
 }
 

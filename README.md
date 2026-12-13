@@ -3,47 +3,119 @@
 A home for your Claude Code agents. A desktop app shows every running
 session (what each one is doing, what needs you, the monitors they armed),
 your PRs and pipelines, the approvals agents propose, your Jira board and a
-todo list, all from one backend, `dominusd`. A Ghostty workspace (btop above tmux tabs) is where Claude's tabs
-run, and the desktop app shows and attaches to them. It also carries what
-Dominus needs from Claude Code, as one plugin: its skills, hooks and MCP
-server.
-
-## Layout
-
-| Folder | What's in it | Installed to |
-|---|---|---|
-| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
-| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
-| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
-| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
-| [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
-| [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
-| [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
-| [`scripts/`](scripts) | `release.sh`, which makes a release | |
-| [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
-| [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against | |
+todo list, all from one backend, `dominusd`. A Ghostty workspace (btop above
+tmux tabs) is where Claude's tabs run, and the desktop app shows and attaches
+to them. It also carries what Dominus needs from Claude Code, as one plugin:
+its skills, hooks and MCP server.
 
 ## Install
 
-Ubuntu or Kubuntu on x86-64. One command installs the newest release:
+### What you need
 
-```bash
-curl -fsSL https://github.com/juff17/dominus/releases/latest/download/install.sh | bash
-```
+- Ubuntu or Kubuntu on x86-64, and sudo.
+- A Claude account. The installer installs Claude Code if it's missing.
+- `gh` for GitHub, `glab` for GitLab, or both. The installer checks their logins but doesn't
+  install them: `sudo apt install gh glab`.
+- Git credentials that can push, such as an SSH key or a credential helper. Dominus pushes with
+  plain `git push`.
+- Optional: a Jira Cloud site, for the Tickets board.
+- Optional: Ghostty, for the [Ghostty workspace](#ghostty-workspace).
 
-It downloads the release, checks its sha256, unpacks it into `~/.local/share/dominus/versions/<version>`
-and runs its setup (below) once. A release brings its own Node 24 and Electron, so nothing needs
-building. Then `dominus` (in `~/.local/bin`) and the app menu's **Dominus** open the app.
+The installer brings everything else:
+
+- tmux, jq, ImageMagick and libsecret-tools from apt, plus bubblewrap and socat if you turn the
+  sandbox on.
+- Claude Code, from its own installer.
+- The Claude Code plugins: `dominus`, `diagram-pane`, and the official pr-review-toolkit and
+  playwright.
+- The desktop app, with its own Node 24 and Electron, so nothing needs building.
+
+### Steps
+
+1. Run the installer:
+
+   ```bash
+   curl -fsSL https://github.com/juff17/dominus/releases/latest/download/install.sh | bash
+   ```
+
+   It downloads the newest release, checks its sha256, unpacks it into
+   `~/.local/share/dominus/versions/<version>`, then starts the walkthrough.
+2. Answer the [walkthrough's pages](#the-walkthroughs-pages). Nothing is installed yet.
+3. Read the review. Like apt, it lists what's missing with versions and sizes, and it shows each
+   `gh` and `glab` login.
+4. Say yes. sudo asks once, and on Ubuntu once more for Electron's AppArmor profile.
+5. Do the steps in [After you install](#after-you-install).
+6. Open Dominus with `dominus` (in `~/.local/bin`) or **Dominus** in the app menu.
+
+### The walkthrough's pages
+
+1. **Install the desktop app?** dominusd and the `dominus` plugin are always installed. Unticking
+   the desktop app takes it out of the app menu.
+2. **Editor** the desktop app opens folders in: VS Code, Cursor, VSCodium, Zed, Sublime Text or
+   any command. Asked only with the desktop app.
+3. **Terminal** that Show in opens agents in: Ghostty, the terminal you're installing from, or any
+   other. Asked only with the desktop app.
+4. **Restart stopped background agents after a reboot?**
+5. **Default folder** where a new agent starts when nothing names one.
+6. **Sandbox:** run the agents Dominus starts in Claude Code's sandbox? Their commands can write
+   only in their own folder, can't read your keys or `.env` files, and reach the network through a
+   proxy.
+7. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
+   saving. Skip it and set it later in Settings › Jira. [Tokens](#tokens) lists the scopes.
+
+Your answers are kept:
+
+- Dominus's own settings go to its Settings, where you can change them in the desktop app.
+- The rest go to `~/.config/dominus/install.json`.
+- Updates don't run the walkthrough again. Running the curl line again asks only pages added since.
+- `~/.local/share/dominus/current/install.sh --reconfigure` asks every page again.
+
+### After you install
+
+1. **Log in to Claude Code.** If you haven't used it on this machine, run `claude` once and log
+   in. A Claude Code session that was open during the install needs `/reload-plugins` to load the
+   `dominus` plugin.
+2. **Log in to GitHub, GitLab or both**, on every host you'll list in Settings › GitHub and
+   Settings › GitLab:
+
+   ```bash
+   gh auth login                    # github.com; add --hostname for GitHub Enterprise
+   glab auth login --use-keyring    # gitlab.com; add --hostname for a self-managed GitLab
+   ```
+
+   - The review shows the command for each login that's missing.
+   - Settings › GitHub and Settings › GitLab show each host's login and have a **Log in** button.
+   - Don't export `GH_TOKEN`, `GITHUB_TOKEN` or `GITLAB_TOKEN` from your shell profile.
+     [Tokens](#tokens) says why.
+3. **Optional: ticket agents.** They change tickets through the Atlassian MCP server. Add it at
+   user scope, then run `/mcp` in Claude Code to sign in:
+
+   ```bash
+   claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com/v2/mcp
+   ```
+
+   The Tickets board itself needs the Jira token from the walkthrough's Jira page.
+4. **Optional: the Ghostty workspace.** Link it by hand, as [Ghostty workspace](#ghostty-workspace)
+   says.
+5. **Optional: log-watcher's Kibana links and deep dives.** Add the Elastic MCP connector once per
+   machine, as [elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md) says.
+
+Claude Code sends no desktop notifications. What needs you shows in the desktop app.
 
 ### Staying up to date
 
-- **`dominus`** checks for a newer release before it opens the app, installs it if there is one, then
-  opens the new version, the way Discord's launcher does.
-- **While the app is open** it checks once a day; a banner, **Dominus x.y.z is out**, has an
+- **`dominus`** checks for a newer release before it opens the app, and installs it first if
+  there is one.
+- **The open app** checks once a day and shows a **Dominus x.y.z is out** banner with an
   **Update** button.
 - **`dominus update`** does the same by hand: download, check, switch, update the Claude Code
-  plugins, restart dominusd and the app. Your agents keep running: Claude Code runs them, not
-  dominusd.
+  plugins, then restart dominusd and the app.
+- Your agents keep running through an update, because Claude Code runs them, not dominusd.
+- Two versions stay installed, the one in use and the newest other one, for `dominus rollback`.
+- If the app and dominusd run different versions, the app restarts dominusd once, then shows a
+  **Restart Dominus** banner.
+- If Claude Code still runs an older Dominus plugin, a banner says to update it and run
+  `/reload-plugins`.
 
 | Command | Does |
 | --- | --- |
@@ -55,193 +127,69 @@ building. Then `dominus` (in `~/.local/bin`) and the app menu's **Dominus** open
 | `dominus install <file>` | Install a release tarball from disk, as an update would |
 | `dominus version` | The version in use and dominusd's build |
 
-Two versions stay installed: the one in use and the newest other one, for `dominus rollback`.
-If the app and dominusd run different versions, the app restarts dominusd once, then shows a
-**Restart Dominus** banner. If Claude Code still runs an older Dominus plugin, a banner says to
-update it and run `/reload-plugins`.
-
-### Setup
-
-The install runs a short walkthrough (Inquirer, in the Verdigris colors) once. Updates don't run
-it again; running the curl line again asks only questions added since.
-
-- **Asks first, installs after.** It asks what to install (the desktop app), the editor the desktop
-  app opens folders in (VS Code, Cursor, VSCodium, Zed, Sublime Text or any command; only with the
-  desktop app), whether to restart stopped agents after a reboot, the default folder, and whether
-  the agents Dominus starts run in Claude Code's sandbox. `dominusd` and its plugin are always
-  installed. Then a review lists, like apt, what's missing: packages with versions and sizes,
-  Claude Code, the plugins, the desktop app. Nothing is installed until you say yes, and sudo asks
-  once (on Ubuntu, once more for Electron's AppArmor profile).
-- **Diagrams draw with Dominus's own Electron**, not a browser you install. The diagram-pane
-  plugin finds it through `~/.local/share/dominus/current` (`desktop/electron/electron` in a
-  release, `desktop/node_modules/electron/dist/electron` in a checkout) and runs
-  `plugins/diagram-pane/render/draw.mjs` in a hidden window to draw Mermaid (mermaid.js) or SVG to
-  a PNG, with the SVG layout check. The desktop app's Diagrams draws each one again from its
-  source, Mermaid with mermaid.js and SVG as is. So Electron is set up even with the desktop app
-  unticked: a checkout gets `desktop/node_modules`, and Ubuntu gets the profile below. With no
-  Electron, the plugin says it can't draw and gives the agent the source to show in a fence.
-- **AppArmor, once.** On Ubuntu 23.10 and later Electron needs an AppArmor profile to start, for
-  the desktop app and for diagrams alike. The installer writes `/etc/apparmor.d/dominus` for every
-  version at once (`~/.local/share/dominus/versions/*/desktop/electron/electron`), so updates need
-  no sudo.
-- **The sandbox on Ubuntu.** Ubuntu's AppArmor stops Claude Code's sandbox from running any
-  command, so with the sandbox on the installer copies bwrap to `/usr/local/libexec/dominus/bwrap`,
-  gives the copy its own AppArmor profile, and points every Claude Code sandbox at it with the
-  managed setting `sandbox.bwrapPath` (`/etc/claude-code/managed-settings.d/dominus.json`). Turn
-  the sandbox on later in Settings and run the installer once: until then a sandboxed agent
-  won't start, and says so.
-- **Answers are kept.** Dominus's own settings go to its Settings (change them in the desktop app
-  later), and the rest to `~/.config/dominus/install.json`. Unticking the desktop app takes it out
-  of the app menu.
-- **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` plugin and the
-  two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your settings,
-  skills and other plugins aren't touched. The `dominus` marketplace is
-  `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
-- **Your `.env`** (the Jira login for Tickets, set by the walkthrough or Settings › Jira) is `~/.config/dominus/.env` for a release, outside the
-  versions, so an update keeps it. In a checkout it stays the checkout's `.env`.
-
-### What's on disk
-
-```text
-~/.local/share/dominus/
-  versions/
-    0.1.0/            a release: backend, plugins, desktop app, Electron, Node 24
-    0.2.0/
-    dev -> checkout   only when you run from a checkout
-  current -> versions/0.2.0
-  backend -> current/backend
-~/.local/bin/dominus -> ~/.local/share/dominus/current/backend/bin/dominus
-```
-
-The plugin's hooks and skills reach the backend through `~/.local/share/dominus/backend`, which
-follows `current`. A folder of yours in the way at `~/.local/share/dominus` is moved to
-`~/.local/state/dominus/backups/<timestamp>/`.
-
-### Running from a checkout (dev mode)
-
-Needs Node.js 24.15 or later built with TypeScript support (`dominusd` runs on it; fnm
-works, Ubuntu's own `nodejs` package doesn't).
-
-```bash
-./install.sh                  # dev mode: this checkout becomes versions/dev, and current
-./install.sh --reconfigure    # asks every page again
-./install.sh --yes            # approves the review for you (no terminal)
-./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
-./install.sh --desktop        # only the desktop app: npm ci when its packages changed, then a build
-```
-
-- **Live.** `dominus`, the app menu, dominusd and the plugins run this checkout, so edits to the
-  backend apply at once. `dominus restart` rebuilds the desktop app from the checkout and restarts
-  it with dominusd, for backend and desktop changes alike. `npm start` in `desktop/` with
-  `DOMINUS_REPO=<checkout>` is the fast loop.
-- **No surprise updates.** In dev mode `dominus` skips the update check, and `dominus update`
-  refuses and says to `git pull`. `dominus use release` runs the newest installed release again;
-  `dominus use dev` comes back.
-- **The plugin** is a copy Claude Code makes when it installs it: after a pull that changes
-  `plugins/dominus/` (a new skill or hook), run `./install.sh` again, which updates it, then restart
-  Claude Code or run `/reload-plugins`. Install from the main checkout, not a worktree.
-- **An old install**, `~/.local/share/dominus` as a link to the checkout, becomes the folder above
-  the next time `./install.sh` runs, with the checkout as `versions/dev`. `~/.local/share/dominus-desktop`
-  goes: the app runs from `desktop/` now.
-- Overrides: `DOMINUS_TARGET=/path` with `--links` (a dry run that writes only under this, in place
-  of `$HOME`) · `DOMINUS_BACKUP=/path` (backup root) · `DOMINUS_HOME=/path` (where `dominus` keeps
-  versions) · `DOMINUS_LATEST_URL` (where it reads the newest release from).
-
-### Releasing
-
-A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
-user until a release is made. One command does it, on main and up to date:
-
-```bash
-scripts/release.sh minor      # or patch, major, 0.3.0
-```
-
-It bumps `VERSION`, the desktop app's and both plugins' versions, turns `## [Unreleased]` in
-`CHANGELOG.md` into the new version, runs `./test.sh`, commits and tags `vX.Y.Z`, builds the
-release from the tag (Node 24.15 and Electron included), pushes, uploads a draft GitHub Release
-and publishes it last, so nobody sees a half-uploaded one. Then it starts a new `## [Unreleased]`.
-Every change adds a line under `## [Unreleased]`.
-
-- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub;
-  `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
-- `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
-  upload failed.
-- **A hotfix while main has unreleased work:** fix it on main first, then
-  `git switch -c release-0.4 v0.4.0`, `git cherry-pick -x <fix>`, and `scripts/release.sh patch` on
-  that branch. Don't merge the branch back; delete it once the next release from main ships.
-
-The plugin's skills need one MCP connector, and only for log-watcher's Kibana links and deep dives:
-Elastic, added by hand once per machine ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
-Claude Code sends no desktop notifications: what needs you
-shows in the desktop app.
-
 ### Ghostty workspace
 
-`./install.sh` doesn't install it. Link each file in `ghostty/` into `~/.config/ghostty/`
-yourself, so edits apply live. From the repo's root:
+Optional, and the installer doesn't set it up. A release doesn't include it either, so you need a
+clone of this repo.
 
-```bash
-mkdir -p ~/.config/ghostty
-cp -rs "$PWD"/ghostty/* ~/.config/ghostty/
-```
+1. Install Ghostty, plus `btop` (`sudo apt install btop`) for the header. tmux comes with Dominus.
+2. Clone the repo, if you haven't: `git clone https://github.com/juff17/dominus.git`.
+3. From the clone's root, link each file in `ghostty/` into `~/.config/ghostty/`, so edits apply
+   live:
 
-A file already in the way is left as it is and `cp` says so: move it aside and run it again. It
-needs `ghostty`, `tmux` and, for the header, `btop`. `~/.config/ghostty/layout.env` holds its
-settings, one `NAME=value` a line: `GHOSTTY_HEADER=0` leaves btop out, and `GHOSTTY_TOP_ROWS`
-(4 to 30, default 10) sets btop's height. A change to `config.ghostty` needs Ghostty to reload
-its config (Ctrl+Shift+,). Dominus finds Claude's tabs on the tmux server `-L ghostty`
-(`GHOSTTY_TABS_SOCKET` moves it, `AGENT_HUB_TABS_SOCKET` on Dominus's side).
+   ```bash
+   mkdir -p ~/.config/ghostty
+   cp -rs "$PWD"/ghostty/* ~/.config/ghostty/
+   ```
 
-### Trying a worktree's changes
+4. If `cp` says a file is in the way, move that file aside and run it again.
+5. Reload Ghostty's config with Ctrl+Shift+, (and again after any change to `config.ghostty`).
 
-In dev mode `~/.local/share/dominus/current` points at the main checkout, so the plugin runs its
-backend. To try a worktree's:
+Settings go in `~/.config/ghostty/layout.env`, one `NAME=value` a line:
 
-- **dominusd:** stop it (`dominus restart --daemon` stops it; `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`
-  does too) and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
-  socket. Stop it when you're done, and the next client starts the main checkout's again.
-- **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
-- **The Ghostty workspace:** point the layout's tmux at it with
-  `tmux -L ghostty-layout set -g @conf <worktree>/ghostty`, and back at the main checkout's
-  `ghostty/` when you're done.
+- `GHOSTTY_HEADER=0` leaves btop out.
+- `GHOSTTY_TOP_ROWS` sets btop's height, from 4 to 30 rows (default 10).
 
-### Logs
-
-Every part writes one line per event to `$XDG_STATE_HOME/agent-hub/logs/<component>.log`
-(`~/.local/state/…`, or `$AGENT_HUB_LOG_DIR`): the time, the level, the component, a fixed
-message, then one JSON object. A file past 1 MB is rolled to `<component>.log.1`. The Ghostty
-workspace logs to `~/.local/state/ghostty-layout/logs/`.
-
-```bash
-tail -f ~/.local/state/agent-hub/logs/*.log                  # everything, live
-grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
-```
+Claude's tabs run on the tmux server `-L ghostty`, where Dominus finds them. To move it, export
+`GHOSTTY_TABS_SOCKET` for the workspace and `AGENT_HUB_TABS_SOCKET` with the same name for Dominus.
 
 ## Tokens
 
-Everything that talks to GitHub or GitLab runs the `gh` or `glab` CLI (`gh api …`,
-`glab api …`), so it uses the CLI's own login. Dominus keeps no tokens of its own for them, and reads
-one only for Jira, to fetch your board (below). Log each CLI in to every host you list in
-Settings › GitHub and Settings › GitLab. Each page shows every host's login, ✓ with the account
-or ✗ with the reason, and a Log in button that runs the login below in the terminal panel and
-checks it again when it ends. `./install.sh` checks each login at its review too, and for one
-that's missing gives the command and the permissions below:
+Everything that talks to GitHub or GitLab runs the `gh` or `glab` CLI (`gh api …`, `glab api …`),
+so it uses the CLI's own login. Dominus keeps no tokens of its own for them. It reads one token
+only, for Jira, to fetch your board.
 
-```bash
-gh auth login                                   # github.com; add --hostname for GitHub Enterprise
-glab auth login --use-keyring                   # gitlab.com; add --hostname for a self-managed GitLab
-```
+### GitHub and GitLab logins
 
-`gh` keeps its token in the system keyring, and `glab` does too with `--use-keyring`. Don't also
-export `GH_TOKEN`, `GITHUB_TOKEN` or `GITLAB_TOKEN` from your shell profile. Both CLIs prefer them
-over the login, and every agent's shell would then hold the token, where one `env` puts it in a
-transcript. Settings › GitHub and GitLab say when an exported token is the one in use, and Settings ›
-GitHub offers Add scopes when a classic token lacks `repo` or `read:org`. When GitHub or GitLab
-rate-limits a host, Monitors stops reading it until the limit resets (GitHub says when; GitLab gets
-5 minutes) and keeps showing what it read last.
+- Log each CLI in to every host you list in Settings › GitHub and Settings › GitLab:
 
-**GitHub.** `gh auth login` in the browser gives `repo`, `read:org` and `gist`, which covers
-everything. For a narrower token, make one and pass it with `gh auth login --with-token`:
+  ```bash
+  gh auth login                                   # github.com; add --hostname for GitHub Enterprise
+  glab auth login --use-keyring                   # gitlab.com; add --hostname for a self-managed GitLab
+  ```
+
+- Each Settings page shows every host's login, ✓ with the account or ✗ with the reason. Its
+  **Log in** button runs the login in the terminal panel and checks it again when it ends.
+- `./install.sh` checks each login at its review, and gives the command and permissions for any
+  that's missing.
+- `gh` keeps its token in the system keyring, and `glab` does too with `--use-keyring`.
+- Don't also export `GH_TOKEN`, `GITHUB_TOKEN` or `GITLAB_TOKEN` from your shell profile. Both CLIs
+  prefer them over the login, and every agent's shell would then hold the token, where one `env`
+  puts it in a transcript. Settings › GitHub and GitLab say when an exported token is the one in
+  use.
+- Pushes don't use these tokens. They run plain `git push` with your git credentials (an SSH key
+  or a credential helper).
+- When GitHub or GitLab rate-limits a host, Monitors stops reading it until the limit resets
+  (GitHub says when, GitLab waits 5 minutes) and keeps showing what it read last.
+
+### GitHub permissions
+
+- `gh auth login` in the browser gives `repo`, `read:org` and `gist`, which covers everything.
+- For a narrower token, make one with the permissions below and pass it with
+  `gh auth login --with-token`.
+- Settings › GitHub offers **Add scopes** when a classic token lacks `repo` or `read:org`.
+- A fine-grained token covers one owner (you or one organization), so PRs in other owners' repos
+  won't show. Use a classic token or the browser login when you work across several.
 
 | Feature | Fine-grained token | Classic token |
 |---|---|---|
@@ -251,27 +199,32 @@ everything. For a narrower token, make one and pass it with `gh auth login --wit
 | Retrying a job, approving a workflow run, cancelling a stuck run | Actions: Read and write | `repo` |
 | Approving a deployment (pr-babysit, Monitors) | Deployments: Read and write, and you must be one of the environment's reviewers | `repo` |
 
-A fine-grained token covers one owner (you or one organisation), so PRs in other owners'
-repos won't show. Use a classic token or the browser login when you work across several.
+### GitLab permissions
 
-**GitLab.** A personal access token with `api` covers everything: replies, retrying and playing
-jobs, and approving from Monitors. `read_api` is enough if you only watch (Monitors, pipeline-watch without its retries,
-pr-babysit without approvals). `glab auth login` asks for `api` and `write_repository`. Dominus
-doesn't need `write_repository`: pushes run plain `git push` with your git credentials (an SSH
-key or a credential helper), for GitHub too.
+- A personal access token with `api` covers everything: replies, retrying and playing jobs, and
+  approving from Monitors.
+- `read_api` is enough if you only watch (Monitors, pipeline-watch without its retries, pr-babysit
+  without approvals).
+- `glab auth login` asks for `api` and `write_repository`. Dominus doesn't need
+  `write_repository`.
 
-**Jira (optional, for Tickets).** Tickets shows your team's sprint board and reads it itself, with an
-API token. Drag a card to another column of its lane and the same token moves the ticket in Jira, through
-the workflow transition that reaches that column; if Jira refuses, the card goes back and Tickets says why.
-The same token posts the comments you approve (a tester's evidence, a comment you asked
-a ticket agent for): agents only propose them, and Dominus posts exactly the approved text. Set it up
-on the walkthrough's Jira page (`./install.sh`, or `./install.sh --reconfigure` later) or in Settings ›
-Jira: both ask for the site, email, token kind and token, and check them with Jira before saving. The
-token goes to your system keyring through `secret-tool` (libsecret-tools, which `./install.sh`
-installs), and `.env` keeps the site, email and kind with `JIRA_TOKEN_STORE=keyring`. With no keyring
-to reach, the token stays in `.env` as plain text (git ignores it, and it's kept at 0600), and Settings ›
-Jira says so. A hand-edited `.env` works too, and a `JIRA_…` key exported in the environment wins over it. Make the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
-as a token with scopes, and tick these:
+### Jira (optional, for Tickets)
+
+Tickets shows your team's sprint board and reads it itself, with an API token:
+
+- Drag a card to another column of its lane and the same token moves the ticket in Jira, through
+  the workflow transition that reaches that column. If Jira refuses, the card goes back and Tickets
+  says why.
+- The same token posts the comments you approve, such as a tester's evidence or a comment you asked
+  a ticket agent for. Agents only propose them, and Dominus posts exactly the approved text.
+
+To set it up:
+
+1. Make a token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
+   as a token with scopes, and tick the scopes below. A token made without scopes works too: set
+   the token kind to classic.
+2. Enter it on the walkthrough's Jira page or in Settings › Jira. Both ask for the site, email,
+   token kind and token, and check them with Jira before saving.
 
 ```text
 read:jira-work
@@ -287,26 +240,37 @@ write:attachment:jira                  # their screenshots
 write:jira-work                        # moving a ticket you drag to another column
 ```
 
-A token made without scopes works too: set the token kind to classic. Only the board fetch, a
-drag's move, posting an approved comment and the check on save read the token; Settings › Jira
-shows the site and email and whether a token is set, never the token, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
-Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
-started column) go through the Atlassian MCP server, which holds its own login, and Dominus denies
-them its comment tools. Add it at user
-scope: ticket agents start in the ticket's repo, and a server added for one folder only loads there.
+Where the token is kept:
 
-```bash
-claude mcp add --scope user --transport http atlassian https://mcp.atlassian.com/v2/mcp   # then /mcp to sign in
-```
+- In your system keyring, through `secret-tool` (libsecret-tools, which the installer installs).
+  `.env` keeps the site, email and kind, with `JIRA_TOKEN_STORE=keyring`.
+- With no keyring to reach, the token stays in `.env` as plain text, and Settings › Jira says so.
+  Git ignores `.env`, and it's kept at 0600.
+- `.env` is `~/.config/dominus/.env` for a release, outside the versions, so an update keeps it. In
+  a checkout it's the checkout's `.env`.
+- A hand-edited `.env` works too, and a `JIRA_…` key exported in the environment wins over it.
+- Only the board fetch, a drag's move, posting an approved comment and the check on save read the
+  token. Settings › Jira shows the site and email and whether a token is set, never the token, and
+  nothing logs it.
+- Tokens expire within a year, and Tickets says when Jira refuses one.
 
-Or install Atlassian's plugin with `/plugin install atlassian-mcp@anthropic-plugin-directory`, then `/mcp` to sign in. It's the
-same server at user scope, and Dominus and its skills accept either one.
+Agents never use this token:
 
-**Kibana (optional).** log-watcher's Discover links need no token. For short `/r/s/…` links,
-export `KIBANA_API_KEY`, an API key allowed to create short URLs. Every agent's shell then sees
-it, so leave it unset unless you want short links. The Elastic MCP connector holds its own key,
-with `feature_agentBuilder.read` and read access to the log indices
-([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
+- Their two writes to a ticket (assigning it to you, one move to the started column) go through
+  the Atlassian MCP server, which holds its own login. Dominus denies them its comment tools.
+- Add that server at user scope, as [After you install](#after-you-install) shows. Ticket agents
+  start in the ticket's repo, and a server added for one folder only loads there.
+- Or install Atlassian's plugin with `/plugin install atlassian-mcp@anthropic-plugin-directory`,
+  then `/mcp` to sign in. It's the same server at user scope, and Dominus and its skills accept
+  either one.
+
+### Kibana (optional)
+
+- log-watcher's Discover links need no token.
+- For short `/r/s/…` links, export `KIBANA_API_KEY`, an API key allowed to create short URLs. Every
+  agent's shell then sees it, so leave it unset unless you want short links.
+- The Elastic MCP connector holds its own key, with `feature_agentBuilder.read` and read access to
+  the log indices ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 
 ## Your own ticket skills
 
@@ -342,7 +306,136 @@ skill does that yours leaves out won't happen.
 Dominus's skills in [`plugins/dominus/skills/`](plugins/dominus/skills) are the place to start:
 copy one into your own plugin or `~/.claude/skills/` and change it there.
 
-## Tests
+## Reference
+
+### What the installer changes
+
+- **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` and
+  `diagram-pane` plugins, and the two official plugins the reviewer and tester call
+  (pr-review-toolkit, playwright). Your settings, skills and other plugins aren't touched.
+- **The plugins follow the version in use.** The `dominus` marketplace is
+  `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
+- **AppArmor, once.** On Ubuntu 23.10 and later Electron needs an AppArmor profile to start, for
+  the desktop app and for diagrams alike. The installer writes `/etc/apparmor.d/dominus` for every
+  version at once (`~/.local/share/dominus/versions/*/desktop/electron/electron`), so updates need
+  no sudo.
+- **The sandbox on Ubuntu.** Ubuntu's AppArmor stops Claude Code's sandbox from running any
+  command. With the sandbox on, the installer copies bwrap to `/usr/local/libexec/dominus/bwrap`,
+  gives the copy its own AppArmor profile, and points every Claude Code sandbox at it with the
+  managed setting `sandbox.bwrapPath` (`/etc/claude-code/managed-settings.d/dominus.json`).
+- **Turning the sandbox on later.** After you turn it on in Settings, run the installer once more.
+  Until then a sandboxed agent won't start, and says so.
+- **Diagrams draw with Dominus's own Electron**, not a browser you install. So Electron is set up
+  even with the desktop app unticked: a checkout gets `desktop/node_modules`, and Ubuntu gets the
+  AppArmor profile above.
+  - The diagram-pane plugin finds Electron through `~/.local/share/dominus/current`
+    (`desktop/electron/electron` in a release, `desktop/node_modules/electron/dist/electron` in a
+    checkout).
+  - It runs `plugins/diagram-pane/render/draw.mjs` in a hidden window to draw Mermaid (mermaid.js)
+    or SVG to a PNG, with the SVG layout check.
+  - The desktop app's Diagrams draws each one again from its source, Mermaid with mermaid.js and
+    SVG as is.
+  - With no Electron, the plugin says it can't draw and gives the agent the source to show in a
+    fence.
+
+### What's on disk
+
+```text
+~/.local/share/dominus/
+  versions/
+    0.1.0/            a release: backend, plugins, desktop app, Electron, Node 24
+    0.2.0/
+    dev -> checkout   only when you run from a checkout
+  current -> versions/0.2.0
+  backend -> current/backend
+~/.local/bin/dominus -> ~/.local/share/dominus/current/backend/bin/dominus
+```
+
+- The plugin's hooks and skills reach the backend through `~/.local/share/dominus/backend`, which
+  follows `current`.
+- A folder of yours in the way at `~/.local/share/dominus` is moved to
+  `~/.local/state/dominus/backups/<timestamp>/`.
+
+### Logs
+
+Every part writes one line per event to `$XDG_STATE_HOME/agent-hub/logs/<component>.log`
+(`~/.local/state/…`, or `$AGENT_HUB_LOG_DIR`): the time, the level, the component, a fixed
+message, then one JSON object. A file past 1 MB is rolled to `<component>.log.1`. The Ghostty
+workspace logs to `~/.local/state/ghostty-layout/logs/`.
+
+```bash
+tail -f ~/.local/state/agent-hub/logs/*.log                  # everything, live
+grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
+```
+
+## Development
+
+### Layout
+
+| Folder | What's in it | Installed to |
+|---|---|---|
+| [`backend/`](backend) | `dominusd` and its API, the MCP server agents reach it through, the watchers the skills run, the todo CLI, the `dominus` command, and the code they share (Node.js) | run from the version in use, through `~/.local/share/dominus/current` |
+| [`desktop/`](desktop) | the Dominus desktop app (Electron), a client of `dominusd` | built into each release (`versions/<v>/desktop`); in dev mode run from `desktop/` after `./install.sh --desktop`; `dominus` opens it |
+| [`ghostty/`](ghostty) | the Ghostty workspace: its config, btop above the tmux tabs Claude runs in; it needs nothing else here | not by `./install.sh`: [link it yourself](#ghostty-workspace) |
+| [`plugins/dominus/`](plugins/dominus) | the `dominus` Claude Code plugin: its skills (pr-babysit, pipeline-watch, log-watcher, todo, ticket-work, review, test), hooks, and the entry for the `dominus` MCP server | copied by `claude plugin install`; `./install.sh` again updates the copy after an edit |
+| [`plugins/diagram-pane/`](plugins/diagram-pane) | the `diagram-pane` Claude Code plugin: the mod that draws diagrams, which the desktop app's Diagrams screen shows, and the make-diagram skill | copied by `claude plugin install`; `./install.sh` again updates it |
+| [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
+| [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
+| [`scripts/`](scripts) | `release.sh`, which makes a release | |
+| [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
+| [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against | |
+
+### Running from a checkout (dev mode)
+
+1. Install Node.js 24.15 or later built with TypeScript support, which `dominusd` runs on. fnm
+   works. Ubuntu's own `nodejs` package doesn't.
+2. Clone the repo and run `./install.sh` in it. The walkthrough and review are the same as a
+   release's.
+3. The checkout becomes `versions/dev`, and `current` points at it.
+
+```bash
+./install.sh                  # dev mode: this checkout becomes versions/dev, and current
+./install.sh --reconfigure    # asks every page again
+./install.sh --yes            # approves the review for you (no terminal)
+./install.sh --links          # only the links, no questions or sudo: after a pull that adds or moves files
+./install.sh --desktop        # only the desktop app: npm ci when its packages changed, then a build
+```
+
+- **Live.** `dominus`, the app menu, dominusd and the plugins run this checkout, so edits to the
+  backend apply at once.
+- **Restarting.** `dominus restart` rebuilds the desktop app from the checkout and restarts it with
+  dominusd, for backend and desktop changes alike. `npm start` in `desktop/` with
+  `DOMINUS_REPO=<checkout>` is the fast loop.
+- **No surprise updates.** In dev mode `dominus` skips the update check, and `dominus update`
+  refuses and says to `git pull`. `dominus use release` runs the newest installed release again,
+  and `dominus use dev` comes back.
+- **The plugin** is a copy Claude Code makes when it installs it. After a pull that changes
+  `plugins/dominus/` (a new skill or hook), run `./install.sh` again to update it, then restart
+  Claude Code or run `/reload-plugins`. Install from the main checkout, not a worktree.
+- **An old install**, with `~/.local/share/dominus` as a link to the checkout, becomes the folder
+  above the next time `./install.sh` runs, with the checkout as `versions/dev`.
+  `~/.local/share/dominus-desktop` goes, because the app runs from `desktop/` now.
+- **Overrides:**
+  - `DOMINUS_TARGET=/path` with `--links`: a dry run that writes only under this, in place of
+    `$HOME`.
+  - `DOMINUS_BACKUP=/path`: the backup root.
+  - `DOMINUS_HOME=/path`: where `dominus` keeps versions.
+  - `DOMINUS_LATEST_URL`: where it reads the newest release from.
+
+### Trying a worktree's changes
+
+In dev mode `~/.local/share/dominus/current` points at the main checkout, so the plugin runs its
+backend. To try a worktree's:
+
+- **dominusd:** stop it (`dominus restart --daemon` stops it, and `kill "$(cat "$XDG_RUNTIME_DIR/agent-hub/dominusd.pid")"`
+  does too) and start `<worktree>/backend/bin/dominusd`. Clients use whichever answers on the
+  socket. Stop it when you're done, and the next client starts the main checkout's again.
+- **The desktop app:** `npm start` in the worktree's `desktop/`, with `DOMINUS_REPO=<worktree>`.
+- **The Ghostty workspace:** point the layout's tmux at it with
+  `tmux -L ghostty-layout set -g @conf <worktree>/ghostty`, and back at the main checkout's
+  `ghostty/` when you're done.
+
+### Tests
 
 Run every suite before committing a change, agents included:
 
@@ -363,7 +456,7 @@ Run every suite before committing a change, agents included:
 A new test file in one of those places is picked up without changing `test.sh`. When you change a
 behaviour, add or update the test that pins it in the same commit.
 
-## Pre-commit
+### Pre-commit
 
 [pre-commit](https://pre-commit.com) lints the staged files, then runs the test suite for each part
 they touch. Set it up once per clone:
@@ -390,7 +483,7 @@ than skip when one is missing. The diagram-pane mod's types come from Claude Cod
 loads it (`claude --plugin-dir plugins/diagram-pane`), so `npm run typecheck:diagrams` runs only
 locally, after that.
 
-## CI checks
+### CI checks
 
 CI runs more than pre-commit does. Every job has a time limit, a new push to a PR cancels the run
 before it, and actions are pinned by commit. The `desktop` job runs only when a PR touches
@@ -403,6 +496,37 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 | `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
 | `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |
 | `npm audit --audit-level=high` | a high or critical advisory, in the root, `desktop/` or `plugins/diagram-pane/` | update the package; Dependabot opens grouped update PRs every Monday |
+
+### Releasing
+
+A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
+user until a release is made. One command does it, on main and up to date:
+
+```bash
+scripts/release.sh minor      # or patch, major, 0.3.0
+```
+
+What it does, in order:
+
+1. Bumps `VERSION`, the desktop app's and both plugins' versions.
+2. Turns `## [Unreleased]` in `CHANGELOG.md` into the new version.
+3. Runs `./test.sh`, then commits and tags `vX.Y.Z`.
+4. Builds the release from the tag, Node 24.15 and Electron included.
+5. Pushes, uploads a draft GitHub Release, and publishes it last, so nobody sees a half-uploaded
+   one.
+6. Starts a new `## [Unreleased]`. Every change adds a line under it.
+
+Other modes:
+
+- `scripts/release.sh --local` builds the working tree into `dist/` with no git or GitHub.
+  `dominus install dist/dominus-<version>-linux-x64.tar.gz` installs it as an update would.
+- `scripts/release.sh --publish-only vX.Y.Z` builds a pushed tag again and uploads it, when an
+  upload failed.
+- **A hotfix while main has unreleased work:**
+  1. Fix it on main first.
+  2. `git switch -c release-0.4 v0.4.0`, then `git cherry-pick -x <fix>`.
+  3. Run `scripts/release.sh patch` on that branch.
+  4. Don't merge the branch back. Delete it once the next release from main ships.
 
 ## History
 
