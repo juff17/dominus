@@ -4,13 +4,8 @@ export type Level = 'debug' | 'info' | 'warn' | 'error'
 export type Fields = Record<string, unknown>
 
 const COMPONENT = 'diagram-pane'
-const MAX_LINES = 300
 const MAX_BYTES = 1024 * 1024
 const RANK: Record<string, number> = { debug: 10, info: 20, warn: 30, error: 40 }
-
-const lines: string[] = []
-
-export const logLines = (): readonly string[] => lines
 
 export const logLine = (level: Level, message: string, fields: Fields, at = new Date()): string =>
   `${at.toISOString()} ${level.toUpperCase()} ${COMPONENT}: ${message} ${JSON.stringify(fields)}`
@@ -52,9 +47,6 @@ async function write($: EngineInterface, level: Level, message: string, fields: 
 }
 
 export function log($: EngineInterface, level: Level, message: string, fields: Fields = {}) {
-  const line = logLine(level, message, fields)
-  lines.push(line.slice(11, 23) + line.slice(24))
-  if (lines.length > MAX_LINES) lines.shift()
   void write($, level, message, fields).catch(error => {
     target = undefined
     void $.ui.log(`${COMPONENT}: log write failed ${JSON.stringify({ err: describe(error) })}`, { to: 'debug' })

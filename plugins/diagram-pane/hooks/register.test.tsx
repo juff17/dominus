@@ -2,20 +2,6 @@ import type { On } from 'claude-code'
 import type { Engine } from 'claude-code/testing'
 import { expect, mock, test } from 'claude-code/testing'
 
-const PANE = {
-  plugin: 'diagram-pane',
-  component: 'Pane',
-  requestId: 'diagram',
-  props: {
-    title: 'Diagram',
-    isFocused: false,
-    bodyColumns: 60,
-    placement: 'dock',
-    scroll: { offset: 0, bodyRows: 30 },
-    view: {},
-  },
-} as const
-
 const crc32 = (bytes: Uint8Array) => {
   let crc = ~0
   for (const byte of bytes) {
@@ -50,7 +36,6 @@ const fakeRenders = (
   {
     store = {},
     exitCode = (_: string[]) => 0,
-    cached = true,
     tmux = false,
     job = false,
     files = {},
@@ -63,7 +48,6 @@ const fakeRenders = (
   }: {
     store?: Record<string, unknown>
     exitCode?: (argv: string[]) => number
-    cached?: boolean
     tmux?: boolean
     job?: boolean
     files?: Record<string, string>
@@ -76,12 +60,10 @@ const fakeRenders = (
   } = {},
 ) => {
   const ran: string[][] = []
-  const reads: string[] = []
   const written: Record<string, string> = {}
   let opens = 0
   let session = 'sess-1'
   mock.store(on, store)
-  const clock = mock.clock(on)
   mock.env(on, {
     HOME: '/home/test',
     ...(tmux ? { TMUX: '/tmp/tmux-1000/ghostty,123,0', TMUX_PANE: '%5' } : {}),
@@ -118,7 +100,6 @@ const fakeRenders = (
     return { value: undefined }
   })
   on('fs.read', (_, e) => {
-    reads.push(e.path)
     if (e.path in files) return { value: files[e.path]! }
     return { value: { base64: pngHeader(...png) } }
   })
@@ -127,7 +108,6 @@ const fakeRenders = (
       if (!electron.includes(e.path)) return { deny: 'ENOENT: no such file' }
       return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
     }
-    if (!cached) return { deny: 'ENOENT: no such file' }
     return { value: { kind: 'file', size: 1, mtimeMs: 0, isLink: false } }
   })
   on('ui.open', () => {
@@ -135,14 +115,11 @@ const fakeRenders = (
     return { value: { isPlaced: true } }
   })
   on('ui.log', () => ({ value: undefined }))
-  on('command.register', (_, e) => ({ value: { command: e.name } }))
   on('tool.register', (_, e) => ({ value: { tool: e.name } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
   on('session.end', () => ({ sessionId: session }))
   return {
-    clock,
     ran,
-    reads,
     written,
     opens: () => opens,
     setSession: (id: string) => {
@@ -162,31 +139,19 @@ const svgRender = (ran: string[][]) => drawOf(ran, 'svg')
 const keptAs = (ran: string[][], from: string) => ran.find(argv => argv[0] === 'mv' && argv[2] === from)?.[3]
 const CACHE = '/home/test/.cache/claude-diagram-pane'
 
-test('the pane starts empty', async $ => {
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /Ask for a diagram/ })).toBeDefined()
-  await ui.unmount()
-})
-
-test('a rendered diagram shows as an image sized to its aspect ratio', async ($, on) => {
-  const { ran } = fakeRenders(on)
+test('a rendered diagram is kept as a PNG and shown in the Dominus app', async ($, on) => {
+  const { ran, opens } = fakeRenders(on)
 
   const call = await show($, 'Loop')
   expect(call.deny).toBeUndefined()
+  expect(call.result).toContain("the Dominus app's Diagrams")
+  expect(opens()).toBe(0)
   const draw = drawOf(ran, 'mermaid')
   const drawn = draw?.[8]
   expect(drawn).toBe(`${SCRATCH}/diagram.png`)
   expect(keptAs(ran, drawn!)).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.png$/)
   expect(ran).toContainEqual(['rm', '-rf', SCRATCH])
   expect(ran.find(argv => argv[0] === 'sh' && argv[2]?.includes('mktemp'))?.[4]).toBe('/home/test/.local/share/claude-diagram-pane/tmp')
-
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  const image = await ui.find({ type: 'Image' })
-  expect(image?.props.columns).toBe(41)
-  expect(image?.props.rows).toBe(24)
-  expect(image?.props.source).toEqual({ png: pngHeader(720, 860) })
-  expect(await ui.find({ type: 'Text', text: / Loop / })).toBeDefined()
-  await ui.unmount()
 })
 
 test('a parse error goes back to the model', async ($, on) => {
@@ -195,39 +160,6 @@ test('a parse error goes back to the model', async ($, on) => {
   const call = await show($, 'Bad')
   expect(call.deny).toContain('Parse error on line 2')
   expect(call.deny).not.toContain('at foo')
-})
-
-test('zooming grows the image inside a fixed viewport without new bytes', async ($, on) => {
-  const { reads } = fakeRenders(on)
-
-  await show($, 'Loop')
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  const before = reads.length
-  expect((await ui.find({ type: 'Image' }))?.props.columns).toBe(41)
-
-  await ui.press({ key: 'in' })
-  await ui.press({ key: 'in' })
-  expect((await ui.find({ type: 'Image' }))?.props.columns).toBe(51)
-  expect(await ui.find({ type: 'Text', text: /1\.3x/ })).toBeDefined()
-  expect(reads.length).toBe(before)
-
-  await ui.press({ key: 'reset' })
-  expect((await ui.find({ type: 'Image' }))?.props.columns).toBe(41)
-  await ui.unmount()
-})
-
-test('each diagram gets a tab that selects it', async ($, on) => {
-  fakeRenders(on)
-
-  for (const title of ['First', 'Second', 'Third']) await show($, title)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  for (const key of ['tab-0', 'tab-1', 'tab-2']) expect(await ui.find({ type: 'Button', key })).toBeDefined()
-  expect(await ui.find({ type: 'Button', key: 'tab-3' })).toBeUndefined()
-  expect((await ui.find({ type: 'Image' }))?.props.alt).toBe('Third')
-
-  await ui.press({ key: 'tab-0' })
-  expect((await ui.find({ type: 'Image' }))?.props.alt).toBe('First')
-  await ui.unmount()
 })
 
 const saved = (id: string, opened: number) => ({
@@ -240,59 +172,24 @@ const saved = (id: string, opened: number) => ({
   opened,
 })
 
+const PANE_FILE = '/home/test/.cache/claude-diagram-pane/panes/ghostty-5.json'
+
 const sessions = (tabs: Record<string, ReturnType<typeof saved>[]>, current = 0) => ({
   sessions: Object.fromEntries(Object.entries(tabs).map(([id, diagrams]) => [id, { diagrams, current, used: 1 }])),
 })
 
 test('a resumed session gets its own tabs back with the same one open', async ($, on) => {
-  fakeRenders(on, { store: sessions({ 'sess-1': [saved('a', 1), saved('b', 2)], other: [saved('c', 3)] }) })
+  const { written } = fakeRenders(on, { tmux: true, store: sessions({ 'sess-1': [saved('a', 1), saved('b', 2)], other: [saved('c', 3)] }) })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Button', key: 'tab-1' })).toBeDefined()
-  expect((await ui.find({ type: 'Image' }))?.props.alt).toBe('Saved a')
-  await ui.unmount()
-})
-
-test('a PNG gone from the cache is drawn again from its source', async ($, on) => {
-  const { ran, clock } = fakeRenders(on, { store: sessions({ 'sess-1': [saved('a', 1)] }), cached: false })
-
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /drawing it again/ })).toBeDefined()
-  await clock.advance(1)
-  expect(keptAs(ran, drawOf(ran, 'mermaid')![8]!)).toBe(`${CACHE}/a.png`)
-  expect(await ui.find({ type: 'Image' })).toBeDefined()
-  await ui.unmount()
-})
-
-test('a PNG that can’t be drawn again says why, and can be tried again', async ($, on) => {
-  const { ran, clock } = fakeRenders(on, {
-    store: sessions({ 'sess-1': [saved('a', 1)] }),
-    cached: false,
-    exitCode: argv => (isDraw(argv, 'mermaid') ? 1 : 0),
-  })
-  const tries = () => ran.filter(argv => isDraw(argv, 'mermaid')).length
-
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await clock.advance(1)
-  expect(await ui.find({ type: 'Text', text: /Couldn't draw it again/ })).toBeDefined()
-  expect(tries()).toBe(1)
-  await ui.press({ key: 'redraw' })
-  await clock.advance(1)
-  expect(tries()).toBe(2)
-  await ui.unmount()
+  const state = JSON.parse(written[PANE_FILE]!)
+  expect(state.diagrams.map((d: { title: string }) => d.title)).toEqual(['Saved a', 'Saved b'])
+  expect(state.current).toBe(0)
 })
 
 test('tabs saved the old way, all sessions under one key, still come back to each session', async ($, on) => {
-  const { setSession } = fakeRenders(on, { store: sessions({ other: [saved('c', 3)] }) })
-  const shownTitle = async () => {
-    const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-    const alt = (await ui.find({ type: 'Image' }))?.props.alt
-    await ui.unmount()
-    return alt
-  }
+  const { setSession, written } = fakeRenders(on, { tmux: true, store: sessions({ other: [saved('c', 3)] }) })
+  const shownTitle = () => JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title).join()
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await show($, 'Mine')
@@ -306,62 +203,23 @@ test('tabs saved the old way, all sessions under one key, still come back to eac
 
 test('past 50 diagrams the least recently opened is deleted', async ($, on) => {
   const full = Array.from({ length: 50 }, (_, i) => saved(`d${i}`, i === 7 ? 0 : 100 + i))
-  const { ran } = fakeRenders(on, { store: sessions({ 'sess-1': full }) })
+  const { ran, written } = fakeRenders(on, { tmux: true, store: sessions({ 'sess-1': full }) })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   await show($, 'New')
   expect(ran).toContainEqual(['rm', '-f', '/home/test/.cache/claude-diagram-pane/d7.png'])
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: / New / })).toBeDefined()
-  await ui.unmount()
-})
-
-test('switching the transcript in view sends the picture again', async ($, on) => {
-  fakeRenders(on)
-
-  await show($, 'Loop')
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  const first = (await ui.find({ type: 'Image' }))?.key
-  await ui.redraw({ ...PANE.props, view: { agentId: 'a1' } })
-  await ui.redraw({ ...PANE.props, view: {} })
-  const back = (await ui.find({ type: 'Image' }))?.key
-  expect(back).not.toBe(first)
-
-  await ui.press({ key: 'redraw' })
-  expect((await ui.find({ type: 'Image' }))?.key).not.toBe(back)
-  await ui.unmount()
-})
-
-test('the log view lists what happened', async ($, on) => {
-  fakeRenders(on)
-
-  await show($, 'Loop')
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.press({ key: 'log' })
-  expect(await ui.find({ type: 'Text', text: /INFO diagram-pane: diagram rendered \{"title":"Loop","kind":"mermaid","width":720,"height":860,/ })).toBeDefined()
-  await ui.press({ key: 'log' })
-  expect(await ui.find({ type: 'Image' })).toBeDefined()
-  await ui.unmount()
-})
-
-test("with VIEWER 'ghostty' a diagram does not open the pane", async ($, on) => {
-  const { opens } = fakeRenders(on)
-
-  const call = await show($, 'Loop')
-  expect(call.result).toContain("the Dominus app's Diagrams")
-  expect(opens()).toBe(0)
+  const titles = JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)
+  expect(titles).toHaveLength(50)
+  expect(titles.at(-1)).toBe('New')
+  expect(titles).not.toContain('Saved d7')
 })
 
 test('a new session starts with no tabs, whatever other sessions saved', async ($, on) => {
-  fakeRenders(on, { store: { ...sessions({ other: [saved('c', 3)] }), diagrams: [saved('old', 1)], current: 0 } })
+  const { written } = fakeRenders(on, { tmux: true, store: { ...sessions({ other: [saved('c', 3)] }), diagrams: [saved('old', 1)], current: 0 } })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Text', text: /Ask for a diagram/ })).toBeDefined()
-  await ui.unmount()
+  expect(JSON.parse(written[PANE_FILE]!).diagrams).toEqual([])
 })
-
-const PANE_FILE = '/home/test/.cache/claude-diagram-pane/panes/ghostty-5.json'
 
 test('in tmux the tabs go to a file for the pane, named for its session', async ($, on) => {
   const { written } = fakeRenders(on, { tmux: true })
@@ -531,17 +389,15 @@ test('a PNG too big to show is shrunk with magick, else with convert', async ($,
 })
 
 test('with no ImageMagick the diagram still shows, and the log says why', async ($, on) => {
-  fakeRenders(on, { png: [4000, 3000], exitCode: argv => (['magick', 'convert'].includes(argv[0]!) ? 127 : 0) })
+  const { ran } = fakeRenders(on, { png: [4000, 3000], exitCode: argv => (['magick', 'convert'].includes(argv[0]!) ? 127 : 0) })
 
   expect((await show($, 'Huge')).deny).toBeUndefined()
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await ui.press({ key: 'log' })
-  expect(await ui.find({ type: 'Text', text: /WARN diagram-pane: resize failed/ })).toBeDefined()
-  await ui.unmount()
+  const logged = ran.filter(argv => argv[0] === 'sh' && argv[5] === 'diagram-pane.log').flatMap(argv => argv.slice(7))
+  expect(logged.some(line => / WARN diagram-pane: resize failed \{/.test(line))).toBe(true)
 })
 
 test('a hand-drawn SVG is drawn by Dominus’s Electron and shows as a tab', async ($, on) => {
-  const { ran, written } = fakeRenders(on)
+  const { ran, written } = fakeRenders(on, { tmux: true })
 
   const call = await showSvg($, 'Hand drawn')
   expect(call.deny).toBeUndefined()
@@ -553,29 +409,22 @@ test('a hand-drawn SVG is drawn by Dominus’s Electron and shows as a tab', asy
   const svgAt = keptAs(ran, argv![7]!)
   expect(svgAt).toMatch(/^\/home\/test\/\.cache\/claude-diagram-pane\/.+\.svg$/)
   expect(keptAs(ran, argv![8]!)).toBe(svgAt!.replace(/\.svg$/, '.png'))
-
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Image' })).toBeDefined()
-  expect(await ui.find({ type: 'Text', text: / Hand drawn / })).toBeDefined()
-  await ui.unmount()
+  expect(JSON.parse(written[PANE_FILE]!).diagrams.map((d: { title: string }) => d.title)).toEqual(['Hand drawn'])
 })
 
 test('layout problems go back to the model and nothing shows, unless it forces', async ($, on) => {
   const problems = ['"reads state" at 10,20 sits on a line: move it clear of the line', 'a line runs through the box "API" near 50,60: route it around']
-  const { ran } = fakeRenders(on, { svgOut: JSON.stringify({ width: 1600, height: 900, problems }) })
+  const { ran, written } = fakeRenders(on, { tmux: true, svgOut: JSON.stringify({ width: 1600, height: 900, problems }) })
+  const tabs = () => (written[PANE_FILE] ? JSON.parse(written[PANE_FILE]).diagrams.length : 0)
 
   const call = await showSvg($, 'Crowded')
   expect(call.deny).toContain('found 2 problems')
   expect(call.deny).toContain('- "reads state" at 10,20 sits on a line')
   expect(ran.some(argv => argv[0] === 'rm' && argv.some(a => a.endsWith('.png')) && argv.some(a => a.endsWith('.svg')))).toBe(true)
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await ui.find({ type: 'Image' })).toBeUndefined()
-  await ui.unmount()
+  expect(tabs()).toBe(0)
 
   expect((await showSvg($, 'Crowded', true)).deny).toBeUndefined()
-  const again = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  expect(await again.find({ type: 'Image' })).toBeDefined()
-  await again.unmount()
+  expect(tabs()).toBe(1)
 })
 
 test('an SVG that won’t render says why', async ($, on) => {
@@ -584,19 +433,6 @@ test('an SVG that won’t render says why', async ($, on) => {
   const call = await showSvg($, 'Broken')
   expect(call.deny).toContain('The SVG failed to render')
   expect(call.deny).not.toContain('at foo')
-})
-
-test('an SVG diagram gone from the cache is drawn again from its SVG', async ($, on) => {
-  const svgSaved = { ...saved('s', 1), mermaid: '', svg: SVG }
-  const { ran, clock } = fakeRenders(on, { store: sessions({ 'sess-1': [svgSaved] }), cached: false })
-
-  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
-  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
-  await clock.advance(1)
-  expect(keptAs(ran, svgRender(ran)![8]!)).toBe(`${CACHE}/s.png`)
-  expect(drawOf(ran, 'mermaid')).toBeUndefined()
-  expect(await ui.find({ type: 'Image' })).toBeDefined()
-  await ui.unmount()
 })
 
 test('a release draws with the Electron it ships', async ($, on) => {

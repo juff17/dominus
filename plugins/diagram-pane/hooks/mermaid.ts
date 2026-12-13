@@ -5,7 +5,6 @@ import { type Drawn, cantDraw, drawArgv, findElectron } from './electron'
 import { log } from './log'
 import { ghosttyColors, mermaidConfig } from './theme'
 
-export const SCALE = 4
 const MAX_BYTES = 2 * 1024 * 1024
 const MAX_SIDE = 2048
 
@@ -56,17 +55,13 @@ export async function keep($: EngineInterface, from: string, to: string): Promis
   return moved.exitCode === 0 ? null : moved.stderr.trim() || `couldn't keep ${to}`
 }
 
-export async function renderMermaid(
-  $: EngineInterface,
-  title: string,
-  mermaid: string,
-  id = newId(),
-): Promise<Diagram | Drawn> {
+export async function renderMermaid($: EngineInterface, title: string, mermaid: string): Promise<Diagram | Drawn> {
   const electron = await findElectron($)
   if (!electron) {
     log($, 'warn', 'electron missing', { title, kind: 'mermaid' })
     return { error: cantDraw('mermaid', mermaid), missing: true }
   }
+  const id = newId()
   const dir = await cacheDir($)
   const output = `${dir}/${id}.png`
   const tmp = await scratch($)
