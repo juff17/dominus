@@ -167,10 +167,11 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
             </button>
           )}
           {(a.prs ?? []).map(p => {
-            const what = `${p.forge === 'gl' ? 'MR' : 'PR'} ${p.ref}`
+            const kind = p.forge === 'gl' ? 'MR' : 'PR'
+            const what = `${kind} ${p.ref}`
             return (
               <button type="button" key={p.url} class="b b-line" data-testid="session-pr" aria-label={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)}>
-                {what} ↗
+                {kind} ↗
               </button>
             )
           })}

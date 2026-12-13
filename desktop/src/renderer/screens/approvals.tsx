@@ -365,7 +365,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         )}
         {p.pr?.url && !p.comment && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
-            {p.pr.isPipeline ? 'Pipeline ↗' : 'PR ↗'}
+            {p.pr.isPipeline ? 'Pipeline ↗' : `${isGitlab(p.pr) ? 'MR' : 'PR'} ↗`}
           </button>
         )}
         {p.notice ? (

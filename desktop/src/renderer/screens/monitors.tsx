@@ -147,7 +147,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
             )}
             {chosen.url && (
               <button type="button" class="b b-line" onClick={() => void D().open.url(chosen.url as string).then(opened)}>
-                {chosen.kind === 'pr' ? 'PR ↗' : 'Open ↗'}
+                {chosen.kind === 'pr' ? `${chosen.forge === 'gl' ? 'MR' : 'PR'} ↗` : 'Open ↗'}
               </button>
             )}
             {chosen.group !== 'ended' && !chosen.standIn && (
