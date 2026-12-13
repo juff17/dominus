@@ -356,6 +356,20 @@ than skip when one is missing. The diagram-pane mod's types come from Claude Cod
 loads it (`claude --plugin-dir plugins/diagram-pane`), so `npm run typecheck:diagrams` runs only
 locally, after that.
 
+## CI checks
+
+CI runs more than pre-commit does. Every job has a time limit, a new push to a PR cancels the run
+before it, and actions are pinned by commit. The `desktop` job runs only when a PR touches
+`desktop/` or the files its tests run on. Run any of these by hand after `npm ci`:
+
+| Check | Fails when | Fix |
+|---|---|---|
+| `npm run ratchets` | a file passes 500 non-blank lines (800 for tests), or a file gains a lint suppression, a code comment or an export nothing imports | split the file, fix what the rule flags, drop the comment or the `export`. Files over the line today are listed in [`scripts/ratchets/`](scripts/ratchets) and may only shrink: after they do, `npm run ratchets -- --prune` and commit |
+| `npm run knip` | a file nothing imports, or a dependency nothing uses or that isn't listed | delete it, or add the entry point to [`knip.json`](knip.json) |
+| `npm run lint:ast-grep` | a rule in [`scripts/ast-grep/rules`](scripts/ast-grep/rules) matches: `console` in backend code, a token-bearing `fetch` that follows redirects | what the rule's message says. Each rule has tests in `scripts/ast-grep/tests` (`npm run test:ast-grep`) |
+| `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |
+| `npm audit --audit-level=high` | a high or critical advisory, in the root, `desktop/` or `plugins/diagram-pane/` | update the package; Dependabot opens grouped update PRs every Monday |
+
 ## History
 
 This repo was split out of the dotfiles repo and published with a fresh history: it starts at one

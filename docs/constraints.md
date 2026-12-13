@@ -115,6 +115,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 ## Forges and other tools
 
 - `backend/core/forge.ts`: a failed gh call keeps its stdout, because `gh api graphql` exits 1 on errors with data. A host keeps its port for `--hostname`.
+- `backend/core/cli.ts`: it has no imports, because the desktop renderer bundles it through settings/scopes.ts for the browser, where node:* modules do not resolve.
 - `backend/services/watchers/pr.ts`: GitHub's combined status returns only 30, so a commit with more is read whole. GraphQL logins lack REST's `[bot]` suffix. The PR lock file must not end in `.json`.
 - `backend/services/watchers/forge.ts`: GitHub sets `started_at` on queued jobs, so it alone doesn't mean started.
 - `backend/services/proposals/babysit.ts`: GitHub takes a reply only to a thread's first comment.

@@ -1,0 +1,7 @@
+id: no-console
+valid:
+  - "log.info('poll failed', { err })"
+  - "process.stdout.write(line)"
+invalid:
+  - "console.log('started')"
+  - "console.error(err)"

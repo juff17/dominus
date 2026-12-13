@@ -7,6 +7,7 @@ repos:
       - id: detect-private-key
       - id: check-json
       - id: check-yaml
+        args: [--allow-multiple-documents]
       - id: check-toml
       - id: check-executables-have-shebangs
       - id: end-of-file-fixer
@@ -42,13 +43,13 @@ repos:
         entry: npm run --silent typecheck
         language: system
         pass_filenames: false
-        files: ^((backend|theme|install)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
+        files: ^((backend|theme|install|scripts)/.*\.ts|tests/.*\.mjs|(tests/)?tsconfig\.json|package(-lock)?\.json)$
       - id: test-unit
         name: tests (unit)
         entry: ./test.sh unit
         language: system
         pass_filenames: false
-        files: ^(backend/|theme/|install/walkthrough/|desktop/src/|tests/(harness\.mjs|fixtures/))
+        files: ^(backend/|theme/|install/walkthrough/|desktop/src/|scripts/|tests/(harness\.mjs|fixtures/))
         exclude: \.md$
       - id: test-contract
         name: tests (contract)

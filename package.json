@@ -8,10 +8,17 @@
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json && tsc -p tests/tsconfig.json",
-    "typecheck:diagrams": "tsc -p plugins/diagram-pane"
+    "typecheck:diagrams": "tsc -p plugins/diagram-pane",
+    "ratchets": "node scripts/ratchets/run.ts",
+    "knip": "knip --exclude exports,types",
+    "lint:ast-grep": "ast-grep scan",
+    "test:ast-grep": "ast-grep test --skip-snapshot-tests",
+    "check:links": "node scripts/links/run.ts"
   },
   "devDependencies": {
+    "@ast-grep/cli": "0.51.4",
     "@types/node": "26.6.5",
+    "knip": "6.55.0",
     "typescript": "7.0.2",
     "yaml": "2.9.1"
   },

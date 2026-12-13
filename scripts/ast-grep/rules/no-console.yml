@@ -1,0 +1,13 @@
+id: no-console
+language: TypeScript
+severity: error
+message: Log through the shared logger in backend/core/log.ts, not console.
+note: Logs are one line per event with a fixed message and a JSON tail, written to the log file. stdout and stderr may be someone's interface.
+files:
+  - backend/**
+  - plugins/dominus/**
+  - desktop/src/main/**
+ignores:
+  - "**/*.test.ts"
+rule:
+  pattern: console.$METHOD($$$ARGS)

@@ -1,0 +1,26 @@
+id: code-comment
+language: TypeScript
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: ^(//|/\*)\s*(biome-ignore|@ts-|eslint-|oxlint-|prettier-ignore|SPDX|/ <reference)
+      - regex: ^/\*\*[\s*]*@(type|param|returns|typedef|template|satisfies)\b
+---
+id: code-comment
+language: Tsx
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: ^(//|/\*)\s*(biome-ignore|@ts-|eslint-|oxlint-|prettier-ignore|SPDX|/ <reference)
+      - regex: ^/\*\*[\s*]*@(type|param|returns|typedef|template|satisfies)\b
+---
+id: code-comment
+language: JavaScript
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: ^(//|/\*)\s*(biome-ignore|@ts-|eslint-|oxlint-|prettier-ignore|SPDX|/ <reference)
+      - regex: ^/\*\*[\s*]*@(type|param|returns|typedef|template|satisfies)\b
