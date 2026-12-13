@@ -1,3 +1,4 @@
+import { loginCommand } from './cli.ts'
 import { type Fields, type Logger, errorMessage } from './log.ts'
 import { inPath, isRunnable } from './paths.ts'
 import type { RunResult, Runner } from './proc.ts'
@@ -8,15 +9,6 @@ export const CLI = { gh: 'gh', gl: 'glab' } as const satisfies Record<ForgeId, s
 export type Why = 'missing' | 'auth' | 'limited' | 'failed'
 
 export const keepsData = (why: Why): boolean => why === 'failed' || why === 'limited'
-
-export type Cli = 'gh' | 'glab'
-
-export const CLI_DEFAULT_HOST: Record<Cli, string> = { gh: 'github.com', glab: 'gitlab.com' }
-
-export function loginCommand(cli: Cli, host: string): string {
-  const base = cli === 'gh' ? 'gh auth login' : 'glab auth login --use-keyring'
-  return !host || host === CLI_DEFAULT_HOST[cli] ? base : `${base} --hostname ${host}`
-}
 
 export const onPath = (cmd: string, path = process.env.PATH): boolean => inPath(cmd, path).some(isRunnable)
 

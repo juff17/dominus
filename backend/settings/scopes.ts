@@ -1,4 +1,4 @@
-import { CLI_DEFAULT_HOST, type Cli, loginCommand } from '../core/forge.ts'
+import { CLI_DEFAULT_HOST, type Cli, loginCommand } from '../core/cli.ts'
 
 export { CLI_DEFAULT_HOST, type Cli, loginCommand }
 
