@@ -11,6 +11,7 @@ import type { Runner } from '../core/proc.ts'
 import { t } from '../core/text.ts'
 import { load as settings } from '../settings/settings.ts'
 import { startInBackground } from './launch.ts'
+import { withBrowser } from '../browser/session.ts'
 import { type Result, bad, info, ok } from './result.ts'
 
 export type Where = 'same' | 'new'
@@ -26,6 +27,7 @@ export type ReopenWorld = {
   home?: string
   fetchFirst?: () => boolean
   sandboxHost?: (localSockets: boolean) => string | null
+  browser?: () => string | undefined
   values?: () => Readonly<Record<string, unknown>>
 }
 
@@ -83,7 +85,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     }
     cwd = made.path
   }
-  const spec = reopenSpec(p, cwd, w.values?.() ?? settings())
+  const spec = withBrowser(reopenSpec(p, cwd, w.values?.() ?? settings()), w.browser)
   const plan = launch(spec)
   const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: 'agent', fields: { reopen: where } })
   const data = { jobId: r.jobId }

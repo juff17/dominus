@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { createInterface } from 'node:readline'
+import { sessionBrowser } from '../browser/session.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable, mcpApi } from './client.ts'
@@ -102,7 +103,12 @@ export function serve(input: NodeJS.ReadableStream, write: (line: string) => voi
 
 async function main(api: Api = mcpApi(callerPid())): Promise<void> {
   log.info('started', { pid: process.pid, caller: callerPid() })
+  const browser = await sessionBrowser(process.env, callerPid())
+  if (browser) {
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'] as const) process.once(sig, () => void browser.close().finally(() => process.exit(0)))
+  }
   await serve(process.stdin, line => process.stdout.write(line), defaultContext(api))
+  await browser?.close()
   log.info('stopped', { pid: process.pid })
 }
 

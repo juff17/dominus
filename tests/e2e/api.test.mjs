@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
@@ -167,6 +168,27 @@ test('go: the chosen terminal opens attached to the agent, and one that cannot s
   await del('/v1/settings/terminal.app')
   await del('/v1/settings/terminal.path')
   await del('/v1/settings/terminal.args')
+})
+
+test('an agent’s session browser is the socket its MCP server recorded for it; one without gets a 409', async () => {
+  const none = await get('/v1/agents/s-perm/browser')
+  assert.equal(none.status, 409)
+  const agent = (await get('/v1/agents')).body.agents.find(a => a.id === 's-perm')
+  const dir = join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'browsers')
+  mkdirSync(dir, { recursive: true })
+  const id = '0123456789abcdef'
+  const socket = join(dir, `${id}.sock`)
+  const server = createServer()
+  await new Promise(resolve => server.listen(socket, () => resolve(undefined)))
+  try {
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, caller: agent.pid + 1, host: process.pid, socket, at: Date.now() }))
+    assert.equal((await get('/v1/agents/s-perm/browser')).status, 409, 'another agent’s browser is not this one’s')
+    writeFileSync(join(dir, `${id}.json`), JSON.stringify({ id, caller: agent.pid, host: process.pid, socket, at: Date.now() }))
+    assert.deepEqual((await get('/v1/agents/s-perm/browser')).body, { socket })
+  } finally {
+    server.close()
+    rmSync(join(dir, `${id}.json`), { force: true })
+  }
 })
 
 test('terminal and transcript', async () => {

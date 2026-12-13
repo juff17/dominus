@@ -25,6 +25,7 @@ import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
 import { type Board, type BoardChoice, type Failure, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
+import { newSessionBrowser, withBrowser } from '../../browser/session.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
@@ -58,6 +59,7 @@ export type World = {
   later: (fn: () => void, ms: number) => void
   home?: string
   sandboxHost?: (localSockets: boolean) => string | null
+  browser?: () => string | undefined
 }
 
 export const world = (agents: () => Agent[] | null, runner: Runner = run): World => ({
@@ -88,6 +90,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
   sandboxHost: sockets => sandboxHostRefusal(sockets),
+  browser: () => newSessionBrowser(),
 })
 
 const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)
@@ -445,7 +448,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   }
   function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string; jobId: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
-    return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
+    return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(withBrowser(spec, io.browser)), spec.cwd, what)
   }
 
   async function findRepo(tr: Tracker, ticket: Ticket, folder: string, v: Settings): Promise<string | null> {

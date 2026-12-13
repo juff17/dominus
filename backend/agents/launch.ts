@@ -10,12 +10,14 @@ import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
+import { browserEnv } from '../browser/session.ts'
 
 type SpecBase = {
   cwd: string
   model?: string
   mode?: string
   effort?: string
+  browser?: string
   sandbox?: boolean
   localSockets?: boolean
   readOnly?: string[]
@@ -96,7 +98,7 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
-  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly))
+  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.browser && spec.kind !== 'monitor' ? browserEnv(spec.browser) : undefined))
   return opts
 }
 

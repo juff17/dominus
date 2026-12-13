@@ -4,6 +4,7 @@ import { dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { file as contractFile } from '../core/contract.ts'
 import { CONF } from '../core/paths.ts'
+import { SOCKETS } from '../browser/paths.ts'
 import { t } from '../core/text.ts'
 import sandboxFile from './sandbox.json' with { type: 'json' }
 
@@ -41,12 +42,18 @@ const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/viewed': null,
   '~/.local/state/agent-hub/logs': null,
   '~/.local/state/agent-hub/images': null,
+  '~/.local/state/agent-hub/browsers': null,
   '~/.cache/pr-babysit': null,
   '~/.cache/ghostty-layout': null,
 }
 const inHome = (p: string, home = homedir()): string => (p.startsWith('~/') ? join(home, p.slice(2)) : p)
 
-export function prepareSandbox(warn: (path: string, err: unknown) => void = () => {}, home = homedir()): void {
+export function prepareSandbox(warn: (path: string, err: unknown) => void = () => {}, home = homedir(), sockets = SOCKETS()): void {
+  try {
+    mkdirSync(sockets, { recursive: true, mode: 0o700 })
+  } catch (err) {
+    warn(sockets, err)
+  }
   for (const [p, body] of Object.entries(MADE)) {
     const path = inHome(p, home)
     if (existsSync(path)) continue

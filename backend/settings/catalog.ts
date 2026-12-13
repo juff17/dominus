@@ -33,6 +33,8 @@ const DEFINED = [
     head('sandbox'),
     choice('sandbox.agents', ['each', 'all', 'none'], 'each'),
     bool('sandbox.localSockets', false),
+    head('browser'),
+    bool('browser.session', true),
     head('appearance'),
     choice('general.codeColors', CODE_COLORS, 'dominus'),
   ]),

@@ -13,7 +13,7 @@ const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
 test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
-  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
+  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/((api|mcp)\.token|browsers)|\/tmp\/agent-hub\/((api|mcp)\.token|browsers)|~\/\.local\/state\/agent-hub\/browsers)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
   const sent = JSON.parse(sandboxSettings(false))

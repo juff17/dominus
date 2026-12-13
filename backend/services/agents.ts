@@ -16,6 +16,7 @@ import { t } from '../core/text.ts'
 import type { Tmux } from '../core/tmux.ts'
 import { homedir } from 'node:os'
 import { startInBackground } from './launch.ts'
+import { withBrowser } from '../browser/session.ts'
 import { type Check, type Result, bad, info, ok, warn } from './result.ts'
 
 export type AgentWorld = StopWorld & {
@@ -30,6 +31,7 @@ export type AgentWorld = StopWorld & {
   home?: string
   fetchFirst?: () => boolean
   sandboxHost?: (localSockets: boolean) => string | null
+  browser?: () => string | undefined
 }
 
 export function termAgent(a: Pick<Agent, 'jobId' | 'pane'>): string | null {
@@ -219,7 +221,7 @@ export function agentServices(w: AgentWorld): AgentServices {
   }
 
   async function start(asked: LaunchSpec): Promise<Result<{ name: string; jobId: string }>> {
-    let spec = asked
+    let spec = withBrowser(asked, w.browser)
     let plan = launch(spec)
     if (plan.refused && spec.kind === 'task' && spec.worktree && isCheckout(spec.cwd)) {
       const made = await madeWorktree(spec, plan.name)

@@ -21,13 +21,14 @@ import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, on
 import { transcriptPage } from './transcript.ts'
 import { sandboxed } from '../agents/sandbox-policy.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
+import { browserFor, newSessionBrowser } from '../browser/session.ts'
 
 const RUN_MS = 30_000
 const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
 export function servicesOf(ctx: Context): AgentServices {
   const { tabs } = tmuxOf({ log: ctx.log, run: bounded })
-  return agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets) })
+  return agentServices({ run: bounded, tabs, spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), claudeDir: CLAUDE_DIR, agents: ctx.agents, now: Date.now, log: ctx.log, processes, kill: (pid, signal) => process.kill(pid, signal), markStopped, fetchFirst: () => settings()['worktree.fetch'], sandboxHost: sockets => sandboxHostRefusal(sockets), browser: () => newSessionBrowser() })
 }
 
 function need(ctx: Context, id: string): Agent {
@@ -141,6 +142,13 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const argv = terminalArgv(a, `desk-${process.pid}-${Date.now().toString(36)}`)
       if (!argv) throw conflict('no-terminal', t('tray.go.outside', { title: a.title }))
       return ok({ argv, cwd: a.cwd || homedir() })
+    }),
+
+    route('GET', '/v1/agents/{agentId}/browser', 'local', req => {
+      const a = need(ctx, req.params.agentId)
+      const found = browserFor(a.pid)
+      if (!found) throw conflict('no-browser', t('desktop.api.noBrowser', { title: a.title }))
+      return ok({ socket: found.socket })
     }),
 
     route('GET', '/v1/agents/{agentId}/shell', 'local', req => {

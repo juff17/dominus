@@ -13,6 +13,7 @@
         "heads": {
           "folders": "Folders",
           "sandbox": "Sandbox",
+          "browser": "Browser",
           "appearance": "Appearance"
         }
       },
@@ -188,6 +189,10 @@
       "sandbox.localSockets": {
         "label": "Allow local sockets",
         "sub": "Lets sandboxed agents reach Unix sockets on this computer, such as a local database's. That includes the tab server's tmux, through which an agent could run commands outside the sandbox. Linux can't allow one socket alone, so it's all of them or none."
+      },
+      "browser.session": {
+        "label": "Session browser",
+        "sub": "Agents browse in their own Chromium, which the session's Browser tab shows live and lets you take over. Off, Playwright opens a browser only the agent sees."
       },
       "general.codeColors": {
         "label": "Code colors",
@@ -1020,6 +1025,7 @@
   "desktop": {
     "api": {
       "agentGone": "That agent isn't running any more.",
+      "noBrowser": "{title} has no session browser. Agents started with Settings › General › Session browser on have one.",
       "noFolder": "There's no folder {folder}.",
       "notCommit": "commit must be a commit's id.",
       "promptChanged": "That prompt was answered or replaced: look at the one it shows now.",

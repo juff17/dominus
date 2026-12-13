@@ -10,6 +10,7 @@ import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { type Runner, run as runProc } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { startInBackground } from '../launch.ts'
+import { withBrowser } from '../../browser/session.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { type Here, type Item, change, filingState, filingTimeoutMs, handoffPlace, handoffSpec } from './store.ts'
 import { sandboxed } from '../../agents/sandbox-policy.ts'
@@ -26,6 +27,7 @@ export type TodoWorld = {
   node: string
   todoCli: string
   sandboxHost?: (localSockets: boolean) => string | null
+  browser?: () => string | undefined
   run?: Runner
   home?: string
 }
@@ -92,7 +94,7 @@ export function todoServices(w: TodoWorld): TodoServices {
     const values = w.settings()
     const asked = handoffSpec(handoffPlace(item, at), { ...how, mode: values['todo.handoff.mode'], effort: values['todo.handoff.effort'], merge: values['todo.handoff.merge'] })
     if (!asked) return { error: t('todo.handOff.repoGone', { repo: item.repo }) }
-    let spec = { ...asked, sandbox: sandboxed('todo', values) }
+    let spec = withBrowser({ ...asked, sandbox: sandboxed('todo', values) }, w.browser)
     let plan = launch(spec)
     if (plan.refused && spec.worktree && isCheckout(spec.cwd)) {
       const made = await newWorktree({ run: w.run ?? bounded, log, fetch: values['worktree.fetch'] }, spec.cwd, plan.name, dir => `worktree-${dir}`)
