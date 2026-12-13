@@ -4,7 +4,7 @@ import { Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
 import { RulesRow } from './rules.tsx'
-import { BoardPicker, loadBoards } from './tickets.tsx'
+import { BoardPicker, loadBoards } from './boardpicker.tsx'
 
 type Choice = { value: string; label: string }
 type Row = {
