@@ -8,6 +8,7 @@ import { type Backend, type Target, backendOf, defaultAppName, editorTarget, fol
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
 import { call, follow } from './api.ts'
+import * as browser from './browser.ts'
 import * as pty from './pty.ts'
 import { type Notice, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
@@ -98,8 +99,8 @@ function createWindow(): void {
     e.preventDefault()
     if (/^https?:/.test(url)) void openUrl(url)
   })
-  win.webContents.on('did-start-loading', () => pty.closeAll())
-  win.webContents.on('render-process-gone', () => pty.closeAll())
+  win.webContents.on('did-start-loading', () => (pty.closeAll(), browser.closeAll()))
+  win.webContents.on('render-process-gone', () => (pty.closeAll(), browser.closeAll()))
   void win.loadFile(join(HERE, 'index.html'))
 }
 
@@ -147,6 +148,19 @@ ipcMain.handle('pty:open', (e, id: string, argv: string[], cwd: string, cols: nu
 ipcMain.on('pty:write', (_e, id: string, data: string) => pty.write(id, data))
 ipcMain.on('pty:resize', (_e, id: string, cols: number, rows: number) => pty.resize(id, cols, rows))
 ipcMain.on('pty:close', (_e, id: string) => pty.close(id))
+
+const isId = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 200
+ipcMain.handle('browser:watch', (e, id: unknown, agentId: unknown) => {
+  if (!isId(id) || !isId(agentId)) return 'not an agent'
+  const sender = e.sender
+  return browser.watch(id, agentId, {
+    event: (bid, ev) => !sender.isDestroyed() && sender.send('browser:event', bid, ev),
+    end: (bid, why) => !sender.isDestroyed() && sender.send('browser:end', bid, why),
+  })
+})
+ipcMain.handle('browser:input', (_e, id: unknown, ev: unknown) => (isId(id) ? browser.input(id, ev) : 'not a view'))
+ipcMain.handle('browser:pick', (_e, id: unknown, tab: unknown) => (isId(id) && (tab === null || isId(tab)) ? browser.pick(id, tab) : 'not a tab'))
+ipcMain.on('browser:close', (_e, id: unknown) => isId(id) && browser.close(id))
 
 let windows: Promise<Backend | null> | null = null
 const backend = (): Promise<Backend | null> => {
@@ -232,6 +246,7 @@ app.on('window-all-closed', () => {
   stop?.()
   stopReleases?.()
   pty.closeAll()
+  browser.closeAll()
   log.info('desktop stopped', {})
   app.quit()
 })

@@ -4,6 +4,7 @@ import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
+import { BrowserTab } from './browser.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { PastGroup, PastView, pastMatches } from './past.tsx'
 
@@ -114,7 +115,8 @@ function noteBlockOf(a: Agent): string {
 }
 
 function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
-  const [tab, setTab] = useState(first === 'shell' || first === 'changes' || first === 'diagrams' ? first : 'terminal')
+  const [tab, setTab] = useState(first === 'shell' || first === 'changes' || first === 'diagrams' || first === 'browser' ? first : 'terminal')
+  const hasBrowser = useHasBrowser(a, ended)
   useEffect(() => {
     onShell(tab === 'shell')
     return () => onShell(false)
@@ -181,7 +183,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" class="b b-line" onClick={() => void D().open.editor(a.cwd).then(opened)}>
             Editor
           </button>
-          {tab !== 'changes' && tab !== 'diagrams' && (
+          {tab !== 'changes' && tab !== 'diagrams' && tab !== 'browser' && (
             <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
               Details
             </button>
@@ -220,17 +222,46 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
           <button type="button" role="tab" class="tab" aria-selected={tab === 'diagrams'} disabled={!!diagrams.data && ndiagrams === 0} title={diagrams.data && ndiagrams === 0 ? `${nameOf(a)} hasn't drawn a diagram` : undefined} onClick={() => setTab('diagrams')}>
             Diagrams <span class="pill">{ndiagrams}</span>
           </button>
+          <button type="button" role="tab" class="tab" aria-selected={tab === 'browser'} disabled={hasBrowser === false} title={hasBrowser === false ? `${nameOf(a)} has no session browser` : 'The browser the agent drives with Playwright'} onClick={() => setTab('browser')}>
+            Browser
+          </button>
         </div>
-        {(tab === 'terminal' || tab === 'diagrams' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
+        {(tab === 'terminal' || tab === 'diagrams' || tab === 'browser' || (tab === 'changes' && !ended)) && <AgentTerminal a={a} isShown={tab === 'terminal'} onTyper={t => {
               typer.current = t
             }} />}
         {changesOpened && !ended && <ChangesTab a={a} list={changes} view={view} setView={setView} tick={tick} reload={() => setTick(n => n + 1)} isShown={tab === 'changes'} type={typeNote} noteBlock={noteBlockOf(a)} />}
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
+        {tab === 'browser' && hasBrowser && <BrowserTab a={a} isShown />}
       </section>
-      {tab !== 'changes' && tab !== 'diagrams' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
+      {tab !== 'changes' && tab !== 'diagrams' && tab !== 'browser' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
     </>
   )
+}
+
+const BROWSER_CHECK_MS = 5000
+
+function useHasBrowser(a: Agent, ended: boolean): boolean | null {
+  const [has, setHas] = useState<boolean | null>(null)
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    if (ended) {
+      setHas(false)
+      return
+    }
+    let gone = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    void call('GET', `/v1/agents/${enc(a.id)}/browser`).then(r => {
+      if (gone) return
+      setHas(r.status === 200)
+      if (r.status !== 200) timer = setTimeout(() => setN(x => x + 1), BROWSER_CHECK_MS)
+    })
+    return () => {
+      gone = true
+      clearTimeout(timer)
+    }
+  }, [a.id, ended, a.state, n])
+  return has
 }
 
 function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void }) {

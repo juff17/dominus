@@ -22,6 +22,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
   Move to keyring moves a token saved before the keyring was there. Install adds libsecret-tools.
 - Every login hint uses the same command as install, `glab auth login --use-keyring` for GitLab,
   and points at Log in in Settings.
+- Agents Dominus starts browse in their own session Chromium. Playwright drives it through a Unix
+  socket, and the session's Browser tab shows it live: click into it to take over, for a login or a
+  captcha. Settings › General › Session browser turns it off.
 - The Chrome option is gone: New agent has no Chrome switch, and testers no longer start with
   Claude in Chrome. Agents test in a browser through the Playwright plugin.
 - The diagram-pane mod no longer draws its own pane inside Claude Code, and `/diagram-pane` is gone:
