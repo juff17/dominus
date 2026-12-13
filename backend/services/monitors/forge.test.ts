@@ -139,6 +139,24 @@ test('why a host failed: not installed, not logged in, or anything else', () => 
   assert.equal(whyFailed(r('To get started with GitHub CLI, please run:  gh auth login')), 'auth')
   assert.equal(whyFailed(r('glab: 401 Unauthorized')), 'auth')
   assert.equal(whyFailed(r('Post "https://api.github.com/graphql": dial tcp: i/o timeout')), 'failed')
+  assert.equal(whyFailed(r("GraphQL: API rate limit exceeded for user ID 1. If you reach out to GitHub Support, Authenticated requests get a higher rate limit")), 'limited')
+  assert.equal(whyFailed(r('glab: 429 Too Many Requests')), 'limited')
+})
+
+test('a rate-limited host keeps its last PRs, and waits until GitHub says the limit resets', async () => {
+  const before = await forgeClient({ run: fake(), log: quiet }).fetch('gh', 'github.com')
+  const t = 1_000_000
+  const reset = Math.floor(t / 1000) + 600
+  const limited: Runner = async cmd =>
+    cmd.includes('rate_limit')
+      ? { ok: true, err: '', exit: 0, out: JSON.stringify({ resources: { core: { remaining: 4000, reset: reset - 300 }, graphql: { remaining: 0, reset } } }) }
+      : { ok: false, out: '', err: 'GraphQL: API rate limit exceeded for user ID 1.', exit: 1 }
+  const r = await forgeClient({ run: limited, log: quiet, now: () => t }).fetch('gh', 'github.com', before)
+  assert.deepEqual([r.ok, !r.ok && r.why, r.prs.length, r.at], [false, 'limited', 5, before.at])
+  assert.equal(!r.ok && r.until, reset * 1000 + 5_000)
+  const blind: Runner = async () => ({ ok: false, out: '', err: 'glab: 429 Too Many Requests', exit: 1 })
+  const gl = await forgeClient({ run: blind, log: quiet, now: () => t }).fetch('gl', 'gitlab.com')
+  assert.equal(!gl.ok && gl.until, t + 5 * 60_000)
 })
 
 test('a GraphQL answer with errors beside its data still gives the PRs, and the errors are logged', async () => {

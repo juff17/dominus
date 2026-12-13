@@ -5,14 +5,27 @@ import type { RunResult, Runner } from './proc.ts'
 export type ForgeId = 'gh' | 'gl'
 export const CLI = { gh: 'gh', gl: 'glab' } as const satisfies Record<ForgeId, string>
 
-export type Why = 'missing' | 'auth' | 'failed'
+export type Why = 'missing' | 'auth' | 'limited' | 'failed'
+
+export const keepsData = (why: Why): boolean => why === 'failed' || why === 'limited'
+
+export type Cli = 'gh' | 'glab'
+
+export const CLI_DEFAULT_HOST: Record<Cli, string> = { gh: 'github.com', glab: 'gitlab.com' }
+
+export function loginCommand(cli: Cli, host: string): string {
+  const base = cli === 'gh' ? 'gh auth login' : 'glab auth login --use-keyring'
+  return !host || host === CLI_DEFAULT_HOST[cli] ? base : `${base} --hostname ${host}`
+}
 
 export const onPath = (cmd: string, path = process.env.PATH): boolean => inPath(cmd, path).some(isRunnable)
 
+const LIMITED = /rate limit|\bHTTP 429\b|\b429 Too Many|too many requests|submitted too quickly/i
 const REFUSED = /HTTP 401\b|\b401\b|bad credentials|unauthori[sz]ed|(gh|glab) auth login|(GH|GITHUB|GITLAB)_TOKEN environment variable|not logged|logged in|authenticat|no token/i
 
 export function whyFailed(r: Pick<RunResult, 'err' | 'exit' | 'code'>): Why {
   if (/ENOENT/.test(r.err) || r.code === 'ENOENT') return 'missing'
+  if (LIMITED.test(r.err)) return 'limited'
   if (REFUSED.test(r.err)) return 'auth'
   return 'failed'
 }
@@ -124,8 +137,10 @@ export function parseRemote(url: string): [string, string] {
 
 export function loginHint(cli: string, host: string): string {
   const where = host ? ` to ${host}` : ''
-  const login = `${cli} auth login${host ? ` --hostname ${host}` : ''}`
-  return `${cli} isn't logged in${where}, or its token lacks a permission this needs. Run \`${login}\` in a terminal (the README's Tokens section lists the permissions), then try again`
+  const known = cli === 'gh' || cli === 'glab'
+  const login = `${known ? loginCommand(cli, '') : `${cli} auth login`}${host ? ` --hostname ${host}` : ''}`
+  const page = known ? ` or press Log in in Settings › ${cli === 'gh' ? 'GitHub' : 'GitLab'}` : ''
+  return `${cli} isn't logged in${where}, or its token lacks a permission this needs. Run \`${login}\` in a terminal${page} (the README's Tokens section lists the permissions), then try again`
 }
 
 export const quote = (s: string): string => encodeURIComponent(s).replace(/[!'()*]/g, c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)

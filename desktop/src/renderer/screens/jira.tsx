@@ -4,7 +4,14 @@ import { D, ask, call, messageOf, opened, say, useApi } from '../api.ts'
 import { Pick } from '../ui.tsx'
 
 export type Field = 'site' | 'email' | 'kind' | 'token'
-export type JiraLogin = { file: string; site: string; email: string; kind: 'scoped' | 'classic'; isTokenSet: boolean; fromEnv: Field[]; name?: string | null }
+export type JiraLogin = { file: string; site: string; email: string; kind: 'scoped' | 'classic'; isTokenSet: boolean; fromEnv: Field[]; store: 'keyring' | 'file' | 'env' | 'none'; hasKeyring: boolean; name?: string | null }
+
+export function storeNote(d: Pick<JiraLogin, 'store' | 'hasKeyring' | 'file'>): { text: string; isWarning: boolean } | null {
+  if (d.store === 'keyring') return { text: 'Kept in your system keyring.', isWarning: false }
+  if (d.store !== 'file') return null
+  if (d.hasKeyring) return { text: `Kept as plain text in ${d.file}. Move it to your system keyring to keep it out of the file.`, isWarning: true }
+  return { text: `Kept as plain text in ${d.file}: this system has no keyring Dominus can use. Run ./install.sh again to add one, then paste the token again.`, isWarning: true }
+}
 
 const ENV_NAME: Record<Field, string> = { site: 'JIRA_SITE', email: 'JIRA_EMAIL', kind: 'JIRA_TOKEN_KIND', token: 'JIRA_API_TOKEN' }
 
@@ -35,6 +42,7 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
   }, [data?.site, data?.email, data?.kind])
   if (!data) return null
   const changes = changesOf(data, { site, email, kind, token })
+  const stored = storeNote(data)
   const dirty = Object.keys(changes).length > 0
   const env = (f: Field) => data.fromEnv.includes(f)
   const envNote = (f: Field) =>
@@ -59,9 +67,16 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
     return true
   }
   const save = () => void put(changes, 'Saved.')
+  const seal = async () => {
+    setBusy(true)
+    const res = messageOf(await call<JiraLogin>('POST', '/v1/jira/keyring'))
+    setBusy(false)
+    say(res.isOk ? { isOk: true, message: 'The token is in your system keyring now.' } : res)
+    reload()
+  }
   const clear = async (f: Field) => {
     const what = f === 'token' ? 'the API token' : `the ${f}`
-    if (!(await ask(`Clear ${what} from .env? Tickets stops reading the board until it's set again.`, 'Clear', true))) return
+    if (!(await ask(`Clear ${what}? Tickets stops reading the board until it's set again.`, 'Clear', true))) return
     await put({ [f]: null }, `Cleared ${what}.`)
   }
   const input = (f: 'site' | 'email', value: string, set: (v: string) => void, placeholder: string) => (
@@ -131,6 +146,16 @@ export function JiraLoginRow({ label, sub }: { label: string; sub: string }) {
             <span class="sub" data-jira-token={data.isTokenSet ? 'set' : 'unset'} style={{ fontSize: 11.5 }}>
               {data.isTokenSet ? 'A token is set. It is never shown.' : 'No token set.'}
             </span>
+            {stored && (
+              <span class={stored.isWarning ? 'note' : 'sub'} data-jira-store={data.store} style={{ fontSize: 11.5 }}>
+                {stored.text}
+              </span>
+            )}
+            {data.store === 'file' && data.hasKeyring && !env('token') && (
+              <button type="button" class="b b-line" style={{ alignSelf: 'flex-start' }} disabled={busy} onClick={() => void seal()}>
+                Move to keyring
+              </button>
+            )}
             {envNote('token')}
           </div>
         </div>

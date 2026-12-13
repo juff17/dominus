@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { nameOf } from './board.tsx'
+import { HostBanner, type ReadHost } from './logins.tsx'
 import { Empty, Pick, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
@@ -10,7 +11,7 @@ const KIND = { pr: 'PR', pipe: 'PIPE', logs: 'LOGS', other: 'OTHER' } as const
 
 type Running = { key: string; agentId: string; kind: keyof typeof KIND; group: 'needs' | 'watching' | 'ended'; state: keyof typeof STATE_GLYPH; title: string; target: string; url?: string; forge: string | null; startedAt: number; lastEvent: { line: string; tag: string; at: number } | null; ended: { reason: string; at: number } | null; waits: string[]; handed?: string[]; standIn?: 'left' | 'gone' | 'handed' | null }
 type Pr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; draft: boolean; head: string; base: string; pipeline: { state: string; job?: string; done?: number; total?: number }; reviews: { approvedBy?: string[]; required?: number; changes?: boolean; threads?: number }; branch: { state: string; behind: number | null }; mine: boolean; review: boolean; monitorKey: string | null; autoStartWaits?: string | null; reviewAgent: { state: 'started' | 'no-clone' | 'failed'; note: string } | null }
-type PrList = { hosts: { forge: string; host: string; at: number; isOk: boolean; why?: string }[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
+type PrList = { hosts: ReadHost[]; counts: { mine: number; reviewer: number }; isRefreshing: boolean; attach?: Attach; prs: Pr[] }
 type Attach = { model: string; effort: string; watch: { pipeline: boolean; comments: boolean; rebase: boolean; ping: boolean }; until: string; models: string[]; efforts: string[] }
 type Gate = { key: string; id: string; kind: string; name: string; stage?: string; env?: string; sha?: string; url?: string; isSkipped?: boolean }
 type Pipeline = { key: string; forge: string; project: string; url: string; ref: string; sha?: string; trigger?: string; state: string; stages: { name: string; state: string; done?: number; total?: number }[]; gates: Gate[]; failed?: string; at?: number; isAged?: boolean; pr?: string; prRef?: string }
@@ -305,9 +306,7 @@ function PrsView({ data }: { data: PrList | null }) {
           <Search label="Filter PRs" placeholder="Filter" value={q} onInput={setQ} width={220} />
           <span class="grow" />
           {data.hosts.filter(h => !h.isOk).map(h => (
-            <span key={h.host} class="banner" style={{ padding: '2px 8px', fontSize: 12 }}>
-              {h.host}: {h.why ?? 'not read'}
-            </span>
+            <HostBanner key={h.host} h={h} after={() => void act('POST', '/v1/prs/refresh')} />
           ))}
         </div>
         <div style={{ flex: 1, minHeight: 0, overflow: 'auto', borderRadius: 12, background: 'var(--mantle)' }}>

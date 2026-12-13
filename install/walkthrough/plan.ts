@@ -42,6 +42,7 @@ export type Plan = {
 export const ALWAYS = ['tmux', 'jq']
 export const SANDBOX = ['bubblewrap', 'socat']
 export const DIAGRAMS = ['imagemagick']
+export const KEYRING = ['libsecret-tools']
 
 export const REPO_PLUGINS = ['dominus@dominus', 'diagram-pane@dominus'] as const
 
@@ -53,6 +54,7 @@ export const TOOLKITS = [
 export const packagesFor = (c: Choices): string[] => [
   ...ALWAYS,
   ...DIAGRAMS,
+  ...KEYRING,
   ...(c.sandbox ? SANDBOX : []),
 ]
 
@@ -103,7 +105,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     const vwidth = Math.max(...p.apt.map(n => probe.aptInfo[n]?.version.length ?? 0))
     for (const name of p.apt) {
       const info = probe.aptInfo[name]
-      const why = SANDBOX.includes(name) ? 'for the agent sandbox' : DIAGRAMS.includes(name) ? 'for diagrams too big to show' : ''
+      const why = SANDBOX.includes(name) ? 'for the agent sandbox' : DIAGRAMS.includes(name) ? 'for diagrams too big to show' : KEYRING.includes(name) ? 'to keep the Jira token in your system keyring' : ''
       lines.push({
         text: `  ${name.padEnd(width)}`,
         dim: info ? info.version.padEnd(vwidth) : 'version unknown',

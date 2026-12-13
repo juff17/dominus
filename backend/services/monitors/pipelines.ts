@@ -1,6 +1,6 @@
 import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
-import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
+import { CLI, CallFailed, type ForgeId, type Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
 import { time } from '../../core/coerce.ts'
 import { type JsonRecord as Json, isRecord, num, rec, records as list, str } from '../../core/json.ts'
 import { errorMessage } from '../../core/log.ts'
@@ -425,7 +425,7 @@ async function fetchHost(c: Client, q: PipeQuery, before?: PipeHost): Promise<Pi
     const ms = now() - started
     const { why, err: message, fields } = failure(err)
     log.warn('pipelines not fetched', { forge: q.forge, host: q.host, ms, why, err: message, ...fields })
-    const pipes = why === 'failed' ? (before?.pipes ?? []) : []
+    const pipes = keepsData(why) ? (before?.pipes ?? []) : []
     return { forge: q.forge, host: q.host, at: before?.at ?? 0, ms, pipes, ok: false, why, err: message }
   }
 }

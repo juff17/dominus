@@ -628,3 +628,23 @@ test('polling: a forge read now (a PR just opened) starts its babysit, without t
     done()
   }
 })
+
+test('a rate-limited host is not read again, for PRs or pipelines, until its limit resets', async () => {
+  const { dir, done } = fresh()
+  try {
+    let t = NOW
+    const { w, calls } = world(dir, { now: () => t })
+    const m = monitors(w, () => [], () => [])
+    m.data.hosts = [{ ...host([PR]), ok: false, why: 'limited', err: 'API rate limit exceeded', until: NOW + 60_000 }]
+    await m.refresh()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 0)
+    assert.equal(calls.filter(c => c[0] === 'pipes').length, 0)
+    assert.equal(m.data.hosts[0].prs.length, 1)
+    t = NOW + 61_000
+    await m.refresh()
+    assert.equal(calls.filter(c => c[0] === 'fetch').length, 1)
+    assert.equal(m.data.hosts[0].ok, true)
+  } finally {
+    done()
+  }
+})

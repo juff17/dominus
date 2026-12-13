@@ -6,7 +6,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { type BgSpawn, type MonitorSpec, launch } from '../../agents/launch.ts'
 import type { Proposal } from '../../agents/proposals.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
-import type { ForgeId } from '../../core/forge.ts'
+import { type ForgeId, keepsData } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
 import { claudeBin, expandHome } from '../../core/paths.ts'
@@ -154,7 +154,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const fetchPipes = async (): Promise<void> => {
     const p = d.pipes
-    const queries = pipeQueries(w.settings(), d.hosts, running(), w.settings()['monitors.pipelines.fromPrs'])
+    const queries = pipeQueries(w.settings(), d.hosts, running(), w.settings()['monitors.pipelines.fromPrs']).filter(q => !paused(d.hosts.find(h => sameHost(h, q))))
     p.refreshing = true
     const started = w.now()
     try {
@@ -164,7 +164,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
         .map(h => {
           const had = p.hosts.find(x => sameHost(x, h))
           const why = h.ok ? 'failed' : h.why
-          return { forge: h.forge, host: h.host, at: had?.at ?? 0, ms: 0, pipes: why === 'failed' ? (had?.pipes ?? []) : [], ok: false, why, err: h.ok ? '' : h.err } satisfies PipeHost
+          return { forge: h.forge, host: h.host, at: had?.at ?? 0, ms: 0, pipes: keepsData(why) ? (had?.pipes ?? []) : [], ok: false, why, err: h.ok ? '' : h.err } satisfies PipeHost
         })
       const results = [...fetched, ...down]
       p.hosts = results
@@ -178,6 +178,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   }
   const refreshPipes = serial(fetchPipes)
 
+  const paused = (h: HostResult | undefined): boolean => !!h && !h.ok && h.why === 'limited' && (h.until ?? 0) > w.now()
   const lastRead: Record<ForgeId, number> = { gh: w.now(), gl: w.now() }
   const reading = new Set<ForgeId>()
 
@@ -188,7 +189,16 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     d.refreshing = true
     const started = w.now()
     try {
-      const results = await Promise.all(hosts.map(h => w.forge.fetch(h.forge, h.host, d.hosts.find(x => sameHost(x, h)))))
+      const results = await Promise.all(
+        hosts.map(h => {
+          const had = d.hosts.find(x => sameHost(x, h))
+          if (had && paused(had)) {
+            log.debug('prs read skipped', { forge: h.forge, id: h.host, why: 'limited' })
+            return had
+          }
+          return w.forge.fetch(h.forge, h.host, had)
+        }),
+      )
       d.hosts = configuredHosts(w.settings()).flatMap(h => results.find(r => sameHost(r, h)) ?? d.hosts.filter(x => sameHost(x, h)))
       save()
       log.debug('prs refreshed', { forge, ms: w.now() - started, hosts: results.length, ok: results.filter(r => r.ok).length })

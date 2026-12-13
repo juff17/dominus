@@ -97,7 +97,7 @@ it again; running the curl line again asks only questions added since.
   two official plugins its reviewer and tester call (pr-review-toolkit, playwright); your settings,
   skills and other plugins aren't touched. The `dominus` marketplace is
   `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
-- **Your `.env`** (the Jira login for Tickets, set by the walkthrough or Settings › Tracker) is `~/.config/dominus/.env` for a release, outside the
+- **Your `.env`** (the Jira login for Tickets, set by the walkthrough or Settings › Jira) is `~/.config/dominus/.env` for a release, outside the
   versions, so an update keeps it. In a checkout it stays the checkout's `.env`.
 
 ### What's on disk
@@ -220,20 +220,25 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 ## Tokens
 
 Everything that talks to GitHub or GitLab runs the `gh` or `glab` CLI (`gh api …`,
-`glab api …`), so it uses the CLI's own login. Dominus keeps no tokens, and reads one only
-for Jira, from `.env`, to fetch your board (below). Log each CLI in to every host you list in
-Settings › Monitors. `./install.sh` checks each login at its review, and for one that's missing
-gives the command and the permissions below:
+`glab api …`), so it uses the CLI's own login. Dominus keeps no tokens of its own for them, and reads
+one only for Jira, to fetch your board (below). Log each CLI in to every host you list in
+Settings › GitHub and Settings › GitLab. Each page shows every host's login, ✓ with the account
+or ✗ with the reason, and a Log in button that runs the login below in the terminal panel and
+checks it again when it ends. `./install.sh` checks each login at its review too, and for one
+that's missing gives the command and the permissions below:
 
 ```bash
 gh auth login                                   # github.com; add --hostname for GitHub Enterprise
 glab auth login --use-keyring                   # gitlab.com; add --hostname for a self-managed GitLab
 ```
 
-`gh` keeps its token in the system keyring, and `glab` does too with `--use-keyring`. Settings ›
-Monitors shows ✓ by each host the CLI can reach. Don't also export `GH_TOKEN`, `GITHUB_TOKEN`
-or `GITLAB_TOKEN` from your shell profile. Both CLIs prefer them over the login, and every agent's
-shell would then hold the token, where one `env` puts it in a transcript.
+`gh` keeps its token in the system keyring, and `glab` does too with `--use-keyring`. Don't also
+export `GH_TOKEN`, `GITHUB_TOKEN` or `GITLAB_TOKEN` from your shell profile. Both CLIs prefer them
+over the login, and every agent's shell would then hold the token, where one `env` puts it in a
+transcript. Settings › GitHub and GitLab say when an exported token is the one in use, and Settings ›
+GitHub offers Add scopes when a classic token lacks `repo` or `read:org`. When GitHub or GitLab
+rate-limits a host, Monitors stops reading it until the limit resets (GitHub says when; GitLab gets
+5 minutes) and keeps showing what it read last.
 
 **GitHub.** `gh auth login` in the browser gives `repo`, `read:org` and `gist`, which covers
 everything. For a narrower token, make one and pass it with `gh auth login --with-token`:
@@ -261,9 +266,11 @@ the workflow transition that reaches that column; if Jira refuses, the card goes
 The same token posts the comments you approve (a tester's evidence, a comment you asked
 a ticket agent for): agents only propose them, and Dominus posts exactly the approved text. Set it up
 on the walkthrough's Jira page (`./install.sh`, or `./install.sh --reconfigure` later) or in Settings ›
-Tickets: both ask for the site, email, token kind and token, check them with Jira before saving, and
-write them to `.env` (git ignores it, and it's kept at 0600). A hand-edited `.env` works too, and a
-`JIRA_…` key exported in the environment wins over it. Make the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
+Jira: both ask for the site, email, token kind and token, and check them with Jira before saving. The
+token goes to your system keyring through `secret-tool` (libsecret-tools, which `./install.sh`
+installs), and `.env` keeps the site, email and kind with `JIRA_TOKEN_STORE=keyring`. With no keyring
+to reach, the token stays in `.env` as plain text (git ignores it, and it's kept at 0600), and Settings ›
+Jira says so. A hand-edited `.env` works too, and a `JIRA_…` key exported in the environment wins over it. Make the token at [Atlassian's API token page](https://id.atlassian.com/manage-profile/security/api-tokens)
 as a token with scopes, and tick these:
 
 ```text
@@ -281,7 +288,7 @@ write:jira-work                        # moving a ticket you drag to another col
 ```
 
 A token made without scopes works too: set the token kind to classic. Only the board fetch, a
-drag's move, posting an approved comment and the check on save read the token; Settings › Tracker
+drag's move, posting an approved comment and the check on save read the token; Settings › Jira
 shows the site and email and whether a token is set, never the token, and nothing logs it. Tokens expire within a year, and Tickets says when Jira refuses one.
 Agents never use this token: their two writes to a ticket (assigning it to you, one move to the
 started column) go through the Atlassian MCP server, which holds its own login, and Dominus denies

@@ -1,3 +1,7 @@
+import { CLI_DEFAULT_HOST, type Cli, loginCommand } from '../core/forge.ts'
+
+export { CLI_DEFAULT_HOST, type Cli, loginCommand }
+
 export type Scope = { scope: string; why?: string }
 
 export const JIRA_TOKEN_PAGE = 'https://id.atlassian.com/manage-profile/security/api-tokens'
@@ -37,21 +41,17 @@ export const GITLAB_SCOPES: readonly Scope[] = [
 
 export const GITLAB_NO_WRITE_REPO = "write_repository isn't needed: pushes use your own git credentials."
 
-export type Cli = 'gh' | 'glab'
 
 export const CLI_INSTALL: Record<Cli, string> = {
   gh: 'https://github.com/cli/cli#installation (sudo apt install gh)',
   glab: 'https://gitlab.com/gitlab-org/cli#installation',
 }
 
-export const CLI_DEFAULT_HOST: Record<Cli, string> = { gh: 'github.com', glab: 'gitlab.com' }
 
 export const TOKEN_VARS: Record<Cli, readonly string[]> = { gh: ['GH_TOKEN', 'GITHUB_TOKEN'], glab: ['GITLAB_TOKEN'] }
 
-export function loginCommand(cli: Cli, host: string): string {
-  const base = cli === 'gh' ? 'gh auth login' : 'glab auth login --use-keyring'
-  return host === CLI_DEFAULT_HOST[cli] ? base : `${base} --hostname ${host}`
-}
+
+export const loginArgv = (cli: Cli, host: string): string[] => [...loginCommand(cli, '').split(' '), '--hostname', host]
 
 export function scopeLines(cli: Cli): string[] {
   if (cli === 'gh')

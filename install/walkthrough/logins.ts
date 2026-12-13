@@ -42,6 +42,6 @@ export function loginLines(found: readonly CliLogins[], environ: Record<string, 
       text: `  ! ${vars.join(', ')} ${vars.length > 1 ? 'are' : 'is'} exported: gh and glab use it over the login, and every agent's shell holds it. Unset it in your shell profile.`,
       tone: 'dim',
     })
-  lines.push({ text: "  These don't stop the install: log in any time, and Settings › Monitors shows ✓ by each host.", tone: 'dim' })
+  lines.push({ text: "  These don't stop the install: log in any time, from a terminal or the Log in button in Settings › GitHub and Settings › GitLab.", tone: 'dim' })
   return lines
 }

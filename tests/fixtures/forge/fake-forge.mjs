@@ -13,6 +13,15 @@ if ((process.env.FAKE_FORGE_DOWN ?? '').split(',').includes(cli)) {
   process.exit(1)
 }
 
+if (args[0] === 'auth' && args[1] === 'status') {
+  const host = args[args.indexOf('--hostname') + 1] ?? 'github.com'
+  const word = cli === 'gh' ? 'account' : 'as'
+  const text = `${host}\n  ✓ Logged in to ${host} ${word} jl (keyring)\n  - Active account: true\n  - Token scopes: 'gist', 'read:org', 'repo'\n`
+  if (cli === 'gh') process.stdout.write(text)
+  else process.stderr.write(text)
+  process.exit(0)
+}
+
 const UNIT = { m: 60e3, h: 3600e3, d: 86400e3 }
 const times = text => text.replace(/"@-(\d+)([mhd])"/g, (_, n, u) => JSON.stringify(new Date(Date.now() - Number(n) * UNIT[u]).toISOString()))
 

@@ -6,7 +6,7 @@ import { checkLogins, loginLines } from './logins.ts'
 
 const text = (lines: ReturnType<typeof loginLines>) => lines.map(l => `${l.text} ${l.dim ?? ''}`).join('\n')
 
-test('with no hosts in Settings › Monitors it checks github.com and gitlab.com', () => {
+test('with no hosts in Settings › GitHub or GitLab it checks github.com and gitlab.com', () => {
   const asked: string[] = []
   const found = checkLogins({ gh: [], glab: [] }, { onPath: () => true, loggedIn: (cli, host) => (asked.push(`${cli} ${host}`), true) })
   assert.deepEqual(asked, ['gh github.com', 'glab gitlab.com'])

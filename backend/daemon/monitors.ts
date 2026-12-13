@@ -72,7 +72,7 @@ export function openMonitors(ctx: Context): Monitors {
   return m
 }
 
-const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; why?: unknown; err?: unknown }) => ({
+const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok: boolean; me?: string; missed?: string[]; why?: unknown; err?: unknown; until?: number }) => ({
   forge: h.forge,
   host: h.host,
   at: h.at,
@@ -80,7 +80,7 @@ const hostView = (h: { forge: string; host: string; at: number; ms?: number; ok:
   ...(h.me ? { me: h.me } : {}),
   ...(h.ms !== undefined ? { ms: h.ms } : {}),
   ...(h.missed?.length ? { missed: h.missed } : {}),
-  ...(h.ok ? {} : { why: h.why, err: h.err }),
+  ...(h.ok ? {} : { why: h.why, err: h.err, ...(h.until ? { until: h.until } : {}) }),
 })
 
 export function prsView(m: Monitors) {

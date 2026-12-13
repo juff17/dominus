@@ -2,6 +2,7 @@
   "settings": {
     "groups": {
       "app": "App",
+      "integrations": "Integrations",
       "agents": "Agents",
       "monitors": "Monitors"
     },
@@ -124,25 +125,45 @@
           "showing": "Showing an agent"
         }
       },
-      "forges": {
-        "name": "GitHub and GitLab",
-        "where": "Where PRs, MRs and pipelines come from",
+      "github": {
+        "name": "GitHub",
+        "where": "Where PRs and pipelines come from, read with the gh CLI and its own login",
         "heads": {
-          "github": "GitHub",
-          "gitlab": "GitLab"
+          "reading": "Reading",
+          "login": "Login"
+        },
+        "login": {
+          "gh": {
+            "label": "gh login",
+            "sub": "Each host needs gh logged in to it. Dominus keeps no GitHub token: gh holds it in your system keyring."
+          }
         }
       },
-      "tracker": {
-        "name": "Tracker",
+      "gitlab": {
+        "name": "GitLab",
+        "where": "Where MRs and pipelines come from, read with the glab CLI and its own login",
+        "heads": {
+          "reading": "Reading",
+          "login": "Login"
+        },
+        "login": {
+          "glab": {
+            "label": "glab login",
+            "sub": "Each host needs glab logged in to it. Dominus keeps no GitLab token: glab holds it in your system keyring."
+          }
+        }
+      },
+      "jira": {
+        "name": "Jira",
         "where": "Where Tickets reads your sprint board from",
         "heads": {
-          "tracker": "Tracker",
+          "login": "Login",
           "board": "Board"
         },
         "login": {
           "jira": {
             "label": "Jira login",
-            "sub": "The account Tickets reads your board with, and posts what you approve as. Kept in .env, and the token is never shown again."
+            "sub": "The account Tickets reads your board with, and posts what you approve as. The token is kept in your system keyring when there is one, and never shown again."
           }
         },
         "pickers": {
@@ -517,11 +538,11 @@
         "empty": "none"
       },
       "monitors.github": {
-        "label": "GitHub",
+        "label": "Read GitHub",
         "sub": "**On**: asks GitHub for PRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
       "monitors.gitlab": {
-        "label": "GitLab",
+        "label": "Read GitLab",
         "sub": "**On**: asks GitLab for MRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
       "monitors.reviewAgents": {
@@ -530,13 +551,11 @@
       },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
-        "sub": "The hosts PRs and pipelines are read from",
-        "note": "gh has to be installed and logged in to each host: gh auth login"
+        "sub": "The hosts PRs and pipelines are read from"
       },
       "monitors.gitlabHosts": {
         "label": "GitLab hosts",
-        "sub": "The hosts MRs and pipelines are read from",
-        "note": "glab has to be installed and logged in to each host: glab auth login"
+        "sub": "The hosts MRs and pipelines are read from"
       },
       "monitors.githubPoll": {
         "label": "Read GitHub's PRs every",
@@ -623,13 +642,6 @@
       "monitors.logs.for": {
         "label": "For",
         "sub": "How long a new log watcher runs"
-      },
-      "tickets.provider": {
-        "label": "Tracker",
-        "sub": "The only one for now",
-        "choices": {
-          "jira": "Jira"
-        }
       },
       "jira.board": {
         "label": "Board id"
@@ -1025,9 +1037,18 @@
       "pipelineGone": "That pipeline is gone.",
       "prGone": "Not in your PRs and MRs: {url}",
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
+      "loginIn": "{cli} is logged in to {host} as {account}.",
+      "loginInNoName": "{cli} is logged in to {host}.",
+      "loginOut": "{cli} isn't logged in to {host}.",
+      "loginMissing": "{cli} isn't installed.",
+      "loginFailed": "Couldn't check {cli} on {host}: {err}",
+      "loginsChecked": "Checked {n} logins, {out} not logged in.",
       "ticketGone": "That ticket isn't on your board.",
       "ticketsSetup": "Tickets isn't set up yet: {missing} missing",
       "jiraRefused": "Jira didn't accept these, so nothing was saved: {err}",
+      "jiraNoFileToken": "No token is kept in .env to move.",
+      "jiraNoKeyring": "No system keyring can be reached, so the token stays in .env.",
+      "jiraKeyringRefused": "The system keyring didn't take the token, so it stays in .env. Unlock the keyring and try again.",
       "todoHandingOff": {
         "one": "That todo is being handed off already",
         "other": "{n} of those todos are being handed off already"

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
 import { Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
+import { ForgeLoginRow } from './logins.tsx'
 import { RulesRow } from './rules.tsx'
 import { BoardPicker, loadBoards } from './tickets.tsx'
 
@@ -128,6 +129,8 @@ export function Settings() {
                 <SettingRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (
                 <PromptRow key={`p${i}`} id={r.prompt} label={PROMPT_NAME[r.prompt] ?? 'Your instructions'} />
+              ) : r.login === 'gh' || r.login === 'glab' ? (
+                <ForgeLoginRow key={`${r.login}-login`} cli={r.login} label={r.label ?? 'Login'} sub={r.sub ?? ''} />
               ) : r.login === 'jira' ? (
                 <JiraLoginRow key="jira-login" label={r.label ?? 'Jira login'} sub={r.sub ?? ''} />
               ) : r.picker === 'board' ? (

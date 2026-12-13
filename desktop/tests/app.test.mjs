@@ -646,7 +646,7 @@ test('tickets: with no Jira token, setup says what is missing', async () => {
     const panel = s.page.getByRole('region', { name: 'Set up Tickets' })
     await panel.waitFor()
     const row = name => panel.locator(`[data-setup="${name}"]`).textContent()
-    assert.match(await row('Jira API token'), /not set: Settings › Tracker/)
+    assert.match(await row('Jira API token'), /not set: Settings › Jira/)
     assert.match(await row('Jira site'), /set$/)
     assert.match(await row('Team board'), /board 42/)
     assert.equal(await panel.getByRole('button', { name: 'Pick a board…' }).isDisabled(), true)

@@ -105,7 +105,7 @@ export function aptListsEmpty(dir = '/var/lib/apt/lists'): boolean {
   }
 }
 
-const BINARY: Record<string, string> = { bubblewrap: 'bwrap' }
+const BINARY: Record<string, string> = { bubblewrap: 'bwrap', 'libsecret-tools': 'secret-tool' }
 
 export function probe(pkgs: string[], kind: Kind = 'dev'): Probe {
   const apt = onPath('apt-get')
