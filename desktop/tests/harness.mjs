@@ -20,24 +20,40 @@ export async function until(what, fn, ms = 15000) {
 
 export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   const w = await world()
-  prepare(w)
-  const d = await w.dominusd()
-  const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
-  const app = await _electron.launch({
-    executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
-    args: ['--no-sandbox', ...display, ...args, `--user-data-dir=${join(w.root, 'electron')}`, APP],
-    env: { ...w.env, ...(isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
-  })
-  const pid = app.process().pid
+  let d
+  let app
+  let pid
+  let page
   let stderr = ''
-  app.process().stderr?.on('data', b => (stderr += b))
-  app.process().on('exit', (code, signal) => code !== 0 && console.error(`electron exited ${code} ${signal}:\n${stderr.slice(-3000)}`))
-  const page = await app.firstWindow()
-  page.on('dialog', dialog => void dialog.accept())
-  page.on('crash', () => console.error('renderer crashed'))
-  page.on('pageerror', e => console.error('page error', e))
-  page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
-  await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  try {
+    prepare(w)
+    d = await w.dominusd()
+    const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
+    app = await _electron.launch({
+      executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
+      args: ['--no-sandbox', ...display, ...args, `--user-data-dir=${join(w.root, 'electron')}`, APP],
+      env: { ...w.env, ...(isHeadless ? {} : { DISPLAY: process.env.DISPLAY }), SHELL: '/bin/sh', DOMINUS_REPO: join(APP, '..'), ELECTRON_DISABLE_SECURITY_WARNINGS: '1', ...env },
+    })
+    pid = app.process().pid
+    app.process().stderr?.on('data', b => (stderr += b))
+    app.process().on('exit', (code, signal) => code !== 0 && console.error(`electron exited ${code} ${signal}:\n${stderr.slice(-3000)}`))
+    page = await app.firstWindow()
+    page.on('dialog', dialog => void dialog.accept())
+    page.on('crash', () => console.error('renderer crashed'))
+    page.on('pageerror', e => console.error('page error', e))
+    page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
+    await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  } catch (err) {
+    console.error(`the app did not start: ${err?.stack ?? err}\nelectron stderr:\n${stderr.slice(-3000)}`)
+    try {
+      if (pid) process.kill(-pid, 'SIGKILL')
+      else app?.process().kill('SIGKILL')
+    } catch (killErr) {
+      if (killErr.code !== 'ESRCH') console.error('could not kill electron', killErr)
+    }
+    await w.close()
+    throw err
+  }
 
   mkdirSync(SHOTS, { recursive: true })
   return {
