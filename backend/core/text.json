@@ -775,7 +775,8 @@
     },
     "skills": {
       "dominus": "{name} (Dominus)",
-      "missing": "{id} (not installed)"
+      "missing": "{id} (not installed)",
+      "warn": "Running your own skill in place of Dominus's {name} can change how tickets work. It gets the same prompt and ticket facts, but the hub's ticket guards only know Dominus's skills, so they won't limit its ticket moves, edits or comments. Steps it leaves out, like proposing the PR in Approvals, won't happen. The README's Your own ticket skills section has a checklist. Use it anyway?"
     }
   },
   "newAgent": {

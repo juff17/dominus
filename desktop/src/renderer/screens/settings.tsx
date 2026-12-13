@@ -34,6 +34,7 @@ type Row = {
   actions?: { value: string; label: string; sub: string }[]
   author?: string
   maxAuthors?: number
+  warn?: string
 }
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
 type Prompt = { id: string; path: string; body: string; default: string; custom: boolean }
@@ -209,7 +210,8 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
-  if ((r.type === 'choice' || r.type === 'skill') && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void change(v)} />
+  if (r.type === 'skill' && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void pickSkill(r, v, change)} />
+  if (r.type === 'choice' && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void change(v)} />
   if (r.type === 'number' && r.look && r.min !== undefined && r.max !== undefined) {
     const step = r.step || 1
     const values = Array.from({ length: Math.floor((r.max - r.min) / step) + 1 }, (_, i) => String((r.min as number) + i * step))
@@ -257,6 +259,12 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
       )}
     </form>
   )
+}
+
+async function pickSkill(r: Row, v: string, change: (v: unknown) => Promise<boolean>): Promise<void> {
+  const leaving = v !== r.default && r.value === r.default
+  if (leaving && r.warn && !(await ask(r.warn, 'Use my skill'))) return
+  await change(v)
 }
 
 function SettingPick({ label, look, value, choices, onChange }: { label: string; look?: 'radio' | 'menu'; value: string; choices: Choice[]; onChange: (v: string) => void }) {

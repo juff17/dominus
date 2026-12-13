@@ -13,7 +13,7 @@ export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir:
 export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab'; when: string }
 export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string; when?: string }
 export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string; hidden?: true }
-export type SkillRow<K extends string = string> = Row<K, 'skill', string> & { look: 'menu' }
+export type SkillRow<K extends string = string> = Row<K, 'skill', string> & { look: 'menu'; warn: string }
 export type RuleAction = Choice & { sub: string }
 export type Rule = { match: { authors: string[] }; action: string }
 export type RulesRow<K extends string = string> = Row<K, 'rules', Rule[]> & { actions: RuleAction[]; author: RegExp; max: number; maxAuthors: number }
@@ -42,7 +42,7 @@ export type SectionWords = {
   login?: Record<string, Named>
   pickers?: Record<string, Named>
 }
-type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords>; skills?: { dominus?: string; missing?: string } }
+type SettingsText = { groups?: Record<string, string>; rows?: Record<string, RowWords>; sections?: Record<string, SectionWords>; skills?: { dominus?: string; missing?: string; warn?: string } }
 export const T = text<SettingsText>('settings')
 export const words = (key: string): RowWords => T.rows?.[key] ?? {}
 const named = (key: string) => ({ label: words(key).label ?? key, sub: words(key).sub ?? '', ...(words(key).note ? { note: words(key).note } : {}) })
@@ -97,10 +97,11 @@ export const textRow = <K extends string>(key: K, { item = /^.+$/, max = 200, de
   ...(hidden ? { hidden: true as const } : {}),
   default: def,
 })
-export const skill = <K extends string>(key: K, def: string): SkillRow<K> => ({ key, ...named(key), type: 'skill', look: 'menu', default: def })
 const fill = (text: string, vars: Record<string, string>): string => text.replace(/\{(\w+)\}/g, (all, k: string) => vars[k] ?? all)
+const skillName = (id: string): string => id.split(':').pop() ?? id
+export const skill = <K extends string>(key: K, def: string): SkillRow<K> => ({ key, ...named(key), type: 'skill', look: 'menu', warn: fill(T.skills?.warn ?? '', { name: skillName(def) }), default: def })
 export function skillChoices(r: SkillRow, value: string, installed: readonly { id: string }[]): Choice[] {
-  const name = r.default.split(':').pop() ?? r.default
+  const name = skillName(r.default)
   const others = installed.filter(s => s.id !== r.default).map(s => ({ value: s.id, label: s.id }))
   const known = value === r.default || others.some(c => c.value === value)
   const missing = known ? [] : [{ value, label: fill(T.skills?.missing ?? '{id} (not installed)', { id: value }) }]
