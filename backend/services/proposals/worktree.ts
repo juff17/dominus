@@ -5,7 +5,7 @@ import { type Exec, type Kind, ProposeError, type Stored } from './types.ts'
 
 const invalid = (message: string, field: string): ProposeError => new ProposeError(422, 'invalid', message, field)
 
-export type TreeInfo = { path: string; repo: string; branch: string; lost: string[] }
+type TreeInfo = { path: string; repo: string; branch: string; lost: string[] }
 
 const BRANCH = /^[\w.][\w./-]{0,199}$/
 

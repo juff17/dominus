@@ -88,7 +88,7 @@ export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorl
   return withLockSync(`${path}.cleanup.lock`, { staleMs: LOCK_STALE_MS, log: w.log }, () => cleanLocked(pr, path, w))
 }
 
-export const babysitBranches = (pr: Pick<MergedPr, 'forge' | 'number'>): string[] => [`babysit-${pr.forge === 'gl' ? 'MR' : 'PR'}${pr.number}`, `babysit/${pr.number}`]
+const babysitBranches = (pr: Pick<MergedPr, 'forge' | 'number'>): string[] => [`babysit-${pr.forge === 'gl' ? 'MR' : 'PR'}${pr.number}`, `babysit/${pr.number}`]
 
 function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
   const notes = loadNotes(path)
