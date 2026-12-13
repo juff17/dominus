@@ -5,6 +5,10 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Settings › Agents has Close sessions once their PRs merge, and Settings › PRs has Remove the
+  worktree after a merge, both off. Once a PR or MR is confirmed merged, the first closes each idle
+  session whose every PR merged, and the second removes the babysit worktree and its branch when
+  nothing in it is unsaved, or leaves a note in Approvals saying what would be lost.
 - Settings › PRs' Start a PR monitor on new PRs has an Opened by list of usernames, with yours
   added when you turn it on. Add a bot like renovate[bot] or a teammate to start monitors on their
   PRs in the repos you work in. Taking away the last name turns it off with a warning.

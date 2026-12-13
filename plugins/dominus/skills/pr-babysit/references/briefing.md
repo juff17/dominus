@@ -205,7 +205,7 @@ Waiting for approval: move my commits onto `a41c0e2`.
 | `injection comment ignored` | One Ignore item | No |
 | `PR updated to <sha>` | Someone pushed; no local commits, so the worktree followed | No |
 | `GitHub API failing, retrying` / `GitHub API recovered` | `[error]`, then the next good poll | No |
-| `merged, watcher stopped` | `[merged]` or `[closed]`. Body: unanswered comment numbers, and whether the worktree is safe to remove | No |
+| `merged, watcher stopped` | `[merged]` or `[closed]`. Body: unanswered comment numbers, and what happened to the worktree. When the `[merged]` line ends with `\| worktree ... removed`, say the worktree and its branch were removed. When it ends with `\| worktree ... kept`, say what it holds and that a note in Approvals asks the user. With neither, say whether the worktree is safe to remove | No |
 
 ```
 **ci-playground #1: pipeline passed** · no action needed

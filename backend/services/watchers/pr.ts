@@ -12,6 +12,8 @@ import { type Forge, GitHub, GitLab, type Job, type Make, UNFINISHED, ageMinutes
 import { ShapeError, filled, isDict, items, need, opt, parseJson, show, textIn } from './reply.ts'
 import { type Shared, cachedHosts, sharedMark } from './shared-read.ts'
 import type { HostResult } from '../monitors/forge.ts'
+import { type Git, cleanBabysitWorktree, worktreeLine } from '../merge-cleanup.ts'
+import { runSync } from '../../core/proc.ts'
 import type { Rule } from '../../settings/rows.ts'
 import {
   type Emit,
@@ -583,7 +585,10 @@ export type PrDeps = {
   note?: Note
   hosts?: () => readonly HostResult[]
   now?: () => number
+  git?: Git
 }
+
+const GIT_MS = 30_000
 
 class Watch {
   readonly args: PrArgs
@@ -725,9 +730,28 @@ class Watch {
       if (!isSystemError(err)) throw err
       this.log.warn('proposals not expired', errFields(err))
     }
-    this.emit(show(snap.state), show(snap.url))
+    const worktree = snap.state === 'merged' ? this.cleanWorktree(show(snap.url)) : ''
+    this.emit(show(snap.state), worktree ? `${show(snap.url)} | ${worktree}` : show(snap.url))
     this.log.info('watch ended', { state: snap.state, expired: expired.length })
     return 0
+  }
+
+  cleanWorktree(url: string): string {
+    if (!this.path) return ''
+    const pr = { forge: this.forge.cli === CLI.gh ? ('gh' as const) : ('gl' as const), host: this.forge.host, repo: this.forge.project, number: this.n, url, head: '' }
+    const note = this.deps.note ?? ((title: string, message: string) => void trayNote(title, message, LOG))
+    try {
+      const outcome = cleanBabysitWorktree(pr, notesPath(this.base, this.args.session ?? ''), {
+        settings,
+        git: this.deps.git ?? (args => runSync(['git', ...args], { timeout: GIT_MS })),
+        note: (title, message) => note(title, message),
+        log: this.log,
+      })
+      return worktreeLine(outcome)
+    } catch (err) {
+      this.log.error('babysit worktree not cleaned', errFields(err))
+      return ''
+    }
   }
 
   async waitForApprovals(): Promise<void> {
@@ -759,7 +783,7 @@ function spec(): Spec {
       { flags: ['--stuck-after'], dest: 'stuck_after', int: true, dflt: stuck, help: `minutes a job may wait for a runner before [stuck] (default ${stuck}, from Settings)` },
       { flags: ['--session'], dest: 'session', help: 'babysit session id; reuse it on every re-arm (default: $CLAUDE_CODE_SESSION_ID; required unless --once)' },
       { flags: ['--once'], dest: 'once', kind: 'flag', help: 'poll once and print events; no lock, state not saved' },
-      { flags: ['--set'], dest: 'set', kind: 'append', metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote; empty VALUE clears it), print what is saved, and exit; repeatable' },
+      { flags: ['--set'], dest: 'set', kind: 'append', metavar: 'KEY=VALUE', help: 'save a fact for this session (lease_sha, worktree, clone, branch, remote, base, base_remote, cleanup; empty VALUE clears it), print what is saved, and exit; repeatable' },
     ],
   }
 }

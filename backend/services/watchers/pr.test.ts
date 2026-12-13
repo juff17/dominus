@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
 
@@ -321,6 +321,27 @@ describe('the watch loop', () => {
     )
     assert.ok(again[0].startsWith(`[watch] resumed ${URL}`))
     assert.ok(again[0].endsWith('| saved: lease_sha abc, branch feat, remote origin, base main, base_remote origin'), again[0])
+  })
+
+  test('a merge removes the clean babysit worktree when Settings say so, and the merged line tells', async () => {
+    const clone = join(b.cache, 'clone')
+    const worktree = join(clone, '.claude', 'worktrees', 'babysit-91')
+    mkdirSync(worktree, { recursive: true })
+    const real = realpathSync(worktree)
+    setNotes(notesPath(prBase({ host: 'github.com', project: 'u/gad' }, 91), 's1'), [`worktree=${worktree}`, `clone=${clone}`])
+    const ran: string[] = []
+    const git = (args: string[]) => {
+      ran.push(args.slice(2).join(' '))
+      const out = args[2] === 'worktree' && args[3] === 'list' ? `worktree ${realpathSync(clone)}\nbranch refs/heads/main\n\nworktree ${real}\nbranch refs/heads/babysit/91\n` : args[2] === 'rev-list' ? '0\n' : ''
+      return { ok: true, out, err: '', exit: 0 }
+    }
+    const [, off] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
+    assert.equal(off.at(-1), `[merged] ${URL}`)
+    assert.deepEqual(ran, [])
+    writeFileSync(b.settings, JSON.stringify({ 'prBabysit.removeWorktree': true }))
+    const [, on] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
+    assert.equal(on.at(-1), `[merged] ${URL} | worktree ${real} and branch babysit/91 removed`)
+    assert.deepEqual(ran, ['worktree list --porcelain', 'status --porcelain', 'rev-list --count HEAD --not --remotes', `worktree remove ${real}`, 'branch -D babysit/91'])
   })
 
   test('once has no settings line, saves nothing, and ends after one poll', async () => {

@@ -287,6 +287,10 @@
         "label": "Notify on stage finished",
         "sub": "[stage] events as notes in Approvals, not just chat"
       },
+      "prBabysit.removeWorktree": {
+        "label": "Remove the worktree after a merge",
+        "sub": "**On**: once the PR or MR merges, removes the watcher's own worktree and its local branch when nothing in it is unsaved, and asks you when something is\n**Off**: leaves the worktree for you to remove"
+      },
       "prBabysit.autoFix": {
         "label": "Auto-fix review comments",
         "sub": "**On**: commits obvious fixes without asking first\n**Off**: asks about each\nThe comment rules below come first"
@@ -472,6 +476,10 @@
       "hub.askStopAgent": {
         "label": "Ask before stopping a background agent",
         "sub": "Stop in the desktop app asks first. Closing a tab always asks."
+      },
+      "hub.closeMerged": {
+        "label": "Close sessions once their PRs merge",
+        "sub": "**On**: closes a session once every PR or MR on its branch has merged, as soon as it's idle. Its worktree and branch stay.\n**Off**: sessions stay open"
       },
       "hub.restartStopped": {
         "label": "Restart stopped agents",
@@ -982,6 +990,23 @@
         "started": "Started a log watcher on {env}; it shows here once it's watching",
         "startFailed": "Couldn't start a log watcher on {env}: {err}"
       }
+    },
+    "merged": {
+      "uncommitted": {
+        "one": "1 uncommitted change",
+        "other": "{n} uncommitted changes"
+      },
+      "unpushed": {
+        "one": "1 unpushed commit",
+        "other": "{n} unpushed commits"
+      },
+      "and": " and ",
+      "unchecked": "git couldn't read its status",
+      "keptTitle": "{ref} merged: worktree kept",
+      "keptMessage": "Removing {path} would lose {lost}. Save what you need, then remove it and its babysit branch yourself.",
+      "lineRemoved": "worktree {path} and branch {branch} removed",
+      "lineKept": "worktree {path} kept: it holds {lost}, and the user was asked",
+      "lineFailed": "worktree {path} not removed: {err}"
     }
   },
   "images": {
