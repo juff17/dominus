@@ -2,6 +2,7 @@ import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
 import type { ComponentChildren } from 'preact'
 import { ICON, Icon, NOTE } from '../ui.tsx'
+import { useUnseenDrafts } from './drafts.tsx'
 
 const GEAR_PATH = artPath(GEAR)
 
@@ -20,6 +21,7 @@ export function Nav() {
   const shut = sidebar === 'shut'
   const c = snapshot?.counts
   const todoOpen = useTodoCount()
+  const draftsReady = useUnseenDrafts()
   const item = (key: Screen, label: string, icon: string, badge: string, tone: Tone = 'grey', more: Badge[] = []) => {
     const on = route.screen === key
     const badges = [...(badge ? [{ text: badge, tone }] : []), ...more]
@@ -52,7 +54,7 @@ export function Nav() {
         item('approvals', 'Approvals', ICON.approvals, c?.proposals ? String(c.proposals) : '', 'peach', c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note', label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : []),
       ],
     ],
-    ['WORK', [item('tickets', 'Tickets', ICON.tickets, ''), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, '')]],
+    ['WORK', [item('tickets', 'Tickets', ICON.tickets, draftsReady ? String(draftsReady) : '', 'note'), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, '')]],
   ]
   return (
     <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>

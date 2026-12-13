@@ -430,7 +430,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
               <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
             </label>
           )}
-          {p.kind === 'jira' && p.images.length > 0 && <Shots id={id} paths={p.images} />}
+          {p.kind === 'jira' && p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label="Screenshots it will attach" />}
           {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
           {p.notice && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }} data-testid="notice">
@@ -540,7 +540,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
 
 type Shot = { url: string | null; name: string; why?: string }
 
-function Shots({ id, paths }: { id: string; paths: string[] }) {
+export function Shots({ paths, src, label }: { paths: string[]; src: (n: number) => string; label: string }) {
   const [shots, setShots] = useState<Shot[]>(() => paths.map(path => ({ url: null, name: path.split('/').pop() ?? path })))
   const [open, setOpen] = useState<number | null>(null)
   const key = paths.join('\n')
@@ -549,7 +549,7 @@ function Shots({ id, paths }: { id: string; paths: string[] }) {
     let gone = false
     setShots(paths.map(path => ({ url: null, name: path.split('/').pop() ?? path })))
     paths.forEach((_, n) => {
-      void call<Uint8Array>('GET', `/v1/proposals/${enc(id)}/images/${n}`).then(r => {
+      void call<Uint8Array>('GET', src(n)).then(r => {
         if (gone) return
         const why = r.status === 404 ? 'The screenshot is gone.' : r.status !== 200 || !(r.body instanceof Uint8Array) ? messageOf(r).message || 'The screenshot couldn’t be read.' : ''
         const url = why ? null : URL.createObjectURL(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
@@ -561,11 +561,11 @@ function Shots({ id, paths }: { id: string; paths: string[] }) {
       gone = true
       made.forEach(u => URL.revokeObjectURL(u))
     }
-  }, [id, key])
+  }, [src(0), key])
   return (
     <section aria-label="Screenshots" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
       <span class="lbl">
-        Screenshots it will attach · {shots.length}
+        {label} · {shots.length}
       </span>
       <div class="thumbs" data-testid="shots">
         {shots.map((s, n) => (

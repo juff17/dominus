@@ -8,6 +8,7 @@ import { errorMessage } from '../core/log.ts'
 import { claudeBin, expandHome } from '../core/paths.ts'
 import { installedSkills } from '../core/skills.ts'
 import { writeNote } from '../services/notes.ts'
+import { picture, typeOf } from '../services/proposals/jira.ts'
 import { startInBackground } from '../services/launch.ts'
 import { type DraftsService, draftsService } from '../services/tickets/draft-service.ts'
 import { DRAFT_ID, type DraftFields, DraftRefused, NOTE_MOST, draftStore } from '../services/tickets/drafts.ts'
@@ -119,6 +120,27 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
         return ok(d.view(d.get(id)))
       } catch (err) {
         return problemOf(err)
+      }
+    }),
+
+    route('GET', '/v1/tickets/drafts/{draftId}/images/{n}', 'read', req => {
+      notAgent(req)
+      const id = draftId(req.params.draftId)
+      const n = /^\d{1,3}$/.test(req.params.n) ? Number(req.params.n) : -1
+      const path = (() => {
+        try {
+          return d.get(id).images[n]
+        } catch (err) {
+          return problemOf(err)
+        }
+      })()
+      if (!path) throw notFound(`no image ${req.params.n} on draft ${id}`)
+      try {
+        const bytes = picture(path, process.env)
+        return { status: 200, bytes, type: typeOf(bytes) }
+      } catch (err) {
+        ctx.log.warn('draft image refused', { id, path, err: errorMessage(err) })
+        throw notFound(`image ${req.params.n} of draft ${id} can't be read`)
       }
     }),
 

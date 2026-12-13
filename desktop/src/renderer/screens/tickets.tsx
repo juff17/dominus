@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
+import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, useEscape } from '../ui.tsx'
 
@@ -29,6 +30,9 @@ export function Tickets() {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState('')
   const [placed, setPlaced] = useState<Record<string, string>>({})
+  const [creating, setCreating] = useState(false)
+  const drafts = useDrafts().data
+  const openDrafts = drafts?.drafts.filter(d => d.state !== 'filed').length ?? 0
   const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
   useEffect(() => {
     if (!pending) return
@@ -36,9 +40,10 @@ export function Tickets() {
     return () => clearTimeout(id)
   }, [pending, data])
   if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
-  const tab = route.tab === 'automation' ? 'automation' : 'board'
+  const tab = route.tab === 'automation' || route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
+  const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
-  const chosen = data.tickets.find(t => t.key === route.id)
+  const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
   const columnOf = (t: Ticket) => placed[t.key] ?? t.column
   const takes = (lane: Ticket['lane'], column: string) => !!drag && drag.lane === lane && drag.column !== column
   const drop = (d: Drag, column: string) => {
@@ -74,11 +79,20 @@ export function Tickets() {
           <button type="button" class="b b-line" onClick={() => setPicking(true)}>
             Board…
           </button>
+          {data.board && (
+            <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
+              <Icon d={ICON.plus} size={12} width={2.4} />
+              Create ticket
+            </button>
+          )}
         </header>
         {data.board && (
           <div role="tablist" aria-label="Tickets views" class="tabs">
             <button type="button" role="tab" class="tab" aria-selected={tab === 'board'} onClick={() => go({ screen: 'tickets' })}>
               Board
+            </button>
+            <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: 'tickets', tab: 'drafts' })}>
+              Drafts {openDrafts > 0 && <span class="pill">{openDrafts}</span>}
             </button>
             <button type="button" role="tab" class="tab" aria-selected={tab === 'automation'} onClick={() => go({ screen: 'tickets', tab: 'automation' })}>
               Automation {data.rules.length > 0 && <span class="pill">{data.rules.length}</span>}
@@ -86,7 +100,9 @@ export function Tickets() {
           </div>
         )}
         {data.fetch.state === 'failed' && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
-        {data.board && tab === 'automation' ? (
+        {data.board && inDrafts ? (
+          <Drafts history={tab === 'history'} chosen={route.id} />
+        ) : data.board && tab === 'automation' ? (
           <Automation columns={data.board.columns} rules={data.rules} saved={reload} />
         ) : data.board ? (
           <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
@@ -195,6 +211,7 @@ export function Tickets() {
       </main>
       {chosen && <Drawer key={chosen.key} t={chosen} agentOf={agentOf} />}
       {picking && <BoardPicker close={() => setPicking(false)} />}
+      {creating && <CreateTicket close={() => setCreating(false)} />}
     </div>
   )
 }

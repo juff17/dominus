@@ -1635,6 +1635,27 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/drafts/{draftId}/images/{n}:
+    get:
+      operationId: getTicketDraftImage
+      x-scope: read
+      summary: One of the draft's images, counted from 0
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+        - { in: path, name: n, required: true, schema: { type: integer } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The image
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/drafts/{draftId}/versions:
     post:
       operationId: saveTicketDraft

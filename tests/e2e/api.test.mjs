@@ -623,6 +623,7 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.equal((await call('GET', `/v1/tickets/drafts/${id}`, undefined, mcp)).status, 404)
   assert.equal((await post('/v1/tickets/drafts', { ask: ' ' })).status, 422)
   assert.equal((await post('/v1/tickets/drafts', { ask: 'x', images: ['/etc/passwd'] })).status, 422)
+  assert.equal((await get(`/v1/tickets/drafts/${id}/images/0`)).status, 404)
   assert.equal((await post(`/v1/tickets/drafts/${id}/seen`)).status, 204)
   assert.equal((await del(`/v1/tickets/drafts/${id}`)).status, 204)
   assert.equal((await get(`/v1/tickets/drafts/${id}`)).status, 404)
