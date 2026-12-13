@@ -12,6 +12,7 @@ export const D = (): Dominus => window.dominus
 export type State = 'needs' | 'working' | 'done' | 'idle'
 export type MonitorEvent = { line: string; tag: string; at: number }
 export type Monitor = { key: string; task?: string; description: string; kind: string; command?: string; state: 'watching' | 'action' | 'stale' | 'ended'; busy?: boolean; event?: MonitorEvent | null; startedAt: number; ended?: { reason: string; at: number } | null }
+export type AgentPr = { forge: 'gh' | 'gl'; host: string; repo: string; number: number; url: string; title: string; ref: string }
 export type Agent = {
   id: string
   pid?: number
@@ -38,6 +39,7 @@ export type Agent = {
   lane: State | null
   where: string
   toReview?: number
+  prs?: AgentPr[]
 }
 export type ProposalSummary = {
   id: string

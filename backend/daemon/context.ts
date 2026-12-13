@@ -4,7 +4,9 @@ import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { Result, Tone } from '../services/result.ts'
-import { type Snapshot, buildSnapshot } from '../services/snapshot.ts'
+import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
+import type { HostResult } from '../services/monitors/forge.ts'
+import { type PrsOf, type Snapshot, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
 export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string }
@@ -33,6 +35,7 @@ export type Context = {
   stepped: (at: number) => void
   steppedAt: () => number
   snapshot: (o?: { revs?: boolean }) => Snapshot
+  prsFrom: (hosts: () => readonly HostResult[]) => void
   resource: (path: string, version: () => unknown) => void
   publish: () => void
   subscribe: (s: Stream) => () => void
@@ -66,7 +69,10 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
         return [path, `${run}.${v}`]
       }),
     )
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined)
+  const remotes = checkoutRemotes()
+  let prHosts: () => readonly HostResult[] = () => []
+  const prsOf: PrsOf = a => prsOfAgent(a, prHosts(), remotes)
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf)
   const publish = () => {
     if (!streams.size) return
     let snap: Snapshot
@@ -120,6 +126,9 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     },
     steppedAt: () => steppedAt,
     snapshot,
+    prsFrom: hosts => {
+      prHosts = hosts
+    },
     resource: (path, version) => void resources.set(path, version),
     publish,
     subscribe: s => {

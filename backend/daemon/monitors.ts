@@ -42,6 +42,7 @@ const POLL_TICK_MS = 5000
 export function openMonitors(ctx: Context): Monitors {
   const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals)
   m.findClones()
+  ctx.prsFrom(() => m.data.hosts)
   const log = logger('monitors')
   setInterval(() => {
     try {
