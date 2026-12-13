@@ -1,7 +1,7 @@
 import { basename } from 'node:path'
 import { skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
-import { OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
+import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
 import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
@@ -39,7 +39,10 @@ export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: '
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 'review', test: 'test' }
 
 export type TicketSpec = SpecBase & { kind: 'ticket'; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[] }
-export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec
+export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean }
+export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
+
+export const DRAFT_SKILL = 'ticket-write'
 
 export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string }
 
@@ -120,6 +123,12 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
     const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
+  }
+  if (spec.kind === 'draft') {
+    const own = [DRAFT_WRITER, oneLine(instructions('general')).trim()].filter(Boolean).join(' ')
+    const first = `${spec.skill ? skillLine(spec.skill) : skillCommand(DRAFT_SKILL)} ${spec.revise ? 'revise' : 'write'} draft ${spec.id}`
+    const prompt = [first, ...spec.lines, imagesLine(imageList(spec.images)), own && `${HUB} ${own}`].filter(Boolean).join('\n')
+    return { prompt, name: spec.name || `draft ${spec.id}` }
   }
   const typed = spec.prompt ?? ''
   const name = spec.name || slug(withoutImages(typed))

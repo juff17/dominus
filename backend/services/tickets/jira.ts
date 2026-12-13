@@ -38,7 +38,7 @@ export class JiraFailed extends Error {
   }
 }
 
-const fail = (e: unknown): Failure =>
+export const fail = (e: unknown): Failure =>
   e instanceof JiraFailed
     ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter }
     : { ok: false, why: 'failed', err: errorMessage(e) }

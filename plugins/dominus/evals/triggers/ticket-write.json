@@ -1,0 +1,22 @@
+[
+ {
+  "query": "/dominus:ticket-write write draft d0mz3k1a2b3c4\nDraft: d0mz3k1a2b3c4 (jira)\nBoard: TB board\nRepo: ~/projects/dominus\nAsked: pipelines should show how long a manual gate has waited",
+  "should_trigger": true
+ },
+ {
+  "query": "/dominus:ticket-write revise draft d0mz3k1a2b3c4\nDraft: d0mz3k1a2b3c4 (jira)\nBoard: TB board\nOpen notes: 1. Read them with get_ticket_draft.",
+  "should_trigger": true
+ },
+ {
+  "query": "work on ENG-412",
+  "should_trigger": false
+ },
+ {
+  "query": "file this ticket in Jira now",
+  "should_trigger": false
+ },
+ {
+  "query": "review the branch for TB-52",
+  "should_trigger": false
+ }
+]

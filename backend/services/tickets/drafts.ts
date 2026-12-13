@@ -1,0 +1,273 @@
+import { randomBytes } from 'node:crypto'
+import { readdirSync, unlinkSync } from 'node:fs'
+import { join } from 'node:path'
+
+import { isRecord, num, readJsonFile, records, str } from '../../core/json.ts'
+import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { writeStateFile } from '../../core/state-file.ts'
+import type { Link } from './board.ts'
+
+const log = logger('drafts')
+
+export const DRAFT_STATES = ['writing', 'ready', 'revising', 'filing', 'refused', 'filed'] as const
+export type DraftState = (typeof DRAFT_STATES)[number]
+
+export type Version = { n: number; by: 'agent' | 'you'; at: number; title: string; body: string; why?: string }
+
+export type DraftNote = { id: string; at: number; text: string; quote?: string; answered?: { at: number; version: number; reply: string } }
+
+export type DraftFields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string }
+
+export type Filed = { key: string; url: string; at: number; attached: number }
+
+export type Draft = {
+  id: string
+  provider: string
+  board: { id: string; name: string; project: string }
+  ask: string
+  repo: string
+  skill: string
+  images: string[]
+  state: DraftState
+  createdAt: number
+  updatedAt: number
+  versions: Version[]
+  fields: DraftFields
+  notes: DraftNote[]
+  writer: Link | null
+  writers: number
+  refused?: { at: number; err: string }
+  filed?: Filed
+  seenVersion?: number
+}
+
+export const TITLE_MOST = 255
+export const BODY_MOST = 32_000
+export const NOTE_MOST = 4000
+export const ASK_MOST = 4000
+export const LABEL = /^[^\s,]{1,255}$/
+
+export const draftId = (): string => `d${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
+export const DRAFT_ID = /^d[a-z0-9]{6,24}$/
+
+export const current = (d: Pick<Draft, 'versions'>): Version | null => d.versions.at(-1) ?? null
+export const openNotes = (d: Pick<Draft, 'notes'>): DraftNote[] => d.notes.filter(n => !n.answered)
+export const isOpen = (d: Pick<Draft, 'state'>): boolean => d.state !== 'filed'
+export const isUnseen = (d: Pick<Draft, 'state' | 'versions' | 'seenVersion'>): boolean => d.state === 'ready' && (current(d)?.n ?? 0) > (d.seenVersion ?? 0) && current(d)?.by === 'agent'
+
+export type NewDraft = { provider: string; board: Draft['board']; ask: string; repo: string; skill: string; images: string[]; sprint?: string }
+
+export function newDraft(o: NewDraft, now: number, id = draftId()): Draft {
+  return {
+    id,
+    provider: o.provider,
+    board: o.board,
+    ask: o.ask.trim().slice(0, ASK_MOST),
+    repo: o.repo,
+    skill: o.skill,
+    images: [...o.images],
+    state: 'writing',
+    createdAt: now,
+    updatedAt: now,
+    versions: [],
+    fields: o.sprint ? { sprint: o.sprint } : {},
+    notes: [],
+    writer: null,
+    writers: 0,
+  }
+}
+
+export class DraftRefused extends Error {
+  code: string
+  constructor(code: string, message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+const unrefused = (d: Draft): Draft => {
+  const { refused, ...rest } = d
+  return refused ? rest : d
+}
+
+const refuse = (code: string, message: string): never => {
+  throw new DraftRefused(code, message)
+}
+
+function editable(d: Draft): void {
+  if (d.state === 'filed') refuse('filed', `${d.id} is filed as ${d.filed?.key ?? 'a ticket'}: change it in the tracker`)
+  if (d.state === 'filing') refuse('filing', `${d.id} is being filed`)
+}
+
+const clean = (title: string, body: string): { title: string; body: string } => {
+  const t = title.replace(/\s+/g, ' ').trim()
+  if (!t) refuse('invalid', 'title is empty')
+  if (t.length > TITLE_MOST) refuse('invalid', `title is over ${TITLE_MOST} characters`)
+  if (body.length > BODY_MOST) refuse('invalid', `body is over ${BODY_MOST} characters`)
+  return { title: t, body: body.replace(/\r\n/g, '\n').trim() }
+}
+
+export function cleanFields(f: DraftFields): DraftFields {
+  const out: DraftFields = {}
+  if (f.type) out.type = f.type
+  if (f.priority) out.priority = f.priority
+  if (f.components?.length) out.components = [...new Set(f.components.filter(Boolean))]
+  if (f.labels?.length) {
+    const bad = f.labels.find(l => !LABEL.test(l))
+    if (bad !== undefined) refuse('invalid', `label "${bad}" has a space or comma`)
+    out.labels = [...new Set(f.labels)]
+  }
+  if (f.sprint) out.sprint = f.sprint
+  return out
+}
+
+export type AgentSave = { title: string; body: string; fields?: DraftFields; version: number; answering?: string[]; reply?: string; why?: string }
+
+export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
+  editable(d)
+  const at = current(d)?.n ?? 0
+  if (s.version !== at) refuse('stale', `${d.id} is at v${at}, not v${s.version}: read it again with get_ticket_draft, keep the user's changes, and save on top`)
+  const { title, body } = clean(s.title, s.body)
+  const answering = new Set(s.answering ?? [])
+  for (const id of answering) if (!d.notes.some(n => n.id === id && !n.answered)) refuse('invalid', `no open note ${id} on ${d.id}`)
+  const n = at + 1
+  const notes = d.notes.map(x => (answering.has(x.id) ? { ...x, answered: { at: now, version: n, reply: (s.reply ?? '').trim().slice(0, NOTE_MOST) } } : x))
+  const left = notes.some(x => !x.answered)
+  return {
+    ...unrefused(d),
+    state: left ? 'revising' : 'ready',
+    updatedAt: now,
+    versions: [...d.versions, { n, by: 'agent', at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}) }],
+    fields: s.fields ? { ...d.fields, ...cleanFields(s.fields) } : d.fields,
+    notes,
+  }
+}
+
+export type UserEdit = { title?: string; body?: string; fields?: DraftFields; version: number }
+
+export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
+  editable(d)
+  const was = current(d)
+  if (!was) refuse('writing', `${d.id} has no draft yet: wait for the agent's first version`)
+  const at = was?.n ?? 0
+  if (e.version !== at) refuse('stale', `the draft changed to v${at} while you edited it`)
+  const fields = e.fields ? cleanFields({ ...d.fields, ...e.fields }) : d.fields
+  const texts = e.title !== undefined || e.body !== undefined
+  if (!texts) return { ...d, fields, updatedAt: now, state: d.state === 'refused' ? 'ready' : d.state }
+  const { title, body } = clean(e.title ?? was?.title ?? '', e.body ?? was?.body ?? '')
+  if (title === was?.title && body === was?.body) return { ...d, fields, updatedAt: now }
+  return {
+    ...d,
+    fields,
+    updatedAt: now,
+    state: d.state === 'refused' ? 'ready' : d.state,
+    versions: [...d.versions, { n: at + 1, by: 'you', at: now, title, body }],
+    seenVersion: at + 1,
+  }
+}
+
+export function addNote(d: Draft, text: string, quote: string | undefined, now: number): { draft: Draft; note: DraftNote } {
+  editable(d)
+  const t = text.trim()
+  if (!t) refuse('invalid', 'the note is empty')
+  if (t.length > NOTE_MOST) refuse('invalid', `the note is over ${NOTE_MOST} characters`)
+  const note: DraftNote = { id: `n${now.toString(36)}${randomBytes(2).toString('hex')}`, at: now, text: t, ...(quote?.trim() ? { quote: quote.trim().slice(0, 1000) } : {}) }
+  return { draft: { ...unrefused(d), notes: [...d.notes, note], state: d.versions.length ? 'revising' : d.state, updatedAt: now }, note }
+}
+
+export function startFiling(d: Draft, version: number, now: number): Draft {
+  editable(d)
+  const v = current(d)
+  if (!v) refuse('writing', `${d.id} has no draft yet`)
+  if (v?.n !== version) refuse('stale', `the draft changed to v${v?.n} since you looked`)
+  return { ...d, state: 'filing', updatedAt: now }
+}
+
+export const filedOk = (d: Draft, f: Filed): Draft => ({ ...unrefused(d), state: 'filed', filed: f, updatedAt: f.at })
+
+export const filedRefused = (d: Draft, err: string, now: number): Draft => ({ ...d, state: 'refused', refused: { at: now, err: err.slice(0, 2000) }, updatedAt: now })
+
+export const withWriter = (d: Draft, w: Link): Draft => ({ ...d, writer: w, writers: d.writers + 1 })
+
+export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 0 })
+
+const versionOf = (v: unknown): Version | null => {
+  if (!isRecord(v) || !Number.isSafeInteger(v.n) || (v.by !== 'agent' && v.by !== 'you') || typeof v.title !== 'string' || typeof v.body !== 'string') return null
+  return { n: v.n as number, by: v.by, at: num(v.at), title: v.title, body: v.body, ...(typeof v.why === 'string' ? { why: v.why } : {}) }
+}
+
+const noteOf = (v: unknown): DraftNote | null => {
+  if (!isRecord(v) || typeof v.id !== 'string' || typeof v.text !== 'string') return null
+  const a = isRecord(v.answered) ? { at: num(v.answered.at), version: num(v.answered.version), reply: str(v.answered.reply) } : undefined
+  return { id: v.id, at: num(v.at), text: v.text, ...(typeof v.quote === 'string' ? { quote: v.quote } : {}), ...(a ? { answered: a } : {}) }
+}
+
+const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
+
+export function draftOf(v: unknown): Draft | null {
+  if (!isRecord(v) || typeof v.id !== 'string' || !DRAFT_ID.test(v.id) || !(DRAFT_STATES as readonly string[]).includes(str(v.state))) return null
+  const b = isRecord(v.board) ? v.board : {}
+  const f = isRecord(v.fields) ? v.fields : {}
+  const w = isRecord(v.writer) && typeof v.writer.name === 'string' ? { name: v.writer.name, at: num(v.writer.at), ...(typeof v.writer.jobId === 'string' ? { jobId: v.writer.jobId } : {}) } : null
+  const filed = isRecord(v.filed) && typeof v.filed.key === 'string' ? { key: v.filed.key, url: str(v.filed.url), at: num(v.filed.at), attached: num(v.filed.attached) } : undefined
+  const refused = isRecord(v.refused) ? { at: num(v.refused.at), err: str(v.refused.err) } : undefined
+  return {
+    id: v.id,
+    provider: str(v.provider) || 'jira',
+    board: { id: str(b.id), name: str(b.name), project: str(b.project) },
+    ask: str(v.ask),
+    repo: str(v.repo),
+    skill: str(v.skill),
+    images: strs(v.images),
+    state: v.state as DraftState,
+    createdAt: num(v.createdAt),
+    updatedAt: num(v.updatedAt),
+    versions: (Array.isArray(v.versions) ? v.versions : []).map(versionOf).filter((x): x is Version => !!x),
+    fields: {
+      ...(str(f.type) ? { type: str(f.type) } : {}),
+      ...(str(f.priority) ? { priority: str(f.priority) } : {}),
+      ...(strs(f.components).length ? { components: strs(f.components) } : {}),
+      ...(strs(f.labels).length ? { labels: strs(f.labels) } : {}),
+      ...(str(f.sprint) ? { sprint: str(f.sprint) } : {}),
+    },
+    notes: records(v.notes).map(noteOf).filter((x): x is DraftNote => !!x),
+    writer: w,
+    writers: num(v.writers),
+    ...(refused ? { refused } : {}),
+    ...(filed ? { filed } : {}),
+    ...(typeof v.seenVersion === 'number' ? { seenVersion: v.seenVersion } : {}),
+  }
+}
+
+export type DraftStore = { all: () => Draft[]; get: (id: string) => Draft | undefined; put: (d: Draft) => void; remove: (id: string) => void }
+
+export function draftStore(dir: string): DraftStore {
+  const drafts = new Map<string, Draft>()
+  let files: string[] = []
+  try {
+    files = readdirSync(dir).filter(f => f.endsWith('.json'))
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log.warn('drafts folder unreadable', { path: dir, err: errorMessage(err) })
+  }
+  for (const f of files) {
+    const d = draftOf(readJsonFile(join(dir, f), log, 'draft unreadable'))
+    if (d && `${d.id}.json` === f) drafts.set(d.id, d.state === 'filing' ? filedRefused(d, 'Dominus stopped while it was filing. Check the tracker before you submit it again.', Date.now()) : d)
+    else log.warn('draft skipped', { path: join(dir, f) })
+  }
+  return {
+    all: () => [...drafts.values()],
+    get: id => drafts.get(id),
+    put(d) {
+      writeStateFile(join(dir, `${d.id}.json`), d)
+      drafts.set(d.id, d)
+    },
+    remove(id) {
+      try {
+        unlinkSync(join(dir, `${id}.json`))
+      } catch (err) {
+        if (errCode(err) !== 'ENOENT') throw err
+      }
+      drafts.delete(id)
+    },
+  }
+}

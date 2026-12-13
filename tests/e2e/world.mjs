@@ -123,6 +123,9 @@ const JIRA = {
     ],
   },
   '/rest/agile/1.0/board?': { values: [{ id: 42, name: 'Payments', location: { projectKey: 'ENG' } }], isLast: true },
+  '/createmeta/ENG/issuetypes/10001': { fields: [{ fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] }] },
+  '/createmeta/ENG/issuetypes?': { issueTypes: [{ id: '10001', name: 'Story' }] },
+  '/rest/agile/1.0/board/42': { id: 42, name: 'Payments', location: { projectKey: 'ENG' } },
 }
 
 function jiraServer() {

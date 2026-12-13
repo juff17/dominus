@@ -1,0 +1,115 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import type { FetchLike, JiraConfig } from './jira.ts'
+import { fieldSpecs, issueBody, jiraWriter, missingRequired } from './jira-writer.ts'
+import type { NewTicket } from './tracker.ts'
+
+const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
+const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '' }
+const BASE = 'https://acme.atlassian.net'
+
+type Call = { url: string; method: string; body: string }
+
+function jira(routes: Record<string, { status?: number; json?: unknown }>) {
+  const calls: Call[] = []
+  const fetch: FetchLike = async (url, init) => {
+    const method = init.method ?? 'GET'
+    calls.push({ url, method, body: typeof init.body === 'string' ? init.body : init.body ? `<${init.body.length} bytes>` : '' })
+    const key = Object.keys(routes).find(k => `${method} ${url}`.includes(k))
+    const r = key ? routes[key] : { status: 404 }
+    const status = r.status ?? 200
+    return { ok: status < 300, status, headers: { get: () => null }, text: async () => (r.json === undefined ? '' : JSON.stringify(r.json)) }
+  }
+  return { fetch, calls }
+}
+
+const META = {
+  'GET https://acme.atlassian.net/rest/agile/1.0/board/3?': { json: {} },
+  'board/3/sprint?': { json: { values: [{ id: 7, name: 'TB Sprint 2', state: 'active' }, { id: 8, name: 'TB Sprint 3', state: 'future' }, { id: 6, name: 'old', state: 'closed' }] } },
+  'GET https://acme.atlassian.net/rest/agile/1.0/board/3': { json: { location: { projectKey: 'TB' } } },
+  'createmeta/TB/issuetypes?': { json: { issueTypes: [{ id: '10012', name: 'Story' }, { id: '10015', name: 'Subtask', subtask: true }] } },
+  'createmeta/TB/issuetypes/10012': {
+    json: {
+      fields: [
+        { fieldId: 'summary', name: 'Summary', required: true },
+        { fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] },
+        { fieldId: 'components', name: 'Components', required: true, schema: { type: 'array' }, allowedValues: [{ id: '10', name: 'desktop' }] },
+        { fieldId: 'customfield_1', name: 'Team', required: true, hasDefaultValue: true },
+        { fieldId: 'customfield_2', name: 'Area', required: true, allowedValues: [{ id: 'a', value: 'UI' }] },
+        { fieldId: 'duedate', name: 'Due date', required: false },
+      ],
+    },
+  },
+}
+
+const TICKET: NewTicket = { project: 'TB', type: '10012', title: '[dominus] Gates show their wait', body: '## User Story\n\nAs a user, **I** want it\n\n![](/img/a.png)', priority: '3', components: ['10'], sprint: '7', images: ['/img/a.png', '/img/b.png'] }
+
+test('fields come from the board’s project: shown and required ones, without subtasks or defaults', async () => {
+  const { fetch } = jira(META)
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet }).fields()
+  assert.ok(r.ok)
+  assert.equal(r.value.project, 'TB')
+  assert.deepEqual(r.value.sprints, [
+    { id: '7', name: 'TB Sprint 2', state: 'active' },
+    { id: '8', name: 'TB Sprint 3', state: 'future' },
+  ])
+  assert.deepEqual(r.value.types.map(t => [t.name, t.fields.map(f => `${f.id}${f.required ? '*' : ''}`)]), [['Story', ['priority', 'components*', 'customfield_2*']]])
+  assert.deepEqual(fieldSpecs([{ fieldId: 'customfield_2', name: 'Area', required: true, allowedValues: [{ id: 'a', value: 'UI' }] }])[0].options, [{ id: 'a', name: 'UI' }])
+})
+
+test('a required field the draft lacks is named before anything is sent', () => {
+  const type = { id: '10012', name: 'Story', fields: [{ id: 'components', name: 'Components', required: true, multi: true, options: [] }, { id: 'customfield_2', name: 'Area', required: true, multi: false, options: [] }] }
+  assert.deepEqual(missingRequired({ ...TICKET, components: [] }, type), ['Components', 'Area'])
+})
+
+test('the issue body is Jira wiki, with the image named by its attachment', () => {
+  const b = issueBody(TICKET, new Map([['/img/a.png', 'a.png'], ['/img/b.png', 'b.png']])) as { fields: Record<string, unknown> }
+  assert.deepEqual(b.fields.project, { key: 'TB' })
+  assert.deepEqual(b.fields.components, [{ id: '10' }])
+  assert.equal(b.fields.description, 'h2. User Story\n\nAs a user, *I* want it\n\n!a.png|thumbnail!\n\n!b.png|thumbnail!')
+})
+
+test('filing makes the ticket, adds it to the sprint and attaches each image', async () => {
+  const { fetch, calls } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { id: '1', key: 'TB-71' } }, 'sprint/7/issue': { status: 204 }, '/attachments': { json: [] } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array([1, 2]) }).file(TICKET)
+  assert.ok(r.ok)
+  assert.deepEqual(r.value, { key: 'TB-71', url: 'https://acme.atlassian.net/browse/TB-71', attached: 2, warnings: [] })
+  assert.deepEqual(
+    calls.map(c => `${c.method} ${c.url.replace(BASE, '')}`),
+    ['POST /rest/api/2/issue', 'POST /rest/agile/1.0/sprint/7/issue', 'POST /rest/api/2/issue/TB-71/attachments', 'POST /rest/api/2/issue/TB-71/attachments'],
+  )
+  assert.deepEqual(JSON.parse(calls[1].body), { issues: ['TB-71'] })
+})
+
+test('a ticket made but not added to the sprint is still filed, with a warning', async () => {
+  const { fetch } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'TB-72' } }, 'sprint/7/issue': { status: 400, json: { errorMessages: ['Sprint is closed'] } } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file({ ...TICKET, images: [] })
+  assert.ok(r.ok)
+  assert.equal(r.value.key, 'TB-72')
+  assert.match(r.value.warnings[0], /not added to the sprint: .*Sprint is closed/)
+})
+
+test('a refusal says what Jira said, and nothing else is tried', async () => {
+  const { fetch, calls } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 400, json: { errorMessages: [], errors: { components: 'Component is required.' } } } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file(TICKET)
+  assert.ok(!r.ok)
+  assert.match(r.err, /Component is required/)
+  assert.equal(calls.length, 1)
+})
+
+test('an image that can’t be read stops the filing before Jira is called', async () => {
+  const { fetch, calls } = jira({})
+  const r = await jiraWriter({
+    config: CONFIG,
+    fetch,
+    base: async () => BASE,
+    log: quiet,
+    read: () => {
+      throw new Error('No such screenshot: /img/a.png')
+    },
+  }).file(TICKET)
+  assert.ok(!r.ok)
+  assert.match(r.err, /No such screenshot/)
+  assert.equal(calls.length, 0)
+})

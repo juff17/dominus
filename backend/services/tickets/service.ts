@@ -22,7 +22,8 @@ import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../setti
 import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
 import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, isLinked, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
-import { type Board, type BoardChoice, type Failure, type Person, type Ticket, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { type Board, type BoardChoice, type Failure, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { jiraWriter } from './jira-writer.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
@@ -45,6 +46,7 @@ export type World = {
   settings: () => Settings
   setSetting: (key: 'jira.board' | 'jira.boardName' | 'jira.cloudId', value: string) => void
   tracker: (config: JiraConfig, found?: (cloudId: string) => void) => JiraTracker
+  writer?: (config: JiraConfig, base: () => Promise<string>) => TicketWriter
   run: Runner
   spawn: (cmd: string, args: readonly string[], opts: SpawnOptions) => ChildProcess
   agents: () => Agent[] | null
@@ -76,6 +78,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
         found?.(id)
       },
     }),
+  writer: (config, base) => jiraWriter({ config, fetch: fetch as unknown as FetchLike, base, log }),
   run: runner,
   spawn,
   agents,
@@ -184,6 +187,7 @@ export type TicketsService = {
   setRules: (rules: Rule[]) => Result
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
+  writer: () => TicketWriter | null
   busy: () => boolean
   settled: () => Promise<void>
 }
@@ -214,6 +218,14 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     return client.tracker
   }
   let mcp: Cache['mcp'] = null
+  let writing: { tracker: JiraTracker; writer: TicketWriter } | null = null
+
+  function writer(): TicketWriter | null {
+    if (missing(s.setup).length || !io.writer) return null
+    const tr = tracker()
+    if (writing?.tracker !== tr) writing = { tracker: tr, writer: io.writer(configOf(io.env(), io.settings()), () => tr.base()) }
+    return writing.writer
+  }
 
   function saveCache(): void {
     try {
@@ -602,6 +614,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       const site = configOf(io.env(), io.settings()).site
       return site ? browseUrl(site, key) : ''
     },
+    writer,
     busy: work.busy,
     settled: work.settled,
   }
