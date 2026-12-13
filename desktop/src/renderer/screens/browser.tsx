@@ -22,7 +22,7 @@ export function BrowserTab({ a, isShown }: { a: Agent; isShown: boolean }) {
   const [frame, setFrame] = useState<Frame | null>(null)
   const [n, setN] = useState(0)
   const img = useRef<HTMLImageElement>(null)
-  const surface = useRef<HTMLDivElement>(null)
+  const surface = useRef<HTMLButtonElement>(null)
   const lastMove = useRef(0)
 
   useEffect(() => {
@@ -129,13 +129,11 @@ export function BrowserTab({ a, isShown }: { a: Agent; isShown: boolean }) {
         {tabs.tabs.length <= 1 && isRunning && <span class="sub browser-follow">{tabs.isFollowing ? 'Following the agent' : 'Pinned'}</span>}
       </div>
       {frame ? (
-        <div
+        <button
+          type="button"
           ref={surface}
           class="browser-view"
-          role="application"
           aria-label="The agent's browser: click into it to take over"
-          // biome-ignore lint/a11y/noNoninteractiveTabindex: a remote screen that takes every key and click, which WAI-ARIA's application role is for
-          tabIndex={0}
           onMouseDown={mouse('down')}
           onMouseUp={mouse('up')}
           onMouseMove={mouse('move')}
@@ -154,7 +152,7 @@ export function BrowserTab({ a, isShown }: { a: Agent; isShown: boolean }) {
           }}
         >
           <img ref={img} class="browser-frame" src={`data:image/jpeg;base64,${frame.data}`} alt={active ? `The agent's browser showing ${active.title || active.url}` : "The agent's browser"} draggable={false} />
-        </div>
+        </button>
       ) : (
         <div class="browser-view">
           <Empty>{isRunning === null ? 'Connecting to the session browser…' : isRunning ? 'Waiting for the page to draw…' : 'The browser opens when the agent first uses Playwright. It shows here live, and you can click into it to take over.'}</Empty>

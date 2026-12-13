@@ -221,7 +221,7 @@ test('the Browser tab shows the session browser live, and a click there reaches 
     await tab.click()
     const frame = page.getByRole('img', { name: /The agent's browser/ })
     await frame.waitFor()
-    const surface = page.getByRole('application', { name: /The agent's browser/ })
+    const surface = page.getByRole('button', { name: /The agent's browser/ })
     assert.match(await page.locator('.browser-url').innerText(), /localhost:3000\/login/)
     await shot('session-browser')
     await surface.waitFor()
