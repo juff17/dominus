@@ -16,7 +16,6 @@ type SpecBase = {
   model?: string
   mode?: string
   effort?: string
-  chrome?: boolean
   sandbox?: boolean
   localSockets?: boolean
   readOnly?: string[]
@@ -97,7 +96,6 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
-  if (spec.chrome || (spec.kind === 'ticket' && spec.role === Role.Test)) opts.push('--chrome')
   opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly))
   return opts
 }

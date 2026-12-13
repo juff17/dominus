@@ -30,7 +30,6 @@ export function NewAgent() {
   const models = choicesOf(settings.data, 'newAgent.task.model', FALLBACK.model)
   const modes = choicesOf(settings.data, 'newAgent.task.mode', FALLBACK.mode)
   const efforts = choicesOf(settings.data, 'newAgent.task.effort', FALLBACK.effort)
-  const [chrome, setChrome] = useState(false)
   const [sandbox, setSandbox] = useState(false)
   const [sandboxSetBy, setSandboxSetBy] = useState<'each' | 'all' | 'none'>('each')
   const [busy, setBusy] = useState(false)
@@ -47,7 +46,6 @@ export function NewAgent() {
     setModel(v('newAgent.task.model', 'default'))
     setMode(v('newAgent.task.mode', 'auto'))
     setEffort(v('newAgent.task.effort', 'medium'))
-    setChrome(v<string>('newAgent.task.chrome', 'off') === 'on')
     const values = Object.fromEntries(rows)
     setSandbox(sandboxed('task', values))
     setSandboxSetBy(sandboxMode(values))
@@ -70,7 +68,6 @@ export function NewAgent() {
       model,
       permissionMode: mode,
       effort,
-      hasChrome: chrome,
       isSandboxed: sandbox,
       inWorktree: branch === 'worktree',
       images: images.map(({ path }, i) => ({ n: i + 1, path })),
@@ -179,9 +176,6 @@ export function NewAgent() {
             </div>
             <span class="lbl">Options</span>
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
-              <Switch label="Chrome" on={chrome} onChange={setChrome}>
-                Chrome
-              </Switch>
               <Switch
                 label="Run in the sandbox"
                 on={sandbox}

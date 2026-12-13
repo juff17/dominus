@@ -220,10 +220,6 @@
       "newAgent.task.effort": {
         "label": "Effort"
       },
-      "newAgent.task.chrome": {
-        "label": "Chrome",
-        "sub": "Gives the agent Claude in Chrome's browser tools"
-      },
       "newAgent.task.branch": {
         "label": "Branch",
         "choices": {
@@ -615,7 +611,7 @@
       },
       "monitors.pipelines.effort": {
         "label": "Effort",
-        "sub": "They run in auto mode, without Chrome"
+        "sub": "They run in auto mode"
       },
       "monitors.pipelines.autoWatch": {
         "label": "Watch every one",
@@ -717,7 +713,7 @@
       },
       "tickets.test.model": {
         "label": "Model",
-        "sub": "The tester, which boots the app, tests it in Chrome and posts the proof to Jira"
+        "sub": "The tester, which boots the app, tests it in a browser and posts the proof to Jira"
       },
       "tickets.test.mode": {
         "label": "Permission mode"

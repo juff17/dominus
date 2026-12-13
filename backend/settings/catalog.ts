@@ -9,13 +9,11 @@ export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
 export const EFFORT = ['default', ...EFFORTS] as const
 const ASK_AGENT = ['ask', 'agent', 'auto'] as const
 const REBASE = ['off', 'ask', 'agent', 'auto'] as const
-export const OFF_ON = ['off', 'on'] as const
 export const CODE_COLORS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.model`, MODEL, model),
   choice(`${prefix}.mode`, MODE, 'auto'),
   choice(`${prefix}.effort`, EFFORT, 'medium'),
-  choice(`${prefix}.chrome`, OFF_ON, 'off'),
 ]
 const WATCH = ['pipeline', 'comments', 'rebase', 'ping']
 const UNTIL = ['merged', 'pipeline', '8h', '24h'] as const

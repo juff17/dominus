@@ -19,6 +19,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
   Move to keyring moves a token saved before the keyring was there. Install adds libsecret-tools.
 - Every login hint uses the same command as install, `glab auth login --use-keyring` for GitLab,
   and points at Log in in Settings.
+- The Chrome option is gone: New agent has no Chrome switch, and testers no longer start with
+  Claude in Chrome. Agents test in a browser through the Playwright plugin.
 - The diagram-pane mod no longer draws its own pane inside Claude Code, and `/diagram-pane` is gone:
   diagrams show only in the desktop app's Diagrams.
 - Settings › Editor offers VS Code, Cursor, VSCodium, Zed and Sublime Text, each opened at the
