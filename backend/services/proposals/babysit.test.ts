@@ -64,8 +64,8 @@ function box(t: TestContext, routes: Record<string, unknown> = {}) {
   return { root, forge, exec, env, cx, history, propose, approve, notes }
 }
 
-function pushable(b: ReturnType<typeof box>) {
-  const repo = gitRepo(b.root)
+function pushable(b: ReturnType<typeof box>, local?: string) {
+  const repo = gitRepo(b.root, local)
   b.notes({ lease_sha: repo.lease, worktree: repo.clone, branch: 'feat', remote: 'origin' })
   return repo
 }
@@ -498,7 +498,7 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
     commitNotes: [{ sha: head.slice(0, 7), note: '#9 @bob' }],
   })
   assert.deepEqual([p.title, p.key, p.where, p.head, p.lease, p.remote_head], ['feat · Push: 2 commits', 'push', 'gad #91', head, lease, lease])
-  assert.deepEqual([p.worktree, p.remote, p.branch, p.base, p.base_remote, p.local], [clone, 'origin', 'feat', '', '', 'babysit/91'])
+  assert.deepEqual([p.worktree, p.remote, p.branch, p.base, p.base_remote, p.local], [clone, 'origin', 'feat', '', '', 'babysit-PR91'])
   const commits = p.commits as Record<string, unknown>[]
   assert.deepEqual(
     commits.map(c => [c.subject, c.added, c.removed, c.files, c.note]),
@@ -515,6 +515,16 @@ test('a push lists its commits and pushes with the lease, exactly the command sh
   assert.deepEqual(p.removes, [])
   assert.equal(p.command, `git push --no-follow-tags --no-recurse-submodules --force-with-lease=feat:${lease} --end-of-options origin ${head}:refs/heads/feat`)
   assert.equal(mustAsk(p, b.cx), false)
+  assert.deepEqual(await b.approve(p), { message: `Pushed 2 commits to feat, now at ${head.slice(0, 7)}`, extra: { head } })
+  assert.equal(git(remote, 'rev-parse', 'feat'), head)
+})
+
+test('a push from a babysit resumed on an old babysit/<number> branch still goes out', async t => {
+  const b = box(t)
+  const { remote, clone } = pushable(b, 'babysit/91')
+  const head = git(clone, 'rev-parse', 'HEAD')
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.deepEqual([p.branch, p.local], ['feat', 'babysit/91'])
   assert.deepEqual(await b.approve(p), { message: `Pushed 2 commits to feat, now at ${head.slice(0, 7)}`, extra: { head } })
   assert.equal(git(remote, 'rev-parse', 'feat'), head)
 })
@@ -584,7 +594,7 @@ test('a push is refused when the branch moved after the proposal', async t => {
   writeFileSync(join(clone, 'late.py'), 'x')
   git(clone, 'add', '.')
   git(clone, 'commit', '-qm', 'late')
-  await assert.rejects(b.approve(p), /babysit\/91 moved since the proposal/)
+  await assert.rejects(b.approve(p), /babysit-PR91 moved since the proposal/)
   assert.equal(git(remote, 'rev-parse', 'feat'), lease)
 })
 
@@ -614,7 +624,7 @@ test('a push needs the saved facts and something to push', async t => {
   const { clone, lease } = pushable(b)
   await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }, 'nobody'), refused('invalid', /^The worktree's origin isn't u\/gad, and no babysit saved this PR's facts/))
   git(clone, 'reset', '-q', '--hard', lease)
-  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /^Nothing to push: babysit\/91 has no commits past/))
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone }), refused('invalid', /^Nothing to push: babysit-PR91 has no commits past/))
   writeFileSync(join(clone, 'cache.py'), 'changed\n')
   git(clone, 'commit', '-qam', 'one')
   writeFileSync(join(clone, 'cache.py'), 'dirty\n')
@@ -664,7 +674,7 @@ test('moving commits is always the session’s job', async t => {
   const b = box(t)
   const { clone, lease } = pushable(b)
   const p = await b.propose({ kind: 'move', prUrl: GH_URL, onto: 'abc1234' })
-  assert.deepEqual([p.title, p.key, p.onto, p.lease, p.worktree, p.local], ['feat · Move: 2 local commits onto abc1234', 'move', 'abc1234', lease, clone, 'babysit/91'])
+  assert.deepEqual([p.title, p.key, p.onto, p.lease, p.worktree, p.local], ['feat · Move: 2 local commits onto abc1234', 'move', 'abc1234', lease, clone, 'babysit-PR91'])
   assert.deepEqual(handBack(p, []), { message: 'Approved: the session moves its commits onto abc1234' })
   await assert.rejects(b.propose({ kind: 'move', prUrl: GH_URL }), refused('invalid', /needs onto/))
   await assert.rejects(b.propose({ kind: 'move', prUrl: GH_URL, onto: 'HEAD~1' }), refused('invalid', /needs a commit sha/))

@@ -1,8 +1,8 @@
 # Rebasing
 
-All rebases are local, in the babysit worktree on `babysit/<number>`. Fix
-commits already on the branch are rebased with it. You never push. The user
-reviews and pushes.
+All rebases are local, in the babysit worktree on its local
+`babysit-PR<number>` or `babysit-MR<number>` branch. Fix commits already on
+the branch are rebased with it. You never push. The user reviews and pushes.
 
 ## When
 

@@ -67,7 +67,7 @@ it wasn't missed.
 
 1. Make the change in the babysit worktree. Keep it to what the comment asks.
 2. Run the linter and unit tests. Fix what the change broke.
-3. Commit it on `babysit/<number>`, one commit per comment, with a short
+3. Commit it on the babysit branch, one commit per comment, with a short
    message saying what changed. Never resolve the thread.
 4. Propose a reply naming the commit (`commit: <sha>`), unless `[settings]`
    says replies are off. Once the fixes waiting are done and checked, propose

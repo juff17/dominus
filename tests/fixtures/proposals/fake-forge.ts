@@ -108,7 +108,7 @@ export function git(cwd: string, ...args: string[]): string {
   return r.stdout.trim()
 }
 
-export function gitRepo(root: string): { remote: string; clone: string; lease: string } {
+export function gitRepo(root: string, local = 'babysit-PR91'): { remote: string; clone: string; lease: string } {
   const remote = join(root, 'remote.git')
   const clone = join(root, 'clone')
   git(root, 'init', '-q', '--bare', '-b', 'main', remote)
@@ -118,7 +118,7 @@ export function gitRepo(root: string): { remote: string; clone: string; lease: s
   git(clone, 'commit', '-qm', 'base')
   git(clone, 'push', '-q', 'origin', 'HEAD:feat')
   const lease = git(clone, 'rev-parse', 'HEAD')
-  git(clone, 'checkout', '-qb', 'babysit/91')
+  git(clone, 'checkout', '-qb', local)
   for (const [i, text] of ['ttl = 300\nvalid = True\n', 'cache_ttl_seconds = 300\nvalid = True\n'].entries()) {
     writeFileSync(join(clone, 'cache.py'), text)
     git(clone, 'commit', '-qam', `fix ${i}`)
