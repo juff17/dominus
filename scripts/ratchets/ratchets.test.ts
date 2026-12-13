@@ -1,0 +1,155 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import {
+  budgetFor,
+  compare,
+  type Context,
+  countLines,
+  countMatches,
+  countUnusedExports,
+  countSuppressions,
+  failed,
+  fileSize,
+  formatBaseline,
+  parseBaseline,
+  prune,
+  report,
+  suppressions,
+} from './ratchets.ts'
+
+const ctx = (files: Map<string, string>): Context => ({ files, tool: () => '' })
+const lines = (n: number) => Array.from({ length: n }, (_, i) => `line ${i}`).join('\n\n')
+
+test('countLines skips blank lines', () => {
+  assert.equal(countLines('a\n\n  \nb\n'), 2)
+})
+
+test('tests get the larger budget, wherever they live', () => {
+  assert.equal(budgetFor('backend/core/text.ts'), 500)
+  assert.equal(budgetFor('backend/core/text.test.ts'), 800)
+  assert.equal(budgetFor('tests/e2e/world.mjs'), 800)
+  assert.equal(budgetFor('desktop/tests/harness.mjs'), 800)
+})
+
+test('file-size flags only code files past their budget', () => {
+  const files = new Map([
+    ['backend/big.ts', lines(501)],
+    ['backend/ok.ts', lines(500)],
+    ['backend/big.test.ts', lines(700)],
+    ['docs/big.md', lines(900)],
+    ['types/big.d.ts', lines(900)],
+  ])
+  assert.deepEqual([...fileSize.collect(ctx(files))], [['backend/big.ts', 501]])
+})
+
+test('suppressions counts one per line of each directive kind', () => {
+  const text = [
+    '// biome-ignore lint/x: why',
+    '// @ts-expect-error why',
+    '# shellcheck disable=SC2046',
+    'x = 1  # noqa: E501',
+    '# shellcheck source=lib.sh',
+    'plain line',
+  ].join('\n')
+  assert.equal(countSuppressions(text), 4)
+})
+
+test('suppressions leaves the ratchet folder and non-code files alone', () => {
+  const files = new Map([
+    ['scripts/ratchets/ratchets.ts', '// biome-ignore x'],
+    ['README.md', '// biome-ignore x'],
+    ['backend/a.ts', '// biome-ignore x\n// @ts-ignore'],
+  ])
+  assert.deepEqual([...suppressions.collect(ctx(files))], [['backend/a.ts', 2]])
+})
+
+test('the baseline round-trips, sorted by path', () => {
+  const counts = new Map([
+    ['b.ts', 2],
+    ['a.ts', 10],
+  ])
+  const text = formatBaseline(counts)
+  assert.equal(text, 'a.ts 10\nb.ts 2\n')
+  assert.deepEqual(parseBaseline(text), new Map([['a.ts', 10], ['b.ts', 2]]))
+})
+
+test('a path with spaces parses whole', () => {
+  assert.deepEqual(parseBaseline('my dir/a b.ts 7\n'), new Map([['my dir/a b.ts', 7]]))
+})
+
+test('compare fails a new entry, a grown one and a shrunk one', () => {
+  const baseline = new Map([
+    ['grew.ts', 600],
+    ['shrank.ts', 600],
+    ['gone.ts', 600],
+    ['same.ts', 600],
+  ])
+  const current = new Map([
+    ['grew.ts', 601],
+    ['shrank.ts', 550],
+    ['same.ts', 600],
+    ['new.ts', 501],
+  ])
+  const diff = compare(current, baseline)
+  assert.deepEqual(diff.added, [['new.ts', 501]])
+  assert.deepEqual(diff.grown, [['grew.ts', 600, 601]])
+  assert.deepEqual(diff.stale, [
+    ['shrank.ts', 600, 550],
+    ['gone.ts', 600, 0],
+  ])
+  assert.equal(failed(diff), true)
+})
+
+test('an unchanged tree passes', () => {
+  const counts = new Map([['a.ts', 600]])
+  assert.equal(failed(compare(counts, new Map(counts))), false)
+})
+
+test('prune tightens and drops, but never adds or raises', () => {
+  const baseline = new Map([
+    ['grew.ts', 600],
+    ['shrank.ts', 600],
+    ['gone.ts', 600],
+  ])
+  const current = new Map([
+    ['grew.ts', 650],
+    ['shrank.ts', 550],
+    ['new.ts', 501],
+  ])
+  const next = prune(current, baseline)
+  assert.deepEqual(next, new Map([['grew.ts', 600], ['shrank.ts', 550]]))
+  const left = compare(current, next)
+  assert.deepEqual(left.added, [['new.ts', 501]])
+  assert.deepEqual(left.grown, [['grew.ts', 600, 650]])
+  assert.deepEqual(left.stale, [])
+})
+
+test('report names each problem and how to fix it', () => {
+  const out = report(fileSize, { added: [['new.ts', 501]], grown: [], stale: [['old.ts', 600, 0]] })
+  assert.equal(out[0], 'file-size: new.ts is new to the baseline (501)')
+  assert.match(out[1]!, /old\.ts shrank from 600 to 0/)
+  assert.ok(out.includes(fileSize.fix))
+  assert.ok(out.some(l => l.includes('--prune')))
+})
+
+test('countMatches counts ast-grep matches per tracked file', () => {
+  const json = JSON.stringify([{ file: 'a.ts' }, { file: './a.ts' }, { file: 'b.tsx' }, { file: 'untracked.ts' }])
+  const tracked = new Map([
+    ['a.ts', ''],
+    ['b.tsx', ''],
+  ])
+  assert.deepEqual(countMatches(json, tracked), new Map([['a.ts', 2], ['b.tsx', 1]]))
+  assert.deepEqual(countMatches('', tracked), new Map())
+})
+
+test('countUnusedExports adds unused exports and types per file', () => {
+  const json = JSON.stringify({
+    issues: [
+      { file: 'a.ts', exports: [{ name: 'x' }, { name: 'y' }], types: [{ name: 'T' }] },
+      { file: 'b.ts', exports: [], types: [] },
+      { file: 'c.ts', dependencies: [{ name: 'dep' }] },
+    ],
+  })
+  assert.deepEqual(countUnusedExports(json), new Map([['a.ts', 3]]))
+})

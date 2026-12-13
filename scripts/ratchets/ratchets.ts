@@ -1,0 +1,172 @@
+export type Counts = Map<string, number>
+
+export type Context = {
+  files: Map<string, string>
+  tool: (bin: string, args: string[]) => string
+}
+
+export type Ratchet = {
+  name: string
+  baseline: string
+  collect: (ctx: Context) => Counts
+  fix: string
+}
+
+export type Diff = {
+  added: [string, number][]
+  grown: [string, number, number][]
+  stale: [string, number, number][]
+}
+
+const CODE = /\.(ts|tsx|mts|cts|mjs|cjs|js|sh|py)$/
+
+export const SOURCE_BUDGET = 500
+export const TEST_BUDGET = 800
+
+export function isCode(path: string): boolean {
+  return CODE.test(path) && !path.endsWith('.d.ts')
+}
+
+export function isTest(path: string): boolean {
+  return /\.test\.[^/]+$/.test(path) || /(^|\/)tests\//.test(path)
+}
+
+export function budgetFor(path: string): number {
+  return isTest(path) ? TEST_BUDGET : SOURCE_BUDGET
+}
+
+export function countLines(text: string): number {
+  return text.split('\n').filter(l => l.trim() !== '').length
+}
+
+const SUPPRESSIONS = [
+  /biome-ignore(-all|-start)?\b/,
+  /@ts-(ignore|expect-error|nocheck)\b/,
+  /\bshellcheck\s+disable=/,
+  /(eslint|oxlint)-disable/,
+  /#\s*noqa\b/,
+  /#\s*type:\s*ignore\b/,
+  /\bpyright:\s*ignore\b/,
+]
+
+export function countSuppressions(text: string): number {
+  return text.split('\n').filter(l => SUPPRESSIONS.some(re => re.test(l))).length
+}
+
+export const fileSize: Ratchet = {
+  name: 'file-size',
+  baseline: 'scripts/ratchets/file-size.txt',
+  collect({ files }) {
+    const out: Counts = new Map()
+    for (const [path, text] of files) {
+      if (!isCode(path)) continue
+      const n = countLines(text)
+      if (n > budgetFor(path)) out.set(path, n)
+    }
+    return out
+  },
+  fix: `Code files hold at most ${SOURCE_BUDGET} non-blank lines, tests ${TEST_BUDGET}. Split the file into focused modules. A file in the baseline may shrink but never grow.`,
+}
+
+export const suppressions: Ratchet = {
+  name: 'suppressions',
+  baseline: 'scripts/ratchets/suppressions.txt',
+  collect({ files }) {
+    const out: Counts = new Map()
+    for (const [path, text] of files) {
+      if (!isCode(path) || path.startsWith('scripts/ratchets/')) continue
+      const n = countSuppressions(text)
+      if (n > 0) out.set(path, n)
+    }
+    return out
+  },
+  fix: 'A new biome-ignore, @ts-ignore, @ts-expect-error, shellcheck disable or noqa appeared. Fix the code the rule flags instead of silencing it.',
+}
+
+export function countMatches(json: string, tracked: Map<string, string>): Counts {
+  const out: Counts = new Map()
+  for (const m of JSON.parse(json || '[]') as { file: string }[]) {
+    const path = m.file.replace(/^\.\//, '')
+    if (tracked.has(path)) out.set(path, (out.get(path) ?? 0) + 1)
+  }
+  return out
+}
+
+export function countUnusedExports(json: string): Counts {
+  const out: Counts = new Map()
+  const report = JSON.parse(json) as { issues: { file: string; exports?: unknown[]; types?: unknown[] }[] }
+  for (const issue of report.issues) {
+    const n = (issue.exports?.length ?? 0) + (issue.types?.length ?? 0)
+    if (n > 0) out.set(issue.file, n)
+  }
+  return out
+}
+
+export const comments: Ratchet = {
+  name: 'comments',
+  baseline: 'scripts/ratchets/comments.txt',
+  collect: ctx => countMatches(ctx.tool('ast-grep', ['scan', '--rule', 'scripts/ast-grep/comments.yml', '--json=compact', '.']), ctx.files),
+  fix: 'A code comment appeared. Dominus code carries no comments: name things so the code explains itself, and put a rule the code cannot show in docs/constraints.md. Lint and type directives are fine.',
+}
+
+export const unusedExports: Ratchet = {
+  name: 'unused-exports',
+  baseline: 'scripts/ratchets/unused-exports.txt',
+  collect: ctx => countUnusedExports(ctx.tool('knip', ['--no-progress', '--no-exit-code', '--reporter', 'json', '--include', 'exports,types'])),
+  fix: 'An export nothing imports appeared. Drop the export keyword, or delete the code if nothing uses it.',
+}
+
+export const RATCHETS = [fileSize, suppressions, comments, unusedExports]
+
+export function parseBaseline(text: string): Counts {
+  const out: Counts = new Map()
+  for (const line of text.split('\n')) {
+    const m = /^(.+) (\d+)$/.exec(line.trim())
+    if (m) out.set(m[1]!, Number(m[2]))
+  }
+  return out
+}
+
+export function formatBaseline(counts: Counts): string {
+  return [...counts]
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    .map(([path, n]) => `${path} ${n}\n`)
+    .join('')
+}
+
+export function compare(current: Counts, baseline: Counts): Diff {
+  const diff: Diff = { added: [], grown: [], stale: [] }
+  for (const [path, n] of current) {
+    const was = baseline.get(path)
+    if (was === undefined) diff.added.push([path, n])
+    else if (n > was) diff.grown.push([path, was, n])
+  }
+  for (const [path, was] of baseline) {
+    const n = current.get(path) ?? 0
+    if (n < was) diff.stale.push([path, was, n])
+  }
+  return diff
+}
+
+export function prune(current: Counts, baseline: Counts): Counts {
+  const out: Counts = new Map()
+  for (const [path, was] of baseline) {
+    const n = current.get(path)
+    if (n !== undefined) out.set(path, Math.min(n, was))
+  }
+  return out
+}
+
+export function failed(diff: Diff): boolean {
+  return diff.added.length + diff.grown.length + diff.stale.length > 0
+}
+
+export function report(ratchet: Ratchet, diff: Diff): string[] {
+  const lines: string[] = []
+  for (const [path, n] of diff.added) lines.push(`${ratchet.name}: ${path} is new to the baseline (${n})`)
+  for (const [path, was, n] of diff.grown) lines.push(`${ratchet.name}: ${path} grew from ${was} to ${n}`)
+  for (const [path, was, n] of diff.stale) lines.push(`${ratchet.name}: ${path} shrank from ${was} to ${n}, so the baseline can tighten`)
+  if (diff.added.length + diff.grown.length > 0) lines.push(ratchet.fix)
+  if (diff.stale.length > 0) lines.push('Run npm run ratchets -- --prune to tighten the baseline, and commit it.')
+  return lines
+}

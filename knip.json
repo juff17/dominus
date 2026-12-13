@@ -1,0 +1,36 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "workspaces": {
+    ".": {
+      "entry": [
+        "backend/daemon/dominusd.ts",
+        "backend/daemon/auth.ts",
+        "backend/mcp/server.ts",
+        "backend/release/cli.ts",
+        "backend/core/paths.ts",
+        "backend/core/text.ts",
+        "backend/services/watchers/{logs,pipeline,pr}.ts",
+        "backend/bin/lib/todo-cli.ts",
+        "install/walkthrough/main.ts",
+        "theme/build.mjs",
+        "plugins/dominus/hooks/*.ts",
+        "scripts/**/*.ts",
+        "**/*.test.{ts,mjs}",
+        "tests/**/*.mjs"
+      ],
+      "project": ["backend/**/*.ts", "install/**/*.ts", "theme/**/*.{ts,mjs}", "plugins/dominus/**/*.ts", "scripts/**/*.ts", "tests/**/*.mjs"]
+    },
+    "desktop": {
+      "entry": ["src/main/main.ts", "src/preload.ts", "src/renderer/main.tsx", "src/renderer/highlight.worker.ts", "src/**/*.test.ts", "tests/**/*.mjs"],
+      "project": ["src/**/*.{ts,tsx}", "tests/**/*.mjs"],
+      "ignoreDependencies": ["mermaid"]
+    },
+    "plugins/diagram-pane": {
+      "entry": ["hooks/**/*.{ts,tsx}", "render/**/*.{ts,mjs}"],
+      "project": ["hooks/**/*.{ts,tsx}", "render/**/*.{ts,mjs}"],
+      "ignoreDependencies": ["mermaid"]
+    }
+  },
+  "ignoreBinaries": ["jq"],
+  "ignoreDependencies": ["claude-code", "electron"]
+}

@@ -20,7 +20,7 @@ export AGENT_HUB_LOG_DIR
 export AGENT_HUB_PROMPTS=$AGENT_HUB_LOG_DIR/prompts
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
-suite_unit() { node --test "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts"; }
+suite_unit() { node --test "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
 suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
 suite_api() { node --test "$ROOT"/tests/e2e/*.test.mjs; }
 suite_desktop() {

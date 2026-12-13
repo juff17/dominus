@@ -1,0 +1,9 @@
+id: token-fetch-manual-redirect
+valid:
+  - "await fetch(url, { method, headers, redirect: 'manual', signal })"
+  - "await fetch(url, { ...(body ? { body } : {}), redirect: 'manual' })"
+  - "await w.forge.fetch(host)"
+invalid:
+  - "await fetch(url)"
+  - "await fetch(url, { method: 'POST', headers })"
+  - "await fetch(url, { redirect: 'follow' })"
