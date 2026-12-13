@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process'
 import { type History, type Past, history, matches, projectsOf } from '../agents/history.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
+import { newSessionBrowser } from '../browser/session.ts'
 import { join } from 'node:path'
 import { CLAUDE_DIR, STATE, claudeBin } from '../core/paths.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
@@ -28,6 +29,7 @@ function reopenWorld(ctx: Context): ReopenWorld {
     now: Date.now,
     fetchFirst: () => settings()['worktree.fetch'],
     sandboxHost: sockets => sandboxHostRefusal(sockets),
+    browser: () => newSessionBrowser(),
   }
 }
 

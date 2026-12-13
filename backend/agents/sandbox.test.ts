@@ -13,7 +13,7 @@ const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
 test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
-  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
+  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/((api|mcp)\.token|browsers)|\/tmp\/agent-hub\/((api|mcp)\.token|browsers)|~\/\.local\/state\/agent-hub\/browsers)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
   const sent = JSON.parse(sandboxSettings(false))
@@ -23,6 +23,7 @@ test('a sandboxed agent can still read outside its repo: only secret files are c
 
 test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
   assert.ok(sandbox.filesystem.allowWrite.includes(STATE))
+  assert.ok(sandbox.filesystem.denyWrite.includes('~/.cache/ms-playwright'), 'the browser builds the session browser runs are not the agent’s to replace')
   for (const name of ['settings.json', 'monitors', 'tickets']) {
     assert.ok(sandbox.filesystem.denyWrite.includes(`${STATE}/${name}`), `${name} is write-protected`)
   }

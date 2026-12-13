@@ -13,6 +13,12 @@ call them as installed. If they aren't there, ask with AskUserQuestion:
 install script adds it), then start a new session." Options: "I've
 installed it", "Stop".
 
+In a session Dominus started, Playwright drives the session browser. The
+user watches it live in the session's Browser tab and can click into it to
+take over, for a login, a 2FA code or a captcha: after they say they're done,
+take a fresh snapshot before going on. Leave that browser open when the run
+ends; Dominus closes it with the session.
+
 ## Workflow
 
 1. Walk the ticket's flow end to end. Screenshot each step, and each

@@ -28,6 +28,22 @@ const dominus = {
       return () => ipcRenderer.off('pty:exit', fn)
     },
   },
+  browser: {
+    watch: (id: string, agentId: string): Promise<string> => ipcRenderer.invoke('browser:watch', id, agentId),
+    input: (id: string, e: unknown): Promise<string> => ipcRenderer.invoke('browser:input', id, e),
+    pick: (id: string, tab: string | null): Promise<string> => ipcRenderer.invoke('browser:pick', id, tab),
+    close: (id: string) => ipcRenderer.send('browser:close', id),
+    onEvent: (cb: (id: string, e: unknown) => void): (() => void) => {
+      const fn = (_: unknown, id: string, e: unknown) => cb(id, e)
+      ipcRenderer.on('browser:event', fn)
+      return () => ipcRenderer.off('browser:event', fn)
+    },
+    onEnd: (cb: (id: string, why: string) => void): (() => void) => {
+      const fn = (_: unknown, id: string, why: string) => cb(id, why)
+      ipcRenderer.on('browser:end', fn)
+      return () => ipcRenderer.off('browser:end', fn)
+    },
+  },
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),
     maximize: () => ipcRenderer.send('win:maximize'),

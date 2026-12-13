@@ -53,6 +53,21 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/agents/sandbox.ts`: agent settings go as one JSON `--settings` value on the command line, never a file, so nothing an agent writes is read by the next agent's claude.
 - `ghostty/bin/lib/workspace.sh`: layout.env is read as data, never sourced.
 
+## Session browser
+
+- `backend/browser/host.ts`: a session browser listens only on a Unix socket in the run folder's `browsers/` (folder 0700, socket 0600), never a TCP port, because CDP has no login of its own: whoever connects drives the browser and reads its cookies.
+- `backend/agents/sandbox.json`, `backend/agents/sandbox.ts`: the browsers folders stay in denyRead, the state one in denyWrite, and both are made before a sandboxed agent starts, so the sandbox never leaves a file where the host needs a folder.
+- `backend/browser/mux.ts`: Dominus's own CDP ids start at `HOST_IDS` and a client id there is refused. Attach announcements for a page Dominus is attaching to are held until its answer, because Playwright treats a second attach of a page it knows as a fatal duplicate.
+- `backend/browser/mux.ts`: when Playwright disconnects, its sessions are detached and auto-attach is turned off, because the pipe is one connection and the next Playwright would inherit them.
+- `backend/browser/host.ts`: Chromium starts in its sandbox, and without it only when Chromium itself says it has no usable sandbox (Playwright's builds on Ubuntu, which no AppArmor profile covers).
+- `backend/browser/chromium.ts`, `backend/agents/sandbox.json`: Chrome runs only from fixed paths root owns, or from Playwright's builds in `~/.cache/ms-playwright`, which stays in denyWrite, because the MCP server runs the browser outside the sandbox and a sandboxed agent can write the rest of `~/.cache` and its PATH.
+- `backend/browser/host.ts`: a host writes its record before it listens, and a sweep lists the profiles before the sockets and reads that one listing, so another host's sweep never removes a socket that is still starting. A sweep touches only names that are browser ids.
+- `backend/browser/host.ts`: a host refuses a browser id whose record names another live host, and at close removes the socket, record and profile only while the record still names it.
+- `backend/browser/host.ts`: every upgraded socket gets an error listener first, because a Playwright that leaves while Chrome starts would otherwise end the MCP server with EPIPE.
+- `backend/browser/view.ts`: input from the desktop is checked field by field and becomes only `Input.dispatch*`, `Input.insertText` and history moves, so nothing the view sends runs script in the page.
+- `desktop/src/main/browser.ts`: the desktop opens only a socket named for a browser id in the browsers folder.
+- `backend/mcp/server.ts`: the MCP server's stdout stays the MCP protocol; the browser host logs only to the log files.
+
 ## Approvals
 
 - `backend/services/proposals/types.ts`: settings may make a kind ask but never skip asking. Deploy-like jobs, pushes that drop commits, briefed replies and repeated auto-retries always ask.

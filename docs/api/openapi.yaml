@@ -397,6 +397,33 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/agents/{agentId}/browser:
+    get:
+      operationId: getAgentBrowser
+      x-scope: local
+      summary: Where the agent's session browser listens
+      description: |
+        The Unix socket the session's dominus MCP server serves its Chromium
+        on. `GET /view` there streams the screen as NDJSON, `POST /input`
+        and `POST /tab` take over, and Playwright connects to `/cdp`. A 409
+        means the agent has no session browser.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The socket
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [socket]
+                properties:
+                  socket: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/shell:
     get:
       operationId: getAgentShell
