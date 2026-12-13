@@ -7,6 +7,7 @@ import { file } from '../core/contract.ts'
 import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
+import { SKILL_ID } from '../core/skills.ts'
 import type { ListRow, Rule, RulesRow, Setting, SettingValue } from './rows.ts'
 import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
@@ -37,6 +38,8 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
       return v === '' || (isText(v, r.max) && r.item.test(v))
     case 'rules':
       return Array.isArray(v) && v.length <= r.max && v.every(x => validRule(r, x))
+    case 'skill':
+      return typeof v === 'string' && v.length <= 200 && SKILL_ID.test(v)
   }
 }
 
