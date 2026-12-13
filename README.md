@@ -308,6 +308,40 @@ it, so leave it unset unless you want short links. The Elastic MCP connector hol
 with `feature_agentBuilder.read` and read access to the log indices
 ([elastic.md](plugins/dominus/skills/log-watcher/references/elastic.md)).
 
+## Your own ticket skills
+
+Settings › Tickets has a Skill menu for the worker, the reviewer and the tester. Each runs
+Dominus's own skill (`dominus:ticket-work`, `dominus:review`, `dominus:test`) unless you pick
+another installed one, and picking one asks first.
+
+**What stays the same.** The hub starts your skill exactly as it starts its own. The first line
+is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for the reviewer and tester. The
+lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, the worker's `Assign to:`,
+`Unassigned:` and `Started column:`, `Board:`, then `Repo:` or `Folder:`, and `Worktree:` when the
+hub made or found the ticket's worktree). Last comes `From the hub:` with your instructions from Settings. The model,
+permission mode, effort, sandbox and worktree are the role's, and the ticket board tracks the
+session the same way. Approvals work for any session through the `dominus` MCP tools, so a skill
+that proposes its pushes, PRs and comments with them behaves like Dominus's own.
+
+**What changes.** The ticket guard hook only knows a session by Dominus's skill names on its
+first line. With your own skill nothing limits the session to one move of the ticket, blocks edits
+to fields other than the assignee, or stops it posting comments on the ticket. Anything Dominus's
+skill does that yours leaves out won't happen.
+
+**Checklist for a skill that stands in for Dominus's:**
+
+- Read the hand-off facts above, and the worktree in `Worktree:` when it's there.
+- Write to the tracker only through its MCP server, and keep to the moves and edits you want.
+  The guard won't stop extra ones.
+- Never `git push`, `gh pr create` or `glab mr create`. Propose with `propose_open` for a new PR
+  or MR and `propose_push` for one already open, then `wait_for_proposal`.
+- Propose comments with `propose_jira` for the ticket and `propose_comment` or
+  `propose_general_comment` for a PR, rather than posting them.
+- Ask every question with AskUserQuestion, because the session runs in the background.
+
+Dominus's skills in [`plugins/dominus/skills/`](plugins/dominus/skills) are the place to start:
+copy one into your own plugin or `~/.claude/skills/` and change it there.
+
 ## Tests
 
 Run every suite before committing a change, agents included:
