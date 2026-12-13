@@ -77,7 +77,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...ticketRoutes(ctx, tickets),
     ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
-    ...settingsRoutes(ctx),
+    ...settingsRoutes(ctx, () => monitors.data.hosts),
     ...mediaRoutes(ctx),
     ...noteRoutes(ctx),
     ...historyRoutes(ctx, past),

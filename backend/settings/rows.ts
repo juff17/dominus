@@ -11,7 +11,7 @@ export type BoolRow<K extends string = string> = Row<K, 'bool', boolean>
 export type FlagsRow<K extends string = string> = Row<K, 'flags', string[]> & { choices: Choice[] }
 export type FileRow<K extends string = string> = Row<K, 'file', string> & { dir: boolean; exec: boolean; empty: string }
 export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { cli: 'gh' | 'glab'; when: string }
-export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string }
+export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string; when?: string }
 export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string; hidden?: true }
 export type SkillRow<K extends string = string> = Row<K, 'skill', string> & { look: 'menu' }
 export type RuleAction = Choice & { sub: string }
@@ -74,8 +74,18 @@ export const flags = <K extends string>(key: K, choices: readonly string[], def:
 type FileOptions = { dir?: boolean; exec?: boolean }
 export const file = <K extends string>(key: K, { dir = false, exec = false }: FileOptions = {}): FileRow<K> => ({ key, ...named(key), type: 'file', dir, exec, empty: words(key).empty ?? '', default: '' })
 export const hosts = <K extends string>(key: K, cli: HostsRow['cli'], def: string[], when: string): HostsRow<K> => ({ key, ...named(key), type: 'hosts', cli, when, default: def })
-type ListOptions = { item: RegExp; max?: number; keep?: string[] }
-export const list = <K extends string>(key: K, def: string[], { item, max = 12, keep = [] }: ListOptions): ListRow<K> => ({ key, ...named(key), type: 'list', item, max, keep, empty: words(key).empty ?? '', default: def })
+type ListOptions = { item: RegExp; max?: number; keep?: string[]; when?: string }
+export const list = <K extends string>(key: K, def: string[], { item, max = 12, keep = [], when }: ListOptions): ListRow<K> => ({
+  key,
+  ...named(key),
+  type: 'list',
+  item,
+  max,
+  keep,
+  empty: words(key).empty ?? '',
+  ...(when ? { when } : {}),
+  default: def,
+})
 type TextOptions = { item?: RegExp; max?: number; def?: string; hidden?: boolean }
 export const textRow = <K extends string>(key: K, { item = /^.+$/, max = 200, def = '', hidden = false }: TextOptions = {}): TextRow<K> => ({
   key,

@@ -166,6 +166,7 @@ const DEFINED = [
     head('automation'),
     bool('monitors.reviewAgents', false),
     bool('monitors.autoStart', false),
+    list('monitors.autoStartAuthors', [], { item: FORGE_USER, max: 20, when: 'monitors.autoStart' }),
     number('monitors.autoStartDays', 7, { min: 1, max: 30 }),
     head('reviewComments'),
     bool('prBabysit.autoFix', true),

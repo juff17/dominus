@@ -584,8 +584,13 @@
         }
       },
       "monitors.autoStart": {
-        "label": "Start a PR monitor on everything you open",
-        "sub": "Each PR or MR you open gets a monitor once, and so do your open ones younger than the age below"
+        "label": "Start a PR monitor on new PRs",
+        "sub": "Each PR or MR opened by someone below gets a monitor once, and so do their open ones younger than the age below"
+      },
+      "monitors.autoStartAuthors": {
+        "label": "Opened by",
+        "sub": "GitHub or GitLab usernames, yours to start with. Add a bot like renovate[bot] to watch its PRs in the repos you work in. With no names left, this turns off.",
+        "empty": "no one"
       },
       "monitors.autoStartDays": {
         "label": "Only PRs younger than",
@@ -951,7 +956,9 @@
       },
       "startFailed": "Couldn't start {what}",
       "watchedAlready": "A babysitter already watches that PR: open it in Running",
-      "noCheckout": "no clone of {repo} on this machine"
+      "noCheckout": "no clone of {repo} on this machine",
+      "autoStartNoNames": "No names left under Opened by, so PR monitors no longer start on their own",
+      "autoStartNoLogin": "No GitHub or GitLab login to add under Opened by, so PR monitors still don't start on their own. Log in under Integrations first."
     },
     "reviewAgents": {
       "started": "Review agent started; its comments wait in Approvals",

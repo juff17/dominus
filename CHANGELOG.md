@@ -5,6 +5,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Settings › PRs' Start a PR monitor on new PRs has an Opened by list of usernames, with yours
+  added when you turn it on. Add a bot like renovate[bot] or a teammate to start monitors on their
+  PRs in the repos you work in. Taking away the last name turns it off with a warning.
 - Settings has an Integrations group with a page each for GitHub, GitLab and Jira, in place of
   GitHub and GitLab under App and Tracker. Tracker's one-choice row is gone.
 - Settings › GitHub and GitLab show each host's login: ✓ with the account and where its token is

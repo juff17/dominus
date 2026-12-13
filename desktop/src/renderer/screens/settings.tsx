@@ -53,8 +53,10 @@ export function Settings() {
   const shown = (r: Row) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   const change = async (key: string, value: unknown): Promise<boolean> => {
-    const res = messageOf(await call('PATCH', '/v1/settings', { [key]: value }))
+    const reply = await call<{ warning?: string } | null>('PATCH', '/v1/settings', { [key]: value })
+    const res = messageOf(reply)
     if (!res.isOk) say(res)
+    else if (reply.body?.warning) say({ isOk: false, message: reply.body.warning })
     reload()
     return res.isOk
   }
