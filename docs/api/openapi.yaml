@@ -1075,7 +1075,7 @@ paths:
       summary: Your PRs and MRs, and those waiting for your review, on every host
       description: |
         As dominusd last read them. It reads each forge's again on its own,
-        every Settings › GitHub and GitLab interval (monitors.githubPoll,
+        every Settings › GitHub or GitLab interval (monitors.githubPoll,
         monitors.gitlabPoll), and a PR's forge as soon as approving its
         opening ends. Those reads are of the PRs alone; the pipelines are
         read with a refresh.
@@ -1201,7 +1201,8 @@ paths:
         result are complete, one read call to Jira checks them first, and if
         Jira refuses them nothing is saved (409, with Jira's reason). A key
         exported in dominusd's environment still wins over .env. The token is
-        written, never returned.
+        kept in the system keyring when dominusd can reach one, else in .env,
+        and never returned.
       tags: [Tickets]
       requestBody:
         required: true
@@ -1231,6 +1232,70 @@ paths:
                     properties:
                       name: { type: [string, 'null'] }
         '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/jira/keyring:
+    post:
+      operationId: moveJiraToken
+      x-scope: admin
+      summary: Move the Jira token from .env to the system keyring
+      description: >-
+        For a token saved while no keyring could be reached, as on a first
+        install. .env then keeps JIRA_TOKEN_STORE=keyring and an empty
+        JIRA_API_TOKEN. 409 when .env holds no token, no keyring can be
+        reached, or the keyring refused it.
+      tags: [Tickets]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The login after the move
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/JiraLogin' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/logins:
+    get:
+      operationId: listLogins
+      x-scope: read
+      summary: Whether gh and glab are logged in to each host Settings › GitHub and GitLab list
+      description: >-
+        One entry per host of a forge that is switched on, as dominusd last
+        checked it with `gh auth status` or `glab auth status`. A host not
+        checked yet, or last checked over 10 minutes ago, is checked now and
+        reads checking until that ends. No token is read or returned.
+      tags: [Forge]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The logins
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [logins]
+                properties:
+                  logins:
+                    type: array
+                    items: { $ref: '#/components/schemas/Login' }
+
+  /v1/logins/check:
+    post:
+      operationId: checkLogins
+      x-scope: act
+      summary: Check the gh or glab login of one host again, or of every host
+      tags: [Forge]
+      parameters:
+        - { $ref: '#/components/parameters/Wait' }
+        - { in: query, name: cli, description: gh or glab; name it with host, or neither for every host, schema: { type: string, enum: [gh, glab] } }
+        - { in: query, name: host, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
         '422': { $ref: '#/components/responses/Problem' }
 
   /v1/tickets:
@@ -2783,8 +2848,9 @@ components:
         me: { type: string, description: Your login on this host }
         ms: { type: number, description: How long its last fetch took }
         missed: { type: array, items: { type: string }, description: Projects whose part of the last fetch failed, so what's kept for them isn't taken for gone }
-        why: { type: string }
+        why: { type: string, enum: [missing, auth, limited, failed], description: "Why the last fetch failed: missing (the CLI isn't installed), auth (not logged in or refused), limited (rate-limited: what was read before is kept), failed (anything else)" }
         err: { type: string }
+        until: { type: number, description: When a rate-limited host is read again, in ms since the epoch }
 
     Pr:
       type: object
@@ -2964,7 +3030,7 @@ components:
 
     JiraLogin:
       type: object
-      required: [file, site, email, kind, isTokenSet, fromEnv]
+      required: [file, site, email, kind, isTokenSet, fromEnv, store, hasKeyring]
       properties:
         file: { type: string, description: The .env file the values are kept in }
         site: { type: string }
@@ -2975,6 +3041,27 @@ components:
           type: array
           description: The fields an exported JIRA_ variable sets, which win over .env
           items: { type: string, enum: [site, email, token, kind] }
+        store: { type: string, enum: [keyring, file, env, none], description: "Where the token is kept: the system keyring, .env as plain text, an exported JIRA_API_TOKEN, or nowhere" }
+        hasKeyring: { type: boolean, description: Whether dominusd can reach a system keyring (secret-tool) to keep the token in }
+
+    Login:
+      type: object
+      required: [cli, host, state, account, source, envVar, missingScopes, err, at, argv, command, scopesArgv, install, isEnterprise]
+      properties:
+        cli: { type: string, enum: [gh, glab] }
+        host: { type: string }
+        state: { type: string, enum: [checking, in, out, missing, failed], description: "in: logged in; out: not logged in or refused; missing: the CLI isn't installed; failed: the check itself failed" }
+        account: { type: string, description: The account the CLI says it is logged in as, or empty }
+        source: { type: [string, 'null'], enum: [keyring, file, env, null], description: Where the CLI read the token from; env means an exported variable wins over the keyring }
+        envVar: { type: string, description: The exported variable the token came from, when source is env }
+        missingScopes: { type: array, items: { type: string }, description: Classic token scopes Monitors needs that the token lacks }
+        err: { type: string, description: The CLI's reason when not logged in }
+        at: { type: number, description: When it was last checked, in ms since the epoch; 0 for never }
+        argv: { type: array, items: { type: string }, description: The command that logs the CLI in to this host }
+        command: { type: string, description: argv as one line, to show or copy }
+        scopesArgv: { type: array, items: { type: string }, description: The command that adds missingScopes to the gh token, or empty }
+        install: { type: string, description: Where to install the CLI from }
+        isEnterprise: { type: boolean, description: A GitHub host other than github.com, which needs a login of its own }
 
     Tickets:
       type: object

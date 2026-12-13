@@ -1,0 +1,61 @@
+import { CLI, type ForgeId } from '../core/forge.ts'
+import { logger } from '../core/log.ts'
+import { run } from '../core/proc.ts'
+import { t } from '../core/text.ts'
+import { fileVersion } from '../core/versions.ts'
+import { type LoginTarget, type LoginView, type Logins, logins } from '../services/logins.ts'
+import type { Cli } from '../settings/scopes.ts'
+import { load as settings, settingsFile } from '../settings/settings.ts'
+import type { Context } from './context.ts'
+import { type Route, invalid, ok, route } from './http.ts'
+
+const log = logger('logins')
+
+export function loginTargets(): LoginTarget[] {
+  const v = settings()
+  return [
+    ...(v['monitors.github'] ? v['monitors.githubHosts'].map(host => ({ cli: 'gh' as const, host })) : []),
+    ...(v['monitors.gitlab'] ? v['monitors.gitlabHosts'].map(host => ({ cli: 'glab' as const, host })) : []),
+  ]
+}
+
+export function openLogins(ctx: Context): Logins {
+  return logins({ run, targets: loginTargets, log, changed: () => ctx.publish() })
+}
+
+export function loginMessage(l: LoginView): { isOk: boolean; message: string } {
+  const words = { cli: l.cli, host: l.host, account: l.account, err: l.err }
+  if (l.state === 'in') return { isOk: true, message: t(l.account ? 'desktop.api.loginIn' : 'desktop.api.loginInNoName', words) }
+  if (l.state === 'missing') return { isOk: false, message: t('desktop.api.loginMissing', words) }
+  if (l.state === 'failed') return { isOk: false, message: t('desktop.api.loginFailed', words) }
+  return { isOk: false, message: t('desktop.api.loginOut', words) }
+}
+
+const CLIS: readonly Cli[] = ['gh', 'glab']
+
+type ReadHost = { forge: ForgeId; host: string; ok: boolean; why?: string }
+
+export function loginRoutes(ctx: Context, l: Logins, read: () => readonly ReadHost[] = () => []): Route[] {
+  ctx.resource('/v1/logins', () => [l.version(), fileVersion(settingsFile())])
+  return [
+    route('GET', '/v1/logins', 'read', () => {
+      for (const h of read()) if (!h.ok && h.why === 'auth') l.stale({ cli: CLI[h.forge], host: h.host })
+      return ok({ logins: l.view() })
+    }),
+
+    route('POST', '/v1/logins/check', 'act', async req => {
+      const cli = req.query.get('cli')
+      const host = req.query.get('host')
+      if ((cli === null) !== (host === null)) throw invalid(cli === null ? 'cli' : 'host', 'name both cli and host, or neither')
+      if (cli !== null && !CLIS.includes(cli as Cli)) throw invalid('cli', 'cli is gh or glab')
+      if (host !== null && !/^[a-z0-9.-]+(:\d{1,5})?$/i.test(host)) throw invalid('host', 'host is a hostname')
+      const only = cli && host ? { cli: cli as Cli, host } : undefined
+      return ctx.act(req, 'check logins', { cli, host }, async () => {
+        const checked = await l.check(only)
+        if (only && checked[0]) return loginMessage(checked[0])
+        const out = checked.filter(x => x.state !== 'in').length
+        return { isOk: out === 0, message: t('desktop.api.loginsChecked', { n: checked.length, out }) }
+      })
+    }),
+  ]
+}

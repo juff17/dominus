@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { logger } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
+import { type Keyring, systemKeyring } from './keyring.ts'
 
 const log = logger('settings')
 
@@ -16,6 +17,24 @@ export const envFile = (): string => envFileFor(join(CONF, '..'))
 export const JIRA_KEYS = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN', 'JIRA_TOKEN_KIND'] as const
 export type JiraKey = (typeof JIRA_KEYS)[number]
 export const JIRA_NEEDED: readonly JiraKey[] = ['JIRA_SITE', 'JIRA_EMAIL', 'JIRA_API_TOKEN']
+
+export const TOKEN_STORE = 'JIRA_TOKEN_STORE'
+export const TOKEN_ACCOUNT = 'jira-api-token'
+const TOKEN_LABEL = 'Dominus Jira API token'
+const TOKEN_MS = 60_000
+
+let system: Keyring | null | undefined
+const keyringNow = (): Keyring | null => (system === undefined ? (system = systemKeyring()) : system)
+const held = new Map<string, { token: string; at: number }>()
+
+function tokenFrom(keyring: Keyring | null, file: string): string {
+  const kept = held.get(file)
+  if (kept && Date.now() - kept.at < TOKEN_MS) return kept.token
+  const token = keyring?.get(TOKEN_ACCOUNT) ?? ''
+  if (!token) log.warn('jira token not in keyring', { path: file, keyring: !!keyring })
+  held.set(file, { token, at: Date.now() })
+  return token
+}
 
 export function parseEnv(text: string): Record<string, string> {
   const out: Record<string, string> = {}
@@ -35,11 +54,15 @@ export function parseEnv(text: string): Record<string, string> {
   return out
 }
 
-export type EnvSource = { file?: string; environ?: Record<string, string | undefined>; read?: (file: string) => string | undefined }
+export type EnvSource = { file?: string; environ?: Record<string, string | undefined>; read?: (file: string) => string | undefined; keyring?: Keyring | null; secret?: boolean }
 
-export function readEnv({ file = envFile(), environ = process.env, read = f => readTextFile(f, log, 'env file unreadable') }: EnvSource = {}): Record<string, string> {
+export function readEnv({ file = envFile(), environ = process.env, read = f => readTextFile(f, log, 'env file unreadable'), keyring, secret = true }: EnvSource = {}): Record<string, string> {
   const fromFile = parseEnv(read(file) ?? '')
   const out: Record<string, string> = { ...fromFile }
+  if (secret && !fromFile.JIRA_API_TOKEN && fromFile[TOKEN_STORE] === 'keyring' && !environ.JIRA_API_TOKEN) {
+    const token = tokenFrom(keyring === undefined ? keyringNow() : keyring, file)
+    if (token) out.JIRA_API_TOKEN = token
+  }
   for (const k of JIRA_KEYS) {
     const v = environ[k]
     if (v) out[k] = v
@@ -47,9 +70,11 @@ export function readEnv({ file = envFile(), environ = process.env, read = f => r
   return out
 }
 
+const inKeyring = (env: Record<string, string>): boolean => !env.JIRA_API_TOKEN && env[TOKEN_STORE] === 'keyring'
+
 export function envSet(source: EnvSource = {}): Record<JiraKey, boolean> {
-  const env = readEnv(source)
-  return Object.fromEntries(JIRA_KEYS.map(k => [k, !!env[k]])) as Record<JiraKey, boolean>
+  const env = readEnv({ ...source, secret: false })
+  return Object.fromEntries(JIRA_KEYS.map(k => [k, !!env[k] || (k === 'JIRA_API_TOKEN' && inKeyring(env))])) as Record<JiraKey, boolean>
 }
 
 export type JiraValues = Partial<Record<JiraKey, string | null>>
@@ -61,18 +86,24 @@ export type JiraLoginView = {
   kind: 'scoped' | 'classic'
   isTokenSet: boolean
   fromEnv: JiraKey[]
+  store: 'keyring' | 'file' | 'env' | 'none'
+  hasKeyring: boolean
 }
 
 export function jiraLogin(source: EnvSource = {}): JiraLoginView {
-  const env = readEnv(source)
+  const env = readEnv({ ...source, secret: false })
   const environ = source.environ ?? process.env
+  const keyring = source.keyring === undefined ? keyringNow() : source.keyring
+  const store = environ.JIRA_API_TOKEN ? 'env' : inKeyring(env) ? 'keyring' : env.JIRA_API_TOKEN ? 'file' : 'none'
   return {
     file: source.file ?? envFile(),
     site: env.JIRA_SITE ?? '',
     email: env.JIRA_EMAIL ?? '',
     kind: env.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped',
-    isTokenSet: !!env.JIRA_API_TOKEN,
+    isTokenSet: store !== 'none',
     fromEnv: JIRA_KEYS.filter(k => !!environ[k]),
+    store,
+    hasKeyring: !!keyring,
   }
 }
 
@@ -85,9 +116,9 @@ export function envValueProblem(key: JiraKey, value: string): string | null {
 
 const quoted = (v: string): string => (!/[\s#"']/.test(v) ? v : v.includes('"') ? `'${v}'` : `"${v}"`)
 
-export function setEnvLines(text: string, changes: JiraValues): string {
+export function setEnvLines(text: string, changes: Partial<Record<string, string | null>>): string {
   const lines = text ? text.replace(/\n$/, '').split('\n') : []
-  for (const [key, value] of Object.entries(changes) as [JiraKey, string | null | undefined][]) {
+  for (const [key, value] of Object.entries(changes) as [string, string | null | undefined][]) {
     if (value === undefined) continue
     const line = `${key}=${value ? quoted(value) : ''}`
     const at = lines.findIndex(l => new RegExp(`^\\s*(export\\s+)?${key}\\s*=`).test(l))
@@ -99,7 +130,15 @@ export function setEnvLines(text: string, changes: JiraValues): string {
 
 export const exampleFile = (): string => join(CONF, '..', '.env.example')
 
-export function writeEnv(changes: JiraValues, file = envFile(), example = exampleFile()): void {
+export function moveToKeyring(file = envFile(), keyring: Keyring | null = keyringNow()): 'moved' | 'none' | 'no-keyring' | 'refused' {
+  const token = parseEnv(readTextFile(file, log, 'env file unreadable') ?? '').JIRA_API_TOKEN
+  if (!token) return 'none'
+  if (!keyring) return 'no-keyring'
+  writeEnv({ JIRA_API_TOKEN: token }, file, exampleFile(), keyring)
+  return inKeyring(parseEnv(readTextFile(file, log, 'env file unreadable') ?? '')) ? 'moved' : 'refused'
+}
+
+export function writeEnv(changes: JiraValues, file = envFile(), example = exampleFile(), keyring: Keyring | null = keyringNow()): void {
   for (const [key, value] of Object.entries(changes) as [JiraKey, string | null | undefined][]) {
     if (!JIRA_KEYS.includes(key)) throw new Error(`${key} isn't a Jira key`)
     const problem = value ? envValueProblem(key, value) : null
@@ -113,6 +152,23 @@ export function writeEnv(changes: JiraValues, file = envFile(), example = exampl
     }
   }
   const before = existsSync(file) ? read(file) : read(example)
-  writeAtomic(file, setEnvLines(before, changes), 0o600)
-  log.info('env written', { path: file, keys: Object.keys(changes).filter(k => changes[k as JiraKey] !== undefined) })
+  const was = parseEnv(before)
+  const lines: Partial<Record<string, string | null>> = { ...changes }
+  let store = ''
+  const token = changes.JIRA_API_TOKEN
+  if (token !== undefined) {
+    held.delete(file)
+    const wasKept = was[TOKEN_STORE] === 'keyring'
+    if (token && keyring?.set(TOKEN_ACCOUNT, TOKEN_LABEL, token)) {
+      lines.JIRA_API_TOKEN = null
+      lines[TOKEN_STORE] = 'keyring'
+      store = 'keyring'
+    } else {
+      if (wasKept) keyring?.clear(TOKEN_ACCOUNT)
+      if (TOKEN_STORE in was) lines[TOKEN_STORE] = null
+      store = token ? 'file' : 'none'
+    }
+  }
+  writeAtomic(file, setEnvLines(before, lines), 0o600)
+  log.info('env written', { path: file, keys: Object.keys(changes).filter(k => changes[k as JiraKey] !== undefined), ...(store ? { store } : {}) })
 }

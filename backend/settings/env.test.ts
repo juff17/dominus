@@ -4,7 +4,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { envSet, envValueProblem, jiraLogin, parseEnv, readEnv, setEnvLines, writeEnv } from './env.ts'
+import { envSet, envValueProblem, jiraLogin, moveToKeyring, parseEnv, readEnv, setEnvLines, writeEnv } from './env.ts'
+import { type Keyring, type Spawn, secretTool, systemKeyring } from './keyring.ts'
 
 test('.env lines: comments, quotes, export and a trailing comment', () => {
   const env = parseEnv(
@@ -77,6 +78,91 @@ test('.env is written at 0600, from .env.example when there is none yet', () => 
 test('the login view gives site, email and kind, only whether a token is set, and which keys the environment sets', () => {
   const read = () => 'JIRA_SITE=https://file.test\nJIRA_EMAIL=me@file.test\nJIRA_API_TOKEN=secret\nJIRA_TOKEN_KIND=classic'
   const v = jiraLogin({ file: '/x/.env', read, environ: { JIRA_EMAIL: 'me@env.test' } })
-  assert.deepEqual(v, { file: '/x/.env', site: 'https://file.test', email: 'me@env.test', kind: 'classic', isTokenSet: true, fromEnv: ['JIRA_EMAIL'] })
+  assert.deepEqual(v, { file: '/x/.env', site: 'https://file.test', email: 'me@env.test', kind: 'classic', isTokenSet: true, fromEnv: ['JIRA_EMAIL'], store: 'file', hasKeyring: false })
   assert.ok(!JSON.stringify(v).includes('secret'))
+})
+
+const memoryKeyring = (works = true) => {
+  const kept = new Map<string, string>()
+  const k: Keyring = {
+    get: account => kept.get(account) ?? null,
+    set: (account, _label, secret) => (works ? (kept.set(account, secret), true) : false),
+    clear: account => kept.delete(account),
+  }
+  return { k, kept }
+}
+
+test('with a keyring, the token goes there and .env keeps only a mark', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-keyring-'))
+  try {
+    const file = join(dir, '.env')
+    writeFileSync(file, 'JIRA_SITE=https://acme.atlassian.net\nJIRA_EMAIL=me@acme.test\nJIRA_API_TOKEN=old\n')
+    const { k, kept } = memoryKeyring()
+    writeEnv({ JIRA_API_TOKEN: 'fresh-token' }, file, join(dir, 'none'), k)
+    const text = readFileSync(file, 'utf8')
+    assert.ok(!text.includes('fresh-token') && !text.includes('old'), text)
+    assert.match(text, /^JIRA_API_TOKEN=$/m)
+    assert.match(text, /^JIRA_TOKEN_STORE=keyring$/m)
+    assert.equal(kept.get('jira-api-token'), 'fresh-token')
+    assert.equal(readEnv({ file, environ: {}, keyring: k }).JIRA_API_TOKEN, 'fresh-token')
+    assert.equal(envSet({ file, environ: {}, keyring: null }).JIRA_API_TOKEN, true, 'set without asking the keyring')
+    const v = jiraLogin({ file, environ: {}, keyring: k })
+    assert.deepEqual([v.store, v.isTokenSet, v.hasKeyring], ['keyring', true, true])
+    assert.equal(jiraLogin({ file, environ: { JIRA_API_TOKEN: 'exported' }, keyring: k }).store, 'env')
+    writeEnv({ JIRA_API_TOKEN: null }, file, join(dir, 'none'), k)
+    assert.equal(kept.size, 0)
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /JIRA_TOKEN_STORE=keyring/)
+    assert.equal(jiraLogin({ file, environ: {}, keyring: k }).store, 'none')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a keyring that refuses the token leaves it in .env, and no keyring at all does too', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-keyring-'))
+  try {
+    const file = join(dir, '.env')
+    writeEnv({ JIRA_API_TOKEN: 'tok' }, file, join(dir, 'none'), memoryKeyring(false).k)
+    assert.match(readFileSync(file, 'utf8'), /^JIRA_API_TOKEN=tok$/m)
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /JIRA_TOKEN_STORE/)
+    writeEnv({ JIRA_API_TOKEN: 'tok2' }, file, join(dir, 'none'), null)
+    const v = jiraLogin({ file, environ: {}, keyring: null })
+    assert.deepEqual([v.store, v.hasKeyring], ['file', false])
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('secret-tool gets the token on stdin, never in its arguments', () => {
+  const calls: { args: string[]; input?: string }[] = []
+  const spawn: Spawn = (_cmd, args, opts) => (calls.push({ args, input: opts.input }), { status: 0, stdout: args[0] === 'lookup' ? 'tok\n' : '' })
+  const k = secretTool(spawn)
+  assert.equal(k.set('jira-api-token', 'Dominus Jira API token', 'tok'), true)
+  assert.equal(k.get('jira-api-token'), 'tok')
+  assert.deepEqual(calls[0], { args: ['store', '--label=Dominus Jira API token', 'service', 'dominus', 'account', 'jira-api-token'], input: 'tok' })
+  assert.ok(!calls.some(c => c.args.includes('tok')))
+  const missing = secretTool(() => ({ status: 1, stdout: '' }))
+  assert.equal(missing.get('jira-api-token'), null)
+})
+
+test('tests and DOMINUS_KEYRING=off never reach the real keyring', () => {
+  assert.equal(systemKeyring({ NODE_TEST_CONTEXT: 'child', PATH: process.env.PATH }), null)
+  assert.equal(systemKeyring({ DOMINUS_KEYRING: 'off', PATH: process.env.PATH }), null)
+})
+
+test('a token saved before the keyring was there moves into it', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'env-keyring-'))
+  try {
+    const file = join(dir, '.env')
+    writeFileSync(file, 'JIRA_SITE=https://acme.atlassian.net\nJIRA_API_TOKEN=plain\n')
+    assert.equal(moveToKeyring(file, null), 'no-keyring')
+    assert.equal(moveToKeyring(file, memoryKeyring(false).k), 'refused')
+    const { k, kept } = memoryKeyring()
+    assert.equal(moveToKeyring(file, k), 'moved')
+    assert.equal(kept.get('jira-api-token'), 'plain')
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /plain/)
+    assert.equal(moveToKeyring(file, k), 'none')
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
 })

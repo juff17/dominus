@@ -107,8 +107,8 @@ test('approved, it installs what is missing in order, with one sudo, then links 
       'sudo -v',
       'sudo apt-get update',
       'apt-get update',
-      'sudo apt-get install -y tmux jq imagemagick',
-      'apt-get install -y tmux jq imagemagick',
+      'sudo apt-get install -y tmux jq imagemagick libsecret-tools',
+      'apt-get install -y tmux jq imagemagick libsecret-tools',
       `claude plugin marketplace add ${MARKET(box)}`,
       'claude plugin install dominus@dominus --scope user',
       'npm ci --omit=dev --no-audit --no-fund',
@@ -120,7 +120,7 @@ test('approved, it installs what is missing in order, with one sudo, then links 
     assertDevLayout(box.home)
     assert.ok(!existsSync(join(box.home, '.config', 'ghostty')), 'the Ghostty workspace is not installed from here')
     assert.ok(!existsSync(join(box.home, '.local', 'share', 'plasma')), 'no KDE widget')
-    assert.match(r.stdout, /Need to get 6 kB of archives/)
+    assert.match(r.stdout, /Need to get 8 kB of archives/)
   } finally {
     box.cleanup()
   }

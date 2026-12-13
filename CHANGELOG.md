@@ -5,6 +5,20 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Settings has an Integrations group with a page each for GitHub, GitLab and Jira, in place of
+  GitHub and GitLab under App and Tracker. Tracker's one-choice row is gone.
+- Settings › GitHub and GitLab show each host's login: ✓ with the account and where its token is
+  kept, or ✗ with the reason, with Re-check. Log in runs the gh or glab login in the terminal
+  panel and checks again when it ends. An exported token in use, and a classic GitHub token
+  missing `repo` or `read:org` (with Add scopes), are called out.
+- Monitors' failed-host banner says what's wrong in words, with Log in or Install where that helps.
+- A host that rate-limits Monitors isn't read again until the limit resets (GitHub's reset time,
+  or 5 minutes for GitLab), and its last PRs and pipelines stay on screen.
+- The Jira token is kept in the system keyring through `secret-tool` when it can be reached, with
+  `JIRA_TOKEN_STORE=keyring` in `.env`. Without one it stays in `.env`, and Settings › Jira says so.
+  Move to keyring moves a token saved before the keyring was there. Install adds libsecret-tools.
+- Every login hint uses the same command as install, `glab auth login --use-keyring` for GitLab,
+  and points at Log in in Settings.
 - The diagram-pane mod no longer draws its own pane inside Claude Code, and `/diagram-pane` is gone:
   diagrams show only in the desktop app's Diagrams.
 - Settings › Editor offers VS Code, Cursor, VSCodium, Zed and Sublime Text, each opened at the

@@ -219,7 +219,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         ? ['no', c.why === 'auth' ? `Jira refused the token: ${c.err ?? ''}. Check its scopes below.` : `Couldn't reach Jira: ${c.err ?? ''}`]
         : ['wait', c.state === 'running' ? 'Asking Jira who you are…' : 'Not run yet']
   const rows: [string, keyof typeof MARK, string][] = [
-    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Tracker'] as [string, keyof typeof MARK, string]),
+    ...JIRA_KEYS.map(k => [JIRA_NAME[k], u.env[k] ? 'ok' : 'no', u.env[k] ? 'set' : 'not set: Settings › Jira'] as [string, keyof typeof MARK, string]),
     ['Team board', u.board ? 'ok' : 'no', u.board ? u.boardName || `board ${u.board}` : 'not chosen'],
     ['Atlassian MCP', u.mcp === true ? 'ok' : u.mcp === null ? 'wait' : 'warn', u.mcp === true ? 'set up' : u.mcp === null ? 'checking…' : "not found as \"atlassian\" or the Atlassian plugin: you can browse, but agents can't assign or move tickets"],
     ...(keysMissing.length ? [] : [['Test call', ...check] as [string, keyof typeof MARK, string]]),
@@ -228,7 +228,7 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
     <section aria-label="Set up Tickets" class="stack" style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 760, overflow: 'auto' }}>
       <h2 style={{ fontSize: 15 }}>{v.missing.length ? 'Tickets needs a few things before it can show your board' : 'Tickets is ready'}</h2>
       <p class="sub">
-        Set the Jira site, email and API token in Settings › Tracker. They are kept in <span class="mono">{u.envFile}</span>, and the token is never shown.
+        Set the Jira site, email and API token in Settings › Jira. The site and email are kept in <span class="mono">{u.envFile}</span>, the token in your system keyring when there is one, and it is never shown.
       </p>
       <div class="card" style={{ display: 'grid', gridTemplateColumns: '20px minmax(120px, max-content) minmax(0, 1fr)', gap: '10px 12px', alignItems: 'baseline' }}>
         {rows.map(([name, m, text]) => (
@@ -240,10 +240,10 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
         ))}
       </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Tracker first' : undefined}>
+        <button type="button" class="b b-accent" disabled={keysMissing.length > 0} onClick={pick} title={keysMissing.length ? 'Set the Jira login in Settings › Jira first' : undefined}>
           Pick a board…
         </button>
-        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: 'settings', id: 'tracker' })}>
+        <button type="button" class={keysMissing.length ? 'b b-accent' : 'b b-line'} onClick={() => go({ screen: 'settings', id: 'jira' })}>
           Set up Jira in Settings…
         </button>
         <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>

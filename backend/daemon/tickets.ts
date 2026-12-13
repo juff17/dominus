@@ -2,7 +2,7 @@ import { ROLES, type Role } from '../agents/launch.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
-import { JIRA_KEYS, type JiraKey, type JiraValues, jiraLogin } from '../settings/env.ts'
+import { JIRA_KEYS, type JiraKey, type JiraValues, jiraLogin, moveToKeyring } from '../settings/env.ts'
 import type { FetchLike } from '../services/tickets/jira.ts'
 import { saveLogin } from '../services/tickets/login.ts'
 import { load as settings } from '../settings/settings.ts'
@@ -91,6 +91,16 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       k.svc.check().catch(err => log.warn('tickets check failed', { err: errorMessage(err) }))
       ctx.publish()
       return ok({ ...loginView(k.envFile), name: saved.check?.ok ? saved.check.name : null })
+    }),
+
+    route('POST', '/v1/jira/keyring', 'admin', () => {
+      const r = moveToKeyring(k.envFile)
+      ctx.log.info('jira token moved', { path: k.envFile, result: r })
+      if (r === 'none') throw conflict('no-token', t('desktop.api.jiraNoFileToken'))
+      if (r === 'no-keyring') throw conflict('no-keyring', t('desktop.api.jiraNoKeyring'))
+      if (r === 'refused') throw conflict('keyring-refused', t('desktop.api.jiraKeyringRefused'))
+      ctx.publish()
+      return ok(loginView(k.envFile))
     }),
 
     route('GET', '/v1/tickets', 'read', () => {

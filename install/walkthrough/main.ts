@@ -167,7 +167,7 @@ async function main(argv: string[]): Promise<number> {
       out(c(P.green, `Jira login saved to ${envPath()}.`))
     } catch (err) {
       log.error('jira login not saved', { path: envPath(), err: errorMessage(err) })
-      out(c(P.red, `Jira login not saved (${errorMessage(err)}): set it in Settings › Tracker.`))
+      out(c(P.red, `Jira login not saved (${errorMessage(err)}): set it in Settings › Jira.`))
     }
   }
   writeFileSync(planPath, planFile(plan))

@@ -548,6 +548,25 @@ test('jira login: read without the token, checked with Jira on save, written to 
   assert.equal((await put('/v1/jira', { kind: 'other' })).status, 422)
   assert.equal((await put('/v1/jira', { password: 'x' })).status, 422)
   assert.equal((await put('/v1/jira', {})).status, 422)
+  const move = await post('/v1/jira/keyring')
+  assert.equal(move.status, 409, 'no keyring in the test world, and no token in .env')
+})
+
+test('logins: each GitHub host checked with gh, and checked again on asking', async () => {
+  const logins = await until('the first check', async () => {
+    const l = (await get('/v1/logins')).body.logins
+    return l.length && l.every(x => x.state !== 'checking') ? l : null
+  })
+  const gh = logins.find(x => x.cli === 'gh' && x.host === 'github.com')
+  assert.ok(gh, JSON.stringify(logins))
+  assert.deepEqual([gh.state, gh.account, gh.source, gh.missingScopes], ['in', 'jl', 'keyring', []])
+  assert.deepEqual(gh.argv, ['gh', 'auth', 'login', '--hostname', 'github.com'])
+  const again = await post('/v1/logins/check?cli=gh&host=github.com&wait=true')
+  assert.equal(again.status, 200)
+  assert.equal(again.body.isOk, true, again.body.message)
+  assert.match(again.body.message, /logged in to github\.com as jl/)
+  assert.equal((await post('/v1/logins/check?cli=gh')).status, 422)
+  assert.equal((await post('/v1/logins/check?cli=svn&host=x')).status, 422)
 })
 
 test('tickets: the board from Jira, a board search, and starting a worker', async () => {

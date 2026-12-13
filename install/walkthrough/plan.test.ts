@@ -13,6 +13,7 @@ const fresh: Probe = {
     bubblewrap: { version: '0.11.0-2', size: 46000, installedKiB: 140 },
     socat: { version: '1.8.0.3-1', size: 400000, installedKiB: 1600 },
     imagemagick: { version: '8:6.9.12.98+dfsg1-5.2build2', size: 15000, installedKiB: 200 },
+    'libsecret-tools': { version: '0.21.4-1build3', size: 14000, installedKiB: 60 },
   },
   claude: false,
   plugin: false,
@@ -25,18 +26,18 @@ const fresh: Probe = {
   bwrapProfile: false,
 }
 const TOOLKIT_IDS = ['pr-review-toolkit@claude-plugins-official', 'playwright@claude-plugins-official']
-const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, toolkits: TOOLKIT_IDS, desktop: true, electron: true }
+const done: Probe = { ...fresh, installed: new Set(['tmux', 'jq', 'bubblewrap', 'socat', 'imagemagick', 'libsecret-tools']), aptInfo: {}, claude: true, plugin: true, repoPlugins: [...REPO_PLUGINS], diagrams: true, toolkits: TOOLKIT_IDS, desktop: true, electron: true }
 
-test('the hub always needs tmux, jq and imagemagick; the sandbox adds bubblewrap and socat', () => {
-  assert.deepEqual(packagesFor(all), ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
-  assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['tmux', 'jq', 'imagemagick'], 'no sandbox, no bubblewrap or socat')
+test('the hub always needs tmux, jq, imagemagick and libsecret-tools; the sandbox adds bubblewrap and socat', () => {
+  assert.deepEqual(packagesFor(all), ['tmux', 'jq', 'imagemagick', 'libsecret-tools', 'bubblewrap', 'socat'])
+  assert.deepEqual(packagesFor({ ...all, sandbox: false }), ['tmux', 'jq', 'imagemagick', 'libsecret-tools'], 'no sandbox, no bubblewrap or socat')
   assert.deepEqual(packagesFor({ ...all, desktop: false }), packagesFor(all), 'the desktop app needs no system package')
 })
 
 test('a fresh machine needs everything', () => {
   const p = planOf(all, fresh)
   assert.deepEqual(p, {
-    apt: ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'],
+    apt: ['tmux', 'jq', 'imagemagick', 'libsecret-tools', 'bubblewrap', 'socat'],
     byHand: [],
     claude: true,
     plugin: true,
@@ -65,7 +66,7 @@ test('every repo plugin installed already is refreshed, with nothing to approve'
 
 test('only what is missing is listed, and a machine with everything needs no approval', () => {
   const some = planOf(all, { ...fresh, installed: new Set(['jq']), claude: true })
-  assert.deepEqual(some.apt, ['tmux', 'imagemagick', 'bubblewrap', 'socat'])
+  assert.deepEqual(some.apt, ['tmux', 'imagemagick', 'libsecret-tools', 'bubblewrap', 'socat'])
   assert.equal(some.claude, false)
   assert.ok(nothingToInstall(planOf(all, done)))
   assert.ok(!nothingToInstall(some))
@@ -74,7 +75,7 @@ test('only what is missing is listed, and a machine with everything needs no app
 test('a package apt has none of is left to you, not put in apt-get’s list to fail the install', () => {
   const { tmux: _, ...rest } = fresh.aptInfo
   const p = planOf(all, { ...fresh, aptInfo: rest })
-  assert.deepEqual(p.apt, ['jq', 'imagemagick', 'bubblewrap', 'socat'])
+  assert.deepEqual(p.apt, ['jq', 'imagemagick', 'libsecret-tools', 'bubblewrap', 'socat'])
   assert.deepEqual(p.byHand, ['tmux'])
   const text = reviewLines(p, { ...fresh, aptInfo: rest }).map(l => l.text)
   assert.ok(text.includes('Install these yourself first (apt has no package for them): tmux'))
@@ -89,7 +90,7 @@ test('apt with no package lists yet says to run apt update, not that it has no p
 test('without apt-get, missing packages are left to you', () => {
   const p = planOf(all, { ...fresh, apt: false })
   assert.deepEqual(p.apt, [])
-  assert.deepEqual(p.byHand, ['tmux', 'jq', 'imagemagick', 'bubblewrap', 'socat'])
+  assert.deepEqual(p.byHand, ['tmux', 'jq', 'imagemagick', 'libsecret-tools', 'bubblewrap', 'socat'])
 })
 
 test('apt-cache show is read for version and sizes', () => {
@@ -110,11 +111,12 @@ test('the review lists each step and totals what apt fetches', () => {
     'The following will be installed:',
     '',
     'System packages apt, needs sudo',
-    '  tmux        3.6a-2ubuntu0.2             517 kB',
-    '  jq          1.8.1-4ubuntu2              72 kB',
-    '  imagemagick 8:6.9.12.98+dfsg1-5.2build2 15 kB   for diagrams too big to show',
-    '  bubblewrap  0.11.0-2                    46 kB   for the agent sandbox',
-    '  socat       1.8.0.3-1                   400 kB   for the agent sandbox',
+    '  tmux            3.6a-2ubuntu0.2             517 kB',
+    '  jq              1.8.1-4ubuntu2              72 kB',
+    '  imagemagick     8:6.9.12.98+dfsg1-5.2build2 15 kB   for diagrams too big to show',
+    '  libsecret-tools 0.21.4-1build3              14 kB   to keep the Jira token in your system keyring',
+    '  bubblewrap      0.11.0-2                    46 kB   for the agent sandbox',
+    '  socat           1.8.0.3-1                   400 kB   for the agent sandbox',
     'Claude Code its own installer, from claude.ai/install.sh',
     '  claude',
     'Claude Code plugins claude plugin install',
@@ -126,7 +128,7 @@ test('the review lists each step and totals what apt fetches', () => {
     '  Electron and its npm packages npm ci',
     '  Dominus in the app menu ~/.local/share/applications, it runs ~/.local/bin/dominus',
     '',
-    'Need to get 1.1 MB of archives. After this operation, 3.4 MB of additional disk space will be used.',
+    'Need to get 1.1 MB of archives. After this operation, 3.5 MB of additional disk space will be used.',
     'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched.',
   ])
 })
@@ -184,7 +186,7 @@ test('Electron with no AppArmor profile yet is an install to approve, with the s
 test('install.sh reads one step a line', () => {
   assert.equal(
     planFile(planOf(all, fresh)),
-    'apt tmux jq imagemagick bubblewrap socat\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\ndesktop install\n',
+    'apt tmux jq imagemagick libsecret-tools bubblewrap socat\nclaude\nplugin\ndiagrams\ntoolkit pr-review-toolkit@claude-plugins-official\ntoolkit playwright@claude-plugins-official\ndesktop install\n',
   )
   const refreshed = 'refresh dominus@dominus\nrefresh diagram-pane@dominus\n'
   assert.equal(planFile(planOf(all, { ...done, toolkits: [TOOLKIT_IDS[0]] })), `${refreshed}toolkit playwright@claude-plugins-official\ndesktop build\n`, 'only the toolkit that is missing')

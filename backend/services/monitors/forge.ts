@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 
-import { ApiError, CLI, CallFailed, type ForgeId, type Why, failure, jsonCall } from '../../core/forge.ts'
+import { ApiError, CLI, CallFailed, type ForgeId, type Why, failure, jsonCall, keepsData } from '../../core/forge.ts'
 import { list, time } from '../../core/coerce.ts'
 import { type JsonRecord, isRecord, num, rec, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
@@ -35,7 +35,9 @@ export type Pr = {
   mark?: string
 }
 
-export type HostResult = { forge: ForgeId; host: string; me: string; at: number; ms: number; prs: Pr[] } & ({ ok: true } | { ok: false; why: Why; err: string })
+export type HostResult = { forge: ForgeId; host: string; me: string; at: number; ms: number; prs: Pr[] } & ({ ok: true } | { ok: false; why: Why; err: string; until?: number })
+
+export const LIMITED_MS = 5 * 60_000
 
 export type ForgeClient = { fetch: (forge: ForgeId, host: string, before?: HostResult) => Promise<HostResult> }
 
@@ -463,6 +465,20 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     return { me, prs: prs.filter((p): p is Pr => p !== null) }
   }
 
+  async function resetAt(forge: ForgeId, host: string): Promise<number> {
+    const fallback = now() + LIMITED_MS
+    if (forge !== 'gh') return fallback
+    try {
+      const r = rec(rec(await json([CLI.gh, 'api', '--hostname', host, 'rate_limit'])).resources)
+      const spent = ['graphql', 'core', 'search'].map(k => rec(r[k])).filter(b => Number(b.remaining) === 0 && Number(b.reset) > 0)
+      const reset = Math.max(0, ...spent.map(b => Number(b.reset) * 1000))
+      return reset > now() ? Math.min(reset + 5_000, now() + 60 * 60_000) : fallback
+    } catch (err) {
+      log.debug('rate limit not read', { forge, id: host, err: errorMessage(err) })
+      return fallback
+    }
+  }
+
   return {
     async fetch(forge, host, before) {
       const started = now()
@@ -476,8 +492,10 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
         const ms = now() - started
         const { why, err: message, fields } = failure(err)
         log.warn('prs not fetched', { forge, host, ms, why, err: message, ...fields })
-        const prs = why === 'failed' ? (before?.prs ?? []) : []
-        return { forge, host, me: before?.me ?? '', at: before?.at ?? 0, ms, prs, ok: false, why, err: message }
+        const prs = keepsData(why) ? (before?.prs ?? []) : []
+        const until = why === 'limited' ? await resetAt(forge, host) : undefined
+        if (until) log.info('host rate-limited', { forge, id: host, until: new Date(until).toISOString() })
+        return { forge, host, me: before?.me ?? '', at: before?.at ?? 0, ms, prs, ok: false, why, err: message, ...(until ? { until } : {}) }
       }
     },
   }

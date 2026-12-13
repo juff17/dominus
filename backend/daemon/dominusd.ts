@@ -22,6 +22,7 @@ import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
 import { mediaRoutes, sweepPasted } from './media.ts'
+import { loginRoutes, openLogins } from './logins.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
 import { settingsRoutes } from './settings.ts'
@@ -43,6 +44,7 @@ const log = logger('dominusd')
 export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx)): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
+  const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
   return [
     route('POST', '/v1/tokens', 'admin', async req => {
@@ -73,6 +75,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...proposalRoutes(ctx),
     ...monitorRoutes(ctx, monitors),
     ...ticketRoutes(ctx, tickets),
+    ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
     ...settingsRoutes(ctx),
     ...mediaRoutes(ctx),

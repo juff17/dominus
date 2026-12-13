@@ -61,19 +61,24 @@ const DEFINED = [
     head('everyAgent'),
     prompt('general'),
   ]),
-  define('forges', 'app', [
-    head('github'),
+  define('github', 'integrations', [
+    head('reading'),
     bool('monitors.github', true),
     hosts('monitors.githubHosts', 'gh', ['github.com'], 'monitors.github'),
     number('monitors.githubPoll', 60, { min: 30, max: 3600, step: 15, when: 'monitors.github' }),
-    head('gitlab'),
+    head('login'),
+    login('gh', 'monitors.github'),
+  ]),
+  define('gitlab', 'integrations', [
+    head('reading'),
     bool('monitors.gitlab', false),
     hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
     number('monitors.gitlabPoll', 120, { min: 30, max: 3600, step: 15, when: 'monitors.gitlab' }),
+    head('login'),
+    login('glab', 'monitors.gitlab'),
   ]),
-  define('tracker', 'app', [
-    head('tracker'),
-    choice('tickets.provider', ['jira'], 'jira'),
+  define('jira', 'integrations', [
+    head('login'),
     login('jira'),
     head('board'),
     picker('board'),
@@ -238,7 +243,7 @@ function sectionRow(d: Defined, w: SectionWords): SectionRow {
     const h = w.heads?.[d.head]
     return typeof h === 'object' ? { head: h.name, ...(h.sub ? { sub: h.sub } : {}) } : { head: h ?? d.head }
   }
-  if ('loginId' in d) return { login: d.loginId, label: w.login?.[d.loginId]?.label ?? d.loginId, sub: w.login?.[d.loginId]?.sub ?? '' }
+  if ('loginId' in d) return { login: d.loginId, label: w.login?.[d.loginId]?.label ?? d.loginId, sub: w.login?.[d.loginId]?.sub ?? '', ...(d.when ? { when: d.when } : {}) }
   if ('pickerId' in d) return { picker: d.pickerId, label: w.pickers?.[d.pickerId]?.label ?? d.pickerId, sub: w.pickers?.[d.pickerId]?.sub ?? '' }
   if ('fixedId' in d) {
     const f = w.fixed?.[d.fixedId] ?? {}
