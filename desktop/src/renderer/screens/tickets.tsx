@@ -417,11 +417,6 @@ function Automation({ columns, rules, saved }: { columns: Column[]; rules: Rule[
             <span>Fixes</span>
             <span />
           </div>
-          {!rules.length && (
-            <div data-rules-empty class="sub" style={{ padding: '10px 12px', fontSize: 12.5 }}>
-              <span>No rules yet, so moving a ticket starts no agent. Pick a column and an agent below to add one.</span>
-            </div>
-          )}
           {ordered.map(r => (
             <div key={idOf(r)} data-rule={idOf(r)} class="rule-row" style={{ ...RULE_GRID, padding: '5px 8px 5px 4px', border: `1px solid ${savedRule === idOf(r) ? 'var(--patina)' : 'var(--surface0)'}`, borderRadius: 9 }}>
               <span>
