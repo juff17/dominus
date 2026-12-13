@@ -102,3 +102,31 @@ test('a client that goes with the browser sends nothing, since nothing would ans
   m.detachClient(false)
   assert.equal(toBrowser.length, 0)
 })
+
+test('an attach answered after its client left, and an auto-attach after it, are detached so no page stays paused', () => {
+  const { m, toBrowser, browser } = setup()
+  m.fromClient(JSON.stringify({ id: 7, method: 'Target.attachToTarget', params: { targetId: 'P9', flatten: true } }))
+  m.detachClient()
+  toBrowser.length = 0
+  browser({ id: 7, result: { sessionId: 'late-s' } })
+  browser(attached('auto-s', 'P10'))
+  assert.deepEqual(
+    toBrowser.map(x => [x.method, (x.params as { sessionId?: string }).sessionId]),
+    [
+      ['Target.detachFromTarget', 'late-s'],
+      ['Target.detachFromTarget', 'auto-s'],
+    ],
+  )
+})
+
+test('a new client may reuse an id the last one left waiting, and gets its own answer', () => {
+  const { m, toBrowser, browser } = setup()
+  m.fromClient(JSON.stringify({ id: 1, method: 'Page.navigate', params: {} }))
+  m.detachClient()
+  const got: unknown[] = []
+  m.attachClient(text => got.push(JSON.parse(text)))
+  m.fromClient(JSON.stringify({ id: 1, method: 'Browser.getVersion' }))
+  browser({ id: 1, result: { product: 'Chrome' } })
+  assert.deepEqual(got, [{ id: 1, result: { product: 'Chrome' } }])
+  assert.equal(toBrowser.filter(x => x.method === 'Target.detachFromTarget').length, 0)
+})

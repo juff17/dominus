@@ -45,11 +45,16 @@ export function BrowserTab({ a, isShown }: { a: Agent; isShown: boolean }) {
       setWhy(reason ? `The browser view closed: ${reason}` : 'The session browser closed with its session.')
     })
     setWhy('')
-    void D()
+    D()
       .browser.watch(id, a.id)
-      .then(problem => {
-        if (!gone && problem) setWhy(problem)
-      })
+      .then(
+        problem => {
+          if (!gone && problem) setWhy(problem)
+        },
+        (err: unknown) => {
+          if (!gone) setWhy(`The session browser can't be reached: ${err instanceof Error ? err.message : String(err)}`)
+        },
+      )
     return () => {
       gone = true
       offEvent()

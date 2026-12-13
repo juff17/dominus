@@ -171,3 +171,54 @@ test('a record is read only when every field has its type', () => {
   assert.equal(readRecord('{"id":"aaaaaaaaaaaaaaaa","caller":1,"host":2,"socket":"/s","at":3}')?.host, 2)
   for (const bad of ['{}', 'nope', '{"id":"../x","caller":1,"host":2,"socket":"/s","at":3}', '{"id":"aaaaaaaaaaaaaaaa","caller":"1","host":2,"socket":"/s","at":3}']) assert.equal(readRecord(bad), null, bad)
 })
+
+test('a Playwright that drops while Chromium is still starting leaves the host running', async t => {
+  const d = dirs()
+  t.after(() => rmSync(d.root, { recursive: true, force: true }))
+  const silent = (): Pipe => {
+    const onExit: ((c: number | null, e: string) => void)[] = []
+    return { pid: 1, send: () => {}, onMessage: () => {}, onExit: fn => void onExit.push(fn), kill: () => setImmediate(() => onExit.forEach(fn => fn(null, ''))) }
+  }
+  const host = await startHost({ id: ID, caller: 1, sockets: d.sockets, profiles: d.profiles, findExe: () => '/fake/chrome', launch: silent, readyMs: 150 })
+  await new Promise<void>((resolve, reject) => {
+    const req = request({ socketPath: host.socket, path: '/cdp', headers: { Connection: 'Upgrade', Upgrade: 'websocket', 'Sec-WebSocket-Version': '13', 'Sec-WebSocket-Key': randomBytes(16).toString('base64') } })
+    req.on('socket', s => setTimeout(() => (s.destroy(), resolve()), 30))
+    req.on('error', () => {})
+    req.on('upgrade', () => reject(new Error('it should not have started')))
+    req.end()
+  })
+  await new Promise(r => setTimeout(r, 400))
+  assert.equal((await get(host.socket, '/state')).status, 200, 'still answering')
+  await host.close()
+})
+
+test('a second host for a browser id another live host holds is refused, and leaves that host its files', async t => {
+  const d = dirs()
+  t.after(() => rmSync(d.root, { recursive: true, force: true }))
+  mkdirSync(d.sockets, { recursive: true })
+  const record = join(d.sockets, `${ID}.json`)
+  writeFileSync(record, JSON.stringify({ id: ID, caller: 5, host: 999_999, socket: join(d.sockets, `${ID}.sock`), at: 1 }))
+  await assert.rejects(startHost({ id: ID, caller: 6, sockets: d.sockets, profiles: d.profiles, findExe: () => null, alive: pid => pid === 999_999 }), /already hosted by pid 999999/)
+  assert.equal(readRecord(readFileSync(record, 'utf8'))?.caller, 5)
+
+  const host = await startHost({ id: ID, caller: 6, sockets: d.sockets, profiles: d.profiles, findExe: () => null, alive: pid => pid === process.pid })
+  writeFileSync(record, JSON.stringify({ id: ID, caller: 7, host: 999_998, socket: host.socket, at: 2 }))
+  await host.close()
+  assert.ok(existsSync(record), 'a record that is no longer this host’s is left alone')
+})
+
+test('a paste of 10,000 characters that are 3 bytes each is taken', async t => {
+  const d = dirs()
+  t.after(() => rmSync(d.root, { recursive: true, force: true }))
+  const host = await startHost({ id: ID, caller: 1, sockets: d.sockets, profiles: d.profiles, findExe: () => null })
+  const status = await new Promise<number>((resolve, reject) => {
+    const req = request({ socketPath: host.socket, path: '/input', method: 'POST' }, res => {
+      res.resume()
+      resolve(res.statusCode ?? 0)
+    })
+    req.on('error', reject)
+    req.end(JSON.stringify({ type: 'text', text: '字'.repeat(10_000) }))
+  })
+  assert.equal(status, 204)
+  await host.close()
+})

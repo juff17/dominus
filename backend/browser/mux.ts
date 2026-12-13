@@ -47,12 +47,15 @@ export function mux(toBrowser: (text: string) => void): Mux {
   const clientSessions = new Set<string>()
   const clientPages = new Map<string, string>()
   const clientAttaching = new Map<number, string>()
+  const clientAsked = new Set<number>()
+  let orphaned = new Map<number, string | null>()
   const hostAttaching = new Map<string, number>()
   let held: Held[] = []
   const onEvent: ((method: string, params: Params, sessionId: string) => void)[] = []
   const onFollow: ((targetId: string) => void)[] = []
 
   const toClient = (text: string) => client?.(text)
+  const quiet = (method: string, params: Params) => call(method, params).catch(err => log.debug('client cleanup failed', { cmd: [method], err }))
   const follow = (targetId: string) => {
     for (const fn of onFollow) fn(targetId)
   }
@@ -105,6 +108,14 @@ export function mux(toBrowser: (text: string) => void): Mux {
       if (!m) return log.debug('browser message unreadable', { n: text.length })
       if (typeof m.id === 'number') {
         if (m.id >= HOST_IDS) return answered(m.id, m)
+        if (orphaned.has(m.id)) {
+          const wasAttach = orphaned.get(m.id) !== null
+          orphaned.delete(m.id)
+          const sid = isRecord(m.result) ? textOf(m.result.sessionId) : ''
+          if (wasAttach && sid) void quiet('Target.detachFromTarget', { sessionId: sid })
+          return
+        }
+        clientAsked.delete(m.id)
         const target = clientAttaching.get(m.id)
         if (target !== undefined) {
           clientAttaching.delete(m.id)
@@ -136,6 +147,7 @@ export function mux(toBrowser: (text: string) => void): Mux {
         const info = isRecord(params.targetInfo) ? params.targetInfo : {}
         const targetId = textOf(info.targetId)
         if (method === ATTACHED && hostAttaching.has(targetId)) return void held.push({ text, targetId, sessionId: inner })
+        if (method === ATTACHED && !client && inner) return void quiet('Target.detachFromTarget', { sessionId: inner })
         tracked(method, params)
       }
       toClient(text)
@@ -144,6 +156,10 @@ export function mux(toBrowser: (text: string) => void): Mux {
       const m = parse(text)
       if (m && typeof m.id === 'number' && m.id >= HOST_IDS) {
         return toClient(JSON.stringify({ id: m.id, error: { code: -32000, message: `ids from ${HOST_IDS} are kept for Dominus` } }))
+      }
+      if (m && typeof m.id === 'number') {
+        clientAsked.add(m.id)
+        orphaned.delete(m.id)
       }
       if (m) {
         const method = textOf(m.method)
@@ -160,15 +176,18 @@ export function mux(toBrowser: (text: string) => void): Mux {
     },
     attachClient: send => {
       client = send
+      clientAttaching.clear()
+      clientAsked.clear()
     },
     detachClient: (isBrowserUp = true) => {
       client = null
       const left = [...clientSessions]
+      orphaned = isBrowserUp ? new Map([...clientAsked].map(id => [id, clientAttaching.get(id) ?? null])) : new Map()
       clientSessions.clear()
       clientPages.clear()
       clientAttaching.clear()
+      clientAsked.clear()
       if (!isBrowserUp) return
-      const quiet = (method: string, params: Params) => call(method, params).catch(err => log.debug('client cleanup failed', { cmd: [method], err }))
       for (const sessionId of left) void quiet('Target.detachFromTarget', { sessionId })
       void quiet('Target.setAutoAttach', { autoAttach: false, waitForDebuggerOnStart: false, flatten: true })
       void quiet('Target.setDiscoverTargets', { discover: false })
@@ -182,6 +201,8 @@ export function mux(toBrowser: (text: string) => void): Mux {
     reset: () => {
       for (const p of pending.values()) p.reject(new Error('browser closed'))
       pending.clear()
+      orphaned = new Map()
+      clientAsked.clear()
       hostAttaching.clear()
       held = []
       hostSessions.clear()

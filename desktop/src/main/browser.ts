@@ -9,6 +9,8 @@ const INPUT_MS = 5000
 export type Sink = { event: (id: string, e: unknown) => void; end: (id: string, why: string) => void }
 
 const open = new Map<string, { socket: string; req: ClientRequest }>()
+const asked = new Map<string, number>()
+let asks = 0
 
 function problemOf(body: unknown): string {
   const b = body as { title?: unknown; detail?: unknown } | null
@@ -17,7 +19,10 @@ function problemOf(body: unknown): string {
 
 export async function watch(id: string, agentId: string, sink: Sink): Promise<string> {
   close(id)
+  const mine = ++asks
+  asked.set(id, mine)
   const r = await call('GET', `/v1/agents/${encodeURIComponent(agentId)}/browser`)
+  if (asked.get(id) !== mine) return ''
   if (r.status !== 200) return problemOf(r.body)
   const socket = (r.body as { socket?: unknown }).socket
   if (typeof socket !== 'string' || !idOfSocket(socket)) {
@@ -80,6 +85,7 @@ export const input = (id: string, e: unknown): Promise<string> => post(id, '/inp
 export const pick = (id: string, tab: string | null): Promise<string> => post(id, '/tab', { tab })
 
 export function close(id: string): void {
+  asked.delete(id)
   const at = open.get(id)
   if (!at) return
   open.delete(id)

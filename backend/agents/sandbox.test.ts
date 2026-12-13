@@ -23,6 +23,7 @@ test('a sandboxed agent can still read outside its repo: only secret files are c
 
 test('a sandboxed agent may write the hub state folder but not the files that run commands', () => {
   assert.ok(sandbox.filesystem.allowWrite.includes(STATE))
+  assert.ok(sandbox.filesystem.denyWrite.includes('~/.cache/ms-playwright'), 'the browser builds the session browser runs are not the agent’s to replace')
   for (const name of ['settings.json', 'monitors', 'tickets']) {
     assert.ok(sandbox.filesystem.denyWrite.includes(`${STATE}/${name}`), `${name} is write-protected`)
   }

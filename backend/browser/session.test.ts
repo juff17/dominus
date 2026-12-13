@@ -9,7 +9,7 @@ process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'browser-sessio
 const { launch } = await import('../agents/launch.ts')
 import type { LaunchSpec } from '../agents/launch.ts'
 import type { Server } from 'node:net'
-const { findChromium } = await import('./chromium.ts')
+const { SYSTEM, findChromium } = await import('./chromium.ts')
 const { endpointOf, idOfSocket } = await import('./paths.ts')
 const { browserFor, newSessionBrowser, withBrowser } = await import('./session.ts')
 
@@ -45,12 +45,14 @@ test('only a socket named for a browser id inside the browsers folder is taken f
   for (const bad of ['/s/../0123456789abcdef.sock', '/elsewhere/0123456789abcdef.sock', '/s/short.sock', '/s/0123456789abcdef.json']) assert.equal(idOfSocket(bad, '/s'), null, bad)
 })
 
-test('Chrome from PATH comes before Playwright’s own builds, newest build first, and snaps are skipped', () => {
-  const runnable = (p: string) => ['/snap/bin/chromium', '/home/u/.cache/ms-playwright/chromium-1300/chrome-linux64/chrome', '/home/u/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome'].includes(p)
+test('Chrome is taken only from where root installs it, before Playwright’s own builds, newest first; snaps are skipped', () => {
+  const builds = ['/home/u/.cache/ms-playwright/chromium-1300/chrome-linux64/chrome', '/home/u/.cache/ms-playwright/chromium-1200/chrome-linux64/chrome']
   const list = () => ['chromium-1200', 'chromium-1300', 'chromium_headless_shell-1300', 'ffmpeg-1']
-  assert.equal(findChromium({ path: '/snap/bin', home: '/home/u', runnable, list }), '/home/u/.cache/ms-playwright/chromium-1300/chrome-linux64/chrome')
-  assert.equal(findChromium({ path: '/usr/bin', home: '/home/u', runnable: p => p === '/usr/bin/google-chrome', list }), '/usr/bin/google-chrome')
-  assert.equal(findChromium({ path: '', home: '/home/u', runnable: () => false, list }), null)
+  const real = (p: string) => (p === '/usr/bin/chromium' ? '/snap/chromium/current/usr/lib/chromium-browser/chrome' : p)
+  assert.equal(findChromium({ home: '/home/u', runnable: p => p === '/usr/bin/chromium' || builds.includes(p), list, real }), builds[0])
+  assert.equal(findChromium({ home: '/home/u', runnable: p => p === '/usr/bin/google-chrome' || builds.includes(p), list, real }), '/usr/bin/google-chrome')
+  assert.equal(findChromium({ home: '/home/u', runnable: () => false, list, real }), null)
+  assert.ok(SYSTEM.every(p => p.startsWith('/usr/') || p.startsWith('/opt/')), 'never a folder an agent can write')
 })
 
 test('an agent’s browser is the live one recorded for its pid, the newest if it has two', async t => {

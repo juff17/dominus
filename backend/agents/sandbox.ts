@@ -45,6 +45,7 @@ const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/browsers': null,
   '~/.cache/pr-babysit': null,
   '~/.cache/ghostty-layout': null,
+  '~/.cache/ms-playwright': null,
 }
 const inHome = (p: string, home = homedir()): string => (p.startsWith('~/') ? join(home, p.slice(2)) : p)
 

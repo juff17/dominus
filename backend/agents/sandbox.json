@@ -54,6 +54,7 @@
         "~/.local/state/agent-hub/logs",
         "~/.local/state/agent-hub/images",
         "~/.local/state/agent-hub/browsers",
+        "~/.cache/ms-playwright",
         "~/.cache/ghostty-layout",
         "~/.cache/pr-babysit"
       ]

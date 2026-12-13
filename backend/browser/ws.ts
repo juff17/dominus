@@ -39,11 +39,17 @@ export function encode(op: number, payload: Buffer, mask?: Buffer): Buffer {
 export type Frame = { fin: boolean; op: number; payload: Buffer }
 
 export function decoder(isMasked: boolean, most = MAX_MESSAGE): (chunk: Buffer) => Frame[] {
-  let buf: Buffer = Buffer.alloc(0)
+  let waiting: Buffer[] = []
+  let size = 0
+  let need = 2
   return chunk => {
-    buf = buf.length ? Buffer.concat([buf, chunk]) : chunk
+    waiting.push(chunk)
+    size += chunk.length
+    if (size < need) return []
+    let buf = waiting.length === 1 ? waiting[0] : Buffer.concat(waiting, size)
     const frames: Frame[] = []
     for (;;) {
+      need = 2
       if (buf.length < 2) break
       const fin = (buf[0] & 0x80) !== 0
       if (buf[0] & 0x70) throw new WsError(1002, 'reserved bits set')
@@ -53,10 +59,12 @@ export function decoder(isMasked: boolean, most = MAX_MESSAGE): (chunk: Buffer) 
       let n = buf[1] & 0x7f
       let at = 2
       if (n === 126) {
+        need = 4
         if (buf.length < 4) break
         n = buf.readUInt16BE(2)
         at = 4
       } else if (n === 127) {
+        need = 10
         if (buf.length < 10) break
         const big = buf.readBigUInt64BE(2)
         if (big > BigInt(most)) throw new WsError(1009, 'message too big')
@@ -65,7 +73,7 @@ export function decoder(isMasked: boolean, most = MAX_MESSAGE): (chunk: Buffer) 
       }
       if (op >= 8 && (n > 125 || !fin)) throw new WsError(1002, 'bad control frame')
       if (n > most) throw new WsError(1009, 'message too big')
-      const need = at + (masked ? 4 : 0) + n
+      need = at + (masked ? 4 : 0) + n
       if (buf.length < need) break
       const payload = Buffer.from(buf.subarray(need - n, need))
       if (masked) {
@@ -75,6 +83,8 @@ export function decoder(isMasked: boolean, most = MAX_MESSAGE): (chunk: Buffer) 
       frames.push({ fin, op, payload })
       buf = buf.subarray(need)
     }
+    waiting = buf.length ? [buf] : []
+    size = buf.length
     return frames
   }
 }

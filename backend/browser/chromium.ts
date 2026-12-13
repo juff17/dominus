@@ -1,15 +1,15 @@
 import { type ChildProcess, spawn } from 'node:child_process'
-import { readdirSync } from 'node:fs'
+import { readdirSync, realpathSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import type { Readable, Writable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
 import { logger } from '../core/log.ts'
-import { inPath, isRunnable } from '../core/paths.ts'
+import { isRunnable } from '../core/paths.ts'
 
 const log = logger('browser')
 
-const SYSTEM = ['google-chrome-stable', 'google-chrome', 'chromium', 'chromium-browser']
+export const SYSTEM = ['/usr/bin/google-chrome-stable', '/usr/bin/google-chrome', '/opt/google/chrome/chrome', '/usr/bin/chromium']
 const STDERR_KEPT = 4000
 
 export const WIDTH = 1280
@@ -39,7 +39,7 @@ const ARGS = [
   `--window-size=${WIDTH},${HEIGHT}`,
 ]
 
-export type Find = { path?: string; home?: string; runnable?: (p: string) => boolean; list?: (dir: string) => string[] }
+export type Find = { system?: readonly string[]; home?: string; runnable?: (p: string) => boolean; list?: (dir: string) => string[]; real?: (p: string) => string }
 
 const playwrightBuilds = (home: string, list: (dir: string) => string[]): string[] => {
   const root = join(home, '.cache', 'ms-playwright')
@@ -58,9 +58,17 @@ const listDir = (dir: string): string[] => {
   }
 }
 
-export function findChromium({ path = process.env.PATH, home = homedir(), runnable = isRunnable, list = listDir }: Find = {}): string | null {
-  const system = SYSTEM.flatMap(cmd => inPath(cmd, path)).filter(p => !p.startsWith('/snap/'))
-  return [...system, ...playwrightBuilds(home, list)].find(p => runnable(p)) ?? null
+const realOf = (p: string): string => {
+  try {
+    return realpathSync(p)
+  } catch {
+    return p
+  }
+}
+
+export function findChromium({ system = SYSTEM, home = homedir(), runnable = isRunnable, list = listDir, real = realOf }: Find = {}): string | null {
+  const ours = system.filter(p => !real(p).startsWith('/snap/'))
+  return [...ours, ...playwrightBuilds(home, list)].find(p => runnable(p)) ?? null
 }
 
 export type Pipe = {
@@ -82,14 +90,21 @@ export function overPipe(child: ChildProcess): Pipe {
   const onMessage: ((text: string) => void)[] = []
   const onExit: ((code: number | null, stderr: string) => void)[] = []
   let stderr = ''
-  let rest = ''
+  let parts: string[] = []
   child.stderr?.on('data', (b: Buffer) => {
     stderr = (stderr + b.toString()).slice(-STDERR_KEPT)
   })
   fromBrowser?.on('data', (b: Buffer) => {
-    const parts = (rest + text.write(b)).split('\0')
-    rest = parts.pop() ?? ''
-    for (const p of parts) for (const fn of onMessage) fn(p)
+    const chunk = text.write(b)
+    let from = 0
+    for (let end = chunk.indexOf('\0'); end >= 0; end = chunk.indexOf('\0', from)) {
+      parts.push(chunk.slice(from, end))
+      const message = parts.join('')
+      parts = []
+      from = end + 1
+      for (const fn of onMessage) fn(message)
+    }
+    if (from < chunk.length) parts.push(chunk.slice(from))
   })
   for (const s of [toBrowser, fromBrowser]) s?.on('error', err => log.debug('pipe failed', { id: child.pid, err }))
   let exited = false

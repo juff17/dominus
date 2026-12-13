@@ -13,7 +13,7 @@ import { type Ws, accept, handshakeProblem } from './ws.ts'
 export const IDLE_MS = 10 * 60_000
 const IDLE_CHECK_MS = 30_000
 const READY_MS = 20_000
-const BODY_MOST = 16 * 1024
+const BODY_MOST = 64 * 1024
 const ID = /^[0-9a-f]{16}$/
 
 const log = logger('browser')
@@ -27,6 +27,7 @@ export type HostOptions = {
   launch?: (exe: string, profile: string, isSandboxed: boolean) => Pipe
   idleMs?: number
   readyMs?: number
+  alive?: (pid: number) => boolean
 }
 
 export type Host = { socket: string; close: () => Promise<void> }
@@ -61,6 +62,15 @@ const removeQuietly = (path: string, how: 'file' | 'dir') => {
   }
 }
 
+function recordAt(path: string): BrowserRecord | null {
+  try {
+    return readRecord(readFileSync(path, 'utf8'))
+  } catch (err) {
+    if (errCode(err) !== 'ENOENT') log.debug('browser record unreadable', { path, err })
+    return null
+  }
+}
+
 export function sweep(sockets = SOCKETS(), profiles = PROFILES(), alive: (pid: number) => boolean = alivePid): string[] {
   const names = (dir: string) => {
     try {
@@ -69,18 +79,15 @@ export function sweep(sockets = SOCKETS(), profiles = PROFILES(), alive: (pid: n
       return []
     }
   }
+  const made = names(profiles)
+  const listed = names(sockets)
   const live = new Set<string>()
-  for (const name of names(sockets).filter(n => n.endsWith('.json'))) {
+  for (const name of listed.filter(n => n.endsWith('.json'))) {
     const id = name.slice(0, -5)
-    let r: BrowserRecord | null = null
-    try {
-      r = readRecord(readFileSync(recordOf(id, sockets), 'utf8'))
-    } catch (err) {
-      log.debug('browser record unreadable', { id, err })
-    }
+    const r = recordAt(recordOf(id, sockets))
     if (r && r.id === id && alive(r.host)) live.add(id)
   }
-  const gone = [...new Set([...names(sockets).map(n => n.replace(/\.(sock|json)$/, '')), ...names(profiles)])].filter(id => ID.test(id) && !live.has(id))
+  const gone = [...new Set([...listed.map(n => n.replace(/\.(sock|json)$/, '')), ...made])].filter(id => ID.test(id) && !live.has(id))
   for (const id of gone) {
     if (isSocket(socketOf(id, sockets))) removeQuietly(socketOf(id, sockets), 'file')
     removeQuietly(recordOf(id, sockets), 'file')
@@ -132,6 +139,7 @@ export async function startHost(o: HostOptions): Promise<Host> {
   const launch = o.launch ?? launchChromium
   const idleMs = o.idleMs ?? IDLE_MS
   const readyMs = o.readyMs ?? READY_MS
+  const alive = o.alive ?? alivePid
   const socket = socketOf(o.id, sockets)
   const record = recordOf(o.id, sockets)
   const profile = profileOf(o.id, profiles)
@@ -141,6 +149,7 @@ export async function startHost(o: HostOptions): Promise<Host> {
   let client: Ws | null = null
   let isClaimed = false
   let isClosing = false
+  let closing: Promise<void> | null = null
   let quitting: Pipe | null = null
   let lastUsed = Date.now()
   const touch = () => {
@@ -221,9 +230,14 @@ export async function startHost(o: HostOptions): Promise<Host> {
   }
 
   const refuse = (socket: Duplex, status: number, why: string) => {
+    if (!socket.writable) return socket.destroy()
     socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nContent-Type: text/plain\r\nConnection: close\r\n\r\n${why}\n`)
   }
   const upgrade = async (req: IncomingMessage, sock: Duplex, head: Buffer) => {
+    sock.on('error', err => {
+      log.debug('playwright socket failed', { id: o.id, err })
+      sock.destroy()
+    })
     touch()
     const path = new URL(req.url ?? '/', 'http://browser').pathname
     if (path !== '/cdp') return refuse(sock, 404, 'Only /cdp takes a websocket')
@@ -323,9 +337,11 @@ export async function startHost(o: HostOptions): Promise<Host> {
     })
   })
 
-  sweep(sockets, profiles)
+  sweep(sockets, profiles, alive)
   mkdirSync(sockets, { recursive: true, mode: 0o700 })
   chmodSync(sockets, 0o700)
+  const held = recordAt(record)
+  if (held && held.host !== process.pid && alive(held.host)) throw new Error(`browser ${o.id} is already hosted by pid ${held.host}`)
   if (isSocket(socket)) unlinkSync(socket)
   writeAtomic(record, `${JSON.stringify({ id: o.id, caller: o.caller, host: process.pid, socket, at: Date.now() } satisfies BrowserRecord)}\n`, 0o600)
   await new Promise<void>((resolve, reject) => {
@@ -347,18 +363,24 @@ export async function startHost(o: HostOptions): Promise<Host> {
 
   return {
     socket,
-    close: async () => {
-      if (isClosing) return
-      isClosing = true
-      clearInterval(idle)
-      client?.close(1001, 'session ended')
-      server.close()
-      server.closeAllConnections()
-      await stopBrowser()
-      removeQuietly(socket, 'file')
-      removeQuietly(record, 'file')
-      removeQuietly(profile, 'dir')
-      log.info('browser host stopped', { id: o.id })
+    close: () => {
+      closing ??= (async () => {
+        isClosing = true
+        clearInterval(idle)
+        client?.close(1001, 'session ended')
+        server.close()
+        server.closeAllConnections()
+        await stopBrowser()
+        if (recordAt(record)?.host !== process.pid) {
+          log.warn('browser files left to their host', { id: o.id, path: record })
+          return
+        }
+        removeQuietly(socket, 'file')
+        removeQuietly(record, 'file')
+        removeQuietly(profile, 'dir')
+        log.info('browser host stopped', { id: o.id })
+      })()
+      return closing
     },
   }
 }
