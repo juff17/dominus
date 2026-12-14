@@ -15,6 +15,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
   `apparmor_restrict_unprivileged_userns` alone, so on Kubuntu 26.04, where that's 0 but Ubuntu's
   bwrap profile still blocks it, every sandboxed command failed. The installer then checks its
   copy can, and the hub's check before a sandboxed agent starts tries both the same way.
+- The install walkthrough asks whether you use GitHub, GitLab or both, and turns on Settings ›
+  GitHub and Settings › GitLab to match. The review then checks only those logins.
 - Settings › GitLab's hosts start with gitlab.com, as GitHub's start with github.com. GitLab is
   still off until you turn it on.
 - The install review checks the gh or glab login only for GitHub or GitLab when it's turned on, so

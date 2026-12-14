@@ -130,7 +130,8 @@ in a release, the one-line installer runs it for you.
 The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
 whether to install the desktop app, then the editor it opens and the terminal
 Show in opens agents in (both with the desktop app only), restarting stopped
-agents, the default folder, whether the agents the hub starts run in Claude
+agents, the default folder, GitHub, GitLab or both (the logins the review
+checks), whether the agents the hub starts run in Claude
 Code's sandbox (on Ubuntu, with the AppArmor profile it needs: a copy of bwrap
 that Claude Code's managed sandbox.bwrapPath names; turned on later in
 Settings, run this again), and, optionally, the Jira login for Tickets.

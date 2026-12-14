@@ -57,10 +57,13 @@ The installer brings everything else:
    other. Asked only with the desktop app.
 4. **Restart stopped background agents after a reboot?**
 5. **Default folder** where a new agent starts when nothing names one.
-6. **Sandbox:** run the agents Dominus starts in Claude Code's sandbox? Their commands can write
+6. **GitHub, GitLab or both:** what Monitors read and your approvals go out to. The review checks
+   the `gh` or `glab` login only for what you pick, and Settings › GitHub and Settings › GitLab can
+   change it later, or add a GitHub Enterprise or self-managed GitLab host.
+7. **Sandbox:** run the agents Dominus starts in Claude Code's sandbox? Their commands can write
    only in their own folder, can't read your keys or `.env` files, and reach the network through a
    proxy.
-7. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
+8. **Jira** for Tickets, optional: the site, email, token kind and token, checked with Jira before
    saving. Skip it and set it later in Settings › Jira. [Tokens](#tokens) lists the scopes.
 
 Your answers are kept:
