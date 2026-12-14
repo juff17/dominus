@@ -73,7 +73,7 @@ const SECRET_NAMES = sandboxFile.sandbox.filesystem.denyRead.filter(p => p.start
 export const isSecretName = (name: string): boolean => SECRET_NAMES.some(r => r.test(name))
 const WALK_SKIP = new Set(['node_modules', '.git'])
 
-export function secretFilesUnder(root: string): string[] {
+function secretFilesUnder(root: string): string[] {
   const out: string[] = []
   const walk = (dir: string): void => {
     let entries: Dirent[]
@@ -110,7 +110,7 @@ const commonDirOf = (gitDir: string): string => {
   }
 }
 
-export function mainCheckoutOf(cwd: string): string | null {
+function mainCheckoutOf(cwd: string): string | null {
   for (let d = resolve(cwd); d !== dirname(d); d = dirname(d)) {
     const dotGit = join(d, '.git')
     if (isDir(dotGit)) return d
