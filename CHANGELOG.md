@@ -3,7 +3,7 @@
 Every change adds a line under `## [Unreleased]`. `scripts/release.sh` turns it into the
 release's version and date, and uses the section as the GitHub Release's notes.
 
-## [Unreleased]
+## [0.1.0] - 2026-12-13
 
 - When `~/.local/bin` isn't on your PATH, the installer ends by saying so and how to add it, since
   `dominus` and `claude` aren't found until it is. On a new Ubuntu machine that's until your next
