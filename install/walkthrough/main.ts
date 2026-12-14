@@ -148,7 +148,8 @@ async function main(argv: string[]): Promise<number> {
   }
   out()
   const s = load()
-  const logins = checkLogins({ gh: s['monitors.githubHosts'], glab: s['monitors.gitlabHosts'] }, { onPath, loggedIn })
+  const listed = { ...(s['monitors.github'] ? { gh: s['monitors.githubHosts'] } : {}), ...(s['monitors.gitlab'] ? { glab: s['monitors.gitlabHosts'] } : {}) }
+  const logins = checkLogins(listed, { onPath, loggedIn })
   for (const line of loginLines(logins, process.env)) out(draw(line))
   out()
   if (!nothing || picked.jira) {

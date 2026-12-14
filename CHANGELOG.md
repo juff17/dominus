@@ -15,6 +15,10 @@ release's version and date, and uses the section as the GitHub Release's notes.
   `apparmor_restrict_unprivileged_userns` alone, so on Kubuntu 26.04, where that's 0 but Ubuntu's
   bwrap profile still blocks it, every sandboxed command failed. The installer then checks its
   copy can, and the hub's check before a sandboxed agent starts tries both the same way.
+- Settings › GitLab's hosts start with gitlab.com, as GitHub's start with github.com. GitLab is
+  still off until you turn it on.
+- The install review checks the gh or glab login only for GitHub or GitLab when it's turned on, so
+  a new install no longer warns that glab is missing.
 - Messages that say to run the installer name `~/.local/share/dominus/current/install.sh`, which
   is there in a release too, in place of `./install.sh` in a checkout.
 - Settings › Agents has Close sessions once their PRs merge, and Settings › PRs has Remove the

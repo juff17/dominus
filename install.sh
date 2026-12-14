@@ -451,7 +451,7 @@ main() {
   esac
   echo "==> Done"
   if [[ $mode == install ]]; then
-    echo "    The review above shows each gh and glab login, and the command for any that's missing."
+    echo "    The review above shows each GitHub or GitLab login it checked, and the command for any that's missing."
     echo "    Tickets' Jira login is in Settings › Jira (or ./install.sh --reconfigure). README.md › Tokens has the details."
   fi
   path_hint

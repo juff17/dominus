@@ -72,7 +72,7 @@ const DEFINED = [
   define('gitlab', 'integrations', [
     head('reading'),
     bool('monitors.gitlab', false),
-    hosts('monitors.gitlabHosts', 'glab', [], 'monitors.gitlab'),
+    hosts('monitors.gitlabHosts', 'glab', ['gitlab.com'], 'monitors.gitlab'),
     number('monitors.gitlabPoll', 120, { min: 30, max: 3600, step: 15, when: 'monitors.gitlab' }),
     head('login'),
     login('glab', 'monitors.gitlab'),

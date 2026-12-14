@@ -115,18 +115,20 @@ test('hosts: names typed comma or space apart, a scheme or path dropped; anythin
   assert.equal(valid(r, Array.from({ length: 9 }, (_, i) => `h${i}.example`)), false, 'no more than eight')
 })
 
-test('forges: GitHub on with github.com and GitLab off, by default and after a reset', () => {
+test('forges: GitHub on with github.com, and GitLab off with gitlab.com listed, by default and after a reset', () => {
   const file = fresh()
   let v = load(file)
   assert.equal(v['monitors.github'], true)
   assert.deepEqual(v['monitors.githubHosts'], ['github.com'])
   assert.equal(v['monitors.gitlab'], false)
+  assert.deepEqual(v['monitors.gitlabHosts'], ['gitlab.com'])
   set('monitors.gitlab', true, file)
   set('monitors.gitlabHosts', ['gl.example'], file)
   set('monitors.github', false, file)
   v = resetAll(file)
   assert.equal(v['monitors.github'], true)
   assert.equal(v['monitors.gitlab'], false)
+  assert.deepEqual(v['monitors.gitlabHosts'], ['gitlab.com'])
 })
 
 test('review agents: off by default, a switch under Settings › PRs', () => {
