@@ -28,15 +28,17 @@ export type Current = {
   found: Found | null
   restartStopped: boolean
   folder: string
+  forges: Forges
   sandbox: boolean
   jira: JiraNow
 }
 
 export type TerminalPick = 'ghostty' | 'installer' | 'other'
+export type Forges = 'github' | 'gitlab' | 'both'
 export type EditorPick = Settings['editor.app']
 export type Picked = Omit<Current, 'editors' | 'hasGhostty' | 'found' | 'jira'> & { jira: JiraLogin | null }
 
-export const PAGES = 7
+export const PAGES = 8
 export const DEFAULT_FOLDER = '~'
 
 const ALWAYS = [
@@ -82,12 +84,19 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   const typed = (await ask.input({ message: 'Default folder for new agents', default: now.folder || DEFAULT_FOLDER, validate: folderOk })).trim()
 
   screen.page(++n, of, [
+    'Monitors read your PRs, MRs and pipelines, and the approvals you give go out, through gh for',
+    'GitHub and glab for GitLab. The review checks the login for each one you pick. A GitHub',
+    'Enterprise or self-managed GitLab host goes in Settings › GitHub or Settings › GitLab.',
+  ])
+  const forges = await ask.select<Forges>({ message: 'Do you use GitHub or GitLab?', choices: FORGE_CHOICES, default: now.forges })
+
+  screen.page(++n, of, [
     'Agents from New agent, todo hand-offs and tickets work without asking you, so they can run in',
     "Claude Code's sandbox: their shell commands write only in their own folder, can't read your keys",
     'or .env files, and reach the network through a proxy. Installs bubblewrap and socat, and on Ubuntu',
     'an AppArmor profile for bwrap (sudo). Monitors never run in it. Settings › New agent, Todo and',
     'Tickets can each turn it on or off later, and Settings › General › Sandbox for every agent at once:',
-    'turned on there, run ./install.sh again.',
+    'turned on there, run the installer again.',
   ])
   const sandbox = await ask.confirm({ message: 'Run the agents the hub starts in the sandbox?', default: now.sandbox })
 
@@ -101,11 +110,21 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
     terminalPath,
     terminalArgs,
     restartStopped,
+    forges,
     sandbox,
     jira,
     folder: !typed ? now.folder : typed === DEFAULT_FOLDER ? '' : typed,
   }
 }
+
+const FORGE_CHOICES: SelectChoice<Forges>[] = [
+  { value: 'github', name: 'GitHub', description: 'github.com, through gh' },
+  { value: 'gitlab', name: 'GitLab', description: 'gitlab.com, through glab' },
+  { value: 'both', name: 'Both', description: 'gh and glab' },
+]
+
+export const forgesOf = (github: boolean, gitlab: boolean): Forges => (github && gitlab ? 'both' : gitlab ? 'gitlab' : 'github')
+export const forgeSwitches = (f: Forges): { github: boolean; gitlab: boolean } => ({ github: f !== 'gitlab', gitlab: f !== 'github' })
 
 function terminalChoices(now: Current): SelectChoice<TerminalPick>[] {
   return [

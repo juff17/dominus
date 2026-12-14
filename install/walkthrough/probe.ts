@@ -4,7 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { BWRAP, bwrapAllowed, realHost, usernsRestricted } from '../../backend/agents/sandbox-host.ts'
+import { BWRAP, bwrapAllowed, nestedUsernsBlocked, realHost } from '../../backend/agents/sandbox-host.ts'
 import { type AptInfo, type Probe, REPO_PLUGINS, TOOLKITS, parseAptShow } from './plan.ts'
 
 export const [PLUGIN, DIAGRAMS] = REPO_PLUGINS
@@ -90,7 +90,7 @@ const bytesOf = (file: string): Buffer | null => {
 
 export function needsBwrapProfile(): boolean {
   const host = realHost()
-  if (!usernsRestricted(host)) return false
+  if (!nestedUsernsBlocked(host)) return false
   const system = run('sh', ['-c', 'command -v bwrap']).out.trim()
   const ours = bytesOf(BWRAP)
   const theirs = system ? bytesOf(system) : null

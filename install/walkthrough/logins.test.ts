@@ -49,3 +49,18 @@ test('an exported token is warned about by name, never by value', () => {
   assert.doesNotMatch(t, /secret/)
   assert.doesNotMatch(text(loginLines(found, {})), /exported/)
 })
+
+test('a forge turned off in Settings is neither checked nor shown', () => {
+  const asked: string[] = []
+  const found = checkLogins({ gh: ['github.com'] }, { onPath: cmd => cmd !== 'glab', loggedIn: (cli, host) => (asked.push(`${cli} ${host}`), false) })
+  assert.deepEqual(asked, ['gh github.com'])
+  const t = text(loginLines(found, {}))
+  assert.match(t, /^GitHub logins gh, for Monitors/)
+  assert.doesNotMatch(t, /glab|GitLab/)
+  assert.match(t, /the Log in button in Settings › GitHub\.\s*$/)
+})
+
+test('with both forges off there is no logins section, unless a token is exported', () => {
+  assert.deepEqual(loginLines([], {}), [])
+  assert.match(text(loginLines([], { GITLAB_TOKEN: 'glpat-secret' })), /GITLAB_TOKEN is exported/)
+})

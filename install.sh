@@ -34,6 +34,21 @@ ensure_prompts() {
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
 
+path_hint() {
+  [[ -z ${DOMINUS_TARGET:-} && ":$PATH:" != *":$HOME/.local/bin:"* ]] || return 0
+  local shell=${SHELL##*/} rc=$HOME/.bashrc
+  [[ $shell == zsh ]] && rc=${ZDOTDIR:-$HOME}/.zshrc
+  rc=${rc/#$HOME/\~}
+  echo "==> ~/.local/bin isn't on your PATH yet, so this terminal can't find dominus or claude"
+  if [[ $shell == bash && ! -e $HOME/.bash_profile && ! -e $HOME/.bash_login ]] && grep -qs '\.local/bin' "$HOME/.profile"; then
+    echo "    Your next login adds it. For this terminal, run:"
+    echo "      export PATH=\"\$HOME/.local/bin:\$PATH\""
+  else
+    echo "    Add it to $rc with:"
+    echo "      echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $rc && source $rc"
+  fi
+}
+
 marketplace_dir() {
   "$(claude_cmd)" plugin marketplace list --json 2>/dev/null | "$NODE" -e '
     const list = JSON.parse(require("fs").readFileSync(0, "utf8"))
@@ -112,7 +127,8 @@ in a release, the one-line installer runs it for you.
 The walkthrough (install/walkthrough, Node with @inquirer/prompts) first asks
 whether to install the desktop app, then the editor it opens and the terminal
 Show in opens agents in (both with the desktop app only), restarting stopped
-agents, the default folder, whether the agents the hub starts run in Claude
+agents, the default folder, GitHub, GitLab or both (the logins the review
+checks), whether the agents the hub starts run in Claude
 Code's sandbox (on Ubuntu, with the AppArmor profile it needs: a copy of bwrap
 that Claude Code's managed sandbox.bwrapPath names; turned on later in
 Settings, run this again), and, optionally, the Jira login for Tickets.
@@ -120,9 +136,9 @@ dominusd, and the skills and hooks it needs from Claude Code (the dominus
 plugin in plugins/dominus/), are always installed, with the diagram-pane
 plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to
 the hub's Settings and to ~/.config/dominus/install.json, so a later run asks
-nothing. Nothing is installed until you approve the review, and your own
-Claude settings are never touched. The Ghostty workspace (ghostty/) isn't
-installed from here: README.md › Ghostty workspace says how.
+nothing. Nothing is installed until you approve the review. In your Claude
+settings only the plugins are added, to enabledPlugins. The Ghostty workspace
+(ghostty/) isn't installed from here: README.md › Ghostty workspace says how.
 
 Needs Node.js 24.15 or later in a checkout, built with TypeScript support
 (the hub runs on it), on PATH or from fnm. Ubuntu's own nodejs package has no
@@ -239,7 +255,11 @@ EOF
   echo "==> [sandbox] Claude Code managed setting sandbox.bwrapPath: $BWRAP_SETTINGS (sudo)"
   sudo install -d -m 755 -o root -g root "$(dirname "$BWRAP_SETTINGS")" || return 1
   printf '{ "sandbox": { "bwrapPath": "%s" } }\n' "$BWRAP_COPY" | sudo tee "$BWRAP_SETTINGS" >/dev/null || return 1
-  sudo chmod 644 "$BWRAP_SETTINGS"
+  sudo chmod 644 "$BWRAP_SETTINGS" || return 1
+  if ! "$BWRAP_COPY" --ro-bind / / --dev /dev --proc /proc -- unshare --user --map-root-user true 2>/dev/null; then
+    echo "The sandbox's bwrap copy still can't make the user namespace Claude Code's sandbox needs" >&2
+    return 1
+  fi
 }
 
 install_plugins() {
@@ -427,9 +447,10 @@ main() {
   esac
   echo "==> Done"
   if [[ $mode == install ]]; then
-    echo "    The review above shows each gh and glab login, and the command for any that's missing."
+    echo "    The review above shows each GitHub or GitLab login it checked, and the command for any that's missing."
     echo "    Tickets' Jira login is in Settings › Jira (or ./install.sh --reconfigure). README.md › Tokens has the details."
   fi
+  path_hint
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

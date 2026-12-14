@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { accessSync, constants, readFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 
@@ -6,9 +7,11 @@ import { t } from '../core/text.ts'
 export const BWRAP = '/usr/local/libexec/dominus/bwrap'
 export const BWRAP_PROFILE = '/etc/apparmor.d/dominus-bwrap'
 export const BWRAP_SETTINGS = '/etc/claude-code/managed-settings.d/dominus.json'
-const RESTRICT = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns'
+const APPARMOR = '/sys/module/apparmor/parameters/enabled'
 
-export type HostFiles = { read: (path: string) => string; executable: (path: string) => boolean; path: string }
+const nestedUserns = (unshare: string): string[] => ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', unshare, '--user', '--map-root-user', 'true']
+
+export type HostFiles = { read: (path: string) => string; executable: (path: string) => boolean; path: string; runs: (cmd: string, args: string[]) => boolean }
 
 const read = (file: string): string => {
   try {
@@ -27,9 +30,27 @@ const executable = (file: string): boolean => {
   }
 }
 
-export const realHost = (): HostFiles => ({ read, executable, path: process.env.PATH ?? '' })
+const TRIED_MS = 30_000
+const tried = new Map<string, { ok: boolean; at: number }>()
+const runs = (cmd: string, args: string[]): boolean => {
+  const key = [cmd, ...args].join('\0')
+  const hit = tried.get(key)
+  if (hit && Date.now() - hit.at < TRIED_MS) return hit.ok
+  const ok = spawnSync(cmd, args, { stdio: 'ignore', timeout: 5000 }).status === 0
+  tried.set(key, { ok, at: Date.now() })
+  return ok
+}
 
-const onPath = (f: HostFiles, cmd: string): boolean => f.path.split(delimiter).some(dir => dir && f.executable(join(dir, cmd)))
+export const realHost = (): HostFiles => ({ read, executable, path: process.env.PATH ?? '', runs })
+
+const which = (f: HostFiles, cmd: string): string | undefined =>
+  f.path
+    .split(delimiter)
+    .filter(Boolean)
+    .map(dir => join(dir, cmd))
+    .find(p => f.executable(p))
+
+const onPath = (f: HostFiles, cmd: string): boolean => which(f, cmd) !== undefined
 
 function bwrapPathOf(text: string): unknown {
   try {
@@ -39,11 +60,20 @@ function bwrapPathOf(text: string): unknown {
   }
 }
 
-export const usernsRestricted = (f: HostFiles): boolean => f.read(RESTRICT).trim() === '1'
+export const nestedUsernsBlocked = (f: HostFiles): boolean => {
+  const bwrap = which(f, 'bwrap')
+  const unshare = which(f, 'unshare')
+  if (bwrap && unshare) return !f.runs(bwrap, nestedUserns(unshare))
+  return f.read(APPARMOR).trim() === 'Y'
+}
+
+const copyWorks = (f: HostFiles): boolean => {
+  const unshare = which(f, 'unshare')
+  return unshare ? f.runs(BWRAP, nestedUserns(unshare)) : f.read(BWRAP_PROFILE).includes(`"${BWRAP}"`)
+}
 
 export const bwrapAllowed = (f: HostFiles): boolean =>
-  !usernsRestricted(f) ||
-  (f.executable(BWRAP) && f.read(BWRAP_PROFILE).includes(`"${BWRAP}"`) && bwrapPathOf(f.read(BWRAP_SETTINGS)) === BWRAP)
+  !nestedUsernsBlocked(f) || (f.executable(BWRAP) && bwrapPathOf(f.read(BWRAP_SETTINGS)) === BWRAP && copyWorks(f))
 
 export function sandboxHostRefusal(localSockets: boolean, f: HostFiles = realHost()): string | null {
   const missing = [['bwrap', 'bubblewrap'], ['socat', 'socat']].filter(([cmd]) => !onPath(f, cmd)).map(([, pkg]) => pkg)

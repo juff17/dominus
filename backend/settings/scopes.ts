@@ -32,7 +32,7 @@ export const GITHUB_GRANTS: readonly Grant[] = [
   { feature: 'Approving a deployment (pr-babysit, Monitors)', fineGrained: "Deployments: Read and write, and you must be one of the environment's reviewers", classic: '`repo`' },
 ]
 
-export const GITHUB_ONE_OWNER = "A fine-grained token covers one owner (you or one organisation): across several owners, use a classic token (repo, read:org) or the browser login."
+export const GITHUB_ONE_OWNER = "A fine-grained token covers one owner (you or one organization): across several owners, use a classic token (repo, read:org) or the browser login."
 
 export const GITLAB_SCOPES: readonly Scope[] = [
   { scope: 'api', why: 'everything: replies, retrying and playing jobs, approving' },

@@ -129,7 +129,7 @@ test('the review lists each step and totals what apt fetches', () => {
     '  Dominus in the app menu ~/.local/share/applications, it runs ~/.local/bin/dominus',
     '',
     'Need to get 1.1 MB of archives. After this operation, 3.5 MB of additional disk space will be used.',
-    'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched.',
+    'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use, and links ~/.local/bin/dominus. In your Claude settings only the plugins are added, to enabledPlugins.',
   ])
 })
 

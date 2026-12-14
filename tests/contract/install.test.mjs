@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, utimesSync } from 'node:fs'
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 
@@ -317,6 +317,22 @@ test('a .env whose last line has no newline gets the missing keys on lines of th
   } finally {
     box.cleanup()
   }
+})
+
+test('the PATH hint shows only without ~/.local/bin on PATH, with the fix for the shell', () => {
+  const box = sandbox('install')
+  const hint = (shell, path = '/usr/bin:/bin') =>
+    spawnSync('bash', ['-c', 'source "$1"; path_hint', 'bash', join(REPO, 'install.sh')], {
+      encoding: 'utf8',
+      env: { HOME: box.home, PATH: path, SHELL: `/usr/bin/${shell}` },
+    }).stdout
+  assert.equal(hint('bash', `${box.home}/.local/bin:/usr/bin:/bin`), '')
+  assert.match(hint('bash'), /Add it to ~\/\.bashrc with:\n {6}echo 'export PATH="\$HOME\/\.local\/bin:\$PATH"' >> ~\/\.bashrc && source ~\/\.bashrc/)
+  assert.match(hint('zsh'), />> ~\/\.zshrc && source ~\/\.zshrc/)
+  writeFileSync(join(box.home, '.profile'), 'if [ -d "$HOME/.local/bin" ] ; then\n    PATH="$HOME/.local/bin:$PATH"\nfi\n')
+  assert.match(hint('bash'), /Your next login adds it\. For this terminal, run:\n {6}export PATH="\$HOME\/\.local\/bin:\$PATH"\n$/)
+  writeFileSync(join(box.home, '.bash_profile'), '')
+  assert.match(hint('bash'), /Add it to ~\/\.bashrc/)
 })
 
 test('--help prints the whole header, down to its last override', () => {

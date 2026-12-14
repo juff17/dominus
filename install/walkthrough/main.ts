@@ -8,7 +8,7 @@ import { row } from '../../backend/settings/catalog.ts'
 import { envFile, jiraLogin, writeEnv } from '../../backend/settings/env.ts'
 import { type FetchLike, checkLogin } from '../../backend/services/tickets/jira.ts'
 import { type Answers, loadAnswers, saveAnswers } from './answers.ts'
-import { type Current, type Picked, type Prompts, runPages } from './pages.ts'
+import { type Current, type Picked, type Prompts, forgeSwitches, forgesOf, runPages } from './pages.ts'
 import { type Line, type Plan, jiraLines, nothingToInstall, packagesFor, planFile, planOf, reviewLines } from './plan.ts'
 import { loggedIn, onPath, probe } from './probe.ts'
 import { checkLogins, loginLines } from './logins.ts'
@@ -71,6 +71,7 @@ function current(saved: Answers): Current {
     found: detectTerminal(),
     restartStopped: s['hub.restartStopped'],
     folder: s['general.folder'],
+    forges: forgesOf(s['monitors.github'], s['monitors.gitlab']),
     sandbox: anySandboxed(s),
     jira: jiraLogin({ file: envPath() }),
   }
@@ -89,9 +90,12 @@ function savePicked(now: Current, picked: Picked): void {
     ['general.folder', now.folder, picked.folder],
     ...SANDBOXED.map((k): [string, unknown, unknown] => [k, now.sandbox, picked.sandbox]),
   ]
-  const installer = load()['terminal.installer']
+  const s = load()
+  const on = forgeSwitches(picked.forges)
+  changes.push(['monitors.github', s['monitors.github'], on.github], ['monitors.gitlab', s['monitors.gitlab'], on.gitlab])
+  const installer = s['terminal.installer']
   if (now.found && picked.desktop && installer !== now.found.path) changes.push(['terminal.installer', installer, now.found.path])
-  const mode = sandboxMode(load())
+  const mode = sandboxMode(s)
   if (picked.sandbox ? mode === 'none' : mode === 'all') changes.push(['sandbox.agents', mode, 'each'])
   for (const [key, before, after] of changes) if (before !== after) set(key as never, after as never)
 }
@@ -125,7 +129,7 @@ async function main(argv: string[]): Promise<number> {
     savePicked(now, picked)
     saveAnswers({ asked: true, desktop: picked.desktop })
     answered = true
-    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, sandbox: picked.sandbox, jira: !!picked.jira })
+    log.info('answers saved', { desktop: picked.desktop, editor: picked.editor, terminal: picked.terminal, forges: picked.forges, sandbox: picked.sandbox, jira: !!picked.jira })
   }
 
   const choices = { desktop: picked.desktop, sandbox: picked.sandbox }
@@ -148,7 +152,8 @@ async function main(argv: string[]): Promise<number> {
   }
   out()
   const s = load()
-  const logins = checkLogins({ gh: s['monitors.githubHosts'], glab: s['monitors.gitlabHosts'] }, { onPath, loggedIn })
+  const listed = { ...(s['monitors.github'] ? { gh: s['monitors.githubHosts'] } : {}), ...(s['monitors.gitlab'] ? { glab: s['monitors.gitlabHosts'] } : {}) }
+  const logins = checkLogins(listed, { onPath, loggedIn })
   for (const line of loginLines(logins, process.env)) out(draw(line))
   out()
   if (!nothing || picked.jira) {

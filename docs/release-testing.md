@@ -55,8 +55,9 @@ virsh -c qemu:///system snapshot-revert dominus-test clean
    without anything the README doesn't say. Check that:
    - The review lists everything that's missing, Claude Code and the apt packages included.
    - sudo asks once, and on Ubuntu once more for Electron's AppArmor profile.
-   - Turning the sandbox on writes its AppArmor profile and Claude Code's `sandbox.bwrapPath`.
-     Turn it on in at least one pass.
+   - With the sandbox on and Settings › General › Allow local sockets off, a sandboxed agent's
+     shell commands run. Turn it on in at least one pass. This is the only check that Claude
+     Code's sandbox still needs no more than the installer sets up.
    - Each step in After you install works as written.
    - `dominus` and **Dominus** in the app menu open the app, with its icon.
    - `claude plugin list` shows dominus, diagram-pane, pr-review-toolkit and playwright.

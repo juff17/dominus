@@ -225,7 +225,7 @@ test('without the dominus plugin no monitor is started, and it says to install i
     const { w, calls } = world(dir, { plugin: () => false })
     const m = monitors(w, () => [], () => [])
     m.data.checkouts = new Map([['github.com/jl/gad', '/p/gad']])
-    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn't start jl\/gad #77: the dominus Claude Code plugin isn't installed; run \.\/install\.sh/)
+    assert.match((await m.startPrs([PR], OPTIONS)).message, /Couldn't start jl\/gad #77: the dominus Claude Code plugin isn't installed: run ~\/\.local\/share\/dominus\/current\/install\.sh/)
     assert.match((await m.watchPipe(PIPE.url)).message, /plugin isn't installed/)
     assert.equal(calls.filter(c => c[0] === 'spawn').length, 0)
   } finally {

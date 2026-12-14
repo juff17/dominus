@@ -5,6 +5,24 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- When `~/.local/bin` isn't on your PATH, the installer ends by saying so and how to add it, since
+  `dominus` and `claude` aren't found until it is. On a new Ubuntu machine that's until your next
+  login.
+- The install review and README say what the installer changes in your Claude settings: it adds
+  its plugins to `enabledPlugins`, and nothing else.
+- With the sandbox on, the installer sets up its own bwrap whenever the system's can't make the
+  user namespace Claude Code's sandbox needs. Before, it went by
+  `apparmor_restrict_unprivileged_userns` alone, so on Kubuntu 26.04, where that's 0 but Ubuntu's
+  bwrap profile still blocks it, every sandboxed command failed. The installer then checks its
+  copy can, and the hub's check before a sandboxed agent starts tries both the same way.
+- The install walkthrough asks whether you use GitHub, GitLab or both, and turns on Settings ›
+  GitHub and Settings › GitLab to match. The review then checks only those logins.
+- Settings › GitLab's hosts start with gitlab.com, as GitHub's start with github.com. GitLab is
+  still off until you turn it on.
+- The install review checks the gh or glab login only for GitHub or GitLab when it's turned on, so
+  a new install no longer warns that glab is missing.
+- Messages that say to run the installer name `~/.local/share/dominus/current/install.sh`, which
+  is there in a release too, in place of `./install.sh` in a checkout.
 - Settings › Agents has Close sessions once their PRs merge, and Settings › PRs has Remove the
   worktree after a merge, both off. Once a PR or MR is confirmed merged, the first closes each idle
   session whose every PR merged, and the second removes the babysit worktree and its branch when

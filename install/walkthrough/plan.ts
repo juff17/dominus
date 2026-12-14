@@ -149,7 +149,7 @@ export function reviewLines(p: Plan, probe: Pick<Probe, 'apt' | 'aptEmpty' | 'ap
     lines.push({ text: '' }, { text: `Install these yourself first (${probe.aptEmpty ? 'apt has no package lists yet: run sudo apt update, then this again' : probe.apt ? 'apt has no package for them' : "apt-get isn't here"}): ${p.byHand.join(', ')}`, tone: 'dim' })
   if (!known.length && !p.byHand.length) lines.push({ text: '' })
   const where = kind === 'dev' ? 'Also makes this checkout ~/.local/share/dominus/versions/dev, the version in use' : 'Also makes this release the version in use (~/.local/share/dominus/current)'
-  lines.push({ text: `${where}, and links ~/.local/bin/dominus. Your own Claude settings aren’t touched${p.bwrap ? ' (the bwrap path above is a machine-wide one)' : ''}.`, tone: 'dim' })
+  lines.push({ text: `${where}, and links ~/.local/bin/dominus. In your Claude settings only the plugins are added, to enabledPlugins${p.bwrap ? ' (the bwrap path above is a machine-wide setting)' : ''}.`, tone: 'dim' })
   return lines
 }
 
