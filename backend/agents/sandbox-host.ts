@@ -9,9 +9,7 @@ export const BWRAP_PROFILE = '/etc/apparmor.d/dominus-bwrap'
 export const BWRAP_SETTINGS = '/etc/claude-code/managed-settings.d/dominus.json'
 const APPARMOR = '/sys/module/apparmor/parameters/enabled'
 
-// What Claude Code's seccomp helper does inside bwrap when Unix sockets are blocked: make a user
-// namespace of its own and map itself in.
-export const nestedUserns = (unshare: string): string[] => ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', unshare, '--user', '--map-root-user', 'true']
+const nestedUserns = (unshare: string): string[] => ['--ro-bind', '/', '/', '--dev', '/dev', '--proc', '/proc', '--', unshare, '--user', '--map-root-user', 'true']
 
 export type HostFiles = { read: (path: string) => string; executable: (path: string) => boolean; path: string; runs: (cmd: string, args: string[]) => boolean }
 
@@ -32,8 +30,6 @@ const executable = (file: string): boolean => {
   }
 }
 
-// A burst of sandboxed starts tries bwrap once, and the installer's changes still count within
-// half a minute, with no dominusd restart.
 const TRIED_MS = 30_000
 const tried = new Map<string, { ok: boolean; at: number }>()
 const runs = (cmd: string, args: string[]): boolean => {
@@ -64,10 +60,6 @@ function bwrapPathOf(text: string): unknown {
   }
 }
 
-// Tried, not read from apparmor_restrict_unprivileged_userns: Ubuntu's bwrap-userns-restrict
-// profile refuses the nested namespace to the system bwrap even when that sysctl is 0. With
-// nothing to try it with yet, any AppArmor counts as blocked, since the copy is harmless where
-// it isn't needed and the sandbox fails where it is.
 export const nestedUsernsBlocked = (f: HostFiles): boolean => {
   const bwrap = which(f, 'bwrap')
   const unshare = which(f, 'unshare')
@@ -75,7 +67,6 @@ export const nestedUsernsBlocked = (f: HostFiles): boolean => {
   return f.read(APPARMOR).trim() === 'Y'
 }
 
-// The copy is tried too, so a profile on disk that AppArmor didn't load doesn't count.
 const copyWorks = (f: HostFiles): boolean => {
   const unshare = which(f, 'unshare')
   return unshare ? f.runs(BWRAP, nestedUserns(unshare)) : f.read(BWRAP_PROFILE).includes(`"${BWRAP}"`)

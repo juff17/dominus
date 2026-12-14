@@ -11,13 +11,12 @@ const SET_UP = {
   [BWRAP_SETTINGS]: JSON.stringify({ sandbox: { bwrapPath: BWRAP } }),
 }
 
-// `nested` lists the bwraps that can make the nested user namespace, as AppArmor has them loaded.
-function host(files: Record<string, string>, bins = [...SYSTEM, BWRAP], nested: string[] = [BWRAP]): HostFiles {
+function host(files: Record<string, string>, bins = [...SYSTEM, BWRAP], namespaceMakers: string[] = [BWRAP]): HostFiles {
   return {
     read: p => files[p] ?? '',
     executable: p => bins.includes(p),
     path: '/usr/local/bin:/usr/bin',
-    runs: (cmd, args) => args.includes('/usr/bin/unshare') && args.includes('--map-root-user') && nested.includes(cmd),
+    runs: (cmd, args) => args.includes('/usr/bin/unshare') && args.includes('--map-root-user') && namespaceMakers.includes(cmd),
   }
 }
 

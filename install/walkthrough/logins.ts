@@ -15,7 +15,6 @@ export const hostsFor = (cli: Cli, listed: readonly string[]): string[] => (list
 
 const FORGE: Record<Cli, string> = { gh: 'GitHub', glab: 'GitLab' }
 
-// A CLI left out of `listed` is one whose forge is turned off in Settings, so it isn't checked.
 export function checkLogins(listed: Partial<Record<Cli, readonly string[]>>, probe: LoginProbe): CliLogins[] {
   return CLIS.flatMap(cli => {
     const hosts = listed[cli]

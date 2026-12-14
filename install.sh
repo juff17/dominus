@@ -34,8 +34,6 @@ ensure_prompts() {
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
 
-# Ubuntu's ~/.profile puts ~/.local/bin on PATH only when the folder is there at login, so
-# on a new machine the terminal that ran this can't find dominus or claude until the next one.
 path_hint() {
   [[ -z ${DOMINUS_TARGET:-} && ":$PATH:" != *":$HOME/.local/bin:"* ]] || return 0
   local shell=${SHELL##*/} rc=$HOME/.bashrc
@@ -44,8 +42,7 @@ path_hint() {
   echo "==> ~/.local/bin isn't on your PATH yet, so this terminal can't find dominus or claude"
   if [[ $shell == bash && ! -e $HOME/.bash_profile && ! -e $HOME/.bash_login ]] && grep -qs '\.local/bin' "$HOME/.profile"; then
     echo "    Your next login adds it. For this terminal, run:"
-    # shellcheck disable=SC2016 # printed for the user to run, so $HOME and $PATH stay as they are
-    echo '      export PATH="$HOME/.local/bin:$PATH"'
+    echo "      export PATH=\"\$HOME/.local/bin:\$PATH\""
   else
     echo "    Add it to $rc with:"
     echo "      echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $rc && source $rc"
@@ -259,8 +256,6 @@ EOF
   sudo install -d -m 755 -o root -g root "$(dirname "$BWRAP_SETTINGS")" || return 1
   printf '{ "sandbox": { "bwrapPath": "%s" } }\n' "$BWRAP_COPY" | sudo tee "$BWRAP_SETTINGS" >/dev/null || return 1
   sudo chmod 644 "$BWRAP_SETTINGS" || return 1
-  # The same try as backend/agents/sandbox-host.ts, so a profile AppArmor didn't take fails here
-  # and not in every sandboxed command.
   if ! "$BWRAP_COPY" --ro-bind / / --dev /dev --proc /proc -- unshare --user --map-root-user true 2>/dev/null; then
     echo "The sandbox's bwrap copy still can't make the user namespace Claude Code's sandbox needs" >&2
     return 1
