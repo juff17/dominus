@@ -34,6 +34,24 @@ ensure_prompts() {
 
 claude_cmd() { command -v claude || echo "$HOME/.local/bin/claude"; }
 
+# Ubuntu's ~/.profile puts ~/.local/bin on PATH only when the folder is there at login, so
+# on a new machine the terminal that ran this can't find dominus or claude until the next one.
+path_hint() {
+  [[ -z ${DOMINUS_TARGET:-} && ":$PATH:" != *":$HOME/.local/bin:"* ]] || return 0
+  local shell=${SHELL##*/} rc=$HOME/.bashrc
+  [[ $shell == zsh ]] && rc=${ZDOTDIR:-$HOME}/.zshrc
+  rc=${rc/#$HOME/\~}
+  echo "==> ~/.local/bin isn't on your PATH yet, so this terminal can't find dominus or claude"
+  if [[ $shell == bash && ! -e $HOME/.bash_profile && ! -e $HOME/.bash_login ]] && grep -qs '\.local/bin' "$HOME/.profile"; then
+    echo "    Your next login adds it. For this terminal, run:"
+    # shellcheck disable=SC2016 # printed for the user to run, so $HOME and $PATH stay as they are
+    echo '      export PATH="$HOME/.local/bin:$PATH"'
+  else
+    echo "    Add it to $rc with:"
+    echo "      echo 'export PATH=\"\$HOME/.local/bin:\$PATH\"' >> $rc && source $rc"
+  fi
+}
+
 marketplace_dir() {
   "$(claude_cmd)" plugin marketplace list --json 2>/dev/null | "$NODE" -e '
     const list = JSON.parse(require("fs").readFileSync(0, "utf8"))
@@ -120,9 +138,9 @@ dominusd, and the skills and hooks it needs from Claude Code (the dominus
 plugin in plugins/dominus/), are always installed, with the diagram-pane
 plugin (plugins/diagram-pane/) for the desktop app's Diagrams. Answers go to
 the hub's Settings and to ~/.config/dominus/install.json, so a later run asks
-nothing. Nothing is installed until you approve the review, and your own
-Claude settings are never touched. The Ghostty workspace (ghostty/) isn't
-installed from here: README.md › Ghostty workspace says how.
+nothing. Nothing is installed until you approve the review. In your Claude
+settings only the plugins are added, to enabledPlugins. The Ghostty workspace
+(ghostty/) isn't installed from here: README.md › Ghostty workspace says how.
 
 Needs Node.js 24.15 or later in a checkout, built with TypeScript support
 (the hub runs on it), on PATH or from fnm. Ubuntu's own nodejs package has no
@@ -430,6 +448,7 @@ main() {
     echo "    The review above shows each gh and glab login, and the command for any that's missing."
     echo "    Tickets' Jira login is in Settings › Jira (or ./install.sh --reconfigure). README.md › Tokens has the details."
   fi
+  path_hint
 }
 
 if [[ ${BASH_SOURCE[0]} == "$0" ]]; then main "$@"; fi

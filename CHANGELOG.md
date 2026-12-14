@@ -5,6 +5,11 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- When `~/.local/bin` isn't on your PATH, the installer ends by saying so and how to add it, since
+  `dominus` and `claude` aren't found until it is. On a new Ubuntu machine that's until your next
+  login.
+- The install review and README say what the installer changes in your Claude settings: it adds
+  its plugins to `enabledPlugins`, and nothing else.
 - Settings › Agents has Close sessions once their PRs merge, and Settings › PRs has Remove the
   worktree after a merge, both off. Once a PR or MR is confirmed merged, the first closes each idle
   session whose every PR merged, and the second removes the babysit worktree and its branch when

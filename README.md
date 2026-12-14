@@ -75,6 +75,9 @@ Your answers are kept:
 1. **Log in to Claude Code.** If you haven't used it on this machine, run `claude` once and log
    in. A Claude Code session that was open during the install needs `/reload-plugins` to load the
    `dominus` plugin.
+   - If the terminal can't find `claude` or `dominus`, `~/.local/bin` isn't on your PATH yet. The
+     installer's last lines say how to add it. On Ubuntu with bash, your next login adds it, and
+     `export PATH="$HOME/.local/bin:$PATH"` adds it to the terminal you're in.
 2. **Log in to GitHub, GitLab or both**, on every host you'll list in Settings › GitHub and
    Settings › GitLab:
 
@@ -312,7 +315,8 @@ copy one into your own plugin or `~/.claude/skills/` and change it there.
 
 - **Your Claude setup stays yours.** The only Claude Code changes are the `dominus` and
   `diagram-pane` plugins, and the two official plugins the reviewer and tester call
-  (pr-review-toolkit, playwright). Your settings, skills and other plugins aren't touched.
+  (pr-review-toolkit, playwright). Claude Code adds them to `enabledPlugins` in your settings.
+  Nothing else in your settings changes, and your skills and other plugins aren't touched.
 - **The plugins follow the version in use.** The `dominus` marketplace is
   `~/.local/share/dominus/current`, so an update or `dominus use` moves the plugins too.
 - **AppArmor, once.** On Ubuntu 23.10 and later Electron needs an AppArmor profile to start, for
