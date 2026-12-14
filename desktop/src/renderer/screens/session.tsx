@@ -5,6 +5,7 @@ import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
+import { MonitorsPanel } from './monitorspanel.tsx'
 import { PastGroup, PastView, pastMatches } from './past.tsx'
 import { FIRST, folded } from '../fold.ts'
 
@@ -74,6 +75,7 @@ export function Session() {
       ) : (
         <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : history.isLoading ? 'Loading…' : 'That agent has ended or was closed. Pick another on the left.'}</Empty>
       )}
+      <MonitorsPanel agentId={shown?.id} />
     </div>
   )
 }

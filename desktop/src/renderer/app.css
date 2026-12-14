@@ -148,10 +148,18 @@ select.field.rule-pick { width: 100%; }
 .screen { container: screen / inline-size; }
 .inspector { width: 290px; flex-shrink: 0; display: flex; flex-direction: column; gap: 16px; padding: 16px; border-left: 1px solid #1d2120; overflow: auto; }
 .only-narrow { display: none; }
+.monpanel { flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid #1d2120; overflow: auto; }
+.monpanel.open { width: 250px; gap: 10px; padding: 12px 10px; }
+.monpanel.shut { width: 44px; align-items: center; gap: 8px; padding: 12px 0; }
+.monpanel-count { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 8px; font: 600 11px var(--font-mono); }
+.monpanel-count:hover { background: #1f2625; }
 @container screen (max-width: 1149px) {
   .inspector { display: none; }
   .inspector.open { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; background: var(--mantle); box-shadow: -14px 0 32px rgba(0, 0, 0, .35); }
   .only-narrow { display: inline-flex; }
+}
+@container screen (max-width: 999px) {
+  .monpanel.open { position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; box-shadow: -14px 0 32px rgba(0, 0, 0, .35); }
 }
 @container screen (max-width: 799px) {
   .side { max-width: 220px; }
