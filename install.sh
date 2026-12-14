@@ -257,7 +257,13 @@ EOF
   echo "==> [sandbox] Claude Code managed setting sandbox.bwrapPath: $BWRAP_SETTINGS (sudo)"
   sudo install -d -m 755 -o root -g root "$(dirname "$BWRAP_SETTINGS")" || return 1
   printf '{ "sandbox": { "bwrapPath": "%s" } }\n' "$BWRAP_COPY" | sudo tee "$BWRAP_SETTINGS" >/dev/null || return 1
-  sudo chmod 644 "$BWRAP_SETTINGS"
+  sudo chmod 644 "$BWRAP_SETTINGS" || return 1
+  # The same try as backend/agents/sandbox-host.ts, so a profile AppArmor didn't take fails here
+  # and not in every sandboxed command.
+  if ! "$BWRAP_COPY" --ro-bind / / --dev /dev --proc /proc -- unshare --user --map-root-user true 2>/dev/null; then
+    echo "The sandbox's bwrap copy still can't make the user namespace Claude Code's sandbox needs" >&2
+    return 1
+  fi
 }
 
 install_plugins() {
