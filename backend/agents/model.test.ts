@@ -5,7 +5,7 @@ import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, lanes, monitorsOf, watches } from './board.ts'
 import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch } from './launch.ts'
-import { SANDBOX_SETTINGS } from './sandbox.ts'
+import { SANDBOX_SETTINGS, sandboxSettings } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
 
 const SHARED = agentSettings(false, false)
@@ -616,7 +616,7 @@ test('every agent the hub starts gets the general prompt once: tasks, hand-offs,
 
 test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
   const settings = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-  const rules = JSON.parse(SANDBOX_SETTINGS).sandbox
+  const rules = JSON.parse(sandboxSettings(false, '/p')).sandbox
   assert.equal(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).sandbox, undefined)
   assert.deepEqual(settings(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).sandbox, rules)
   assert.deepEqual(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [], sandbox: true }).argv).sandbox, rules)

@@ -51,6 +51,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/agents/proposals.ts`: a proposal field of the wrong type is dropped, because one bad file would otherwise throw in every snapshot and crash dominusd.
 - `backend/services/viewed.ts`: the marks map has no prototype, so any path is only ever a key.
 - `backend/agents/sandbox.ts`: agent settings go as one JSON `--settings` value on the command line, never a file, so nothing an agent writes is read by the next agent's claude.
+- `backend/agents/sandbox.json`, `backend/agents/claude-settings.json`: no `.env` rule starts with `~/**`. Claude Code expands a denyRead glob, and every `Read()` deny it turns into one, by walking the folder under it before each sandboxed command, so a home-wide glob made commands take a minute on slower machines. The `**/` rules are joined to the agent's folder at launch, and a worktree's main checkout is searched once then, its `.env` files denied by path.
 - `ghostty/bin/lib/workspace.sh`: layout.env is read as data, never sourced.
 
 ## Approvals

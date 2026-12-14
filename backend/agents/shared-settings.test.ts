@@ -8,7 +8,7 @@ import type { LaunchSpec } from './launch.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
 const { launch } = await import('./launch.ts')
-const { SANDBOX_SETTINGS } = await import('./sandbox.ts')
+const { SANDBOX_SETTINGS, sandboxSettings } = await import('./sandbox.ts')
 const { sharedSettings, withSandbox } = await import('./shared-settings.ts')
 
 const FILE = fileURLToPath(new URL('./claude-settings.json', import.meta.url))
@@ -63,7 +63,7 @@ test('a sandboxed agent’s settings hold every sandbox rule unchanged', () => {
     const s = settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true, localSockets }).argv)
     assert.equal(s.sandbox.network.allowAllUnixSockets, localSockets, 'sockets closed unless Allow local sockets is on')
     s.sandbox.network.allowAllUnixSockets = false
-    assert.deepEqual(s.sandbox, RULES.sandbox)
+    assert.deepEqual(s.sandbox, JSON.parse(sandboxSettings(false, '/p')).sandbox)
     assert.deepEqual(s.env, RULES.env)
     for (const list of ['allow', 'ask', 'deny'] as const) for (const rule of RULES.permissions[list]) assert.ok(s.permissions[list].includes(rule), `${list} ${rule}`)
   }

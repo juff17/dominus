@@ -29,8 +29,8 @@ export function withSandbox(shared: ClaudeSettings, rules: ClaudeSettings): Clau
   return { ...shared, ...rules, env: { ...shared.env, ...rules.env }, permissions }
 }
 
-export function agentSettings(sandbox: boolean, localSockets: boolean, readOnly?: readonly string[]): string {
+export function agentSettings(sandbox: boolean, localSockets: boolean, readOnly?: readonly string[], cwd?: string): string {
   const shared = sharedSettings()
-  if (readOnly) return JSON.stringify(withReadOnly(withSandbox(shared, sandboxRules(localSockets)), readOnly))
-  return JSON.stringify(sandbox ? withSandbox(shared, sandboxRules(localSockets)) : shared)
+  if (readOnly) return JSON.stringify(withReadOnly(withSandbox(shared, sandboxRules(localSockets, cwd)), readOnly))
+  return JSON.stringify(sandbox ? withSandbox(shared, sandboxRules(localSockets, cwd)) : shared)
 }

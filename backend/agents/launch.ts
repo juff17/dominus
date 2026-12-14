@@ -96,7 +96,7 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
-  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly))
+  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd))
   return opts
 }
 

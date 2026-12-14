@@ -1,11 +1,16 @@
-import { existsSync, mkdirSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
+import { type Dirent, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
-import { dirname, join, resolve, sep } from 'node:path'
+import { basename, dirname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { file as contractFile } from '../core/contract.ts'
+import { errorMessage, logger } from '../core/log.ts'
 import { CONF } from '../core/paths.ts'
+import { isDir } from '../core/repos.ts'
 import { t } from '../core/text.ts'
+import { envFile } from '../settings/env.ts'
 import sandboxFile from './sandbox.json' with { type: 'json' }
+
+const log = logger('sandbox')
 
 export const SANDBOX_FILE = fileURLToPath(new URL('./sandbox.json', import.meta.url))
 
@@ -62,14 +67,79 @@ export function prepareSandbox(warn: (path: string, err: unknown) => void = () =
   }
 }
 
-export type SandboxSettings = typeof sandboxFile & { env: Record<string, string> }
-export function sandboxSettings(localSockets: boolean): string {
-  return JSON.stringify(sandboxRules(localSockets))
+const HERE = '**/'
+const globName = (glob: string): RegExp => new RegExp(`^${glob.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*')}$`)
+const SECRET_NAMES = sandboxFile.sandbox.filesystem.denyRead.filter(p => p.startsWith(HERE)).map(p => globName(p.slice(HERE.length)))
+export const isSecretName = (name: string): boolean => SECRET_NAMES.some(r => r.test(name))
+const WALK_SKIP = new Set(['node_modules', '.git'])
+
+export function secretFilesUnder(root: string): string[] {
+  const out: string[] = []
+  const walk = (dir: string): void => {
+    let entries: Dirent[]
+    try {
+      entries = readdirSync(dir, { withFileTypes: true })
+    } catch (err) {
+      log.debug('secret scan skipped a folder', { path: dir, err: errorMessage(err) })
+      return
+    }
+    for (const e of entries) {
+      const path = join(dir, e.name)
+      if (e.isDirectory()) {
+        if (!WALK_SKIP.has(e.name)) walk(path)
+      } else if (isSecretName(e.name)) out.push(path)
+    }
+  }
+  walk(root)
+  return out
 }
-export function sandboxRules(localSockets: boolean): SandboxSettings {
+
+const gitPointer = (dotGit: string): string | undefined => {
+  try {
+    return /^gitdir:\s*(.+)$/m.exec(readFileSync(dotGit, 'utf8'))?.[1]?.trim()
+  } catch {
+    return undefined
+  }
+}
+
+const commonDirOf = (gitDir: string): string => {
+  try {
+    return resolve(gitDir, readFileSync(join(gitDir, 'commondir'), 'utf8').trim())
+  } catch {
+    return gitDir
+  }
+}
+
+export function mainCheckoutOf(cwd: string): string | null {
+  for (let d = resolve(cwd); d !== dirname(d); d = dirname(d)) {
+    const dotGit = join(d, '.git')
+    if (isDir(dotGit)) return d
+    const pointer = gitPointer(dotGit)
+    if (!pointer) continue
+    const common = commonDirOf(resolve(d, pointer))
+    return basename(common) === '.git' ? dirname(common) : null
+  }
+  return null
+}
+
+export function secretReadDenies(cwd: string, home = homedir()): string[] {
+  const at = real(resolve(cwd))
+  const main = mainCheckoutOf(at)
+  const outside = main && real(main) !== at && real(main) !== real(home) ? secretFilesUnder(main) : []
+  return [...sandboxFile.sandbox.filesystem.denyRead.filter(p => p.startsWith(HERE)).map(p => join(at, p)), ...outside]
+}
+
+export type SandboxSettings = typeof sandboxFile & { env: Record<string, string> }
+export function sandboxSettings(localSockets: boolean, cwd?: string): string {
+  return JSON.stringify(sandboxRules(localSockets, cwd))
+}
+export function sandboxRules(localSockets: boolean, cwd?: string): SandboxSettings {
   const s: SandboxSettings = structuredClone(sandboxFile)
   if (localSockets) s.sandbox.network = { ...s.sandbox.network, allowAllUnixSockets: true }
   const checkout = real(dirname(CONF))
+  const denyRead = s.sandbox.filesystem.denyRead
+  const local = cwd ? [...denyRead.filter(p => !p.startsWith(HERE)), ...secretReadDenies(cwd)] : denyRead
+  s.sandbox.filesystem.denyRead = [...new Set([...local, ...[envFile()].filter(p => existsSync(p))])]
   s.sandbox.filesystem.denyWrite = [...s.sandbox.filesystem.denyWrite, ...checkoutDenies(checkout)]
   s.env = { ...s.env, AGENT_HUB_SANDBOX_LOG_DIR: join(dirname(contractFile('logs', { ...process.env, AGENT_HUB_LOG_DIR: '' })), 'sandbox-logs') }
   return s

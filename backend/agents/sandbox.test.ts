@@ -1,23 +1,26 @@
 import assert from 'node:assert/strict'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'sandbox-test-')), 'settings.json')
+const ENV_FILE = join(mkdtempSync(join(tmpdir(), 'sandbox-env-')), '.env')
+writeFileSync(ENV_FILE, 'JIRA_API_TOKEN=x\n')
+process.env.DOMINUS_ENV_FILE = ENV_FILE
 const { launch } = await import('./launch.ts')
-const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, prepareSandbox, sandboxRefusal, sandboxSettings } = await import('./sandbox.ts')
+const { SANDBOX_FILE, SANDBOX_SETTINGS, checkoutDenies, isSecretName, prepareSandbox, sandboxRefusal, sandboxRules, sandboxSettings, secretReadDenies } = await import('./sandbox.ts')
 
 const file = JSON.parse(readFileSync(SANDBOX_FILE, 'utf8'))
 const sandbox = file.sandbox
 const STATE = '~/.local/state/agent-hub'
 
 test('a sandboxed agent can still read outside its repo: only secret files are closed to reading', () => {
-  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|~\/\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
+  const secret = /^(~\/\.ssh|~\/\.aws|~\/\.gnupg|~\/\.config\/gh|~\/\.config\/glab-cli|~\/\.docker\/config\.json|\*\*\/\.env(\.[\w*]+)*|\/run\/user\/\*\/agent-hub\/(api|mcp)\.token|\/tmp\/agent-hub\/(api|mcp)\.token)$/
   for (const d of sandbox.filesystem.denyRead as string[]) assert.match(d, secret, `${d} isn't a secret file or folder`)
   assert.equal(sandbox.filesystem.allowRead, undefined, 'no allowRead list')
   const sent = JSON.parse(sandboxSettings(false))
-  assert.deepEqual(sent.sandbox.filesystem.denyRead, sandbox.filesystem.denyRead)
+  assert.deepEqual(sent.sandbox.filesystem.denyRead, [...sandbox.filesystem.denyRead, ENV_FILE])
   assert.equal(sent.sandbox.filesystem.allowRead, undefined)
 })
 
@@ -51,7 +54,7 @@ test('a sandboxed agent may not write the checkout the hub runs from, nor the lo
 })
 
 const settingsOf = (argv: string[]) => JSON.parse(argv[argv.indexOf('--settings') + 1])
-const SANDBOX = JSON.parse(SANDBOX_SETTINGS).sandbox
+const SANDBOX = JSON.parse(sandboxSettings(false, '/p')).sandbox
 
 test('what the sandbox denies is made before an agent starts, as what it is, and nothing there is touched', () => {
   const home = mkdtempSync(join(tmpdir(), 'sandbox-made-'))
@@ -102,4 +105,34 @@ test('a sandboxed agent follows Settings › General › Allow local sockets, an
   assert.deepEqual(settingsOf(launch({ ...task, localSockets: false }).argv).sandbox, SANDBOX)
   assert.equal(settingsOf(launch({ ...task, sandbox: false }).argv).sandbox, undefined)
   writeFileSync(process.env.AGENT_HUB_SETTINGS!, '{}')
+})
+
+test('.env rules walk only the agent’s folder, never the whole home folder', () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-cwd-')))
+  const deny = sandboxRules(false, cwd).sandbox.filesystem.denyRead
+  for (const name of ['.env', '.env.local', '.env.*.local', '.env.production']) assert.ok(deny.includes(join(cwd, '**', name)), name)
+  assert.ok(!deny.some(p => p.startsWith('~/**') || p.startsWith('**/')), 'no glob from home, and none left to resolve elsewhere')
+  assert.ok(deny.includes(ENV_FILE), 'the Jira login’s .env stays closed')
+  for (const p of ['~/.ssh', '~/.config/gh', '/tmp/agent-hub/mcp.token']) assert.ok(deny.includes(p), p)
+})
+
+test('a worktree also closes the .env files of its main checkout, by path, skipping node_modules', () => {
+  const main = realpathSync(mkdtempSync(join(tmpdir(), 'sandbox-main-')))
+  const wt = join(main, '.claude', 'worktrees', 'w')
+  for (const d of [join(main, '.git', 'worktrees', 'w'), join(main, 'api'), join(main, 'node_modules', 'pkg'), wt]) mkdirSync(d, { recursive: true })
+  writeFileSync(join(main, '.git', 'worktrees', 'w', 'commondir'), '../..\n')
+  writeFileSync(join(wt, '.git'), `gitdir: ${join(main, '.git', 'worktrees', 'w')}\n`)
+  for (const f of ['.env', 'api/.env.staging', 'api/.env.dev.local', '.env.example', 'node_modules/pkg/.env']) writeFileSync(join(main, f), 'X=1\n')
+  const deny = secretReadDenies(wt, '/nowhere')
+  for (const f of ['.env', 'api/.env.staging', 'api/.env.dev.local']) assert.ok(deny.includes(join(main, f)), f)
+  for (const f of ['.env.example', 'node_modules/pkg/.env']) assert.ok(!deny.includes(join(main, f)), `${f} stays open`)
+  assert.ok(deny.includes(join(wt, '**', '.env')))
+  const globs = (at: string) => (sandbox.filesystem.denyRead as string[]).filter(p => p.startsWith('**/')).map(p => join(at, p))
+  assert.deepEqual(secretReadDenies(main, '/nowhere'), globs(main), 'the main checkout itself needs no walk')
+  assert.deepEqual(secretReadDenies(wt, main), globs(wt), 'a checkout that is the home folder is never walked')
+})
+
+test('secret names are the sandbox’s .env globs', () => {
+  for (const n of ['.env', '.env.local', '.env.dev.local', '.env.production', '.env.prod', '.env.staging', '.env.stage']) assert.ok(isSecretName(n), n)
+  for (const n of ['.env.example', '.envrc', 'env', '.env.dev', 'x.env']) assert.ok(!isSecretName(n), n)
 })
