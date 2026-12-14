@@ -1,0 +1,26 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { folded } from './fold.ts'
+
+const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}` }))
+const ids = (r: { shown: readonly { id: string }[] }) => r.shown.map(x => x.id)
+
+test('a group shows its first three and counts the rest as hidden', () => {
+  assert.deepEqual(folded(rows(5), undefined, false), { shown: rows(3), hidden: 2 })
+})
+
+test('a group of three or fewer hides nothing', () => {
+  assert.deepEqual(folded(rows(3), undefined, false), { shown: rows(3), hidden: 0 })
+  assert.deepEqual(folded([], undefined, false), { shown: [], hidden: 0 })
+})
+
+test('an opened group shows every row', () => {
+  assert.deepEqual(folded(rows(6), undefined, true), { shown: rows(6), hidden: 0 })
+})
+
+test('the selected agent stays in sight when it would be hidden', () => {
+  const r = folded(rows(6), 'a4', false)
+  assert.deepEqual(ids(r), ['a0', 'a1', 'a2', 'a4'])
+  assert.equal(r.hidden, 2)
+  assert.deepEqual(ids(folded(rows(6), 'a1', false)), ['a0', 'a1', 'a2'])
+})
