@@ -1,15 +1,18 @@
 import type { ForgeId } from '../../core/forge.ts'
 import { failure } from '../../core/forge.ts'
 import type { Logger } from '../../core/log.ts'
+import { pool } from '../../core/proc.ts'
 import { statePath, stateOf } from '../monitors/merges.ts'
 import { sameUrl } from '../monitors/rows.ts'
 import type { Links } from './board.ts'
+import { type Unmatched, branchPath, marksIn, unmatched, withMarks } from './past-prs.ts'
 import { type TrailWorld, goneMarks, markLinks, settleMark } from './trail.ts'
 
 export const ASK_AGAIN_MS = 10 * 60_000
 
 export type FollowWorld = {
   links: () => Record<string, Links>
+  tickets: () => readonly string[]
   setLinks: (links: Record<string, Links>) => void
   trail: () => TrailWorld
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
@@ -21,6 +24,25 @@ export type Follow = { step: () => Promise<boolean> }
 
 export function followPrs(w: FollowWorld): Follow {
   const asked = new Map<string, number>()
+  const lookedUp = new Set<string>()
+
+  async function lookUp(u: Unmatched): Promise<boolean> {
+    asked.set(u.id, w.now())
+    const started = w.now()
+    try {
+      const marks = (await Promise.all(u.places.map(async p => marksIn(p, u.branch, await w.call(p.forge, p.host, branchPath(p, u.branch)), w.now())))).flat()
+      lookedUp.add(u.id)
+      const found = withMarks(w.links(), u, marks)
+      if (found) w.setLinks(found)
+      w.log.info('ticket prs looked up', { id: u.key, role: u.role, branch: u.branch, n: marks.length, ms: w.now() - started })
+      return !!found
+    } catch (err) {
+      const { why, err: message } = failure(err)
+      w.log.warn('ticket prs not looked up', { id: u.key, role: u.role, branch: u.branch, why, err: message, ms: w.now() - started })
+      return false
+    }
+  }
+
   return {
     step: async () => {
       const trail = w.trail()
@@ -32,6 +54,8 @@ export function followPrs(w: FollowWorld): Follow {
       let changed = !!marked
       const now = w.now()
       for (const [url, at] of asked) if (now - at > ASK_AGAIN_MS) asked.delete(url)
+      const missed = unmatched(w.links(), w.tickets(), trail).filter(u => !lookedUp.has(u.id) && !asked.has(u.id))
+      if ((await pool(missed, 4, lookUp)).some(Boolean)) changed = true
       for (const m of goneMarks(w.links(), trail.hosts)) {
         const url = sameUrl(m.url)
         if (asked.has(url)) continue

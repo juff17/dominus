@@ -62,6 +62,7 @@ export function followTicketPrs(ctx: Context, k: Tickets, src: TrailSources): vo
   const pasts = pastsMemo(src.past)
   const follow = followPrs({
     links: () => k.m.links,
+    tickets: () => (k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].map(x => x.key) : []),
     setLinks: links => k.svc.setLinks(links),
     trail: () => trailWorld(ctx, src, remotes, pasts),
     call: forgeCall(jsonCall(run, 30_000)),

@@ -11,9 +11,10 @@ const host = (prs: Pr[]): HostResult => ({ forge: 'gh', host: 'github.com', me: 
 const past = { id: 's1', jobId: 'j1', title: 'ENG-412-x', branch: 'ENG-412-x', cwd: '/w/ENG-412', startedAt: 1, endedAt: 2, how: 'closed', hasFolder: true } as Past
 
 function setup(answer: () => Promise<unknown>) {
-  const s = { links: { 'ENG-412': { work: { name: 'ENG-412-x', at: 1, jobId: 'j1' } } } as Record<string, Links>, hosts: [host([pr])], now: 1000, calls: [] as string[], logs: [] as string[] }
+  const s = { links: { 'ENG-412': { work: { name: 'ENG-412-x', at: 1, jobId: 'j1' } } } as Record<string, Links>, tickets: [] as string[], hosts: [host([pr])], now: 1000, calls: [] as string[], logs: [] as string[] }
   const f = followPrs({
     links: () => s.links,
+    tickets: () => s.tickets,
     setLinks: l => {
       s.links = l
     },
@@ -63,4 +64,45 @@ test('a failed state read keeps the PR open and logs a warning', async () => {
   assert.equal(await f.step(), false)
   assert.equal(s.links['ENG-412'].work?.prs?.[0].state, 'open')
   assert.deepEqual(s.logs, ['ticket pr state not read'])
+})
+
+const merged = { number: 318, html_url: pr.url, title: 'Rate limit', state: 'closed', merged_at: '2026-12-15T02:14:59Z', created_at: '2026-12-15T01:53:36Z', head: { ref: 'ENG-412-x' } }
+
+test('a closed session whose PR merged before any poll saw it gets the PR by its branch, asked once', async () => {
+  const { s, f } = setup(async () => [merged])
+  s.hosts = [host([])]
+  s.tickets = ['ENG-412']
+  assert.equal(await f.step(), true)
+  assert.deepEqual(s.calls, ['repos/acme/pay/pulls?state=all&head=acme%3AENG-412-x'])
+  assert.deepEqual(s.links['ENG-412'].work?.prs, [{ forge: 'gh', host: 'github.com', repo: 'acme/pay', number: 318, url: pr.url, title: 'Rate limit', ref: '#318', state: 'merged', at: Date.parse('2026-12-15T01:53:36Z') }])
+  assert.equal(await f.step(), false)
+  assert.equal(s.calls.length, 1)
+})
+
+test('a branch with no PR is looked up once, and a ticket off the board never', async () => {
+  const { s, f } = setup(async () => [])
+  s.hosts = [host([])]
+  await f.step()
+  assert.equal(s.calls.length, 0)
+  s.tickets = ['ENG-412']
+  await f.step()
+  s.now += ASK_AGAIN_MS + 1
+  await f.step()
+  assert.equal(s.calls.length, 1)
+  assert.equal(s.links['ENG-412'].work?.prs, undefined)
+})
+
+test('a failed look-up logs a warning and is tried again after a while', async () => {
+  const { s, f } = setup(async () => {
+    throw new Error('offline')
+  })
+  s.hosts = [host([])]
+  s.tickets = ['ENG-412']
+  await f.step()
+  await f.step()
+  assert.equal(s.calls.length, 1)
+  assert.deepEqual(s.logs, ['ticket prs not looked up'])
+  s.now += ASK_AGAIN_MS + 1
+  await f.step()
+  assert.equal(s.calls.length, 2)
 })
