@@ -1738,6 +1738,35 @@ paths:
             image/webp: { schema: { type: string, format: binary } }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/drafts/{draftId}/versions/{n}:
+    get:
+      operationId: getTicketDraftVersion
+      x-scope: read
+      summary: One saved version of the draft, with its title and body
+      description: For the user's version history. The writer reads its draft with get_ticket_draft.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+        - { in: path, name: n, required: true, schema: { type: integer } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The version
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [n, by, at, why, title, body]
+                properties:
+                  n: { type: integer }
+                  by: { type: string, enum: [agent, you] }
+                  at: { type: integer }
+                  why: { type: string }
+                  title: { type: string }
+                  body: { type: string }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/drafts/{draftId}/versions:
     post:
       operationId: saveTicketDraft

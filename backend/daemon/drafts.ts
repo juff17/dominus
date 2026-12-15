@@ -144,6 +144,19 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       }
     }),
 
+    route('GET', '/v1/tickets/drafts/{draftId}/versions/{n}', 'read', req => {
+      notAgent(req)
+      const id = draftId(req.params.draftId)
+      const n = /^\d{1,4}$/.test(req.params.n) ? Number(req.params.n) : -1
+      try {
+        const v = d.get(id).versions.find(x => x.n === n)
+        if (!v) throw notFound(`no v${req.params.n} of draft ${id}`)
+        return ok({ n: v.n, by: v.by, at: v.at, why: v.why ?? '', title: v.title, body: v.body })
+      } catch (err) {
+        return problemOf(err)
+      }
+    }),
+
     route('PUT', '/v1/tickets/drafts/{draftId}', 'act', async req => {
       notAgent(req)
       const id = draftId(req.params.draftId)

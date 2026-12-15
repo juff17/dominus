@@ -15,6 +15,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const [body, setBody] = useState(d.body)
   const [base, setBase] = useState(d.version)
   const [quote, setQuote] = useState('')
+  const [old, setOld] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [busy, once] = useOnce()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -38,6 +39,9 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
   const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields').data
+  const viewing = old !== null && old !== d.version && d.versions.some(v => v.n === old) ? old : null
+  const fetched = useApi<PastVersion>(viewing ? `/v1/tickets/drafts/${enc(d.id)}/versions/${viewing}` : null).data
+  const past = fetched && fetched.n === viewing ? fetched : null
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
@@ -50,6 +54,12 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
         setNote('')
         setQuote('')
       }
+    })
+  const restore = () =>
+    void once(async () => {
+      if (!past) return
+      const r = await act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title: past.title, body: past.body })
+      if (r.isOk) setOld(null)
     })
   const file = () => void once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version }))
   const discard = () =>
@@ -83,7 +93,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {STATE[d.state].glyph} {STATE[d.state].name}
           </span>
           <span class="grow" />
-          {!isFiled && d.version > 0 && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />}
+          {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />}
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
@@ -113,7 +123,31 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 </button>
               </div>
             )}
-            {!d.version ? (
+            {viewing ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
+                  <span class="grow" style={{ fontSize: 12 }}>
+                    Viewing v{viewing}, an older version. The latest is v{d.version}.
+                  </span>
+                  <button type="button" class="b b-line" onClick={() => setOld(null)}>
+                    Back to latest
+                  </button>
+                  {!isFiled && (
+                    <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
+                      Restore as v{d.version + 1}
+                    </button>
+                  )}
+                </div>
+                {past ? (
+                  <>
+                    <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{past.title}</h2>
+                    <Markdown text={past.body} d={d} />
+                  </>
+                ) : (
+                  <Empty>Loading v{viewing}…</Empty>
+                )}
+              </>
+            ) : !d.version ? (
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === 'markdown' && !isFiled ? (
               <>
@@ -252,10 +286,10 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {d.versions.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
                 <h3 class="sub" style={{ fontSize: 11, letterSpacing: '.04em' }}>
-                  VERSIONS
+                  VERSION HISTORY
                 </h3>
                 {[...d.versions].reverse().map(v => (
-                  <span key={v.n} style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+                  <button type="button" key={v.n} class={`link row ${v.n === (viewing ?? d.version) ? 'sel' : ''}`} aria-current={v.n === (viewing ?? d.version) ? 'true' : undefined} onClick={() => setOld(v.n === d.version ? null : v.n)} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 6px', margin: '0 -6px', borderRadius: 6 }}>
                     <span class="mono" style={{ width: 24, color: v.n === d.version ? 'var(--patina)' : 'var(--subtext0)', fontWeight: 600 }}>
                       v{v.n}
                     </span>
@@ -263,14 +297,14 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                       {v.by === 'you' ? 'your edit' : v.why || 'the agent'}
                     </span>
                     <span class="sub">{ago(v.at)}</span>
-                  </span>
+                  </button>
                 ))}
               </div>
             )}
             {!isFiled && (
               <>
                 <span class="grow" />
-                <button type="button" class="b b-danger" style={{ alignSelf: 'flex-start' }} disabled={busy || isBusy} onClick={discard}>
+                <button type="button" class="b b-danger" style={{ justifyContent: 'center' }} disabled={busy || isBusy} onClick={discard}>
                   Discard draft
                 </button>
               </>
@@ -281,6 +315,8 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     </>
   )
 }
+
+type PastVersion = { n: number; by: 'agent' | 'you'; at: number; why: string; title: string; body: string }
 
 function Row({ name, children }: { name: string; children: ComponentChildren }) {
   return (
