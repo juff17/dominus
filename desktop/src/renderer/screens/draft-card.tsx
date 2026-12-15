@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, act, ago, call, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { Shots } from './shots.tsx'
-import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
+import { type Draft, type Fields, type FieldSpec, type Said, type TicketFields, STATE, WRITER, threadsOf, titleOf } from './draft-model.ts'
 import { Markdown } from './draft-markdown.tsx'
 
 export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
@@ -53,6 +53,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
       if (r.isOk) {
         setNote('')
         setQuote('')
+        setOld(null)
       }
     })
   const restore = () =>
@@ -185,7 +186,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               </>
             )}
             {d.images.length > 0 && <Shots paths={d.images} src={n => `/v1/tickets/drafts/${enc(d.id)}/images/${n}`} label="Images" />}
-            <Notes d={d} />
+            <Notes d={d} at={viewing} />
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {quote && (
@@ -363,24 +364,6 @@ function Labels({ d, set }: { d: Draft; set: (x: Fields) => void }) {
   return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} style={{ color: 'var(--text)' }} />
 }
 
-type Said = { at: number; who: 'You' | 'Agent'; text: string; quote: string; tail: string }
-type Thread = Said & { replies: Said[] }
-
-function threadsOf(d: Draft): Thread[] {
-  const answered = new Set(d.notes.flatMap(n => (n.answered ? [n.answered.version] : [])))
-  const why = (n: number) => d.versions.find(v => v.n === n)?.why ?? ''
-  const notes: Thread[] = d.notes.map(n => ({
-    at: n.at,
-    who: 'You',
-    text: n.text,
-    quote: n.quote ?? '',
-    tail: n.answered ? '' : 'waiting for the agent',
-    replies: n.answered ? [{ at: n.answered.at, who: 'Agent', text: n.answered.reply || why(n.answered.version), quote: '', tail: `made v${n.answered.version}` }] : [],
-  }))
-  const own: Thread[] = d.versions.filter(v => v.by === 'agent' && v.why && !answered.has(v.n)).map(v => ({ at: v.at, who: 'Agent', text: v.why, quote: '', tail: `made v${v.n}`, replies: [] }))
-  return [...notes, ...own].sort((a, b) => a.at - b.at)
-}
-
 function Comment({ x }: { x: Said }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -400,12 +383,12 @@ function Comment({ x }: { x: Said }) {
   )
 }
 
-function Notes({ d }: { d: Draft }) {
-  const threads = threadsOf(d)
+function Notes({ d, at }: { d: Draft; at: number | null }) {
+  const threads = threadsOf(d, at ?? d.version)
   return (
     <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
-      <h3 style={{ fontSize: 13 }}>Notes to the agent{d.state === 'filed' ? ' (closed)' : ''}</h3>
-      {!threads.length && <span class="sub" style={{ fontSize: 12 }}>Ask for a change below. Select text in the Markdown view to note one part.</span>}
+      <h3 style={{ fontSize: 13 }}>Notes to the agent{at ? ` at v${at}` : d.state === 'filed' ? ' (closed)' : ''}</h3>
+      {!threads.length && <span class="sub" style={{ fontSize: 12 }}>{at ? `No notes yet at v${at}.` : 'Ask for a change below. Select text in the Markdown view to note one part.'}</span>}
       {threads.map((t, i) => (
         <article key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
           <Comment x={t} />

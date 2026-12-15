@@ -5,6 +5,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Opening an older version of a ticket draft shows its notes as they stood at that version: v1 has
+  only the agent's first comment, v2 adds your note and the reply that made it. Sending a note from
+  an older version takes you back to the latest.
 - Settings › Agents has Close ticket writers once their ticket is filed, off. Submitting a draft to
   Jira then closes the session that wrote it, as soon as it's idle.
 - Approvals groups what waits for you by repo, then by the work it belongs to, so one MR's
