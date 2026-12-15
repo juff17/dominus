@@ -190,7 +190,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 </span>
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '9px 10px', alignItems: 'center', fontSize: 12.5 }}>
+            <div class="draft-fields" style={{ display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '9px 10px', alignItems: 'center', fontSize: 12.5 }}>
               <Row name="Board">{d.board.name}</Row>
               {isFiled || !fields ? (
                 <>
