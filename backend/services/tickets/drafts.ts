@@ -12,9 +12,9 @@ const log = logger('drafts')
 const DRAFT_STATES = ['writing', 'ready', 'revising', 'filing', 'refused', 'filed'] as const
 type DraftState = (typeof DRAFT_STATES)[number]
 
-export type Version = { n: number; by: 'agent' | 'you'; at: number; title: string; body: string; why?: string }
+export type Version = { n: number; by: 'agent' | 'you'; at: number; title: string; body: string; why?: string; isMinor?: true }
 
-export type DraftNote = { id: string; at: number; text: string; quote?: string; answered?: { at: number; version: number; reply: string } }
+export type DraftNote = { id: string; at: number; text: string; quote?: string; replyTo?: string; answered?: { at: number; version: number; reply: string } }
 
 export type DraftFields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string }
 
@@ -53,6 +53,19 @@ const draftId = (): string => `d${Date.now().toString(36)}${randomBytes(3).toStr
 export const DRAFT_ID = /^d[a-z0-9]{6,24}$/
 
 export const current = (d: Pick<Draft, 'versions'>): Version | null => d.versions.at(-1) ?? null
+export function labelsOf(versions: readonly Pick<Version, 'isMinor'>[]): string[] {
+  let major = 0
+  let minor = 0
+  return versions.map(v => {
+    if (v.isMinor) minor++
+    else {
+      major++
+      minor = 0
+    }
+    return minor ? `${major}.${minor}` : `${major}`
+  })
+}
+export const currentLabel = (d: Pick<Draft, 'versions'>): string => labelsOf(d.versions).at(-1) ?? ''
 export const openNotes = (d: Pick<Draft, 'notes'>): DraftNote[] => d.notes.filter(n => !n.answered)
 export const isOpen = (d: Pick<Draft, 'state'>): boolean => d.state !== 'filed'
 export const isUnseen = (d: Pick<Draft, 'state' | 'versions' | 'seenVersion'>): boolean => d.state === 'ready' && (current(d)?.n ?? 0) > (d.seenVersion ?? 0) && current(d)?.by === 'agent'
@@ -134,14 +147,17 @@ export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
   const { title, body } = clean(s.title, s.body)
   const answering = new Set(s.answering ?? [])
   for (const id of answering) if (!d.notes.some(n => n.id === id && !n.answered)) refuse('invalid', `no open note ${id} on ${d.id}`)
-  const n = at + 1
+  const was = current(d)
+  const isSame = answering.size > 0 && title === was?.title && body === was.body
+  const isMinor = !!was && answering.size > 0 && d.notes.every(x => !answering.has(x.id) || x.replyTo)
+  const n = isSame ? at : at + 1
   const notes = d.notes.map(x => (answering.has(x.id) ? { ...x, answered: { at: now, version: n, reply: (s.reply ?? '').trim().slice(0, NOTE_MOST) } } : x))
   const left = notes.some(x => !x.answered)
   return {
     ...unrefused(d),
     state: left ? 'revising' : 'ready',
     updatedAt: now,
-    versions: [...d.versions, { n, by: 'agent', at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}) }],
+    versions: isSame ? d.versions : [...d.versions, { n, by: 'agent', at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}), ...(isMinor ? { isMinor } : {}) }],
     fields: s.fields ? { ...d.fields, ...cleanFields(s.fields) } : d.fields,
     notes,
   }
@@ -154,7 +170,7 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   const was = current(d)
   if (!was) refuse('writing', `${d.id} has no draft yet: wait for the agent's first version`)
   const at = was?.n ?? 0
-  if (e.version !== at) refuse('stale', `the draft changed to v${at} while you edited it`)
+  if (e.version !== at) refuse('stale', `the draft changed to v${currentLabel(d)} while you edited it`)
   const fields = e.fields ? cleanFields({ ...d.fields, ...e.fields }) : d.fields
   const texts = e.title !== undefined || e.body !== undefined
   if (!texts) return { ...d, fields, updatedAt: now, state: d.state === 'refused' ? 'ready' : d.state }
@@ -170,12 +186,21 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   }
 }
 
-export function addNote(d: Draft, text: string, quote: string | undefined, now: number): { draft: Draft; note: DraftNote } {
+const VERSION_THREAD = /^v([1-9]\d{0,5})$/
+
+function threadOf(d: Draft, replyTo: string): string {
+  const n = VERSION_THREAD.exec(replyTo)?.[1]
+  if (n && d.versions.some(v => v.n === Number(n) && v.by === 'agent')) return replyTo
+  const note = d.notes.find(x => x.id === replyTo)
+  return note ? (note.replyTo ?? note.id) : refuse('invalid', `no note ${replyTo} on ${d.id} to reply to`)
+}
+
+export function addNote(d: Draft, text: string, quote: string | undefined, now: number, replyTo?: string): { draft: Draft; note: DraftNote } {
   editable(d)
   const t = text.trim()
   if (!t) refuse('invalid', 'the note is empty')
   if (t.length > NOTE_MOST) refuse('invalid', `the note is over ${NOTE_MOST} characters`)
-  const note: DraftNote = { id: `n${now.toString(36)}${randomBytes(2).toString('hex')}`, at: now, text: t, ...(quote?.trim() ? { quote: quote.trim().slice(0, 1000) } : {}) }
+  const note: DraftNote = { id: `n${now.toString(36)}${randomBytes(2).toString('hex')}`, at: now, text: t, ...(quote?.trim() ? { quote: quote.trim().slice(0, 1000) } : {}), ...(replyTo ? { replyTo: threadOf(d, replyTo) } : {}) }
   return { draft: { ...unrefused(d), notes: [...d.notes, note], state: d.versions.length ? 'revising' : d.state, updatedAt: now }, note }
 }
 
@@ -183,7 +208,7 @@ export function startFiling(d: Draft, version: number, now: number): Draft {
   editable(d)
   const v = current(d)
   if (!v) refuse('writing', `${d.id} has no draft yet`)
-  if (v?.n !== version) refuse('stale', `the draft changed to v${v?.n} since you looked`)
+  if (v?.n !== version) refuse('stale', `the draft changed to v${currentLabel(d)} since you looked`)
   return { ...d, state: 'filing', updatedAt: now }
 }
 
@@ -197,13 +222,13 @@ export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 
 
 const versionOf = (v: unknown): Version | null => {
   if (!isRecord(v) || !Number.isSafeInteger(v.n) || (v.by !== 'agent' && v.by !== 'you') || typeof v.title !== 'string' || typeof v.body !== 'string') return null
-  return { n: v.n as number, by: v.by, at: num(v.at), title: v.title, body: v.body, ...(typeof v.why === 'string' ? { why: v.why } : {}) }
+  return { n: v.n as number, by: v.by, at: num(v.at), title: v.title, body: v.body, ...(typeof v.why === 'string' ? { why: v.why } : {}), ...(v.isMinor === true ? { isMinor: true } : {}) }
 }
 
 const noteOf = (v: unknown): DraftNote | null => {
   if (!isRecord(v) || typeof v.id !== 'string' || typeof v.text !== 'string') return null
   const a = isRecord(v.answered) ? { at: num(v.answered.at), version: num(v.answered.version), reply: str(v.answered.reply) } : undefined
-  return { id: v.id, at: num(v.at), text: v.text, ...(typeof v.quote === 'string' ? { quote: v.quote } : {}), ...(a ? { answered: a } : {}) }
+  return { id: v.id, at: num(v.at), text: v.text, ...(typeof v.quote === 'string' ? { quote: v.quote } : {}), ...(typeof v.replyTo === 'string' ? { replyTo: v.replyTo } : {}), ...(a ? { answered: a } : {}) }
 }
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])

@@ -1,10 +1,13 @@
 import type { ComponentChildren } from 'preact'
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, act, ago, call, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { Shots } from './shots.tsx'
-import { type Draft, type Fields, type FieldSpec, type Said, type TicketFields, STATE, WRITER, threadsOf, titleOf } from './draft-model.ts'
+import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
 import { Markdown } from './draft-markdown.tsx'
+import { Notes } from './draft-notes.tsx'
+import { historyOf, madeBy, nextMajor, threadsOf } from './draft-threads.ts'
+import { unitsOf } from '../markdown.ts'
 
 export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const { snapshot } = useLive()
@@ -15,7 +18,11 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const [body, setBody] = useState(d.body)
   const [base, setBase] = useState(d.version)
   const [quote, setQuote] = useState('')
-  const [old, setOld] = useState<number | null>(null)
+  const [shown, setShown] = useState<{ n: number } | null>(null)
+  const [flashed, setFlashed] = useState('')
+  const isJumping = useRef(false)
+  const latest = useRef(d.version)
+  const pane = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
   const [busy, once] = useOnce()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -39,9 +46,45 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
   const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields').data
-  const viewing = old !== null && old !== d.version && d.versions.some(v => v.n === old) ? old : null
-  const fetched = useApi<PastVersion>(viewing ? `/v1/tickets/drafts/${enc(d.id)}/versions/${viewing}` : null).data
+  const at = shown ? d.versions.findIndex(v => v.n === shown.n) : -1
+  const version = at >= 0 ? d.versions[at] : null
+  const viewing = version && version.n !== d.version ? version.n : null
+  const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
+  const fetched = useApi<PastVersion>(viewing ? versionPath(viewing) : null).data
   const past = fetched && fetched.n === viewing ? fetched : null
+  const priorN = at > 0 ? d.versions[at - 1].n : null
+  const prior = useApi<PastVersion>(priorN ? versionPath(priorN) : null).data
+  const shownBody = viewing ? past?.body : d.body
+  const before = useMemo(() => (version && prior ? unitsOf(prior.body) : null), [version?.n, prior?.body])
+  const isShownReady = !!version && shownBody !== undefined && (!priorN || !!prior)
+  const isNothingNew = useMemo(() => !!before && shownBody !== undefined && [...unitsOf(shownBody)].every(u => before.has(u)), [before, shownBody])
+  useEffect(() => {
+    if (!isShownReady || !isJumping.current) return
+    isJumping.current = false
+    const changed = pane.current?.querySelector('[data-changed]')
+    if (changed) changed.scrollIntoView({ block: 'center' })
+    else pane.current?.scrollTo({ top: 0 })
+  }, [shown, isShownReady])
+  useEffect(() => {
+    const was = latest.current
+    latest.current = d.version
+    setShown(s => (s?.n === was && was !== d.version ? null : s))
+  }, [d.version])
+  useEffect(() => {
+    if (!flashed) return
+    pane.current?.querySelector(`[data-say="${flashed}"]`)?.scrollIntoView({ block: 'center' })
+    const t = setTimeout(() => setFlashed(''), 1600)
+    return () => clearTimeout(t)
+  }, [flashed])
+  const show = (n: number) => {
+    isJumping.current = true
+    setView('preview')
+    setShown({ n })
+  }
+  const threads = threadsOf(d)
+  const notesThen = viewing ? threadsOf(d, viewing) : threads
+  const whyOf = (v: Draft['versions'][number]) => (v.by === 'you' ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
+  const cause = version ? madeBy(threads, version.n) : undefined
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
@@ -53,14 +96,19 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
       if (r.isOk) {
         setNote('')
         setQuote('')
-        setOld(null)
+        setShown(null)
       }
     })
+  const reply = async (replyTo: string, text: string): Promise<boolean> => {
+    const r = await once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text, replyTo }))
+    if (r?.isOk) setShown(null)
+    return r?.isOk === true
+  }
   const restore = () =>
     void once(async () => {
       if (!past) return
       const r = await act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title: past.title, body: past.body })
-      if (r.isOk) setOld(null)
+      if (r.isOk) setShown(null)
     })
   const file = () => void once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version }))
   const discard = () =>
@@ -88,7 +136,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               {d.filed?.key}
             </span>
           ) : (
-            <span style={{ padding: '1px 8px', borderRadius: 999, background: 'rgba(230, 210, 124, 0.14)', color: 'var(--yellow)', fontSize: 11.5, fontWeight: 600 }}>Draft{d.version ? ` · v${d.version}` : ''}</span>
+            <span style={{ padding: '1px 8px', borderRadius: 999, background: 'rgba(230, 210, 124, 0.14)', color: 'var(--yellow)', fontSize: 11.5, fontWeight: 600 }}>Draft{d.version ? ` · v${d.label}` : ''}</span>
           )}
           <span style={{ color: STATE[d.state].color, fontSize: 12, fontWeight: 600 }}>
             {STATE[d.state].glyph} {STATE[d.state].name}
@@ -100,7 +148,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
           </button>
         </header>
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <div style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div ref={pane} style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {d.refused && (
               <div role="alert" data-refused style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(242, 100, 126, 0.1)', border: '1px solid rgba(242, 100, 126, 0.45)' }}>
                 <span style={{ color: 'var(--red)', fontWeight: 700 }}>✗</span>
@@ -124,30 +172,36 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 </button>
               </div>
             )}
-            {viewing ? (
-              <>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
-                  <span class="grow" style={{ fontSize: 12 }}>
-                    Viewing v{viewing}, an older version. The latest is v{d.version}.
-                  </span>
-                  <button type="button" class="b b-line" onClick={() => setOld(null)}>
-                    Back to latest
+            {version && (
+              <div style={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)', boxShadow: '0 -18px 0 var(--base)' }}>
+                <span class="grow" style={{ fontSize: 12 }}>
+                  {viewing ? `Viewing v${version.label}, an older version. The latest is v${d.label}.` : !priorN ? `v${version.label} is the first version.` : `Showing what changed in v${version.label}.`}
+                  {isNothingNew ? ' It added no new text to the body.' : ''}
+                </span>
+                {cause && (
+                  <button type="button" class="b b-line" onClick={() => setFlashed(cause.key)}>
+                    See the note
                   </button>
-                  {!isFiled && (
-                    <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
-                      Restore as v{d.version + 1}
-                    </button>
-                  )}
-                </div>
-                {past ? (
-                  <>
-                    <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{past.title}</h2>
-                    <Markdown text={past.body} d={d} />
-                  </>
-                ) : (
-                  <Empty>Loading v{viewing}…</Empty>
                 )}
-              </>
+                <button type="button" class="b b-line" onClick={() => setShown(null)}>
+                  {viewing ? 'Back to latest' : 'Hide changes'}
+                </button>
+                {viewing && !isFiled && (
+                  <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
+                    Restore as v{nextMajor(d.label)}
+                  </button>
+                )}
+              </div>
+            )}
+            {viewing ? (
+              past ? (
+                <>
+                  <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{past.title}</h2>
+                  <Markdown text={past.body} d={d} before={before} />
+                </>
+              ) : (
+                <Empty>Loading v{version?.label}…</Empty>
+              )
             ) : !d.version ? (
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === 'markdown' && !isFiled ? (
@@ -158,7 +212,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
                     <span style={{ color: 'var(--yellow)' }}>●</span>
                     <span class="grow" style={{ fontSize: 12 }}>
-                      Your edit, not saved. Saving makes it v{d.version + 1}.{base !== d.version ? ' The agent saved a newer version since you began.' : ''}
+                      Your edit, not saved. Saving makes it v{nextMajor(d.label)}.{base !== d.version ? ' The agent saved a newer version since you began.' : ''}
                     </span>
                     <button
                       type="button"
@@ -181,12 +235,12 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               <>
                 <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{d.title}</h2>
                 <div ref={text}>
-                  <Markdown text={d.body} d={d} />
+                  <Markdown text={d.body} d={d} before={version ? before : null} />
                 </div>
               </>
             )}
             {d.images.length > 0 && <Shots paths={d.images} src={n => `/v1/tickets/drafts/${enc(d.id)}/images/${n}`} label="Images" />}
-            <Notes d={d} at={viewing} />
+            <Notes threads={notesThen} at={viewing ? (version?.label ?? '') : ''} isClosed={isFiled} canReply={!isFiled && !isBusy} busy={busy} flashed={flashed} reply={reply} show={show} />
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {quote && (
@@ -289,16 +343,17 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 <h3 class="sub" style={{ fontSize: 11, letterSpacing: '.04em' }}>
                   VERSION HISTORY
                 </h3>
-                {[...d.versions].reverse().map(v => (
-                  <button type="button" key={v.n} class={`link row ${v.n === (viewing ?? d.version) ? 'sel' : ''}`} aria-current={v.n === (viewing ?? d.version) ? 'true' : undefined} onClick={() => setOld(v.n === d.version ? null : v.n)} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 6px', margin: '0 -6px', borderRadius: 6 }}>
-                    <span class="mono" style={{ width: 24, color: v.n === d.version ? 'var(--patina)' : 'var(--subtext0)', fontWeight: 600 }}>
-                      v{v.n}
-                    </span>
-                    <span class="sub grow ellipsis" title={v.why}>
-                      {v.by === 'you' ? 'your edit' : v.why || 'the agent'}
-                    </span>
-                    <span class="sub">{ago(v.at)}</span>
-                  </button>
+                {historyOf(d.versions).map(({ major, minors }) => (
+                  <div key={major.n}>
+                    <VersionRow v={major} why={whyOf(major)} isOn={major.n === (version?.n ?? d.version)} isLatest={major.n === d.version} show={show} />
+                    {minors.length > 0 && (
+                      <div style={{ marginLeft: 10, paddingLeft: 10, borderLeft: '1px solid var(--surface1)' }}>
+                        {minors.map(m => (
+                          <VersionRow key={m.n} v={m} why={whyOf(m)} isOn={m.n === (version?.n ?? d.version)} isLatest={m.n === d.version} show={show} />
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 ))}
               </div>
             )}
@@ -318,6 +373,20 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
 }
 
 type PastVersion = { n: number; by: 'agent' | 'you'; at: number; why: string; title: string; body: string }
+
+function VersionRow({ v, why, isOn, isLatest, show }: { v: Draft['versions'][number]; why: string; isOn: boolean; isLatest: boolean; show: (n: number) => void }) {
+  return (
+    <button type="button" class={`link row ${isOn ? 'sel' : ''}`} aria-current={isOn ? 'true' : undefined} onClick={() => show(v.n)} style={{ display: 'flex', gap: 8, width: 'calc(100% + 12px)', fontSize: 12, padding: '4px 6px', margin: '0 -6px', borderRadius: 6 }}>
+      <span class="mono" style={{ minWidth: 30, color: isLatest ? 'var(--patina)' : 'var(--subtext0)', fontWeight: 600 }}>
+        v{v.label}
+      </span>
+      <span class="sub grow ellipsis" title={why}>
+        {why}
+      </span>
+      <span class="sub">{ago(v.at)}</span>
+    </button>
+  )
+}
 
 function Row({ name, children }: { name: string; children: ComponentChildren }) {
   return (
@@ -362,43 +431,4 @@ function FieldPick({ f, d, busy, set }: { f: FieldSpec; d: Draft; busy: boolean;
 function Labels({ d, set }: { d: Draft; set: (x: Fields) => void }) {
   const [text, setText] = useState((d.fields.labels ?? []).join(' '))
   return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} style={{ color: 'var(--text)' }} />
-}
-
-function Comment({ x }: { x: Said }) {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
-        <b style={{ color: x.who === 'You' ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
-        <span>
-          {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
-        </span>
-      </span>
-      {x.quote && (
-        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)', fontSize: 12 }}>
-          {x.quote}
-        </span>
-      )}
-      {x.text && <span style={{ whiteSpace: 'pre-wrap' }}>{x.text}</span>}
-    </div>
-  )
-}
-
-function Notes({ d, at }: { d: Draft; at: number | null }) {
-  const threads = threadsOf(d, at ?? d.version)
-  return (
-    <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
-      <h3 style={{ fontSize: 13 }}>Notes to the agent{at ? ` at v${at}` : d.state === 'filed' ? ' (closed)' : ''}</h3>
-      {!threads.length && <span class="sub" style={{ fontSize: 12 }}>{at ? `No notes yet at v${at}.` : 'Ask for a change below. Select text in the Markdown view to note one part.'}</span>}
-      {threads.map((t, i) => (
-        <article key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
-          <Comment x={t} />
-          {t.replies.map((r, k) => (
-            <div key={k} style={{ marginLeft: 6, paddingLeft: 12, borderLeft: '2px solid var(--surface1)' }}>
-              <Comment x={r} />
-            </div>
-          ))}
-        </article>
-      ))}
-    </section>
-  )
 }

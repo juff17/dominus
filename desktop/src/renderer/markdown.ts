@@ -137,6 +137,14 @@ export function blocks(markdown: string): Block[] {
   return out
 }
 
+type Unit = Block | Inline[] | Inline[][]
+export const unitKey = (unit: Unit): string => JSON.stringify(unit)
+
+export function unitsOf(markdown: string): Set<string> {
+  const units = blocks(markdown).flatMap((b): Unit[] => (b.t === 'list' ? b.items.map(i => i.c) : b.t === 'table' ? [...(b.head ? [b.head] : []), ...b.rows] : [b]))
+  return new Set(units.map(unitKey))
+}
+
 export type Tree = { ordered: boolean; items: { c: Inline[]; sub: Tree[] }[] }
 
 export function listTree(items: readonly Item[]): Tree[] {

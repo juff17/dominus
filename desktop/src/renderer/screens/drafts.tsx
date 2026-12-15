@@ -24,7 +24,7 @@ function useLayout(): ['cards' | 'list', (v: 'cards' | 'list') => void] {
 
 const tagsOf = (d: Draft): string[] => [d.repo.split('/').pop() ?? '', d.images.length ? `${d.images.length} image${d.images.length === 1 ? '' : 's'}` : '', d.notes.length ? `${d.notes.length} note${d.notes.length === 1 ? '' : 's'}` : ''].filter(Boolean)
 
-const whenOf = (d: Draft): string => `${d.version ? `v${d.version} · ` : ''}${ago(d.updatedAt)} ago`
+const whenOf = (d: Draft): string => `${d.version ? `v${d.label} · ` : ''}${ago(d.updatedAt)} ago`
 
 export function Drafts({ history, chosen }: { history: boolean; chosen?: string }) {
   const { data, error } = useDrafts()

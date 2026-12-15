@@ -1792,7 +1792,7 @@ paths:
                 body: { type: string, description: Markdown }
                 fields: { $ref: '#/components/schemas/TicketDraftFields' }
                 answering: { type: array, items: { type: string }, description: The notes this version answers }
-                reply: { type: string, description: A line to you about what changed }
+                reply: { type: string, description: "A line to you about what changed. With the title and body unchanged, it answers the notes without a new version" }
                 why: { type: string, description: A short reason shown in the versions list }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -1833,6 +1833,7 @@ paths:
               properties:
                 text: { type: string }
                 quote: { type: string, description: The part of the draft the note is about }
+                replyTo: { type: string, description: "The thread it replies in: a note's id, or v and the number of a version the agent saved, such as v1. A save that answers only replies makes a minor version" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3436,7 +3437,7 @@ components:
 
     TicketDraft:
       type: object
-      required: [id, provider, board, ask, repo, skill, images, state, createdAt, updatedAt, version, title, body, versions, fields, notes, writer, refused, filed, isUnseen]
+      required: [id, provider, board, ask, repo, skill, images, state, createdAt, updatedAt, version, label, title, body, versions, fields, notes, writer, refused, filed, isUnseen]
       properties:
         id: { type: string }
         provider: { type: string, example: jira }
@@ -3448,12 +3449,13 @@ components:
         state: { type: string, enum: [writing, ready, revising, filing, refused, filed] }
         createdAt: { type: integer }
         updatedAt: { type: integer }
-        version: { type: integer }
+        version: { type: integer, description: Counts every version. Send it back to edit or file the draft }
+        label: { type: string, description: "The version as shown, such as 2.1, empty before the first" }
         title: { type: string }
         body: { type: string, description: Markdown }
         versions:
           type: array
-          items: { type: object, required: [n, by, at, why], properties: { n: { type: integer }, by: { type: string, enum: [agent, you] }, at: { type: integer }, why: { type: string } } }
+          items: { type: object, required: [n, label, by, at, why], properties: { n: { type: integer }, label: { type: string, description: "As shown: 2, or 2.1 for a version that answers a reply" }, by: { type: string, enum: [agent, you] }, at: { type: integer }, why: { type: string } } }
         fields: { $ref: '#/components/schemas/TicketDraftFields' }
         notes:
           type: array
@@ -3465,6 +3467,7 @@ components:
               at: { type: integer }
               text: { type: string }
               quote: { type: string }
+              replyTo: { type: string, description: "The thread it replies in: a note's id, or v and a version's number" }
               answered: { type: object, required: [at, version, reply], properties: { at: { type: integer }, version: { type: integer }, reply: { type: string } } }
         writer:
           type: object

@@ -313,3 +313,9 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 .md table th, .md table td { border: 1px solid var(--surface1); padding: 5px 9px; text-align: left; vertical-align: top; }
 .md table th { background: var(--surface0); font-weight: 600; }
 .md a { color: var(--patina); }
+.md [data-changed] { border-radius: 4px; background: rgba(95, 204, 169, .14); box-shadow: 0 0 0 3px rgba(95, 204, 169, .14); }
+.version-link { color: var(--patina); font: 600 11.5px var(--font-mono); text-decoration: underline; text-underline-offset: 2px; }
+.reply-link { align-self: flex-start; color: var(--subtext0); font-size: 12px; font-weight: 600; }
+.version-link:hover, .reply-link:hover { color: var(--text); }
+.flash { animation: flash 1.6s ease-out; }
+@keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px rgba(95, 204, 169, .35); } 100% { box-shadow: 0 0 0 4px transparent; } }

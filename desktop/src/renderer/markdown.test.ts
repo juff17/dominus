@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { blocks, inline, listTree } from './markdown.ts'
+import { blocks, inline, listTree, unitsOf } from './markdown.ts'
 
 test('inline: code, bold, italics, http links and images, and escapes kept literal', () => {
   assert.deepEqual(inline('Use `a*b*c` with **bold** and *it*, see [docs](https://x.test/a)'), [
@@ -47,4 +47,10 @@ test('a checklist item stays the text [ ], as Jira shows it once filed', () => {
 test('an unclosed fence runs to the end, and a table with no rule has no header', () => {
   assert.deepEqual(blocks('```\nx'), [{ t: 'code', lang: '', v: 'x' }])
   assert.deepEqual(blocks('| a |'), [{ t: 'table', head: null, rows: [[[{ t: 'text', v: 'a' }]]] }])
+})
+
+test('units tell which lines, list items and table rows are new', () => {
+  const was = unitsOf('## A\n\n- one\n- two\n\n| h |\n|---|\n| x |')
+  const now = unitsOf('## A\n\n- one\n- two and more\n\n| h |\n|---|\n| x |\n| y |')
+  assert.equal([...now].filter(u => !was.has(u)).length, 2)
 })

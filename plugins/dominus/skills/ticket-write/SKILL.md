@@ -57,7 +57,10 @@ MCP server or CLI: only the user files it, from the desktop app.
    read it again, keep their changes, and save on top.
 6. **Wait for notes.** Call `wait_for_draft_note` with the id, again and
    again. When it brings notes, read the draft again, revise it, save it with
-   `answering`, and wait again. Stop when it says the draft is filed or gone.
+   `answering`, and wait again. A note with `replyTo` is the user's reply in a
+   thread, to an earlier note or to your message on a version: read the whole
+   thread, and change only what the reply asks. If it needs no change, save the
+   same title and body with your answer in `reply`. Stop when it says the draft is filed or gone.
 
 The body is Markdown and is filed as Jira shows it: headings, bold, italics,
 bullet and numbered lists, tables, inline code, code blocks and links. Keep to
