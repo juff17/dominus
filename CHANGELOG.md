@@ -1,9 +1,10 @@
 # Changelog
 
 What changed in each release. Don't edit this file for a new change: add a file to `changelog.d/`
-named for the change, such as `changelog.d/close-ticket-writers.md`, with its bullets in it.
-`scripts/release.sh` gathers those files into the release's section here, uses the section as the
-GitHub Release's notes, and deletes them.
+named for the change, such as `changelog.d/close-ticket-writers.md`, in the format the README's
+Changelog section shows.
+`scripts/release.sh` merges those files into the release's section here, uses the section as the
+GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
 ## [0.2.0] - 2026-12-14
 

@@ -11,6 +11,7 @@ import { Monitors } from './screens/monitors.tsx'
 import { Nav } from './screens/nav.tsx'
 import { NewAgent } from './screens/newagent.tsx'
 import { Palette } from './screens/palette.tsx'
+import { ReleaseNotes } from './screens/releasenotes.tsx'
 import { Session } from './screens/session.tsx'
 import { Settings } from './screens/settings.tsx'
 import { TermPanel } from './screens/termpanel.tsx'
@@ -106,6 +107,7 @@ function App() {
         <TermPanel />
         {dialog === 'newAgent' && <NewAgent />}
         {dialog === 'palette' && <Palette />}
+        {dialog === 'releaseNotes' && update && <ReleaseNotes {...update} />}
         {question && <AskDialog key={question.text} q={question} />}
         <div class="toasts">
           {update && warning?.kind !== 'skew' && <UpdateNotice {...update} />}

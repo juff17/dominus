@@ -50,8 +50,8 @@ repos:
         entry: ./test.sh unit
         language: system
         pass_filenames: false
-        files: ^(backend/|theme/|install/walkthrough/|desktop/src/|scripts/|tests/(harness\.mjs|fixtures/))
-        exclude: \.md$
+        files: ^(backend/|theme/|install/walkthrough/|desktop/src/|scripts/|changelog\.d/|tests/(harness\.mjs|fixtures/))
+        exclude: ^(?!changelog\.d/).*\.md$
       - id: plugin-version
         name: plugin versions
         entry: tests/plugin-version.sh

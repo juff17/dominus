@@ -48,3 +48,17 @@ test('an unclosed fence runs to the end, and a table with no rule has no header'
   assert.deepEqual(blocks('```\nx'), [{ t: 'code', lang: '', v: 'x' }])
   assert.deepEqual(blocks('| a |'), [{ t: 'table', head: null, rows: [[[{ t: 'text', v: 'a' }]]] }])
 })
+
+test('an indented line under a bullet continues it, bold and all; an unindented one starts a paragraph', () => {
+  const b = blocks('- **Two\n  words.** More\n  text.\n- next\nafter')
+  assert.deepEqual(b, [
+    {
+      t: 'list',
+      items: [
+        { depth: 0, ordered: false, c: [{ t: 'b', c: [{ t: 'text', v: 'Two words.' }] }, { t: 'text', v: ' More text.' }] },
+        { depth: 0, ordered: false, c: [{ t: 'text', v: 'next' }] },
+      ],
+    },
+    { t: 'p', lines: [[{ t: 'text', v: 'after' }]] },
+  ])
+})

@@ -19,6 +19,7 @@ const FENCE = /^\s*(```|~~~)\s*([\w+-]*)\s*$/
 const HEADING = /^(#{1,6})\s+(.*)$/
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const NUMBERED = /^(\s*)\d+[.)]\s+(.*)$/
+const WRAPPED = /^\s{2,}\S/
 const TABLE_ROW = /^\s*\|(.*)\|\s*$/
 const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
 const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
@@ -84,6 +85,7 @@ export function blocks(markdown: string): Block[] {
   const out: Block[] = []
   let para: Inline[][] | null = null
   let list: Item[] | null = null
+  let item = ''
   const end = () => {
     if (para) out.push({ t: 'p', lines: para })
     if (list) out.push({ t: 'list', items: list })
@@ -126,7 +128,14 @@ export function blocks(markdown: string): Block[] {
     if (li) {
       if (para) end()
       list ??= []
+      item = li[2]
       list.push({ depth: depthOf(li[1]), ordered: !!n, c: inline(li[2]) })
+      continue
+    }
+    const last = list?.at(-1)
+    if (last && WRAPPED.test(line)) {
+      item += ` ${line.trim()}`
+      last.c = inline(item)
       continue
     }
     if (list) end()

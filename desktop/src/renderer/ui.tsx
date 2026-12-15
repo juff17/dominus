@@ -300,6 +300,7 @@ export function Scrim({ close, style }: { close: () => void; style?: Record<stri
       const stops = [...dialog.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], [tabindex]')].filter(el => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && el.getClientRects().length > 0)
       if (!stops.length) return
       const at = stops.indexOf(document.activeElement as HTMLElement)
+      if (at === -1 && document.activeElement !== dialog && dialog.contains(document.activeElement)) return
       const to = e.shiftKey ? (at <= 0 ? stops.length - 1 : -1) : at === -1 || at === stops.length - 1 ? 0 : -1
       if (to === -1) return
       e.preventDefault()

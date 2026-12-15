@@ -15,6 +15,7 @@ export const currentLink = (root: string): string => join(root, 'current')
 export const versionsDir = (root: string): string => join(root, 'versions')
 export const versionDir = (root: string, name: string): string => join(versionsDir(root), name)
 export const binLink = (env: Env = process.env): string => join(home(env), '.local', 'bin', 'dominus')
+export const changelogUrl = (version: string): string => `https://raw.githubusercontent.com/juff17/dominus/v${version}/CHANGELOG.md`
 export const latestUrl = (env: Env = process.env): string => env.DOMINUS_LATEST_URL || LATEST_URL
 
 export type Version = readonly [number, number, number]
