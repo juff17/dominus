@@ -179,7 +179,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               </div>
             )}
           </div>
-          <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
+          <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <button type="button" class="b b-fill" style={{ height: 34, fontSize: 13 }} disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
@@ -242,7 +242,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                     {d.repo ? ` · ${home(d.repo)}` : ''}
                   </span>
                 </span>
-                {writer && (
+                {writer && (d.writer.state === 'working' || d.writer.state === 'needs') && (
                   <button type="button" class="b b-line" onClick={() => void openAgent(writer)}>
                     Open
                   </button>
@@ -327,34 +327,58 @@ function Labels({ d, set }: { d: Draft; set: (x: Fields) => void }) {
   return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} style={{ color: 'var(--text)' }} />
 }
 
+type Said = { at: number; who: 'You' | 'Agent'; text: string; quote: string; tail: string }
+type Thread = Said & { replies: Said[] }
+
+function threadsOf(d: Draft): Thread[] {
+  const answered = new Set(d.notes.flatMap(n => (n.answered ? [n.answered.version] : [])))
+  const why = (n: number) => d.versions.find(v => v.n === n)?.why ?? ''
+  const notes: Thread[] = d.notes.map(n => ({
+    at: n.at,
+    who: 'You',
+    text: n.text,
+    quote: n.quote ?? '',
+    tail: n.answered ? '' : 'waiting for the agent',
+    replies: n.answered ? [{ at: n.answered.at, who: 'Agent', text: n.answered.reply || why(n.answered.version), quote: '', tail: `made v${n.answered.version}` }] : [],
+  }))
+  const own: Thread[] = d.versions.filter(v => v.by === 'agent' && v.why && !answered.has(v.n)).map(v => ({ at: v.at, who: 'Agent', text: v.why, quote: '', tail: `made v${v.n}`, replies: [] }))
+  return [...notes, ...own].sort((a, b) => a.at - b.at)
+}
+
+function Comment({ x }: { x: Said }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
+        <b style={{ color: x.who === 'You' ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
+        <span>
+          {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
+        </span>
+      </span>
+      {x.quote && (
+        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)', fontSize: 12 }}>
+          {x.quote}
+        </span>
+      )}
+      {x.text && <span style={{ whiteSpace: 'pre-wrap' }}>{x.text}</span>}
+    </div>
+  )
+}
+
 function Notes({ d }: { d: Draft }) {
-  const said = d.versions.filter(v => v.by === 'agent' && v.why).map(v => ({ at: v.at, who: 'Agent' as const, text: v.why, quote: '', tail: `made v${v.n}` }))
-  const items = [
-    ...d.notes.flatMap(n => [
-      { at: n.at, who: 'You' as const, text: n.text, quote: n.quote ?? '', tail: n.answered ? '' : 'waiting for the agent' },
-      ...(n.answered?.reply ? [{ at: n.answered.at, who: 'Agent' as const, text: n.answered.reply, quote: '', tail: `made v${n.answered.version}` }] : []),
-    ]),
-    ...said,
-  ].sort((a, b) => a.at - b.at)
+  const threads = threadsOf(d)
   return (
     <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
       <h3 style={{ fontSize: 13 }}>Notes to the agent{d.state === 'filed' ? ' (closed)' : ''}</h3>
-      {!items.length && <span class="sub" style={{ fontSize: 12 }}>Ask for a change below. Select text in the Markdown view to note one part.</span>}
-      {items.map((x, i) => (
-        <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '9px 12px', borderRadius: 10, background: x.who === 'You' ? 'var(--crust)' : '#141a19', border: '1px solid var(--surface0)' }}>
-          <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
-            <b style={{ color: x.who === 'You' ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
-            <span>
-              {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
-            </span>
-          </span>
-          {x.quote && (
-            <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)', fontSize: 12 }}>
-              {x.quote}
-            </span>
-          )}
-          <span style={{ whiteSpace: 'pre-wrap' }}>{x.text}</span>
-        </div>
+      {!threads.length && <span class="sub" style={{ fontSize: 12 }}>Ask for a change below. Select text in the Markdown view to note one part.</span>}
+      {threads.map((t, i) => (
+        <article key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
+          <Comment x={t} />
+          {t.replies.map((r, k) => (
+            <div key={k} style={{ marginLeft: 6, paddingLeft: 12, borderLeft: '2px solid var(--surface1)' }}>
+              <Comment x={r} />
+            </div>
+          ))}
+        </article>
       ))}
     </section>
   )
