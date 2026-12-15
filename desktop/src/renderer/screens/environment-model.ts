@@ -1,4 +1,4 @@
-export type Variable = { name: string; isSecret: boolean; value?: string }
+type Variable = { name: string; isSecret: boolean; value?: string }
 export type Environment = { id: string; name: string; instructions: string; variables: Variable[] }
 export type Environments = { environments: Environment[]; store: 'keyring' | 'file'; hasKeyring: boolean }
 
