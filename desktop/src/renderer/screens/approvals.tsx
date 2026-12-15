@@ -229,6 +229,7 @@ function Names({ work, order }: { work: Work; order: NameField[] }) {
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
   const nameOrder = orderOf(useSetting('approvals.groupBy'))
+  const mustView = useSetting('approvals.requireViewed') !== false
   const { data: fetched, error, reload } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
   const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
   const setBody = (text: string) => {
@@ -342,6 +343,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const i = list.findIndex(x => x.id === id)
   const agent = snapshot?.agents.find(a => a.id === p.agentId)
   const allViewed = !p.push || (!!diff.data && !diff.error && files.every(f => viewed.has(f.path)))
+  const canApprove = allViewed || !mustView
   const failed = p.status === 'failed'
   const sending = useRef(false)
   const settle = async (send: () => Promise<{ isOk: boolean }>) => {
@@ -408,13 +410,11 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
         <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
           {p.push && !diff.data ? (
-            <span style={{ color: 'var(--yellow)' }}>{diff.error ? 'The diff could not be read, so this can’t be approved.' : 'Reading the diff… Approve unlocks once every file is ticked Viewed.'}</span>
+            <span style={{ color: 'var(--yellow)' }}>{diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : `Reading the diff…${mustView ? ' Approve unlocks once every file is ticked Viewed.' : ''}`}</span>
           ) : p.push && files.length ? (
             <>
-              <span style={{ color: allViewed ? 'var(--green)' : 'var(--yellow)' }}>
-                {files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.
-              </span>{' '}
-              {allViewed ? '' : 'Approve unlocks once every file is ticked Viewed.'}
+              <span style={{ color: allViewed ? 'var(--green)' : mustView ? 'var(--yellow)' : undefined }}>{files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.</span>{' '}
+              {canApprove ? '' : 'Approve unlocks once every file is ticked Viewed.'}
             </>
           ) : (
             ''
@@ -444,12 +444,12 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           </button>
         )}
         {p.canAlways && !p.notice && (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning || !allViewed} onClick={() => void approve(true)}>
+          <button type="button" class="b b-line" disabled={busy || p.isRunning || !canApprove} onClick={() => void approve(true)}>
             Approve always
           </button>
         )}
         {!p.notice && (
-        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !allViewed || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
+        <button type="button" class="b b-fill" disabled={busy || p.isRunning || !canApprove || (p.status === 'pending' && p.push !== null && p.push.commits.length > 0 && drop.size === p.push.commits.length)} onClick={() => void approve(false)}>
           {p.isRunning || busy ? 'Running…' : failed ? 'Try again' : (VERB[p.kind] ?? 'Approve')}
         </button>
         )}

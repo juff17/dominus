@@ -8,6 +8,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
 - Opening an older version of a ticket draft shows its notes as they stood at that version: v1 has
   only the agent's first comment, v2 adds your note and the reply that made it. Sending a note from
   an older version takes you back to the latest.
+- Settings › Approvals has View every file before a push, on. Turned off, a push or a new PR or MR
+  can be approved right away, without ticking every changed file Viewed.
 - Settings › Agents has Close ticket writers once their ticket is filed, off. Submitting a draft to
   Jira then closes the session that wrote it, as soon as it's idle.
 - The Todo screen always lists every repo's todos: the All repos / This repo switch is gone. Group by

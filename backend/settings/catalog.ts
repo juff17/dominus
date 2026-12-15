@@ -211,6 +211,8 @@ const DEFINED = [
   define('approvals', 'monitors', [
     head('list'),
     order('approvals.groupBy', ['mr', 'ticket', 'branch']),
+    head('review'),
+    bool('approvals.requireViewed', true),
     head('autoApprove'),
     choice('approvals.retry', ASK_AGENT, 'ask'),
     choice('approvals.pipelineRetry', ASK_AGENT, 'auto'),
