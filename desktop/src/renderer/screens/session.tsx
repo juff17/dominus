@@ -135,8 +135,9 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   }, [tab])
   const [details, setDetails] = useState(false)
   useEscape(() => setDetails(false))
+  useEffect(() => setDetails(false), [tab])
+  const isDocked = tab !== 'changes' && tab !== 'diagrams'
   const diagrams = useApi<{ diagrams: Diagram[] }>(ended ? null : `/v1/agents/${enc(a.id)}/diagrams`)
-  const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
   const s = a.isStopped ? STATE.stopped : STATE[a.state]
   const ndiagrams = diagrams.data?.diagrams.length ?? 0
   const [view, setView] = useState<ChangeView>({ space: false })
@@ -172,54 +173,22 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
               {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
             </span>
           </span>
-          {a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⑂ {a.branch}</span>}
-          {!a.worktree && a.branch && <span class="chip" style={{ color: 'var(--text)' }}>⎇ {a.branch}</span>}
           <span class="grow" />
-          {ticket?.url && (
-            <button type="button" class="b b-line" aria-label={`Open ${ticket.key} in Jira`} title={`Open ${ticket.key} in Jira`} onClick={() => void D().open.url(ticket.url as string).then(opened)}>
-              Jira ↗
-            </button>
-          )}
-          {(a.prs ?? []).map(p => {
-            const kind = p.forge === 'gl' ? 'MR' : 'PR'
-            const what = `${kind} ${p.ref}`
-            return (
-              <button type="button" key={p.url} class="b b-line" data-testid="session-pr" aria-label={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)}>
-                {kind} ↗
-              </button>
-            )
-          })}
-          <button type="button" class="b b-line" onClick={() => void D().open.path(a.cwd).then(opened)}>
-            Open folder
-          </button>
-          <button type="button" class="b b-line" onClick={() => void D().open.editor(a.cwd).then(opened)}>
-            Editor
-          </button>
-          {tab !== 'changes' && tab !== 'diagrams' && (
-            <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
-              Details
-            </button>
-          )}
-          {ended ? null : (a.pane || a.jobId) && (
-            <button type="button" class="b b-line" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)}>
-              Show in terminal
-            </button>
-          )}
           {ended ? null : a.isStopped ? (
             <button type="button" class="b b-accent" onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/restart`)}>
               Restart
             </button>
           ) : (
-            <button
-              type="button"
-              class="b b-danger"
-              disabled={!canStop(a)}
-              title={busy(a) ? 'Only Done and Idle agents close from here' : !a.pane && !a.jobId ? 'It runs outside the hub: close it where it runs' : undefined}
-              onClick={() => void stopAgent(a, askFirst)}
-            >
-              Stop
-            </button>
+            canStop(a) && (
+              <button type="button" class="icon-btn" aria-label="Stop" title={a.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(a, askFirst)} style={{ color: 'var(--red)' }}>
+                <Icon d={ICON.stop} size={14} width={2} />
+              </button>
+            )
           )}
+          <button type="button" class={`b b-line ${isDocked ? 'only-narrow' : ''}`} aria-expanded={details} onClick={() => setDetails(d => !d)}>
+            <Icon d={ICON.panel} size={14} width={2} />
+            Details
+          </button>
         </header>
         <div role="tablist" aria-label="Session views" class="tabs" style={{ padding: '0 18px' }}>
           <button type="button" role="tab" class="tab" aria-selected={tab === 'terminal'} onClick={() => setTab('terminal')}>
@@ -242,7 +211,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
-      {tab !== 'changes' && tab !== 'diagrams' && <Inspector a={a} ticket={ticket} open={details} close={() => setDetails(false)} />}
+      <Inspector a={a} ticket={ticket} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />
     </>
   )
 }
@@ -331,11 +300,47 @@ function useTicketOf(a: Agent): TicketOf | null {
 
 const ROLE: Record<string, string> = { work: 'worker', review: 'reviewer', test: 'tester' }
 
-function Inspector({ a, ticket, open, close }: { a: Agent; ticket: TicketOf | null; open: boolean; close: () => void }) {
+function OpenRow({ icon, label, end, name, title, testId, onClick }: { icon: string; label: string; end?: string; name?: string; title?: string; testId?: string; onClick: () => void }) {
+  return (
+    <button type="button" class="link row open-row" aria-label={name} title={title ?? name} data-testid={testId} onClick={onClick}>
+      <Icon d={icon} size={14} width={2} color="var(--subtext0)" />
+      <span class="ellipsis grow">{label}</span>
+      {end && (
+        <span class="sub" style={{ fontSize: 12 }}>
+          {end}
+        </span>
+      )}
+    </button>
+  )
+}
+
+function OpenList({ a, ticket, ended }: { a: Agent; ticket: TicketOf | null; ended: boolean }) {
+  const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
+  return (
+    <section aria-label="Open" style={{ display: 'flex', flexDirection: 'column' }}>
+      <span class="sub" style={{ padding: '0 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+        OPEN
+      </span>
+      {ticket?.url && <OpenRow icon={ICON.tickets} label={ticket.key} end="Jira ↗" name={`Open ${ticket.key} in Jira`} onClick={() => void D().open.url(ticket.url as string).then(opened)} />}
+      {(a.prs ?? []).map(p => {
+        const isGitlab = p.forge === 'gl'
+        const what = `${isGitlab ? 'MR' : 'PR'} ${p.ref}`
+        return <OpenRow key={p.url} testId="session-pr" icon={ICON.pr} label={what} end={isGitlab ? 'GitLab ↗' : 'GitHub ↗'} name={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)} />
+      })}
+      <OpenRow icon={ICON.code} label="Editor" onClick={() => void D().open.editor(a.cwd).then(opened)} />
+      <OpenRow icon={ICON.folder} label="Open folder" onClick={() => void D().open.path(a.cwd).then(opened)} />
+      {!ended && (a.pane || a.jobId) && (
+        <OpenRow icon={ICON.terminal} label="Show in terminal" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)} />
+      )}
+    </section>
+  )
+}
+
+function Inspector({ a, ticket, ended, isDocked, open, close }: { a: Agent; ticket: TicketOf | null; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
   const ctx = Math.round(ctxPct(a))
   return (
-    <aside class={`stack inspector ${open ? 'open drawer' : ''}`} aria-label="Inspector">
-      <button type="button" class="icon-btn only-narrow" aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
+    <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${open ? 'open drawer' : ''}`} aria-label="Inspector">
+      <button type="button" class={`icon-btn ${isDocked ? 'only-narrow' : ''}`} aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
         <Icon d={ICON.close} size={14} width={2} />
       </button>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
@@ -347,6 +352,7 @@ function Inspector({ a, ticket, open, close }: { a: Agent; ticket: TicketOf | nu
           </span>
         </span>
       </div>
+      <OpenList a={a} ticket={ticket} ended={ended} />
       <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
         <dt class="sub">Model</dt>
         <dd style={{ margin: 0 }}>{a.model || 'default'}</dd>

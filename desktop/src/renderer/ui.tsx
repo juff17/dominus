@@ -21,6 +21,10 @@ export const ICON = {
   lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',
   note: 'M4 5h16v11H10l-4 3.5V16H4zM8 9h8M8 12.5h5',
   terminal: 'M4 6l6 6-6 6M12 18h8',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5',
+  pr: 'M6 8v12M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 16V9a3 3 0 0 0-3-3h-4M18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
+  stop: 'M7 7h10v10H7z',
+  panel: 'M4 5h16v14H4zM15 5v14',
 }
 
 export const NOTE = { color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }
