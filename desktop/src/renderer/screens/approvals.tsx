@@ -552,12 +552,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                     </label>
                   ))}
                 </section>
-                <section aria-label="Command" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <h3 style={{ fontSize: 13 }}>Command</h3>
-                  <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
-                    {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
-                  </code>
-                </section>
+                {!p.open && (
+                  <section aria-label="Command" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    <h3 style={{ fontSize: 13 }}>Command</h3>
+                    <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
+                      {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
+                    </code>
+                  </section>
+                )}
               </div>
               <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
