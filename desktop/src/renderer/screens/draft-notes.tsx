@@ -16,7 +16,7 @@ function Comment({ x, isFlashed, show }: { x: Said; isFlashed: boolean; show: Sh
           {made && (
             <>
               {' · made '}
-              <button type="button" class="link version-link" aria-label={`Show what changed in v${made.label}`} onClick={() => show(made.n)}>
+              <button type="button" class="link version-link" aria-label={`Open v${made.label}`} onClick={() => show(made.n)}>
                 v{made.label}
               </button>
             </>

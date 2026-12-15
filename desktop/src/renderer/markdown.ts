@@ -137,24 +137,16 @@ export function blocks(markdown: string): Block[] {
   return out
 }
 
-type Unit = Block | Inline[] | Inline[][]
-export const unitKey = (unit: Unit): string => JSON.stringify(unit)
+export type Tree<T extends Item = Item> = { ordered: boolean; items: { item: T; sub: Tree<T>[] }[] }
 
-export function unitsOf(markdown: string): Set<string> {
-  const units = blocks(markdown).flatMap((b): Unit[] => (b.t === 'list' ? b.items.map(i => i.c) : b.t === 'table' ? [...(b.head ? [b.head] : []), ...b.rows] : [b]))
-  return new Set(units.map(unitKey))
-}
-
-export type Tree = { ordered: boolean; items: { c: Inline[]; sub: Tree[] }[] }
-
-export function listTree(items: readonly Item[]): Tree[] {
-  const top: Tree[] = []
-  const stack: { depth: number; tree: Tree }[] = []
+export function listTree<T extends Item>(items: readonly T[]): Tree<T>[] {
+  const top: Tree<T>[] = []
+  const stack: { depth: number; tree: Tree<T> }[] = []
   for (const item of items) {
     while (stack.length && stack[stack.length - 1].depth > item.depth) stack.pop()
     let here = stack[stack.length - 1]
     if (!here || here.depth < item.depth) {
-      const tree: Tree = { ordered: item.ordered, items: [] }
+      const tree: Tree<T> = { ordered: item.ordered, items: [] }
       const parent = here?.tree.items.at(-1)
       if (parent) parent.sub.push(tree)
       else top.push(tree)
@@ -162,14 +154,14 @@ export function listTree(items: readonly Item[]): Tree[] {
       stack.push(here)
     } else if (here.tree.ordered !== item.ordered) {
       stack.pop()
-      const tree: Tree = { ordered: item.ordered, items: [] }
+      const tree: Tree<T> = { ordered: item.ordered, items: [] }
       const parent = stack[stack.length - 1]?.tree.items.at(-1)
       if (parent) parent.sub.push(tree)
       else top.push(tree)
       here = { depth: item.depth, tree }
       stack.push(here)
     }
-    here.tree.items.push({ c: item.c, sub: [] })
+    here.tree.items.push({ item, sub: [] })
   }
   return top
 }

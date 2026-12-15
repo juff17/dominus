@@ -4,10 +4,10 @@ import { D, act, ago, call, currentNav, enc, home, openAgent, opened, useApi, us
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { Shots } from './shots.tsx'
 import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
-import { Markdown } from './draft-markdown.tsx'
+import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
 import { historyOf, madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
-import { unitsOf } from '../markdown.ts'
+import { diffMarkdown } from '../markdowndiff.ts'
 
 export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const { snapshot } = useLive()
@@ -18,10 +18,9 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const [body, setBody] = useState(d.body)
   const [base, setBase] = useState(d.version)
   const [quote, setQuote] = useState('')
-  const [shown, setShown] = useState<{ n: number } | null>(null)
+  const [shown, setShown] = useState<number | null>(null)
+  const [diffed, setDiffed] = useState<number | null>(null)
   const [flashed, setFlashed] = useState('')
-  const isJumping = useRef(false)
-  const latest = useRef(d.version)
   const pane = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
   const [busy, once] = useOnce()
@@ -39,8 +38,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
   const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields').data
-  const at = shown ? d.versions.findIndex(v => v.n === shown.n) : -1
-  const version = at >= 0 ? d.versions[at] : null
+  const version = d.versions.find(v => v.n === shown) ?? d.versions.find(v => v.n === d.version)
   const viewing = version && version.n !== d.version ? version.n : null
   const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
   const fetched = useApi<PastVersion>(viewing ? versionPath(viewing) : null).data
@@ -52,24 +50,18 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     el.addEventListener('mouseup', pick)
     return () => el.removeEventListener('mouseup', pick)
   }, [isFiled, view, d.version, viewing, past?.n])
-  const priorN = version?.from || null
-  const prior = useApi<PastVersion>(priorN ? versionPath(priorN) : null).data
-  const shownBody = viewing ? past?.body : d.body
-  const before = useMemo(() => (version && prior ? unitsOf(prior.body) : null), [version?.n, prior?.body])
-  const isShownReady = !!version && shownBody !== undefined && (!priorN || !!prior)
-  const isNothingNew = useMemo(() => !!before && shownBody !== undefined && [...unitsOf(shownBody)].every(u => before.has(u)), [before, shownBody])
+  const prior = d.versions.find(v => v.n === version?.from)
+  const isDiff = !!prior && diffed === version?.n
+  const { data: before, error: beforeErr } = useApi<PastVersion>(isDiff ? versionPath(prior.n) : null)
+  const now = viewing ? past : d
+  const diff = useMemo(() => (now ? diffMarkdown(before?.body ?? now.body, now.body) : null), [before?.body, now?.body])
+  const isRetitled = !!before && !!now && before.title !== now.title
+  const added = (diff?.added ?? 0) + (isRetitled ? 1 : 0)
+  const removed = (diff?.removed ?? 0) + (isRetitled ? 1 : 0)
+  const isDiffReady = !!before && !!now
   useEffect(() => {
-    if (!isShownReady || !isJumping.current) return
-    isJumping.current = false
-    const changed = pane.current?.querySelector('[data-changed]')
-    if (changed) changed.scrollIntoView({ block: 'center' })
-    else pane.current?.scrollTo({ top: 0 })
-  }, [shown, isShownReady])
-  useEffect(() => {
-    const was = latest.current
-    latest.current = d.version
-    if (was !== d.version) setShown(s => (s?.n === was || s?.n === d.version ? null : s))
-  }, [d.version])
+    if (isDiffReady) pane.current?.querySelector('.diff-add, .diff-del')?.scrollIntoView({ block: 'nearest' })
+  }, [isDiffReady])
   useEffect(() => {
     if (!flashed) return
     pane.current?.querySelector(`[data-say="${flashed}"]`)?.scrollIntoView({ block: 'center' })
@@ -77,10 +69,19 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     return () => clearTimeout(t)
   }, [flashed])
   const show = (n: number) => {
-    isJumping.current = true
     setQuote('')
     setView('preview')
-    setShown({ n })
+    setShown(n === d.version ? null : n)
+    setDiffed(null)
+    pane.current?.scrollTo({ top: 0 })
+  }
+  const toggleDiff = () => {
+    setView('preview')
+    setDiffed(isDiff ? null : (version?.n ?? null))
+  }
+  const pickView = (to: 'preview' | 'markdown') => {
+    setView(to)
+    setDiffed(null)
   }
   const threads = threadsOf(d)
   const notesThen = threadsOf(d, version?.n ?? d.version)
@@ -99,12 +100,10 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
       if (r.isOk) {
         setNote('')
         setQuote('')
-        if (!viewing) setShown(null)
       }
     })
   const reply = async (replyTo: string, text: string): Promise<boolean> => {
     const r = await once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text, replyTo, ...from }))
-    if (r?.isOk && !viewing) setShown(null)
     return r?.isOk === true
   }
   const restore = () =>
@@ -150,7 +149,12 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {STATE[d.state].glyph} {STATE[d.state].name}
           </span>
           <span class="grow" />
-          {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />}
+          {version && (
+            <button type="button" class={`b ${isDiff ? 'b-accent' : 'b-line'}`} disabled={!prior} onClick={toggleDiff} title={prior ? `Compare v${version.label} with v${prior.label}` : `v${version.label} is the first version`}>
+              {isDiff ? 'Hide diff' : 'Show diff'}
+            </button>
+          )}
+          {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={pickView} />}
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
@@ -180,27 +184,36 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 </button>
               </div>
             )}
-            {version && (
+            {version && (viewing || isDiff) && (
               <div style={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)', boxShadow: '0 -18px 0 var(--base)' }}>
                 <span class="grow" style={{ fontSize: 12 }}>
-                  {viewing ? `Viewing v${version.label}. The current version is v${d.label}.${isFiled ? '' : ` From here, a reply makes v${nextMinor(d.versions, version.label)} and a new note makes v${nextMajor(d.versions)}.`}` : !priorN ? `v${version.label} is the first version.` : `Showing what changed in v${version.label}.`}
-                  {isNothingNew ? ' It added no new text to the body.' : ''}
+                  {viewing && `Viewing v${version.label}. The current version is v${d.label}.${isFiled ? '' : ` From here, a reply makes v${nextMinor(d.versions, version.label)} and a new note makes v${nextMajor(d.versions)}.`}`}
+                  {isDiff && (
+                    <span style={{ display: 'block' }}>
+                      {beforeErr ? (
+                        `Couldn't load v${prior.label}: ${beforeErr}`
+                      ) : !isDiffReady ? (
+                        `Loading v${prior.label}…`
+                      ) : added + removed === 0 ? (
+                        `The title and text are the same as in v${prior.label}.`
+                      ) : (
+                        <>
+                          Changes since v{prior.label} <b style={{ color: 'var(--patina)' }}>+{added}</b> <b style={{ color: 'var(--red)' }}>−{removed}</b>
+                        </>
+                      )}
+                    </span>
+                  )}
                 </span>
-                {cause && (
+                {isDiff && cause && (
                   <button type="button" class="b b-line" onClick={() => setFlashed(cause.key)}>
                     See the note
                   </button>
                 )}
-                <button
-                  type="button"
-                  class="b b-line"
-                  onClick={() => {
-                    setShown(null)
-                    if (viewing) setQuote('')
-                  }}
-                >
-                  {viewing ? `Back to v${d.label}` : 'Hide changes'}
-                </button>
+                {viewing && (
+                  <button type="button" class="b b-line" onClick={() => show(d.version)}>
+                    Back to v{d.label}
+                  </button>
+                )}
                 {viewing && !isFiled && (
                   <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
                     Restore as v{nextMajor(d.versions)}
@@ -208,17 +221,8 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 )}
               </div>
             )}
-            {viewing ? (
-              past ? (
-                <>
-                  <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{past.title}</h2>
-                  <div ref={text}>
-                    <Markdown text={past.body} d={d} before={before} />
-                  </div>
-                </>
-              ) : (
-                <Empty>Loading v{version?.label}…</Empty>
-              )
+            {viewing && !past ? (
+              <Empty>Loading v{version?.label}…</Empty>
             ) : !d.version ? (
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === 'markdown' && !isFiled ? (
@@ -250,9 +254,16 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               </>
             ) : (
               <>
-                <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{d.title}</h2>
+                {isRetitled && (
+                  <h2 class={diffClass('del')} style={{ fontSize: 20, lineHeight: '27px' }}>
+                    {before.title}
+                  </h2>
+                )}
+                <h2 class={diffClass(isRetitled ? 'add' : undefined)} style={{ fontSize: 20, lineHeight: '27px' }}>
+                  {now?.title}
+                </h2>
                 <div ref={text}>
-                  <Markdown text={d.body} d={d} before={version ? before : null} />
+                  <Markdown blocks={diff?.blocks ?? []} d={d} />
                 </div>
               </>
             )}
