@@ -24,3 +24,8 @@ test('the selected agent stays in sight when it would be hidden', () => {
   assert.equal(r.hidden, 2)
   assert.deepEqual(ids(folded(rows(6), 'a1', false)), ['a0', 'a1', 'a2'])
 })
+
+test('a group can show more than three at first', () => {
+  assert.deepEqual(folded(rows(7), undefined, false, 5), { shown: rows(5), hidden: 2 })
+  assert.deepEqual(folded(rows(5), undefined, false, 5), { shown: rows(5), hidden: 0 })
+})

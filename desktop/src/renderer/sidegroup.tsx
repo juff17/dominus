@@ -1,0 +1,57 @@
+import type { ComponentChildren } from 'preact'
+import { useState } from 'preact/hooks'
+import { FIRST, folded } from './fold.ts'
+
+const keyOf = (id: string) => `dominus.sessions.group.${id}`
+
+type Props<T extends { id: string }> = {
+  id: string
+  name: string
+  color: string
+  rows: readonly T[]
+  count?: number
+  selected?: string
+  isSearching: boolean
+  isShutAtFirst?: boolean
+  isTail?: boolean
+  first?: number
+  more?: string
+  empty?: string
+  children: (row: T) => ComponentChildren
+}
+
+export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, selected, isSearching, isShutAtFirst = false, isTail = false, first = FIRST, more = 'more', empty, children }: Props<T>) {
+  const [isExpanded, setExpanded] = useState(() => (localStorage.getItem(keyOf(id)) ?? (isShutAtFirst ? 'shut' : 'open')) === 'open')
+  const [isAll, setAll] = useState(false)
+  const isOpen = isExpanded || isSearching
+  const { shown, hidden } = folded(rows, selected, isSearching || isAll, first)
+  const toggle = () => {
+    if (isSearching) return
+    localStorage.setItem(keyOf(id), isExpanded ? 'shut' : 'open')
+    setExpanded(!isExpanded)
+  }
+  return (
+    <div class={`side-group ${isTail ? 'tail' : ''}`} data-group={id}>
+      <button type="button" class="link side-group-head" aria-expanded={isOpen} onClick={toggle} style={{ color }}>
+        <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', transform: isOpen ? undefined : 'rotate(-90deg)' }}>
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+        <span class="grow">{name}</span>
+        <span class="mono" style={{ fontWeight: 400 }}>
+          {count}
+        </span>
+      </button>
+      {isOpen && shown.map(children)}
+      {isOpen && !rows.length && empty && (
+        <span class="sub" style={{ padding: '4px 8px', fontSize: 12 }}>
+          {empty}
+        </span>
+      )}
+      {isOpen && !isSearching && (hidden > 0 || (isAll && rows.length > first)) && (
+        <button type="button" class="link more-btn" aria-expanded={isAll} onClick={() => setAll(!isAll)}>
+          {isAll ? 'Show fewer' : `Show ${hidden} ${more}`}
+        </button>
+      )}
+    </div>
+  )
+}
