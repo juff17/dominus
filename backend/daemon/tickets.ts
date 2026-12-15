@@ -10,6 +10,7 @@ import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '..
 import type { BoardChoice } from '../services/tickets/tracker.ts'
 import { STARTING_MS, type TicketsModel, agentsOf, missing, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
 import { type Rule, ruleOf } from '../services/tickets/rules.ts'
+import { CONTEXT_MAX } from '../services/tickets/context.ts'
 import { actionBody, agentsPart, type Context } from './context.ts'
 import { Problem, type Route, bool, conflict, invalid, notFound, objectBody, ok, oneOf, route, str } from './http.ts'
 
@@ -163,6 +164,14 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       })
     }),
 
+    route('GET', '/v1/tickets/{ticketKey}/context', 'read', req => {
+      const key = req.params.ticketKey
+      if (!ticketOf(k.m.board, key)) throw notFound(t('desktop.api.ticketGone'))
+      const role = oneOf({ role: req.query.get('role') ?? undefined }, 'role', ROLES, true) as Role
+      k.svc.agents()
+      return ok({ max: CONTEXT_MAX, chips: k.svc.chips(key, role) })
+    }),
+
     route('POST', '/v1/tickets/{ticketKey}/agents', 'spawn', async req => {
       const key = req.params.ticketKey
       const ticket = k.m.board ? [...k.m.board.unassigned, ...k.m.board.mine].find(x => x.key === key) : undefined
@@ -171,14 +180,16 @@ export function ticketRoutes(ctx: Context, k: Tickets): Route[] {
       const role = oneOf(o, 'role', ROLES, true) as Role
       const fix = bool(o, 'isFix') ?? false
       if (role === 'work' && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
+      const context = str(o, 'context') ?? ''
+      if (context.length > CONTEXT_MAX) throw invalid('context', `context is at most ${CONTEXT_MAX} characters`)
       if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)
       if (has) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
       const link = k.m.links[key]?.[role]
       if (link && Date.now() - link.at < STARTING_MS) throw conflict('starting', t('desktop.api.ticketStarting', { role }))
-      return ctx.act(req, 'start ticket agent', { id: key, role }, async () => {
-        const r = await k.svc.start(ticket, role, fix)
+      return ctx.act(req, 'start ticket agent', { id: key, role, contextChars: context.trim().length }, async () => {
+        const r = await k.svc.start(ticket, role, fix, context)
         const name = (r.data as { name?: string } | undefined)?.name
         return { ...actionBody(r), ...(name ? { name } : {}) }
       })

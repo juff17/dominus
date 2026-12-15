@@ -14,6 +14,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
   held to the same ticket guards, so the README's checklist for those skills is gone.
 - The known-repos list is served at `GET /v1/repos`, the source for every repo picker.
   `GET /v1/todos/repos` is gone.
+- Start in a ticket's drawer now opens a short sheet where you can write a note for the agent. The
+  note goes into its prompt after the ticket's facts. For a reviewer or tester, "+ Worker's session"
+  adds a line that points the agent at the worker's Claude session transcript to read.
 - Pre-commit runs only the lint, type check, `unit` and `hub` hooks. The `contract`, `api` and
   `mods` suites need tmux, Unix sockets or the `claude` CLI, so they failed in Claude Code's
   sandbox and slowed every commit. CI still runs them on every PR.

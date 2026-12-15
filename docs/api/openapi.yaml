@@ -1497,6 +1497,43 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/{ticketKey}/context:
+    get:
+      operationId: ticketContextChips
+      x-scope: read
+      summary: Quick adds for the note an agent starts with
+      description: >-
+        Text the Start sheet can add to its note for one role, such as where the
+        worker's session transcript is, for a reviewer or tester. A chip shows
+        only when its source is there.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: ticketKey, required: true, schema: { type: string }, example: ENG-412 }
+        - { in: query, name: role, required: true, schema: { $ref: '#/components/schemas/Role' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The note's longest length, and the chips for the role
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [max, chips]
+                properties:
+                  max: { type: integer, example: 2000 }
+                  chips:
+                    type: array
+                    items:
+                      type: object
+                      required: [id, label, text]
+                      properties:
+                        id: { type: string, example: worker-session }
+                        label: { type: string, example: "Worker's session" }
+                        text: { type: string, description: What the chip adds to the note }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/tickets/{ticketKey}/agents:
     post:
       operationId: startTicketAgent
@@ -1517,6 +1554,7 @@ paths:
               properties:
                 role: { $ref: '#/components/schemas/Role' }
                 isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds rather than only reporting }
+                context: { type: string, maxLength: 2000, description: The user's own note for the agent, added to its prompt after the ticket's facts }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

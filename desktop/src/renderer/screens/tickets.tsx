@@ -1,10 +1,11 @@
+import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
 import { Automation } from './ticket-automation.tsx'
 import { type Column, ROLE_NAME, type Role, type Rule } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
-import { Empty, ICON, Icon, STATE, Switch, useEscape } from '../ui.tsx'
+import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
 
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null> }
 type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
@@ -273,7 +274,13 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
 function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined }) {
   const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
   const [busy, once] = useOnce()
-  useEscape(() => go({ screen: 'tickets' }))
+  const [sheet, setSheet] = useState<Role | null>(null)
+  useEscape(() => (sheet ? setSheet(null) : go({ screen: 'tickets' })))
+  const start = (role: Role, context: string) =>
+    void once(async () => {
+      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === 'work' ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}) })
+      if (r.isOk) setSheet(null)
+    })
   return (
     <aside aria-label={t.key} class="drawer" style={{ width: 360 }}>
       <header style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: '18px 18px 14px', borderBottom: '1px solid var(--surface0)' }}>
@@ -318,16 +325,13 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
                   A rule couldn't start it: {failedWhy(t)}
                 </span>
               )}
-              {!a && (
+              {!a && sheet === role && <StartSheet ticket={t.key} role={role} busy={busy} cancel={() => setSheet(null)} start={text => start(role, text)} fix={role === 'work' ? null : <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />} />}
+              {!a && sheet !== role && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  {role !== 'work' && (
-                    <Switch label={`${ROLE_NAME[role]} may fix`} on={isFix[role]} onChange={v => setIsFix(x => ({ ...x, [role]: v }))}>
-                      Fixes allowed
-                    </Switch>
-                  )}
+                  {role !== 'work' && <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />}
                   <span class="grow" />
-                  <button type="button" class="b b-fill" disabled={busy} onClick={() => void once(() => act('POST', `/v1/tickets/${enc(t.key)}/agents`, role === 'work' ? { role } : { role, isFix: isFix[role] }))}>
-                    Start {ROLE_NAME[role].toLowerCase()}
+                  <button type="button" class="b b-fill" disabled={busy} onClick={() => setSheet(role)}>
+                    Start {ROLE_NAME[role].toLowerCase()}…
                   </button>
                 </div>
               )}
@@ -336,6 +340,51 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
         })}
       </section>
     </aside>
+  )
+}
+
+function FixSwitch({ role, on, set }: { role: Role; on: boolean; set: (v: boolean) => void }) {
+  return (
+    <Switch label={`${ROLE_NAME[role]} may fix`} on={on} onChange={set}>
+      Fixes allowed
+    </Switch>
+  )
+}
+
+type Chip = { id: string; label: string; text: string }
+
+function StartSheet({ ticket, role, busy, fix, cancel, start }: { ticket: string; role: Role; busy: boolean; fix: ComponentChildren; cancel: () => void; start: (context: string) => void }) {
+  const [text, setText] = useState('')
+  const { data } = useApi<{ max: number; chips: Chip[] }>(`/v1/tickets/${enc(ticket)}/context?role=${role}`)
+  const max = data?.max ?? 2000
+  const name = ROLE_NAME[role].toLowerCase()
+  const add = (c: Chip) => setText(x => (x.trim() ? `${x.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))
+  return (
+    <div data-start-sheet={role} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <label class="lbl" for={`context-${role}`}>
+        What should the {name} know that the ticket doesn't say?
+      </label>
+      <textarea id={`context-${role}`} class="textarea" rows={4} maxLength={max} ref={autoFocus} placeholder="Optional" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} />
+      {!!data?.chips.length && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          {data.chips.map(c => (
+            <button type="button" key={c.id} class="b b-line" data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
+              + {c.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        {fix}
+        <span class="grow" />
+        <button type="button" class="b b-line" onClick={cancel}>
+          Cancel
+        </button>
+        <button type="button" class="b b-fill" disabled={busy} onClick={() => start(text)}>
+          Start {name}
+        </button>
+      </div>
+    </div>
   )
 }
 
