@@ -1,14 +1,22 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
 
 import type { HostResult, Pr } from './forge.ts'
 import { MOST_TRIES, mergeWatch, stateOf, statePath } from './merges.ts'
+
+const root = mkdtempSync(join(tmpdir(), 'merges-'))
+after(() => rmSync(root, { recursive: true, force: true }))
+let files = 0
+const newFile = () => join(root, `open-${++files}.json`)
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {} }
 const pr = (number: number): Pr => ({ forge: 'gh', host: 'github.com', repo: 'u/app', number, head: `b${number}`, url: `https://github.com/u/app/pull/${number}` }) as Pr
 const host = (prs: Pr[], ok = true): HostResult => ({ forge: 'gh', host: 'github.com', me: 'me', at: 1, ms: 1, prs, ...(ok ? { ok: true } : { ok: false, why: 'failed', err: 'down' }) }) as HostResult
 
-function watch(answers: Record<string, unknown[]>) {
+function watch(answers: Record<string, unknown[]>, file = newFile()) {
   const calls: string[] = []
   const w = mergeWatch({
     call: async (_forge, _host, path) => {
@@ -18,6 +26,7 @@ function watch(answers: Record<string, unknown[]>) {
       return next
     },
     log: quiet,
+    file,
   })
   return { w, calls }
 }
@@ -82,4 +91,60 @@ test('a PR that comes back to the list is no longer asked about', async () => {
   await w.seen([host([pr(1)])])
   await w.seen([host([pr(1)])])
   assert.equal(calls.length, 1)
+})
+
+test('a PR that merged while Dominus was restarting is found on the first list after it', async () => {
+  const file = newFile()
+  const before = watch({}, file)
+  await before.w.seen([host([pr(1), pr(2)])])
+  before.w.save()
+  const after = watch({ 'repos/u/app/pulls/1': [{ merged: true }] }, file)
+  const merged = await after.w.seen([host([pr(2)])])
+  assert.deepEqual(
+    merged.map(p => p.url),
+    [pr(1).url],
+  )
+})
+
+test('a merge seen but not saved before a restart is found again', async () => {
+  const file = newFile()
+  const before = watch({ 'repos/u/app/pulls/1': [{ merged: true }] }, file)
+  await before.w.seen([host([pr(1)])])
+  before.w.save()
+  assert.equal((await before.w.seen([host([])])).length, 1)
+  const again = watch({ 'repos/u/app/pulls/1': [{ merged: true }] }, file)
+  assert.equal((await again.w.seen([host([])])).length, 1)
+  again.w.save()
+  const last = watch({}, file)
+  assert.deepEqual(await last.w.seen([host([])]), [])
+  assert.deepEqual(last.calls, [])
+})
+
+test('a PR whose state could not be read is asked about again after a restart', async () => {
+  const file = newFile()
+  const before = watch({ 'repos/u/app/pulls/1': [new Error('down')] }, file)
+  await before.w.seen([host([pr(1)])])
+  await before.w.seen([host([])])
+  before.w.save()
+  const after = watch({ 'repos/u/app/pulls/1': [{ merged: true }] }, file)
+  assert.equal((await after.w.seen([host([])])).length, 1)
+})
+
+test('a host that is down at the restart keeps its saved PRs', async () => {
+  const file = newFile()
+  const before = watch({}, file)
+  await before.w.seen([host([pr(1)])])
+  before.w.save()
+  const after = watch({ 'repos/u/app/pulls/1': [{ merged: true }] }, file)
+  assert.deepEqual(await after.w.seen([host([], false)]), [])
+  after.w.save()
+  assert.equal((await after.w.seen([host([])])).length, 1)
+})
+
+test('a broken file starts over', async () => {
+  const file = newFile()
+  writeFileSync(file, '{"hosts":[{"forge":"gh","host":"github.com","prs":[{"url":1}]},7]}')
+  const { w, calls } = watch({}, file)
+  assert.deepEqual(await w.seen([host([])]), [])
+  assert.deepEqual(calls, [])
 })

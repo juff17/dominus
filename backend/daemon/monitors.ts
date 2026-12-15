@@ -86,7 +86,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
   const svc = servicesOf(ctx)
   const remotes = checkoutRemotes()
   const call = forgeCall(jsonCall(run, 30_000))
-  const merges = mergeWatch({ call, log })
+  const merges = mergeWatch({ call, log, file: join(monitorsDir(), 'open-prs.json') })
   const cleanup = mergeCleanup({
     settings,
     git: args => runSync(['git', ...args], { timeout: GIT_MS }),
@@ -118,6 +118,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
       if (hosts !== seen) {
         seen = hosts
         for (const pr of await merges.seen(hosts)) await cleanup.merged(pr)
+        merges.save()
       }
       await cleanup.tick()
     }
