@@ -9,6 +9,8 @@ a { color: var(--text); text-decoration: none; cursor: pointer; }
 button { font: inherit; color: inherit; cursor: pointer; }
 button:disabled { cursor: default; opacity: .55; }
 .link { margin: 0; padding: 0; border: 0; background: none; color: var(--text); text-align: inherit; }
+.quiet-link { flex-shrink: 0; color: inherit; text-decoration: underline; text-decoration-color: var(--surface2); text-underline-offset: 3px; }
+.quiet-link:hover { color: var(--text); text-decoration-color: currentColor; }
 .more-btn { height: 28px; padding: 0 8px; border-radius: 6px; text-align: left; color: var(--muted); font-weight: 500; font-size: 12px; }
 .more-btn:hover { background: #1a1e1d; color: var(--subtext1); }
 input, textarea { font: inherit; color: var(--text); }

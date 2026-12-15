@@ -25,7 +25,7 @@ after(async () => {
   await w?.close()
 })
 
-test('tickets: a Start sheet note reaches the worker prompt, and the context chips answer per role', async () => {
+test('tickets: an Add details note reaches the worker prompt, and the context chips answer per role', async () => {
   await call('POST', '/v1/tickets/refresh?wait=true')
   assert.equal((await call('PUT', '/v1/tickets/board?wait=true', { boardId: '42' })).status, 200)
   await call('POST', '/v1/tickets/refresh?wait=true')

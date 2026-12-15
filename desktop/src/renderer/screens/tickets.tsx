@@ -1,4 +1,3 @@
-import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
@@ -278,12 +277,14 @@ function Setup({ v, pick }: { v: View; pick: () => void }) {
 function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Agent | undefined }) {
   const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
   const [busy, once] = useOnce()
-  const [sheet, setSheet] = useState<Role | null>(null)
-  useEscape(() => (sheet ? setSheet(null) : go({ screen: 'tickets' })))
-  const start = (role: Role, context: string) =>
+  const [details, setDetails] = useState<Partial<Record<Role, string>>>({})
+  const setDetail = (role: Role, text: string | undefined) => setDetails(x => ({ ...x, [role]: text }))
+  useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : go({ screen: 'tickets' })))
+  const start = (role: Role) =>
     void once(async () => {
+      const context = details[role] ?? ''
       const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === 'work' ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}) })
-      if (r.isOk) setSheet(null)
+      if (r.isOk) setDetail(role, undefined)
     })
   return (
     <aside aria-label={t.key} class="drawer" style={{ width: 360 }}>
@@ -311,14 +312,27 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
           const e = a ? undefined : t.ended?.[role]
           const h = e ? howOf(e) : null
+          const name = ROLE_NAME[role].toLowerCase()
+          const detail = details[role]
+          const isOpen = detail !== undefined
           return (
             <div key={role} data-role={role} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
                 <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <b>{ROLE_NAME[role]}</b>
-                  <span class="sub ellipsis" data-ended={e?.how} style={{ fontSize: 11.5 }}>
-                    {a ? `${s?.name}${a.branch ? ` · ⑂ ${a.branch}` : ''}` : e ? endedText(e) : 'Not started'}
+                  <span class="sub" style={{ display: 'flex', gap: 5, minWidth: 0, fontSize: 11.5 }}>
+                    <span class="ellipsis" data-ended={e?.how} title={e && endedText(e)}>
+                      {a ? `${s?.name}${a.branch ? ` · ⑂ ${a.branch}` : ''}` : e ? endedText(e) : 'Not started'}
+                    </span>
+                    {!a && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <button type="button" class="link quiet-link" aria-expanded={isOpen} aria-label={`${isOpen ? 'Remove' : 'Add'} details for the ${name}`} onClick={() => setDetail(role, isOpen ? undefined : '')}>
+                          {isOpen ? 'Remove details' : 'Add details'}
+                        </button>
+                      </>
+                    )}
                   </span>
                 </span>
                 {a && (
@@ -337,13 +351,13 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
                   A rule couldn't start it: {failedWhy(t)}
                 </span>
               )}
-              {!a && sheet === role && <StartSheet ticket={t.key} role={role} busy={busy} cancel={() => setSheet(null)} start={text => start(role, text)} fix={role === 'work' ? null : <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />} />}
-              {!a && sheet !== role && (
+              {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={text => setDetail(role, text)} />}
+              {!a && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   {role !== 'work' && <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />}
                   <span class="grow" />
-                  <button type="button" class="b b-fill" disabled={busy} onClick={() => setSheet(role)}>
-                    Start {ROLE_NAME[role].toLowerCase()}…
+                  <button type="button" class="b b-fill" disabled={busy} onClick={() => start(role)}>
+                    Start {name}
                   </button>
                 </div>
               )}
@@ -365,18 +379,17 @@ function FixSwitch({ role, on, set }: { role: Role; on: boolean; set: (v: boolea
 
 type Chip = { id: string; label: string; text: string }
 
-function StartSheet({ ticket, role, busy, fix, cancel, start }: { ticket: string; role: Role; busy: boolean; fix: ComponentChildren; cancel: () => void; start: (context: string) => void }) {
-  const [text, setText] = useState('')
+function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role; text: string; set: (text: string) => void }) {
   const { data } = useApi<{ max: number; chips: Chip[] }>(`/v1/tickets/${enc(ticket)}/context?role=${role}`)
   const max = data?.max ?? 2000
   const name = ROLE_NAME[role].toLowerCase()
-  const add = (c: Chip) => setText(x => (x.trim() ? `${x.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))
+  const add = (c: Chip) => set((text.trim() ? `${text.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))
   return (
-    <div data-start-sheet={role} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+    <div data-details={role} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <label class="lbl" for={`context-${role}`}>
         What should the {name} know that the ticket doesn't say?
       </label>
-      <textarea id={`context-${role}`} class="textarea" rows={4} maxLength={max} ref={autoFocus} placeholder="Optional" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} />
+      <textarea id={`context-${role}`} class="textarea" rows={4} maxLength={max} ref={autoFocus} placeholder="Optional" value={text} onInput={e => set((e.target as HTMLTextAreaElement).value)} />
       {!!data?.chips.length && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
           {data.chips.map(c => (
@@ -386,16 +399,6 @@ function StartSheet({ ticket, role, busy, fix, cancel, start }: { ticket: string
           ))}
         </div>
       )}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-        {fix}
-        <span class="grow" />
-        <button type="button" class="b b-line" onClick={cancel}>
-          Cancel
-        </button>
-        <button type="button" class="b b-fill" disabled={busy} onClick={() => start(text)}>
-          Start {name}
-        </button>
-      </div>
     </div>
   )
 }
