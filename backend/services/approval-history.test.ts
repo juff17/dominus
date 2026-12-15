@@ -132,3 +132,19 @@ test('a broken or tampered file reads as what is still good in it', () => {
     s.done()
   }
 })
+
+test('openedBy names the PRs a session opened and their tickets, and nothing that was not opened', () => {
+  const s = store()
+  const open = (id: string, session: string, n: number, over: Record<string, unknown> = {}) =>
+    settled({ id, kind: 'open', claude_session: session, branch: `TB-${n}-x`, pr: { key: 'k', url: '', number: '', forge: 'github', repo: 'gad', ref: `TB-${n}-x` }, result: { ok: true, message: 'Opened', at: NOW - n, url: `https://github.com/jl/gad/pull/${n}` }, ...over })
+  const past = s.open()
+  past.add([open('1', 's-1', 1), open('2', 's-1', 2), open('3', 's-2', 3), open('4', 's-1', 4, { status: 'rejected' }), settled({ id: '5' })])
+  assert.deepEqual(past.openedBy('s-1'), [
+    { url: 'https://github.com/jl/gad/pull/1', ticket: 'TB-1' },
+    { url: 'https://github.com/jl/gad/pull/2', ticket: 'TB-2' },
+  ])
+  assert.deepEqual(past.openedBy('s-9'), [])
+  past.add([open('6', 's-9', 6)])
+  assert.deepEqual(past.openedBy('s-9').map(o => o.ticket), ['TB-6'])
+  s.done()
+})

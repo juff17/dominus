@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { checkoutRemotes, prRef, prsOfAgent } from './agent-prs.ts'
+import { checkoutRemotes, prRef, prsOfAgent, withOpened } from './agent-prs.ts'
 import type { HostResult, Pr } from './forge.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'agent-prs-'))
@@ -83,4 +83,18 @@ test("a worktree's remotes are its repo's, and a changed config is read again", 
   utimesSync(config, new Date(), new Date(Date.now() + 5000))
   assert.deepEqual([...remotes(repo)], ['github.com/jl/other'])
   assert.deepEqual([...remotes(join(home, 'not-a-repo'))], [])
+})
+
+test('PRs a session opened in other repos join those on its branch, once each, while they are open', () => {
+  const onBranch = prsOfAgent({ cwd: '/r/app', branch: 'TB-1-fix' }, hosts, remotesFor({ '/r/app': ['github.com/jl/app'] }))
+  const opened = ['https://github.com/jl/app/pull/12/', 'https://gitlab.example.com/platform/api/-/merge_requests/45', 'https://github.com/jl/app/pull/1']
+  assert.deepEqual(
+    withOpened(onBranch, opened, hosts).map(p => [p.ref, p.repo]),
+    [
+      ['#9', 'jl/app'],
+      ['#12', 'jl/app'],
+      ['!45', 'platform/api'],
+    ],
+  )
+  assert.deepEqual(withOpened([], [], hosts), [])
 })

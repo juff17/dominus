@@ -2656,7 +2656,7 @@ components:
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
         prs:
           type: array
-          description: "The open PRs and MRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, lowest number first"
+          description: "The open PRs and MRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, and those it opened through Approvals, in any repo, lowest number first"
           items: { $ref: '#/components/schemas/AgentPr' }
 
     AgentPr:
@@ -3715,7 +3715,7 @@ components:
 
     Tickets:
       type: object
-      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, rules, sessions, tickets]
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, rules, sessions, opened, tickets]
       properties:
         missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
         setup: { type: object }
@@ -3772,6 +3772,17 @@ components:
               key: { type: string }
               role: { type: string, enum: [work, review, test] }
               url: { type: [string, 'null'], description: The ticket's page, null when .env names no site }
+        opened:
+          type: object
+          description: The tickets named by the branches of the PRs and MRs each listed agent opened through Approvals, by agent id, leaving out the one in sessions
+          additionalProperties:
+            type: array
+            items:
+              type: object
+              required: [key, url]
+              properties:
+                key: { type: string }
+                url: { type: [string, 'null'], description: "The ticket's page, null when .env names no site" }
         tickets: { type: array, items: { $ref: '#/components/schemas/Ticket' } }
 
     TodoFields:

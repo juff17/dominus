@@ -1,0 +1,50 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, test } from 'node:test'
+import type { Agent } from '../agents/classify.ts'
+import type { Proposal } from '../agents/proposals.ts'
+import type { AgentdState } from '../agents/tick.ts'
+import type { HostResult } from '../services/monitors/forge.ts'
+import type { Tickets } from './tickets.ts'
+
+const root = mkdtempSync(join(tmpdir(), 'opened-'))
+after(() => rmSync(root, { recursive: true, force: true }))
+process.env.XDG_RUNTIME_DIR = root
+process.env.XDG_STATE_HOME = root
+process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
+process.env.AGENT_HUB_LOG_DIR ??= root
+const { logger } = await import('../core/log.ts')
+const { createContext } = await import('./context.ts')
+const { openedTickets } = await import('./tickets.ts')
+
+const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
+const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `TB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
+const hosts = [{ forge: 'gl', host: 'gitlab.com', me: 'jl', at: 1, ms: 1, ok: true, prs: [mr('o/api', 4), mr('o/web', 5), mr('o/other', 6)] }] as unknown as HostResult[]
+const opened = [
+  { url: mr('o/api', 4).url, ticket: 'TB-4' },
+  { url: mr('o/web', 5).url, ticket: 'TB-5' },
+  { url: mr('o/web', 7).url, ticket: 'TB-5' },
+  { url: mr('o/web', 8).url, ticket: '' },
+]
+const openedBy = (id: string) => (id === 'a1' ? opened : [])
+
+test('a session outside a git repo lists the MRs it opened in the repos below it, and its next proposal is not filed under one of them', () => {
+  const next: Proposal = { id: 'p', kind: 'open', status: 'pending', title: 'p', at: 1, claude_session: 'a1', pr: { forge: 'gitlab', repo: 'docs', ref: 'TB-9-x', number: '' } }
+  const ctx = createContext(logger('dominusd'), () => [next])
+  ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)
+  ctx.prsFrom(() => hosts)
+  assert.deepEqual(ctx.snapshot().agents[0].prs, [])
+  ctx.openedFrom(openedBy)
+  const snap = ctx.snapshot()
+  assert.deepEqual(snap.agents[0].prs.map(p => [p.repo, p.ref]), [['o/api', '!4'], ['o/web', '!5']])
+  assert.equal(snap.proposals[0].work.mr, null)
+})
+
+test("a session's opened tickets are listed once each, without the one it was started on", () => {
+  const tickets = (links: object) => ({ m: { links, agents: [parent] }, svc: { url: (key: string) => `https://acme.atlassian.net/browse/${key}` } }) as unknown as Tickets
+  const keys = (links: object) => openedTickets(tickets(links), [parent, { id: 'a2' }], openedBy)
+  assert.deepEqual(keys({}), { a1: [{ key: 'TB-4', url: 'https://acme.atlassian.net/browse/TB-4' }, { key: 'TB-5', url: 'https://acme.atlassian.net/browse/TB-5' }] })
+  assert.deepEqual(keys({ 'TB-4': { work: { name: 'x', at: 1, jobId: 'job-1' } } }).a1.map(x => x.key), ['TB-5'])
+})

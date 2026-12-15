@@ -143,7 +143,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
   const [changesOpened, setChangesOpened] = useState(tab === 'changes')
   if (tab === 'changes' && !changesOpened) setChangesOpened(true)
-  const ticket = useTicketOf(a)
+  const tickets = useTicketsOf(a)
   const typer = useRef<Typer | null>(null)
   const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
   return (
@@ -205,7 +205,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
         {tab === 'shell' && <ShellTerminal a={a} onExit={() => setTab('terminal')} />}
         {tab === 'diagrams' && <SessionDiagrams agent={a} list={diagrams.data?.diagrams ?? []} />}
       </section>
-      <Inspector a={a} ticket={ticket} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />
+      <Inspector a={a} tickets={tickets} ended={ended} isDocked={isDocked} open={details} close={() => setDetails(false)} />
     </>
   )
 }
@@ -282,9 +282,10 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
 
 type TicketOf = { key: string; url: string | null }
 
-function useTicketOf(a: Agent): TicketOf | null {
-  const view = useApi<{ sessions: Record<string, TicketOf> }>('/v1/tickets')
-  return view.data?.sessions?.[a.id] ?? null
+function useTicketsOf(a: Agent): TicketOf[] {
+  const view = useApi<{ sessions: Record<string, TicketOf>; opened: Record<string, TicketOf[]> }>('/v1/tickets')
+  const started = view.data?.sessions?.[a.id]
+  return [...(started ? [started] : []), ...(view.data?.opened?.[a.id] ?? [])]
 }
 
 function OpenRow({ icon, label, end, name, title, testId, onClick }: { icon: string; label: string; end?: string; name?: string; title?: string; testId?: string; onClick: () => void }) {
@@ -301,17 +302,18 @@ function OpenRow({ icon, label, end, name, title, testId, onClick }: { icon: str
   )
 }
 
-function OpenList({ a, ticket, ended }: { a: Agent; ticket: TicketOf | null; ended: boolean }) {
+function OpenList({ a, tickets, ended }: { a: Agent; tickets: TicketOf[]; ended: boolean }) {
   const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
+  const hasManyRepos = new Set((a.prs ?? []).map(p => `${p.host}/${p.repo}`)).size > 1
   return (
     <section aria-label="Open" style={{ display: 'flex', flexDirection: 'column' }}>
       <span class="sub" style={{ padding: '0 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
         OPEN
       </span>
-      {ticket?.url && <OpenRow icon={ICON.tickets} label={ticket.key} end="Jira ↗" name={`Open ${ticket.key} in Jira`} onClick={() => void D().open.url(ticket.url as string).then(opened)} />}
+      {tickets.map(({ key, url }) => url && <OpenRow key={key} icon={ICON.tickets} label={key} end="Jira ↗" name={`Open ${key} in Jira`} onClick={() => void D().open.url(url).then(opened)} />)}
       {(a.prs ?? []).map(p => {
         const isGitlab = p.forge === 'gl'
-        const what = `${isGitlab ? 'MR' : 'PR'} ${p.ref}`
+        const what = `${isGitlab ? 'MR' : 'PR'} ${p.ref}${hasManyRepos ? ` · ${p.repo.split('/').at(-1)}` : ''}`
         return <OpenRow key={p.url} testId="session-pr" icon={ICON.pr} label={what} end={isGitlab ? 'GitLab ↗' : 'GitHub ↗'} name={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)} />
       })}
       <OpenRow icon={ICON.code} label="Editor" onClick={() => void D().open.editor(a.cwd).then(opened)} />
@@ -323,7 +325,7 @@ function OpenList({ a, ticket, ended }: { a: Agent; ticket: TicketOf | null; end
   )
 }
 
-function Inspector({ a, ticket, ended, isDocked, open, close }: { a: Agent; ticket: TicketOf | null; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
+function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tickets: TicketOf[]; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
   const ctx = Math.round(ctxPct(a))
   return (
     <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${open ? 'open drawer' : ''}`} aria-label="Inspector">
@@ -339,7 +341,7 @@ function Inspector({ a, ticket, ended, isDocked, open, close }: { a: Agent; tick
           </span>
         </span>
       </div>
-      <OpenList a={a} ticket={ticket} ended={ended} />
+      <OpenList a={a} tickets={tickets} ended={ended} />
       <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
         <dt class="sub">Model</dt>
         <dd style={{ margin: 0 }}>{a.model || 'default'}</dd>

@@ -4,7 +4,8 @@ import { type Proposal, readProposals } from '../agents/proposals.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { type Logger, errorMessage, warnOnce } from '../core/log.ts'
 import type { Result, Tone } from '../services/result.ts'
-import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
+import type { Opened } from '../services/approval-history.ts'
+import { checkoutRemotes, prsOfAgent, withOpened } from '../services/monitors/agent-prs.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { type PrsOf, type Snapshot, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
@@ -26,6 +27,8 @@ export function agentsPart(ctx: Pick<Context, 'state'>, pick: (a: Agent) => unkn
 }
 
 
+type OpenedBy = (session: string) => readonly Opened[]
+
 export type Context = {
   log: Logger
   agents: () => Agent[]
@@ -37,6 +40,8 @@ export type Context = {
   snapshot: (o?: { revs?: boolean }) => Snapshot
   prsOf: PrsOf
   prsFrom: (hosts: () => readonly HostResult[]) => void
+  openedBy: OpenedBy
+  openedFrom: (by: OpenedBy) => void
   resource: (path: string, version: () => unknown) => void
   publish: () => void
   subscribe: (s: Stream) => () => void
@@ -73,7 +78,9 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   const remotes = checkoutRemotes()
   let prHosts: () => readonly HostResult[] = () => []
   const prsOf: PrsOf = a => prsOfAgent(a, prHosts(), remotes)
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf)
+  let openedBy: OpenedBy = () => []
+  const listedPrsOf: PrsOf = a => withOpened(prsOf(a), openedBy(a.id).map(o => o.url), prHosts())
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf)
   const publish = () => {
     if (!streams.size) return
     let snap: Snapshot
@@ -130,6 +137,10 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     snapshot,
     prsFrom: hosts => {
       prHosts = hosts
+    },
+    openedBy: session => openedBy(session),
+    openedFrom: by => {
+      openedBy = by
     },
     resource: (path, version) => void resources.set(path, version),
     publish,
