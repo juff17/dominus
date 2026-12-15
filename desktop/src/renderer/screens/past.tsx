@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { type PastAgent, act, ago, ask, call, enc, go, home, messageOf } from '../api.ts'
+import { countOf } from '../fold.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
 
@@ -13,10 +14,10 @@ const NEWEST = 5
 
 export const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
 
-export function PastGroup({ list, total, selected, isSearching }: { list: PastAgent[]; total: number; selected?: string; isSearching: boolean }) {
-  if (!total) return null
+export function PastGroup({ list, loaded, isCut, selected, isSearching }: { list: PastAgent[]; loaded: number; isCut: boolean; selected?: string; isSearching: boolean }) {
+  if (!loaded) return null
   return (
-    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={list} count={isSearching ? list.length : total} selected={selected} isSearching={isSearching} isShutAtFirst isTail first={NEWEST} more="older" empty="No past agent matches.">
+    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={list} count={isSearching ? list.length : countOf(loaded, isCut)} selected={selected} isSearching={isSearching} isShutAtFirst isTail first={NEWEST} more="older" empty="No past agent matches.">
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )

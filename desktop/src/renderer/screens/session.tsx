@@ -55,6 +55,7 @@ export function Session() {
   const ql = q.toLowerCase()
   const live = new Set(snapshot.agents.map(x => x.id))
   const past = (history.data?.agents ?? []).filter(p => !live.has(p.id))
+  const isCut = (history.data?.total ?? 0) > (history.data?.agents.length ?? 0)
   const pastShown = !shown && route.agentId ? past.find(p => p.id === route.agentId) : undefined
   if (pastShown) lastPast.current = pastShown.id
   return (
@@ -67,7 +68,7 @@ export function Session() {
           return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} />
         })}
         <MonitorGroup ql={ql} />
-        <PastGroup list={past.filter(p => pastMatches(p, ql))} total={past.length} selected={route.agentId} isSearching={Boolean(ql)} />
+        <PastGroup list={past.filter(p => pastMatches(p, ql))} loaded={past.length} isCut={isCut} selected={route.agentId} isSearching={Boolean(ql)} />
       </aside>
       {shown ? (
         <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
