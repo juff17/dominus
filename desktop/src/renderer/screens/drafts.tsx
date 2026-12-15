@@ -69,7 +69,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
       ) : layout === 'list' ? (
         <section aria-label="Drafts" style={{ flex: 1, minHeight: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 4 }}>
           <div aria-hidden="true" class="sub" style={{ display: 'grid', gridTemplateColumns: LIST_COLS, gap: 14, padding: '0 14px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.04em' }}>
-            {['STATE', 'TITLE', 'REPO', 'ATTACHED', 'UPDATED'].map(h => (
+            {['STATE', 'TITLE', 'REPO', 'ATTACHED', 'VERSION', 'UPDATED'].map(h => (
               <span key={h} style={h === 'UPDATED' ? { textAlign: 'right' } : undefined}>
                 {h}
               </span>
@@ -96,8 +96,11 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
               <span class="sub ellipsis" style={{ fontSize: 12 }}>
                 {tagsOf(d).slice(1).join(' · ') || '—'}
               </span>
+              <span class="sub" style={{ fontSize: 12, whiteSpace: 'nowrap' }}>
+                {d.version ? `v${d.version}` : '—'}
+              </span>
               <span class="sub" style={{ fontSize: 12, textAlign: 'right', whiteSpace: 'nowrap' }}>
-                {whenOf(d)}
+                {ago(d.updatedAt)} ago
               </span>
             </button>
           ))}
@@ -132,7 +135,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
   )
 }
 
-const LIST_COLS = '170px minmax(0, 1fr) 110px 150px 120px'
+const LIST_COLS = '170px minmax(0, 1fr) 110px 150px 70px 100px'
 
 const cardTone = (d: Draft): Record<string, string> =>
   d.state === 'refused' ? { borderColor: 'rgba(242, 100, 126, 0.45)' } : d.isUnseen ? { borderColor: 'var(--patina)', background: '#1f2625' } : {}
