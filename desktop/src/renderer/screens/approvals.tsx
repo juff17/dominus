@@ -4,6 +4,7 @@ import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
+import { PushCommand } from './pushcommand.tsx'
 import { Shots } from './shots.tsx'
 import { type NameField, type Work, groupWork, mrName, orderOf, worktreeName } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
@@ -533,11 +534,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                 <section aria-label="Commits" style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <h3 style={{ fontSize: 13 }}>
                     Commits{' '}
-                    {!p.open && (
-                      <span class="sub" style={{ fontWeight: 400 }}>
-                        · untick one to drop it; the babysitter rebuilds and proposes again
-                      </span>
-                    )}
+                    {!p.open && <PushCommand push={p.push} />}
                   </h3>
                   {p.push.commits.map(c => (
                     <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
