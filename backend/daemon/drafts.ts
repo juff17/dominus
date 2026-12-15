@@ -7,22 +7,45 @@ import { imagesDir } from '../core/images.ts'
 import { errorMessage } from '../core/log.ts'
 import { claudeBin, expandHome } from '../core/paths.ts'
 import { installedSkills } from '../core/skills.ts'
+import { closable } from '../services/agents.ts'
 import { writeNote } from '../services/notes.ts'
 import { picture, typeOf } from '../services/proposals/jira.ts'
 import { startInBackground } from '../services/launch.ts'
+import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, draftsService } from '../services/tickets/draft-service.ts'
-import { DRAFT_ID, type DraftFields, DraftRefused, NOTE_MOST, draftStore } from '../services/tickets/drafts.ts'
+import { DRAFT_ID, type DraftFields, DraftRefused, type DraftStore, NOTE_MOST, draftStore } from '../services/tickets/drafts.ts'
 import { ticketsDir } from '../services/tickets/service.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
+import { servicesOf } from './agents.ts'
 import type { Context } from './context.ts'
 import { Problem, type Route, conflict, invalid, none, notFound, objectBody, ok, route, str, strings } from './http.ts'
 import type { Tickets } from './tickets.ts'
 
+const CLOSE_TICK_MS = 2000
+
+const agentsOf = (ctx: Context) => (ctx.state() ? ctx.agents() : null)
+
+function watchFiled(ctx: Context, store: DraftStore): void {
+  const svc = servicesOf(ctx)
+  let busy = false
+  setInterval(() => {
+    if (busy) return
+    busy = true
+    closeFiledWriters({ store, settings, agents: () => agentsOf(ctx), closable, close: a => svc.close(a, ''), now: Date.now, log: ctx.log })
+      .catch(err => ctx.log.error('ticket writers not closed', { err: errorMessage(err) }))
+      .finally(() => {
+        busy = false
+      })
+  }, CLOSE_TICK_MS).unref()
+}
+
 export function openDrafts(ctx: Context, k: Tickets): DraftsService {
+  const store = draftStore(join(ticketsDir(), 'drafts'))
+  watchFiled(ctx, store)
   return draftsService({
-    store: draftStore(join(ticketsDir(), 'drafts')),
+    store,
     now: Date.now,
-    agents: () => (ctx.state() ? ctx.agents() : null),
+    agents: () => agentsOf(ctx),
     start: spec => startInBackground({ spawn, claude: claudeBin(), log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: 'agent', fields: { model: spec.model, effort: spec.effort } }),
     writer: () => k.svc.writer(),
     board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),

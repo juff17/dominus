@@ -7,6 +7,7 @@ import type { RunResult } from '../core/proc.ts'
 import { readStateFile, writeStateFile } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
 import type { Settings } from '../settings/catalog.ts'
+import type { Closable } from './agents.ts'
 import { type AgentPr, prRef } from './monitors/agent-prs.ts'
 import type { MergedPr } from './monitors/merges.ts'
 import { sameUrl } from './monitors/rows.ts'
@@ -134,8 +135,6 @@ export function worktreeLine(o: WorktreeOutcome): string {
   if (o.kind === 'failed') return t('monitors.merged.lineFailed', { path: o.worktree, err: o.err })
   return ''
 }
-
-export type Closable = 'yes' | 'busy' | 'never'
 
 export type CleanupWorld = WorktreeWorld & {
   agents: () => readonly Agent[]

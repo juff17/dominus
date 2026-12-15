@@ -500,6 +500,10 @@
         "label": "Close sessions once their PRs merge",
         "sub": "**On**: closes a session once every PR or MR on its branch has merged, as soon as it's idle. Its worktree and branch stay.\n**Off**: sessions stay open"
       },
+      "hub.closeFiled": {
+        "label": "Close ticket writers once their ticket is filed",
+        "sub": "**On**: submitting a draft to Jira closes the session that wrote it, as soon as it's idle.\n**Off**: the session stays open"
+      },
       "hub.removeWorktreeOnClose": {
         "label": "Delete a session's worktree when it closes",
         "sub": "**On**: closing a session in its own worktree, by hand or once its PRs merge, deletes the worktree and its local branch. With uncommitted changes or unpushed commits it asks in Approvals first.\n**Off**: the worktree and branch stay"

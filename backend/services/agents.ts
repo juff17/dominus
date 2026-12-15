@@ -64,6 +64,13 @@ export function closeQuestion(a: Pick<Agent, 'state' | 'monitors' | 'title' | 'p
   return { refuse: t('hub.close.outside', words) }
 }
 
+export type Closable = 'yes' | 'busy' | 'never'
+
+export function closable(a: Agent): Closable {
+  if (closeQuestion(a, '').refuse === undefined) return 'yes'
+  return a.state === 'working' || a.state === 'needs' ? 'busy' : 'never'
+}
+
 export function closeHolds(a: Agent, now: Agent | undefined, place: string): { how: CloseHow } | { refuse: string; reason: 'gone' | 'busy' | 'changed' } {
   const q = closeQuestion(a, place)
   if (q.refuse !== undefined) return { refuse: q.refuse, reason: 'busy' }

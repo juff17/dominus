@@ -21,7 +21,7 @@ const FIELDS: TicketFields = {
   ],
 }
 
-function world(o: { agents?: Agent[]; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
+function world(o: { agents?: Agent[]; closeFiled?: boolean; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
   let now = 1_800_000_000_000
   const started: DraftSpec[] = []
   const filed: NewTicket[] = []
@@ -45,7 +45,7 @@ function world(o: { agents?: Agent[]; file?: (t: NewTicket) => Result<{ key: str
     writer: () => writer,
     board: () => ({ id: '3', name: 'TB board', sprint: { id: '7', name: 'TB Sprint 2' } }),
     provider: 'jira',
-    settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write' }) as unknown as Settings,
+    settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write', 'hub.closeFiled': o.closeFiled ?? false }) as unknown as Settings,
     folder: () => repo,
     installed: s => s === 'docify:ticket-write',
   }
@@ -152,4 +152,21 @@ test('a draft with no type is refused before the tracker is called', () => {
   const d = saveByAgent(newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: '' }, ask: 'x', repo: '', skill: '', images: [] }, 0, 'dabcdef123'), { title: 'T', body: 'b', version: 0 }, 0)
   assert.equal(ticketOf(d, FIELDS), 'pick a type')
   assert.equal(withPictures('[Image #1] and [Image #3]', ['/a.png']), '![](/a.png) and [Image #3]')
+})
+
+test('filing marks every writer to close only when the setting is on; a refusal marks none', async () => {
+  const closing = async (o: Parameters<typeof world>[0]) => {
+    const { svc, tick } = world(o)
+    const made = await svc.create({ ask: 'x' })
+    assert.ok(made.ok)
+    const id = made.value.id
+    svc.saveFromAgent(id, bg('job1'), { title: 'T', body: 'b', version: 0, fields: { type: 'Story' } })
+    tick(60_000)
+    assert.ok((await svc.note(id, 'shorter')).ok)
+    await svc.file(id, 1)
+    return svc.get(id).closing.map(l => l.jobId)
+  }
+  assert.deepEqual(await closing({ closeFiled: true }), ['job1', 'job2'])
+  assert.deepEqual(await closing({}), [])
+  assert.deepEqual(await closing({ closeFiled: true, file: () => ({ ok: false, why: 'failed', err: 'HTTP 400' }) }), [])
 })
