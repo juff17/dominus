@@ -257,7 +257,8 @@ proposed, don't notify at all.
 
 1. Add a note with the `add_note` tool: title `<repo> <ref>`, message
    `<one line: what needs them>`, where `<ref>` is `#<number>` on GitHub and
-   `!<number>` on GitLab.
+   `!<number>` on GitLab. Give `url` the PR or MR link, or the failed job's,
+   and `detail` one more line the user would want when they open it.
 2. In the chat, write the briefing for that event using
    [references/briefing.md](references/briefing.md).
 

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned, useSetting } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { Shots } from './shots.tsx'
 import { type NameField, type Work, groupWork, mrName, orderOf, worktreeName } from '../worknames.ts'
+import { NOTE_ID, NoteDetail } from './notedetail.tsx'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
@@ -34,9 +35,12 @@ export function Approvals() {
   const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
   const handed = snapshot?.handed ?? []
   const notes = snapshot?.notes ?? []
+  const { route } = useNav()
   const chosen = usePinned(list, 'id')
   const order = orderOf(useSetting('approvals.groupBy'))
   const groups = groupWork(list, order)
+  const named = route.id?.startsWith(NOTE_ID) ? route.id.slice(NOTE_ID.length) : null
+  const note = named !== null ? notes.find(n => n.file === named) : chosen === null ? notes[0] : undefined
   return (
     <div class="page">
       <aside class="side" aria-label="Waiting for you" style={{ width: 300, padding: '18px 12px' }}>
@@ -97,36 +101,24 @@ export function Approvals() {
             </span>
             {notes.map(n => {
               const agent = snapshot?.agents.find(a => a.id === n.agentId)
-              const drop = () => act('DELETE', `/v1/notes/${enc(n.file)}`)
+              const on = n.file === note?.file
               return (
-                <div key={n.file} data-note={n.file} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8, alignItems: 'center' }}>
+                <button type="button" key={n.file} data-note={n.file} class={`link row ${on ? 'sel' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'approvals', id: `${NOTE_ID}${n.file}` })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
                   <span class="glyph-box" style={{ background: NOTE.wash, color: NOTE.color }}>
                     <Icon d={ICON.note} size={14} width={2.2} />
                   </span>
-                  <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1, minWidth: 0 }}>
-                    <span class="ellipsis" style={{ fontWeight: 600 }} title={n.message}>
+                  <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                    <span class="clamp2" style={{ fontWeight: 600 }}>
                       {n.message}
                     </span>
-                    <span class="ellipsis sub" style={{ fontSize: 11.5 }} title={n.title}>
+                    <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
                       {[n.title, agent?.title].filter(Boolean).join(' · ')}
                     </span>
                   </span>
                   <span class="sub" style={{ fontSize: 11 }}>
                     {ago(n.at)}
                   </span>
-                  {agent && (
-                    <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() =>
-                        void openAgent(agent).then(opened => {
-                          if (opened) void drop()
-                        })
-                      }>
-                      Go
-                    </button>
-                  )}
-                  <button type="button" class="link sub" style={{ fontSize: 11 }} onClick={() => void drop()}>
-                    Dismiss
-                  </button>
-                </div>
+                </button>
               )
             })}
           </div>
@@ -167,10 +159,18 @@ export function Approvals() {
           </div>
         )}
       </aside>
-      {chosen ? (
+      {named !== null ? (
+        note ? (
+          <NoteDetail key={note.file} note={note} notes={notes} />
+        ) : (
+          <Empty>That note was dismissed. Pick another on the left.</Empty>
+        )
+      ) : chosen ? (
         <Detail key={chosen.id} id={chosen.id} list={list} />
       ) : chosen === undefined && list.length ? (
         <Empty>That one was settled or dismissed. Pick another on the left.</Empty>
+      ) : note ? (
+        <NoteDetail key={note.file} note={note} notes={notes} />
       ) : (
         <Empty>When an agent proposes a push, a reply or a job, it waits here.</Empty>
       )}

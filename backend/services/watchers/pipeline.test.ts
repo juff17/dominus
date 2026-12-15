@@ -258,7 +258,10 @@ describe('a watch over several polls', () => {
       `[failed] Test / unit id=2 ${GH_JOB}/2 | Build ✓ · Test ✗`,
       `[pipeline] failed "CI" on main at c0ffee00 in 8m, 1 of 2 jobs failed: Test / unit ${GH_URL} | Build ✓ · Test ✗`,
     ])
-    assert.deepEqual(notes().map(n => n.message), ['Pipeline failed'])
+    assert.deepEqual(
+      notes().map(n => [n.message, n.detail, n.url]),
+      [['Pipeline failed', 'failed "CI" on main at c0ffee00 in 8m, 1 of 2 jobs failed: Test / unit', GH_URL]],
+    )
   })
 
   test('--until fails stops at the first blocking failure and stays stopped', async () => {

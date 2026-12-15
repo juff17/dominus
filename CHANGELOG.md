@@ -10,6 +10,10 @@ release's version and date, and uses the section as the GitHub Release's notes.
   branch, in the order set in Settings › Approvals › Name groups by, with the next name under it.
   A proposal's title bar shows the repo and that name above it, and its MR, ticket, branch,
   worktree and agent below it.
+- Notes from your agents in Approvals open in the main pane when clicked, like a proposal, with the
+  whole message, who sent it and Go to session, Dismiss and a link. Rows show two lines of the
+  message. A note can now carry a detail line and a link (`add_note` takes `detail` and `url`), and
+  pipeline watch notes fill them in with the run's summary and its page.
 - A test server that can't start its socket now fails at once instead of waiting forever. The
   daemon log's `settings changed` line now records the new value of each switch, choice and
   number, so a setting turned off in the app can be traced to when it happened.

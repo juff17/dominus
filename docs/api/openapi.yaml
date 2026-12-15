@@ -2224,6 +2224,8 @@ paths:
               properties:
                 title: { type: string, minLength: 1, maxLength: 120, example: 'acme/api !412' }
                 message: { type: string, minLength: 1, maxLength: 500, example: 'Pipeline failed on test:unit' }
+                detail: { type: string, maxLength: 500, description: 'More about it, shown when the note is open', example: 'failed "CI" on main at c0ffee00 in 8m, 1 of 2 jobs failed: Test / unit' }
+                url: { type: string, maxLength: 2000, pattern: '^https?://', description: 'A link the open note shows, such as the PR or pipeline', example: 'https://gitlab.com/acme/api/-/pipelines/900' }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2632,6 +2634,8 @@ components:
         file: { type: string, description: The note's id }
         title: { type: string }
         message: { type: string }
+        detail: { type: string }
+        url: { type: string }
         session: { type: string }
         pane: { type: string }
         tmux: { type: string }
@@ -2645,6 +2649,8 @@ components:
         id: { type: string, example: 1764851200123456789-48211 }
         title: { type: string }
         message: { type: string }
+        detail: { type: string }
+        url: { type: string }
         at: { type: integer, description: Epoch milliseconds }
 
     ProposalRequest:

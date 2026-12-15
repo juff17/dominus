@@ -375,9 +375,17 @@ export const TOOLS: readonly Tool[] = [
   apiTool(
     'add_note',
     'Put a "needs you" note in the desktop app\'s Approvals for this session, when something needs the user. Going to it from there brings them here.',
-    obj({ title: prop("What it's about, such as acme/api !412", { minLength: 1, maxLength: 120 }), message: prop('One line: what needs them', { minLength: 1, maxLength: 500 }) }, ['title', 'message']),
+    obj(
+      {
+        title: prop("What it's about, such as acme/api !412", { minLength: 1, maxLength: 120 }),
+        message: prop('One line: what needs them', { minLength: 1, maxLength: 500 }),
+        detail: prop('More about it, shown when they open the note', { maxLength: 500 }),
+        url: prop('A link the note opens, such as the PR or pipeline', { format: 'uri', maxLength: 2000 }),
+      },
+      ['title', 'message'],
+    ),
     OPS.createNote,
-    a => ({ body: some(a, ['title', 'message']) }),
+    a => ({ body: some(a, ['title', 'message', 'detail', 'url']) }),
   ),
   apiTool('dismiss_note', 'Dismiss one of your own notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
 
