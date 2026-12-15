@@ -11,7 +11,9 @@ const GROUPS = [
   ['ended', '✓ ENDED', 'var(--subtext0)'],
 ] as const
 
-let isOpen = localStorage.getItem(KEY) !== 'shut'
+const WIDE = 1600
+const stored = localStorage.getItem(KEY)
+let isOpen = stored ? stored === 'open' : innerWidth >= WIDE
 const listeners = new Set<() => void>()
 const toggle = () => {
   isOpen = !isOpen

@@ -24,6 +24,8 @@ test('Sessions lists every monitor in a side panel that folds away and opens a m
   await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
   const panel = page.locator('aside[aria-label=Monitors]')
+  const show = panel.getByRole('button', { name: 'Show monitors' })
+  if (await show.count()) await show.click()
   const row = panel.locator('[data-monitor="s-mon:t1"]')
   await row.waitFor()
   assert.match(await panel.innerText(), /WATCHING|NEEDS YOU/)
