@@ -244,7 +244,7 @@ function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boo
       </div>
     )
   if (!argv) return <div class="term" hidden={!isShown} />
-  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} onTyper={onTyper} />
+  return <Term argv={argv.argv} cwd={argv.cwd} isShown={isShown} keepsTyping onTyper={onTyper} />
 }
 
 function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
@@ -272,6 +272,7 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
     <Term
       argv={argv.argv}
       cwd={argv.cwd}
+      keepsTyping
       onExit={code => {
         if (code === 0) onExit()
       }}

@@ -23,7 +23,11 @@ export function NewAgent() {
   type Branch = 'worktree' | 'current'
   const [branches, setBranches] = useState<Record<'select' | 'default', Branch>>({ select: 'worktree', default: 'current' })
   const branch = branches[runsIn]
-  const setBranch = (b: Branch) => setBranches(x => ({ ...x, [runsIn]: b }))
+  const picked = useRef<{ model?: string; mode?: string; effort?: string; sandbox?: boolean; branch?: Branch }>({})
+  const setBranch = (b: Branch) => {
+    if (runsIn === 'select') picked.current.branch = b
+    setBranches(x => ({ ...x, [runsIn]: b }))
+  }
   const [model, setModel] = useState('default')
   const [mode, setMode] = useState('auto')
   const [effort, setEffort] = useState('medium')
@@ -43,13 +47,15 @@ export function NewAgent() {
     if (!rows.size || started.current) return
     started.current = true
     const v = <T,>(k: string, d: T) => (rows.has(k) ? (rows.get(k) as T) : d)
-    setModel(v('newAgent.task.model', 'default'))
-    setMode(v('newAgent.task.mode', 'auto'))
-    setEffort(v('newAgent.task.effort', 'medium'))
+    const mine = picked.current
+    const startModel = mine.model ?? v('newAgent.task.model', 'default')
+    setModel(startModel)
+    setMode(mine.mode ?? v('newAgent.task.mode', 'auto'))
+    setEffort(fitEffort(startModel, mine.effort ?? v('newAgent.task.effort', 'medium')))
     const values = Object.fromEntries(rows)
-    setSandbox(sandboxed('task', values))
+    setSandbox(sandboxed('task', values, mine.sandbox))
     setSandboxSetBy(sandboxMode(values))
-    setBranches(x => ({ ...x, select: v('newAgent.task.branch', 'worktree') }))
+    setBranches(x => ({ ...x, select: mine.branch ?? v('newAgent.task.branch', 'worktree') }))
     setDefaultFolder(v('general.folder', '') || '~')
   }, [settings.data])
   useEffect(() => {
@@ -162,22 +168,22 @@ export function NewAgent() {
             </div>
             <span class="lbl">Model</span>
             <div>
-              <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
+              <Pick menu label="Model" value={model} options={models.map(c => c.value)} names={Object.fromEntries(models.map(c => [c.value, c.label]))} onChange={m => ((picked.current.model = m), setModel(m), setEffort(e => fitEffort(m, e)))} />
             </div>
             <span class="lbl">Mode</span>
             <div>
-              <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={setMode} />
+              <Pick menu label="Permission mode" value={mode} options={modes.map(c => c.value)} onChange={m => ((picked.current.mode = m), setMode(m))} />
             </div>
             <span class="lbl">Effort</span>
             <div>
-              <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={setEffort} />
+              <Pick menu label="Effort" value={effort} options={modelEfforts(efforts.map(c => c.value), model)} onChange={e => ((picked.current.effort = e), setEffort(e))} />
             </div>
             <span class="lbl">Options</span>
             <div style={{ display: 'flex', gap: 22, flexWrap: 'wrap' }}>
               <Switch
                 label="Run in the sandbox"
                 on={inSandbox}
-                onChange={setSandbox}
+                onChange={on => ((picked.current.sandbox = on), setSandbox(on))}
                 disabled={sandboxSetBy !== 'each' || notRepo}
                 title={sandboxSetBy !== 'each' ? `Settings › General › Sandbox runs ${sandboxSetBy === 'all' ? 'every agent in the sandbox' : 'no agent in the sandbox'}` : notRepo ? 'The folder isn’t a git repo, so the agent runs outside the sandbox' : undefined}
               >

@@ -33,10 +33,15 @@ let next = 0
 
 export type Typer = (text: string) => Promise<void>
 
+const isTyping = (): boolean => {
+  const el = document.activeElement
+  return !!el?.matches('input, textarea, select') && !el.closest('.xterm')
+}
+
 const SETTLE_MS = 400
 const START_MS = 8000
 
-export function Term({ argv, cwd, onExit, onTyper, isShown = true, testId = 'terminal' }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; isShown?: boolean; testId?: string }) {
+export function Term({ argv, cwd, onExit, onTyper, isShown = true, keepsTyping = false, testId = 'terminal' }: { argv: string[]; cwd: string; onExit?: (code: number | null) => void; onTyper?: (type: Typer | null) => void; isShown?: boolean; keepsTyping?: boolean; testId?: string }) {
   const host = useRef<HTMLDivElement>(null)
   const live = useRef<Terminal | null>(null)
   const shown = useRef(isShown)
@@ -103,7 +108,7 @@ export function Term({ argv, cwd, onExit, onTyper, isShown = true, testId = 'ter
       D().pty.resize(id, term.cols, term.rows)
     })
     ro.observe(el)
-    if (shown.current && !document.querySelector('.scrim')) term.focus()
+    if (shown.current && !document.querySelector('.scrim') && !(keepsTyping && isTyping())) term.focus()
     return () => {
       live.current = null
       onTyper?.(null)

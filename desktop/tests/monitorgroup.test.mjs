@@ -71,3 +71,20 @@ test('each agent group folds from its header, stays folded across screens, and o
     await row.waitFor()
   }
 })
+
+test('a session terminal that loads late leaves the cursor in the agent search', async () => {
+  await nav('board')
+  const release = await t.holdReplies('/terminal')
+  await nav('session')
+  const search = page.getByLabel('Find an agent')
+  await search.click()
+  await page.keyboard.type('a')
+  await release()
+  await page.getByTestId('terminal').locator('.xterm').waitFor()
+  await page.keyboard.type('b')
+  assert.equal(await search.inputValue(), 'ab')
+  await search.fill('')
+  await nav('board')
+  await nav('session')
+  await until('the terminal to take the keys when nothing else has them', () => page.evaluate(() => !!document.activeElement?.closest('.xterm')))
+})
