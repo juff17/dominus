@@ -156,8 +156,7 @@ export function CreateTicket({ close }: { close: () => void }) {
       if (!ask.trim()) return
       const r = await act('POST', '/v1/tickets/drafts', { ask, skill: chosen, repo, images: images.map(i => i.path) })
       if (!r.isOk) return
-      const id = (r.body as { id?: string }).id
-      go({ screen: 'tickets', tab: 'drafts', ...(id ? { id } : {}) })
+      go({ screen: 'tickets', tab: 'drafts' })
       close()
     })
   return (
@@ -222,7 +221,7 @@ export function CreateTicket({ close }: { close: () => void }) {
         </div>
         <footer>
           <span class="sub grow" style={{ fontSize: 12 }}>
-            It opens in Drafts. Nothing goes to Jira until you submit it.
+            It waits in Drafts. Nothing goes to Jira until you submit it.
           </span>
           <button type="button" class="b b-line" onClick={close}>
             Cancel
