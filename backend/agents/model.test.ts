@@ -519,16 +519,22 @@ test('Claude Code\'s later slug for an unnamed background session doesn\'t repla
   assert.equal(name([user(1, 'go'), ai, slugAi, slugAgent, { type: 'custom-title', customTitle: 'Names' }], auto), 'Names', '/rename still wins')
 })
 
-test('lanes: needs and idle oldest first, working and done newest first', () => {
-  const mk = (id: string, state: AgentState, since: number) => ({ id, state, since, monitor: false, monitors: [], prompt: 'go' })
-  const l = lanes([mk('a', 'needs', 5), mk('b', 'needs', 1), mk('c', 'working', 1), mk('d', 'working', 5), mk('e', 'idle', 9), mk('f', 'idle', 2)])
+test('lanes: needs and idle oldest first, done newest first, working by title so cards hold still', () => {
+  const mk = (id: string, state: AgentState, since: number, title = id) => ({ id, title, state, since, monitor: false, monitors: [], prompt: 'go' })
+  const l = lanes([mk('a', 'needs', 5), mk('b', 'needs', 1), mk('c', 'working', 9, 'TB-81 add'), mk('d', 'working', 1, 'TB-9 fix'), mk('g', 'working', 5, 'context box'), mk('e', 'idle', 9), mk('f', 'idle', 2), mk('h', 'done', 1), mk('i', 'done', 7)])
   assert.deepEqual(l.needs.map(a => a.id), ['b', 'a'])
-  assert.deepEqual(l.working.map(a => a.id), ['d', 'c'])
+  assert.deepEqual(l.working.map(a => a.id), ['g', 'd', 'c'], 'case-insensitive, numbers in natural order, ignoring which ran a tool last')
+  assert.deepEqual(l.done.map(a => a.id), ['i', 'h'])
   assert.deepEqual(l.idle.map(a => a.id), ['f', 'e'])
 })
 
+test('lanes: ties break by title, then id, so equal times never swap', () => {
+  const mk = (id: string, title: string) => ({ id, title, state: 'idle' as AgentState, since: 3, monitor: false, monitors: [], prompt: 'go' })
+  assert.deepEqual(lanes([mk('z', 'Beta'), mk('y', 'alpha'), mk('x', 'Beta')]).idle.map(a => a.id), ['y', 'x', 'z'])
+})
+
 test('lanes: a session started as a monitor stays out of Done and Idle once its watcher ended', () => {
-  const mk = (id: string, state: AgentState, prompt: string) => ({ id, state, since: 1, monitor: false, monitors: [], prompt })
+  const mk = (id: string, state: AgentState, prompt: string) => ({ id, title: id, state, since: 1, monitor: false, monitors: [], prompt })
   const l = lanes([
     mk('pr', 'done', '/dominus:pr-babysit https://github.com/o/r/pull/1'),
     mk('pipe', 'idle', '/dominus:pipeline-watch github.com/o/r@main'),

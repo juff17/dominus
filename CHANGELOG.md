@@ -18,6 +18,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
 - Sessions has a Monitors panel on the right that lists every monitor across your agents, grouped
   by what needs you. A click opens the monitor's session, × stops it, and the panel folds to a
   narrow bar that still shows how many are running. It opens by default on wide windows, starts folded on others, and is hidden on narrow ones.
+- The Board's Working lane lists agents by title, A to Z, so cards stay put while they work. Before,
+  each tool call moved that agent to the top.
 - Sandboxed commands no longer search your whole home folder for `.env` files before each one runs,
   which on a slower computer could make a 1 second command take a minute. The sandbox now hides
   `.env` files in the agent's folder, in its repo's main checkout and Dominus's own Jira login file.

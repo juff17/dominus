@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks'
+import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
@@ -46,8 +47,7 @@ export function Board() {
   const ql = q.toLowerCase()
   const match = (a: Agent) => !ql || [a.title, a.repo, a.branch ?? '', a.prompt, a.cwd].some(s => s.toLowerCase().includes(ql))
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
-  const oldestFirst = (l: Lane) => l === 'needs' || l === 'idle'
-  const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort((x, y) => (oldestFirst(l) ? x.since - y.since : y.since - x.since))
+  const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort(laneOrder(l))
   const needs = by('needs')
   const working = by('working')
   const tip = hover ? working.find(a => a.id === hover.a.id) : undefined

@@ -1,6 +1,7 @@
 import { skillAt } from '../core/hub-skills.ts'
 import { t } from '../core/text.ts'
 import type { Agent, AgentState, Monitor, MonitorState } from './classify.ts'
+import { laneOrder } from './order.ts'
 
 export type Lane = AgentState
 export type Lanes<A> = Record<Lane, A[]>
@@ -16,16 +17,9 @@ export const watches = (a: Placed): boolean => Boolean(a.watcher) || startedToWa
 
 export const laneOf = (a: Placed): Lane | null => (!watches(a) || a.state === 'needs' ? a.state : null)
 
-export function lanes<A extends Placed>(agents: readonly A[]): Lanes<A> {
-  const by = (state: Lane) => agents.filter(a => laneOf(a) === state)
-  const old = (a: A, b: A) => a.since - b.since
-  const recent = (a: A, b: A) => b.since - a.since
-  return {
-    needs: by('needs').sort(old),
-    working: by('working').sort(recent),
-    done: by('done').sort(recent),
-    idle: by('idle').sort(old),
-  }
+export function lanes<A extends Placed & Pick<Agent, 'id' | 'title'>>(agents: readonly A[]): Lanes<A> {
+  const by = (state: Lane) => agents.filter(a => laneOf(a) === state).sort(laneOrder(state))
+  return { needs: by('needs'), working: by('working'), done: by('done'), idle: by('idle') }
 }
 
 const STRIP_RANK: Record<MonitorState, number> = { action: 0, stale: 1, watching: 2, ended: 3 }
@@ -37,12 +31,12 @@ export function monitorsOf<A extends Pick<Agent, 'monitors'>>(agents: readonly A
 }
 
 export function counts(agents: readonly (Placed & Pick<Agent, 'monitors'>)[]): Counts {
-  const l = lanes(agents)
+  const n = (lane: Lane) => agents.filter(a => laneOf(a) === lane).length
   return {
-    needs: l.needs.length,
-    working: l.working.length,
-    done: l.done.length,
-    idle: l.idle.length,
+    needs: n('needs'),
+    working: n('working'),
+    done: n('done'),
+    idle: n('idle'),
     watching: agents.reduce((n, a) => n + a.monitors.filter(m => m.state === 'watching').length, 0),
     monitors: agents.reduce((n, a) => n + a.monitors.length, 0),
   }
