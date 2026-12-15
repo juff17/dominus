@@ -321,3 +321,9 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 .version-link:hover, .reply-link:hover { color: var(--text); }
 .flash { animation: flash 1.6s ease-out; }
 @keyframes flash { 0%, 60% { box-shadow: 0 0 0 4px rgba(95, 204, 169, .35); } 100% { box-shadow: 0 0 0 4px transparent; } }
+
+.past-event { width: 100%; display: flex; align-items: baseline; gap: 2px 10px; text-align: left; }
+@container screen (max-width: 799px) {
+  .past-event { flex-wrap: wrap; }
+  .past-event > :first-child { flex: 1 0 100%; }
+}

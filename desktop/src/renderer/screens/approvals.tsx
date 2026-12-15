@@ -7,6 +7,7 @@ import { codeUrl, pieces } from '../refs.ts'
 import { Shots } from './shots.tsx'
 import { type NameField, type Work, groupWork, mrName, orderOf, worktreeName } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
+import { ApprovalsHead } from './approval-history.tsx'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
@@ -30,7 +31,7 @@ type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: 
 const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!' }
 const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete' }
 
-export function Approvals() {
+export function Waiting() {
   const { snapshot } = useLive()
   const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
   const handed = snapshot?.handed ?? []
@@ -44,10 +45,7 @@ export function Approvals() {
   return (
     <div class="page">
       <aside class="side" aria-label="Waiting for you" style={{ width: 300, padding: '18px 12px' }}>
-        <h1 style={{ margin: '0 6px 4px' }}>Approvals</h1>
-        <span class="sub" style={{ margin: '0 6px', fontSize: 12 }}>
-          Nothing runs under your name until you approve it here.
-        </span>
+        <ApprovalsHead tab="waiting">Nothing runs under your name until you approve it here.</ApprovalsHead>
         {groups.map(g => (
           <div key={g.repo} data-repo={g.repo} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
             <span class="sub ellipsis" style={{ padding: '8px 8px 2px', fontSize: 11, fontWeight: 700, letterSpacing: '.06em' }}>

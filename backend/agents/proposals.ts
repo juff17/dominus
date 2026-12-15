@@ -91,7 +91,7 @@ export function readProposalFile(id: string, dir = APPROVALS): Proposal | null {
   } catch {
     return null
   }
-  return isRecordValue(p) && p.id === id && typeof p.kind === 'string' && typeof p.status === 'string' ? textFields(p as Proposal) : null
+  return isRecordValue(p) && p.id === id && typeof p.kind === 'string' && typeof p.status === 'string' ? cleanProposal(p as Proposal) : null
 }
 
 export function readProposals(dir = APPROVALS): Proposal[] {
@@ -110,7 +110,7 @@ export function readProposals(dir = APPROVALS): Proposal[] {
       warnOnce(log, 'approval skipped', new Error('file not named for its id'), { path: join(dir, f), id: p.id })
       continue
     }
-    out.push(textFields(p))
+    out.push(cleanProposal(p))
   }
   return out
 }
@@ -119,7 +119,7 @@ const TEXT_FIELDS = ['title', 'subject', 'action', 'detail', 'script', 'claude_s
 const RECORD_LISTS = ['commits', 'removes', 'checks'] as const
 const RECORDS = ['pr', 'thread', 'job', 'comment', 'result', 'commit'] as const
 const isRecordValue = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
-function textFields(p: Proposal): Proposal {
+export function cleanProposal(p: Proposal): Proposal {
   const out: Record<string, unknown> = { ...p }
   for (const k of TEXT_FIELDS) if (k in out && typeof out[k] !== 'string') delete out[k]
   if ('at' in out && typeof out.at !== 'number') delete out.at
