@@ -7,23 +7,25 @@ import type { Agent } from '../../agents/classify.ts'
 import { type TicketSpec, launch } from '../../agents/launch.ts'
 import { ROLES, Role, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
+import { findTranscript } from '../../agents/tail.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
 import { isRecord, readJsonFile } from '../../core/json.ts'
 import { workSet } from '../../core/work.ts'
 import { errorMessage, logger } from '../../core/log.ts'
-import { claudeBin, expandHome, tilde } from '../../core/paths.ts'
+import { CLAUDE_DIR, claudeBin, expandHome, tilde } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
-import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, isLinked, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
+import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
 import { moveRefused, roleSettings, roleSkill } from './roles.ts'
+import { type ContextChip, contextChips, contextLine } from './context.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
@@ -60,6 +62,7 @@ export type World = {
   now: () => number
   later: (fn: () => void, ms: number) => void
   home?: string
+  transcript?: (a: Agent) => string | null
   sandboxHost?: (localSockets: boolean) => string | null
 }
 
@@ -91,6 +94,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   rulesFile: join(ticketsDir(), 'rules.json'),
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
+  transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd }),
   sandboxHost: sockets => sandboxHostRefusal(sockets),
 })
 
@@ -111,25 +115,9 @@ export function readCache(file: string): Cache | null {
   return { boardId: v.boardId, board, fetchedAt: typeof v.fetchedAt === 'number' ? v.fetchedAt : 0, me, mcp, cloudFor: text(v.cloudFor), meFor: text(v.meFor) }
 }
 
-const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number' && (v.jobId === undefined || typeof v.jobId === 'string')
-
 export const readLinks = (file: string): Record<string, Links> => linksOf(readJson(file))
 
 export const readRules = (file: string, board: string): Rule[] => (board ? (ruleBookOf(readJson(file))[board] ?? []) : [])
-
-function linksOf(v: unknown): Record<string, Links> {
-  if (!isRecord(v)) return {}
-  const out: Record<string, Links> = {}
-  for (const [key, entry] of Object.entries(v)) {
-    if (isLink(entry)) out[key] = { [Role.Work]: entry }
-    else if (isRecord(entry)) {
-      const links: Links = {}
-      for (const role of ROLES) if (isLink(entry[role])) links[role] = entry[role]
-      if (Object.keys(links).length) out[key] = links
-    }
-  }
-  return out
-}
 
 const LINK_DAYS = 30
 
@@ -167,7 +155,8 @@ export type TicketsService = {
   boards: (query: string) => Promise<TrackerResult<BoardChoice[]>>
   pick: (board: BoardChoice) => Promise<Result>
   move: (key: string, columnId: string) => Promise<Result>
-  start: (ticket: Ticket, role: Role, fix: boolean) => Promise<Result>
+  start: (ticket: Ticket, role: Role, fix: boolean, context?: string) => Promise<Result>
+  chips: (key: string, role: Role) => ContextChip[]
   setRules: (rules: Rule[]) => Result
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
@@ -490,16 +479,16 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     log.error('rule start failed', { id: key, role: rule.role, column: rule.column, err: r.message })
   }
 
-  function start(ticket: Ticket, role: Role, fix: boolean): Promise<Result> {
+  function start(ticket: Ticket, role: Role, fix: boolean, context = ''): Promise<Result> {
     const id = `${ticket.key}:${role}`
     const under = starting.get(id)
     if (under) return Promise.resolve({ ...warn(t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), true), code: 'starting' })
-    const p = work.track(startOnce(ticket, role, fix)).finally(() => starting.delete(id))
+    const p = work.track(startOnce(ticket, role, fix, context)).finally(() => starting.delete(id))
     starting.set(id, p)
     return p
   }
 
-  async function startOnce(ticket: Ticket, role: Role, fix: boolean): Promise<Result> {
+  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string): Promise<Result> {
     if (!io.plugin()) return bad(pluginMissing())
     const b = s.board
     if (!b) return bad(t('desktop.api.ticketGone'), 'not-found')
@@ -551,7 +540,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       ...(run.skill === roleSkill(role) ? {} : { skill: run.skill }),
       sandbox: run.sandbox,
       url: ticket.url,
-      lines: [...lines, ...where],
+      lines: [...lines, ...where, ...[contextLine(context)].filter((x): x is string => !!x)],
       hub,
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }
@@ -580,6 +569,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     pick,
     move,
     start,
+    chips: (key, role) => contextChips(role, { agents: agentsOf(s, key), transcript: a => io.transcript?.(a) ?? null }),
     setRules,
     checkMcp,
     url(key: string): string {
