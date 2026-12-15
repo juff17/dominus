@@ -19,7 +19,7 @@ import { t } from '../../core/text.ts'
 import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } from '../../settings/settings.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
-import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
+import { type FetchLike, type JiraConfig, browseUrl, configOf, jiraClient } from './jira.ts'
 import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
@@ -121,18 +121,6 @@ export const readRules = (file: string, board: string): Rule[] => (board ? (rule
 
 const LINK_DAYS = 30
 
-export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
-  return {
-    site: trimSite(env.JIRA_SITE ?? ''),
-    email: env.JIRA_EMAIL ?? '',
-    token: env.JIRA_API_TOKEN ?? '',
-    kind: env.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped',
-    cloudId: v['jira.cloudId'],
-    boardId: v['jira.board'],
-    teamId: v['jira.teamId'],
-  }
-}
-
 export const setupOf = (w: Pick<World, 'envSet' | 'settings'>, mcp: boolean | null = null): Setup => {
   const v = w.settings()
   return { env: w.envSet(), board: v['jira.board'], boardName: v['jira.boardName'], mcp, check: { state: 'idle' } }
@@ -158,6 +146,7 @@ export type TicketsService = {
   start: (ticket: Ticket, role: Role, fix: boolean, context?: string) => Promise<Result>
   chips: (key: string, role: Role) => ContextChip[]
   setRules: (rules: Rule[]) => Result
+  setLinks: (links: Record<string, Links>) => void
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
   writer: () => TicketWriter | null
@@ -549,7 +538,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       const untrusted = /Workspace not trusted/i.test(err)
       return bad(untrusted ? t('tickets.notes.untrusted', { key: ticket.key, dir: tilde(cwd) }) : t('tickets.notes.startFailed', { key: ticket.key, err }))
     }
-    s.links[ticket.key] = { ...s.links[ticket.key], [role]: { name, at: io.now(), ...(jobId ? { jobId } : {}) } }
+    s.links[ticket.key] = { ...s.links[ticket.key], [role]: { ...s.links[ticket.key]?.[role], name, at: io.now(), jobId: jobId || undefined } }
     if (s.failed[ticket.key]?.role === role) delete s.failed[ticket.key]
     saveLinks()
     s.agents = io.agents() ?? s.agents
@@ -571,6 +560,11 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     start,
     chips: (key, role) => contextChips(role, { agents: agentsOf(s, key), transcript: a => io.transcript?.(a) ?? null }),
     setRules,
+    setLinks(links: Record<string, Links>): void {
+      s.links = links
+      saveLinks()
+      s.agents = io.agents() ?? s.agents
+    },
     checkMcp,
     url(key: string): string {
       const site = configOf(io.env(), io.settings()).site

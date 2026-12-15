@@ -26,11 +26,11 @@ import { loginRoutes, openLogins } from './logins.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
 import { settingsRoutes } from './settings.ts'
-import { openTickets, ticketRoutes } from './tickets.ts'
+import { followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { todoRoutes } from './todos.ts'
 import { noteRoutes } from './notes.ts'
-import { historyRoutes, openHistory } from './history.ts'
+import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import type { History } from '../agents/history.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
 
@@ -46,6 +46,8 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   const drafts = openDrafts(ctx, tickets)
+  const ticketTrail = { hosts: () => monitors.data.hosts, running: () => monitors.running(), past }
+  followTicketPrs(ctx, tickets, ticketTrail)
   const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
   return [
@@ -77,7 +79,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...proposalRoutes(ctx),
     ...monitorRoutes(ctx, monitors),
     ...draftRoutes(ctx, drafts),
-    ...ticketRoutes(ctx, tickets),
+    ...ticketRoutes(ctx, tickets, ticketTrail, reopenWorld(ctx)),
     ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
     ...settingsRoutes(ctx, () => monitors.data.hosts),

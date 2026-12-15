@@ -18,7 +18,7 @@ export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): 
   return history({ file: join(STATE, 'history.json'), projects: projectsOf(claudeDir), log: ctx.log })
 }
 
-function reopenWorld(ctx: Context): ReopenWorld {
+export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
   return {
     run: bounded,
     spawn: (cmd, args, opts) => spawn(cmd, args, opts),

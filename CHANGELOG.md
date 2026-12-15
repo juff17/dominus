@@ -39,6 +39,11 @@ release's version and date, and uses the section as the GitHub Release's notes.
   narrow bar that still shows how many are running. It opens by default on wide windows, starts folded on others, and is hidden on narrow ones.
 - The Board's Working lane lists agents by title, A to Z, so cards stay put while they work. Before,
   each tool call moved that agent to the top.
+- A ticket card keeps what happened after its session closes. Once its branch has a PR, the card
+  shows that PR's worst fact (failed checks, changes asked, running checks, behind) or how many
+  approvals it has, then merged or closed. Without a PR it says how the last session ended and
+  when. The ticket drawer gets a Pull request section with its checks, reviews, branch and any
+  attached monitors, and Reopen on an agent whose session closed resumes it in its worktree.
 - Sandboxed commands no longer search your whole home folder for `.env` files before each one runs,
   which on a slower computer could make a 1 second command take a minute. The sandbox now hides
   `.env` files in the agent's folder, in its repo's main checkout and Dominus's own Jira login file.

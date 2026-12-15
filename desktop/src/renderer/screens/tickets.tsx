@@ -6,8 +6,10 @@ import { Automation } from './ticket-automation.tsx'
 import { type Column, ROLE_NAME, type Role, type Rule } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
+import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
+import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
 
-type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null> }
+type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null>; pr?: TicketPr | null; ended?: Partial<Record<Role, Ended>> }
 type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
 type View = {
   showDone: boolean
@@ -150,7 +152,7 @@ export function Tickets() {
                             cards.map(t => {
                               const agents = (Object.keys(t.agents) as Role[]).map(r => [r, agentOf(t.agents[r])] as const).filter(([, a]) => a)
                               const lead = agents.find(([, a]) => a?.state === 'needs') ?? agents.find(([, a]) => a?.state === 'working') ?? agents[0]
-                              const s = lead?.[1] ? STATE[lead[1].state] : null
+                              const line = statusLine(t, lead)
                               const on = t.key === chosen?.key
                               const moving = t.isMoving || t.key in placed
                               return (
@@ -182,7 +184,9 @@ export function Tickets() {
                                     {t.points !== undefined && <span class="sub">{t.points} pts</span>}
                                   </span>
                                   <span style={{ fontWeight: 500 }}>{t.title}</span>
-                                  <span style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : (s?.color ?? 'var(--subtext0)') }}>{moving ? 'moving in Jira…' : lead?.[1] ? `${s?.glyph} ${s?.name} · ${ROLE_NAME[lead[0]].toLowerCase()}` : [t.priority, t.parent].filter(Boolean).join(' · ')}</span>
+                                  <span data-status-line class="ellipsis" style={{ fontSize: 11.5, color: moving ? 'var(--subtext0)' : line.color }} title={moving ? undefined : line.text}>
+                                    {moving ? 'moving in Jira…' : line.text}
+                                  </span>
                                   {t.startFailed && !t.agents[t.startFailed.role] && (
                                     <span data-start-failed={t.startFailed.role} title={t.startFailed.message} style={{ fontSize: 11.5, color: 'var(--red)', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' }}>
                                       ✗ {ROLE_NAME[t.startFailed.role]} didn't start: {failedWhy(t)}
@@ -299,24 +303,32 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
         </span>
         <h2 style={{ fontSize: 16 }}>{t.title}</h2>
       </header>
+      {t.pr && <PrSection pr={t.pr} />}
       <section aria-label="Agents" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 18 }}>
         <h3 style={{ fontSize: 13 }}>Agents</h3>
         {(['work', 'review', 'test'] as const).map(role => {
           const a = agentOf(t.agents[role])
           const s = a ? (a.isStopped ? STATE.stopped : STATE[a.state]) : null
+          const e = a ? undefined : t.ended?.[role]
+          const h = e ? howOf(e) : null
           return (
             <div key={role} data-role={role} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <span style={{ color: s?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? '○'}</span>
-                <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+                <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
+                <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
                   <b>{ROLE_NAME[role]}</b>
-                  <span class="sub ellipsis" style={{ fontSize: 11.5 }}>
-                    {a ? `${s?.name}${a.branch ? ` · ⑂ ${a.branch}` : ''}` : 'Not started'}
+                  <span class="sub ellipsis" data-ended={e?.how} style={{ fontSize: 11.5 }}>
+                    {a ? `${s?.name}${a.branch ? ` · ⑂ ${a.branch}` : ''}` : e ? endedText(e) : 'Not started'}
                   </span>
                 </span>
                 {a && (
                   <button type="button" class="b b-line" onClick={() => openAgent(a)}>
                     Open
+                  </button>
+                )}
+                {e?.id && (
+                  <button type="button" class="b b-line" disabled={busy || !e.hasFolder} title={e.hasFolder ? undefined : 'Its worktree is gone, so it can only be reopened from History'} onClick={() => void once(() => reopenAgent(t.key, role))}>
+                    Reopen
                   </button>
                 )}
               </div>

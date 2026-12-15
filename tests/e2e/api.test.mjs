@@ -585,11 +585,11 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
   assert.equal(start.body.isOk, true, JSON.stringify(start.body))
   assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /ticket-work .*ENG-1/)
   assert.match((await get('/v1/tickets')).body.links['ENG-1'].work.name, /^ENG-1-/)
-  const timed = await call('POST', '/v1/tickets/refresh?wait=true&fresh=false')
-  assert.equal(timed.body.isOk, true, timed.body.message)
+  assert.equal((await call('POST', '/v1/tickets/refresh?wait=true&fresh=false')).body.isOk, true)
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'boss' })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'work', isFix: true })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-99/agents', { role: 'work' })).status, 404)
+  assert.deepEqual([(await post('/v1/tickets/ENG-1/agents/boss/reopen')).status, (await post('/v1/tickets/ENG-99/agents/work/reopen')).status], [422, 404])
   assert.equal((await put('/v1/tickets/board', {})).status, 422)
 })
 
