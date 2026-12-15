@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Dominus } from '../preload.ts'
+import { outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
 
@@ -309,9 +310,10 @@ export function useFailures(): Failure[] {
   return [...new Map([...failures.values()].map(f => [f.path, f])).values()]
 }
 
-export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T | null; error: string | null; reload: () => void; isLoading: boolean } {
+type Read<T> = { data: T | null; error: string | null; notApplicable: string | null; isLoading: boolean }
+export function useApi<T>(path: string | null, deps: unknown[] = []): Read<T> & { reload: () => void } {
   const owner = useRef(Symbol('useApi')).current
-  const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null; isLoading: boolean }>({ path: null, data: null, error: null, isLoading: true })
+  const [state, setState] = useState<Read<T> & { path: string | null }>({ path: null, data: null, error: null, notApplicable: null, isLoading: true })
   const [n, setN] = useState(0)
   const { result, snapshot, isUp } = useLive()
   const rev = revOf(path, snapshot?.revs)
@@ -325,13 +327,14 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
     setState(s => ({ ...s, isLoading: true }))
     void call<T>('GET', path).then(r => {
       if (gone) return
-      if (r.status === 200) {
-        setState({ path, data: r.body, error: null, isLoading: false })
+      const outcome = outcomeOf(r)
+      if (outcome !== 'failed') {
+        setState({ path, data: outcome === 'ok' ? r.body : null, error: null, notApplicable: outcome === 'ok' ? null : messageOf(r).message, isLoading: false })
         setFailure(owner, null)
         return
       }
       const message = r.status === 0 ? 'dominusd isn’t answering' : messageOf(r).message
-      setState(s => ({ path, data: s.path === path ? s.data : null, error: message, isLoading: false }))
+      setState(s => ({ path, data: s.path === path ? s.data : null, error: message, notApplicable: null, isLoading: false }))
       setFailure(owner, { path: path.split('?')[0] ?? path, message })
     })
     return () => {
@@ -340,7 +343,7 @@ export function useApi<T>(path: string | null, deps: unknown[] = []): { data: T 
   }, [path, n, result, acted, rev, isUp && state.error !== null, ...deps])
   useEffect(() => () => setFailure(owner, null), [])
   const isThis = state.path === path
-  return { data: isThis ? state.data : null, error: isThis ? state.error : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
+  return { data: isThis ? state.data : null, error: isThis ? state.error : null, notApplicable: isThis ? state.notApplicable : null, isLoading: !isThis || state.isLoading, reload: () => setN(x => x + 1) }
 }
 
 type SettingsRows = { sections: { rows: { key?: string; value?: unknown }[] }[] }

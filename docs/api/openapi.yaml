@@ -454,7 +454,9 @@ paths:
         (the working tree against HEAD). `branch` is everything since the
         branch left main or master, committed or not. A commit's id is that
         one commit. New files git doesn't ignore count in both working-tree
-        bases. The desktop's Changes tab reads it.
+        bases. The desktop's Changes tab reads it. A folder that isn't in a
+        git repo answers 422 `not-a-repo`, which is a normal state for an
+        agent there and not a failed read; any other 422 is a failure.
       tags: [Agents]
       parameters:
         - { $ref: '#/components/parameters/AgentId' }

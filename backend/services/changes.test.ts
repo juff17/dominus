@@ -165,6 +165,13 @@ test('a folder that is gone says so, not that it has no repo', async () => {
   await assert.rejects(changesOf(gitAsync, join(dir, 'gone')), (e: unknown) => e instanceof ChangesError && e.type === 'git-failed')
 })
 
+test('a worktree whose repo is gone is a git failure, not a folder with no repo', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'changes-broken-'))
+  dirs.push(dir)
+  writeFileSync(join(dir, '.git'), `gitdir: ${join(dir, 'gone', '.git', 'worktrees', 'x')}\n`)
+  await assert.rejects(changesOf(gitAsync, dir), (e: unknown) => e instanceof ChangesError && e.type === 'git-failed')
+})
+
 test('a new file reads as git would write it', () => {
   assert.equal(newFileDiff('e', { text: '', binary: false, isCut: false }).diff, 'diff --git a/e b/e\nnew file mode 100644\n')
   assert.match(newFileDiff('b', { text: '', binary: true, isCut: false }).diff, /Binary files \/dev\/null and b\/b differ/)
