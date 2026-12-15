@@ -149,6 +149,11 @@ select.field.rule-pick { width: 100%; }
 
 .stack > *, .side > *, .drawer > * { flex-shrink: 0; }
 .side { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; border-right: 1px solid #1d2120; overflow: auto; }
+.side-group { display: flex; flex-direction: column; gap: 2px; }
+.side-group.tail { padding-top: 8px; border-top: 1px dashed var(--surface0); }
+.side-group.tail + .tail { padding-top: 0; border-top: 0; }
+.side-group-head { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; letter-spacing: .06em; text-align: left; }
+.side-group-head:hover { background: #1a1e1d; }
 .drawer { flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid #1d2120; background: var(--mantle); overflow: auto; }
 
 .screen { container: screen / inline-size; }
@@ -156,20 +161,12 @@ select.field.rule-pick { width: 100%; }
 .inspector.floating { display: none; }
 .open-row { display: flex; align-items: center; gap: 9px; height: 30px; flex-shrink: 0; padding: 0 8px; border-radius: 7px; }
 .only-narrow { display: none; }
-.monpanel { flex-shrink: 0; display: flex; flex-direction: column; border-left: 1px solid #1d2120; overflow: auto; }
-.monpanel.open { width: 250px; gap: 10px; padding: 12px 10px; }
-.monpanel.shut { width: 32px; align-items: center; gap: 8px; padding: 12px 0; }
-.monpanel-count { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 8px; font: 600 11px var(--font-mono); }
-.monpanel-count:hover { background: #1f2625; }
 @container screen (max-width: 1149px) {
   .inspector { display: none; }
   .only-narrow { display: inline-flex; }
   .inspector.open { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; background: var(--mantle); box-shadow: -14px 0 32px rgba(0, 0, 0, .35); }
 }
 .inspector.floating.open { display: flex; position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; background: var(--mantle); box-shadow: -14px 0 32px rgba(0, 0, 0, .35); }
-@container screen (max-width: 999px) {
-  .monpanel { display: none; }
-}
 @container screen (max-width: 799px) {
   .side { max-width: 220px; }
 }

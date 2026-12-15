@@ -1,0 +1,69 @@
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, test } from 'node:test'
+import { launch, until } from './harness.mjs'
+
+let page
+let shot
+let nav
+let t
+
+before(async () => {
+  t = await launch()
+  ;({ page, shot, nav } = t)
+})
+
+after(async () => {
+  await t?.close()
+})
+
+beforeEach(async () => {
+  await t.escape()
+})
+
+test('Sessions lists every monitor in a group under Idle that starts folded and opens a monitor’s session', async () => {
+  await nav('session')
+  const side = page.locator('aside[aria-label=Agents]')
+  await side.locator('[data-agent=s-perm]').click()
+  const group = side.locator('[data-group=monitors]')
+  const head = group.locator('.side-group-head')
+  const row = group.locator('[data-monitor="s-mon:t1"]')
+  await head.waitFor()
+  assert.equal(await head.getAttribute('aria-expanded'), 'false')
+  assert.equal(await row.count(), 0)
+  const order = await side.locator('[data-group]').evaluateAll(ns => ns.map(n => n.dataset.group))
+  assert.deepEqual(order, ['needs', 'working', 'done', 'idle', 'monitors', 'past'].filter(g => order.includes(g)))
+  assert.equal(await page.locator('aside[aria-label=Monitors]').count(), 0)
+  await head.click()
+  await row.waitFor()
+  await shot('session-monitors')
+  await row.click()
+  await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
+  await nav('board')
+  await nav('session')
+  await row.waitFor()
+  await head.click()
+  await row.waitFor({ state: 'detached' })
+})
+
+test('each agent group folds from its header, stays folded across screens, and opens while searching', async () => {
+  await nav('session')
+  const side = page.locator('aside[aria-label=Agents]')
+  for (const [group, agent] of [['needs', 's-perm'], ['working', 's-work'], ['done', 's-done']]) {
+    const head = side.locator(`[data-group=${group}] .side-group-head`)
+    const row = side.locator(`[data-group=${group}] [data-agent=${agent}]`)
+    await row.waitFor()
+    await head.click()
+    await row.waitFor({ state: 'detached' })
+    await nav('board')
+    await nav('session')
+    await head.waitFor()
+    assert.equal(await head.getAttribute('aria-expanded'), 'false')
+    assert.equal(await row.count(), 0)
+    await page.getByLabel('Find an agent').fill('a')
+    await until(`${group} to open while searching`, async () => (await head.count()) === 0 || (await head.getAttribute('aria-expanded')) === 'true')
+    await page.getByLabel('Find an agent').fill('')
+    await row.waitFor({ state: 'detached' })
+    await head.click()
+    await row.waitFor()
+  }
+})

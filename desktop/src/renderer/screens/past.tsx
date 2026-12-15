@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import { type PastAgent, act, ago, ask, call, enc, go, home, messageOf } from '../api.ts'
+import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
 
 export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash: string; name: string }> = {
@@ -13,37 +14,11 @@ const NEWEST = 5
 export const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
 
 export function PastGroup({ list, total, selected, isSearching }: { list: PastAgent[]; total: number; selected?: string; isSearching: boolean }) {
-  const [isExpanded, setExpanded] = useState(false)
-  const [isAll, setAll] = useState(false)
   if (!total) return null
-  const isOpen = isExpanded || isSearching
-  const shown = isSearching || isAll ? list : list.slice(0, NEWEST)
-  const more = list.length - shown.length
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, paddingTop: 8, borderTop: '1px dashed var(--surface0)' }}>
-      <button type="button" class="link" aria-expanded={isOpen} onClick={() => setExpanded(!isOpen)} style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: 'var(--subtext0)' }}>
-        <svg width="10" height="10" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'currentColor', strokeWidth: 3, strokeLinecap: 'round', transform: isOpen ? undefined : 'rotate(-90deg)' }}>
-          <path d="M6 9l6 6 6-6" />
-        </svg>
-        <span class="grow" style={{ textAlign: 'left' }}>
-          PAST
-        </span>
-        <span class="mono" style={{ fontWeight: 400 }}>
-          {isSearching ? list.length : total}
-        </span>
-      </button>
-      {isOpen && shown.map(p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />)}
-      {isOpen && isSearching && !list.length && (
-        <span class="sub" style={{ padding: '4px 8px', fontSize: 12 }}>
-          No past agent matches.
-        </span>
-      )}
-      {isOpen && more > 0 && (
-        <button type="button" class="link more-btn" onClick={() => setAll(true)}>
-          Show {more} older
-        </button>
-      )}
-    </div>
+    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={list} count={isSearching ? list.length : total} selected={selected} isSearching={isSearching} isShutAtFirst isTail first={NEWEST} more="older" empty="No past agent matches.">
+      {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
+    </SideGroup>
   )
 }
 
