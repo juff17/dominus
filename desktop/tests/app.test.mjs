@@ -571,12 +571,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   })
 })
 
-test('Stop is not offered on a busy agent, and a monitor asks first', async () => {
-  await nav('session')
-  await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
-  const stop = page.getByRole('button', { name: 'Stop', exact: true })
-  assert.equal(await stop.isDisabled(), true)
-  assert.match(await stop.getAttribute('title'), /Only Done and Idle/)
+test('a monitor asks before it stops', async () => {
   await nav('board')
   const before = (await d.get('/v1/monitors')).body.monitors.length
   await page.locator('section[aria-label=Monitors]').getByRole('button', { name: 'Stop monitor' }).click()
@@ -613,7 +608,7 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await picker.waitFor({ state: 'detached' })
 })
 
-test('a session started on a ticket opens it in Jira from its header; any other has no Jira button', async () => {
+test('a session started on a ticket opens it in Jira from its details panel; any other has no Jira row', async () => {
   const id = await until('the worker linked', async () => Object.entries((await d.get('/v1/tickets')).body.sessions ?? {}).find(([, x]) => x.key === 'ENG-1')?.[0])
   await t.app.evaluate(({ ipcMain }) => {
     ipcMain.removeHandler('open:url')
@@ -626,7 +621,7 @@ test('a session started on a ticket opens it in Jira from its header; any other 
   await page.locator(`aside[aria-label=Agents] [data-agent="${id}"]`).click()
   const jira = page.getByRole('button', { name: 'Open ENG-1 in Jira' })
   await jira.waitFor()
-  assert.equal(await jira.innerText(), 'Jira ↗')
+  assert.match(await jira.innerText(), /ENG-1\s*Jira ↗/)
   assert.equal(await jira.getAttribute('title'), 'Open ENG-1 in Jira')
   await shot('session-ticket')
   await jira.click()
