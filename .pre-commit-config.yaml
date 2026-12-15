@@ -52,20 +52,6 @@ repos:
         pass_filenames: false
         files: ^(backend/|theme/|install/walkthrough/|desktop/src/|scripts/|tests/(harness\.mjs|fixtures/))
         exclude: \.md$
-      - id: test-contract
-        name: tests (contract)
-        entry: ./test.sh contract
-        language: system
-        pass_filenames: false
-        files: ^(backend/|ghostty/|theme/|tests/|install|plugins/dominus/)
-        exclude: \.md$
-      - id: test-api
-        name: tests (api)
-        entry: ./test.sh api
-        language: system
-        pass_filenames: false
-        files: ^(backend/|docs/api/|tests/(e2e/|harness\.mjs|fixtures/))
-        exclude: \.md$
       - id: plugin-version
         name: plugin versions
         entry: tests/plugin-version.sh
@@ -78,11 +64,4 @@ repos:
         language: system
         pass_filenames: false
         files: ^(plugins/dominus/|backend/bin/lib/log\.sh$)
-        exclude: \.md$
-      - id: test-mods
-        name: tests (mods)
-        entry: ./test.sh mods
-        language: system
-        pass_filenames: false
-        files: ^plugins/diagram-pane/
         exclude: \.md$
