@@ -4,13 +4,12 @@ import { join } from 'node:path'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { CLAUDE_DIR } from '../../../backend/core/paths.ts'
 import { isNewer, latestUrl, parseLatest } from '../../../backend/release/layout.ts'
+import type { Notice } from './notices.ts'
 
 const log = logger('desktop')
 
 export const CHECK_EVERY_MS = 24 * 60 * 60_000
 const CHECK_TIMEOUT_MS = 10_000
-
-export type Notice = { kind: 'update'; version: string } | { kind: 'skew'; app: string; daemon: string } | { kind: 'plugin'; app: string; plugin: string }
 
 export const isDev = (): boolean => process.env.DOMINUS_DEV === '1'
 
@@ -68,10 +67,10 @@ export function installedPlugin(path = join(CLAUDE_DIR, 'plugins', 'installed_pl
   }
 }
 
-export function runCli(args: string[], { wait = false } = {}): Promise<number | null> {
+export function runCli(args: string[], { wait = false, detached = !wait }: { wait?: boolean; detached?: boolean } = {}): Promise<number | null> {
   const cmd = dominusCli()
   return new Promise(resolve => {
-    const child = spawn(cmd, args, { detached: !wait, stdio: 'ignore' })
+    const child = spawn(cmd, args, { detached, stdio: 'ignore' })
     child.on('error', err => {
       log.error('dominus not run', { cmd: [cmd, ...args], err: errorMessage(err) })
       resolve(null)

@@ -17,20 +17,21 @@ import { TermPanel } from './screens/termpanel.tsx'
 import { Tickets } from './screens/tickets.tsx'
 import { TitleBar } from './screens/titlebar.tsx'
 import { TodoScreen } from './screens/todo.tsx'
+import { UpdateNotice } from './screens/updatenotice.tsx'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 
 const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, settings: Settings }
 
-type Notice = Awaited<ReturnType<ReturnType<typeof D>['app']['notice']>>
+type Notices = Awaited<ReturnType<ReturnType<typeof D>['app']['notices']>>
 
-function useNotice(): Notice {
-  const [notice, setNotice] = useState<Notice>(null)
+function useNotices(): Notices {
+  const [notices, setNotices] = useState<Notices>({ update: null, warning: null })
   useEffect(() => {
-    void D().app.notice().then(n => n && setNotice(n))
-    return D().app.onNotice(setNotice)
+    void D().app.notices().then(setNotices)
+    return D().app.onNotices(setNotices)
   }, [])
-  return notice
+  return notices
 }
 
 function App() {
@@ -41,7 +42,7 @@ function App() {
   const failed = useFailures()
   const toast = useToast()
   const question = useQuestion()
-  const notice = useNotice()
+  const { update, warning } = useNotices()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return
@@ -82,24 +83,16 @@ function App() {
             </div>
           )}
           {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
-          {notice?.kind === 'update' && (
-            <div class="banner" data-testid="update" style={{ borderRadius: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
-              <span style={{ flex: 1 }}>Dominus {notice.version} is out. Updating restarts the app; your agents keep running.</span>
-              <button type="button" class="b" onClick={() => void D().app.update()}>
-                Update
-              </button>
-            </div>
-          )}
-          {notice?.kind === 'plugin' && (
+          {warning?.kind === 'plugin' && (
             <div class="banner" data-testid="plugin-skew" style={{ borderRadius: 0 }}>
-              Claude Code runs the Dominus plugin {notice.plugin}, not {notice.app}: run claude plugin update dominus@dominus --scope user, then /reload-plugins in open
+              Claude Code runs the Dominus plugin {warning.plugin}, not {warning.app}: run claude plugin update dominus@dominus --scope user, then /reload-plugins in open
               sessions.
             </div>
           )}
-          {notice?.kind === 'skew' && (
+          {warning?.kind === 'skew' && (
             <div class="banner" role="alert" data-testid="skew" style={{ borderRadius: 0, display: 'flex', alignItems: 'center', gap: 12 }}>
               <span style={{ flex: 1 }}>
-                This window runs Dominus {notice.app}, but dominusd runs {notice.daemon}. Restart Dominus so both run the same version.
+                This window runs Dominus {warning.app}, but dominusd runs {warning.daemon}. Restart Dominus so both run the same version.
               </span>
               <button type="button" class="b" onClick={() => void D().app.restart()}>
                 Restart Dominus
@@ -114,27 +107,30 @@ function App() {
         {dialog === 'newAgent' && <NewAgent />}
         {dialog === 'palette' && <Palette />}
         {question && <AskDialog key={question.text} q={question} />}
-        {toast && (
-          <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast" onMouseEnter={() => holdToast(true)} onMouseLeave={() => holdToast(false)}>
-            {links(toast.message).map((x, i) =>
-              x.url ? (
-                <a
-                  key={i}
-                  href={x.url}
-                  title={x.url}
-                  onClick={e => {
-                    e.preventDefault()
-                    void D().open.url(x.url as string).then(opened)
-                  }}
-                >
-                  {x.text}
-                </a>
-              ) : (
-                x.text
-              ),
-            )}
-          </div>
-        )}
+        <div class="toasts">
+          {update && warning?.kind !== 'skew' && <UpdateNotice {...update} />}
+          {toast && (
+            <div class={`toast ${toast.isOk ? '' : 'bad'}`} role="status" data-testid="toast" onMouseEnter={() => holdToast(true)} onMouseLeave={() => holdToast(false)}>
+              {links(toast.message).map((x, i) =>
+                x.url ? (
+                  <a
+                    key={i}
+                    href={x.url}
+                    title={x.url}
+                    onClick={e => {
+                      e.preventDefault()
+                      void D().open.url(x.url as string).then(opened)
+                    }}
+                  >
+                    {x.text}
+                  </a>
+                ) : (
+                  x.text
+                ),
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </>
   )

@@ -8,8 +8,9 @@ import { type Backend, type Target, backendOf, defaultAppName, editorTarget, fol
 import { type Place, editorPlan, launch } from '../../../backend/settings/editor.ts'
 import { load } from '../../../backend/settings/settings.ts'
 import { call, follow } from './api.ts'
+import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
-import { type Notice, installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
+import { installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
 const HERE = import.meta.dirname
@@ -17,7 +18,6 @@ const HERE = import.meta.dirname
 let win: BrowserWindow | null = null
 let stop: (() => void) | null = null
 let stopReleases: (() => void) | null = null
-let notice: Notice | null = null
 let restartedDaemon = false
 let checkingSkew = false
 
@@ -40,10 +40,7 @@ function releasePid(): void {
   }
 }
 
-function show(n: Notice): void {
-  notice = n
-  send('app:notice', n)
-}
+const notices = noticeBoard(n => send('app:notices', n))
 
 async function checkSkew(): Promise<void> {
   if (checkingSkew) return
@@ -56,12 +53,12 @@ async function checkSkew(): Promise<void> {
       const plugin = isDev() ? '' : installedPlugin()
       if (plugin && plugin !== app.getVersion()) {
         log.warn('plugin skew', { id: plugin, app: app.getVersion() })
-        show({ kind: 'plugin', app: app.getVersion(), plugin })
+        notices.show({ kind: 'plugin', app: app.getVersion(), plugin })
       }
       return
     }
     log.warn('version skew', { id: daemon, app: app.getVersion(), step })
-    if (step === 'notice') return show({ kind: 'skew', app: app.getVersion(), daemon })
+    if (step === 'notice') return notices.show({ kind: 'skew', app: app.getVersion(), daemon })
     restartedDaemon = true
     await runCli(['restart', '--daemon'], { wait: true })
   } catch (err) {
@@ -197,8 +194,12 @@ async function inEditor(place: Place): Promise<string> {
   return (await run()) || shown(target, async () => '')
 }
 
-ipcMain.handle('app:notice', () => notice)
-ipcMain.handle('app:update', () => runCli(['update']))
+ipcMain.handle('app:notices', () => notices.now())
+ipcMain.handle('app:update', () => notices.install(() => runCli(['update'], { wait: true, detached: true })))
+ipcMain.on('app:dismissUpdate', () => {
+  log.info('update dismissed', { id: notices.now().update?.version ?? '' })
+  notices.dismissUpdate()
+})
 ipcMain.handle('app:restart', () => runCli(['restart']))
 
 ipcMain.on('clipboard:write', (_e, text: unknown) => {
@@ -221,7 +222,7 @@ app.whenReady().then(() => {
     send('api:event', ev)
     if (ev.type === 'connection' && (ev.data as { isUp?: boolean } | undefined)?.isUp) void checkSkew()
   })
-  stopReleases = watchReleases(app.getVersion(), show)
+  stopReleases = watchReleases(app.getVersion(), notices.show)
   createWindow()
 })
 
