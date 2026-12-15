@@ -266,7 +266,7 @@ test('diagrams: listed and served as the image the pane drew', async () => {
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
   const revs = async () => (await get('/v1/snapshot')).body.revs
   const was = await revs()
-  for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/agents/*/diagrams']) assert.ok(was[path], `no version for ${path}`)
+  for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/approval-history', '/v1/agents/*/diagrams']) assert.ok(was[path], `no version for ${path}`)
   const still = ({ '/v1/pipelines': _, ...rest }) => rest
   assert.deepEqual(still(await revs()), still(was), 'nothing changed, nothing moves')
   const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
@@ -992,6 +992,6 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
 })
 
 test('every operation in the spec was called', () => {
-  for (const k of ['GET /v1/events', 'GET /v1/folders/check']) called.add(k)
+  for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/approval-history']) called.add(k)
   assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/tickets\/(drafts|fields|\{[^}]+\}\/context)/.test(k) && k !== 'POST /v1/sessions'), [])
 })

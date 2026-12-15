@@ -161,6 +161,8 @@ export const realWorld = (kind: (name: string) => Kind | undefined): World => ({
   clock: s => realClock(s),
 })
 
+type OnSettled = (p: Stored, status: string, by: By) => void
+
 export type Engine = {
   propose: (req: Record<string, unknown>, who: Who) => Promise<Proposed>
   approve: (id: string, a?: Approval) => Promise<Settled>
@@ -170,13 +172,13 @@ export type Engine = {
   mayAgentApprove: (p: Stored) => boolean
   settled: () => Promise<void>
   isBusy: (id: string) => boolean
-  onSettled: (fn: (p: Stored, status: string) => void) => () => void
+  onSettled: (fn: OnSettled) => () => void
 }
 
 export function engine(w: World): Engine {
   const busy = new Set<string>()
   const running = new Set<Promise<unknown>>()
-  const listeners = new Set<(p: Stored, status: string) => void>()
+  const listeners = new Set<OnSettled>()
 
   const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, settings: w.settings(), history: w.store.history, env: w.env })
 
@@ -203,7 +205,7 @@ export function engine(w: World): Engine {
     }
     for (const fn of listeners) {
       try {
-        fn(p, status)
+        fn(p, status, by)
       } catch (err) {
         log.warn('settled listener failed', { id: p.id, err })
       }
