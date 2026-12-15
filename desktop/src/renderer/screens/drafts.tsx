@@ -147,7 +147,7 @@ export function CreateTicket({ close }: { close: () => void }) {
   const row = settings?.sections.flatMap(s => s.rows).find(r => r.key === 'tickets.write.skill')
   const [skill, setSkill] = useState('')
   const [repo, setRepo] = useState('')
-  const repos = useApi<{ repos: Repo[] }>('/v1/todos/repos').data?.repos ?? []
+  const repos = useApi<{ repos: Repo[] }>('/v1/repos').data?.repos ?? []
   const { images, paste, remove } = usePasted('ticket')
   const [busy, once] = useOnce()
   const chosen = skill || String(row?.value ?? '')
