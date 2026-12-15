@@ -15,6 +15,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const [body, setBody] = useState(d.body)
   const [base, setBase] = useState(d.version)
   const [quote, setQuote] = useState('')
+  const [old, setOld] = useState<number | null>(null)
   const [note, setNote] = useState('')
   const [busy, once] = useOnce()
   const box = useRef<HTMLTextAreaElement>(null)
@@ -38,6 +39,9 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
   const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields').data
+  const viewing = old !== null && old !== d.version && d.versions.some(v => v.n === old) ? old : null
+  const fetched = useApi<PastVersion>(viewing ? `/v1/tickets/drafts/${enc(d.id)}/versions/${viewing}` : null).data
+  const past = fetched && fetched.n === viewing ? fetched : null
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
@@ -50,6 +54,12 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
         setNote('')
         setQuote('')
       }
+    })
+  const restore = () =>
+    void once(async () => {
+      if (!past) return
+      const r = await act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title: past.title, body: past.body })
+      if (r.isOk) setOld(null)
     })
   const file = () => void once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version }))
   const discard = () =>
@@ -83,7 +93,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {STATE[d.state].glyph} {STATE[d.state].name}
           </span>
           <span class="grow" />
-          {!isFiled && d.version > 0 && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />}
+          {!isFiled && d.version > 0 && !viewing && <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />}
           <button type="button" class="icon-btn" aria-label="Close" onClick={close}>
             <Icon d={ICON.close} size={14} width={2.2} />
           </button>
@@ -113,12 +123,36 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 </button>
               </div>
             )}
-            {!d.version ? (
+            {viewing ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
+                  <span class="grow" style={{ fontSize: 12 }}>
+                    Viewing v{viewing}, an older version. The latest is v{d.version}.
+                  </span>
+                  <button type="button" class="b b-line" onClick={() => setOld(null)}>
+                    Back to latest
+                  </button>
+                  {!isFiled && (
+                    <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
+                      Restore as v{d.version + 1}
+                    </button>
+                  )}
+                </div>
+                {past ? (
+                  <>
+                    <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{past.title}</h2>
+                    <Markdown text={past.body} d={d} />
+                  </>
+                ) : (
+                  <Empty>Loading v{viewing}…</Empty>
+                )}
+              </>
+            ) : !d.version ? (
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === 'markdown' && !isFiled ? (
               <>
-                <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', height: 38 }} />
-                <textarea ref={box} class="textarea mono" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} style={{ fontSize: 12.5 }} />
+                <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', height: 38, flexShrink: 0 }} />
+                <textarea ref={box} class="textarea mono" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} style={{ fontSize: 12.5, flexShrink: 0 }} />
                 {isDirty && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
                     <span style={{ color: 'var(--yellow)' }}>●</span>
@@ -179,7 +213,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               </div>
             )}
           </div>
-          <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflow: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
+          <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <button type="button" class="b b-fill" style={{ height: 34, fontSize: 13 }} disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
@@ -190,7 +224,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                 </span>
               </div>
             )}
-            <div style={{ display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '9px 10px', alignItems: 'center', fontSize: 12.5 }}>
+            <div class="draft-fields" style={{ display: 'grid', gridTemplateColumns: '82px minmax(0, 1fr)', gap: '9px 10px', alignItems: 'center', fontSize: 12.5 }}>
               <Row name="Board">{d.board.name}</Row>
               {isFiled || !fields ? (
                 <>
@@ -242,7 +276,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                     {d.repo ? ` · ${home(d.repo)}` : ''}
                   </span>
                 </span>
-                {writer && (
+                {writer && (d.writer.state === 'working' || d.writer.state === 'needs') && (
                   <button type="button" class="b b-line" onClick={() => void openAgent(writer)}>
                     Open
                   </button>
@@ -252,10 +286,10 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {d.versions.length > 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
                 <h3 class="sub" style={{ fontSize: 11, letterSpacing: '.04em' }}>
-                  VERSIONS
+                  VERSION HISTORY
                 </h3>
                 {[...d.versions].reverse().map(v => (
-                  <span key={v.n} style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+                  <button type="button" key={v.n} class={`link row ${v.n === (viewing ?? d.version) ? 'sel' : ''}`} aria-current={v.n === (viewing ?? d.version) ? 'true' : undefined} onClick={() => setOld(v.n === d.version ? null : v.n)} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 6px', margin: '0 -6px', borderRadius: 6 }}>
                     <span class="mono" style={{ width: 24, color: v.n === d.version ? 'var(--patina)' : 'var(--subtext0)', fontWeight: 600 }}>
                       v{v.n}
                     </span>
@@ -263,14 +297,14 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                       {v.by === 'you' ? 'your edit' : v.why || 'the agent'}
                     </span>
                     <span class="sub">{ago(v.at)}</span>
-                  </span>
+                  </button>
                 ))}
               </div>
             )}
             {!isFiled && (
               <>
                 <span class="grow" />
-                <button type="button" class="b b-danger" style={{ alignSelf: 'flex-start' }} disabled={busy || isBusy} onClick={discard}>
+                <button type="button" class="b b-danger" style={{ justifyContent: 'center' }} disabled={busy || isBusy} onClick={discard}>
                   Discard draft
                 </button>
               </>
@@ -281,6 +315,8 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
     </>
   )
 }
+
+type PastVersion = { n: number; by: 'agent' | 'you'; at: number; why: string; title: string; body: string }
 
 function Row({ name, children }: { name: string; children: ComponentChildren }) {
   return (
@@ -327,34 +363,58 @@ function Labels({ d, set }: { d: Draft; set: (x: Fields) => void }) {
   return <input class="field" aria-label="Labels" value={text} placeholder="none" onInput={e => setText((e.target as HTMLInputElement).value)} onBlur={() => set({ labels: text.split(/[\s,]+/).filter(Boolean) })} style={{ color: 'var(--text)' }} />
 }
 
+type Said = { at: number; who: 'You' | 'Agent'; text: string; quote: string; tail: string }
+type Thread = Said & { replies: Said[] }
+
+function threadsOf(d: Draft): Thread[] {
+  const answered = new Set(d.notes.flatMap(n => (n.answered ? [n.answered.version] : [])))
+  const why = (n: number) => d.versions.find(v => v.n === n)?.why ?? ''
+  const notes: Thread[] = d.notes.map(n => ({
+    at: n.at,
+    who: 'You',
+    text: n.text,
+    quote: n.quote ?? '',
+    tail: n.answered ? '' : 'waiting for the agent',
+    replies: n.answered ? [{ at: n.answered.at, who: 'Agent', text: n.answered.reply || why(n.answered.version), quote: '', tail: `made v${n.answered.version}` }] : [],
+  }))
+  const own: Thread[] = d.versions.filter(v => v.by === 'agent' && v.why && !answered.has(v.n)).map(v => ({ at: v.at, who: 'Agent', text: v.why, quote: '', tail: `made v${v.n}`, replies: [] }))
+  return [...notes, ...own].sort((a, b) => a.at - b.at)
+}
+
+function Comment({ x }: { x: Said }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
+        <b style={{ color: x.who === 'You' ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
+        <span>
+          {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
+        </span>
+      </span>
+      {x.quote && (
+        <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)', fontSize: 12 }}>
+          {x.quote}
+        </span>
+      )}
+      {x.text && <span style={{ whiteSpace: 'pre-wrap' }}>{x.text}</span>}
+    </div>
+  )
+}
+
 function Notes({ d }: { d: Draft }) {
-  const said = d.versions.filter(v => v.by === 'agent' && v.why).map(v => ({ at: v.at, who: 'Agent' as const, text: v.why, quote: '', tail: `made v${v.n}` }))
-  const items = [
-    ...d.notes.flatMap(n => [
-      { at: n.at, who: 'You' as const, text: n.text, quote: n.quote ?? '', tail: n.answered ? '' : 'waiting for the agent' },
-      ...(n.answered?.reply ? [{ at: n.answered.at, who: 'Agent' as const, text: n.answered.reply, quote: '', tail: `made v${n.answered.version}` }] : []),
-    ]),
-    ...said,
-  ].sort((a, b) => a.at - b.at)
+  const threads = threadsOf(d)
   return (
     <section aria-label="Notes to the agent" style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingTop: 14, borderTop: '1px solid var(--surface0)' }}>
       <h3 style={{ fontSize: 13 }}>Notes to the agent{d.state === 'filed' ? ' (closed)' : ''}</h3>
-      {!items.length && <span class="sub" style={{ fontSize: 12 }}>Ask for a change below. Select text in the Markdown view to note one part.</span>}
-      {items.map((x, i) => (
-        <div key={i} style={{ display: 'flex', flexDirection: 'column', gap: 4, padding: '9px 12px', borderRadius: 10, background: x.who === 'You' ? 'var(--crust)' : '#141a19', border: '1px solid var(--surface0)' }}>
-          <span class="sub" style={{ display: 'flex', gap: 8, fontSize: 11.5 }}>
-            <b style={{ color: x.who === 'You' ? 'var(--patina)' : 'var(--blue)' }}>{x.who}</b>
-            <span>
-              {ago(x.at)} ago{x.tail ? ` · ${x.tail}` : ''}
-            </span>
-          </span>
-          {x.quote && (
-            <span class="sub" style={{ paddingLeft: 8, borderLeft: '2px solid var(--surface1)', fontSize: 12 }}>
-              {x.quote}
-            </span>
-          )}
-          <span style={{ whiteSpace: 'pre-wrap' }}>{x.text}</span>
-        </div>
+      {!threads.length && <span class="sub" style={{ fontSize: 12 }}>Ask for a change below. Select text in the Markdown view to note one part.</span>}
+      {threads.map((t, i) => (
+        <article key={i} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
+          <Comment x={t} />
+          {t.replies.map((r, k) => (
+            <div key={k} style={{ marginLeft: 6, paddingLeft: 12, borderLeft: '2px solid var(--surface1)' }}>
+              <Comment x={r} />
+            </div>
+          ))}
+        </article>
       ))}
     </section>
   )

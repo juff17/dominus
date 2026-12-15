@@ -118,6 +118,7 @@ select.field.ghost:hover:not(:disabled) { border-color: var(--surface1); }
 select.field.ghost:focus { border-color: var(--patina); }
 select.field.ghost.sub-pick { color: var(--subtext0); font-weight: 500; }
 select.field.rule-pick { width: 100%; }
+.draft-fields .field { width: 100%; }
 .textarea { width: 100%; padding: 10px 12px; border-radius: 10px; background: var(--crust); border: 1px solid var(--surface1); outline: none; resize: vertical; font: 13px/20px var(--font-ui); }
 .textarea:focus { border-color: var(--patina); }
 .lbl { color: var(--subtext0); font-size: 12px; font-weight: 500; }
