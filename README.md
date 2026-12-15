@@ -112,8 +112,9 @@ Claude Code sends no desktop notifications. What needs you shows in the desktop 
 
 - **`dominus`** checks for a newer release before it opens the app, and installs it first if
   there is one.
-- **The open app** checks once a day and shows a **Dominus x.y.z is out** banner with an
-  **Update** button.
+- **The open app** checks once a day and shows a **Dominus x.y.z is out** notice in the
+  bottom right corner with an **Update** button. Dismissed, it stays hidden until you next open
+  the app, or until a newer release is out.
 - **`dominus update`** does the same by hand: download, check, switch, update the Claude Code
   plugins, then restart dominusd and the app.
 - Your agents keep running through an update, because Claude Code runs them, not dominusd.

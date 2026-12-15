@@ -25,6 +25,7 @@ export const ICON = {
   pr: 'M6 8v12M6 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4M18 16V9a3 3 0 0 0-3-3h-4M18 16a2 2 0 1 0 0 4 2 2 0 0 0 0-4',
   stop: 'M7 7h10v10H7z',
   panel: 'M4 5h16v14H4zM15 5v14',
+  update: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 16V8M8.5 11.5L12 8l3.5 3.5',
 }
 
 export const NOTE = { color: 'var(--sky)', wash: 'rgba(143, 211, 234, 0.14)', badge: 'rgba(143, 211, 234, 0.16)' }
