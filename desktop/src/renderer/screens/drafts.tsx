@@ -117,8 +117,14 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
                 <span class="grow" />
                 <span class="sub">{whenOf(d)}</span>
               </span>
-              <span style={{ fontWeight: 600, fontStyle: d.title ? undefined : 'italic' }}>{titleOf(d)}</span>
-              {d.refused && <span style={{ fontSize: 12, color: 'var(--red)' }}>{d.refused.err}</span>}
+              <span class="clamp4" title={titleOf(d)} style={{ flexShrink: 0, fontWeight: 600, fontStyle: d.title ? undefined : 'italic' }}>
+                {titleOf(d)}
+              </span>
+              {d.refused && (
+                <span class="clamp2" title={d.refused.err} style={{ flexShrink: 0, fontSize: 12, color: 'var(--red)' }}>
+                  {d.refused.err}
+                </span>
+              )}
               <span style={{ display: 'flex', flexWrap: 'wrap', gap: 6, fontSize: 11 }}>
                 {[d.skill, ...tagsOf(d)].map(t => (
                   <span key={t} class="sub" style={{ padding: '1px 7px', borderRadius: 6, background: 'var(--surface0)' }}>

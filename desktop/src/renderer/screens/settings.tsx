@@ -6,6 +6,7 @@ import { ForgeLoginRow } from './logins.tsx'
 import { Chevron, RulesRow } from './rules.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
+import { SprintTeamSetting, TeamSetting } from './choicepick.tsx'
 
 type Choice = { value: string; label: string }
 type Row = {
@@ -210,6 +211,8 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   const asText = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === undefined || v === null || (r.none && v === 0) ? '' : String(v))
   useEffect(() => setText(asText(r.value)), [JSON.stringify(r.value)])
   const label = r.label ?? r.key ?? ''
+  if (r.key === 'jira.teamId') return <TeamSetting label={label} none={r.empty ?? ''} value={String(r.value ?? '')} change={change} />
+  if (r.key === 'jira.sprintTeam') return <SprintTeamSetting label={label} none={r.empty ?? ''} value={String(r.value ?? '')} change={change} />
   if (r.type === 'bool') return <Switch label={label} on={Boolean(r.value)} onChange={v => void change(v)} />
   if (r.type === 'skill' && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void pickSkill(r, v, change)} />
   if (r.type === 'choice' && r.choices) return <SettingPick label={label} look={r.look} value={String(r.value)} choices={r.choices} onChange={v => void change(v)} />

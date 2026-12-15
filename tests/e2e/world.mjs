@@ -123,7 +123,8 @@ const JIRA = {
     ],
   },
   '/rest/agile/1.0/board?': { values: [{ id: 42, name: 'Payments', location: { projectKey: 'ENG' } }], isLast: true },
-  '/createmeta/ENG/issuetypes/10001': { fields: [{ fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] }] },
+  '/createmeta/ENG/issuetypes/10001': { fields: [{ fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] }, { fieldId: 'customfield_10001', name: 'Team', required: false, schema: { type: 'team' } }, { fieldId: 'customfield_10050', name: 'Sprint Team', required: true, schema: { type: 'option' }, allowedValues: [{ id: '7', value: 'Billing' }] }] },
+  '/rest/api/3/search/jql': { issues: [{ key: 'ENG-1', fields: { customfield_10001: { id: '36885b3c-1bf0-4f85-a357-c5b858c31de4', name: 'Payments' } } }], isLast: true },
   '/createmeta/ENG/issuetypes?': { issueTypes: [{ id: '10001', name: 'Story' }] },
   '/rest/agile/1.0/board/42': { id: 42, name: 'Payments', location: { projectKey: 'ENG' } },
 }

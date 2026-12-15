@@ -39,6 +39,7 @@ export const SETTINGS = {
   'jira.board': '42',
   'jira.boardName': 'Payments',
   'jira.teamId': '',
+  'jira.sprintTeam': '',
   'jira.cloudId': '',
   'tickets.folder': '/work',
   'tickets.handoff.model': 'opus',

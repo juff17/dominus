@@ -164,3 +164,12 @@ test('the store keeps drafts as files, skips bad ones, and a draft caught filing
   again.remove(d.id)
   assert.deepEqual(readdirSync(dir).sort(), ['junk.json'])
 })
+
+test('custom fields merge by id, an empty one goes back to its default, and they survive a restart', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, fields: { custom: { customfield_1: 'a', customfield_2: '7' } } }, NOW)
+  const picked = editByUser(v1, { fields: { custom: { customfield_2: 'none' } }, version: 1 }, NOW)
+  assert.deepEqual(picked.fields.custom, { customfield_1: 'a', customfield_2: 'none' })
+  assert.deepEqual(draftOf(JSON.parse(JSON.stringify(picked)))?.fields.custom, { customfield_1: 'a', customfield_2: 'none' })
+  const back = editByUser(picked, { fields: { custom: { customfield_1: '', customfield_2: '' } }, version: 1 }, NOW)
+  assert.equal(back.fields.custom, undefined)
+})

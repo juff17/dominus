@@ -1617,9 +1617,9 @@ paths:
       summary: What a new ticket on the board can be, from the tracker
       description: >-
         The board's project, its issue types with the fields Dominus shows
-        (priority, components, labels) and any other required field, each with
-        the values the tracker allows, and the board's active and future
-        sprints. Kept 15 minutes.
+        (priority, components, labels, team) and any other required field, each
+        with the values the tracker allows, the board's active and future
+        sprints, and the teams. Kept 15 minutes.
       tags: [Tickets]
       parameters:
         - { in: query, name: fresh, description: true reads it again, schema: { type: boolean, default: false } }
@@ -3485,10 +3485,11 @@ components:
         components: { type: array, items: { type: string } }
         labels: { type: array, items: { type: string } }
         sprint: { type: string, description: A sprint id, backlog, or none for the active sprint }
+        custom: { type: object, additionalProperties: { type: string }, description: "The value's id for each custom field, by the field's id. The word none leaves the field empty, and a field left out gets its default" }
 
     TicketFields:
       type: object
-      required: [project, types, sprints]
+      required: [project, types, sprints, teams, defaults]
       properties:
         project: { type: string }
         types:
@@ -3509,6 +3510,7 @@ components:
                     name: { type: string }
                     required: { type: boolean }
                     multi: { type: boolean }
+                    kind: { type: string, enum: [team, ownTeam, choice], description: "Set on a custom field a draft can fill: team is Jira's Team field, whose values are in teams, ownTeam is a pick-one field with team in its name, and choice is any other" }
                     options: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
         sprints:
           type: array
@@ -3519,6 +3521,12 @@ components:
               id: { type: string }
               name: { type: string }
               state: { type: string, enum: [active, future] }
+        teams:
+          type: array
+          description: "The teams on the project's tickets, by name, and the one in Settings. Empty when no issue type has a Team field"
+          items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } }
+        defaults: { type: object, additionalProperties: { type: string }, description: "The value's id Settings gives a custom field, by the field's id" }
+        teamsErr: { type: string, description: Why the teams couldn't be read }
 
     TicketDraft:
       type: object

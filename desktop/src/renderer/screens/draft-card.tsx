@@ -6,6 +6,7 @@ import { Shots } from './shots.tsx'
 import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
+import { ChoicePick } from './choicepick.tsx'
 import { historyOf, madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
 import { diffMarkdown } from '../markdowndiff.ts'
 
@@ -160,7 +161,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
           </button>
         </header>
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <div ref={pane} style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div ref={pane} style={{ flex: 1, minWidth: 0, overflow: 'auto', overflowWrap: 'anywhere', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {d.refused && (
               <div role="alert" data-refused style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(242, 100, 126, 0.1)', border: '1px solid rgba(242, 100, 126, 0.45)' }}>
                 <span style={{ color: 'var(--red)', fontWeight: 700 }}>✗</span>
@@ -341,7 +342,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                   </Row>
                   {(type?.fields ?? []).map(f => (
                     <Row key={f.id} name={f.name}>
-                      <FieldPick f={f} d={d} busy={busy} set={setField} />
+                      {f.kind ? <ChoicePick f={f} fields={fields} value={d.fields.custom?.[f.id] ?? ''} busy={busy} onChange={v => setField({ custom: { [f.id]: v } })} /> : <FieldPick f={f} d={d} busy={busy} set={setField} />}
                     </Row>
                   ))}
                 </>

@@ -3,7 +3,8 @@ import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import { attachment, names, picture, wiki } from '../proposals/jira.ts'
 import { type FetchLike, type JiraConfig, browseUrl, fail, jiraCall, trimSite } from './jira.ts'
-import type { FieldSpec, FiledTicket, IssueType, NewTicket, Result, SprintChoice, TicketFields, TicketWriter } from './tracker.ts'
+import { customKind, readTeams, teamDefaults } from './jira-teams.ts'
+import type { FieldSpec, FiledTicket, IssueType, NewTicket, Result, SprintChoice, TeamChoice, TicketFields, TicketWriter } from './tracker.ts'
 
 export type JiraWriterOptions = {
   config: JiraConfig
@@ -29,9 +30,10 @@ export function fieldSpecs(values: unknown): FieldSpec[] {
       const id = str(f.fieldId) || str(f.key)
       if (!id || SET_BY_US.has(id)) return []
       const required = f.required === true && f.hasDefaultValue !== true
-      if (!SHOWN.has(id) && !required) return []
       const options = list(f.allowedValues).map(optionOf).filter(o => o.id && o.name)
-      return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options }]
+      const kind = customKind(id, str(f.name), f.schema, options.length)
+      if (!SHOWN.has(id) && kind !== 'team' && kind !== 'ownTeam' && !required) return []
+      return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options, ...(kind ? { kind } : {}) }]
     })
 }
 
@@ -50,6 +52,11 @@ const sprintsOf = (v: unknown): SprintChoice[] =>
       return (state === 'active' || state === 'future') && str(s.id) ? [{ id: str(s.id), name: str(s.name), state }] : []
     })
 
+export function customValue(f: FieldSpec, id: string): unknown {
+  if (f.kind === 'team') return id
+  return f.multi ? [{ id }] : { id }
+}
+
 export function missingRequired(t: NewTicket, type: IssueType | undefined): string[] {
   if (!type) return []
   return type.fields
@@ -58,6 +65,7 @@ export function missingRequired(t: NewTicket, type: IssueType | undefined): stri
       if (f.id === 'priority') return !t.priority
       if (f.id === 'components') return !t.components?.length
       if (f.id === 'labels') return !t.labels?.length
+      if (f.kind) return !t.custom?.[f.id]
       return true
     })
     .map(f => f.name)
@@ -73,6 +81,7 @@ export function issueBody(t: NewTicket, attached: ReadonlyMap<string, string>): 
       ...(t.priority ? { priority: { id: t.priority } } : {}),
       ...(t.components?.length ? { components: t.components.map(id => ({ id })) } : {}),
       ...(t.labels?.length ? { labels: t.labels } : {}),
+      ...t.custom,
     },
   }
 }
@@ -112,7 +121,18 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
         return { ...t, fields: fieldSpecs(v.fields ?? v.values) }
       }),
     )
-    return { project: key, types: full, sprints: sprintsOf(sprints) }
+    const field = full.flatMap(t => t.fields).find(f => f.kind === 'team')?.id
+    return { project: key, types: full, sprints: sprintsOf(sprints), defaults: teamDefaults(full, config.teamId, config.sprintTeam), ...(field ? await teams(b, key, field) : { teams: [] }) }
+  }
+
+  async function teams(b: string, key: string, field: string): Promise<{ teams: TeamChoice[]; teamsErr?: string }> {
+    try {
+      return { teams: await readTeams({ get: path => call(`${b}${path}`), project: key, field, chosen: config.teamId, log }) }
+    } catch (e) {
+      const { why, err } = fail(e)
+      log.warn('teams not read', { id: config.boardId, project: key, why, err })
+      return { teams: [], teamsErr: err }
+    }
   }
 
   async function fields(fresh = false): Promise<Result<TicketFields>> {
@@ -120,8 +140,8 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     const started = now()
     try {
       const value = await readFields()
-      meta = { at: now(), board: config.boardId, value }
-      log.debug('ticket fields read', { id: config.boardId, project: value.project, types: value.types.length, ms: now() - started })
+      meta = value.teamsErr ? null : { at: now(), board: config.boardId, value }
+      log.debug('ticket fields read', { id: config.boardId, project: value.project, types: value.types.length, teams: value.teams.length, ms: now() - started })
       return { ok: true, value }
     } catch (e) {
       const f = fail(e)

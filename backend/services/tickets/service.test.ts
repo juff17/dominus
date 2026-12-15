@@ -404,7 +404,7 @@ test('the Atlassian MCP counts as set up under its own name or as the Atlassian 
 
 test('the token kind and board come from .env and Settings', () => {
   const c = configOf({ ...ENV, JIRA_TOKEN_KIND: 'classic', JIRA_SITE: 'https://acme.atlassian.net/' }, SETTINGS)
-  assert.deepEqual(c, { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 'secret-token', kind: 'classic', cloudId: '', boardId: '42', teamId: '' })
+  assert.deepEqual(c, { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 'secret-token', kind: 'classic', cloudId: '', boardId: '42', teamId: '', sprintTeam: '' })
   assert.equal(configOf(ENV, SETTINGS).kind, 'scoped')
 })
 

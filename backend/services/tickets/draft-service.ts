@@ -31,7 +31,7 @@ import {
   startFiling,
   withWriter,
 } from './drafts.ts'
-import { missingRequired } from './jira-writer.ts'
+import { customValue, missingRequired } from './jira-writer.ts'
 import type { NewTicket, Result, Sprint, TicketFields, TicketWriter } from './tracker.ts'
 
 const log = logger('drafts')
@@ -75,6 +75,12 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
   const type = fields.types.find(t => t.id === d.fields.type) ?? fields.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
   if (!type) return d.fields.type ? `the board's project has no issue type ${d.fields.type}` : 'pick a type'
   const sprint = d.fields.sprint === 'backlog' ? undefined : d.fields.sprint || fields.sprints.find(s => s.state === 'active')?.id
+  const custom = Object.fromEntries(
+    type.fields.flatMap(f => {
+      const value = d.fields.custom?.[f.id] || fields.defaults[f.id]
+      return f.kind && value && value !== 'none' ? [[f.id, customValue(f, value)]] : []
+    }),
+  )
   const t: NewTicket = {
     project: fields.project,
     type: type.id,
@@ -84,6 +90,7 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
     ...(d.fields.components?.length ? { components: d.fields.components } : {}),
     ...(d.fields.labels?.length ? { labels: d.fields.labels } : {}),
     ...(sprint ? { sprint } : {}),
+    ...(Object.keys(custom).length ? { custom } : {}),
     images: d.images,
   }
   const gone = missingRequired(t, type)
