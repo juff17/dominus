@@ -7,6 +7,7 @@ import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { MonitorGroup } from './monitorgroup.tsx'
 import { PastGroup, PastView, pastMatches } from './past.tsx'
+import { groupMax } from '../fold.ts'
 import { SideGroup } from '../sidegroup.tsx'
 
 const GROUPS: [State, string][] = [
@@ -42,6 +43,7 @@ export function Session() {
   const { route } = useNav()
   const [q, setQ] = useState('')
   const askFirst = useSetting('hub.askStopAgent') !== false
+  const max = groupMax(useSetting('hub.limitGroups'), useSetting('hub.groupMax'))
   const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId)
   const a = usePinned(agents, 'agentId')
   const last = useRef<Agent | null>(null)
@@ -65,7 +67,7 @@ export function Session() {
         {GROUPS.map(([state, name]) => {
           const rows = agents.filter(x => (x.lane ?? x.state) === state && (!ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql)))
           if (!rows.length) return null
-          return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} />
+          return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} max={max} />
         })}
         <MonitorGroup ql={ql} />
         <PastGroup list={past.filter(p => pastMatches(p, ql))} loaded={past.length} isCut={isCut} selected={route.agentId} isSearching={Boolean(ql)} />
@@ -81,10 +83,10 @@ export function Session() {
   )
 }
 
-function AgentGroup({ state, name, rows, selected, isSearching, askFirst }: { state: State; name: string; rows: Agent[]; selected?: string; isSearching: boolean; askFirst: boolean }) {
+function AgentGroup({ state, name, rows, selected, isSearching, askFirst, max }: { state: State; name: string; rows: Agent[]; selected?: string; isSearching: boolean; askFirst: boolean; max: number }) {
   const s = STATE[state]
   return (
-    <SideGroup id={state} name={name} color={s.color} rows={rows} selected={selected} isSearching={isSearching}>
+    <SideGroup id={state} name={name} color={s.color} rows={rows} selected={selected} isSearching={isSearching} first={max}>
       {r => (
         <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
           <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} onClick={() => openAgent(r)} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
