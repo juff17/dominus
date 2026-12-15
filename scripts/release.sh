@@ -14,10 +14,10 @@ scripts/release.sh: make a Dominus release, or a local build of one.
   scripts/release.sh patch|minor|major|x.y.z
       On main (or a release-* hotfix branch), clean and up to date with its
       remote: bumps VERSION, the desktop app's and both plugins' versions,
-      turns CHANGELOG.md's ## [Unreleased] into the new version, runs
-      ./test.sh, commits and tags vX.Y.Z, builds the release from the tag,
-      pushes the branch and the tag, uploads a draft GitHub Release and
-      publishes it last, then starts a new ## [Unreleased].
+      gathers changelog.d/ into the new version's section of CHANGELOG.md,
+      runs ./test.sh, commits and tags vX.Y.Z, builds the release from the
+      tag, pushes the branch and the tag, uploads a draft GitHub Release and
+      publishes it last.
   scripts/release.sh --local
       Builds a release from the working tree into dist/, as it is: no
       version bump, no git, no GitHub. Install it with
@@ -84,15 +84,7 @@ EOF
 }
 
 changelog_release() {
-  local v=$1 day
-  day=$(date +%Y-%m-%d)
-  grep -q '^## \[Unreleased\]' "$ROOT/CHANGELOG.md" || die "CHANGELOG.md has no ## [Unreleased]"
-  [[ -n $(changelog_section Unreleased) ]] || die "CHANGELOG.md's ## [Unreleased] is empty: say what this release changes"
-  sed -i "0,/^## \[Unreleased\]/s//## [$v] - $day/" "$ROOT/CHANGELOG.md"
-}
-
-changelog_next() {
-  sed -i '0,/^## \[[0-9]/s//## [Unreleased]\n\n&/' "$ROOT/CHANGELOG.md"
+  "$NODE" "$ROOT/scripts/changelog/run.ts" "$1" "$(date +%Y-%m-%d)" || die "nothing was committed: fix the changelog first"
 }
 
 changelog_section() {
@@ -187,24 +179,21 @@ release() {
   v=$(next_version "$1") || exit 1
   tag=v$v
   say "Dominus $old -> $v"
-  set_version "$v"
   changelog_release "$v"
+  set_version "$v"
   say "Tests"
   "$ROOT/test.sh" || {
     git -C "$ROOT" checkout -- VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
     die "the tests failed: nothing was committed"
   }
   git -C "$ROOT" add VERSION CHANGELOG.md desktop/package.json desktop/package-lock.json plugins/dominus/.claude-plugin/plugin.json plugins/diagram-pane/.claude-plugin/plugin.json
+  git -C "$ROOT" rm -r --quiet changelog.d
   git -C "$ROOT" commit --quiet -m "Release $tag"
   git -C "$ROOT" tag -a "$tag" -m "Dominus $v"
   build_tag "$tag"
   say "Pushing $branch and $tag"
   git -C "$ROOT" push origin "$branch" "$tag"
   publish "$tag"
-  changelog_next
-  git -C "$ROOT" add CHANGELOG.md
-  git -C "$ROOT" commit --quiet -m "Start the changelog after $tag"
-  git -C "$ROOT" push origin "$branch"
   say "Done: Dominus $old -> $v"
 }
 

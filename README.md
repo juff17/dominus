@@ -378,6 +378,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 | [`theme/`](theme) | the Verdigris palette (`verdigris.json`) every part draws with, and the Dominus gear | |
 | [`install/`](install) | the install walkthrough (`install/walkthrough`, Node), the layout it makes (`install/links.sh`), and the one-line installer each release uploads (`install/get.sh`) | |
 | [`scripts/`](scripts) | `release.sh`, which makes a release | |
+| `changelog.d/` | one file per change since the last release, which `release.sh` gathers into `CHANGELOG.md` | |
 | [`tests/`](tests) | contract tests, end-to-end API tests, and the fixtures they share | |
 | [`docs/`](docs) | `dominusd`'s API ([`docs/api/openapi.yaml`](docs/api/openapi.yaml)), which the API tests check every response against | |
 
@@ -493,6 +494,13 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 | `npm run check:links` | a relative link in a Markdown file points at nothing | fix the path |
 | `npm audit --audit-level=high` | a high or critical advisory, in the root, `desktop/` or `plugins/diagram-pane/` | update the package; Dependabot opens grouped update PRs every Monday |
 
+### Changelog
+
+Every change adds its own file to `changelog.d/`, named for the change, such as
+`changelog.d/close-ticket-writers.md`, with one or more `- ` bullets. Don't edit `CHANGELOG.md`:
+when every PR added a line there, each merge put the other open PRs in conflict. The `unit` suite
+fails on an `## [Unreleased]` section or a file that isn't bullets.
+
 ### Releasing
 
 A release is a tag on one commit plus a tarball on GitHub Releases. Commits on main reach no
@@ -506,13 +514,12 @@ scripts/release.sh minor      # or patch, major, 0.3.0
 
 What it does, in order:
 
-1. Bumps `VERSION`, the desktop app's and both plugins' versions.
-2. Turns `## [Unreleased]` in `CHANGELOG.md` into the new version.
-3. Runs `./test.sh`, then commits and tags `vX.Y.Z`.
+1. Gathers the files in `changelog.d/` into the new version's section of `CHANGELOG.md`.
+2. Bumps `VERSION`, the desktop app's and both plugins' versions.
+3. Runs `./test.sh`, deletes those files, then commits and tags `vX.Y.Z`.
 4. Builds the release from the tag, Node 24.15 and Electron included.
 5. Pushes, uploads a draft GitHub Release, and publishes it last, so nobody sees a half-uploaded
    one.
-6. Starts a new `## [Unreleased]`. Every change adds a line under it.
 
 Other modes:
 
