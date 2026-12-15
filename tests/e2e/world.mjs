@@ -138,7 +138,10 @@ function jiraServer() {
     const body = JSON.stringify(JIRA[key])
     res.writeHead(200, { 'content-type': 'application/json' }).end(body)
   })
-  return new Promise(resolve => server.listen(0, '127.0.0.1', () => resolve(server)))
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(0, '127.0.0.1', () => resolve(server))
+  })
 }
 
 function repo(dir, origin) {
