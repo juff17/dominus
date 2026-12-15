@@ -410,14 +410,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
         <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
           {p.push && !diff.data ? (
-            <span style={{ color: 'var(--yellow)' }}>
-              {diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : `Reading the diff…${mustView ? ' Approve unlocks once every file is ticked Viewed.' : ''}`}
-            </span>
+            <span style={{ color: 'var(--yellow)' }}>{diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : `Reading the diff…${mustView ? ' Approve unlocks once every file is ticked Viewed.' : ''}`}</span>
           ) : p.push && files.length ? (
             <>
-              <span style={{ color: allViewed ? 'var(--green)' : mustView ? 'var(--yellow)' : undefined }}>
-                {files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.
-              </span>{' '}
+              <span style={{ color: allViewed ? 'var(--green)' : mustView ? 'var(--yellow)' : undefined }}>{files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.</span>{' '}
               {canApprove ? '' : 'Approve unlocks once every file is ticked Viewed.'}
             </>
           ) : (
