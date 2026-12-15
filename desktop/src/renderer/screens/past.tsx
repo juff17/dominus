@@ -39,7 +39,7 @@ export function PastGroup({ list, total, selected, isSearching }: { list: PastAg
         </span>
       )}
       {isOpen && more > 0 && (
-        <button type="button" class="link" onClick={() => setAll(true)} style={{ height: 28, padding: '0 8px', textAlign: 'left', color: 'var(--patina)', fontWeight: 600, fontSize: 12 }}>
+        <button type="button" class="link more-btn" onClick={() => setAll(true)}>
           Show {more} older
         </button>
       )}
