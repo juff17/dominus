@@ -72,6 +72,32 @@ export type Tracker = {
   move(key: string, statusIds: readonly string[]): Promise<Result<{ status: string }>>
 }
 
+type FieldOption = { id: string; name: string }
+export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: FieldOption[] }
+export type IssueType = { id: string; name: string; fields: FieldSpec[] }
+export type SprintChoice = { id: string; name: string; state: 'active' | 'future' }
+export type TicketFields = { project: string; types: IssueType[]; sprints: SprintChoice[] }
+
+export type NewTicket = {
+  project: string
+  type: string
+  title: string
+  body: string
+  priority?: string
+  components?: string[]
+  labels?: string[]
+  sprint?: string
+  images: string[]
+}
+
+export type FiledTicket = { key: string; url: string; attached: number; warnings: string[] }
+
+export type TicketWriter = {
+  id: string
+  fields(fresh?: boolean): Promise<Result<TicketFields>>
+  file(t: NewTicket): Promise<Result<FiledTicket>>
+}
+
 export function startedColumn(columns: readonly Column[]): Column | undefined {
   let last = -1
   columns.forEach((c, i) => {

@@ -122,7 +122,8 @@ export function mediaRoutes(ctx: Context): Route[] {
       if (!ext) throw new Problem(415, 'not-an-image', t('desktop.api.notAnImage'))
       const data = await req.raw()
       if (!data.length) throw new Problem(422, 'invalid', t('desktop.api.notAnImage'))
-      const kind = req.query.get('for') === 'todo' ? 'todo' : 'agent'
+      const asked = req.query.get('for')
+      const kind = asked === 'todo' || asked === 'ticket' ? asked : 'agent'
       const path = saveImage(data, ext, imagesDir(kind))
       ctx.log.info('image saved', { path, bytes: data.length })
       return ok({ path }, 201)

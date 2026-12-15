@@ -10,7 +10,7 @@ import { t } from './text.ts'
 const log = logger('images')
 
 export type Image = { n: number; path: string }
-export type Kind = 'agent' | 'todo'
+export type Kind = 'agent' | 'todo' | 'ticket'
 
 export const imagesDir = (kind: Kind): string => join(file('images'), kind)
 

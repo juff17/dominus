@@ -1,6 +1,6 @@
 backend/services/proposals/babysit.ts 534
 backend/services/tickets/service.test.ts 807
-backend/services/tickets/service.ts 564
+backend/services/tickets/service.ts 561
 backend/services/watchers/logs.ts 718
 backend/services/watchers/pr.ts 749
 desktop/src/renderer/screens/approvals.tsx 756

@@ -4,7 +4,8 @@ import type { ApiReply } from '../core/api.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable } from './client.ts'
 import { INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
-import { TOOLS, type ToolContext, argsProblem, toolNamed } from './tools.ts'
+import type { ToolContext } from './tool-kit.ts'
+import { TOOLS, argsProblem, toolNamed } from './tools.ts'
 
 type Call = { method: string; path: string; body: unknown }
 
@@ -37,11 +38,12 @@ test('initialize answers the protocol asked for when it knows it, else its newes
   assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
 })
 
-test("tools/list is the allowlist: the spec's 31 tools, each with an object schema", async () => {
+test("tools/list is the allowlist: the spec's 35 tools, each with an object schema", async () => {
   const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
   // prettier-ignore
   const spec = [
     'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings',
+    'get_ticket_draft', 'save_ticket_draft', 'ticket_fields', 'wait_for_draft_note',
     'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal',
     'add_note', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
@@ -357,4 +359,31 @@ test("the caller is the nearest ancestor with a Claude Code session file, else t
   assert.equal(callerPid(50, look([50])), 50)
   assert.equal(callerPid(50, look([30])), 30)
   assert.equal(callerPid(50, look([])), 50)
+})
+
+test('wait_for_draft_note returns on a note, says to stop when the draft is filed or gone, and gives up at its time', async () => {
+  const path = 'GET /v1/tickets/drafts/dabcdef123'
+  let n = 0
+  const api = fakeApi({ [path]: () => ({ status: 200, body: { state: 'ready', notes: n++ ? [{ id: 'n1', text: 'split it' }] : [] } }) })
+  const got = await callTool(api, 'wait_for_draft_note', { id: 'dabcdef123' })
+  assert.match(got.content[0].text, /^1 open note from the user/)
+  assert.equal(api.calls.length, 2)
+  const filed = await callTool(fakeApi({ [path]: { status: 200, body: { state: 'filed', notes: [] } } }), 'wait_for_draft_note', { id: 'dabcdef123' })
+  assert.match(filed.content[0].text, /is filed.*Stop/)
+  const gone = await callTool(fakeApi(), 'wait_for_draft_note', { id: 'dabcdef123' })
+  assert.match(gone.content[0].text, /discarded it\. Stop/)
+  let t = 0
+  const quiet = fakeApi({ [path]: { status: 200, body: { state: 'ready', notes: [{ id: 'n1', answered: { at: 1 } }] } } })
+  const late = await callTool(quiet, 'wait_for_draft_note', { id: 'dabcdef123', timeoutSeconds: 5 }, { api: quiet, sleep: async () => void (t += 2000), now: () => t })
+  assert.match(late.content[0].text, /^No note after 5 s/)
+})
+
+test('save_ticket_draft posts the version to its draft, with the id kept to one path part', async () => {
+  const api = fakeApi({ 'POST /v1/tickets/drafts/dabcdef123/versions': { status: 201, body: { id: 'dabcdef123', version: 1, state: 'ready', openNotes: 0 } } })
+  const r = await callTool(api, 'save_ticket_draft', { id: 'dabcdef123', version: 0, title: '[x] T', body: 'b', why: 'first draft' })
+  assert.equal(r.isError, false)
+  assert.deepEqual(api.calls[0].body, { version: 0, title: '[x] T', body: 'b', why: 'first draft' })
+  const bad = await callTool(api, 'save_ticket_draft', { id: '../x', version: 0, title: 't', body: 'b' })
+  assert.equal(bad.isError, true)
+  assert.equal(api.calls[1].path, '/v1/tickets/drafts/..%2Fx/versions')
 })

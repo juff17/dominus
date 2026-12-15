@@ -123,6 +123,9 @@ const JIRA = {
     ],
   },
   '/rest/agile/1.0/board?': { values: [{ id: 42, name: 'Payments', location: { projectKey: 'ENG' } }], isLast: true },
+  '/createmeta/ENG/issuetypes/10001': { fields: [{ fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] }] },
+  '/createmeta/ENG/issuetypes?': { issueTypes: [{ id: '10001', name: 'Story' }] },
+  '/rest/agile/1.0/board/42': { id: 42, name: 'Payments', location: { projectKey: 'ENG' } },
 }
 
 function jiraServer() {
@@ -179,6 +182,8 @@ export async function world() {
   program(bin, 'gh', `#!/bin/sh\nexec "${node}" "${FORGE}" gh "$@"\n`)
   program(bin, 'glab', `#!/bin/sh\nexec "${node}" "${FORGE}" glab "$@"\n`)
   const terminal = `#!/bin/sh\nexec "${node}" -e 'require("node:fs").appendFileSync(process.argv[1], JSON.stringify(process.argv.slice(2)) + "\\n")' "${join(root, 'terminal-calls')}" "$@"\n`
+  program(bin, 'bwrap', '#!/bin/sh\nexit 0\n')
+  program(bin, 'socat', '#!/bin/sh\nexit 0\n')
   program(bin, 'ghostty', terminal)
   program(bin, 'myterm', terminal)
   writeFileSync(join(root, 'jobs.json'), '[]')

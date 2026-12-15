@@ -1,0 +1,167 @@
+export type Inline =
+  | { t: 'text'; v: string }
+  | { t: 'code'; v: string }
+  | { t: 'b'; c: Inline[] }
+  | { t: 'i'; c: Inline[] }
+  | { t: 'a'; href: string; c: Inline[] }
+  | { t: 'img'; ref: string; alt: string }
+
+export type Item = { depth: number; ordered: boolean; c: Inline[] }
+
+export type Block =
+  | { t: 'h'; level: number; c: Inline[] }
+  | { t: 'p'; lines: Inline[][] }
+  | { t: 'list'; items: Item[] }
+  | { t: 'code'; lang: string; v: string }
+  | { t: 'table'; head: Inline[][] | null; rows: Inline[][][] }
+
+const FENCE = /^\s*(```|~~~)\s*([\w+-]*)\s*$/
+const HEADING = /^(#{1,6})\s+(.*)$/
+const BULLET = /^(\s*)[-*+]\s+(.*)$/
+const NUMBERED = /^(\s*)\d+[.)]\s+(.*)$/
+const TABLE_ROW = /^\s*\|(.*)\|\s*$/
+const TABLE_RULE = /^\s*\|?(\s*:?-+:?\s*\|)+\s*(:?-+:?\s*)?\|?\s*$/
+const ATOMS = /`([^`]+)`|\\([\\`*_{}[\]()#+\-.!|>~^])|!\[([^\]]*)\]\(([^)\s]+)\)|(?<!!)\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)|\[Image #(\d+)\]/g
+const EMPHASIS = /\*\*\*(?!\s)(.+?)(?<!\s)\*\*\*|\*\*(.+?)\*\*|__(.+?)__|(?<![\p{L}\p{N}_*])\*(?!\s)(.+?)(?<!\s)\*(?![\p{L}\p{N}_*])/gu
+
+function emphasis(text: string): Inline[] {
+  const out: Inline[] = []
+  let at = 0
+  for (const m of text.matchAll(EMPHASIS)) {
+    if (m.index > at) out.push({ t: 'text', v: text.slice(at, m.index) })
+    if (m[1] !== undefined) out.push({ t: 'b', c: [{ t: 'i', c: emphasis(m[1]) }] })
+    else if (m[2] !== undefined || m[3] !== undefined) out.push({ t: 'b', c: emphasis(m[2] ?? m[3] ?? '') })
+    else out.push({ t: 'i', c: emphasis(m[4] ?? '') })
+    at = m.index + m[0].length
+  }
+  if (at < text.length) out.push({ t: 'text', v: text.slice(at) })
+  return out
+}
+
+const KEPT = /\uE000(\d+)\uE001/g
+
+function restore(list: Inline[], kept: readonly string[]): Inline[] {
+  return list.map(x => (x.t === 'text' ? { t: 'text', v: x.v.replace(KEPT, (_m, n: string) => kept[Number(n)]) } : x.t === 'b' || x.t === 'i' || x.t === 'a' ? { ...x, c: restore(x.c, kept) } : x))
+}
+
+export function inline(text: string): Inline[] {
+  const out: Inline[] = []
+  const kept: string[] = []
+  let at = 0
+  let plain = ''
+  const flush = () => {
+    if (plain) out.push(...restore(emphasis(plain), kept))
+    plain = ''
+  }
+  for (const m of text.matchAll(ATOMS)) {
+    plain += text.slice(at, m.index)
+    at = m.index + m[0].length
+    if (m[2] !== undefined) {
+      kept.push(m[2])
+      plain += `\uE000${kept.length - 1}\uE001`
+      continue
+    }
+    flush()
+    if (m[1] !== undefined) out.push({ t: 'code', v: m[1] })
+    else if (m[4] !== undefined) out.push({ t: 'img', ref: m[4], alt: m[3] ?? '' })
+    else if (m[6] !== undefined) out.push({ t: 'a', href: m[6], c: emphasis(m[5] ?? '') })
+    else out.push({ t: 'img', ref: `#${m[7]}`, alt: `Image #${m[7]}` })
+  }
+  plain += text.slice(at)
+  flush()
+  return out
+}
+
+const cells = (row: string): Inline[][] =>
+  (TABLE_ROW.exec(row)?.[1] ?? '')
+    .split(/(?<!\\)\|/)
+    .map(c => inline(c.trim()))
+
+const depthOf = (indent: string): number => Math.floor(indent.replace(/\t/g, '  ').length / 2)
+
+export function blocks(markdown: string): Block[] {
+  const lines = markdown.replace(/\r\n?/g, '\n').split('\n')
+  const out: Block[] = []
+  let para: Inline[][] | null = null
+  let list: Item[] | null = null
+  const end = () => {
+    if (para) out.push({ t: 'p', lines: para })
+    if (list) out.push({ t: 'list', items: list })
+    para = null
+    list = null
+  }
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]
+    const fence = FENCE.exec(line)
+    if (fence) {
+      end()
+      const body: string[] = []
+      for (i++; i < lines.length && !(FENCE.exec(lines[i])?.[1] === fence[1]); i++) body.push(lines[i])
+      out.push({ t: 'code', lang: fence[2], v: body.join('\n') })
+      continue
+    }
+    if (TABLE_ROW.test(line)) {
+      end()
+      const isHead = i + 1 < lines.length && TABLE_RULE.test(lines[i + 1])
+      const head = isHead ? cells(line) : null
+      const rows: Inline[][][] = isHead ? [] : [cells(line)]
+      for (i += isHead ? 2 : 1; i < lines.length && TABLE_ROW.test(lines[i]); i++) rows.push(cells(lines[i]))
+      i--
+      out.push({ t: 'table', head, rows })
+      continue
+    }
+    if (!line.trim()) {
+      end()
+      continue
+    }
+    const h = HEADING.exec(line)
+    if (h) {
+      end()
+      out.push({ t: 'h', level: h[1].length, c: inline(h[2]) })
+      continue
+    }
+    const b = BULLET.exec(line)
+    const n = b ? null : NUMBERED.exec(line)
+    const li = b ?? n
+    if (li) {
+      if (para) end()
+      list ??= []
+      list.push({ depth: depthOf(li[1]), ordered: !!n, c: inline(li[2]) })
+      continue
+    }
+    if (list) end()
+    para ??= []
+    para.push(inline(line))
+  }
+  end()
+  return out
+}
+
+export type Tree = { ordered: boolean; items: { c: Inline[]; sub: Tree[] }[] }
+
+export function listTree(items: readonly Item[]): Tree[] {
+  const top: Tree[] = []
+  const stack: { depth: number; tree: Tree }[] = []
+  for (const item of items) {
+    while (stack.length && stack[stack.length - 1].depth > item.depth) stack.pop()
+    let here = stack[stack.length - 1]
+    if (!here || here.depth < item.depth) {
+      const tree: Tree = { ordered: item.ordered, items: [] }
+      const parent = here?.tree.items.at(-1)
+      if (parent) parent.sub.push(tree)
+      else top.push(tree)
+      here = { depth: item.depth, tree }
+      stack.push(here)
+    } else if (here.tree.ordered !== item.ordered) {
+      stack.pop()
+      const tree: Tree = { ordered: item.ordered, items: [] }
+      const parent = stack[stack.length - 1]?.tree.items.at(-1)
+      if (parent) parent.sub.push(tree)
+      else top.push(tree)
+      here = { depth: item.depth, tree }
+      stack.push(here)
+    }
+    here.tree.items.push({ c: item.c, sub: [] })
+  }
+  return top
+}

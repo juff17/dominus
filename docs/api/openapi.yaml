@@ -1498,6 +1498,282 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '503': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/fields:
+    get:
+      operationId: getTicketFields
+      x-scope: read
+      summary: What a new ticket on the board can be, from the tracker
+      description: >-
+        The board's project, its issue types with the fields Dominus shows
+        (priority, components, labels) and any other required field, each with
+        the values the tracker allows, and the board's active and future
+        sprints. Kept 15 minutes.
+      tags: [Tickets]
+      parameters:
+        - { in: query, name: fresh, description: true reads it again, schema: { type: boolean, default: false } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The fields
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketFields' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts:
+    get:
+      operationId: listTicketDrafts
+      x-scope: read
+      summary: Ticket drafts waiting for you, and the ones you filed
+      tags: [Tickets]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The drafts, newest change first
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [drafts, unseen]
+                properties:
+                  drafts: { type: array, items: { $ref: '#/components/schemas/TicketDraft' } }
+                  unseen: { type: integer, description: Drafts the writer made ready that you haven't opened }
+    post:
+      operationId: createTicketDraft
+      x-scope: spawn
+      summary: Start a writer agent on a new ticket draft
+      description: >-
+        The writer runs read-only in the repo, writes the draft with the skill
+        given (Settings › Tickets picks the default) and saves it through MCP.
+        Nothing reaches the tracker until the draft is filed.
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ask]
+              properties:
+                ask: { type: string, description: What the ticket should do, in your words }
+                skill: { type: string, description: The skill that writes it }
+                repo: { type: string, description: The repo it reads; none lets the writer find it in the agent folder }
+                images: { type: array, items: { type: string }, description: Paths that POST /v1/images?for=ticket gave }
+                sprint: { type: string, description: A sprint id, or backlog }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The draft, being written
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketDraft' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts/{draftId}:
+    get:
+      operationId: getTicketDraft
+      x-scope: read
+      summary: One draft whole, with its notes
+      description: A writer reads only its own draft, and reading it says it is listening for notes.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketDraft' }
+        '404': { $ref: '#/components/responses/Problem' }
+    put:
+      operationId: editTicketDraft
+      x-scope: act
+      summary: Save your own edit of a draft as its next version
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, description: The version you edited }
+                title: { type: string }
+                body: { type: string, description: Markdown }
+                fields: { $ref: '#/components/schemas/TicketDraftFields' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The draft
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TicketDraft' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: discardTicketDraft
+      x-scope: act
+      summary: Throw a draft away
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Gone }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts/{draftId}/images/{n}:
+    get:
+      operationId: getTicketDraftImage
+      x-scope: read
+      summary: One of the draft's images, counted from 0
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+        - { in: path, name: n, required: true, schema: { type: integer } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The image
+          content:
+            image/png: { schema: { type: string, format: binary } }
+            image/jpeg: { schema: { type: string, format: binary } }
+            image/gif: { schema: { type: string, format: binary } }
+            image/webp: { schema: { type: string, format: binary } }
+        '404': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts/{draftId}/versions:
+    post:
+      operationId: saveTicketDraft
+      x-scope: propose
+      summary: The writer saves its next version of its draft
+      description: >-
+        Only the agent that writes the draft, through the MCP server's token.
+        version is the one it read: a draft you changed since is refused (409),
+        so it reads it again and keeps your changes.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, title, body]
+              properties:
+                version: { type: integer }
+                title: { type: string }
+                body: { type: string, description: Markdown }
+                fields: { $ref: '#/components/schemas/TicketDraftFields' }
+                answering: { type: array, items: { type: string }, description: The notes this version answers }
+                reply: { type: string, description: A line to you about what changed }
+                why: { type: string, description: A short reason shown in the versions list }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: Saved
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, version, state, openNotes]
+                properties:
+                  id: { type: string }
+                  version: { type: integer }
+                  state: { type: string }
+                  openNotes: { type: integer }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts/{draftId}/notes:
+    post:
+      operationId: noteTicketDraft
+      x-scope: act
+      summary: Ask the writer to change something
+      description: The writer gets it if it is listening; if its session has ended a new writer starts on the draft.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string }
+                quote: { type: string, description: The part of the draft the note is about }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts/{draftId}/file:
+    post:
+      operationId: fileTicketDraft
+      x-scope: approve
+      summary: File the draft in the tracker, on the board's sprint, with its images
+      description: >-
+        The only route that writes a draft to the tracker. A refusal keeps the
+        draft, marked refused with the tracker's reason. Filed, it moves to
+        history and can't be changed.
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+        - { $ref: '#/components/parameters/Wait' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, description: The version you are filing }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/tickets/drafts/{draftId}/seen:
+    post:
+      operationId: seeTicketDraft
+      x-scope: act
+      summary: You opened the draft, so it no longer counts on the Tickets badge
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: draftId, required: true, schema: { type: string } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Seen }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/todos:
     get:
       operationId: listTodos
@@ -3004,6 +3280,92 @@ components:
         dismissed: { type: array, items: { type: string }, description: The keys of the pipelines dismissed, which the list leaves out }
         waiting: { type: integer, description: "Gates waiting for you in the pipelines a list shows: not skipped, not aged out" }
         pipelines: { type: array, items: { $ref: '#/components/schemas/Pipeline' } }
+
+    TicketDraftFields:
+      type: object
+      properties:
+        type: { type: string, description: The issue type's id }
+        priority: { type: string, description: The priority's id }
+        components: { type: array, items: { type: string } }
+        labels: { type: array, items: { type: string } }
+        sprint: { type: string, description: A sprint id, backlog, or none for the active sprint }
+
+    TicketFields:
+      type: object
+      required: [project, types, sprints]
+      properties:
+        project: { type: string }
+        types:
+          type: array
+          items:
+            type: object
+            required: [id, name, fields]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              fields:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, required, multi, options]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    required: { type: boolean }
+                    multi: { type: boolean }
+                    options: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
+        sprints:
+          type: array
+          items:
+            type: object
+            required: [id, name, state]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              state: { type: string, enum: [active, future] }
+
+    TicketDraft:
+      type: object
+      required: [id, provider, board, ask, repo, skill, images, state, createdAt, updatedAt, version, title, body, versions, fields, notes, writer, refused, filed, isUnseen]
+      properties:
+        id: { type: string }
+        provider: { type: string, example: jira }
+        board: { type: object, required: [id, name, project], properties: { id: { type: string }, name: { type: string }, project: { type: string } } }
+        ask: { type: string }
+        repo: { type: string }
+        skill: { type: string }
+        images: { type: array, items: { type: string } }
+        state: { type: string, enum: [writing, ready, revising, filing, refused, filed] }
+        createdAt: { type: integer }
+        updatedAt: { type: integer }
+        version: { type: integer }
+        title: { type: string }
+        body: { type: string, description: Markdown }
+        versions:
+          type: array
+          items: { type: object, required: [n, by, at, why], properties: { n: { type: integer }, by: { type: string, enum: [agent, you] }, at: { type: integer }, why: { type: string } } }
+        fields: { $ref: '#/components/schemas/TicketDraftFields' }
+        notes:
+          type: array
+          items:
+            type: object
+            required: [id, at, text]
+            properties:
+              id: { type: string }
+              at: { type: integer }
+              text: { type: string }
+              quote: { type: string }
+              answered: { type: object, required: [at, version, reply], properties: { at: { type: integer }, version: { type: integer }, reply: { type: string } } }
+        writer:
+          type: object
+          required: [state, agentId, name]
+          properties:
+            state: { type: string, enum: [starting, working, waiting, needs, ended, none] }
+            agentId: { type: [string, 'null'] }
+            name: { type: string }
+        refused: { type: [object, 'null'], properties: { at: { type: integer }, err: { type: string } } }
+        filed: { type: [object, 'null'], properties: { key: { type: string }, url: { type: string }, at: { type: integer }, attached: { type: integer } } }
+        isUnseen: { type: boolean }
 
     TicketRule:
       type: object

@@ -145,6 +145,10 @@ const DEFINED = [
     choice('tickets.test.effort', EFFORT, 'medium'),
     skill('tickets.test.skill', `${HUB_PLUGIN}:test`),
     prompt('test'),
+    head('writer'),
+    choice('tickets.write.model', MODEL_IDS, 'sonnet'),
+    choice('tickets.write.effort', EFFORT, 'medium'),
+    skill('tickets.write.skill', `${HUB_PLUGIN}:ticket-write`),
   ]),
   define('monitors', 'monitors', [
     head('running'),

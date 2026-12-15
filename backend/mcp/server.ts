@@ -3,7 +3,8 @@ import { createInterface } from 'node:readline'
 import { errorMessage, logger } from '../core/log.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable, mcpApi } from './client.ts'
-import { type Tool, type ToolContext, TOOLS, argsProblem, defaultContext, toolNamed } from './tools.ts'
+import type { Tool, ToolContext } from './tool-kit.ts'
+import { TOOLS, argsProblem, defaultContext, toolNamed } from './tools.ts'
 
 const log = logger('mcp')
 

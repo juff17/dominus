@@ -1,24 +1,11 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import type { ApiReply } from '../core/api.ts'
 import { type Api, Unreachable } from './client.ts'
+import { DRAFT_TOOLS } from './draft-tools.ts'
+import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
-type Schema = Record<string, unknown>
-export type Args = Record<string, unknown>
-export type ToolResult = { text: string; isError?: boolean }
-export type Op = { id: string; method: string; path: string }
-export type ToolContext = { api: Api; sleep: (ms: number) => Promise<unknown>; now: () => number }
-export type Tool = {
-  name: string
-  description: string
-  inputSchema: Schema
-  isReadOnly: boolean
-  op: Op | null
-  run: (args: Args, cx: ToolContext) => Promise<ToolResult>
-}
 
-const obj = (properties: Record<string, Schema>, required: string[] = []): Schema => ({ type: 'object', properties, required, additionalProperties: false })
-const prop = (description: string, extra: Schema = {}): Schema => ({ type: 'string', description, ...extra })
 const PR_URL = prop('The GitHub PR or GitLab MR link', { format: 'uri' })
 const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
@@ -41,34 +28,9 @@ export function argsProblem(schema: Record<string, unknown>, args: Args): string
   return null
 }
 
-const pretty = (v: unknown): string => (typeof v === 'string' ? v : JSON.stringify(v, null, 2))
 
-type Problem = { type?: string; title?: string; detail?: string; errors?: { field: string; message: string }[] }
 
-export function problemText(r: ApiReply, op: Op): string {
-  const p = (typeof r.body === 'object' && r.body ? r.body : {}) as Problem
-  if (r.status === 404 && p.title === 'No such route') return `dominusd doesn't serve ${op.method} ${op.path} yet: it needs a newer Dominus`
-  const errors = (p.errors ?? []).map(e => `${e.field}: ${e.message}`)
-  return [`${p.title ?? `dominusd answered ${r.status}`}${p.type ? ` (${r.status} ${p.type})` : ''}`, p.detail, ...errors].filter(Boolean).join('\n')
-}
 
-const reply = (r: ApiReply, op: Op): ToolResult => (r.status >= 200 && r.status < 300 ? { text: r.status === 204 ? 'Done.' : pretty(r.body) } : { text: problemText(r, op), isError: true })
-
-const enc = encodeURIComponent
-
-function apiTool(name: string, description: string, inputSchema: Schema, op: Op, ask: (a: Args) => { path?: string; body?: unknown } = () => ({})): Tool {
-  return {
-    name,
-    description,
-    inputSchema,
-    isReadOnly: op.method === 'GET',
-    op,
-    run: async (args, cx) => {
-      const { path = op.path, body } = ask(args)
-      return reply(await cx.api.call(op.method, path, body), op)
-    },
-  }
-}
 
 const OPS = {
   listAgents: { id: 'listAgents', method: 'GET', path: '/v1/agents' },
@@ -90,7 +52,6 @@ const OPS = {
   dismissNote: { id: 'dismissNote', method: 'DELETE', path: '/v1/notes/{noteId}' },
 } as const satisfies Record<string, Op>
 
-const some = (a: Args, keys: string[]): Args => Object.fromEntries(keys.filter(k => a[k] !== undefined).map(k => [k, a[k]]))
 
 const PROPOSED = ' It waits for the user in the desktop app\'s Approvals (or runs at once if they set the kind to auto). Hear the outcome with wait_for_proposal or the watcher.'
 
@@ -113,8 +74,6 @@ const jobTool = (kind: 'retry' | 'manual' | 'deploy', description: string): Tool
     a => ({ body: { kind, ...some(a, ['prUrl', 'pipelineUrl']), job: { id: a.jobId, name: a.jobName, stage: a.jobStage ?? null }, ...some(a, ['reason']) } }),
   )
 
-export const WAIT_MOST_S = 600
-export const POLL_MS = 2000
 
 async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
   const id = String(args.id)
@@ -258,6 +217,7 @@ export const TOOLS: readonly Tool[] = [
   apiTool('list_prs', "The user's open PRs and MRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
   apiTool('list_pipelines', 'The pipelines Dominus follows, their stages and gates.', obj({}), OPS.listPipelines),
   apiTool('list_tickets', "The tickets on the user's board.", obj({}), OPS.getTickets),
+  ...DRAFT_TOOLS,
   apiTool('list_todos', "The user's todo list, across every repo.", obj({ includeDone: { type: 'boolean', description: 'Also the finished ones (default true)' } }), OPS.listTodos, a => ({
     path: a.includeDone === false ? '/v1/todos?done=false' : '/v1/todos',
   })),

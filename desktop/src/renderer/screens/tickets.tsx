@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
+import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
+import { Automation } from './ticket-automation.tsx'
+import { type Column, ROLE_NAME, type Role, type Rule } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, useEscape } from '../ui.tsx'
 
-type Role = 'work' | 'review' | 'test'
 type Ticket = { key: string; title: string; url: string; column: string; type: string; priority?: string; points?: number; parent?: string; lane: 'unassigned' | 'mine'; isMoving: boolean; startFailed: { role: Role; message: string; at: number } | null; agents: Record<Role, string | null> }
-type Rule = { column: string; role: Role; isFix: boolean }
-type Column = { id: string; name: string; phase: 'todo' | 'doing' | 'done' }
 type Check = { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: string; err?: string }
 type View = {
   showDone: boolean
@@ -18,7 +18,6 @@ type View = {
   rules: Rule[]
   tickets: Ticket[]
 }
-const ROLE_NAME: Record<Role, string> = { work: 'Worker', review: 'Reviewer', test: 'Tester' }
 type Drag = { key: string; lane: Ticket['lane']; column: string }
 
 export function Tickets() {
@@ -29,6 +28,9 @@ export function Tickets() {
   const [drag, setDrag] = useState<Drag | null>(null)
   const [over, setOver] = useState('')
   const [placed, setPlaced] = useState<Record<string, string>>({})
+  const [creating, setCreating] = useState(false)
+  const drafts = useDrafts().data
+  const openDrafts = drafts?.drafts.filter(d => d.state !== 'filed').length ?? 0
   const pending = !!data && (data.fetch.state === 'loading' || data.setup.check.state === 'running' || (!data.board && data.setup.mcp === null) || (!data.board && !data.missing.length && data.fetch.state === 'idle'))
   useEffect(() => {
     if (!pending) return
@@ -36,9 +38,10 @@ export function Tickets() {
     return () => clearTimeout(id)
   }, [pending, data])
   if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
-  const tab = route.tab === 'automation' ? 'automation' : 'board'
+  const tab = route.tab === 'automation' || route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
+  const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
-  const chosen = data.tickets.find(t => t.key === route.id)
+  const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
   const columnOf = (t: Ticket) => placed[t.key] ?? t.column
   const takes = (lane: Ticket['lane'], column: string) => !!drag && drag.lane === lane && drag.column !== column
   const drop = (d: Drag, column: string) => {
@@ -74,11 +77,20 @@ export function Tickets() {
           <button type="button" class="b b-line" onClick={() => setPicking(true)}>
             Board…
           </button>
+          {data.board && (
+            <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
+              <Icon d={ICON.plus} size={12} width={2.4} />
+              Create ticket
+            </button>
+          )}
         </header>
         {data.board && (
           <div role="tablist" aria-label="Tickets views" class="tabs">
             <button type="button" role="tab" class="tab" aria-selected={tab === 'board'} onClick={() => go({ screen: 'tickets' })}>
               Board
+            </button>
+            <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: 'tickets', tab: 'drafts' })}>
+              Drafts {openDrafts > 0 && <span class="pill">{openDrafts}</span>}
             </button>
             <button type="button" role="tab" class="tab" aria-selected={tab === 'automation'} onClick={() => go({ screen: 'tickets', tab: 'automation' })}>
               Automation {data.rules.length > 0 && <span class="pill">{data.rules.length}</span>}
@@ -86,7 +98,9 @@ export function Tickets() {
           </div>
         )}
         {data.fetch.state === 'failed' && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
-        {data.board && tab === 'automation' ? (
+        {data.board && inDrafts ? (
+          <Drafts history={tab === 'history'} chosen={route.id} />
+        ) : data.board && tab === 'automation' ? (
           <Automation columns={data.board.columns} rules={data.rules} saved={reload} />
         ) : data.board ? (
           <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
@@ -195,6 +209,7 @@ export function Tickets() {
       </main>
       {chosen && <Drawer key={chosen.key} t={chosen} agentOf={agentOf} />}
       {picking && <BoardPicker close={() => setPicking(false)} />}
+      {creating && <CreateTicket close={() => setCreating(false)} />}
     </div>
   )
 }
@@ -327,168 +342,4 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
 const failedWhy = (t: Ticket): string => {
   const m = t.startFailed?.message ?? ''
   return m.startsWith(`${t.key}: `) ? m.slice(t.key.length + 2) : m
-}
-
-const sameRule = (a: Rule, b: Rule) => a.column === b.column && a.role === b.role
-const ROLES = ['work', 'review', 'test'] as const
-const RULE_GRID = { display: 'grid', gridTemplateColumns: '1.25fr 1fr 150px 64px', gap: 8, alignItems: 'center' }
-const FIX_NAME = { fix: 'Fixes allowed', report: 'Reports only' }
-
-function Automation({ columns, rules, saved }: { columns: Column[]; rules: Rule[]; saved: () => void }) {
-  const [column, setColumn] = useState('')
-  const [role, setRole] = useState<Role | ''>('')
-  const [isFix, setIsFix] = useState(false)
-  const [savedRule, setSavedRule] = useState('')
-  const [busy, once] = useOnce()
-  useEffect(() => {
-    if (!savedRule) return
-    const id = setTimeout(() => setSavedRule(''), 1600)
-    return () => clearTimeout(id)
-  }, [savedRule])
-  const nameOf = (id: string) => columns.find(c => c.id === id)?.name ?? `a column no longer on the board (${id})`
-  const idOf = (r: Rule) => `${r.column}:${r.role}`
-  const isTaken = (r: Rule, except?: Rule) => rules.some(x => sameRule(x, r) && !(except && sameRule(x, except)))
-  const save = (next: Rule[], changed?: Rule) =>
-    once(() =>
-      act('PUT', '/v1/tickets/rules', { rules: next }).then(r => {
-        saved()
-        if (r.isOk && changed) setSavedRule(idOf(changed))
-        return r.isOk
-      }),
-    )
-  const change = (r: Rule, edit: Partial<Rule>) => {
-    const next = { ...r, ...edit }
-    const rule = { ...next, isFix: next.role !== 'work' && next.isFix }
-    if (isTaken(rule, r)) return
-    void save(
-      rules.map(x => (sameRule(x, r) ? rule : x)),
-      rule,
-    )
-  }
-  const draft: Rule | null = column && role ? { column, role, isFix: role !== 'work' && isFix } : null
-  const canAdd = !!draft && !isTaken(draft)
-  const add = () => {
-    if (!draft || !canAdd) return
-    void save([...rules, draft], draft).then(isOk => {
-      if (!isOk) return
-      setColumn('')
-      setRole('')
-      setIsFix(false)
-    })
-  }
-  const ordered = columns
-    .map(c => c.id)
-    .concat(rules.map(r => r.column).filter(id => !columns.some(c => c.id === id)))
-    .filter((id, i, all) => all.indexOf(id) === i)
-    .flatMap(id => rules.filter(r => r.column === id))
-  const columnOptions = (r: Rule | null, current?: string) => (
-    <>
-      {columns.map(c => {
-        const taken = !!r && isTaken({ ...r, column: c.id }, r)
-        return (
-          <option key={c.id} value={c.id} disabled={taken}>
-            {taken ? `${c.name} · already starts the ${ROLE_NAME[r.role].toLowerCase()}` : c.name}
-          </option>
-        )
-      })}
-      {current && !columns.some(c => c.id === current) && <option value={current}>{nameOf(current)}</option>}
-    </>
-  )
-  const roleOptions = (col: string, except?: Rule) =>
-    ROLES.map(x => {
-      const taken = !!col && isTaken({ column: col, role: x, isFix: false }, except)
-      return (
-        <option key={x} value={x} disabled={taken}>
-          {taken ? `${ROLE_NAME[x].toLowerCase()} · already set for ${nameOf(col)}` : ROLE_NAME[x].toLowerCase()}
-        </option>
-      )
-    })
-  return (
-    <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 18, overflow: 'auto', maxWidth: 760 }}>
-      <section aria-label="Rules" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <span style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <h2 style={{ fontSize: 15 }}>Rules</h2>
-          <p class="sub">When you move a ticket into a column on this board, start an agent on it, as Start would in its drawer. A ticket that already has that agent doesn't get a second one, and moves made in Jira start nothing.</p>
-        </span>
-        <div data-rules style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          <div class="lbl" aria-hidden="true" style={{ ...RULE_GRID, padding: '0 12px 4px' }}>
-            <span>When a ticket enters</span>
-            <span>Start the</span>
-            <span>Fixes</span>
-            <span />
-          </div>
-          {ordered.map(r => (
-            <div key={idOf(r)} data-rule={idOf(r)} class="rule-row" style={{ ...RULE_GRID, padding: '5px 8px 5px 4px', border: `1px solid ${savedRule === idOf(r) ? 'var(--patina)' : 'var(--surface0)'}`, borderRadius: 9 }}>
-              <span>
-                <select class="field ghost" aria-label="Column" value={r.column} disabled={busy} onChange={e => change(r, { column: (e.target as HTMLSelectElement).value })}>
-                  {columnOptions(r, r.column)}
-                </select>
-              </span>
-              <span>
-                <select class="field ghost" aria-label="Agent" value={r.role} disabled={busy} onChange={e => change(r, { role: (e.target as HTMLSelectElement).value as Role })}>
-                  {roleOptions(r.column, r)}
-                </select>
-              </span>
-              <span>
-                {r.role === 'work' ? (
-                  <span class="sub" style={{ paddingLeft: 10 }} title="The worker always makes changes">
-                    —
-                  </span>
-                ) : (
-                  <select class="field ghost sub-pick" aria-label="Fixes" value={r.isFix ? 'fix' : 'report'} disabled={busy} onChange={e => change(r, { isFix: (e.target as HTMLSelectElement).value === 'fix' })}>
-                    <option value="report">{FIX_NAME.report}</option>
-                    <option value="fix">{FIX_NAME.fix}</option>
-                  </select>
-                )}
-              </span>
-              <span style={{ display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: 2 }}>
-                {savedRule === idOf(r) && (
-                  <span aria-hidden="true" title="Saved" style={{ color: 'var(--patina)', display: 'flex' }}>
-                    <Icon d={ICON.check} size={14} width={2.6} />
-                  </span>
-                )}
-                <button type="button" class="icon-btn" disabled={busy} aria-label={`Remove the rule for ${nameOf(r.column)} and the ${ROLE_NAME[r.role].toLowerCase()}`} title="Remove rule" onClick={() => void save(rules.filter(x => !sameRule(x, r)))}>
-                  <Icon d={ICON.close} size={14} width={2.2} />
-                </button>
-              </span>
-            </div>
-          ))}
-          <div
-            data-rule-add
-            style={{ ...RULE_GRID, marginTop: 4, padding: '5px 8px 5px 4px', border: `1px dashed ${column || role ? 'var(--patina)' : 'var(--surface1)'}`, borderRadius: 9, background: column || role ? '#121615' : 'transparent' }}
-          >
-            <span>
-              <select class="field rule-pick" aria-label="New rule's column" value={column} disabled={!columns.length} onChange={e => setColumn((e.target as HTMLSelectElement).value)}>
-                <option value="" disabled>
-                  Pick a column
-                </option>
-                {columnOptions(role ? { column: '', role, isFix: false } : null)}
-              </select>
-            </span>
-            <span>
-              <select class="field rule-pick" aria-label="New rule's agent" value={role} onChange={e => setRole((e.target as HTMLSelectElement).value as Role)}>
-                <option value="" disabled>
-                  Pick an agent
-                </option>
-                {roleOptions(column)}
-              </select>
-            </span>
-            <span>
-              {role && role !== 'work' && (
-                <select class="field rule-pick" aria-label="New rule's fixes" value={isFix ? 'fix' : 'report'} onChange={e => setIsFix((e.target as HTMLSelectElement).value === 'fix')}>
-                  <option value="report">{FIX_NAME.report}</option>
-                  <option value="fix">{FIX_NAME.fix}</option>
-                </select>
-              )}
-            </span>
-            <span style={{ display: 'flex', justifyContent: 'flex-end' }}>
-              <button type="button" class="b b-fill" aria-label="Add rule" disabled={busy || !canAdd} onClick={add}>
-                Add
-              </button>
-            </span>
-          </div>
-        </div>
-      </section>
-    </div>
-  )
 }

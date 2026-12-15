@@ -98,6 +98,7 @@
           },
           "reviewer": "Reviewer",
           "tester": "Tester",
+          "writer": "Ticket writer",
           "worker": "Ticket worker"
         }
       },
@@ -749,6 +750,17 @@
       "tickets.test.skill": {
         "label": "Skill",
         "sub": "The skill the tester runs, given the ticket's link, its facts and --fix or --feedback"
+      },
+      "tickets.write.model": {
+        "label": "Model",
+        "sub": "The writer, which reads the repo and drafts a ticket for you to review in Tickets › Drafts"
+      },
+      "tickets.write.effort": {
+        "label": "Effort"
+      },
+      "tickets.write.skill": {
+        "label": "Skill",
+        "sub": "The skill Create ticket picks first. You can pick another for each draft"
       },
       "hub.doneUntil": {
         "label": "Done until",

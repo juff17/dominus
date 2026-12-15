@@ -132,16 +132,16 @@ export function names(paths: readonly string[]): Map<string, string> {
 
 const MIME: Record<string, string> = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.webp': 'image/webp', '.bmp': 'image/bmp' }
 
-async function upload(cx: CallCx, c: JiraLogin, root: string, key: string, name: string, data: Uint8Array): Promise<void> {
+export function attachment(name: string, data: Uint8Array): { body: Uint8Array; headers: Record<string, string> } {
   const boundary = randomBytes(16).toString('hex')
   const kind = MIME[extname(name).toLowerCase()] ?? 'application/octet-stream'
   const head = Buffer.from(`--${boundary}\r\nContent-Disposition: form-data; name="file"; filename="${name}"\r\nContent-Type: ${kind}\r\n\r\n`)
   const body = Buffer.concat([head, data, Buffer.from(`\r\n--${boundary}--\r\n`)])
-  await call(cx, c, `${root}/rest/api/2/issue/${key}/attachments`, {
-    method: 'POST',
-    body: new Uint8Array(body),
-    headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'X-Atlassian-Token': 'no-check' },
-  })
+  return { body: new Uint8Array(body), headers: { 'Content-Type': `multipart/form-data; boundary=${boundary}`, 'X-Atlassian-Token': 'no-check' } }
+}
+
+async function upload(cx: CallCx, c: JiraLogin, root: string, key: string, name: string, data: Uint8Array): Promise<void> {
+  await call(cx, c, `${root}/rest/api/2/issue/${key}/attachments`, { method: 'POST', ...attachment(name, data) })
 }
 
 const S = '[\\t\\n\\v\\f\\r \\x1c-\\x1f\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000]'
@@ -317,7 +317,7 @@ export function ticketInfo(url: string): Stored['pr'] {
   return { key: `jira:${m[1]}`, url, number: m[1], forge: 'jira', repo: m[1], ref: '' }
 }
 
-const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
+export const typeOf = (data: Uint8Array): string => (startsWith(data, PICTURES[0]) ? 'image/png' : startsWith(data, PICTURES[1]) ? 'image/jpeg' : data[0] === 0x47 ? 'image/gif' : 'image/webp')
 
 export function shotOf(p: { kind?: unknown; images?: unknown }, n: number, env: Env = process.env): { bytes: Buffer; type: string; name: string } | null {
   const images = p.kind === 'jira' && Array.isArray(p.images) ? p.images : []

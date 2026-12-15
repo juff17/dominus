@@ -1,0 +1,141 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+import type { Agent } from '../../agents/classify.ts'
+import { type DraftSpec, launch } from '../../agents/launch.ts'
+import type { Settings } from '../../settings/catalog.ts'
+import { type DraftWorld, draftsService, ticketOf, withPictures } from './draft-service.ts'
+import { draftStore, newDraft, saveByAgent } from './drafts.ts'
+import type { NewTicket, Result, TicketFields, TicketWriter } from './tracker.ts'
+
+const FIELDS: TicketFields = {
+  project: 'TB',
+  types: [{ id: '10012', name: 'Story', fields: [{ id: 'priority', name: 'Priority', required: false, multi: false, options: [{ id: '3', name: 'Medium' }] }] }],
+  sprints: [
+    { id: '7', name: 'TB Sprint 2', state: 'active' },
+    { id: '8', name: 'TB Sprint 3', state: 'future' },
+  ],
+}
+
+function world(o: { agents?: Agent[]; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
+  let now = 1_800_000_000_000
+  const started: DraftSpec[] = []
+  const filed: NewTicket[] = []
+  const repo = mkdtempSync(join(tmpdir(), 'repo-'))
+  const writer: TicketWriter = {
+    id: 'jira',
+    fields: async () => ({ ok: true, value: FIELDS }),
+    file: async t => {
+      filed.push(t)
+      return o.file ? o.file(t) : { ok: true, value: { key: 'TB-71', url: 'https://x/browse/TB-71', attached: t.images.length, warnings: [] } }
+    },
+  }
+  const w: DraftWorld = {
+    store: draftStore(mkdtempSync(join(tmpdir(), 'drafts-'))),
+    now: () => now,
+    agents: () => o.agents ?? [],
+    start: async spec => {
+      started.push(spec)
+      return { err: '', name: launch(spec).name, jobId: `job${started.length}` }
+    },
+    writer: () => writer,
+    board: () => ({ id: '3', name: 'TB board', sprint: { id: '7', name: 'TB Sprint 2' } }),
+    provider: 'jira',
+    settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write' }) as unknown as Settings,
+    folder: () => repo,
+    installed: s => s === 'docify:ticket-write',
+  }
+  return { w, svc: draftsService(w), started, filed, repo, tick: (ms: number) => (now += ms) }
+}
+
+const bg = (jobId: string, state: Agent['state'] = 'working'): Agent => ({ id: `a-${jobId}`, kind: 'bg', title: 'x', jobId, state, stopped: false, pid: 9 }) as Agent
+
+test('Create ticket starts a read-only writer in the repo with the skill and the ask', async () => {
+  const { svc, started, repo } = world()
+  const r = await svc.create({ ask: 'gates show their wait', repo, images: ['/img/a.png'] })
+  assert.ok(r.ok)
+  const spec = started[0]
+  assert.deepEqual([spec.cwd, spec.readOnly, spec.revise, spec.skill], [repo, [repo], false, undefined])
+  const plan = launch(spec)
+  assert.match(plan.argv.at(-1) ?? '', new RegExp(`^/dominus:ticket-write write draft ${r.value.id}\\nDraft: ${r.value.id} \\(jira\\)\\nBoard: TB board\\nRepo: .*\\nAsked: gates show their wait\\n`))
+  assert.ok(plan.sandboxed)
+  assert.equal(r.value.writer?.jobId, 'job1')
+})
+
+test('another installed skill writes the draft by its own name; one not installed is refused', async () => {
+  const { svc, started } = world()
+  assert.ok((await svc.create({ ask: 'x', skill: 'docify:ticket-write' })).ok)
+  assert.match(launch(started[0]).argv.at(-1) ?? '', /^\/docify:ticket-write write draft /)
+  const r = await svc.create({ ask: 'x', skill: 'nope:skill' })
+  assert.ok(!r.ok)
+  assert.equal(started.length, 1)
+})
+
+test('a note goes to the writer while it listens, and starts a new writer once it has ended', async () => {
+  const agents: Agent[] = []
+  const { svc, started, w, tick } = world({ agents })
+  const made = await svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  const id = made.value.id
+  w.store.put(saveByAgent(w.store.get(id) ?? made.value, { title: 'T', body: 'b', version: 0 }, w.now()))
+  agents.push(bg('job1'))
+  svc.listen(id)
+  assert.equal(svc.view(svc.get(id)).writer.state, 'waiting')
+  assert.ok((await svc.note(id, 'split it')).ok)
+  assert.equal(started.length, 1)
+  tick(60_000)
+  agents[0] = bg('job1', 'done')
+  assert.equal(svc.view(svc.get(id)).writer.state, 'ended')
+  assert.ok((await svc.note(id, 'and shorter')).ok)
+  assert.equal(started.length, 2)
+  assert.equal(started[1].revise, true)
+  assert.match(launch(started[1]).argv.at(-1) ?? '', /revise draft [\s\S]*\nOpen notes: 2\. Read them with get_ticket_draft\./)
+  assert.equal(svc.get(id).writers, 2)
+})
+
+test('only the draft’s own writer saves to it', async () => {
+  const { svc } = world()
+  const made = await svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  assert.throws(() => svc.saveFromAgent(made.value.id, bg('other'), { title: 'T', body: 'b', version: 0 }), /another session/)
+  assert.equal(svc.saveFromAgent(made.value.id, bg('job1'), { title: 'T', body: 'b', version: 0 }).state, 'ready')
+  assert.equal(svc.unseen(), 1)
+})
+
+test('filing sends the current version to the active sprint, with images in place, then keeps it as history', async () => {
+  const { svc, filed } = world()
+  const made = await svc.create({ ask: 'x', images: ['/img/a.png'] })
+  assert.ok(made.ok)
+  const id = made.value.id
+  svc.saveFromAgent(id, bg('job1'), { title: 'T', body: 'See [Image #1]', version: 0, fields: { type: '10012', priority: '3' } })
+  const r = await svc.file(id, 1)
+  assert.ok(r.ok)
+  assert.deepEqual(filed[0], { project: 'TB', type: '10012', title: 'T', body: 'See ![](/img/a.png)', priority: '3', sprint: '7', images: ['/img/a.png'] })
+  assert.equal(svc.get(id).state, 'filed')
+  assert.equal(svc.get(id).filed?.key, 'TB-71')
+  assert.throws(() => svc.edit(id, { body: 'x', version: 1 }), /filed as TB-71/)
+})
+
+test('a refusal keeps the draft with the tracker’s reason, and Backlog files without a sprint', async () => {
+  const { svc, filed } = world({ file: () => ({ ok: false, why: 'failed', err: 'HTTP 400: components: Component is required.' }) })
+  const made = await svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  const id = made.value.id
+  svc.saveFromAgent(id, bg('job1'), { title: 'T', body: 'b', version: 0, fields: { type: 'Story', sprint: 'backlog' } })
+  const r = await svc.file(id, 1)
+  assert.ok(!r.ok)
+  assert.equal(filed[0].sprint, undefined)
+  const d = svc.get(id)
+  assert.equal(d.state, 'refused')
+  assert.match(d.refused?.err ?? '', /Component is required/)
+  assert.equal(d.versions.length, 1)
+})
+
+test('a draft with no type is refused before the tracker is called', () => {
+  const d = saveByAgent(newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: '' }, ask: 'x', repo: '', skill: '', images: [] }, 0, 'dabcdef123'), { title: 'T', body: 'b', version: 0 }, 0)
+  assert.equal(ticketOf(d, FIELDS), 'pick a type')
+  assert.equal(withPictures('[Image #1] and [Image #3]', ['/a.png']), '![](/a.png) and [Image #3]')
+})

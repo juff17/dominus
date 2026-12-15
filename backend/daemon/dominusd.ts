@@ -27,6 +27,7 @@ import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
 import { settingsRoutes } from './settings.ts'
 import { openTickets, ticketRoutes } from './tickets.ts'
+import { draftRoutes, openDrafts } from './drafts.ts'
 import { todoRoutes } from './todos.ts'
 import { noteRoutes } from './notes.ts'
 import { historyRoutes, openHistory } from './history.ts'
@@ -44,6 +45,7 @@ const log = logger('dominusd')
 export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx)): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
+  const drafts = openDrafts(ctx, tickets)
   const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
   return [
@@ -74,6 +76,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...changeRoutes(ctx),
     ...proposalRoutes(ctx),
     ...monitorRoutes(ctx, monitors),
+    ...draftRoutes(ctx, drafts),
     ...ticketRoutes(ctx, tickets),
     ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
