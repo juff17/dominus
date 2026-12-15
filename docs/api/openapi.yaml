@@ -1856,6 +1856,27 @@ paths:
         '204': { description: Seen }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/tickets/{ticketKey}/agents/{role}/reopen:
+    post:
+      operationId: reopenTicketAgent
+      x-scope: spawn
+      summary: Reopen a ticket's closed agent in its worktree
+      description: "Resumes the role's last session, as History's Reopen does, and links the ticket to it again. 409 when the role has a live agent or its worktree is gone, 404 when History has no session for it."
+      tags: [Tickets]
+      parameters:
+        - { in: path, name: ticketKey, required: true, schema: { type: string }, example: ENG-412 }
+        - { in: path, name: role, required: true, schema: { $ref: '#/components/schemas/Role' } }
+        - { $ref: '#/components/parameters/Wait' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+        '503': { $ref: '#/components/responses/Problem' }
+
   /v1/todos:
     get:
       operationId: listTodos
@@ -3465,6 +3486,66 @@ components:
             work: { type: [string, 'null'] }
             review: { type: [string, 'null'] }
             test: { type: [string, 'null'] }
+        pr:
+          description: The newest PR a branch of this ticket's agents opened, kept after their sessions close, or null
+          oneOf:
+            - { type: 'null' }
+            - { $ref: '#/components/schemas/TicketPr' }
+        ended:
+          type: object
+          description: How each role's last session ended, for a role whose linked agent is gone
+          properties:
+            work: { $ref: '#/components/schemas/TicketEnded' }
+            review: { $ref: '#/components/schemas/TicketEnded' }
+            test: { $ref: '#/components/schemas/TicketEnded' }
+
+    TicketPr:
+      type: object
+      required: [url, ref, repo, title, state, at, isDraft, isLive, pipeline, reviews, behind, hasConflict, monitors]
+      properties:
+        url: { type: string }
+        ref: { type: string, example: '#318' }
+        repo: { type: string }
+        title: { type: string }
+        state: { type: string, enum: [open, merged, closed] }
+        at: { type: number, description: When the hub first matched it to the ticket }
+        isDraft: { type: boolean }
+        isLive: { type: boolean, description: "Open and in the latest PR poll: pipeline, reviews and branch facts are current. False leaves them null" }
+        pipeline:
+          type: ['object', 'null']
+          properties:
+            state: { type: string, enum: [passed, failed, running, pending, manual, canceled, none] }
+            job: { type: string }
+            done: { type: number }
+            total: { type: number }
+        reviews:
+          type: ['object', 'null']
+          properties:
+            approvedBy: { type: array, items: { type: string } }
+            required: { type: number, description: Approvals the forge requires. GitHub reads as 0 }
+            changes: { type: boolean }
+        behind: { type: [number, 'null'], description: Commits behind its base, or null when not behind }
+        hasConflict: { type: boolean }
+        monitors:
+          type: array
+          description: The monitors attached to it that haven't ended
+          items:
+            type: object
+            required: [key, kind, state]
+            properties:
+              key: { type: string }
+              kind: { type: string, enum: [pr, pipe, logs, other] }
+              state: { type: string }
+
+    TicketEnded:
+      type: object
+      required: [id, how, at, branch, hasFolder]
+      properties:
+        id: { type: string, description: "The History entry's id, or empty when History has no session for it" }
+        how: { type: string, enum: [finished, closed, failed] }
+        at: { type: number, description: When it ended, or 0 when unknown }
+        branch: { type: string }
+        hasFolder: { type: boolean, description: Its worktree is still there, so it can be reopened }
 
     JiraLogin:
       type: object

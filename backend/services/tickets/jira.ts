@@ -2,6 +2,7 @@ import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import type { Board, BoardChoice, Column, Failure, Person, Phase, Sprint, Ticket, Tracker, Why } from './tracker.ts'
+import type { Settings } from '../../settings/catalog.ts'
 
 export type JiraLogin = { site: string; email: string; token: string; kind: 'scoped' | 'classic' }
 
@@ -460,5 +461,17 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         return f
       }
     },
+  }
+}
+
+export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
+  return {
+    site: trimSite(env.JIRA_SITE ?? ''),
+    email: env.JIRA_EMAIL ?? '',
+    token: env.JIRA_API_TOKEN ?? '',
+    kind: env.JIRA_TOKEN_KIND === 'classic' ? 'classic' : 'scoped',
+    cloudId: v['jira.cloudId'],
+    boardId: v['jira.board'],
+    teamId: v['jira.teamId'],
   }
 }

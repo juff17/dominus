@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { type Ended, type TicketPr, branchText, endedLine, lastEnded, prLine } from './ticket-trail.ts'
+
+const open = (o: Partial<TicketPr> = {}): TicketPr => ({
+  url: 'u',
+  ref: '#318',
+  repo: 'acme/pay',
+  title: 't',
+  state: 'open',
+  at: 1,
+  isDraft: false,
+  isLive: true,
+  pipeline: { state: 'passed', job: '', done: 14, total: 14 },
+  reviews: { approvedBy: ['dana'], required: 2, changes: false },
+  behind: null,
+  hasConflict: false,
+  monitors: [],
+  ...o,
+})
+
+test('an open PR shows its worst fact first', () => {
+  assert.equal(prLine(open({ pipeline: { state: 'failed', job: 'lint', done: 3, total: 14 }, reviews: { approvedBy: [], required: 0, changes: true } })).text, '⑂ #318 · ✗ lint failed')
+  assert.equal(prLine(open({ reviews: { approvedBy: [], required: 0, changes: true } })).text, '⑂ #318 · changes asked')
+  assert.equal(prLine(open({ pipeline: { state: 'running', job: '', done: 6, total: 14 } })).text, '⑂ #318 · ◌ checks 6 of 14')
+  assert.equal(prLine(open({ behind: 3 })).text, '⑂ #318 · ↓ 3 behind')
+  assert.equal(prLine(open()).text, '⑂ #318 · ✓ checks · 1 of 2 approved')
+  assert.equal(prLine(open({ reviews: { approvedBy: ['a'], required: 0, changes: false } })).text, '⑂ #318 · ✓ checks · 1 approval')
+})
+
+test('a merged, closed or unpolled PR says so', () => {
+  assert.equal(prLine(open({ state: 'merged' })).text, '⑂ #318 merged')
+  assert.equal(prLine(open({ state: 'closed' })).text, '⊘ #318 closed, not merged')
+  assert.equal(prLine(open({ isLive: false })).text, '⑂ #318 open')
+})
+
+test('the newest ended role leads, and the line says how and when', () => {
+  const e = (how: Ended['how'], at: number): Ended => ({ id: 'x', how, at, branch: '', hasFolder: true })
+  const last = lastEnded({ work: e('finished', 5), test: e('failed', 9) })
+  assert.equal(last?.[0], 'test')
+  assert.equal(endedLine('work', e('closed', 5), () => '2d').text, '○ Worker closed 2d ago')
+  assert.equal(endedLine('work', e('closed', 0), () => '2d').text, '○ Worker closed')
+  assert.equal(lastEnded({}), undefined)
+})
+
+test('the branch row says conflicts, how far behind, or up to date', () => {
+  assert.equal(branchText(open({ hasConflict: true })).text, '⚠ conflicts')
+  assert.equal(branchText(open({ behind: 3 })).text, '3 behind')
+  assert.equal(branchText(open()).text, 'up to date')
+})

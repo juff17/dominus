@@ -1,9 +1,10 @@
-import { isRecord } from '../../core/json.ts'
 import type { Agent } from '../../agents/classify.ts'
+import { isRecord } from '../../core/json.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import type { Board, Person, Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
 import type { Rule } from './rules.ts'
+import type { PrMark } from './trail.ts'
 
 export type Setup = {
   env: Record<JiraKey, boolean>
@@ -13,8 +14,35 @@ export type Setup = {
   check: { state: 'idle' | 'running' | 'ok' | 'failed'; name?: string; why?: Why; err?: string }
 }
 
-export type Link = { name: string; at: number; jobId?: string }
+export type Link = { name: string; at: number; jobId?: string; prs?: PrMark[] }
 export type Links = Partial<Record<Role, Link>>
+
+const isMark = (v: unknown): v is PrMark =>
+  isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && ['host', 'repo', 'url', 'title', 'ref'].every(k => typeof v[k] === 'string') && typeof v.number === 'number' && typeof v.at === 'number' && (v.state === 'open' || v.state === 'merged' || v.state === 'closed')
+
+function linkOf(v: unknown): Link | null {
+  if (!isRecord(v) || typeof v.name !== 'string' || typeof v.at !== 'number' || (v.jobId !== undefined && typeof v.jobId !== 'string')) return null
+  const prs = Array.isArray(v.prs) ? v.prs.filter(isMark) : []
+  return { name: v.name, at: v.at, ...(v.jobId ? { jobId: v.jobId } : {}), ...(prs.length ? { prs } : {}) }
+}
+
+export function linksOf(v: unknown): Record<string, Links> {
+  if (!isRecord(v)) return {}
+  const out: Record<string, Links> = {}
+  for (const [key, entry] of Object.entries(v)) {
+    const old = linkOf(entry)
+    if (old) out[key] = { [Role.Work]: old }
+    else if (isRecord(entry)) {
+      const links: Links = {}
+      for (const role of ROLES) {
+        const link = linkOf(entry[role])
+        if (link) links[role] = link
+      }
+      if (Object.keys(links).length) out[key] = links
+    }
+  }
+  return out
+}
 
 export type Fetch = { state: 'idle' | 'loading' | 'failed'; why?: Why; err?: string; retryAfter?: number; at: number }
 
@@ -119,18 +147,7 @@ export function takeBoard(m: TicketsModel, board: Board, at: number): void {
   }
 }
 
-const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number' && (v.jobId === undefined || typeof v.jobId === 'string')
-
-export function linksOf(v: unknown): Record<string, Links> {
-  if (!isRecord(v)) return {}
-  const out: Record<string, Links> = {}
-  for (const [key, entry] of Object.entries(v)) {
-    if (isLink(entry)) out[key] = { [Role.Work]: entry }
-    else if (isRecord(entry)) {
-      const links: Links = {}
-      for (const role of ROLES) if (isLink(entry[role])) links[role] = entry[role]
-      if (Object.keys(links).length) out[key] = links
-    }
-  }
-  return out
+export function relinked(links: Record<string, Links>, key: string, role: Role, jobId: string, at: number): Record<string, Links> | null {
+  const had = links[key]?.[role]
+  return had ? { ...links, [key]: { ...links[key], [role]: { ...had, at, jobId } } } : null
 }
