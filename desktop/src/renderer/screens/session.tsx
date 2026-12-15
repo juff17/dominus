@@ -6,6 +6,7 @@ import { type ChangeView, type Changes, ChangesTab, changesPath } from './change
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { PastGroup, PastView, pastMatches } from './past.tsx'
+import { FIRST, folded } from '../fold.ts'
 
 const GROUPS: [State, string][] = [
   ['needs', 'NEEDS YOU'],
@@ -62,35 +63,7 @@ export function Session() {
         {GROUPS.map(([state, name]) => {
           const rows = agents.filter(x => (x.lane ?? x.state) === state && (!ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql)))
           if (!rows.length) return null
-          const s = STATE[state]
-          return (
-            <div key={state} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-              <span style={{ padding: '4px 8px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: s.color }}>{name}</span>
-              {rows.map(r => (
-                <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
-                  <button type="button" class={`link row ${r.id === a?.id ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === a?.id ? 'page' : undefined} onClick={() => openAgent(r)} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
-                    <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                      <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
-                      <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-                        <AgentName a={r} />
-                      </span>
-                      <span class="sub age" style={{ fontSize: 11 }}>
-                        {ago(ageOf(r))}
-                      </span>
-                    </span>
-                    <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
-                      {r.cmd || r.prompt.split('\n')[0]}
-                    </span>
-                  </button>
-                  {canStop(r) && (
-                    <button type="button" class="icon-btn row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(r, askFirst)}>
-                      <Icon d={ICON.close} size={13} width={2} />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
-          )
+          return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} />
         })}
         <PastGroup list={past.filter(p => pastMatches(p, ql))} total={past.length} selected={route.agentId} isSearching={Boolean(ql)} />
       </aside>
@@ -100,6 +73,45 @@ export function Session() {
         <PastView key={pastShown.id} p={pastShown} />
       ) : (
         <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : history.isLoading ? 'Loading…' : 'That agent has ended or was closed. Pick another on the left.'}</Empty>
+      )}
+    </div>
+  )
+}
+
+function AgentGroup({ state, name, rows, selected, isSearching, askFirst }: { state: State; name: string; rows: Agent[]; selected?: string; isSearching: boolean; askFirst: boolean }) {
+  const [isAll, setAll] = useState(false)
+  const s = STATE[state]
+  const { shown, hidden } = folded(rows, selected, isSearching || isAll)
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <span style={{ padding: '4px 8px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em', color: s.color }}>{name}</span>
+      {shown.map(r => (
+        <div key={r.id} class={`x-row ${canStop(r) ? 'has-x' : ''}`}>
+          <button type="button" class={`link row ${r.id === selected ? 'sel' : ''}`} data-agent={r.id} aria-current={r.id === selected ? 'page' : undefined} onClick={() => openAgent(r)} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
+            <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
+              <span class="ellipsis grow" style={{ fontWeight: 600 }}>
+                <AgentName a={r} />
+              </span>
+              <span class="sub age" style={{ fontSize: 11 }}>
+                {ago(ageOf(r))}
+              </span>
+            </span>
+            <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
+              {r.cmd || r.prompt.split('\n')[0]}
+            </span>
+          </button>
+          {canStop(r) && (
+            <button type="button" class="icon-btn row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(r, askFirst)}>
+              <Icon d={ICON.close} size={13} width={2} />
+            </button>
+          )}
+        </div>
+      ))}
+      {!isSearching && (hidden > 0 || (isAll && rows.length > FIRST)) && (
+        <button type="button" class="link" aria-expanded={isAll} onClick={() => setAll(!isAll)} style={{ height: 28, padding: '0 8px', textAlign: 'left', color: 'var(--patina)', fontWeight: 600, fontSize: 12 }}>
+          {isAll ? 'Show fewer' : `Show ${hidden} more`}
+        </button>
       )}
     </div>
   )
