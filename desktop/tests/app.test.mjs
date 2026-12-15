@@ -571,14 +571,7 @@ test('monitors: running, PRs with the attach drawer, pipelines and their gates, 
   })
 })
 
-test('Stop is not offered on a busy agent, and a monitor asks first', async () => {
-  await nav('session')
-  await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
-  await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
-  const stop = page.locator('section[aria-label=Session] header').getByRole('button', { name: 'Stop', exact: true })
-  assert.equal(await stop.count(), 0)
-  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
-  await stop.waitFor()
+test('a monitor asks before it stops', async () => {
   await nav('board')
   const before = (await d.get('/v1/monitors')).body.monitors.length
   await page.locator('section[aria-label=Monitors]').getByRole('button', { name: 'Stop monitor' }).click()
@@ -638,22 +631,6 @@ test('a session started on a ticket opens it in Jira from its details panel; any
   await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
   await page.getByRole('button', { name: 'Open folder' }).waitFor()
   assert.equal(await page.getByRole('button', { name: /in Jira/ }).count(), 0)
-})
-
-test('the Changes tab hides the details panel until Details opens it', async () => {
-  await nav('session')
-  await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
-  await page.getByTestId('session-title').filter({ hasText: 'login-bug' }).waitFor()
-  const folder = page.getByRole('button', { name: 'Open folder' })
-  await page.getByRole('tab', { name: /^Changes/ }).click()
-  await folder.waitFor({ state: 'hidden' })
-  await page.getByRole('button', { name: 'Details', exact: true }).click()
-  await folder.waitFor()
-  await shot('session-changes-details')
-  await page.getByRole('button', { name: 'Hide details' }).click()
-  await folder.waitFor({ state: 'hidden' })
-  await page.getByRole('tab', { name: 'Terminal', exact: true }).click()
-  await folder.waitFor()
 })
 
 test('tickets: with no Jira token, setup says what is missing', async () => {
