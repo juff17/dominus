@@ -13,15 +13,15 @@ import { sharedEngine } from '../services/proposals/kinds.ts'
 import { processes } from '../core/procfs.ts'
 import { t } from '../core/text.ts'
 import { tmuxOf } from '../core/tmux.ts'
-import { EFFORT, MODE, MODEL } from '../settings/catalog.ts'
-import { load as settings } from '../settings/settings.ts'
+import { EFFORT, MODE, MODEL, type Settings } from '../settings/catalog.ts'
+import { defaultFolderSetting, load as settings } from '../settings/settings.ts'
 import { recents, remember, repoRoot, storePaths } from '../settings/prefs.ts'
 import { type AgentServices, agentServices, closeQuestion, termAgent } from '../services/agents.ts'
 import { go } from '../services/navigate.ts'
 import { type Context, actionBody as body } from './context.ts'
 import { type Route, bool, conflict, invalid, none, notFound, objectBody, ok, oneOf, route, str, strings } from './http.ts'
 import { transcriptPage } from './transcript.ts'
-import { sandboxed } from '../agents/sandbox-policy.ts'
+import { sandboxMode, sandboxed } from '../agents/sandbox-policy.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
 
 const RUN_MS = 30_000
@@ -83,6 +83,23 @@ export function taskSpec(body: unknown): TaskSpec & { cwd: string } {
   }
 }
 
+export function sessionSpec(v: Settings = settings()): TaskSpec & { cwd: string } {
+  const folder = defaultFolderSetting(v)
+  const cwd = expandHome(folder)
+  if (!statSync(cwd, { throwIfNoEntry: false })?.isDirectory()) throw invalid('folder', t('desktop.api.noFolder', { folder }))
+  const notRepo = sandboxMode(v) === 'each' && repoRoot(cwd) === null
+  return {
+    kind: 'task',
+    blank: true,
+    cwd,
+    model: v['newAgent.task.model'],
+    mode: v['newAgent.task.mode'],
+    effort: v['newAgent.task.effort'],
+    sandbox: sandboxed('task', v) && !notRepo,
+    worktree: false,
+  }
+}
+
 export function terminalArgv(a: Agent, name: string): string[] | null {
   if (a.pane && a.pane.session) {
     return ['tmux', '-L', TABS_SOCKET, 'new-session', '-t', a.pane.session, '-s', name, ';', 'set', 'destroy-unattached', 'on', ';', 'set', 'status', 'off', ';', 'select-window', '-t', `${name}:${a.pane.window}`]
@@ -106,6 +123,16 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
       return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => {
+        const r = await svc.start(spec)
+        return { ...body(r), name: plan.name, ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) }
+      })
+    }),
+
+    route('POST', '/v1/sessions', 'spawn', req => {
+      const spec = sessionSpec()
+      const plan = launch(spec)
+      remember(store.recents, spec.cwd, ctx.agents(), homedir())
+      return ctx.act(req, 'start session', { name: plan.name, cwd: spec.cwd }, async () => {
         const r = await svc.start(spec)
         return { ...body(r), name: plan.name, ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) }
       })

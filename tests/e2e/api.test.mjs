@@ -130,6 +130,31 @@ test('start an agent: what it refuses', async () => {
   assert.equal(nowhere.body.errors[0].field, 'folder')
 })
 
+test('start a session: claude --bg with no prompt in the Default folder, on its branch, with New agent’s defaults', async () => {
+  const folder = join(w.root, 'projects', 'api')
+  await patch('/v1/settings', { 'general.folder': folder, 'newAgent.task.model': 'haiku', 'newAgent.task.branch': 'worktree' })
+  try {
+    const before = w.calls('claude-calls').length
+    const r = await call('POST', '/v1/sessions?wait=true', {})
+    assert.equal(r.body.isOk, true, r.body.message)
+    const bg = w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg')
+    assert.ok(bg, 'claude --bg was not run')
+    assert.equal(bg.cwd, folder)
+    assert.equal(bg.args.at(-2), '--settings', 'no prompt follows the options')
+    assert.deepEqual(bg.args.slice(bg.args.indexOf('--model'), bg.args.indexOf('--model') + 2), ['--model', 'haiku'])
+    assert.ok(!bg.args.includes('--name'))
+    await until('the new session', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))
+    await patch('/v1/settings', { 'general.folder': '/no/such/folder' })
+    const nowhere = await post('/v1/sessions')
+    assert.equal(nowhere.status, 422)
+    assert.equal(nowhere.body.errors[0].field, 'folder')
+  } finally {
+    await del('/v1/settings/general.folder')
+    await del('/v1/settings/newAgent.task.model')
+    await del('/v1/settings/newAgent.task.branch')
+  }
+})
+
 test('answer: a background agent has no prompt on screen to answer; one not asking is refused', async () => {
   const r = await post('/v1/agents/s-perm/answer', { decision: 'allow' })
   assert.equal(r.status, 200)

@@ -1,5 +1,6 @@
 import { GEAR, artPath } from '../../gear.ts'
-import { type Screen, go, openDialog, toggleSidebar, useApi, useLive, useNav } from '../api.ts'
+import { type Screen, act, go, openDialog, openWhenListed, toggleSidebar, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { ICON, Icon, NOTE } from '../ui.tsx'
 import { useUnseenDrafts } from './drafts.tsx'
@@ -82,10 +83,13 @@ export function Nav() {
         <Icon d={ICON.search} size={16} width={2} />
         {!shut && <span class="grow">Search or run…</span>}
       </button>
-      <button type="button" class="new" aria-label="New agent" title="New agent" onClick={() => openDialog('newAgent', {})}>
-        <Icon d={ICON.plus} size={16} width={2.5} />
-        {!shut && <span>New agent</span>}
-      </button>
+      <div class="starts">
+        <button type="button" class="new" aria-label="New agent" title="New agent" onClick={() => openDialog('newAgent', {})}>
+          <Icon d={ICON.plus} size={16} width={2.5} />
+          {!shut && <span>New agent</span>}
+        </button>
+        <NewSession shut={shut} />
+      </div>
       {groups.map(([name, items]) => (
         <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {shut ? <span class="rule" aria-hidden="true" /> : <span class="group-name">{name}</span>}
@@ -95,6 +99,29 @@ export function Nav() {
       <div style={{ flex: 1 }} />
       {item('settings', 'Settings', ICON.settings, '')}
     </nav>
+  )
+}
+
+function NewSession({ shut }: { shut: boolean }) {
+  const { snapshot } = useLive()
+  const [busy, setBusy] = useState(false)
+  const sending = useRef(false)
+  const keyOf = useIdempotencyKey()
+  const start = async () => {
+    if (sending.current) return
+    sending.current = true
+    setBusy(true)
+    const before = new Set(snapshot?.agents.map(a => a.id))
+    const res = await act('POST', '/v1/sessions', {}, keyOf({}))
+    sending.current = false
+    setBusy(false)
+    if (res.isOk) openWhenListed(before, res.body)
+  }
+  return (
+    <button type="button" class="new-session" aria-label="New session" title="New session" disabled={busy} onClick={() => void start()}>
+      <Icon d={ICON.terminal} size={16} width={2.2} />
+      {!shut && <span>{busy ? 'Starting…' : 'New session'}</span>}
+    </button>
   )
 }
 

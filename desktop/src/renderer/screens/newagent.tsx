@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, asking, call, currentNav, home, openAgent, openDialog, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { autoFocus, ICON, Icon, Pick, Scrim, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
@@ -87,17 +87,7 @@ export function NewAgent() {
     setBusy(false)
     if (!res.isOk) return
     if (currentNav().dialog === 'newAgent' && currentNav().opened === mine) close()
-    const { name, jobId } = (res.body as { name?: string; jobId?: string } | null) ?? {}
-    if (!name && !jobId) return
-    const isIt = (a: Agent) => (jobId ? a.jobId === jobId : a.title === name)
-    const from = currentNav().route
-    const t0 = Date.now()
-    const look = setInterval(async () => {
-      const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
-      const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && isIt(a)) : undefined
-      if (found && currentNav().route === from && !asking()) openAgent(found)
-      if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
-    }, 700)
+    openWhenListed(before, res.body)
   }
   return (
     <>
