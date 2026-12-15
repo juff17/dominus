@@ -9,7 +9,7 @@ import { type Link, type Links, isLinked } from './board.ts'
 
 export type PrMark = AgentPr & { state: PrState; at: number }
 
-export type PrView = {
+type PrView = {
   url: string
   ref: string
   repo: string
@@ -51,7 +51,7 @@ function placeOf(link: Link, w: TrailWorld): { cwd: string; branch: string } | n
   return p?.branch && p.cwd ? { cwd: p.cwd, branch: p.branch } : null
 }
 
-export function markLink(link: Link, w: TrailWorld): Link | null {
+function markLink(link: Link, w: TrailWorld): Link | null {
   const where = placeOf(link, w)
   if (!where) return null
   const found = prsOfAgent(where, w.hosts, w.remotes)

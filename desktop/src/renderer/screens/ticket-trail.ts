@@ -1,6 +1,6 @@
 import { ROLE_NAME, type Role } from './ticket-model.ts'
 
-export type PipeState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
+type PipeState = 'passed' | 'failed' | 'running' | 'pending' | 'manual' | 'canceled' | 'none'
 export type TicketPr = {
   url: string
   ref: string

@@ -28,16 +28,16 @@ const log = logger('dominusd')
 
 export type Tickets = { m: TicketsModel; svc: TicketsService; envFile: string; isOpened: boolean }
 
-export type TrailSources = { hosts: () => readonly HostResult[]; running: () => readonly RunRow[]; past: History; remotes?: RemotesOf }
+type TrailSources = { hosts: () => readonly HostResult[]; running: () => readonly RunRow[]; past: History; remotes?: RemotesOf }
 
 const FOLLOW_TICK_MS = 5000
 
-export function attachedMonitors(running: readonly RunRow[], url: string): PrMonitor[] {
+function attachedMonitors(running: readonly RunRow[], url: string): PrMonitor[] {
   const u = sameUrl(url)
   return running.filter(r => r.pr && sameUrl(r.pr.url) === u && r.m.state !== 'ended' && !r.standIn).map(r => ({ key: r.key, kind: r.kind, state: r.m.state }))
 }
 
-export function pastsMemo(past: History): (onBoard: ReadonlySet<string>) => Past[] {
+function pastsMemo(past: History): (onBoard: ReadonlySet<string>) => Past[] {
   let key = ''
   let pasts: Past[] = []
   return onBoard => {
@@ -52,7 +52,7 @@ export function pastsMemo(past: History): (onBoard: ReadonlySet<string>) => Past
 
 const onBoardOf = (agents: readonly { id: string }[]): Set<string> => new Set(agents.map(a => a.id))
 
-export function trailWorld(ctx: Pick<Context, 'agents'>, src: TrailSources, remotes: RemotesOf, pasts = pastsMemo(src.past)): TrailWorld {
+function trailWorld(ctx: Pick<Context, 'agents'>, src: TrailSources, remotes: RemotesOf, pasts = pastsMemo(src.past)): TrailWorld {
   const agents = ctx.agents()
   return { live: liveOf(agents), pasts: pasts(onBoardOf(agents)), hosts: src.hosts(), remotes, now: Date.now() }
 }
