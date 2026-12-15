@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,6 +13,31 @@ export const BIN = join(CONF, 'bin')
 export const GHOSTTY = join(REPO, 'ghostty')
 
 let serial = 0
+let socketProbe
+
+export function socketsBlocked() {
+  socketProbe ??= probeSockets()
+  return socketProbe
+}
+
+async function probeSockets() {
+  if (process.env.SANDBOX_RUNTIME !== '1' || process.env.CI === 'true') return false
+  const dir = mkdtempSync(join(tmpdir(), 'socket-probe-'))
+  const server = createServer()
+  try {
+    await new Promise((resolve, reject) => {
+      server.once('error', err => reject('code' in err ? err.code : err))
+      server.listen(join(dir, 'probe.sock'), () => resolve(undefined))
+    })
+    await new Promise(resolve => server.close(resolve))
+    return false
+  } catch (code) {
+    if (code !== 'EPERM') return false
+    return 'Unix sockets are blocked in the Claude Code sandbox (listen EPERM), run ./test.sh outside it to cover this'
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+}
 
 export function sandbox(name = 'test') {
   const root = mkdtempSync(join(tmpdir(), `agent-hub-${name}-`))

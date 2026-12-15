@@ -7,7 +7,10 @@ import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 
 type Box = { root: string; runtime: string; env: Record<string, string>; cleanup(): void }
-const { sandbox }: { sandbox(name: string): Box } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const { sandbox, socketsBlocked }: { sandbox(name: string): Box; socketsBlocked(): Promise<string | false> } = await import(
+  new URL('../../tests/harness.mjs', import.meta.url).href
+)
+const blocked = await socketsBlocked()
 
 type Seen = { method: string; url: string; auth: string; caller: string; body: string }
 
@@ -25,6 +28,7 @@ const read = (req: IncomingMessage): Promise<string> =>
   })
 
 before(async () => {
+  if (blocked) return
   writeFileSync(tokenFile, 'mcp-secret\n', { mode: 0o600 })
   server = createServer(async (req, res) => {
     const body = await read(req)
@@ -38,10 +42,13 @@ before(async () => {
     if (req.method === 'POST' && req.url === '/v1/proposals') return json(201, { id: '1-reply-a', kind: 'reply', status: 'pending', policy: 'ask', title: 'Reply to @amy' })
     json(404, { type: 'not-found', title: 'No such route', status: 404 })
   })
-  await new Promise<void>(r => server.listen(sock, r))
+  await new Promise<void>((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(sock, resolve)
+  })
 })
 after(async () => {
-  await new Promise(r => server.close(r))
+  if (server?.listening) await new Promise(r => server.close(r))
   box.cleanup()
 })
 
@@ -69,7 +76,7 @@ function start(socket: string) {
   return { child, ask, rpc }
 }
 
-test('initialize, tools/list and a call, with its token and its caller sent; a bad line is answered and the server goes on', async () => {
+test('initialize, tools/list and a call, with its token and its caller sent; a bad line is answered and the server goes on', { skip: blocked }, async () => {
   const { child, ask, rpc } = start(sock)
   try {
     const init = (await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '0' } })).result as { serverInfo: { name: string } }
@@ -100,7 +107,7 @@ test('initialize, tools/list and a call, with its token and its caller sent; a b
   }
 })
 
-test('dominusd down: a tool error saying so, and the server keeps answering', async () => {
+test('dominusd down: a tool error saying so, and the server keeps answering', { skip: blocked }, async () => {
   const gone = join(box.runtime, 'nobody.sock')
   writeFileSync(`${gone}.failed`, JSON.stringify({ n: 1, at: Date.now() }))
   const { child, rpc } = start(gone)

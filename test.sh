@@ -15,14 +15,15 @@ else
   node_missing test.sh >&2
 fi
 unset CLAUDE_CODE_SESSION_ID
+TIMEOUT=--test-timeout=60000
 AGENT_HUB_LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/agent-hub-test-logs.XXXXXX")
 export AGENT_HUB_LOG_DIR
 export AGENT_HUB_PROMPTS=$AGENT_HUB_LOG_DIR/prompts
 trap 'rm -rf "$AGENT_HUB_LOG_DIR"' EXIT
 
-suite_unit() { node --test "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
-suite_contract() { node --test --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
-suite_api() { node --test "$ROOT"/tests/e2e/*.test.mjs; }
+suite_unit() { node --test "$TIMEOUT" "backend/**/*.test.ts" "install/**/*.test.ts" "desktop/src/**/*.test.ts" "scripts/**/*.test.ts"; }
+suite_contract() { node --test "$TIMEOUT" --test-concurrency=4 "$ROOT"/tests/contract/*.test.mjs; }
+suite_api() { node --test "$TIMEOUT" "$ROOT"/tests/e2e/*.test.mjs; }
 suite_desktop() {
   if [[ ! -d $ROOT/desktop/node_modules ]]; then
     echo "skip: desktop/node_modules missing (cd desktop && npm ci)"
@@ -31,7 +32,7 @@ suite_desktop() {
   fi
   (cd "$ROOT/desktop" && npm test)
 }
-suite_hub() { node --test "plugins/dominus/**/*.test.ts"; }
+suite_hub() { node --test "$TIMEOUT" "plugins/dominus/**/*.test.ts"; }
 suite_mods() {
   if ! command -v claude >/dev/null; then
     echo "skip: claude CLI not found"

@@ -9,7 +9,9 @@ import type { Context } from './context.ts'
 import { handler, inflight } from './dominusd.ts'
 import { ok, route } from './http.ts'
 
-test('a request whose client hung up counts as under way until its handler settles', async () => {
+const { socketsBlocked }: { socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+
+test('a request whose client hung up counts as under way until its handler settles', { skip: await socketsBlocked() }, async () => {
   const requests = inflight()
   let finish = (): void => {}
   let entered = (): void => {}
