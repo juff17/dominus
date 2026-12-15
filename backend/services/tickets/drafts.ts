@@ -36,6 +36,8 @@ export type Draft = {
   notes: DraftNote[]
   writer: Link | null
   writers: number
+  earlier: Link[]
+  closing: Link[]
   refused?: { at: number; err: string }
   filed?: Filed
   seenVersion?: number
@@ -74,6 +76,8 @@ export function newDraft(o: NewDraft, now: number, id = draftId()): Draft {
     notes: [],
     writer: null,
     writers: 0,
+    earlier: [],
+    closing: [],
   }
 }
 
@@ -183,11 +187,11 @@ export function startFiling(d: Draft, version: number, now: number): Draft {
   return { ...d, state: 'filing', updatedAt: now }
 }
 
-export const filedOk = (d: Draft, f: Filed): Draft => ({ ...unrefused(d), state: 'filed', filed: f, updatedAt: f.at })
+export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unrefused(d), state: 'filed', filed: f, updatedAt: f.at, closing: closes ? [...d.earlier, ...(d.writer ? [d.writer] : [])] : [] })
 
 export const filedRefused = (d: Draft, err: string, now: number): Draft => ({ ...d, state: 'refused', refused: { at: now, err: err.slice(0, 2000) }, updatedAt: now })
 
-export const withWriter = (d: Draft, w: Link): Draft => ({ ...d, writer: w, writers: d.writers + 1 })
+export const withWriter = (d: Draft, w: Link): Draft => ({ ...d, writer: w, writers: d.writers + 1, earlier: d.writer ? [...d.earlier, d.writer] : d.earlier })
 
 export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 0 })
 
@@ -204,11 +208,14 @@ const noteOf = (v: unknown): DraftNote | null => {
 
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+const linkOf = (v: unknown): Link | null => (isRecord(v) && typeof v.name === 'string' ? { name: v.name, at: num(v.at), ...(typeof v.jobId === 'string' ? { jobId: v.jobId } : {}) } : null)
+
+const linksOf = (v: unknown): Link[] => records(v).map(linkOf).filter((x): x is Link => !!x)
+
 export function draftOf(v: unknown): Draft | null {
   if (!isRecord(v) || typeof v.id !== 'string' || !DRAFT_ID.test(v.id) || !(DRAFT_STATES as readonly string[]).includes(str(v.state))) return null
   const b = isRecord(v.board) ? v.board : {}
   const f = isRecord(v.fields) ? v.fields : {}
-  const w = isRecord(v.writer) && typeof v.writer.name === 'string' ? { name: v.writer.name, at: num(v.writer.at), ...(typeof v.writer.jobId === 'string' ? { jobId: v.writer.jobId } : {}) } : null
   const filed = isRecord(v.filed) && typeof v.filed.key === 'string' ? { key: v.filed.key, url: str(v.filed.url), at: num(v.filed.at), attached: num(v.filed.attached) } : undefined
   const refused = isRecord(v.refused) ? { at: num(v.refused.at), err: str(v.refused.err) } : undefined
   return {
@@ -231,8 +238,10 @@ export function draftOf(v: unknown): Draft | null {
       ...(str(f.sprint) ? { sprint: str(f.sprint) } : {}),
     },
     notes: records(v.notes).map(noteOf).filter((x): x is DraftNote => !!x),
-    writer: w,
+    writer: linkOf(v.writer),
     writers: num(v.writers),
+    earlier: linksOf(v.earlier),
+    closing: linksOf(v.closing),
     ...(refused ? { refused } : {}),
     ...(filed ? { filed } : {}),
     ...(typeof v.seenVersion === 'number' ? { seenVersion: v.seenVersion } : {}),

@@ -23,7 +23,7 @@ import { attachDefaults, effortChoices, logsDefaults } from '../services/monitor
 import { MODEL_IDS } from '../settings/models.ts'
 import { row } from '../settings/catalog.ts'
 import { writeNote } from '../services/notes.ts'
-import { closeQuestion } from '../services/agents.ts'
+import { closable } from '../services/agents.ts'
 import { mergeCleanup } from '../services/merge-cleanup.ts'
 import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
@@ -97,11 +97,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
     log,
     agents: () => ctx.agents(),
     prsOf: a => prsOfAgent(a, m.data.hosts, remotes),
-    closable: a => {
-      const q = closeQuestion(a, '')
-      if (q.refuse === undefined) return 'yes'
-      return a.state === 'working' || a.state === 'needs' ? 'busy' : 'never'
-    },
+    closable,
     close: a => svc.close(a, ''),
     babysitLive: (pr, session) => m.running().some(r => r.kind === 'pr' && r.m.agent.id === session && r.m.state !== 'ended' && sameUrl(r.url) === sameUrl(pr.url)),
     file: join(monitorsDir(), 'merge-cleanup.json'),

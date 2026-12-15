@@ -33,7 +33,7 @@ import type { NewTicket, Result, Sprint, TicketFields, TicketWriter } from './tr
 
 const log = logger('drafts')
 
-const STARTING_MS = 45_000
+export const STARTING_MS = 45_000
 const FILED_KEPT = 50
 
 type DraftBoard = { id: string; name: string; sprint: Sprint | null }
@@ -214,7 +214,7 @@ export function draftsService(w: DraftWorld) {
         w.store.put(filedRefused(d, r.err, w.now()))
         return r
       }
-      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached })
+      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached }, w.settings()['hub.closeFiled'])
       w.store.put(done)
       prune()
       log.info('draft filed', { id, key: r.value.key, warnings: r.value.warnings.length })

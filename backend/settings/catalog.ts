@@ -55,6 +55,7 @@ const DEFINED = [
     head('stopping'),
     bool('hub.askStopAgent', true),
     bool('hub.closeMerged', false),
+    bool('hub.closeFiled', false),
     bool('hub.removeWorktreeOnClose', false),
     head('stopped'),
     bool('hub.restartStopped', false),
