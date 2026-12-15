@@ -113,6 +113,7 @@ function todosVersion(ctx: Context): () => unknown {
 export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): Route[] {
   moveOldStoreOnce()
   ctx.resource('/v1/todos', todosVersion(ctx))
+  ctx.resource('/v1/repos', () => fileVersion(STORE))
   const handing = new Set<string>()
   return [
     route('GET', '/v1/todos', 'read', req => {
@@ -122,7 +123,7 @@ export function todoRoutes(ctx: Context, todoSvc: TodoServices = todoWorld()): R
       return ok({ todos: items.map(i => todoView(i, Date.now(), agentOf(i))), categories: CATEGORIES.map(c => c.name), types: TYPES.map(x => x.name) })
     }),
 
-    route('GET', '/v1/todos/repos', 'read', () => ok({ repos: knownRepos(load()) })),
+    route('GET', '/v1/repos', 'read', () => ok({ repos: knownRepos(load()) })),
 
     route('POST', '/v1/todos', 'act', async req => {
       const o = objectBody(await req.body())

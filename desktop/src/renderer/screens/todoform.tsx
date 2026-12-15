@@ -17,7 +17,7 @@ export function TodoForm({ categories, types, close, saved, todo, add }: Props) 
   const [root, setRoot] = useState(todo?.root ?? add?.root ?? '')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
-  const known = useApi<{ repos: Repo[] }>('/v1/todos/repos').data?.repos ?? []
+  const known = useApi<{ repos: Repo[] }>('/v1/repos').data?.repos ?? []
   const start: Repo = todo ? { repo: todo.repo, root: todo.root } : { repo: add.root ? (add.root.split('/').pop() ?? add.root) : 'Default folder', root: add.root }
   const repos = known.some(r => r.root === start.root) ? known : [start, ...known]
   const target = repos.find(r => r.root === root) ?? start

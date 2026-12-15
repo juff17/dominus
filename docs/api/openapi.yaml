@@ -64,6 +64,7 @@ tags:
   - name: Forge
   - name: Tickets
   - name: Todos
+  - name: Repos
   - name: Settings
   - name: Media
   - name: Notes
@@ -678,6 +679,34 @@ paths:
                   path: { type: string }
                   exists: { type: boolean }
                   isGitRepo: { type: boolean, description: Whether it or a folder above it holds .git }
+
+  /v1/repos:
+    get:
+      operationId: listRepos
+      x-scope: read
+      summary: The repos Dominus knows on this machine
+      description: The repos the todos are in, and every other git repo in the same parent folders, as dominus-todo repos lists them. The repo pickers read them from here. Each one's repo and root are what changeTodo takes to move a todo there.
+      tags: [Repos]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The repos, by root
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [repos]
+                properties:
+                  repos:
+                    type: array
+                    items:
+                      type: object
+                      required: [repo, root]
+                      additionalProperties: false
+                      properties:
+                        repo: { type: string, description: The repo's name, its folder's }
+                        root: { type: string, description: The repo's main checkout }
 
   /v1/proposals:
     post:
@@ -1824,34 +1853,6 @@ paths:
               schema: { $ref: '#/components/schemas/Todo' }
         '422': { $ref: '#/components/responses/Problem' }
 
-  /v1/todos/repos:
-    get:
-      operationId: listTodoRepos
-      x-scope: read
-      summary: The repos a todo can be moved to
-      description: Those the todos are in and the other repos beside them, as dominus-todo repos lists them. Each one's repo and root are what changeTodo takes to move a todo there.
-      tags: [Todos]
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200':
-          description: The repos, by root
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [repos]
-                properties:
-                  repos:
-                    type: array
-                    items:
-                      type: object
-                      required: [repo, root]
-                      additionalProperties: false
-                      properties:
-                        repo: { type: string, description: The repo's name, its folder's }
-                        root: { type: string, description: The repo's main checkout }
-
   /v1/todos/{todoId}:
     patch:
       operationId: changeTodo
@@ -2468,8 +2469,8 @@ components:
           additionalProperties: { type: string }
           description: |
             A version of each resource a client fetches apart from the snapshot
-            (todos, settings, PRs, pipelines, monitors, tickets, proposals, an
-            agent's diagrams), keyed by its path, where * stands for one path
+            (todos, repos, settings, PRs, pipelines, monitors, tickets,
+            proposals, an agent's diagrams), keyed by its path, where * stands for one path
             segment. When a resource's version changes, whoever changed it, a
             client holding it (or anything under its path) fetches it again.
 
