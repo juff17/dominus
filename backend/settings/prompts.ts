@@ -4,8 +4,7 @@ import { dirname, join } from 'node:path'
 
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { logger } from '../core/log.ts'
-import { oneLine } from '../core/plain.ts'
-import { GENERAL } from '../core/prompts/shared.ts'
+import { DOMINUS, GENERAL } from '../core/prompts/shared.ts'
 
 const log = logger('settings')
 
@@ -47,10 +46,11 @@ export function instructions(id: PromptFile): string {
 
 export const HUB = 'From the hub:'
 
+export const typedText = (typed: string): string => typed.replace(/\r\n?/g, '\n').trim()
+
 export function withTyped(head: string, label: string, typed: string): string {
-  const own = typed.replace(/\r\n?/g, '\n').trim()
-  if (!own) return head
-  return head ? `${head}\n\n${label}\n${own}` : own
+  const own = typedText(typed)
+  return own ? `${head}\n\n${label}\n${own}` : head
 }
 
 export function typedPart(s: unknown): string {
@@ -60,12 +60,4 @@ export function typedPart(s: unknown): string {
   return at < 0 ? '' : text.slice(at + 2).replace(/^[^\n]*:\n/, '')
 }
 
-const LABEL: Record<PromptId, string> = { task: 'My prompt:', 'todo-handoff': 'My todo:', ticket: 'My ticket:', review: 'My review:', test: 'My test:' }
-
-export function compose(id: PromptId, typed: string, hub: readonly (string | false | undefined)[] = []): string {
-  const head = [...hub, instructions(id)]
-    .map(s => oneLine(s || '').trim())
-    .filter(Boolean)
-    .join(' ')
-  return withTyped(head && `${HUB} ${head}`, LABEL[id], typed)
-}
+export const systemPrompt = (rules: readonly (string | false | undefined)[]): string => [DOMINUS, ...rules].filter(Boolean).join('\n\n')

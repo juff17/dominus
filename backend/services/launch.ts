@@ -1,4 +1,4 @@
-import { type BgSpawn, type LaunchPlan, jobIdOf, startBg } from '../agents/launch.ts'
+import { APPEND_SYSTEM, type BgSpawn, type LaunchPlan, jobIdOf, startBg } from '../agents/launch.ts'
 import { prepareSandbox } from '../agents/sandbox.ts'
 import type { Fields, Logger } from '../core/log.ts'
 import { brief } from '../core/plain.ts'
@@ -21,11 +21,13 @@ const MESSAGES = {
   agent: { started: 'agent started', failed: 'agent not started' },
 } as const
 
+const loggedCmd = (argv: readonly string[]): string[] => ['claude', ...argv.slice(1, -1).map((a, i) => (argv[i] === APPEND_SYSTEM ? '…' : a))]
+
 export async function startInBackground(w: BgStart, plan: LaunchPlan, cwd: string, what: BgWhat): Promise<BgStarted> {
   const now = w.now ?? Date.now
   const said = MESSAGES[what.kind]
   const started = now()
-  const cmd = ['claude', ...plan.argv.slice(1, -1)]
+  const cmd = loggedCmd(plan.argv)
   const refused = plan.refused ?? (plan.sandboxed ? w.sandboxHost?.(plan.localSockets ?? false) : null)
   if (refused) {
     w.log.error(said.failed, { id: what.id, cmd, err: refused })

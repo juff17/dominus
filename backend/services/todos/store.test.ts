@@ -180,6 +180,8 @@ test('the filer knows the listed repos and the git repos beside them', () => {
   assert.deepEqual(knownRepos([], opts), [])
 })
 
+const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
+
 test('a hand-off starts one task agent per item, in its repo', () => {
   const it = { id: 'k2x', title: 'Make todo edit show title and notes', cat: 'feature', repo: 'dot', root: '/r/dot', worktree: '/r/dot/.claude/worktrees/w', cwd: '/r/dot/.claude/worktrees/w', branch: 'wt', note: 'Show every\nfield.' } as Item
   const all = () => true
@@ -191,17 +193,16 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   assert.notEqual(long('k2x', 'staging'), long('p7q', 'prod'))
   assert.equal(spec.prompt, 'Make todo edit show title and notes\n\nShow every\nfield.', 'the todo as written')
   assert.deepEqual(spec.hub, [
-    'Work on todo k2x from my todo list, a feature in dot, added on wt.',
     "End the worktree's name with the todo's id, k2x.",
-    "When the work is ready, commit it in the worktree and ask me whether to merge it; never merge unasked. After it's merged, ask me whether to remove the worktree; never remove it unasked.",
-    'Once it\'s finished, mark it done with the dominus MCP tool finish_todo, ids ["k2x"].',
+    "When the work is ready, commit it in the worktree and ask the user whether to merge it; never merge unasked. After it's merged, ask the user whether to remove the worktree; never remove it unasked.",
   ])
+  assert.equal(spec.note, 'This is todo k2x from my todo list, a feature in dot, added on wt. Once it\'s finished, mark it done with the dominus MCP tool finish_todo, ids ["k2x"].')
   assert.deepEqual(launch(spec).argv.slice(2, 8), ['--model', 'opus', '--permission-mode', 'auto', '--effort', 'medium'])
-  assert.match(launch(spec).argv.at(-1)!, /EnterWorktree/, 'the agent makes and names its worktree')
+  assert.match(systemOf(launch(spec).argv), /EnterWorktree/, 'the agent makes and names its worktree')
   assert.equal(handoffSpec(it, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'on the current branch, where it was added')
   assert.doesNotMatch(handoffSpec(it, { worktree: false }, all)!.hub!.join(' '), /remove the worktree/, 'no cleanup offer without a worktree of its own')
-  assert.match(spec.hub!.join(' '), /ask me whether to merge it; never merge unasked/, 'merging waits for the user')
-  assert.match(handoffSpec(it, { merge: 'never' }, all)!.hub!.join(' '), /never merge it, I merge it myself/, 'Settings can rule merging out')
+  assert.match(spec.hub!.join(' '), /ask the user whether to merge it; never merge unasked/, 'merging waits for the user')
+  assert.match(handoffSpec(it, { merge: 'never' }, all)!.hub!.join(' '), /never merge it, the user merges it/, 'Settings can rule merging out')
   assert.match(handoffSpec(it, { merge: 'pr' }, all)!.hub!.join(' '), /propose_open/, 'Settings can send it to a PR instead')
   assert.equal(handoffSpec(it, { worktree: false }, d => d === '/r/dot')!.cwd, '/r/dot', 'falls back when its worktree is gone')
   assert.equal(handoffSpec(it, {}, () => false), undefined)
@@ -209,11 +210,11 @@ test('a hand-off starts one task agent per item, in its repo', () => {
   assert.equal(loose.worktree, false, 'no worktree outside git')
   assert.equal(inGit({ repo: 'none', root: '/r/pix' }, all), false)
   assert.equal(inGit(it, all), true)
-  assert.doesNotMatch(launch(loose).argv.at(-1)!, /EnterWorktree|worktree's name/)
+  assert.doesNotMatch(systemOf(launch(loose).argv), /EnterWorktree|worktree's name/)
   assert.equal(handoffSpec(it, {}, d => d !== '/r/dot/.git')!.worktree, false, 'nor in a folder git no longer tracks')
   const bg = launch(handoffSpec({ ...it, note: '' }, { model: 'sonnet' }, all)!)
   assert.deepEqual([bg.argv.slice(0, 2), bg.name], [['claude', '--bg'], 'make-todo-edit-show-k2x'])
-  assert.match(bg.argv.at(-1)!, /^From the hub: [^\n]*\n\nMy todo:\nMake todo edit show title and notes$/, 'no paragraph for a missing note')
+  assert.match(bg.argv.at(-1)!, /^Make todo edit show title and notes\n\nThis is todo k2x [^\n]*$/, 'no paragraph for a missing note')
 })
 
 test('an item outside git is handed off in the folder chosen for it', () => {
@@ -223,7 +224,7 @@ test('an item outside git is handed off in the folder chosen for it', () => {
   const placed = handoffPlace(loose, dot, all)
   assert.equal(handoffSpec(placed, {}, all)!.cwd, '/r/dot', 'a worktree from the open repo')
   assert.equal(handoffSpec(placed, { worktree: false }, all)!.cwd, '/r/dot/.claude/worktrees/w', 'or the open worktree itself')
-  assert.equal(handoffSpec(placed, {}, all)!.hub![0], 'Work on todo xp9 from my todo list, a feature in dot.', 'no branch it was never added on')
+  assert.equal(handoffSpec(placed, {}, all)!.note?.split('. ')[0], 'This is todo xp9 from my todo list, a feature in dot', 'no branch it was never added on')
   const plain = handoffPlace(loose, { folder: '/home/me/notes', root: '/home/me/notes', repo: 'none', worktree: '', branch: '' }, all)
   assert.deepEqual([plain.cwd, inGit(plain, all)], ['/home/me/notes', false], 'an open folder outside git, as it is')
   const own = { ...loose, repo: 'gad', root: '/r/gad', cwd: '/r/gad' }
@@ -261,7 +262,7 @@ test('a hand-off gives the agent the todo’s images, and leaves their placehold
   const spec = handoffSpec(it, {}, () => true)!
   assert.equal(spec.name, 'fix-the-rail-k2x')
   assert.deepEqual(spec.images, it.images)
-  assert.match(launch(spec).argv.at(-1)!, /finish_todo, ids \["k2x"\]\. The prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\. Never add code comments[^\n]*\n\nMy todo:\nFix \[Image #1\] the rail\n\nLike \[Image #2\]\.$/)
+  assert.match(launch(spec).argv.at(-1)!, /^Fix \[Image #1\] the rail\n\nLike \[Image #2\]\.\n\nThe prompt has images attached: \[Image #1\] is \/s\/a\.png, \[Image #2\] is \/s\/b\.png\. Read each one with the Read tool before you start\.\n\nThis is todo k2x /)
   assert.equal('images' in handoffSpec({ ...it, images: undefined }, {}, () => true)!, false)
 })
 

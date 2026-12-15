@@ -5,7 +5,7 @@ import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
-import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
+import { HUB, type PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
 import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
@@ -24,7 +24,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; resume?: string; blank?: boolean }
+export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean }
 export type MonitorSpec = SpecBase & {
   kind: 'monitor'
   skill: MonitorId
@@ -92,6 +92,15 @@ export const monitor = (id: string): MonitorSkill | undefined => MONITORS.find(m
 
 const socketsOf = (spec: LaunchSpec): boolean => spec.localSockets ?? settings()['sandbox.localSockets']
 
+export const APPEND_SYSTEM = '--append-system-prompt'
+
+function standingRules(spec: LaunchSpec): (string | false | undefined)[] | null {
+  if (spec.kind === 'ticket') return null
+  if (spec.kind === 'monitor') return [instructions('general')]
+  if (spec.kind === 'draft') return [DRAFT_WRITER, instructions('general')]
+  return [spec.worktree && OWN_WORKTREE, spec.sandbox && SANDBOX, ...(spec.hub ?? []), instructions('general'), instructions(spec.agent ?? 'task')]
+}
+
 function options(spec: LaunchSpec): string[] {
   const opts: string[] = []
   const flags = [
@@ -100,6 +109,8 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
+  const rules = standingRules(spec)
+  if (rules) opts.push(APPEND_SYSTEM, systemPrompt(rules))
   opts.push('--settings', spec.kind === 'draft' ? writerSettings() : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, ticketEnv(spec)))
   return opts
 }
@@ -119,8 +130,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
     const first = [`${skillCommand(mon.skill)} ${mon.args(target)}`.trim(), extra].filter(Boolean).join(' ')
     const name = spec.name || (mon.id === 'pipe' ? mon.name(target) : `monitor ${mon.name(target)}`)
     const images = imagesLine(imageList(spec.images))
-    const general = oneLine(instructions('general')).trim()
-    const head = [first, ...(spec.lines ?? []), images, general && `${HUB} ${general}`].filter(Boolean).join('\n')
+    const head = [first, ...(spec.lines ?? []), images].filter(Boolean).join('\n')
     return { prompt: spec.typed ? withTyped(head, spec.typed.label, spec.typed.text) : head, name }
   }
   if (spec.kind === 'ticket') {
@@ -131,15 +141,14 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
     return { prompt, name: spec.name || slug(spec.url) }
   }
   if (spec.kind === 'draft') {
-    const own = [DRAFT_WRITER, oneLine(instructions('general')).trim()].filter(Boolean).join(' ')
     const first = `${spec.skill ? skillLine(spec.skill) : skillCommand(DRAFT_SKILL)} ${spec.revise ? 'revise' : 'write'} draft ${spec.id}`
-    const prompt = [first, ...spec.lines, imagesLine(imageList(spec.images)), own && `${HUB} ${own}`].filter(Boolean).join('\n')
+    const prompt = [first, ...spec.lines, imagesLine(imageList(spec.images))].filter(Boolean).join('\n')
     return { prompt, name: spec.name || `draft ${spec.id}` }
   }
   const typed = spec.prompt ?? ''
   const name = spec.name || slug(withoutImages(typed))
   const images = imagesLine(imageList(spec.images))
-  const prompt = spec.kind === 'task' ? compose(spec.agent ?? 'task', typed, [spec.worktree && OWN_WORKTREE, spec.sandbox && SANDBOX, ...(spec.hub ?? []), images, instructions('general')]) : typed.trim()
+  const prompt = [typedText(typed), images, spec.kind === 'task' && spec.note].filter(Boolean).join('\n\n')
   return { prompt, name }
 }
 

@@ -61,6 +61,7 @@ test('Reopen runs claude --bg --resume with the session id in its own folder', a
   assert.equal(s.calls[0]?.cwd, '/r/payments')
   assert.deepEqual(s.calls[0]?.args.slice(0, 3), ['--bg', '--resume', 'sess-1'])
   assert.ok(s.calls[0]?.args.includes('--settings'))
+  assert.ok(s.calls[0]?.args.includes('--append-system-prompt'), 'a reopened session knows Dominus started it')
 })
 
 test('Reopen with its folder gone starts nothing and says why', async () => {

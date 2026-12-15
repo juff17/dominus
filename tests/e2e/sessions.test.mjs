@@ -49,6 +49,7 @@ test('start a session: claude --bg with no prompt in the Default folder, on its 
     assert.ok(bg, 'claude --bg was not run')
     assert.equal(bg.cwd, folder)
     assert.equal(bg.args.at(-2), '--settings', 'no prompt follows the options')
+    assert.match(bg.args[bg.args.indexOf('--append-system-prompt') + 1], /^Dominus, the user's agent hub, started this session\./)
     assert.deepEqual(bg.args.slice(bg.args.indexOf('--model'), bg.args.indexOf('--model') + 2), ['--model', 'haiku'])
     assert.ok(!bg.args.includes('--name'))
     await until('the new session', async () => (await snapshot()).agents.find(a => a.jobId === r.body.jobId))

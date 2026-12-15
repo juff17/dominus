@@ -1,3 +1,6 @@
+export const DOMINUS =
+  "Dominus, the user's agent hub, started this session. To push, open a PR, or post a comment, propose it with the dominus MCP tools (propose_open for a new PR, propose_push for one already open): it waits for the user in the desktop app's Approvals and goes out once they approve. The rules below are for this session, the user's own last."
+
 export const OWN_WORKTREE =
   'Before anything else, make your own worktree with the EnterWorktree tool and do all the work in it. Name it for the task in a few kebab-case words, starting with the ticket key (like ENG-123) when the task gives a ticket. If a skill you run makes its own worktree, let it do so instead.'
 
@@ -7,7 +10,7 @@ export const FOUND_WORKTREE =
   "You start in the worktree of this ticket's existing branch, which I found: carry on from the work already on it, do all the work there, and make no other."
 
 export const SANDBOX =
-  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR yourself: propose it with the dominus MCP tools (propose_open for a new PR, propose_push for one already open), and the hub runs it once I approve. Stage with git add -u or by folder: git add -A and git add . fail here. Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed."
+  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR yourself: propose it with the dominus MCP tools (propose_open for a new PR, propose_push for one already open), and the hub runs it once the user approves. Stage with git add -u or by folder: git add -A and git add . fail here. Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed."
 
 export const READ_ONLY =
   "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once I approve. Write any script you make only in your scratchpad directory."
