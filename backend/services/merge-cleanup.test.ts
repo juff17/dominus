@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, describe, test } from 'node:test'
@@ -9,7 +9,7 @@ import type { Agent } from '../agents/classify.ts'
 import { runSync } from '../core/proc.ts'
 import type { Settings } from '../settings/catalog.ts'
 import type { Closable } from './agents.ts'
-import { type CleanupWorld, type MergedPr, babysitNotes, cleanBabysitWorktree, mergeCleanup, notesSession, worktreeLine } from './merge-cleanup.ts'
+import { type CleanupWorld, FORGET_SESSION_MS, type MergedPr, babysitNotes, cleanBabysitWorktree, mergeCleanup, notesSession, worktreeLine } from './merge-cleanup.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
 import { ok } from './result.ts'
 import { loadNotes, notesPath, prBase, setNotes } from './watchers/babysit.ts'
@@ -231,6 +231,36 @@ describe('sessions', () => {
     const again = mergeCleanup(first.w)
     await again.merged(merged(1))
     assert.deepEqual(first.closed, ['a'])
+  })
+
+  test('a session missing from the list right after a restart still closes', async () => {
+    const prs: Record<string, number[]> = { a: [1] }
+    const first = sessions({ agents: [agent('a')], prs })
+    await first.c.tick()
+    prs.a = []
+    const agents: Agent[] = []
+    const again = sessions({ agents, prs })
+    await again.c.merged(merged(1))
+    assert.deepEqual(again.closed, [])
+    agents.push(agent('a'))
+    await again.c.tick()
+    assert.deepEqual(again.closed, ['a'])
+  })
+
+  test('a session gone for good is forgotten', async () => {
+    const prs: Record<string, number[]> = { a: [1] }
+    const agents = [agent('a')]
+    const s = sessions({ agents, prs })
+    let now = 1000
+    const c = mergeCleanup({ ...s.w, now: () => now })
+    await c.tick()
+    prs.a = []
+    agents.length = 0
+    await c.tick()
+    assert.match(readFileSync(file, 'utf8'), /pull\/1/)
+    now += FORGET_SESSION_MS
+    await c.tick()
+    assert.doesNotMatch(readFileSync(file, 'utf8'), /pull\/1/)
   })
 
   test('a babysit still watching keeps its own worktree to clean', async () => {

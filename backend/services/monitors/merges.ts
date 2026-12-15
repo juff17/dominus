@@ -1,7 +1,8 @@
 import { type ForgeId, failure, quote } from '../../core/forge.ts'
-import { rec, str } from '../../core/json.ts'
-import type { Logger } from '../../core/log.ts'
+import { isRecord, rec, str } from '../../core/json.ts'
+import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
+import { readStateFile, writeStateFile } from '../../core/state-file.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { sameUrl } from './rows.ts'
 
@@ -11,6 +12,7 @@ export type PrState = 'merged' | 'closed' | 'open'
 export type MergesWorld = {
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
   log: Pick<Logger, 'debug' | 'info' | 'warn'>
+  file: string
 }
 
 export const MOST_TRIES = 5
@@ -31,10 +33,27 @@ export function stateOf(forge: ForgeId, answer: unknown): PrState {
 const hostKey = (h: Pick<HostResult, 'forge' | 'host'>): string => `${h.forge} ${h.host.toLowerCase()}`
 const asMerged = (p: Pr): MergedPr => ({ forge: p.forge, host: p.host, repo: p.repo, number: p.number, url: p.url, head: p.head })
 
-export type Merges = { seen: (hosts: readonly HostResult[]) => Promise<MergedPr[]> }
+const isMergedPr = (v: unknown): v is MergedPr =>
+  isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && ['host', 'repo', 'url', 'head'].every(k => typeof v[k] === 'string') && typeof v.number === 'number'
+
+type OpenHost = { forge: ForgeId; host: string; prs: MergedPr[] }
+
+const isOpenHost = (v: unknown): v is OpenHost => isRecord(v) && (v.forge === 'gh' || v.forge === 'gl') && typeof v.host === 'string' && Array.isArray(v.prs)
+
+const parseOpen = (v: unknown): OpenHost[] => {
+  const hosts = rec(v).hosts
+  return Array.isArray(hosts) ? hosts.filter(isOpenHost).map(h => ({ ...h, prs: h.prs.filter(isMergedPr) })) : []
+}
+
+export type Merges = {
+  seen: (hosts: readonly HostResult[]) => Promise<MergedPr[]>
+  save: () => void
+}
 
 export function mergeWatch(w: MergesWorld): Merges {
-  const open = new Map<string, Map<string, Pr>>()
+  const saved = readStateFile({ file: w.file, parse: parseOpen, log: w.log, unreadable: 'open prs file unreadable' })
+  const open = new Map(saved.map(h => [hostKey(h), { forge: h.forge, host: h.host, prs: new Map(h.prs.map(p => [sameUrl(p.url), p])) }]))
+  let said = ''
   const unsure = new Map<string, { pr: MergedPr; tries: number }>()
 
   async function confirm(pr: MergedPr): Promise<PrState | null> {
@@ -53,12 +72,12 @@ export function mergeWatch(w: MergesWorld): Merges {
       for (const h of hosts) {
         if (!h.ok) continue
         const key = hostKey(h)
-        const now = new Map(h.prs.map(p => [sameUrl(p.url), p]))
-        const had = open.get(key)
-        open.set(key, now)
+        const now = new Map(h.prs.map(p => [sameUrl(p.url), asMerged(p)]))
+        const had = open.get(key)?.prs
+        open.set(key, { forge: h.forge, host: h.host, prs: now })
         for (const url of now.keys()) unsure.delete(url)
         if (!had) continue
-        for (const [url, p] of had) if (!now.has(url) && !unsure.has(url)) gone.push(asMerged(p))
+        for (const [url, p] of had) if (!now.has(url) && !unsure.has(url)) gone.push(p)
       }
       for (const [url, u] of unsure) {
         if (!gone.some(g => sameUrl(g.url) === url)) gone.push(u.pr)
@@ -83,6 +102,18 @@ export function mergeWatch(w: MergesWorld): Merges {
         if (state === 'merged') merged.push(pr)
       })
       return merged
+    },
+    save: () => {
+      const asking = [...unsure.values()].map(u => u.pr)
+      const hosts = [...open].map(([key, h]) => ({ forge: h.forge, host: h.host, prs: [...h.prs.values(), ...asking.filter(p => hostKey(p) === key)] }))
+      const next = JSON.stringify(hosts)
+      if (next === said) return
+      try {
+        writeStateFile(w.file, { v: 1, hosts })
+        said = next
+      } catch (err) {
+        w.log.warn('open prs file not written', { path: w.file, err: errorMessage(err) })
+      }
     },
   }
 }

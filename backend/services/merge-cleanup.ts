@@ -154,6 +154,7 @@ export type MergeCleanup = {
 type Saved = { matched: Record<string, string[]>; merged: Record<string, number> }
 
 const KEEP_MERGED_MS = 7 * 24 * 3600_000
+export const FORGET_SESSION_MS = 2 * 60_000
 
 const parseSaved = (v: unknown): Saved => {
   const o = typeof v === 'object' && v !== null ? (v as Record<string, unknown>) : {}
@@ -169,6 +170,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
   const matched = new Map(Object.entries(saved.matched).map(([id, urls]) => [id, new Set(urls)]))
   const merged = new Map(Object.entries(saved.merged))
   const done = new Set<string>()
+  const missing = new Map<string, number>()
   let closing: Promise<void> | null = null
   let said = ''
 
@@ -187,7 +189,16 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
 
   function track(agents: readonly Agent[]): void {
     const here = new Set(agents.map(a => a.id))
-    for (const id of matched.keys()) if (!here.has(id)) matched.delete(id)
+    const now = w.now()
+    for (const id of missing.keys()) if (here.has(id)) missing.delete(id)
+    for (const id of matched.keys()) {
+      if (here.has(id)) continue
+      const since = missing.get(id) ?? now
+      missing.set(id, since)
+      if (now - since < FORGET_SESSION_MS) continue
+      matched.delete(id)
+      missing.delete(id)
+    }
     for (const id of done) if (!here.has(id)) done.delete(id)
     for (const a of agents) {
       if (done.has(a.id)) continue
