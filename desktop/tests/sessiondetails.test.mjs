@@ -40,7 +40,7 @@ test('Stop is offered only on an agent that is Done or Idle', async () => {
   await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
-  const stop = page.locator('section[aria-label=Session] header').getByRole('button', { name: 'Stop', exact: true })
+  const stop = page.locator('section[aria-label=Session] header').getByRole('button', { name: 'Stop agent', exact: true })
   assert.equal(await stop.count(), 0)
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await stop.waitFor()

@@ -172,8 +172,9 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
             </button>
           ) : (
             canStop(a) && (
-              <button type="button" class="icon-btn" aria-label="Stop" title={a.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(a, askFirst)} style={{ color: 'var(--red)' }}>
-                <Icon d={ICON.stop} size={14} width={2} />
+              <button type="button" class="b b-danger" onClick={() => void stopAgent(a, askFirst)}>
+                <Icon d={a.jobId ? ICON.stop : ICON.close} size={16} width={2.4} />
+                {a.jobId ? 'Stop agent' : 'Close tab'}
               </button>
             )
           )}
