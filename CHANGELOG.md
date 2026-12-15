@@ -5,6 +5,99 @@ named for the change, such as `changelog.d/close-ticket-writers.md`, with its bu
 `scripts/release.sh` gathers those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them.
 
+## [0.2.0] - 2026-12-14
+
+- Approvals groups what waits for you by repo, then by the work it belongs to, so one MR's
+  proposals sit together whichever agent raised them. Each group is named by its MR, ticket or
+  branch, in the order set in Settings › Approvals › Name groups by, with the next name under it.
+  A proposal's title bar shows the repo and that name above it, and its MR, ticket, branch,
+  worktree and agent below it.
+- Approvals has a History beside Waiting: pick a PR, ticket or branch and read everything that was
+  sent, rejected, handed back or failed for it, newest first, with who approved it and the text or
+  commits. Search covers names, results and text. It's kept for 90 days, and survives a reboot.
+- Notes from your agents in Approvals open in the main pane when clicked, like a proposal, with the
+  whole message, who sent it and Go to session, Dismiss and a link. Rows show two lines of the
+  message. A note can now carry a detail line and a link (`add_note` takes `detail` and `url`), and
+  pipeline watch notes fill them in with the run's summary and its page.
+- The Submit to Jira button on a ticket draft centers its label.
+- Each change writes its changelog bullets in its own file in `changelog.d/`, so PRs no longer
+  conflict in `CHANGELOG.md`. `scripts/release.sh` gathers the files into the release's section and
+  deletes them.
+- Close sessions once their PRs merge, and Remove the worktree after a merge, no longer miss a PR that
+  merged just before or during a Dominus restart. Its session used to stay open for good.
+- Settings › Agents has Close ticket writers once their ticket is filed, off. Submitting a draft to
+  Jira then closes the session that wrote it, as soon as it's idle.
+- A comment on a ticket draft takes a reply only on its own version, so on v2 you can no longer
+  reply to v1. Open v1 to reply there: that makes v1.1, even when v2 exists. A new note makes the
+  next major version from the one you're on, so a note on v1.1 makes v3. The submit button names the
+  version it files.
+- Opening a version of a ticket draft no longer highlights what it changed. Show diff, beside Preview
+  and Markdown, marks the lines added and removed since the version before, and goes off again when
+  you open another version.
+- Every thread under a ticket draft has Reply, so you can answer the agent or correct what it did.
+  A change made for a reply is a minor version, such as v2.1, shown under v2 in the version
+  history. A reply that needs no change gets an answer and no new version. Clicking a version, in
+  a note or in the history, goes to the text it changed, and See the note goes back to the
+  comment.
+- The list view of ticket drafts shows each draft's version in its own Version column, no longer in
+  front of the updated time.
+- Opening an older version of a ticket draft shows its notes as they stood at that version: v1 has
+  only the agent's first comment, v2 adds your note and the reply that made it.
+- Pre-commit runs only the lint, type check, `unit` and `hub` hooks. The `contract`, `api` and
+  `mods` suites need tmux, Unix sockets or the `claude` CLI, so they failed in Claude Code's
+  sandbox and slowed every commit. CI still runs them on every PR.
+- Approvals no longer shows the git command a push, or a new PR or MR, runs.
+- When a ticket's worker starts, the hub assigns the ticket to you and moves it to the started
+  column itself, and every ticket session gets the hub's own instructions for the facts, Approvals
+  and proposals. A skill you pick for the worker, reviewer or tester in place of Dominus's is now
+  held to the same ticket guards, so the README's checklist for those skills is gone.
+- The known-repos list is served at `GET /v1/repos`, the source for every repo picker.
+  `GET /v1/todos/repos` is gone.
+- The agent list's "Show N more" and "Show N older" toggles are muted gray instead of green, so
+  they no longer pull the eye from the agent names. They brighten on hover.
+- Sandboxed commands no longer search your whole home folder for `.env` files before each one runs,
+  which on a slower computer could make a 1 second command take a minute. The sandbox now hides
+  `.env` files in the agent's folder, in its repo's main checkout and Dominus's own Jira login file.
+  `.env` files in your other repos stay readable.
+- A session's header is down to its title, with Stop when the agent is done or idle. Its ticket, its
+  PRs, Editor, Open folder and Show in terminal are rows at the top of the details panel, and
+  Changes and Diagrams get a Details button that opens that panel.
+- The agent list in Sessions has a Monitors group between Idle and Past, folded at first, with every
+  monitor across your agents. Its header counts the ones running, in orange when one needs you. A
+  click opens the monitor's session and × stops it.
+- Every group in the agent list folds from its header, which shows how many are in it: Needs you,
+  Working, Done, Idle, Monitors and Past. Each stays as you left it.
+- Submit to Jira on a ticket draft now closes the draft and takes you back to the Drafts board once
+  the ticket is filed. If Jira refuses it, the draft stays open and shows why.
+- A test server that can't start its socket now fails at once instead of waiting forever. The
+  daemon log's `settings changed` line now records the new value of each switch, choice and
+  number, so a setting turned off in the app can be traced to when it happened.
+- A ticket card keeps what happened after its session closes. Once its branch has a PR, the card
+  shows that PR's worst fact (failed checks, changes asked, running checks, behind) or how many
+  approvals it has, then merged or closed. Without a PR it says how the last session ended and
+  when. The ticket drawer gets a Pull request section with its checks, reviews, branch and any
+  attached monitors, and Reopen on an agent whose session closed resumes it in its worktree.
+- A ticket card shows its PR even when the PR merged or closed before Dominus saw it open. These
+  cards used to say only "Worker finished": the PR is now looked up by the session's branch.
+- Start in a ticket's drawer still starts the agent in one click, and Add details beside its status
+  opens a field where you can write a note for it first. The note goes into its prompt after the
+  ticket's facts. For a reviewer or tester, "+ Worker's session" adds a line that points the agent
+  at the worker's Claude session transcript to read.
+- The Todo screen always lists every repo's todos: the All repos / This repo switch is gone. Group by
+  repo still splits the list up.
+- `./test.sh unit` passes inside Claude Code's sandbox, so sandboxed agents can commit. The 9
+  tests that need Unix sockets are skipped there, with the reason, and every test now times out
+  after 60 seconds instead of hanging.
+- The notice that a new release is out is now a teal notice in the bottom right corner, not an orange
+  banner across the top, and can be dismissed until you next open the app. It also shows when an
+  update is running, and says so if it fails.
+- Settings › Approvals has View every file before a push, on. Turned off, a push or a new PR or MR
+  can be approved right away, without ticking every changed file Viewed.
+- The Board's Working lane lists agents by title, A to Z, so cards stay put while they work. Before,
+  each tool call moved that agent to the top.
+- Write draft in Create ticket now takes you to the Drafts board, where the new draft shows as a
+  card. It no longer opens the draft's panel.
+
 ## [0.1.0] - 2026-12-13
 
 - When `~/.local/bin` isn't on your PATH, the installer ends by saying so and how to add it, since

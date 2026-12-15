@@ -1,1 +1,0 @@
-- The Submit to Jira button on a ticket draft centers its label.
