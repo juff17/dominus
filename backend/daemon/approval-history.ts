@@ -13,7 +13,7 @@ const MOST = 5000
 
 const approverOf = (p: Stored): By => ((p.result as { auto?: unknown } | undefined)?.auto === true ? 'auto' : p.approved_by === 'agent' ? 'agent' : 'user')
 
-export function openApprovalHistory(ctx: Context): ApprovalHistory {
+function openApprovalHistory(ctx: Context): ApprovalHistory {
   const past = approvalHistory({ file: join(STATE, 'approval-history.json'), log: ctx.log })
   const settled = (p: Stored, by: By) => settledOf(p, by, x => summary(x, ctx.agents(), ctx.prsOf))
   if (past.isNew()) {
