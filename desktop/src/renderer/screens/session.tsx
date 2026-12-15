@@ -111,7 +111,7 @@ function AgentGroup({ state, name, rows, selected, isSearching, askFirst }: { st
         </div>
       ))}
       {!isSearching && (hidden > 0 || (isAll && rows.length > FIRST)) && (
-        <button type="button" class="link" aria-expanded={isAll} onClick={() => setAll(!isAll)} style={{ height: 28, padding: '0 8px', textAlign: 'left', color: 'var(--patina)', fontWeight: 600, fontSize: 12 }}>
+        <button type="button" class="link more-btn" aria-expanded={isAll} onClick={() => setAll(!isAll)}>
           {isAll ? 'Show fewer' : `Show ${hidden} more`}
         </button>
       )}
