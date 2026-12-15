@@ -374,7 +374,7 @@ export function go(route: Route): Promise<boolean> {
   })
 }
 export const guarded = (): boolean => leaving !== null
-export const asking = (): boolean => question !== null || leaving !== null
+const asking = (): boolean => question !== null || leaving !== null
 export const pin = (part: Partial<Route>): void => setNav({ route: { ...nav.route, ...part } })
 export const openDialog = (dialog: Nav['dialog'], newAgent: Nav['newAgent'] = null) => setNav({ dialog, newAgent, opened: nav.opened + (dialog ? 1 : 0) })
 export const toggleSidebar = () => setNav({ sidebar: nav.sidebar === 'open' ? 'shut' : 'open' })
@@ -410,6 +410,20 @@ export function openAgent(a: Agent, tab?: string): Promise<boolean> {
     setNav({ lastAgent: a.id })
     return true
   })
+}
+
+export function openWhenListed(before: ReadonlySet<string>, started: unknown): void {
+  const { name, jobId } = (started as { name?: string; jobId?: string } | null) ?? {}
+  if (!name && !jobId) return
+  const isIt = (a: Agent) => (jobId ? a.jobId === jobId : a.title === name)
+  const from = currentNav().route
+  const t0 = Date.now()
+  const look = setInterval(async () => {
+    const r = await call<{ agents: Agent[] }>('GET', '/v1/agents')
+    const found = r.status === 200 ? r.body.agents.find(a => !before.has(a.id) && isIt(a)) : undefined
+    if (found && currentNav().route === from && !asking()) openAgent(found)
+    if (found || currentNav().route !== from || Date.now() - t0 > 20_000) clearInterval(look)
+  }, 700)
 }
 
 export function ago(ms: number | undefined | null, now = Date.now()): string {

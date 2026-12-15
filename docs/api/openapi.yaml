@@ -248,6 +248,21 @@ paths:
         '400': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
+  /v1/sessions:
+    post:
+      operationId: startSession
+      x-scope: spawn
+      summary: Start a background Claude Code session with no task, as New session does
+      description: It starts in Settings › General › Default folder, or the home folder when that's empty, on the folder's current branch, with New agent's default model, permission mode, effort and sandbox. A folder that isn't a git repo runs outside the sandbox.
+      tags: [Agents]
+      parameters: [{ $ref: '#/components/parameters/Wait' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/restart-stopped:
     post:
       operationId: restartStoppedAgents

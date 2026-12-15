@@ -55,6 +55,9 @@ h2, h3 { margin: 0; }
 .nav .search { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 10px; border-radius: 8px; background: var(--crust); border: 1px solid var(--surface0); color: var(--subtext0); }
 .nav.shut .search { justify-content: center; padding: 0; }
 .nav .new { display: flex; align-items: center; justify-content: center; gap: 8px; height: 36px; border-radius: 8px; background: var(--patina); color: var(--crust); font-weight: 600; border: 0; }
+.nav .starts { display: flex; flex-direction: column; gap: 6px; }
+.nav .new-session { display: flex; align-items: center; justify-content: center; gap: 8px; height: 32px; border-radius: 8px; background: transparent; color: var(--patina); font-weight: 600; border: 1px solid var(--patina); }
+.nav .new-session:disabled { opacity: .6; }
 .icon-btn { width: 28px; height: 28px; flex-shrink: 0; border: 0; border-radius: 7px; background: transparent; color: var(--subtext0); display: flex; align-items: center; justify-content: center; }
 .icon-btn:hover { background: var(--surface0); }
 .x-row { position: relative; }

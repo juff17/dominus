@@ -24,7 +24,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; resume?: string }
+export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; resume?: string; blank?: boolean }
 export type MonitorSpec = SpecBase & {
   kind: 'monitor'
   skill: MonitorId
@@ -145,7 +145,8 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
 
 export function launch(spec: LaunchSpec): LaunchPlan {
   const opts = options(spec)
-  if (spec.kind === 'task' && spec.resume) return resumePlan(spec, spec.resume, opts)
+  if (spec.kind === 'task' && spec.resume) return promptless(spec, ['--resume', spec.resume, ...opts], spec.name || spec.resume)
+  if (spec.kind === 'task' && spec.blank) return promptless(spec, opts, spec.name || 'new-session')
   const { prompt: told, name } = job(spec)
   const prompt = told.startsWith('-') ? ` ${told}` : told
   const sandbox = sandboxed(spec)
@@ -154,10 +155,10 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
 }
 
-function resumePlan(spec: TaskSpec, sessionId: string, opts: string[]): LaunchPlan {
+function promptless(spec: TaskSpec, args: string[], name: string): LaunchPlan {
   const sandbox = sandboxed(spec)
   const refused = sandbox ? sandboxRefusal(spec.cwd) : null
-  return { cwd: spec.cwd, argv: ['claude', '--bg', '--resume', sessionId, ...opts], name: spec.name || sessionId, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...args], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
 }
 
 export function jobIdOf(out: string): string {
