@@ -159,7 +159,7 @@ select.field.rule-pick { width: 100%; }
   .only-narrow { display: inline-flex; }
 }
 @container screen (max-width: 999px) {
-  .monpanel.open { position: absolute; top: 0; right: 0; bottom: 0; z-index: 10; box-shadow: -14px 0 32px rgba(0, 0, 0, .35); }
+  .monpanel { display: none; }
 }
 @container screen (max-width: 799px) {
   .side { max-width: 220px; }
