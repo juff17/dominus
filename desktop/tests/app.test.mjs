@@ -594,7 +594,7 @@ test('tickets: the sprint board from Jira, a ticket’s drawer, starting its wor
   await drawer.waitFor()
   await shot('tickets')
   const before = w.calls('claude-calls').length
-  await drawer.getByRole('button', { name: 'Start worker…' }).click()
+  await drawer.getByRole('button', { name: 'Add details for the worker' }).click()
   await drawer.getByLabel(/What should the worker know/).fill('Skip the v1 export.')
   await drawer.getByRole('button', { name: 'Start worker', exact: true }).click()
   const bg = await until('ticket-work', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))

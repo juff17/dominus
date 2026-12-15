@@ -1518,7 +1518,7 @@ paths:
       x-scope: read
       summary: Quick adds for the note an agent starts with
       description: >-
-        Text the Start sheet can add to its note for one role, such as where the
+        Text the Add details field can add to its note for one role, such as where the
         worker's session transcript is, for a reviewer or tester. A chip shows
         only when its source is there.
       tags: [Tickets]
