@@ -55,6 +55,7 @@
         "name": "Approvals",
         "where": "What agents may do for you. Ask me: it waits for you in Approvals. Agent decides: the agent that asked approves it. Automatically: it happens right away.",
         "heads": {
+          "list": "List",
           "autoApprove": "Auto-approve",
           "notes": "Notes"
         },
@@ -355,6 +356,15 @@
           "ask": "ask me",
           "agent": "agent decides",
           "auto": "automatically"
+        }
+      },
+      "approvals.groupBy": {
+        "label": "Name groups by",
+        "sub": "Approvals groups by repo, then by the work. The first name the work has is its heading, and the next one shows under it. No MR yet falls back to the ticket, and no ticket to the branch.",
+        "choices": {
+          "mr": "MR",
+          "ticket": "Ticket",
+          "branch": "Branch"
         }
       },
       "approvals.worktree": {

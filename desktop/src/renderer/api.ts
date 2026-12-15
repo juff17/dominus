@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Dominus } from '../preload.ts'
 import { type Toast, toasts } from './toasts.ts'
+import type { Work } from './worknames.ts'
 
 declare global {
   interface Window {
@@ -54,6 +55,7 @@ export type ProposalSummary = {
   isOnApprovals: boolean
   canAlways: boolean
   result: { isOk: boolean; message: string; at: number } | null
+  work: Work
 }
 export type Note = { file: string; title: string; message: string; session: string; at: number; agentId: string | null }
 export type Snapshot = {

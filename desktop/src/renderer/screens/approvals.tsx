@@ -1,10 +1,11 @@
 import { createPortal } from 'preact/compat'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned } from '../api.ts'
+import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, usePinned, useSetting } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, ICON, Icon, NOTE, Scrim, autoFocus } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
+import { type NameField, type Work, groupWork, mrName, orderOf, worktreeName } from '../worknames.ts'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
@@ -28,24 +29,14 @@ type Diff = { from: string; to: string; files: DiffFile[]; diff: string; isCut: 
 const GLYPH: Record<string, string> = { push: '↑', open: '↑', reply: '↩', comment: '✎', general: '✎', jira: '✎', retry: '↻', manual: '▶', deploy: '▶', move: '⇢', notice: '!' }
 const VERB: Record<string, string> = { push: 'Push', open: 'Push and open', reply: 'Post', comment: 'Post', general: 'Post', jira: 'Post', retry: 'Retry', manual: 'Run', deploy: 'Deploy', move: 'Move', worktree: 'Delete' }
 
-const groupOf = (p: Proposal | ProposalSummary, agentTitle: string): string => {
-  const pr = 'pr' in p ? p.pr : null
-  if (pr?.repo || pr?.project) return `${pr.repo ?? pr.project} ${prRef(pr)}`.trim().toUpperCase()
-  return agentTitle.toUpperCase() || 'OTHER'
-}
-
 export function Approvals() {
   const { snapshot } = useLive()
   const list = (snapshot?.proposals ?? []).filter(p => p.isOnApprovals)
   const handed = snapshot?.handed ?? []
   const notes = snapshot?.notes ?? []
   const chosen = usePinned(list, 'id')
-  const title = (p: ProposalSummary) => snapshot?.agents.find(a => a.id === p.agentId)?.title ?? ''
-  const groups = new Map<string, ProposalSummary[]>()
-  for (const p of list) {
-    const g = groupOf(p, title(p))
-    groups.set(g, [...(groups.get(g) ?? []), p])
-  }
+  const order = orderOf(useSetting('approvals.groupBy'))
+  const groups = groupWork(list, order)
   return (
     <div class="page">
       <aside class="side" aria-label="Waiting for you" style={{ width: 300, padding: '18px 12px' }}>
@@ -53,36 +44,50 @@ export function Approvals() {
         <span class="sub" style={{ margin: '0 6px', fontSize: 12 }}>
           Nothing runs under your name until you approve it here.
         </span>
-        {[...groups].map(([g, rows]) => (
-          <div key={g} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span class="sub" style={{ padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-              {g}
+        {groups.map(g => (
+          <div key={g.repo} data-repo={g.repo} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span class="sub ellipsis" style={{ padding: '8px 8px 2px', fontSize: 11, fontWeight: 700, letterSpacing: '.06em' }}>
+              {(g.repo || 'Other').toUpperCase()}
             </span>
-            {rows.map(p => {
-              const on = p.id === chosen?.id
-              const bad = p.status === 'failed'
-              const h = p.headline
-              const top = h ? `${h.subject} · ${h.action}` : p.title
-              const sub = h ? [h.ref, h.detail].filter(Boolean).join(' · ') || p.kind : p.kind
-              return (
-                <button type="button" key={p.id} class={`link row ${on ? 'sel' : ''}`} data-proposal={p.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'approvals', id: p.id })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
-                  <span class="glyph-box" style={{ background: bad ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: bad ? 'var(--red)' : 'var(--peach)' }}>
-                    {bad ? '✗' : (GLYPH[p.kind] ?? '▲')}
+            {g.items.map(item => (
+              <div key={item.key} data-work={item.key} style={{ display: 'flex', flexDirection: 'column', gap: 1, marginLeft: 8, paddingLeft: 8, borderLeft: '1px solid var(--surface0)' }}>
+                {item.name && (
+                  <span class="ellipsis" title={item.name} style={{ padding: '4px 8px 0 2px', fontSize: 12.5, fontWeight: 600 }}>
+                    {item.name}
                   </span>
-                  <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                    <span class="ellipsis" style={{ fontWeight: 600 }} title={p.title}>
-                      {top}
-                    </span>
-                    <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
-                      {bad ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : sub}
-                    </span>
+                )}
+                {item.sub && (
+                  <span class="ellipsis sub mono" title={item.sub} style={{ padding: '0 8px 2px 2px', fontSize: 10.5 }}>
+                    {item.sub}
                   </span>
-                  <span class="sub" style={{ fontSize: 11 }}>
-                    {ago(p.at)}
-                  </span>
-                </button>
-              )
-            })}
+                )}
+                {item.rows.map(p => {
+                  const on = p.id === chosen?.id
+                  const bad = p.status === 'failed'
+                  const h = p.headline
+                  const top = h ? [h.action, h.detail].filter(Boolean).join(' · ') : p.title
+                  const sub = [p.work.agent, p.kind].filter(Boolean).join(' · ')
+                  return (
+                    <button type="button" key={p.id} class={`link row ${on ? 'sel' : ''}`} data-proposal={p.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'approvals', id: p.id })} style={{ display: 'flex', gap: 10, padding: 8, borderRadius: 8 }}>
+                      <span class="glyph-box" style={{ background: bad ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: bad ? 'var(--red)' : 'var(--peach)' }}>
+                        {bad ? '✗' : (GLYPH[p.kind] ?? '▲')}
+                      </span>
+                      <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+                        <span class="ellipsis" style={{ fontWeight: 600 }} title={p.title}>
+                          {top}
+                        </span>
+                        <span class="ellipsis sub" style={{ fontSize: 11.5 }}>
+                          {bad ? (p.result?.message ?? 'failed') : p.isRunning ? 'running…' : sub}
+                        </span>
+                      </span>
+                      <span class="sub" style={{ fontSize: 11 }}>
+                        {ago(p.at)}
+                      </span>
+                    </button>
+                  )
+                })}
+              </div>
+            ))}
           </div>
         ))}
         {notes.length > 0 && (
@@ -173,16 +178,57 @@ export function Approvals() {
   )
 }
 
-type PrRef = { forge?: string; ref?: string; number?: string | number }
+type PrRef = { forge?: string }
 const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
 const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
-const prRef = (pr: PrRef) => pr.ref ?? (pr.number != null && pr.number !== '' ? `${isGitlab(pr) ? '!' : '#'}${pr.number}` : '')
 
 const drafts = new Map<string, string>()
 const marks = new Map<string, { head: string; viewed: Set<string> }>()
 
+function Names({ work, order }: { work: Work; order: NameField[] }) {
+  const chip = (label: string, value: string, opts: { mono?: boolean; dim?: boolean; url?: string } = {}) => {
+    const inner = (
+      <>
+        <span class="sub" style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '.04em' }}>
+          {label}
+        </span>
+        <span class={`ellipsis${opts.mono ? ' mono' : ''}`} style={{ color: opts.dim ? 'var(--subtext0)' : 'var(--text)' }}>
+          {value}
+          {opts.url ? ' ↗' : ''}
+        </span>
+      </>
+    )
+    const style = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, maxWidth: 360, padding: '0 9px', borderRadius: 6, background: 'var(--mantle)', border: '1px solid var(--surface0)', fontSize: 12 }
+    const url = opts.url
+    return url ? (
+      <button type="button" key={label} class="link" title={value} style={style} onClick={() => void D().open.url(url).then(opened)}>
+        {inner}
+      </button>
+    ) : (
+      <span key={label} title={value} style={style}>
+        {inner}
+      </span>
+    )
+  }
+  const mr = isGitlab(work) ? 'MR' : 'PR'
+  const tree = worktreeName(work)
+  const chips = {
+    mr: work.mr ? chip(mr, mrName(work.mr), { url: work.mr.url || undefined }) : chip(mr, work.branch ? 'none yet' : 'none', { dim: true }),
+    ticket: chip('TICKET', work.ticket || 'none', { dim: !work.ticket }),
+    branch: chip('BRANCH', work.branch ? (work.base ? `${work.branch} → ${work.base}` : work.branch) : 'none', { mono: !!work.branch, dim: !work.branch }),
+  }
+  return (
+    <span data-testid="proposal-names" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+      {order.map(f => chips[f])}
+      {tree && chip('WORKTREE', tree, { mono: true })}
+      {work.agent && chip('AGENT', work.agent)}
+    </span>
+  )
+}
+
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
+  const nameOrder = orderOf(useSetting('approvals.groupBy'))
   const { data: fetched, error, reload } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
   const [body, setBodyState] = useState<string | null>(drafts.get(id) ?? null)
   const setBody = (text: string) => {
@@ -321,17 +367,33 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     const after = list[i + 1] ?? list[i - 1]
     go({ screen: 'approvals', id: after && after.id !== id ? after.id : undefined })
   }
-  const where = p.pr ? `${forgeOf(p.pr)} ${p.pr.repo ?? p.pr.project ?? ''} ${prRef(p.pr)}`.trim() : (agent?.title ?? '')
+  const work = now?.work ?? p.work
+  const item = groupWork(list, nameOrder).flatMap(g => g.items).find(x => x.rows.some(r => r.id === id))
+  const named = item?.work ?? work
+  const crumb = item?.name ?? ''
+  const where = p.pr && p.pr.forge !== 'jira' ? `${forgeOf(p.pr)} ${p.pr.project ?? p.pr.repo ?? ''}`.trim() : (agent?.title ?? '')
   return (
     <section aria-label="Proposal" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <header class="head" style={{ gap: 10, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
         <span class="glyph-box" style={{ width: 30, height: 30, borderRadius: 8, background: failed ? 'rgba(242, 100, 126, 0.14)' : 'rgba(255, 160, 77, 0.14)', color: failed ? 'var(--red)' : 'var(--peach)' }}>
           {failed ? '✗' : (GLYPH[p.kind] ?? '▲')}
         </span>
-        <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+        <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3, minWidth: 0 }}>
+          {(named.repo || crumb) && (
+            <nav aria-label="Where this is" class="ellipsis sub" data-testid="proposal-crumb" style={{ fontSize: 11.5 }}>
+              {named.repo && <span style={{ fontWeight: 700, letterSpacing: '.06em' }}>{named.repo.toUpperCase()}</span>}
+              {named.repo && crumb && <span aria-hidden="true">{' › '}</span>}
+              {crumb && (
+                <span title={crumb} style={{ color: 'var(--text)', fontWeight: 600 }}>
+                  {crumb}
+                </span>
+              )}
+            </nav>
+          )}
           <h2 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="proposal-title">
             {p.title}
           </h2>
+          <Names work={named} order={nameOrder} />
           <span class="sub" style={{ fontSize: 12 }}>
             {[where, p.kind, `proposed ${ago(p.at)} ago`, list.length > 1 ? `${i + 1} of ${list.length}` : ''].filter(Boolean).join(' · ')}
           </span>

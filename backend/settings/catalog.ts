@@ -1,7 +1,7 @@
 import { EDITORS, EDITOR_IDS } from './apps.ts'
 import { MERGES } from '../core/prompts/merge.ts'
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, picker, prompt, rules, skill, textRow } from './rows.ts'
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, order, picker, prompt, rules, skill, textRow } from './rows.ts'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
@@ -208,6 +208,8 @@ const DEFINED = [
     number('logger.lineChars', 0, { min: 80, max: 2000, step: 40, none: true }),
   ]),
   define('approvals', 'monitors', [
+    head('list'),
+    order('approvals.groupBy', ['mr', 'ticket', 'branch']),
     head('autoApprove'),
     choice('approvals.retry', ASK_AGENT, 'ask'),
     choice('approvals.pipelineRetry', ASK_AGENT, 'auto'),

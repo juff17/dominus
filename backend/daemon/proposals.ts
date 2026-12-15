@@ -22,7 +22,7 @@ import { type Route, Problem, bool, conflict, invalid, none, notFound, objectBod
 
 export function fullProposal(p: Proposal, ctx: Context) {
   return {
-    ...summary(p, ctx.agents()),
+    ...summary(p, ctx.agents(), ctx.prsOf),
     pr: p.pr ?? null,
     body: p.body ?? null,
     briefing: p.briefing ?? null,
