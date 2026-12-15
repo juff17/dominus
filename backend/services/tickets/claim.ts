@@ -1,0 +1,80 @@
+import { errorMessage, type Logger } from '../../core/log.ts'
+import { notAssigned, notMoved } from '../../core/prompts/ticket.ts'
+import { ticketOf } from './board.ts'
+import { moveRefused } from './roles.ts'
+import { type Board, type Column, type Person, type Result, type Ticket, type Tracker, startedColumn } from './tracker.ts'
+
+export type ClaimDeps = {
+  tracker: () => Tracker
+  board: () => Board | null
+  moving: Record<string, { from: string; to: string }>
+  now: () => number
+  saved: () => void
+  reread: (key: string) => void
+  log: Logger
+}
+
+export function ticketMoves(d: ClaimDeps) {
+  async function shift(ticket: Ticket, to: Column, b: Board): Promise<Result<{ status: string }>> {
+    const key = ticket.key
+    const from = ticket.column
+    const fromName = b.columns.find(c => c.id === from)?.name ?? from
+    d.moving[key] = { from, to: to.id }
+    ticket.column = to.id
+    const started = d.now()
+    d.log.debug('ticket move start', { id: key, from: fromName, to: to.name })
+    let r: Result<{ status: string }>
+    try {
+      r = await d.tracker().move(key, to.statusIds)
+    } catch (err) {
+      r = { ok: false, why: 'failed', err: errorMessage(err) }
+    }
+    delete d.moving[key]
+    const now = ticketOf(d.board(), key)
+    if (r.ok) {
+      if (now) now.column = to.id
+      d.log.info('ticket moved', { id: key, from: fromName, to: to.name, status: r.value.status, ms: d.now() - started })
+      d.saved()
+      return r
+    }
+    if (now) now.column = from
+    ticket.column = from
+    d.log.error('ticket move failed', { id: key, from: fromName, to: to.name, why: r.why, refused: r.refused, ms: d.now() - started, err: r.err })
+    return r
+  }
+
+  async function assign(ticket: Ticket, me: Person): Promise<string[]> {
+    if (ticket.assignee) return []
+    const started = d.now()
+    let r: Result<null>
+    try {
+      r = await d.tracker().assign(ticket.key, me.id)
+    } catch (err) {
+      r = { ok: false, why: 'failed', err: errorMessage(err) }
+    }
+    if (!r.ok) {
+      d.log.warn('ticket not assigned', { id: ticket.key, why: r.why, ms: d.now() - started, err: r.err })
+      return [notAssigned(r.err)]
+    }
+    ticket.assignee = me
+    d.log.info('ticket assigned', { id: ticket.key, ms: d.now() - started })
+    return []
+  }
+
+  async function claim(ticket: Ticket, me: Person, b: Board): Promise<string[]> {
+    const notes = await assign(ticket, me)
+    if (b.columns.find(c => c.id === ticket.column)?.phase !== 'todo') return notes
+    const to = startedColumn(b.columns)
+    if (!to) {
+      d.log.warn('ticket not moved', { id: ticket.key, why: 'no started column' })
+      return [...notes, notMoved('the board has no started column')]
+    }
+    if (d.moving[ticket.key]) return [...notes, notMoved('a move on the board was still running')]
+    const r = await shift(ticket, to, b)
+    if (!r.ok) return [...notes, notMoved(moveRefused(ticket.key, to.name, r))]
+    d.reread(ticket.key)
+    return notes
+  }
+
+  return { shift, claim }
+}

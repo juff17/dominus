@@ -257,7 +257,7 @@ export const TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'propose_open',
-    `Propose pushing a worktree's branch and opening a PR (GitHub) or MR (GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR or MR is refused: propose_push to that one instead.${PROPOSED}`,
+    `Propose pushing a worktree's branch and opening a PR (GitHub) or MR (GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR or MR is refused: propose_push to that one instead. Refused too, until you fix it and propose again: uncommitted changes, no commits past the default branch, or a remote branch with commits the worktree lacks. The body says what changed and how it was tested, links the ticket when there is one, and follows the repo's PR or MR template when it has one.${PROPOSED}`,
     obj(
       {
         worktree: prop('Absolute path of the git worktree whose branch is pushed'),
@@ -349,7 +349,7 @@ export const TOOLS: readonly Tool[] = [
   apiTool('get_proposal', 'One of your proposals whole, settled ones too.', obj({ id: ID }, ['id']), OPS.getProposal, a => ({ path: `/v1/proposals/${enc(String(a.id))}` })),
   {
     name: 'wait_for_proposal',
-    description: `Wait until one of your proposals is settled (done, rejected, failed or handed back to you) or gone, up to ${WAIT_MOST_S} s, and say how it went.`,
+    description: `Wait until one of your proposals is settled (done, rejected, failed or handed back to you) or gone, up to ${WAIT_MOST_S} s, and say how it went. Done: its message names the result, such as the PR's link. Rejected or gone: nothing was pushed, posted or opened, and local commits stay local. Failed: its message says why. Tell the user, and never do it some other way.`,
     inputSchema: obj({ id: ID, timeoutSeconds: { type: 'integer', minimum: 1, maximum: WAIT_MOST_S, description: `How long to wait at most (default ${WAIT_MOST_S})` } }, ['id']),
     isReadOnly: true,
     op: OPS.getProposal,

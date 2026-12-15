@@ -31,6 +31,8 @@ import { isCheckout } from '../../agents/sandbox.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
+import { FOLDER_LINE } from '../../core/prompts/ticket.ts'
+import { ticketMoves } from './claim.ts'
 
 const log = logger('tickets')
 
@@ -403,6 +405,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     return read.tone === 'bad' ? read : ok(t('tickets.notes.boardPicked', { name: board.name }))
   }
 
+  const moves = ticketMoves({ tracker, board: () => s.board, moving: s.moving, now: io.now, saved: saveCache, reread: key => void refresh({ reconcile: [key] }), log })
+
   async function move(key: string, columnId: string): Promise<Result> {
     const b = s.board
     const ticket = ticketOf(b, key)
@@ -411,32 +415,15 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     if (!to) return bad(t('tickets.notes.noColumn', { key }), 'not-found')
     if (s.moving[key]) return warn(t('tickets.notes.moving', { key }))
     if (ticket.column === to.id) return ok('')
-    const from = ticket.column
-    const fromName = b.columns.find(c => c.id === from)?.name ?? from
-    s.moving[key] = { from, to: to.id }
-    ticket.column = to.id
-    const started = io.now()
-    log.debug('ticket move start', { id: key, from: fromName, to: to.name })
-    let r: Awaited<ReturnType<Tracker['move']>>
-    try {
-      r = await tracker().move(key, to.statusIds)
-    } catch (err) {
-      r = { ok: false, why: 'failed', err: errorMessage(err) }
-    }
-    delete s.moving[key]
-    const now = ticketOf(s.board, key)
+    const r = await moves.shift(ticket, to, b)
     if (r.ok) {
-      if (now) now.column = to.id
-      log.info('ticket moved', { id: key, from: fromName, to: to.name, status: r.value.status, ms: io.now() - started })
-      saveCache()
       void refresh({ reconcile: [key] })
       fire(key, to.id)
       return ok(t('tickets.notes.moved', { key, column: to.name }))
     }
-    if (now) now.column = from
-    log.error('ticket move failed', { id: key, from: fromName, to: to.name, why: r.why, refused: r.refused, ms: io.now() - started, err: r.err })
     return bad(moveRefused(key, to.name, r), r.refused ?? r.why)
   }
+
   function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string; jobId: string }> {
     const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
     return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
@@ -529,11 +516,9 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       return bad(t('tickets.notes.noSkill', { key: ticket.key, role: t(`tickets.roles.${role}`), skill: chosen }), 'no-skill')
     }
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
-    const facts = handoffFacts(tr.id, configOf(io.env(), v).site, ticket, s.me, b)
     const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
     let cwd = repo ?? folder
     const run = roleSettings(v, role)
-    const lines = factLines(facts, role !== Role.Work)
     const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
     const hub: string[] = []
     const guarded = run.sandbox && isCheckout(cwd)
@@ -550,8 +535,13 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
         cwd = tree.path
       }
     }
+    if (!repo && !where.some(w => w.startsWith('Worktree:'))) hub.unshift(FOLDER_LINE)
+    const live = ticketOf(b, ticket.key)
+    if (role === Role.Work && live) hub.push(...(await moves.claim(live, s.me, b)))
+    const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, b))
     const spec: TicketSpec = {
       kind: 'ticket',
+      key: ticket.key,
       role,
       fix,
       cwd,

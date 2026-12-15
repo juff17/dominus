@@ -32,11 +32,12 @@ Each track has its own files in `references/`.
 `/dominus:test <ticket link | PR/MR link | branch> [--fix|--feedback]`
 
 Started from the ticket board, the prompt holds the ticket's facts
-(`Ticket:`, `Link:`, `Site:`, `Board:`), then `Repo:` or `Folder:`, and
-`Worktree:` when the hub found the worktree of the ticket's existing branch
-and started you in it (it is then the branch and worktree step 1 wants), and may
-end with the user's own instructions for testers in a `From the hub:`
-paragraph. Those instructions come first: test accounts, URLs, what to skip.
+(`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`), then `Repo:` or `Folder:`,
+and `Worktree:` when the hub found the worktree of the ticket's existing
+branch and started you in it (it is then the branch and worktree step 1
+wants). It ends with a `From the hub:` paragraph: the hub's instructions for
+working with it, then the user's own for testers. The user's come first:
+test accounts, URLs, what to skip.
 
 ## 1. Find the change
 

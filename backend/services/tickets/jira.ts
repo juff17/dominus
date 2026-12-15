@@ -379,6 +379,17 @@ export function jiraClient({ config, fetch, log, timeoutMs = 10000, now = Date.n
         return f
       }
     },
+    async assign(key, accountId) {
+      const gone = missing()
+      if (gone) return gone
+      try {
+        const url = `${await base()}/rest/api/3/issue/${encodeURIComponent(key)}/assignee`
+        await jiraCall(fetch, config, url, { method: 'PUT', body: JSON.stringify({ accountId }), headers: { 'Content-Type': 'application/json' }, timeoutMs })
+        return { ok: true, value: null }
+      } catch (e) {
+        return fail(e)
+      }
+    },
     async move(key, statusIds) {
       const gone = missing()
       if (gone) return gone

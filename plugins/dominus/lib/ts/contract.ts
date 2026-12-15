@@ -2,7 +2,7 @@ import { homedir } from 'node:os'
 import contract from '../contract.json' with { type: 'json' }
 
 export type Env = Record<string, string | undefined>
-export type DirName = keyof typeof contract.dirs
+type DirName = keyof typeof contract.dirs
 export type FileName = keyof typeof contract.files
 
 type FileEntry = { dir: DirName; path: string; override?: string }
