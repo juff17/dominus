@@ -10,7 +10,7 @@ import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
 import { sandboxRefusal } from './sandbox.ts'
-import { agentSettings } from './shared-settings.ts'
+import { agentSettings, writerSettings } from './shared-settings.ts'
 
 type SpecBase = {
   cwd: string
@@ -40,7 +40,7 @@ export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: '
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 'review', test: 'test' }
 
 export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[] }
-export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean }
+export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; sandbox?: never; localSockets?: never; readOnly?: never }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 
 const DRAFT_SKILL = 'ticket-write'
@@ -100,7 +100,7 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
-  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, ticketEnv(spec)))
+  opts.push('--settings', spec.kind === 'draft' ? writerSettings() : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, ticketEnv(spec)))
   return opts
 }
 
@@ -109,7 +109,7 @@ function ticketEnv(spec: LaunchSpec): Record<string, string> | undefined {
   return { DOMINUS_TICKET_ROLE: spec.role ?? Role.Work, DOMINUS_TICKET: spec.key }
 }
 
-const sandboxed = (spec: LaunchSpec): boolean => Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor')
+const sandboxed = (spec: LaunchSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))
 
 function job(spec: LaunchSpec): { prompt: string; name: string } {
   const mon = spec.kind === 'monitor' ? monitor(spec.skill) : undefined

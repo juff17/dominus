@@ -69,12 +69,25 @@ const WRITE_ALLOWS = /^(Edit|Write|MultiEdit|NotebookEdit)(\(|$)|^Bash\((git (co
 
 type Sandbox = { excludedCommands?: string[]; filesystem?: { denyWrite?: string[] } & Record<string, unknown> } & Record<string, unknown>
 
-export function withReadOnly(settings: ClaudeSettings, closed: readonly string[]): ClaudeSettings {
+export function withoutWrites(settings: ClaudeSettings): ClaudeSettings {
   const p = settings.permissions ?? {}
-  const sandbox = (settings.sandbox ?? {}) as Sandbox
-  const fs = sandbox.filesystem ?? {}
   return {
     ...settings,
+    permissions: {
+      ...p,
+      allow: (p.allow ?? []).filter(r => !WRITE_ALLOWS.test(r)),
+      deny: [...new Set([...(p.deny ?? []), ...READ_ONLY_DENY])],
+    },
+    env: { ...settings.env, DOMINUS_READ_ONLY: '1' },
+  }
+}
+
+export function withReadOnly(settings: ClaudeSettings, closed: readonly string[]): ClaudeSettings {
+  const s = withoutWrites(settings)
+  const sandbox = (s.sandbox ?? {}) as Sandbox
+  const fs = sandbox.filesystem ?? {}
+  return {
+    ...s,
     sandbox: {
       ...sandbox,
       enabled: true,
@@ -82,11 +95,5 @@ export function withReadOnly(settings: ClaudeSettings, closed: readonly string[]
       excludedCommands: (sandbox.excludedCommands ?? []).filter(c => !SANDBOXED_AGAIN.includes(c)),
       filesystem: { ...fs, denyWrite: [...new Set([...(fs.denyWrite ?? []), ...closed])] },
     },
-    permissions: {
-      ...p,
-      allow: (p.allow ?? []).filter(r => !WRITE_ALLOWS.test(r)),
-      deny: [...new Set([...(p.deny ?? []), ...READ_ONLY_DENY])],
-    },
-    env: { ...settings.env, DOMINUS_READ_ONLY: '1' },
   }
 }

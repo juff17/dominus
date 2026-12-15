@@ -131,7 +131,6 @@ export function draftsService(w: DraftWorld) {
       revise,
       model: v['tickets.write.model'],
       effort: v['tickets.write.effort'],
-      readOnly: [cwd],
       ...(d.skill && d.skill !== defaultWriterSkill() ? { skill: d.skill } : {}),
       images: d.images.map((path, i) => ({ n: i + 1, path })),
       name: `draft-${slug(current(d)?.title || d.ask)}`.slice(0, 60),

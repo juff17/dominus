@@ -13,7 +13,7 @@ export const READ_ONLY =
   "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once I approve. Write any script you make only in your scratchpad directory."
 
 export const DRAFT_WRITER =
-  "You write a ticket draft and never touch the repo: your shell commands run in a sandbox that can't write it, and editing files, committing and pushing are denied, so don't try. Read the code the ticket is about so its requirements name real files. Save every version with the dominus MCP tool save_ticket_draft, never as a local file, and never file the ticket yourself: the user submits it from the desktop app."
+  "You write a ticket draft and never touch the repo: editing files, committing and pushing are denied, so don't try, and don't change files with shell commands either. Read the code the ticket is about so its requirements name real files. Save every version with the dominus MCP tool save_ticket_draft, never as a local file, and never file the ticket yourself: the user submits it from the desktop app."
 
 export const images = (list: string): string => `The prompt has images attached: ${list}. Read each one with the Read tool before you start.`
 
