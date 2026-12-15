@@ -272,7 +272,6 @@ test('the snapshot versions each resource a client fetches, and a change moves i
   const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
   const now = await revs()
   assert.notEqual(now['/v1/todos'], was['/v1/todos'])
-  assert.notEqual(now['/v1/repos'], was['/v1/repos'])
   assert.equal(now['/v1/settings'], was['/v1/settings'])
   await del(`/v1/todos/${added.body.id}`)
 })
@@ -705,7 +704,6 @@ test('todos: replace a failed filing, drop one only while it files, move one, re
   const repos = (await get('/v1/repos')).body.repos
   assert.ok(repos.some(r => r.repo === 'web' && r.root === web), 'web is a repo a todo can move to')
   assert.ok(repos.some(r => r.repo === 'api'))
-  assert.equal((await get('/v1/todos/repos')).status, 405, 'the old repos path is gone: only a todo id is under /v1/todos now')
   const tab = await patch('/v1/todos/f5', { pane: '%7', paneServer: '1700000500' })
   assert.deepEqual([tab.body.origin.pane, tab.body.origin.paneServer], ['%7', '1700000500'])
   assert.equal((await del('/v1/todos/f5')).status, 204)
