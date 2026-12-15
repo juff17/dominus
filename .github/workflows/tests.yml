@@ -44,7 +44,7 @@ jobs:
       - run: pre-commit run --all-files --show-diff-on-failure
         env:
           # gitleaks scans only staged changes, so it has nothing to do here: the secrets job covers CI.
-          SKIP: gitleaks,typecheck,test-unit,test-contract,test-api,test-hub,test-mods
+          SKIP: gitleaks,typecheck,test-unit,test-hub
 
   secrets:
     runs-on: ubuntu-latest

@@ -5,6 +5,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- Pre-commit runs only the lint, type check, `unit` and `hub` hooks. The `contract`, `api` and
+  `mods` suites need tmux, Unix sockets or the `claude` CLI, so they failed in Claude Code's
+  sandbox and slowed every commit. CI still runs them on every PR.
 - `./test.sh unit` passes inside Claude Code's sandbox, so sandboxed agents can commit. The 9
   tests that need Unix sockets are skipped there, with the reason, and every test now times out
   after 60 seconds instead of hanging.

@@ -481,7 +481,7 @@ pre-commit run --all-files   # every hook on every file, by hand
 | `shellcheck` | shell scripts, warnings and errors only | [`.shellcheckrc`](.shellcheckrc) |
 | `biome lint` | JS and TS | [`biome.json`](biome.json) |
 | `typecheck (tsc)` | the types in `backend/` and `install/`, and the tests' `.mjs` through their JSDoc, the whole program whenever one is staged; needs `npm install` once | [`tsconfig.json`](tsconfig.json), [`tests/tsconfig.json`](tests/tsconfig.json) |
-| `tests (unit / contract / api / hub / mods)` | `./test.sh <suite>`, only when a file that suite covers is staged; `desktop` takes minutes, so only CI runs it | |
+| `tests (unit / hub)` | `./test.sh <suite>`, only when a file that suite covers is staged. `contract`, `api`, `mods` and `desktop` start tmux, dominusd or the `claude` CLI, or take minutes, so only CI runs them. Run them by hand with `./test.sh` before a PR that touches what they cover | |
 
 The linter configs leave out rules the existing code breaks on purpose; each config says why. CI
 runs the lint hooks in its `lint` job, and the type check and the `unit`, `contract`, `api`,
