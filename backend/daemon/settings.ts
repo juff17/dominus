@@ -49,6 +49,10 @@ function check(o: Record<string, unknown>): SettingRow[] {
   return rows
 }
 
+const PLAIN = new Set(['bool', 'choice', 'number'])
+export const plainValues = (patch: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(Object.entries(patch).filter(([key]) => PLAIN.has(BY_KEY.get(key)?.type ?? '')))
+
 function promptOf(id: string): PromptFile {
   if (!(PROMPT_IDS as readonly string[]).includes(id)) throw notFound(t('desktop.api.noPrompt', { id }))
   return id as PromptFile
@@ -72,7 +76,7 @@ export function settingsRoutes(ctx: Context, hosts: () => readonly HostResult[] 
       const rows = check(o)
       const { patch, warning } = autoStartPatch(Object.fromEntries(rows.map(r => [r.key, o[r.key]])), load(), loginsOf(hosts()))
       setMany(patch as Partial<Record<SettingKey, never>>)
-      ctx.log.info('settings changed', { keys: Object.keys(patch), ...(warning ? { warned: true } : {}) })
+      ctx.log.info('settings changed', { keys: Object.keys(patch), values: plainValues(patch), ...(warning ? { warned: true } : {}) })
       return ok({ ...settingsView(), ...(warning ? { warning } : {}) })
     }),
 

@@ -7,7 +7,7 @@ import { createInterface } from 'node:readline'
 import { after, before, test } from 'node:test'
 
 type Box = { root: string; runtime: string; env: Record<string, string>; cleanup(): void }
-const { sandbox, socketsBlocked }: { sandbox(name: string): Box; socketsBlocked(): Promise<string | false> } = await import(
+const { listening, sandbox, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; sandbox(name: string): Box; socketsBlocked(): Promise<string | false> } = await import(
   new URL('../../tests/harness.mjs', import.meta.url).href
 )
 const blocked = await socketsBlocked()
@@ -42,10 +42,7 @@ before(async () => {
     if (req.method === 'POST' && req.url === '/v1/proposals') return json(201, { id: '1-reply-a', kind: 'reply', status: 'pending', policy: 'ask', title: 'Reply to @amy' })
     json(404, { type: 'not-found', title: 'No such route', status: 404 })
   })
-  await new Promise<void>((resolve, reject) => {
-    server.once('error', reject)
-    server.listen(sock, resolve)
-  })
+  await listening(server, sock)
 })
 after(async () => {
   if (server?.listening) await new Promise(r => server.close(r))

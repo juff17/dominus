@@ -20,19 +20,26 @@ export function socketsBlocked() {
   return socketProbe
 }
 
+export function listening(server, path) {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject)
+    server.listen(path, () => {
+      server.off('error', reject)
+      resolve(undefined)
+    })
+  })
+}
+
 async function probeSockets() {
   if (process.env.SANDBOX_RUNTIME !== '1' || process.env.CI === 'true') return false
   const dir = mkdtempSync(join(tmpdir(), 'socket-probe-'))
   const server = createServer()
   try {
-    await new Promise((resolve, reject) => {
-      server.once('error', err => reject('code' in err ? err.code : err))
-      server.listen(join(dir, 'probe.sock'), () => resolve(undefined))
-    })
+    await listening(server, join(dir, 'probe.sock'))
     await new Promise(resolve => server.close(resolve))
     return false
-  } catch (code) {
-    if (code !== 'EPERM') return false
+  } catch (err) {
+    if (!(err instanceof Error) || !('code' in err) || err.code !== 'EPERM') return false
     return 'Unix sockets are blocked in the Claude Code sandbox (listen EPERM), run ./test.sh outside it to cover this'
   } finally {
     rmSync(dir, { recursive: true, force: true })

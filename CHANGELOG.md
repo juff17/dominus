@@ -5,6 +5,9 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 ## [Unreleased]
 
+- A test server that can't start its socket now fails at once instead of waiting forever. The
+  daemon log's `settings changed` line now records the new value of each switch, choice and
+  number, so a setting turned off in the app can be traced to when it happened.
 - When a ticket's worker starts, the hub assigns the ticket to you and moves it to the started
   column itself, and every ticket session gets the hub's own instructions for the facts, Approvals
   and proposals. A skill you pick for the worker, reviewer or tester in place of Dominus's is now

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
-import { createServer, request } from 'node:http'
+import { type Server, createServer, request } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -9,7 +9,7 @@ import type { Context } from './context.ts'
 import { handler, inflight } from './dominusd.ts'
 import { ok, route } from './http.ts'
 
-const { socketsBlocked }: { socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 
 test('a request whose client hung up counts as under way until its handler settles', { skip: await socketsBlocked() }, async () => {
   const requests = inflight()
@@ -24,7 +24,7 @@ test('a request whose client hung up counts as under way until its handler settl
   const tok = { grantOf: () => ({ scopes: new Set(['act']), isCallerBound: false }), scopesOf: () => new Set(['act']) } as unknown as Tokens
   const server = createServer(handler({} as Context, [slow], () => {}, tok, undefined, requests))
   const socketPath = join(mkdtempSync(join(tmpdir(), 'dominusd-')), 'api.sock')
-  await new Promise<void>(r => server.listen(socketPath, r))
+  await listening(server, socketPath)
   try {
     const req = request({ socketPath, path: '/v1/slow', method: 'POST', headers: { authorization: 'Bearer x' } })
     req.on('error', () => {})

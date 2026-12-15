@@ -8,7 +8,7 @@ import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { type ApiEvent, call, ensureApi, events, failedFile, retryAfter } from './api.ts'
 
-const { socketsBlocked }: { socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const { listening, socketsBlocked }: { listening(server: Server, path: string): Promise<void>; socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
 const sockets = { skip: await socketsBlocked() }
 
 const TMP = mkdtempSync(join(tmpdir(), 'api-client-'))
@@ -34,7 +34,7 @@ function fake(sock: string) {
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(JSON.stringify({ path: req.url, method: req.method }))
   })
-  const ready = new Promise<void>(r => server.listen(sock, r))
+  const ready = listening(server, sock)
   const stop = () =>
     new Promise<void>(r => {
       for (const s of streams) s.destroy()
@@ -52,7 +52,7 @@ test('a socket that answered moments ago is up without asking its health', socke
     res.writeHead(200, { 'content-type': 'application/json' })
     res.end(req.url === '/bad' ? '{not json' : '{}')
   })
-  await new Promise<void>(r => server.listen(sock, r))
+  await listening(server, sock)
   try {
     assert.equal((await call('GET', '/v1/todos', undefined, sock)).status, 200)
     assert.equal(await ensureApi(sock), true)
@@ -95,7 +95,7 @@ test('call sends bytes of their own type, and reads a picture back as bytes', so
       res.end(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
     })
   })
-  await new Promise<void>(r => server.listen(sock, r))
+  await listening(server, sock)
   try {
     const r = await call('POST', '/v1/todos/images', undefined, sock, { raw: { bytes: new Uint8Array([1, 2, 3]), type: 'image/jpeg' } })
     assert.deepEqual(got, { type: 'image/jpeg', bytes: 3 })
