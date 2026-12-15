@@ -919,14 +919,14 @@ test("tokens: the MCP server's token is bound to its caller, reaches only its to
     assert.equal((await call('DELETE', '/v1/notes/note-perm', undefined, mcp)).status, 404)
     assert.ok(readdirSync(join(run, 'notes')).includes('note-perm.json'))
 
-    const made = await call('POST', '/v1/notes', { title: 'gad #77', message: 'Pipeline failed\non test:unit' }, mcp)
-    assert.equal(made.status, 201)
-    assert.equal(made.body.message, 'Pipeline failed on test:unit')
+    const made = await call('POST', '/v1/notes', { title: 'gad #77', message: 'Pipeline failed\non test:unit', detail: 'failed "CI" on main', url: 'https://gitlab.com/gad/-/pipelines/9' }, mcp)
+    assert.deepEqual([made.status, made.body.message, made.body.detail, made.body.url], [201, 'Pipeline failed on test:unit', 'failed "CI" on main', 'https://gitlab.com/gad/-/pipelines/9'])
     const written = JSON.parse(readFileSync(join(run, 'notes', `${made.body.id}.json`), 'utf8'))
     assert.deepEqual([written.session, written.title], ['s-mon', 'gad #77'])
-    assert.ok((await call('GET', '/v1/snapshot', undefined, mcp)).body.notes.some(n => n.file === made.body.id))
+    const shown = (await call('GET', '/v1/snapshot', undefined, mcp)).body.notes.find(n => n.file === made.body.id)
+    assert.deepEqual([shown?.detail, shown?.url], ['failed "CI" on main', 'https://gitlab.com/gad/-/pipelines/9'])
     assert.equal((await call('DELETE', `/v1/notes/${made.body.id}`, undefined, mcp)).status, 204)
-    for (const body of [{ title: 't', message: 'm', session: 's-perm' }, { title: 'x'.repeat(121), message: 'm' }, { title: 't', message: '' }, { message: 'm' }]) {
+    for (const body of [{ title: 't', message: 'm', session: 's-perm' }, { title: 'x'.repeat(121), message: 'm' }, { title: 't', message: '' }, { message: 'm' }, { title: 't', message: 'm', url: 'file:///etc/passwd' }, { title: 't', message: 'm', detail: 'd'.repeat(501) }]) {
       assert.equal((await call('POST', '/v1/notes', body, mcp)).status, 422, JSON.stringify(body))
     }
     const yours = await post('/v1/notes', { title: 't', message: 'm' })

@@ -57,7 +57,7 @@ export type ProposalSummary = {
   result: { isOk: boolean; message: string; at: number } | null
   work: Work
 }
-export type Note = { file: string; title: string; message: string; session: string; at: number; agentId: string | null }
+export type Note = { file: string; title: string; message: string; detail?: string; url?: string; session: string; at: number; agentId: string | null }
 export type Snapshot = {
   at: number
   agents: Agent[]

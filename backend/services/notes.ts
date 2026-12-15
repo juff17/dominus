@@ -8,20 +8,36 @@ import { load as settings } from '../settings/settings.ts'
 const log = logger('notes')
 const notesDir = (): string => file('notes')
 
-export type Note = { file: string; title: string; message: string; session: string; pane: string; tmux?: string; at: number }
+export type Note = { file: string; title: string; message: string; detail?: string; url?: string; session: string; pane: string; tmux?: string; at: number }
 
 export const TITLE_MOST = 120
 export const MESSAGE_MOST = 500
+export const DETAIL_MOST = 500
+export const URL_MOST = 2000
 
 export type NoteFor = { session: string; pane: string; pid: number; tmux?: string }
+export type NoteMore = { detail?: string; url?: string }
+
+export const isWebUrl = (s: string): boolean => /^https?:\/\/[^\s]+$/i.test(s)
 
 export const oneLine = (s: string): string => s.replace(/[\p{Cc}\u2028\u2029]+/gu, ' ').trim()
 
 export const noteId = (pid: number, now = Date.now()): string => `${BigInt(now) * 1_000_000n + (process.hrtime.bigint() % 1_000_000n)}-${pid}`
 
-export function writeNote(title: string, message: string, to: NoteFor, dir = notesDir(), now = Date.now()): Note {
+export function writeNote(title: string, message: string, to: NoteFor, more: NoteMore = {}, dir = notesDir(), now = Date.now()): Note {
   const id = noteId(to.pid, now)
-  const note = { title: oneLine(title).slice(0, TITLE_MOST), message: oneLine(message).slice(0, MESSAGE_MOST), at: now, session: to.session, pane: to.pane, ...(to.tmux === undefined ? {} : { tmux: to.tmux }) }
+  const detail = oneLine(more.detail ?? '').slice(0, DETAIL_MOST)
+  const url = more.url !== undefined && isWebUrl(more.url) && more.url.length <= URL_MOST ? more.url : ''
+  const note = {
+    title: oneLine(title).slice(0, TITLE_MOST),
+    message: oneLine(message).slice(0, MESSAGE_MOST),
+    ...(detail ? { detail } : {}),
+    ...(url ? { url } : {}),
+    at: now,
+    session: to.session,
+    pane: to.pane,
+    ...(to.tmux === undefined ? {} : { tmux: to.tmux }),
+  }
   writeAtomic(join(dir, `${id}.json`), JSON.stringify(note))
   return { file: id, ...note }
 }
@@ -42,7 +58,7 @@ export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
     if (n === undefined) continue
     try {
       if (typeof n !== 'object' || n === null) throw new Error('not a note')
-      const { title, message, session, pane, tmux, at }: Partial<Record<keyof Note, unknown>> = n
+      const { title, message, detail, url, session, pane, tmux, at }: Partial<Record<keyof Note, unknown>> = n
       const when = Number(at) || 0
       if (now - when > most) unlinkSync(path)
       else
@@ -50,6 +66,8 @@ export function readNotes(now = Date.now(), dir = notesDir()): Note[] {
           file: file.replace(/\.json$/, ''),
           title: str(title),
           message: str(message),
+          ...(typeof detail === 'string' && detail ? { detail } : {}),
+          ...(typeof url === 'string' && isWebUrl(url) ? { url } : {}),
           session: str(session),
           pane: str(pane),
           ...(typeof tmux === 'string' ? { tmux } : {}),

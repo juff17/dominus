@@ -8,7 +8,7 @@ import { type Logger, errCode, errorMessage } from '../../core/log.ts'
 import { alivePid, procStart, readStat } from '../../core/procfs.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { load } from '../../settings/settings.ts'
-import { writeNote } from '../notes.ts'
+import { type NoteMore, writeNote } from '../notes.ts'
 import { ApiError } from '../../core/forge.ts'
 import { ShapeError, cut, isDict, length, show } from './reply.ts'
 
@@ -394,9 +394,9 @@ export function stoppedByUser(argv: readonly string[], log: Logger, now: () => n
   return false
 }
 
-export function trayNote(title: string, message: string, log: Logger): boolean {
+export function trayNote(title: string, message: string, log: Logger, more: NoteMore = {}): boolean {
   try {
-    writeNote(title, message, { session: process.env.CLAUDE_CODE_SESSION_ID ?? '', pane: process.env.TMUX_PANE ?? '', pid: process.pid, tmux: process.env.TMUX ?? '' })
+    writeNote(title, message, { session: process.env.CLAUDE_CODE_SESSION_ID ?? '', pane: process.env.TMUX_PANE ?? '', pid: process.pid, tmux: process.env.TMUX ?? '' }, more)
   } catch (err) {
     log.warn('note failed', { title, ...errFields(err) })
     return false

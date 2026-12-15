@@ -14,7 +14,7 @@ const SETTINGS = join(TMP, 'settings.json')
 process.env.AGENT_HUB_SETTINGS = SETTINGS
 process.env.AGENT_HUB_TABS_SOCKET = 'notes-test-tabs'
 const { TABS_SOCKET } = await import('../core/paths.ts')
-const { MESSAGE_MOST, dropNote, oneLine, readNotes, writeNote } = await import('./notes.ts')
+const { DETAIL_MOST, MESSAGE_MOST, dropNote, oneLine, readNotes, writeNote } = await import('./notes.ts')
 const { agentOf } = await import('./owner.ts')
 
 const NOTES = join(TMP, 'notes')
@@ -24,12 +24,30 @@ const MIN = 60 * 1000
 test('a note is one file, named for its moment and pid, in the shape the inbox reads', () => {
   const dir = mkdtempSync(join(tmpdir(), 'notes-'))
   try {
-    const n = writeNote('acme/api !412', 'Pipeline failed\non test:unit', { session: 's-1', pane: '%4', pid: 4821 }, dir, 1_764_851_200_123)
+    const n = writeNote('acme/api !412', 'Pipeline failed\non test:unit', { session: 's-1', pane: '%4', pid: 4821 }, {}, dir, 1_764_851_200_123)
     assert.match(n.file, /^1764851200123\d{6}-4821$/)
     assert.deepEqual(readdirSync(dir), [`${n.file}.json`])
     assert.equal(statSync(join(dir, `${n.file}.json`)).mode & 0o777, 0o600)
     assert.deepEqual(JSON.parse(readFileSync(join(dir, `${n.file}.json`), 'utf8')), { title: 'acme/api !412', message: 'Pipeline failed on test:unit', at: 1_764_851_200_123, session: 's-1', pane: '%4' })
-    assert.equal(writeNote('t', 'x'.repeat(MESSAGE_MOST + 9), { session: 's', pane: '', pid: 1 }, dir).message.length, MESSAGE_MOST)
+    assert.equal(writeNote('t', 'x'.repeat(MESSAGE_MOST + 9), { session: 's', pane: '', pid: 1 }, {}, dir).message.length, MESSAGE_MOST)
+  } finally {
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('a note keeps a one-line detail and a web link, and drops a link that is not one', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'notes-'))
+  try {
+    const to = { session: 's', pane: '', pid: 1 }
+    const n = writeNote('app main', 'Pipeline passed', to, { detail: 'passed "CI"\non main', url: 'https://ci.example/runs/7' }, dir, 1_764_851_200_123)
+    assert.deepEqual([n.detail, n.url], ['passed "CI" on main', 'https://ci.example/runs/7'])
+    assert.equal(writeNote('t', 'm', to, { detail: 'd'.repeat(DETAIL_MOST + 3) }, dir).detail?.length, DETAIL_MOST)
+    const bare = writeNote('t', 'm', to, { detail: ' ', url: 'javascript:alert(1)' }, dir)
+    assert.deepEqual([bare.detail, bare.url], [undefined, undefined])
+    const read = readNotes(1_764_851_200_123, dir).find(x => x.file === n.file)
+    assert.deepEqual([read?.detail, read?.url], ['passed "CI" on main', 'https://ci.example/runs/7'])
+    writeFileSync(join(dir, 'bad.json'), JSON.stringify({ title: 't', message: 'm', url: 'file:///etc/passwd', at: 1_764_851_200_123 }))
+    assert.equal(readNotes(1_764_851_200_123, dir).find(x => x.file === 'bad')?.url, undefined)
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }

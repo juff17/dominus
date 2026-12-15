@@ -1,4 +1,5 @@
 import { ApiError, AuthError, type ForgeKind, forHost, loginHint, quote, splitUrl } from '../../core/forge.ts'
+import type { NoteMore } from '../notes.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { type Spec, fail, parse } from './args.ts'
 import { cli, sessionOr } from './cli.ts'
@@ -136,7 +137,7 @@ export async function snapshot(forge: GitHub | GitLab, pid: unknown): Promise<Pi
 
 const titleOf = (forge: Pick<Forge, 'project'>, snap: PipeSnap): string => `${forge.project.split('/').pop() ?? ''} ${snap.ref || snap.name}`
 
-export type Note = (title: string, message: string) => void
+export type Note = (title: string, message: string, more?: NoteMore) => void
 
 export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, until: string, note: Note, emit: Emit): string | null {
   const groups = stages(snap.jobs)
@@ -152,8 +153,9 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
   }
 
   if (snap.approval && once(state, 'run:approval')) {
-    emit('manual', `workflow run "${flat(snap.name, 120)}" needs a maintainer's approval to run id=run:${show(snap.id)} ${snap.url}${tail}`)
-    note(titleOf(forge, snap), 'Workflow run needs approval to run')
+    const what = `workflow run "${flat(snap.name, 120)}" needs a maintainer's approval to run`
+    emit('manual', `${what} id=run:${show(snap.id)} ${snap.url}${tail}`)
+    note(titleOf(forge, snap), 'Workflow run needs approval to run', { detail: what, url: snap.url })
   }
 
   const finished = snap.result !== null
@@ -171,7 +173,7 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
       const what = forge instanceof GitHub ? 'is waiting for a deployment approval' : 'is waiting for someone to run it'
       optional = j.allow_failure ? ' (optional)' : ''
       emit('manual', `${j.name}${optional} ${what} id=${show(j.id)} ${j.url}${tail}`)
-      note(titleOf(forge, snap), `${j.job ?? ''} ${what}`)
+      note(titleOf(forge, snap), `${j.job ?? ''} ${what}`, { detail: `${j.name}${optional} ${what}`, url: j.url })
     }
   }
 
@@ -180,15 +182,16 @@ export function report(forge: GitHub | GitLab, snap: PipeSnap, state: State, unt
       const counted = snap.jobs.filter(j => !j.allow_failure)
       const failed = counted.filter(j => j.status === 'failed').map(j => j.name)
       const detail = failed.length ? `, ${failed.length} of ${counted.length} jobs failed: ${failed.join(', ')}` : ''
-      emit('pipeline', `${snap.result} "${flat(snap.name, 120)}" on ${snap.ref} at ${short(snap.sha)}${duration(snap.jobs)}${detail} ${snap.url}${tail}`)
-      note(titleOf(forge, snap), `Pipeline ${snap.result}`)
+      const summary = `${snap.result} "${flat(snap.name, 120)}" on ${snap.ref} at ${short(snap.sha)}${duration(snap.jobs)}${detail}`
+      emit('pipeline', `${summary} ${snap.url}${tail}`)
+      note(titleOf(forge, snap), `Pipeline ${snap.result}`, { detail: summary, url: snap.url })
     }
     return 'finished'
   }
   if (until === 'fails' && stopOn !== null) {
     if (once(state, 'stopped')) {
       emit('stopped', `${stopOn.name} failed, so the watch ends as asked (until it fails) id=${show(stopOn.id)} ${stopOn.url}${tail}`)
-      note(titleOf(forge, snap), `Pipeline failing: ${stopOn.job ?? ''} failed`)
+      note(titleOf(forge, snap), `Pipeline failing: ${stopOn.job ?? ''} failed`, { detail: `${stopOn.name} failed`, url: stopOn.url })
     }
     return 'stopped'
   }
@@ -259,13 +262,13 @@ class Poller {
     }
   }
 
-  note(title: string, message: string): void {
-    if (!this.args.once) this.noteTo(title, message)
+  note(title: string, message: string, more?: NoteMore): void {
+    if (!this.args.once) this.noteTo(title, message, more)
   }
 
   tell(snap: PipeSnap): string | null {
     try {
-      const over = report(this.forge, snap, this.state, this.args.until, (t, m) => this.note(t, m), this.emit)
+      const over = report(this.forge, snap, this.state, this.args.until, (t, m, more) => this.note(t, m, more), this.emit)
       if (this.path) saveState(this.path, this.state)
       this.unreported = 0
       return over
@@ -311,7 +314,7 @@ function spec(): Spec {
 export async function main(argv: readonly string[], deps: PipeDeps): Promise<number> {
   const emit = emitter(LOG, deps.write)
   const sleep = deps.sleep ?? sleepS
-  const noteTo: Note = deps.note ?? ((t, m) => void trayNote(t, m, LOG))
+  const noteTo: Note = deps.note ?? ((t, m, more) => void trayNote(t, m, LOG, more))
   const sp = spec()
   const p = parse(sp, argv)
   const args: PipeArgs = {

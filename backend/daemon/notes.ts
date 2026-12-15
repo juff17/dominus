@@ -1,33 +1,38 @@
 import { t } from '../core/text.ts'
-import { MESSAGE_MOST, TITLE_MOST, dropNote, readNotes, writeNote } from '../services/notes.ts'
+import { DETAIL_MOST, MESSAGE_MOST, TITLE_MOST, URL_MOST, dropNote, isWebUrl, readNotes, writeNote } from '../services/notes.ts'
 import { ownsNote } from './caller.ts'
 import type { Context } from './context.ts'
 import { type Route, Problem, invalid, none, notFound, objectBody, ok, route, str } from './http.ts'
+
+const FIELDS = new Set(['title', 'message', 'detail', 'url'])
 
 export function noteRoutes(ctx: Context): Route[] {
   return [
     route('POST', '/v1/notes', 'propose', async req => {
       const o = objectBody(await req.body())
-      for (const k of Object.keys(o)) if (k !== 'title' && k !== 'message') throw invalid(k, `${k} is not a field of a note`)
-      const field = (key: string, most: number) => {
-        const v = str(o, key, { required: true }) ?? ''
+      for (const k of Object.keys(o)) if (!FIELDS.has(k)) throw invalid(k, `${k} is not a field of a note`)
+      const field = (key: string, most: number, required: boolean) => {
+        const v = str(o, key, { required }) ?? ''
         if (v.length > most) throw invalid(key, `${key} is at most ${most} characters`)
         return v
       }
-      const title = field('title', TITLE_MOST)
-      const message = field('message', MESSAGE_MOST)
+      const title = field('title', TITLE_MOST, true)
+      const message = field('message', MESSAGE_MOST, true)
+      const detail = field('detail', DETAIL_MOST, false)
+      const url = field('url', URL_MOST, false)
+      if (url && !isWebUrl(url)) throw invalid('url', 'url is an http or https link')
       const a = req.caller
       if (!a) throw new Problem(403, 'unknown-caller', 'A note is made for the agent calling', "Only the MCP server's token names an agent")
       let note: ReturnType<typeof writeNote>
       try {
-        note = writeNote(title, message, { session: a.id, pane: a.pane?.pane ?? '', pid: a.pid })
+        note = writeNote(title, message, { session: a.id, pane: a.pane?.pane ?? '', pid: a.pid }, { detail, url })
       } catch (err) {
         ctx.log.error('note failed', { id: a.id, err })
         throw err
       }
       ctx.log.info('note written', { id: note.file, agent: a.id })
       ctx.publish()
-      return { ...ok({ id: note.file, title: note.title, message: note.message, at: note.at }, 201), headers: { location: `/v1/notes/${encodeURIComponent(note.file)}` } }
+      return { ...ok({ id: note.file, title: note.title, message: note.message, ...(note.detail ? { detail: note.detail } : {}), ...(note.url ? { url: note.url } : {}), at: note.at }, 201), headers: { location: `/v1/notes/${encodeURIComponent(note.file)}` } }
     }),
 
     route('DELETE', '/v1/notes/{noteId}', 'act', req => {
