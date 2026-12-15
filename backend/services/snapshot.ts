@@ -7,6 +7,7 @@ import type { AgentPr } from './monitors/agent-prs.ts'
 import { type Note, readNotes } from './notes.ts'
 import { agentOf, sessionOf } from './owner.ts'
 import { canAlways } from './proposals.ts'
+import { ticketIn } from './proposals/headline.ts'
 
 const BEHIND_MS = 10_000
 
@@ -33,6 +34,31 @@ export type ProposalSummary = {
   isOnApprovals: boolean
   canAlways: boolean
   result: { isOk: boolean; message: string; at: number } | null
+  work: Work
+}
+
+type WorkMr = { ref: string; title: string; url: string }
+type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: string; branch: string; base: string; worktree: string; agent: string }
+
+const lastPart = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) ?? ''
+
+function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]): Work {
+  const pr = p.pr ?? {}
+  const isJira = pr.forge === 'jira'
+  const isMr = !isJira && !pr.isPipeline && pr.number !== undefined && pr.number !== ''
+  const branch = p.branch || (!isJira && !isMr && !pr.isPipeline ? (pr.ref ?? '') : '') || agent?.branch || ''
+  const listed = isMr ? prs.find(x => String(x.number) === String(pr.number)) : prs[0]
+  const mr = isMr ? { ref: pr.ref ?? `#${pr.number}`, title: listed?.title ?? '', url: pr.url ?? listed?.url ?? '' } : listed ? { ref: listed.ref, title: listed.title, url: listed.url } : null
+  return {
+    repo: (!isJira && pr.repo) || lastPart(agent?.repo ?? ''),
+    forge: isJira ? '' : (pr.forge ?? listed?.forge ?? ''),
+    mr,
+    ticket: ticketIn(branch) || (isJira ? String(pr.number ?? '') : ''),
+    branch,
+    base: p.base ?? '',
+    worktree: p.worktree || agent?.worktree || '',
+    agent: agent?.title ?? '',
+  }
 }
 
 export type ApiNote = Note & { agentId: string | null }
@@ -48,7 +74,8 @@ export type Snapshot = {
   revs: Record<string, string>
 }
 
-export function summary(p: Proposal & { running?: unknown; result?: { ok?: boolean; message?: string; at?: number } }, agents: readonly Agent[]): ProposalSummary {
+export function summary(p: Proposal & { running?: unknown; result?: { ok?: boolean; message?: string; at?: number } }, agents: readonly Agent[], prsOf: PrsOf = noPrs): ProposalSummary {
+  const agent = sessionOf(p, agents)
   return {
     id: p.id,
     kind: p.kind,
@@ -56,12 +83,13 @@ export function summary(p: Proposal & { running?: unknown; result?: { ok?: boole
     at: p.at ?? 0,
     title: p.title ?? p.kind,
     headline: p.subject && p.action ? { subject: p.subject, action: p.action, detail: p.detail ?? '', ref: p.pr?.ref ?? '' } : null,
-    agentId: sessionOf(p, agents)?.id ?? null,
+    agentId: agent?.id ?? null,
     isRunning: runningNow(p.running),
     isEditable: editable(p) && waitsOnYou(p),
     isOnApprovals: onApprovals(p),
     canAlways: canAlways(p),
     result: p.result ? { isOk: Boolean(p.result.ok), message: String(p.result.message ?? ''), at: Number(p.result.at ?? 0) } : null,
+    work: workOf(p, agent, agent ? prsOf(agent) : []),
   }
 }
 
@@ -76,7 +104,7 @@ export function buildSnapshot(
 ): Snapshot {
   const list = state?.agents ?? []
   const all = readProposals()
-    .map(p => summary(p, list))
+    .map(p => summary(p, list, prsOf))
     .sort((a, b) => b.at - a.at)
   const props = all.filter(waitsOnYou)
   const notes = readNotes().map(n => ({ ...n, agentId: agentOf(list, n.session, n.pane, n.tmux)?.id ?? null }))

@@ -28,6 +28,8 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
       return typeof v === 'number' && Number.isInteger(v) && ((r.none === true && v === 0) || (v >= r.min && v <= r.max))
     case 'flags':
       return Array.isArray(v) && v.every((x: unknown) => r.choices.some(c => c.value === x))
+    case 'order':
+      return Array.isArray(v) && v.length === r.choices.length && r.choices.every(c => v.includes(c.value))
     case 'file':
       return v === '' || (isText(v, 500) && /^(\/|~\/)/.test(v))
     case 'hosts':

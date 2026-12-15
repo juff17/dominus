@@ -48,3 +48,17 @@ test("each agent carries the PRs its prsOf finds, and none without one", () => {
   assert.deepEqual(buildSnapshot(state, () => [], 0, undefined, a => (a.branch === 'TB-1-fix' ? found : [])).agents[0].prs, found)
   assert.deepEqual(buildSnapshot(state, () => [], 0).agents[0].prs, [])
 })
+
+test('each proposal names its work: the MR from the agent PR list, the ticket from the branch, and the worktree', () => {
+  const agent = { id: 'a1', title: 'TB-80 ticket agent', repo: '/r/dominus', worktree: '/r/dominus/.claude/worktrees/TB-80-names', cwd: '/r/dominus', branch: 'TB-80-names', pane: null, monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
+  const state = { at: 1, agents: [agent] } as unknown as import('../agents/tick.ts').AgentdState
+  const found = [{ forge: 'gh' as const, host: 'github.com', repo: 'o/dominus', number: 42, url: 'https://github.com/o/dominus/pull/42', title: 'Clearer names', ref: '#42' }]
+  const push: Proposal = { ...proposal('p', 'push'), claude_session: 'a1', branch: 'TB-80-names', base: 'main', pr: { forge: 'github', repo: 'dominus', ref: '#42', number: 42, url: 'https://github.com/o/dominus/pull/42' } }
+  const open: Proposal = { ...proposal('o', 'open'), pr: { forge: 'github', repo: 'dominus', ref: 'TB-81-group', number: '' } }
+  const jira: Proposal = { ...proposal('j', 'jira'), claude_session: 'a1', pr: { forge: 'jira', repo: 'TB-80', number: 'TB-80', ref: '' } }
+  const snap = buildSnapshot(state, () => [push, open, jira], 0, undefined, () => found)
+  const work = Object.fromEntries(snap.proposals.map(p => [p.id, p.work]))
+  assert.deepEqual(work.p, { repo: 'dominus', forge: 'github', mr: { ref: '#42', title: 'Clearer names', url: 'https://github.com/o/dominus/pull/42' }, ticket: 'TB-80', branch: 'TB-80-names', base: 'main', worktree: '/r/dominus/.claude/worktrees/TB-80-names', agent: 'TB-80 ticket agent' })
+  assert.deepEqual(work.o, { repo: 'dominus', forge: 'github', mr: null, ticket: 'TB-81', branch: 'TB-81-group', base: '', worktree: '', agent: '' })
+  assert.deepEqual([work.j.repo, work.j.mr?.ref, work.j.ticket, work.j.branch], ['dominus', '#42', 'TB-80', 'TB-80-names'])
+})

@@ -451,7 +451,7 @@ test('approvals: a push is read whole before it runs, a reply is edited, one is 
   await page.getByTestId('proposal-title').filter({ hasText: 'Retry' }).waitFor()
   await page.locator('[data-proposal="1002-reply-ci"]').click()
   await until('the edited reply back', async () => (await page.getByLabel('Body').inputValue()) === 'Fixed in the next commit, thanks.')
-  assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /gl ci-playground !128/)
+  assert.match(await page.locator('section[aria-label=Proposal] header').innerText(), /CI-PLAYGROUND › !128/)
   await page.getByRole('button', { name: 'Post', exact: true }).click()
   const reply = await until('1002 posted', async () => w.calls('forge-calls').find(c => c.includes('POST') && c.some(a => /discussions\/d-12\/notes$/.test(a))))
   assert.ok(reply.includes('body=Fixed in the next commit, thanks.'))

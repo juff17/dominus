@@ -3,7 +3,8 @@ import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.
 import { Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
-import { RulesRow } from './rules.tsx'
+import { Chevron, RulesRow } from './rules.tsx'
+import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 
 type Choice = { value: string; label: string }
@@ -13,7 +14,7 @@ type Row = {
   label?: string
   sub?: string
   note?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'prompt' | 'rules' | 'skill' | string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'order' | 'prompt' | 'rules' | 'skill' | string
   choices?: Choice[]
   look?: 'radio' | 'menu'
   min?: number
@@ -230,6 +231,7 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
     )
   }
   if (r.type === 'list' || r.type === 'hosts') return <ListControl r={r} label={label} change={change} />
+  if (r.type === 'order' && r.choices) return <OrderControl label={label} choices={r.choices} value={r.value} change={change} />
   const isList = Array.isArray(r.default)
   const save = () => {
     const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? (r.none && text.trim() === '' ? 0 : Number(text)) : text
@@ -397,5 +399,31 @@ function PromptRow({ id, label }: { id: string; label: string }) {
       </div>
       <textarea class="textarea mono" aria-label={`${label} text`} rows={Math.min(14, Math.max(4, body.split('\n').length + 1))} placeholder="Nothing added" value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onBlur={() => void save()} style={{ fontSize: 12 }} />
     </div>
+  )
+}
+
+function OrderControl({ label, choices, value, change }: { label: string; choices: Choice[]; value: unknown; change: (v: unknown) => Promise<boolean> }) {
+  const saved = Array.isArray(value) ? (value as string[]) : []
+  const list = saved.length === choices.length ? saved : choices.map(c => c.value)
+  const nameOf = (v: string) => choices.find(c => c.value === v)?.label ?? v
+  return (
+    <ol aria-label={label} style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6, minWidth: 220 }}>
+      {list.map((v, i) => (
+        <li key={v} data-order={v} style={{ display: 'flex', alignItems: 'center', gap: 10, height: 36, padding: '0 4px 0 12px', borderRadius: 8, background: 'var(--crust)', border: '1px solid var(--surface0)' }}>
+          <span class="mono" style={{ width: 14, fontSize: 11.5, fontWeight: 700, color: 'var(--patina)' }}>
+            {i + 1}
+          </span>
+          <span class="grow" style={{ fontWeight: 600 }}>
+            {nameOf(v)}
+          </span>
+          <button type="button" class="icon-btn" aria-label={`Move ${nameOf(v)} up`} disabled={i === 0} onClick={() => void change(moveRule(list, i, -1))}>
+            <Chevron up />
+          </button>
+          <button type="button" class="icon-btn" aria-label={`Move ${nameOf(v)} down`} disabled={i === list.length - 1} onClick={() => void change(moveRule(list, i, 1))}>
+            <Chevron />
+          </button>
+        </li>
+      ))}
+    </ol>
   )
 }

@@ -295,3 +295,12 @@ test('saved comment rules a later version added are skipped, the rest kept', () 
   writeFileSync(file, JSON.stringify({ 'prBabysit.commentRules': [{ match: { labels: ['docs'] }, action: 'fix' }, known, { match: { authors: ['bob'] }, action: 'label' }] }))
   assert.deepEqual(load(file)['prBabysit.commentRules'], [known])
 })
+
+test('the approvals name order takes each of MR, ticket and branch once, in any order', () => {
+  const r = row('approvals.groupBy')
+  assert.deepEqual(r.default, ['mr', 'ticket', 'branch'])
+  assert.equal(valid(r, ['branch', 'mr', 'ticket']), true)
+  assert.equal(valid(r, ['mr', 'ticket']), false, 'all three')
+  assert.equal(valid(r, ['mr', 'mr', 'ticket']), false, 'each once')
+  assert.equal(valid(r, ['mr', 'ticket', 'agent']), false, 'only the three names')
+})

@@ -1,6 +1,6 @@
 export type Rule = { match: { authors: string[]; [k: string]: unknown }; action: string; [k: string]: unknown }
 
-export function moveRule(rules: readonly Rule[], i: number, by: -1 | 1): Rule[] {
+export function moveRule<T>(rules: readonly T[], i: number, by: -1 | 1): T[] {
   const j = i + by
   if (i < 0 || j < 0 || i >= rules.length || j >= rules.length) return [...rules]
   const out = [...rules]
