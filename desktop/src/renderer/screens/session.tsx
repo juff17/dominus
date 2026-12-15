@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, type PastAgent, type State, act, ago, ask, call, enc, go, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, D, type PastAgent, type State, act, ago, ask, call, enc, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
@@ -279,20 +279,12 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
   )
 }
 
-type TicketView = {
-  sessions: Record<string, { key: string; role: string; url: string | null }>
-  tickets: { key: string; title: string }[]
-}
-type TicketOf = { key: string; role: string; url: string | null; title: string }
+type TicketOf = { key: string; url: string | null }
 
 function useTicketOf(a: Agent): TicketOf | null {
-  const view = useApi<TicketView>('/v1/tickets')
-  const s = view.data?.sessions?.[a.id]
-  if (!s) return null
-  return { ...s, title: view.data?.tickets.find(t => t.key === s.key)?.title ?? '' }
+  const view = useApi<{ sessions: Record<string, TicketOf> }>('/v1/tickets')
+  return view.data?.sessions?.[a.id] ?? null
 }
-
-const ROLE: Record<string, string> = { work: 'worker', review: 'reviewer', test: 'tester' }
 
 function OpenRow({ icon, label, end, name, title, testId, onClick }: { icon: string; label: string; end?: string; name?: string; title?: string; testId?: string; onClick: () => void }) {
   return (
@@ -394,19 +386,6 @@ function Inspector({ a, ticket, ended, isDocked, open, close }: { a: Agent; tick
           </span>
         )}
       </div>
-      {ticket && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
-          <b>Ticket</b>
-          <button type="button" class="link" onClick={() => go({ screen: 'tickets', id: ticket.key })} style={{ color: 'var(--patina)', fontWeight: 600 }}>
-            {ticket.key} · {ROLE[ticket.role] ?? ticket.role}
-          </button>
-          {ticket.title && (
-            <span class="sub" style={{ fontSize: 12 }}>
-              {ticket.title}
-            </span>
-          )}
-        </div>
-      )}
     </aside>
   )
 }
