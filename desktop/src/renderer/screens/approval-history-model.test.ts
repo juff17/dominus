@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { type SettledApproval, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
+import { type SettledApproval, historyRows, resultOf, verdictOf, whenOf } from './approval-history-model.ts'
 
 const work = { repo: 'dominus', forge: 'github', mr: null, ticket: '', branch: 'start-note', base: 'main', worktree: '', agent: 'Start note' }
 const entry = (over: Partial<SettledApproval>): SettledApproval => ({
@@ -23,27 +23,53 @@ const entry = (over: Partial<SettledApproval>): SettledApproval => ({
   ...over,
 })
 
-test('work across repos is one list by its newest approval, a branch joins the PR it became', () => {
-  const pr = { ref: '#79', title: 'Start in one click', url: 'https://github.com/j/d/pull/79' }
-  const list = timelines(
+const ORDER = ['mr', 'ticket', 'branch'] as const
+const pr = (n: number, title = '') => ({ ref: `#${n}`, title, url: `https://github.com/j/d/pull/${n}` })
+const ids = (rows: ReturnType<typeof historyRows>, id: string) => rows.find(r => r.e.id === id)?.linked.events.map(e => e.id)
+
+test('rows go by time alone, so one PR comes back each time it was approved', () => {
+  const rows = historyRows(
     [
-      entry({ id: 'other', settledAt: 40, work: { ...work, repo: 'payments', branch: 'ledger' } }),
-      entry({ id: 'push', settledAt: 50, work: { ...work, mr: pr } }),
-      entry({ id: 'rejected-open', settledAt: 20, kind: 'open', outcome: 'rejected' }),
+      entry({ id: 'open-79', kind: 'open', settledAt: 10, work: { ...work, mr: pr(79, 'Start in one click') } }),
+      entry({ id: 'rebase-79', settledAt: 40, by: 'auto', work: { ...work, mr: pr(79) } }),
+      entry({ id: 'open-80', kind: 'open', settledAt: 30, work: { ...work, branch: 'ledger', mr: pr(80, 'Ledger') } }),
     ],
-    ['mr', 'ticket', 'branch'],
+    ORDER,
   )
-  assert.deepEqual(list.map(t => [t.repo, t.name, t.events.map(e => e.id)]), [
-    ['dominus', '#79 Start in one click', ['push', 'rejected-open']],
-    ['payments', 'ledger', ['other']],
-  ])
-  assert.deepEqual(list[0].counts, [{ outcome: 'done', n: 1 }, { outcome: 'rejected', n: 1 }])
-  assert.notEqual(list[0].key, list[1].key)
+  assert.deepEqual(rows.map(r => [r.e.id, r.name]), [['rebase-79', '#79 Start in one click'], ['open-80', '#80 Ledger'], ['open-79', '#79 Start in one click']])
+  assert.deepEqual(ids(rows, 'open-79'), ['rebase-79', 'open-79'])
 })
 
-test('one that failed and was tried again is two events with their own keys', () => {
-  const [t] = timelines([entry({ settledAt: 20 }), entry({ settledAt: 10, outcome: 'failed' })], ['mr', 'ticket', 'branch'])
-  assert.equal(new Set(t.events.map(eventKey)).size, 2)
+test('a ticket links its comments and PRs across repos, a branch joins the PR it became', () => {
+  const rows = historyRows(
+    [
+      entry({ id: 'comment', kind: 'jira', settledAt: 50, work: { ...work, repo: '', branch: '', ticket: 'TB-80' } }),
+      entry({ id: 'api', settledAt: 40, work: { ...work, branch: 'TB-80-api', ticket: 'TB-80', mr: pr(72, 'API') } }),
+      entry({ id: 'web', settledAt: 30, work: { ...work, repo: 'web', branch: 'TB-80-web', ticket: 'TB-80', mr: { ...pr(5, 'Web'), url: 'https://github.com/j/web/pull/5' } } }),
+      entry({ id: 'rejected-open', kind: 'open', outcome: 'rejected', settledAt: 20, work: { ...work, branch: 'TB-80-api' } }),
+      entry({ id: 'retry', kind: 'retry', settledAt: 10, work: { ...work, branch: 'main', mr: pr(72) } }),
+    ],
+    ORDER,
+  )
+  assert.deepEqual(ids(rows, 'comment'), ['comment', 'api', 'web', 'rejected-open', 'retry'])
+  const { name, prs } = rows[0].linked
+  assert.deepEqual([name, prs.map(p => p.ref)], ['TB-80', ['#72', '#5']])
+  assert.deepEqual(rows.map(r => [r.name, r.ticket]), [['TB-80', 'TB-80'], ['#72 API', 'TB-80'], ['#5 Web', 'TB-80'], ['TB-80', 'TB-80'], ['#72 API', 'TB-80']])
+})
+
+test('a shared branch links nothing, and an approval with no names joins its session only when that is one piece of work', () => {
+  const on = (id: string, n: number, agentId: string) => entry({ id, kind: 'retry', agentId, work: { ...work, branch: 'main', mr: pr(n) } })
+  const bare = (id: string, agentId: string | null) => entry({ id, agentId, work: { ...work, repo: '', branch: '', agent: '' } })
+  const rows = historyRows([on('a', 1, 's-1'), on('b', 2, 's-2'), on('c', 3, 's-2'), bare('one', 's-1'), bare('many', 's-2'), bare('none', null)], ORDER)
+  assert.deepEqual(ids(rows, 'a'), ['a', 'one'])
+  assert.deepEqual(ids(rows, 'b'), ['b'])
+  assert.deepEqual(ids(rows, 'many'), ['many'])
+  assert.deepEqual([ids(rows, 'none'), rows.find(r => r.e.id === 'none')?.name], [['none'], 'Other'])
+})
+
+test('one that failed and was tried again is two rows with their own keys', () => {
+  const rows = historyRows([entry({ settledAt: 20 }), entry({ settledAt: 10, outcome: 'failed' })], ORDER)
+  assert.equal(new Set(rows.map(r => r.key)).size, 2)
 })
 
 test('the verdict says who settled it, and a rejection says what did not happen', () => {

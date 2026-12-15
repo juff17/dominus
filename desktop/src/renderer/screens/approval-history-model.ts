@@ -1,4 +1,4 @@
-import { type NameField, type Work, groupWork } from '../worknames.ts'
+import { type NameField, type Work, fill, namesOf } from '../worknames.ts'
 
 export type Outcome = 'done' | 'rejected' | 'failed' | 'handed'
 export type SettledApproval = {
@@ -20,25 +20,73 @@ export type SettledApproval = {
 }
 export type ApprovalPage = { approvals: SettledApproval[]; total: number }
 
-export type Timeline = { key: string; repo: string; name: string; work: Work; events: SettledApproval[]; counts: { outcome: Outcome; n: number }[] }
-
-const ORDER: Outcome[] = ['done', 'rejected', 'failed', 'handed']
+type WorkMr = NonNullable<Work['mr']>
+type Linked = { name: string; work: Work; prs: WorkMr[]; events: SettledApproval[] }
+export type Row = { key: string; name: string; ticket: string; e: SettledApproval; linked: Linked }
 
 export const eventKey = (e: SettledApproval): string => `${e.id}:${e.settledAt}`
 
-export function timelines(approvals: readonly SettledApproval[], order: readonly NameField[]): Timeline[] {
-  return groupWork(approvals, order)
-    .flatMap(g =>
-      g.items.map(i => ({
-        key: `${g.repo}/${i.key}`,
-        repo: g.repo,
-        name: i.name || 'Other',
-        work: i.work,
-        events: [...i.rows].sort((a, b) => b.settledAt - a.settledAt),
-        counts: ORDER.map(outcome => ({ outcome, n: i.rows.filter(r => r.outcome === outcome).length })).filter(c => c.n),
-      })),
-    )
-    .sort((a, b) => b.events[0].settledAt - a.events[0].settledAt)
+const SHARED = new Set(['main', 'master', 'develop', 'trunk'])
+const mrKey = (w: Work, mr: WorkMr): string => `mr:${mr.url || w.repo + mr.ref}`
+
+function linksOf(e: SettledApproval): string[] {
+  const w = e.work
+  const isItsBranch = !w.mr || e.kind === 'push' || e.kind === 'open'
+  return [w.ticket ? `ticket:${w.ticket}` : '', w.mr ? mrKey(w, w.mr) : '', w.branch && isItsBranch && w.branch !== w.base && !SHARED.has(w.branch) ? `branch:${w.repo}/${w.branch}` : ''].filter(Boolean)
+}
+
+function groupsOf(approvals: readonly SettledApproval[]): SettledApproval[][] {
+  const byLink = new Map<string, SettledApproval[]>()
+  const groups = new Set<SettledApproval[]>()
+  const loose: SettledApproval[] = []
+  for (const e of approvals) {
+    const links = linksOf(e)
+    if (!links.length) {
+      loose.push(e)
+      continue
+    }
+    const old = new Set(links.flatMap(l => (byLink.has(l) ? [byLink.get(l) as SettledApproval[]] : [])))
+    const group = [...[...old].flat(), e]
+    for (const g of old) groups.delete(g)
+    groups.add(group)
+    for (const l of group.flatMap(linksOf)) byLink.set(l, group)
+  }
+  const linked = [...groups]
+  const bySession = new Map<string, SettledApproval[]>()
+  for (const e of loose) {
+    const own = e.agentId ? linked.filter(g => g.some(x => x.agentId === e.agentId)) : []
+    if (own.length === 1) own[0].push(e)
+    else bySession.set(e.agentId ?? e.id, [...(bySession.get(e.agentId ?? e.id) ?? []), e])
+  }
+  return [...linked, ...bySession.values()]
+}
+
+function linkedOf(group: readonly SettledApproval[], order: readonly NameField[]): Linked {
+  const events = [...group].sort((a, b) => b.settledAt - a.settledAt)
+  const prs = new Map<string, WorkMr>()
+  for (const { work: w } of events) {
+    if (!w.mr) continue
+    const was = prs.get(mrKey(w, w.mr))
+    prs.set(mrKey(w, w.mr), was?.title ? was : w.mr)
+  }
+  const work = events.map(e => e.work).reduce(fill)
+  const name = (prs.size > 1 && work.ticket) || namesOf(work, order).name || work.agent || 'Other'
+  return { name, work, prs: [...prs.values()], events }
+}
+
+function rowOf(e: SettledApproval, linked: Linked, order: readonly NameField[]): Row {
+  const { work: w } = e
+  const own = w.mr
+  const mr = own ? (linked.prs.find(p => mrKey(w, p) === mrKey(w, own)) ?? own) : linked.prs.length === 1 ? linked.prs[0] : null
+  const ticket = w.ticket || linked.work.ticket
+  return { key: eventKey(e), name: namesOf({ ...w, mr, ticket }, order).name || linked.name, ticket, e, linked }
+}
+
+export function historyRows(approvals: readonly SettledApproval[], order: readonly NameField[]): Row[] {
+  return groupsOf(approvals)
+    .map(g => linkedOf(g, order))
+    .flatMap(linked => linked.events.map(e => rowOf(e, linked, order)))
+    .sort((a, b) => b.e.settledAt - a.e.settledAt)
 }
 
 const APPROVED: Record<SettledApproval['by'], string> = { user: 'Approved by you', auto: 'Approved by a setting', agent: 'Approved by its agent' }

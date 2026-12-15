@@ -818,6 +818,9 @@ paths:
         tried again has two. Kept for 90 days across restarts, with the names
         of its PR, ticket, branch and agent as they were then. A proposal its
         agent withdrew or replaced, and a notice, leave no entry.
+        A PR linked on the tickets board has that ticket when its branch names
+        none. An approval found only in the hub's log has an id starting
+        `log-`, and no text or commits.
       tags: [Proposals]
       parameters:
         - { in: query, name: q, schema: { type: string }, description: "Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored" }

@@ -1,13 +1,16 @@
 import { existsSync } from 'node:fs'
 import { type Proposal, cleanProposal } from '../agents/proposals.ts'
-import { parsePrUrl } from '../core/forge.ts'
+import { forHost, parsePrUrl } from '../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { By } from './proposals/engine.ts'
-import type { Stored } from './proposals/types.ts'
+import { sameUrl } from './monitors/rows.ts'
+import { ticketIn } from './proposals/headline.ts'
+import type { HistoryEntry, Stored } from './proposals/types.ts'
 import type { ProposalSummary, Work } from './snapshot.ts'
+import type { Links } from './tickets/board.ts'
 
 export const KEEP_MS = 90 * 24 * 3600_000
 const MAX_KEPT = 5000
@@ -72,6 +75,58 @@ export function settledOf(stored: Stored, by: By, summaryOf: (p: Proposal) => Pr
   }
 }
 
+const SAME_SETTLE_MS = 1000
+const NOT_KEPT = "From the hub's log, which keeps no text or commits"
+const LOGGED: Record<string, string> = { push: 'Push or rebase', open: 'Open PR', retry: 'Retry job', manual: 'Run job', deploy: 'Deploy', move: 'Move commits', reply: 'Reply', comment: 'Comment', general: 'Comment', jira: 'Jira comment', worktree: 'Remove worktree' }
+
+function loggedWork(key: string, known: readonly SettledApproval[]): Work {
+  const bare = workFrom({})
+  const jira = /^jira:([A-Z][A-Z0-9_]*-\d+)$/.exec(key)
+  if (jira) return { ...bare, ticket: jira[1] }
+  const at = /^([^/]+)\/(.+?)(?:#(\d+)|@(.+)|\/pipelines\/\d+)$/.exec(key)
+  if (!at || key.startsWith('worktree:')) return bare
+  const [, host, project, number, branch = ''] = at
+  const forge = forHost(host)
+  const repo = project.split('/').at(-1) ?? project
+  const url = !number || !forge ? '' : `https://${host}/${project}/${forge === 'github' ? 'pull' : '-/merge_requests'}/${number}`
+  const same = known.find(e => (url ? sameUrl(e.work.mr?.url ?? '') === sameUrl(url) : branch && e.work.mr && e.work.repo === repo && e.work.branch === branch))
+  if (same) return { ...same.work, agent: '' }
+  return { ...bare, repo, forge: forge ?? '', mr: number ? { ref: `${forge === 'gitlab' ? '!' : '#'}${number}`, title: '', url } : null, ticket: ticketIn(branch), branch }
+}
+
+export function missedOf(logged: readonly HistoryEntry[], known: readonly SettledApproval[]): SettledApproval[] {
+  return logged.flatMap(l => {
+    const at = num(l.at)
+    const kind = str(l.kind)
+    const agentId = str(l.claude_session) || null
+    if (!at || !kind || known.some(e => e.kind === kind && e.agentId === agentId && Math.abs(e.settledAt - at) < SAME_SETTLE_MS)) return []
+    const work = loggedWork(str(l.pr), known)
+    return [
+      {
+        id: `log-${at}-${kind}`,
+        kind,
+        outcome: l.ok === true ? 'done' : 'failed',
+        by: l.auto === true ? 'auto' : 'user',
+        proposedAt: at,
+        settledAt: at,
+        title: [LOGGED[kind] ?? kind, str(l.name)].filter(Boolean).join(' · '),
+        message: NOT_KEPT,
+        url: work.mr?.url ?? '',
+        body: '',
+        isEdited: false,
+        thread: null,
+        commits: [],
+        agentId,
+        work,
+      },
+    ]
+  })
+}
+
+function ticketsByPr(links: Record<string, Links>): Map<string, string> {
+  return new Map(Object.entries(links).flatMap(([key, roles]) => Object.values(roles).flatMap(link => (link?.prs ?? []).map(p => [sameUrl(p.url), key] as const))))
+}
+
 function workFrom(v: unknown): Work {
   const w = rec(v)
   const mr = isRecord(w.mr) ? { ref: str(w.mr.ref), title: str(w.mr.title), url: str(w.mr.url) } : null
@@ -109,7 +164,7 @@ const matches = (e: SettledApproval, q: string): boolean => {
   return [e.title, e.message, e.body, e.outcome, w.repo, w.mr?.ref, w.mr?.title, w.ticket, w.branch, w.agent, ...e.commits.map(c => c.subject)].some(s => s?.toLowerCase().includes(q))
 }
 
-type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
+type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number; links?: () => Record<string, Links> }
 
 export type ApprovalHistory = {
   isNew: () => boolean
@@ -133,6 +188,14 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
     return cached.all
   }
 
+  function withTickets(all: readonly SettledApproval[]): SettledApproval[] {
+    const tickets = ticketsByPr(w.links?.() ?? {})
+    return all.map(e => {
+      const ticket = e.work.ticket || !e.work.mr ? '' : tickets.get(sameUrl(e.work.mr.url))
+      return ticket ? { ...e, work: { ...e.work, ticket } } : e
+    })
+  }
+
   return {
     isNew: () => !existsSync(w.file),
     add: entries =>
@@ -144,7 +207,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
       }),
     list: (q = '', limit = MAX_KEPT) => {
       const needle = q.trim().toLowerCase()
-      const found = kept(read()).filter(e => !needle || matches(e, needle))
+      const found = withTickets(kept(read())).filter(e => !needle || matches(e, needle))
       return { approvals: found.slice(0, limit), total: found.length }
     },
     version: () => fileVersion(w.file),

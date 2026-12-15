@@ -21,7 +21,7 @@ export const worktreeName = (w: Work): string => {
   return name && name !== w.branch && name !== w.branch.replaceAll('/', '-') ? name : ''
 }
 
-const fill = (a: Work, b: Work): Work => ({
+export const fill = (a: Work, b: Work): Work => ({
   repo: a.repo || b.repo,
   forge: a.forge || b.forge,
   mr: a.mr ? { ...a.mr, title: a.mr.title || (b.mr?.ref === a.mr.ref ? b.mr.title : ''), url: a.mr.url || (b.mr?.ref === a.mr.ref ? b.mr.url : '') } : b.mr,

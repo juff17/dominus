@@ -78,7 +78,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...agentRoutes(ctx, agents),
     ...changeRoutes(ctx),
     ...proposalRoutes(ctx),
-    ...approvalHistoryRoutes(ctx),
+    ...approvalHistoryRoutes(ctx, () => tickets.m.links),
     ...monitorRoutes(ctx, monitors),
     ...draftRoutes(ctx, drafts),
     ...ticketRoutes(ctx, tickets, ticketTrail, reopenWorld(ctx)),

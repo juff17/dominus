@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'approval-history-'))
 
-const { KEEP_MS, approvalHistory, settledOf } = await import('./approval-history.ts')
+const { KEEP_MS, approvalHistory, missedOf, settledOf } = await import('./approval-history.ts')
 const { summary } = await import('./snapshot.ts')
 type SettledApproval = import('./approval-history.ts').SettledApproval
 type Stored = import('./proposals/types.ts').Stored
@@ -46,7 +46,7 @@ const settled = (over: Record<string, unknown> = {}): SettledApproval => {
 function store(now = () => NOW) {
   const dir = mkdtempSync(join(tmpdir(), 'approval-history-store-'))
   const file = join(dir, 'approval-history.json')
-  return { file, open: () => approvalHistory({ file, log, now }), done: () => rmSync(dir, { recursive: true, force: true }) }
+  return { file, open: (links = {}) => approvalHistory({ file, log, now, links: () => links }), done: () => rmSync(dir, { recursive: true, force: true }) }
 }
 
 test('a settled push keeps its work, its result and which commits were dropped', () => {
@@ -128,6 +128,53 @@ test('a broken or tampered file reads as what is still good in it', () => {
     writeFileSync(s.file, JSON.stringify({ approvals: [null, { id: 'x' }, { id: 'y', outcome: 'done', settledAt: NOW, by: 'root', work: 3, commits: [1], body: {} }] }))
     const { approvals } = s.open().list()
     assert.deepEqual(approvals.map(e => [e.id, e.by, e.body, e.commits, e.work.mr]), [['y', 'user', '', [], null]])
+  } finally {
+    s.done()
+  }
+})
+
+test('what the log has and the history does not is filled in once, auto approved ones too', () => {
+  const s = store()
+  try {
+    const past = s.open()
+    past.add([settled()])
+    const line = { at: NOW + 3, pr: 'github.com/jl/gad#77', kind: 'push', job: null, name: null, ok: true, auto: false, claude_session: 's-1' }
+    const logged = [line, { ...line, at: NOW - 9000, auto: true }, { ...line, at: NOW - 8000, kind: 'retry', name: 'unit', ok: false }, { at: 'x', kind: 5 } as object]
+    past.add(missedOf(logged, past.list().approvals))
+    const { approvals } = past.list()
+    assert.deepEqual(approvals.map(e => [e.title, e.by, e.outcome, e.work.mr?.ref, e.work.ticket]), [
+      ['Push · 1 commit', 'user', 'done', '#77', 'TB-61'],
+      ['Retry job · unit', 'user', 'failed', '#77', 'TB-61'],
+      ['Push or rebase', 'auto', 'done', '#77', 'TB-61'],
+    ])
+    assert.deepEqual(missedOf(logged, approvals), [])
+  } finally {
+    s.done()
+  }
+})
+
+test('a logged approval of unknown work is named from its key', () => {
+  const of = (pr: string) => {
+    const [e] = missedOf([{ at: NOW, kind: 'push', pr, ok: true }], [])
+    return [e.work.repo, e.work.mr?.ref, e.work.mr?.url, e.work.branch, e.work.ticket]
+  }
+  assert.deepEqual(of('github.com/jl/gad#7'), ['gad', '#7', 'https://github.com/jl/gad/pull/7', '', ''])
+  assert.deepEqual(of('gitlab.com/a/b/gad#7'), ['gad', '!7', 'https://gitlab.com/a/b/gad/-/merge_requests/7', '', ''])
+  assert.deepEqual(of('github.com/jl/gad@TB-9-x'), ['gad', undefined, undefined, 'TB-9-x', 'TB-9'])
+  assert.deepEqual(of('github.com/jl/gad/pipelines/5'), ['gad', undefined, undefined, '', ''])
+  assert.deepEqual(of('jira:TB-9'), ['', undefined, undefined, '', 'TB-9'])
+  assert.deepEqual(of('worktree:/home/jl/gad@x'), ['', undefined, undefined, '', ''])
+})
+
+test("a PR the tickets board links takes its ticket when the branch doesn't name one", () => {
+  const s = store()
+  try {
+    const url = 'https://github.com/jl/gad/pull/77'
+    const prs = [{ url, ref: '#77', repo: 'jl/gad', number: 77, title: '', forge: 'gh' as const, host: 'github.com', state: 'open' as const, at: NOW }]
+    const past = s.open({ 'TB-5': { work: { name: 'x', at: NOW, prs } } })
+    past.add([settled({ branch: 'retry' }), settled({ id: '2-push' })])
+    assert.deepEqual(past.list().approvals.map(e => e.work.ticket), ['TB-5', 'TB-61'])
+    assert.equal(past.list('tb-5').total, 1)
   } finally {
     s.done()
   }
