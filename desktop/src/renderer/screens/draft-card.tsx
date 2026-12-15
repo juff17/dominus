@@ -217,7 +217,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
           <aside aria-label="Details" style={{ width: 300, flexShrink: 0, overflowX: 'hidden', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16, padding: 18, borderLeft: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <button type="button" class="b b-fill" style={{ height: 34, fontSize: 13 }} disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
+                <button type="button" class="b b-fill" style={{ height: 34, fontSize: 13, justifyContent: 'center' }} disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
                   {isBusy ? 'Filing…' : d.refused ? 'Submit again' : 'Submit to Jira'}
                 </button>
                 <span class="sub" style={{ fontSize: 11.5 }}>
