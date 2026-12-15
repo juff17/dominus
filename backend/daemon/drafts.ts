@@ -13,7 +13,7 @@ import { picture, typeOf } from '../services/proposals/jira.ts'
 import { startInBackground } from '../services/launch.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, draftsService } from '../services/tickets/draft-service.ts'
-import { DRAFT_ID, type DraftFields, DraftRefused, type DraftStore, NOTE_MOST, draftStore } from '../services/tickets/drafts.ts'
+import { DRAFT_ID, type DraftFields, DraftRefused, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
 import { ticketsDir } from '../services/tickets/service.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { servicesOf } from './agents.ts'
@@ -207,7 +207,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
         })
         if (saved.state === 'ready' && was !== 'ready') {
           try {
-            writeNote('Ticket draft ready to review', saved.versions.at(-1)?.title ?? id, { session: caller.id, pane: caller.pane?.pane ?? '', pid: caller.pid })
+            writeNote('Ticket draft ready to review', current(saved)?.title ?? id, { session: caller.id, pane: caller.pane?.pane ?? '', pid: caller.pid })
           } catch (err) {
             ctx.log.warn('draft note not written', { id, err: errorMessage(err) })
           }
@@ -223,9 +223,10 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
       const o = objectBody(await req.body())
       const text = str(o, 'text', { required: true }) ?? ''
       if (text.length > NOTE_MOST) throw invalid('text', `a note is at most ${NOTE_MOST} characters`)
+      const version = o.version === undefined ? undefined : versionOf(o)
       return ctx.act(req, 'draft note', { id }, async () => {
         try {
-          const r = await d.note(id, text, str(o, 'quote') || undefined, str(o, 'replyTo') || undefined)
+          const r = await d.note(id, { text, quote: str(o, 'quote') || undefined, replyTo: str(o, 'replyTo') || undefined, version })
           return r.ok ? { isOk: true, message: 'Sent to the writer' } : { isOk: false, message: r.err }
         } catch (err) {
           if (err instanceof DraftRefused) return { isOk: false, message: err.message }

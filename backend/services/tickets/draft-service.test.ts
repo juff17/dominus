@@ -98,12 +98,12 @@ test('a note goes to the writer while it listens, and starts a new writer once i
   agents.push(bg('job1'))
   svc.listen(id)
   assert.equal(svc.view(svc.get(id)).writer.state, 'waiting')
-  assert.ok((await svc.note(id, 'split it')).ok)
+  assert.ok((await svc.note(id, { text: 'split it' })).ok)
   assert.equal(started.length, 1)
   tick(60_000)
   agents[0] = bg('job1', 'done')
   assert.equal(svc.view(svc.get(id)).writer.state, 'ended')
-  assert.ok((await svc.note(id, 'and shorter')).ok)
+  assert.ok((await svc.note(id, { text: 'and shorter' })).ok)
   assert.equal(started.length, 2)
   assert.equal(started[1].revise, true)
   assert.match(launch(started[1]).argv.at(-1) ?? '', /revise draft [\s\S]*\nOpen notes: 2\. Read them with get_ticket_draft\./)
@@ -131,6 +131,21 @@ test('filing sends the current version to the active sprint, with images in plac
   assert.equal(svc.get(id).state, 'filed')
   assert.equal(svc.get(id).filed?.key, 'TB-71')
   assert.throws(() => svc.edit(id, { body: 'x', version: 1 }), /filed as TB-71/)
+})
+
+test('a note from an older version gives the writer that version, and filing sends it', async () => {
+  const { svc, filed } = world()
+  const made = await svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  const id = made.value.id
+  svc.saveFromAgent(id, bg('job1'), { title: 'One', body: 'one', version: 0, fields: { type: '10012' } })
+  svc.saveFromAgent(id, bg('job1'), { title: 'Two', body: 'two', version: 1 })
+  assert.ok((await svc.note(id, { text: 'shorter', version: 1 })).ok)
+  const v = svc.view(svc.get(id))
+  assert.deepEqual([v.version, v.label, v.title, v.body], [1, '1', 'One', 'one'])
+  assert.deepEqual(v.versions.map(x => [x.label, x.from]), [['1', 0], ['2', 1]])
+  assert.ok((await svc.file(id, 1)).ok)
+  assert.equal(filed[0].title, 'One')
 })
 
 test('a refusal keeps the draft with the tracker’s reason, and Backlog files without a sprint', async () => {
@@ -162,7 +177,7 @@ test('filing marks every writer to close only when the setting is on; a refusal 
     const id = made.value.id
     svc.saveFromAgent(id, bg('job1'), { title: 'T', body: 'b', version: 0, fields: { type: 'Story' } })
     tick(60_000)
-    assert.ok((await svc.note(id, 'shorter')).ok)
+    assert.ok((await svc.note(id, { text: 'shorter' })).ok)
     await svc.file(id, 1)
     return svc.get(id).closing.map(l => l.jobId)
   }

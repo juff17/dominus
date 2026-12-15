@@ -6,7 +6,7 @@ import { Shots } from './shots.tsx'
 import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
 import { Markdown } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
-import { historyOf, madeBy, nextMajor, threadsOf } from './draft-threads.ts'
+import { historyOf, madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
 import { unitsOf } from '../markdown.ts'
 
 export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
@@ -27,13 +27,6 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const [busy, once] = useOnce()
   const box = useRef<HTMLTextAreaElement>(null)
   const text = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const el = text.current
-    if (!el || isFiled) return
-    const pick = () => setQuote(was => (window.getSelection()?.toString() ?? '').trim().slice(0, 1000) || was)
-    el.addEventListener('mouseup', pick)
-    return () => el.removeEventListener('mouseup', pick)
-  }, [isFiled, view, d.version])
   const isDirty = title !== d.title || body !== d.body
   useEffect(() => {
     if (!isDirty || base !== d.version) {
@@ -52,7 +45,14 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
   const fetched = useApi<PastVersion>(viewing ? versionPath(viewing) : null).data
   const past = fetched && fetched.n === viewing ? fetched : null
-  const priorN = at > 0 ? d.versions[at - 1].n : null
+  useEffect(() => {
+    const el = text.current
+    if (!el || isFiled) return
+    const pick = () => setQuote(was => (window.getSelection()?.toString() ?? '').trim().slice(0, 1000) || was)
+    el.addEventListener('mouseup', pick)
+    return () => el.removeEventListener('mouseup', pick)
+  }, [isFiled, view, d.version, viewing, past?.n])
+  const priorN = version?.from || null
   const prior = useApi<PastVersion>(priorN ? versionPath(priorN) : null).data
   const shownBody = viewing ? past?.body : d.body
   const before = useMemo(() => (version && prior ? unitsOf(prior.body) : null), [version?.n, prior?.body])
@@ -68,7 +68,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   useEffect(() => {
     const was = latest.current
     latest.current = d.version
-    setShown(s => (s?.n === was && was !== d.version ? null : s))
+    if (was !== d.version) setShown(s => (s?.n === was || s?.n === d.version ? null : s))
   }, [d.version])
   useEffect(() => {
     if (!flashed) return
@@ -78,11 +78,14 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   }, [flashed])
   const show = (n: number) => {
     isJumping.current = true
+    setQuote('')
     setView('preview')
     setShown({ n })
   }
   const threads = threadsOf(d)
-  const notesThen = viewing ? threadsOf(d, viewing) : threads
+  const notesThen = threadsOf(d, version?.n ?? d.version)
+  const from = viewing ? { version: viewing } : {}
+  const stuck = !viewing ? '' : d.notes.some(n => !n.answered) ? `The agent is still answering your note on v${d.label}` : isDirty ? `Save or revert your edit of v${d.label} first` : ''
   const whyOf = (v: Draft['versions'][number]) => (v.by === 'you' ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
   const cause = version ? madeBy(threads, version.n) : undefined
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
@@ -92,16 +95,16 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const send = () =>
     void once(async () => {
       if (!note.trim()) return
-      const r = await act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text: note, ...(quote ? { quote } : {}) })
+      const r = await act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text: note, ...(quote ? { quote } : {}), ...from })
       if (r.isOk) {
         setNote('')
         setQuote('')
-        setShown(null)
+        if (!viewing) setShown(null)
       }
     })
   const reply = async (replyTo: string, text: string): Promise<boolean> => {
-    const r = await once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text, replyTo }))
-    if (r?.isOk) setShown(null)
+    const r = await once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/notes`, { text, replyTo, ...from }))
+    if (r?.isOk && !viewing) setShown(null)
     return r?.isOk === true
   }
   const restore = () =>
@@ -110,6 +113,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
       const r = await act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, title: past.title, body: past.body })
       if (r.isOk) setShown(null)
     })
+  const which = d.versions.length > 1 ? ` v${d.label}` : ''
   const file = () => void once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version }))
   const discard = () =>
     void once(async () => {
@@ -175,7 +179,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {version && (
               <div style={{ position: 'sticky', top: 0, zIndex: 1, flexShrink: 0, display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)', boxShadow: '0 -18px 0 var(--base)' }}>
                 <span class="grow" style={{ fontSize: 12 }}>
-                  {viewing ? `Viewing v${version.label}, an older version. The latest is v${d.label}.` : !priorN ? `v${version.label} is the first version.` : `Showing what changed in v${version.label}.`}
+                  {viewing ? `Viewing v${version.label}. The current version is v${d.label}.${isFiled ? '' : ` From here, a reply makes v${nextMinor(d.versions, version.label)} and a new note makes v${nextMajor(d.versions)}.`}` : !priorN ? `v${version.label} is the first version.` : `Showing what changed in v${version.label}.`}
                   {isNothingNew ? ' It added no new text to the body.' : ''}
                 </span>
                 {cause && (
@@ -183,12 +187,19 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                     See the note
                   </button>
                 )}
-                <button type="button" class="b b-line" onClick={() => setShown(null)}>
-                  {viewing ? 'Back to latest' : 'Hide changes'}
+                <button
+                  type="button"
+                  class="b b-line"
+                  onClick={() => {
+                    setShown(null)
+                    if (viewing) setQuote('')
+                  }}
+                >
+                  {viewing ? `Back to v${d.label}` : 'Hide changes'}
                 </button>
                 {viewing && !isFiled && (
                   <button type="button" class="b b-fill" disabled={busy || isBusy || !past || isDirty} onClick={restore} title={isDirty ? 'Save or revert your edit first' : undefined}>
-                    Restore as v{nextMajor(d.label)}
+                    Restore as v{nextMajor(d.versions)}
                   </button>
                 )}
               </div>
@@ -197,7 +208,9 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               past ? (
                 <>
                   <h2 style={{ fontSize: 20, lineHeight: '27px' }}>{past.title}</h2>
-                  <Markdown text={past.body} d={d} before={before} />
+                  <div ref={text}>
+                    <Markdown text={past.body} d={d} before={before} />
+                  </div>
                 </>
               ) : (
                 <Empty>Loading v{version?.label}…</Empty>
@@ -212,7 +225,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
                     <span style={{ color: 'var(--yellow)' }}>●</span>
                     <span class="grow" style={{ fontSize: 12 }}>
-                      Your edit, not saved. Saving makes it v{nextMajor(d.label)}.{base !== d.version ? ' The agent saved a newer version since you began.' : ''}
+                      Your edit, not saved. Saving makes it v{nextMajor(d.versions)}.{base !== d.version ? ' The agent saved a newer version since you began.' : ''}
                     </span>
                     <button
                       type="button"
@@ -240,7 +253,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               </>
             )}
             {d.images.length > 0 && <Shots paths={d.images} src={n => `/v1/tickets/drafts/${enc(d.id)}/images/${n}`} label="Images" />}
-            <Notes threads={notesThen} at={viewing ? (version?.label ?? '') : ''} isClosed={isFiled} canReply={!isFiled && !isBusy} busy={busy} flashed={flashed} reply={reply} show={show} />
+            <Notes threads={notesThen} at={viewing ? (version?.label ?? '') : ''} isClosed={isFiled} canReply={!isFiled && !isBusy && !stuck} busy={busy} flashed={flashed} reply={reply} show={show} />
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 {quote && (
@@ -260,8 +273,8 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                     send()
                   }}
                 >
-                  <input class="field grow" aria-label="Note to the agent" placeholder={quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft'} value={note} onInput={e => setNote((e.target as HTMLInputElement).value)} style={{ color: 'var(--text)' }} />
-                  <button type="submit" class="b b-line" disabled={busy || !note.trim()}>
+                  <input class="field grow" aria-label="Note to the agent" disabled={!!stuck} placeholder={stuck || (quote ? 'What should change in the selected part?' : 'Ask the agent to change something in the draft')} value={note} onInput={e => setNote((e.target as HTMLInputElement).value)} style={{ color: 'var(--text)' }} />
+                  <button type="submit" class="b b-line" disabled={busy || !!stuck || !note.trim()}>
                     Send
                   </button>
                 </form>
@@ -272,7 +285,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
             {!isFiled && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                 <button type="button" class="b b-fill" style={{ height: 34, fontSize: 13, justifyContent: 'center' }} disabled={busy || isBusy || !d.version || isDirty} onClick={file} title={isDirty ? 'Save or revert your edit first' : undefined}>
-                  {isBusy ? 'Filing…' : d.refused ? 'Submit again' : 'Submit to Jira'}
+                  {isBusy ? 'Filing…' : d.refused ? `Submit${which} again` : `Submit${which} to Jira`}
                 </button>
                 <span class="sub" style={{ fontSize: 11.5 }}>
                   Files it on {d.board.name}, in {sprintName(d.fields.sprint)}, with its images. Nothing is sent before you press it.

@@ -85,6 +85,7 @@ export function Notes({ threads, at, isClosed, canReply, busy, flashed, reply, s
             </div>
           ))}
           {canReply &&
+            t.canReply &&
             (open === t.id ? (
               <Reply busy={busy} send={text => reply(t.id, text)} close={() => setOpen('')} />
             ) : (

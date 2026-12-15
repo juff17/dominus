@@ -8,7 +8,7 @@ const OPS = {
 
 const DRAFT = prop('The draft id, as your prompt gives it', { pattern: '^d[a-z0-9]{6,24}$' })
 
-const REPLIES = 'A note with replyTo carries on the thread of that note, or of your message on that version (v2 is version 2): read the whole thread and change only what the reply asks. If it needs no change, save the same title and body with your answer in reply, and no new version is made.'
+const REPLIES = 'A note with replyTo carries on the thread of that note, or of your message on that version (v2 is version 2): read the whole thread and change only what the reply asks. If it needs no change, save the same title and body with your answer in reply, and no new version is made. The user can go back to an earlier version and send a note from there: the title and body you read are then that version, so revise them as they are and bring nothing back from later versions.'
 
 type DraftSeen = { state?: string; notes?: { answered?: unknown }[] }
 

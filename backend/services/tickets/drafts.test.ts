@@ -43,7 +43,7 @@ test('a save on a stale version is refused, so the agent keeps the user’s edit
 
 test('a note sends the draft to revising until a save answers it', () => {
   const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
-  const { draft, note } = addNote(v1, ' split it ', ' the second bullet ', NOW + 1)
+  const { draft, note } = addNote(v1, { text: ' split it ', quote: ' the second bullet ' }, NOW + 1)
   assert.equal(draft.state, 'revising')
   assert.equal(note.text, 'split it')
   assert.equal(note.quote, 'the second bullet')
@@ -57,7 +57,7 @@ test('a note sends the draft to revising until a save answers it', () => {
 test('a save that answers only replies makes a minor version, and anything else a major one', () => {
   let d = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, why: 'first draft' }, NOW)
   const say = (text: string, replyTo?: string) => {
-    const r = addNote(d, text, undefined, NOW + 1, replyTo)
+    const r = addNote(d, { text, replyTo }, NOW + 1)
     d = r.draft
     return r.note.id
   }
@@ -73,27 +73,63 @@ test('a save that answers only replies makes a minor version, and anything else 
   const second = say('short form', first)
   assert.equal(d.notes.at(-1)?.replyTo, root)
   save('b4', second)
-  d = editByUser(d, { body: 'mine', version: 5 }, NOW + 3)
-  save('b6', say('and this', root), say('a new thing'))
-  save('b7', say('old thread', root))
-  assert.deepEqual(labelsOf(d.versions), ['1', '1.1', '2', '2.1', '2.2', '3', '4', '4.1'])
+  save('b5', say('and this', root), say('a new thing'))
+  save('b6', say('same thread', root))
+  d = editByUser(d, { body: 'mine', version: 7 }, NOW + 3)
+  assert.deepEqual(labelsOf(d.versions), ['1', '1.1', '2', '2.1', '2.2', '3', '3.1', '4'])
   assert.deepEqual(d.versions.map(v => v.n), [1, 2, 3, 4, 5, 6, 7, 8])
   assert.deepEqual(draftOf(JSON.parse(JSON.stringify(d))), d)
 })
 
 test('a reply answered with the same title and body makes no version', () => {
   const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, why: 'is it right?' }, NOW)
-  const { draft, note } = addNote(v1, 'yes', undefined, NOW + 1, 'v1')
+  const { draft, note } = addNote(v1, { text: 'yes', replyTo: 'v1' }, NOW + 1)
   const d = saveByAgent(draft, { title: 'T', body: 'b', version: 1, answering: [note.id], reply: 'kept it' }, NOW + 2)
   assert.equal(d.state, 'ready')
   assert.equal(d.versions.length, 1)
   assert.deepEqual(d.notes[0].answered, { at: NOW + 2, version: 1, reply: 'kept it' })
 })
 
+test('a thread takes replies only on its own version, and a reply from v1 makes v1.1 after v2 exists', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'one', version: 0, why: 'first draft' }, NOW)
+  const asked = addNote(v1, { text: 'enhance it' }, NOW + 1)
+  const v2 = saveByAgent(asked.draft, { title: 'T2', body: 'two', version: 1, answering: [asked.note.id] }, NOW + 2)
+  refused(() => addNote(v2, { text: 'x', replyTo: 'v1' }, NOW + 3), 'invalid')
+  refused(() => addNote(v2, { text: 'x', replyTo: asked.note.id, version: 1 }, NOW + 3), 'invalid')
+  refused(() => addNote(v2, { text: 'x', version: 9 }, NOW + 3), 'invalid')
+
+  const back = addNote(v2, { text: 'shorter', replyTo: 'v1', version: 1 }, NOW + 3)
+  assert.deepEqual([currentLabel(back.draft), current(back.draft)?.body], ['1', 'one'])
+  assert.deepEqual(draftOf(JSON.parse(JSON.stringify(back.draft))), back.draft)
+  refused(() => addNote(back.draft, { text: 'x', version: 2 }, NOW + 4), 'revising')
+  refused(() => saveByAgent(back.draft, { title: 'T', body: 'x', version: 2 }, NOW + 4), 'stale')
+  const minor = saveByAgent(back.draft, { title: 'T', body: 'on', version: 1, answering: [back.note.id] }, NOW + 4)
+  assert.deepEqual(labelsOf(minor.versions), ['1', '2', '1.1'])
+  assert.deepEqual([currentLabel(minor), current(minor)?.from, minor.head], ['1.1', 1, undefined])
+
+  const more = addNote(minor, { text: 'add a table' }, NOW + 5)
+  const v3 = saveByAgent(more.draft, { title: 'T', body: 'on + table', version: 3, answering: [more.note.id] }, NOW + 6)
+  assert.deepEqual(labelsOf(v3.versions), ['1', '2', '1.1', '3'])
+  const again = addNote(v3, { text: 'and this', replyTo: 'v1', version: 1 }, NOW + 7)
+  const v12 = saveByAgent(again.draft, { title: 'T', body: 'o', version: 1, answering: [again.note.id] }, NOW + 8)
+  assert.deepEqual(labelsOf(v12.versions), ['1', '2', '1.1', '3', '1.2'])
+  assert.deepEqual(draftOf(JSON.parse(JSON.stringify(v12))), v12)
+})
+
+test('an answer with no change stays on the version it was asked from, and your edit there makes the next major one', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'one', version: 0, why: 'first draft' }, NOW)
+  const v2 = editByUser(v1, { body: 'two', version: 1 }, NOW + 1)
+  const { draft, note } = addNote(v2, { text: 'why?', replyTo: 'v1', version: 1 }, NOW + 2)
+  const kept = saveByAgent(draft, { title: 'T', body: 'one', version: 1, answering: [note.id], reply: 'because' }, NOW + 3)
+  assert.deepEqual([kept.versions.length, currentLabel(kept)], [2, '1'])
+  const v3 = editByUser(kept, { body: 'three', version: 1 }, NOW + 4)
+  assert.deepEqual([currentLabel(v3), current(v3)?.n, current(v3)?.from, v3.head], ['3', 3, 1, undefined])
+})
+
 test('a reply to a note or version that is not there is refused', () => {
   const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
   const v2 = editByUser(v1, { body: 'mine', version: 1 }, NOW + 1)
-  for (const gone of ['nope', 'v2', 'v9']) refused(() => addNote(v2, 'x', undefined, NOW + 2, gone), 'invalid')
+  for (const gone of ['nope', 'v2', 'v9']) refused(() => addNote(v2, { text: 'x', replyTo: gone }, NOW + 2), 'invalid')
 })
 
 test('an edit with only fields keeps the version, and a refused draft is ready again', () => {
@@ -111,7 +147,7 @@ test('a filed draft refuses every change', () => {
   const f = filedOk(startFiling(v1, 1, NOW), { key: 'TB-71', url: 'u', at: NOW, attached: 1 })
   assert.equal(f.state, 'filed')
   refused(() => editByUser(f, { body: 'x', version: 1 }, NOW), 'filed')
-  refused(() => addNote(f, 'x', undefined, NOW), 'filed')
+  refused(() => addNote(f, { text: 'x' }, NOW), 'filed')
   refused(() => saveByAgent(f, { title: 'T', body: 'x', version: 1 }, NOW), 'filed')
 })
 

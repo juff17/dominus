@@ -60,7 +60,10 @@ MCP server or CLI: only the user files it, from the desktop app.
    `answering`, and wait again. A note with `replyTo` is the user's reply in a
    thread, to an earlier note or to your message on a version: read the whole
    thread, and change only what the reply asks. If it needs no change, save the
-   same title and body with your answer in `reply`. Stop when it says the draft is filed or gone.
+   same title and body with your answer in `reply`. The user can go back to an
+   earlier version and send a note from there: the title and body you read are
+   then that version, so revise them as they are and bring nothing back from
+   later versions. Stop when it says the draft is filed or gone.
 
 The body is Markdown and is filed as Jira shows it: headings, bold, italics,
 bullet and numbered lists, tables, inline code, code blocks and links. Keep to
