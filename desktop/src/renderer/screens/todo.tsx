@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks'
-import { type Agent, act, ago, call, enc, home, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Agent, act, ago, call, enc, onlyOne, openAgent, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, Pick, Seg, Thumbs, usePasted } from '../ui.tsx'
 import { type Editable, TodoForm } from './todoform.tsx'
 
@@ -17,7 +17,6 @@ export function TodoScreen() {
   const { route, lastAgent } = useNav()
   const { data, reload } = useApi<List>('/v1/todos')
   const [busy, once] = useOnce()
-  const [scope, setScope] = useState<'all' | 'repo'>('all')
   const [by, setBy] = useState<'category' | 'repo'>('category')
   const [text, setText] = useState('')
   const { images, paste, remove, clear } = usePasted('todo')
@@ -32,9 +31,8 @@ export function TodoScreen() {
   const here = snapshot?.agents.find(a => a.id === (route.agentId ?? lastAgent))?.cwd ?? snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? ''
   const holds = (t: Todo) => t.root && (here === t.root || (t.repo !== 'none' && here.startsWith(`${t.root}/`)))
   const hereRoot = data.todos.filter(holds).map(t => t.root).sort((x, y) => y.length - x.length)[0] ?? here
-  const inScope = data.todos.filter(t => scope === 'all' || t.root === hereRoot)
-  const open = inScope.filter(t => !t.doneAt)
-  const doneToday = inScope.filter(t => t.doneAt && t.doneAt >= startOfDay())
+  const open = data.todos.filter(t => !t.doneAt)
+  const doneToday = data.todos.filter(t => t.doneAt && t.doneAt >= startOfDay())
   const groups = new Map<string, Todo[]>()
   for (const t of open) {
     const g = t.filing ? 'filing' : by === 'category' ? t.category : t.repo
@@ -124,11 +122,8 @@ export function TodoScreen() {
     <main class="main" aria-label="Todo">
       <header class="head">
         <h1>Todo</h1>
-        <span class="sub">
-          {open.length} open · {scope === 'all' ? 'all repos' : home(hereRoot)}
-        </span>
+        <span class="sub">{open.length} open</span>
         <span class="grow" />
-        <Seg label="Scope" value={scope} options={['all', 'repo'] as const} names={{ all: 'All repos', repo: 'This repo' }} onChange={setScope} />
         <Seg label="Group by" value={by} options={['category', 'repo'] as const} names={{ category: 'By category', repo: 'By repo' }} onChange={setBy} />
       </header>
       <form
