@@ -56,6 +56,7 @@
         "where": "What agents may do for you. Ask me: it waits for you in Approvals. Agent decides: the agent that asked approves it. Automatically: it happens right away.",
         "heads": {
           "list": "List",
+          "review": "Review",
           "autoApprove": "Auto-approve",
           "notes": "Notes"
         },
@@ -366,6 +367,10 @@
           "ticket": "Ticket",
           "branch": "Branch"
         }
+      },
+      "approvals.requireViewed": {
+        "label": "View every file before a push",
+        "sub": "**On**: a push, or opening a PR or MR, can be approved only once every changed file is ticked Viewed.\n**Off**: it can be approved right away, and the Viewed ticks are optional"
       },
       "approvals.worktree": {
         "label": "Delete a worktree with unsaved work",
