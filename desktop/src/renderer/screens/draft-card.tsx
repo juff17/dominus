@@ -160,7 +160,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
           </button>
         </header>
         <div style={{ flex: 1, minHeight: 0, display: 'flex' }}>
-          <div ref={pane} style={{ flex: 1, minWidth: 0, overflow: 'auto', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div ref={pane} style={{ flex: 1, minWidth: 0, overflow: 'auto', overflowWrap: 'anywhere', padding: '18px 26px 22px', display: 'flex', flexDirection: 'column', gap: 14 }}>
             {d.refused && (
               <div role="alert" data-refused style={{ display: 'flex', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'rgba(242, 100, 126, 0.1)', border: '1px solid rgba(242, 100, 126, 0.45)' }}>
                 <span style={{ color: 'var(--red)', fontWeight: 700 }}>✗</span>

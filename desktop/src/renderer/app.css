@@ -143,6 +143,7 @@ select.field.rule-pick { width: 100%; }
 .tip .chip { max-width: 100%; min-width: 0; }
 .tip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
 .clamp2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.clamp4 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: anywhere; }
 .strip { flex-shrink: 0; max-height: 30%; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--mantle); }
 .strip-rows { min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .mon-row { display: grid; grid-template-columns: 130px 56px minmax(0, 1.1fr) minmax(0, 2fr) 90px 150px; align-items: center; column-gap: 12px; padding: 5px 8px; border-radius: 8px; }
@@ -309,7 +310,7 @@ div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(-
 [data-code="dominus"] .cd-t .hljs-section, [data-code="dominus"] .cd-t .hljs-strong { font-weight: 700; }
 [data-code="dominus"] .cd-t .hljs-emphasis { font-style: italic; }
 
-.md { line-height: 20px; }
+.md { line-height: 20px; overflow-wrap: break-word; }
 .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 18px 0 6px; font-size: 15px; line-height: 21px; }
 .md > :first-child { margin-top: 0; }
 .md p { margin: 0 0 8px; }
