@@ -260,35 +260,37 @@ export function Board() {
             Open Monitors →
           </button>
         </h2>
-        {monitors.map(({ a, m }) => {
-          const [glyph, state, color] = MON_STATE[m.state]
-          return (
-            <div key={m.key} class="row mon-row" data-monitor={m.key} style={{ background: m.state === 'action' ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
-              <span style={{ color, fontWeight: 600 }}>
-                {glyph} {state}
-              </span>
-              <span class="kind" style={{ justifySelf: 'start' }}>
-                {monKind(m)}
-              </span>
-              <span class="ellipsis">
-                <b>{m.description}</b> <span class="sub">{a.repo}</span>
-              </span>
-              <span class="ellipsis sub">{m.event?.line ?? ''}</span>
-              <span class="sub" style={{ fontSize: 11.5, textAlign: 'right' }}>
-                {m.event ? `${ago(m.event.at)} ago` : ''}
-              </span>
-              <span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
-                <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => openAgent(a)}>
-                  Open
-                </button>
-                <button type="button" class="b b-line" style={{ height: 24 }} aria-label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))}>
-                  Stop
-                </button>
-              </span>
-            </div>
-          )
-        })}
-        {!monitors.length && <span class="sub" style={{ padding: '4px 8px' }}>No monitors running.</span>}
+        <div class="strip-rows">
+          {monitors.map(({ a, m }) => {
+            const [glyph, state, color] = MON_STATE[m.state]
+            return (
+              <div key={m.key} class="row mon-row" data-monitor={m.key} style={{ background: m.state === 'action' ? 'rgba(255, 160, 77, 0.08)' : 'transparent' }}>
+                <span style={{ color, fontWeight: 600 }}>
+                  {glyph} {state}
+                </span>
+                <span class="kind" style={{ justifySelf: 'start' }}>
+                  {monKind(m)}
+                </span>
+                <span class="ellipsis">
+                  <b>{m.description}</b> <span class="sub">{a.repo}</span>
+                </span>
+                <span class="ellipsis sub">{m.event?.line ?? ''}</span>
+                <span class="sub" style={{ fontSize: 11.5, textAlign: 'right' }}>
+                  {m.event ? `${ago(m.event.at)} ago` : ''}
+                </span>
+                <span style={{ display: 'flex', gap: 6, justifyContent: 'flex-end' }}>
+                  <button type="button" class="b b-line" style={{ height: 24 }} onClick={() => openAgent(a)}>
+                    Open
+                  </button>
+                  <button type="button" class="b b-line" style={{ height: 24 }} aria-label="Stop monitor" onClick={() => void stopMonitor(m, nameOf(a))}>
+                    Stop
+                  </button>
+                </span>
+              </div>
+            )
+          })}
+          {!monitors.length && <span class="sub" style={{ padding: '4px 8px' }}>No monitors running.</span>}
+        </div>
       </section>
     </main>
   )
