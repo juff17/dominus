@@ -10,6 +10,7 @@ import { load } from '../../../backend/settings/settings.ts'
 import { call, follow } from './api.ts'
 import { noticeBoard } from './notices.ts'
 import * as pty from './pty.ts'
+import { loadReleaseNotes } from './releasenotes.ts'
 import { installedPlugin, isDev, runCli, skewStep, watchReleases } from './updates.ts'
 
 const log = logger('desktop')
@@ -195,6 +196,7 @@ async function inEditor(place: Place): Promise<string> {
 }
 
 ipcMain.handle('app:notices', () => notices.now())
+ipcMain.handle('app:releaseNotes', () => loadReleaseNotes(app.getVersion(), notices.now().update?.version))
 ipcMain.handle('app:update', () => notices.install(() => runCli(['update'], { wait: true, detached: true })))
 ipcMain.on('app:dismissUpdate', () => {
   log.info('update dismissed', { id: notices.now().update?.version ?? '' })

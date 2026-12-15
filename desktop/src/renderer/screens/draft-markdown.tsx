@@ -31,7 +31,7 @@ function DraftImage({ d, at, alt }: { d: Draft; at: string; alt: string }) {
   return <img src={url} alt={alt} style={{ display: 'block', maxWidth: '100%', maxHeight: 320, borderRadius: 6, margin: '4px 0' }} />
 }
 
-function Inlines({ list, d }: { list: Inline[]; d: Draft }) {
+function Inlines({ list, d }: { list: Inline[]; d?: Draft }) {
   return (
     <>
       {list.map((x, i) =>
@@ -58,8 +58,10 @@ function Inlines({ list, d }: { list: Inline[]; d: Draft }) {
           >
             <Inlines list={x.c} d={d} />
           </a>
-        ) : (
+        ) : d ? (
           <DraftImage key={i} d={d} at={x.ref} alt={x.alt} />
+        ) : (
+          x.alt
         ),
       )}
     </>
@@ -68,7 +70,7 @@ function Inlines({ list, d }: { list: Inline[]; d: Draft }) {
 
 export const diffClass = (mark?: Mark): string | undefined => (mark ? `diff-${mark}` : undefined)
 
-function Lists({ trees, d }: { trees: Tree<MarkedItem>[]; d: Draft }) {
+function Lists({ trees, d }: { trees: Tree<MarkedItem>[]; d?: Draft }) {
   return (
     <>
       {trees.map((tree, i) => {
@@ -86,7 +88,7 @@ function Lists({ trees, d }: { trees: Tree<MarkedItem>[]; d: Draft }) {
   )
 }
 
-function Rows({ rows, d }: { rows: MarkedRow[]; d: Draft }) {
+function Rows({ rows, d }: { rows: MarkedRow[]; d?: Draft }) {
   return (
     <>
       {rows.map((r, k) => (
@@ -105,7 +107,7 @@ function Rows({ rows, d }: { rows: MarkedRow[]; d: Draft }) {
   )
 }
 
-export function Markdown({ blocks, d }: { blocks: MarkedBlock[]; d: Draft }) {
+export function Markdown({ blocks, d, label = 'Ticket body' }: { blocks: MarkedBlock[]; d?: Draft; label?: string }) {
   const shown: ComponentChildren[] = blocks.map((b, i) => {
     if (b.t === 'h') {
       const H = `h${Math.min(6, b.level + 1)}` as 'h2'
@@ -148,7 +150,7 @@ export function Markdown({ blocks, d }: { blocks: MarkedBlock[]; d: Draft }) {
     )
   })
   return (
-    <article class="md" aria-label="Ticket body">
+    <article class="md" aria-label={label}>
       {shown}
     </article>
   )

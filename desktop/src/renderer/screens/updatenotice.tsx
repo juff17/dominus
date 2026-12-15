@@ -1,7 +1,7 @@
-import { D, say } from '../api.ts'
+import { D, openDialog, say } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
 
-async function install(): Promise<void> {
+export async function install(): Promise<void> {
   const exit = await D().app.update()
   if (exit !== 0) say({ isOk: false, message: 'Couldn’t update Dominus. Try again, or run dominus update in a terminal to see why.' })
 }
@@ -20,9 +20,14 @@ export function UpdateNotice({ version, isInstalling }: { version: string; isIns
         <div class="update-text">
           {isInstalling ? 'Downloading and checking it. The app restarts when it’s ready; your agents keep running.' : 'Updating restarts the app; your agents keep running.'}
         </div>
-        <button type="button" class="b b-fill" disabled={isInstalling} onClick={() => void install()}>
-          {isInstalling ? 'Updating…' : 'Update'}
-        </button>
+        <div class="update-btns">
+          <button type="button" class="b b-fill" disabled={isInstalling} onClick={() => void install()}>
+            {isInstalling ? 'Updating…' : 'Update'}
+          </button>
+          <button type="button" class="b b-line" onClick={() => openDialog('releaseNotes')}>
+            Details
+          </button>
+        </div>
       </div>
       {!isInstalling && (
         <button type="button" class="icon-btn" aria-label="Dismiss" title="Hide until you next open Dominus" onClick={dismiss}>

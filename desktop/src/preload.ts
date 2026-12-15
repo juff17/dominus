@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Notices } from './main/notices.ts'
+import type { ReleaseNotes } from './main/releasenotes.ts'
 
 type Reply = { status: number; type: string; body: unknown }
 type Event = { type: string; data: unknown }
@@ -50,6 +51,7 @@ const dominus = {
       return () => ipcRenderer.off('app:notices', fn)
     },
     dismissUpdate: () => ipcRenderer.send('app:dismissUpdate'),
+    releaseNotes: (): Promise<ReleaseNotes | null> => ipcRenderer.invoke('app:releaseNotes'),
     update: (): Promise<number | null> => ipcRenderer.invoke('app:update'),
     restart: (): Promise<number | null> => ipcRenderer.invoke('app:restart'),
   },

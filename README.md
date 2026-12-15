@@ -113,8 +113,9 @@ Claude Code sends no desktop notifications. What needs you shows in the desktop 
 - **`dominus`** checks for a newer release before it opens the app, and installs it first if
   there is one.
 - **The open app** checks once a day and shows a **Dominus x.y.z is out** notice in the
-  bottom right corner with an **Update** button. Dismissed, it stays hidden until you next open
-  the app, or until a newer release is out.
+  bottom right corner with an **Update** button. **Details** shows the release notes of every
+  release since yours. Dismissed, the notice stays hidden until you next open the app, or until a
+  newer release is out.
 - **`dominus update`** does the same by hand: download, check, switch, update the Claude Code
   plugins, then restart dominusd and the app.
 - Your agents keep running through an update, because Claude Code runs them, not dominusd.
@@ -498,9 +499,33 @@ before it, and actions are pinned by commit. The `desktop` job runs only when a 
 ### Changelog
 
 Every change adds its own file to `changelog.d/`, named for the change, such as
-`changelog.d/close-ticket-writers.md`, with one or more `- ` bullets. Don't edit `CHANGELOG.md`:
-when every PR added a line there, each merge put the other open PRs in conflict. The `unit` suite
-fails on an `## [Unreleased]` section or a file that isn't bullets.
+`changelog.d/close-ticket-writers.md`. Don't edit `CHANGELOG.md`: when every PR added a line there,
+each merge put the other open PRs in conflict. The app shows these words to users before they
+update, so write what changes for them, not how it was built:
+
+```md
+### New
+- **Approvals history.** Pick a PR, ticket or branch and read everything sent for it.
+
+### Fixed
+- **Sandboxed commands start faster.** They no longer search your whole home folder.
+```
+
+Pick the group with the first question that gets a yes:
+
+| Question | Group |
+|---|---|
+| Would a user never notice it? Tests, scripts and refactors, say | `### Internal`, which the app hides |
+| Was something broken or wrong before? | `### Fixed` |
+| Can you now do something you couldn't before? | `### New` |
+| Anything else: something that was there is faster, clearer or easier | `### Improved` |
+
+- Each bullet is a bold lead that names the change and ends in a period, then a short sentence. The
+  whole bullet is 240 characters at most.
+- Two changes are two bullets, each under its own group. One change that fits two groups is one
+  bullet, in the first group that matches.
+
+The `unit` suite fails on a file that breaks this format, and on an `## [Unreleased]` section.
 
 ### Releasing
 
@@ -515,7 +540,8 @@ scripts/release.sh minor      # or patch, major, 0.3.0
 
 What it does, in order:
 
-1. Gathers the files in `changelog.d/` into the new version's section of `CHANGELOG.md`.
+1. Merges the files in `changelog.d/` into the new version's section of `CHANGELOG.md`, group by
+   group.
 2. Bumps `VERSION`, the desktop app's and both plugins' versions.
 3. Runs `./test.sh`, deletes those files, then commits and tags `vX.Y.Z`.
 4. Builds the release from the tag, Node 24.15 and Electron included.
