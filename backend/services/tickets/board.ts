@@ -1,3 +1,4 @@
+import { isRecord } from '../../core/json.ts'
 import type { Agent } from '../../agents/classify.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import type { Board, Person, Ticket, Why } from './tracker.ts'
@@ -116,4 +117,20 @@ export function takeBoard(m: TicketsModel, board: Board, at: number): void {
     const t = ticketOf(board, key)
     if (t) t.column = to
   }
+}
+
+const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number' && (v.jobId === undefined || typeof v.jobId === 'string')
+
+export function linksOf(v: unknown): Record<string, Links> {
+  if (!isRecord(v)) return {}
+  const out: Record<string, Links> = {}
+  for (const [key, entry] of Object.entries(v)) {
+    if (isLink(entry)) out[key] = { [Role.Work]: entry }
+    else if (isRecord(entry)) {
+      const links: Links = {}
+      for (const role of ROLES) if (isLink(entry[role])) links[role] = entry[role]
+      if (Object.keys(links).length) out[key] = links
+    }
+  }
+  return out
 }

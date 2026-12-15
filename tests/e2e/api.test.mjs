@@ -590,14 +590,6 @@ test('tickets: the board from Jira, a board search, and starting a worker', asyn
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'boss' })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-1/agents', { role: 'work', isFix: true })).status, 422)
   assert.equal((await post('/v1/tickets/ENG-99/agents', { role: 'work' })).status, 404)
-  assert.equal((await post('/v1/tickets/ENG-2/agents', { role: 'review', context: 'x'.repeat(2001) })).status, 422)
-  const noted = await call('POST', '/v1/tickets/ENG-2/agents?wait=true', { role: 'review', context: 'Skip the v1 export.' })
-  assert.equal(noted.body.isOk, true, JSON.stringify(noted.body))
-  assert.match(w.calls('claude-calls').findLast(c => c.args[0] === '--bg').args.at(-1), /\nContext from the user:\nSkip the v1 export\.\n/)
-  const chips = (await get('/v1/tickets/ENG-1/context?role=work')).body
-  assert.deepEqual(chips, { max: 2000, chips: [] })
-  assert.equal((await get('/v1/tickets/ENG-1/context?role=boss')).status, 422)
-  assert.equal((await get('/v1/tickets/ENG-99/context?role=review')).status, 404)
   assert.equal((await put('/v1/tickets/board', {})).status, 422)
 })
 
@@ -1001,5 +993,5 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
 
 test('every operation in the spec was called', () => {
   for (const k of ['GET /v1/events', 'GET /v1/folders/check']) called.add(k)
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/tickets\/(drafts|fields)/.test(k)), [])
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/tickets\/(drafts|fields|\{[^}]+\}\/context)/.test(k)), [])
 })

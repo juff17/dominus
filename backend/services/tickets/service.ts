@@ -20,7 +20,7 @@ import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } 
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
-import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
+import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
@@ -115,25 +115,9 @@ export function readCache(file: string): Cache | null {
   return { boardId: v.boardId, board, fetchedAt: typeof v.fetchedAt === 'number' ? v.fetchedAt : 0, me, mcp, cloudFor: text(v.cloudFor), meFor: text(v.meFor) }
 }
 
-const isLink = (v: unknown): v is Link => isRecord(v) && typeof v.name === 'string' && typeof v.at === 'number' && (v.jobId === undefined || typeof v.jobId === 'string')
-
 export const readLinks = (file: string): Record<string, Links> => linksOf(readJson(file))
 
 export const readRules = (file: string, board: string): Rule[] => (board ? (ruleBookOf(readJson(file))[board] ?? []) : [])
-
-function linksOf(v: unknown): Record<string, Links> {
-  if (!isRecord(v)) return {}
-  const out: Record<string, Links> = {}
-  for (const [key, entry] of Object.entries(v)) {
-    if (isLink(entry)) out[key] = { [Role.Work]: entry }
-    else if (isRecord(entry)) {
-      const links: Links = {}
-      for (const role of ROLES) if (isLink(entry[role])) links[role] = entry[role]
-      if (Object.keys(links).length) out[key] = links
-    }
-  }
-  return out
-}
 
 const LINK_DAYS = 30
 
