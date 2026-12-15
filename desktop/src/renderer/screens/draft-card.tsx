@@ -151,8 +151,8 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
               <Empty>The agent is reading the code and writing the first version.</Empty>
             ) : view === 'markdown' && !isFiled ? (
               <>
-                <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', height: 38 }} />
-                <textarea ref={box} class="textarea mono" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} style={{ fontSize: 12.5 }} />
+                <input aria-label="Title" class="field" value={title} onInput={e => setTitle((e.target as HTMLInputElement).value)} style={{ fontSize: 16, fontWeight: 600, color: 'var(--text)', height: 38, flexShrink: 0 }} />
+                <textarea ref={box} class="textarea mono" aria-label="Ticket markdown" rows={22} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} onSelect={pickQuote} style={{ fontSize: 12.5, flexShrink: 0 }} />
                 {isDirty && (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 12px', borderRadius: 10, background: 'var(--surface0)' }}>
                     <span style={{ color: 'var(--yellow)' }}>●</span>
