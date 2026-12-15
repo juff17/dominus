@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { type Agent, D, ago, call, currentNav, enc, messageOf, opened, say, useApi } from '../api.ts'
+import { type Agent, D, ago, call, currentNav, enc, home, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, autoFocus } from '../ui.tsx'
@@ -22,7 +22,7 @@ export const changesPath = (id: string, v: ChangeView): string => `/v1/agents/${
 
 const typing = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('input:not([type=checkbox]), textarea, select, [contenteditable], .xterm'))
 
-export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
+export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type, noteBlock }: { a: Agent; list: { data: Changes | null; error: string | null; notApplicable: string | null }; view: ChangeView; setView: (v: ChangeView) => void; tick: number; reload: () => void; isShown: boolean; type: (text: string) => Promise<void>; noteBlock: string }) {
   const c = list.data
   const [layout, setLayoutState] = useState<Layout>(savedLayout)
   const setLayout = (l: Layout) => {
@@ -172,6 +172,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
     }
   }
 
+  if (list.notApplicable) return isShown ? <Empty>{home(list.notApplicable)}</Empty> : null
   if (!c) return isShown ? <Empty>{list.error ?? 'Reading the changes…'}</Empty> : null
   const base = c.base
   const label = base === 'work' ? 'uncommitted changes' : base === 'branch' ? `${c.branch ?? 'HEAD'} against ${c.main}` : base
