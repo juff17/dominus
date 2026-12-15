@@ -6,6 +6,46 @@ Changelog section shows.
 `scripts/release.sh` merges those files into the release's section here, uses the section as the
 GitHub Release's notes, and deletes them. The app shows the section to users, without Internal.
 
+## [0.2.1] - 2026-12-15
+
+### New
+
+- **Release notes before you update.** Details on the update notice shows what changed in every
+  release since yours.
+- **Pick a team by name.** Settings › Jira has a Team dropdown in place of the team ID box, and a
+  Sprint team dropdown for a project with a team field of its own. New tickets get both.
+
+### Improved
+
+- **Opening Dominus no longer installs updates.** `dominus` opens the app on the version you have. The
+  notice in the corner says when a release is out, and its Update button or `dominus update` installs it.
+- **No more Ticket card in a session's details.** The Open list above it already links the ticket.
+
+### Fixed
+
+- **New agent keeps your picks.** Saved defaults that load late no longer replace a model, mode,
+  effort, branch or sandbox choice you already made.
+- **Agent search keeps the cursor.** A session terminal that loads while you type in Find an agent
+  no longer takes the keys.
+- **Ticket draft cards stay a readable size.** A long prompt is cut after four lines on its card, with
+  the full text on hover, and long links wrap instead of running off the card or the open draft.
+- **No error banner for sessions outside a git repo.** Opening one no longer shows "Couldn't read
+  …/changes". Its Changes tab says the folder isn't in a git repository.
+- **Plugins follow the version in use after an update.** If the app says the plugin is behind after this
+  update, run the command it shows once.
+- **Past count in Sessions.** Past shows 200+ when there are more than the 200 past agents it lists,
+  instead of a flat 200.
+- **Wrapped list items in ticket drafts.** An item that runs onto a second line stays one item in
+  Preview.
+- **Tickets that need a Sprint Team can be filed.** A ticket draft has a dropdown for Team, and for any
+  required custom field you pick from a list. Before, a draft named the required field with no way to
+  fill it.
+
+### Internal
+
+- **Grouped changelog.** Files in `changelog.d/` sort their bullets under New, Improved, Fixed and
+  Internal, and the `unit` suite checks the format.
+
 ## [0.2.0] - 2026-12-14
 
 - Approvals groups what waits for you by repo, then by the work it belongs to, so one MR's
