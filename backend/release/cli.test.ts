@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
@@ -54,7 +56,7 @@ test('install, use, rollback: current moves, the plugins are refreshed, older ve
   assert.match(r.stdout, /installed 2\.1\.0/)
   assert.match(r.stdout, /desktop app: the desktop app isn't installed/)
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), [
-    'plugin marketplace update dominus',
+    `plugin marketplace add ${join(root, 'current')}`,
     'plugin update dominus@dominus --scope user',
     'plugin update diagram-pane@dominus --scope user',
   ])
@@ -79,6 +81,29 @@ test('install, use, rollback: current moves, the plugins are refreshed, older ve
   r = dominus(env, 'use', '9.9.9')
   assert.equal(r.status, 1)
   assert.match(r.stderr, /9\.9\.9 isn't installed \(installed: 2\.3\.0, 2\.2\.0\)/)
+})
+
+test('dominus on its own opens the version in use and never looks for an update', async t => {
+  const { root, env, log } = world()
+  assert.equal(dominus(env, 'install', release('2.1.0')).status, 0)
+  rmSync(log)
+  const asked: string[] = []
+  const server = createServer((req, res) => {
+    asked.push(req.url ?? '')
+    res.end(JSON.stringify({ version: '2.2.0', url: 'https://127.0.0.1:9/x.tar.gz', sha256: 'f'.repeat(64) }))
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/latest.json`
+  const child = spawn(process.execPath, [CLI], { env: { ...env, DOMINUS_LATEST_URL: url }, stdio: ['ignore', 'pipe', 'pipe'] })
+  let out = ''
+  child.stdout.on('data', d => (out += d))
+  child.stderr.on('data', d => (out += d))
+  await new Promise(r => child.once('close', r))
+  assert.match(out, /the desktop app isn't installed/)
+  assert.deepEqual(asked, [])
+  assert.equal(readlinkSync(join(root, 'current')), join('versions', '2.1.0'))
+  assert.ok(!existsSync(log), 'the plugins are left alone')
 })
 
 test('update refuses in dev mode, and says why when it cannot reach GitHub', () => {

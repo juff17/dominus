@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, symlinkSync, unlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import type { LaunchSpec } from './launch.ts'
 
+const root = mkdtempSync(join(tmpdir(), 'shared-settings-root-'))
+process.env.DOMINUS_HOME = root
 process.env.AGENT_HUB_SETTINGS = join(mkdtempSync(join(tmpdir(), 'shared-settings-test-')), 'settings.json')
 const { launch } = await import('./launch.ts')
 const { SANDBOX_SETTINGS, sandboxSettings } = await import('./sandbox.ts')
@@ -34,10 +36,20 @@ test('the shipped file works on any machine: no secrets, env, home paths, or mar
   }
 })
 
-test('the dominus marketplace is the checkout this Dominus runs from', () => {
+test('the dominus marketplace is the checkout this Dominus runs from when nothing is installed', () => {
   const checkout = dirname(dirname(dirname(FILE)))
   assert.deepEqual((sharedSettings() as typeof file).extraKnownMarketplaces.dominus.source, { source: 'directory', path: checkout })
   assert.equal((sharedSettings('/x/dominus') as typeof file).extraKnownMarketplaces.dominus.source.path, '/x/dominus')
+})
+
+test('an installed Dominus names the current link, never the version behind it, so an update moves the plugins', t => {
+  const link = join(root, 'current')
+  mkdirSync(join(root, 'versions', '2.1.0'), { recursive: true })
+  symlinkSync(join('versions', '2.1.0'), link)
+  t.after(() => unlinkSync(link))
+  const source = { source: 'directory', path: link }
+  assert.deepEqual((sharedSettings() as typeof file).extraKnownMarketplaces.dominus.source, source)
+  assert.deepEqual(settingsOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).extraKnownMarketplaces.dominus.source, source)
 })
 
 test('every agent starts with the shared settings, sandboxed or not', () => {

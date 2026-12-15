@@ -1,5 +1,6 @@
+import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
-import { CONF } from '../core/paths.ts'
+import { CONF, currentLink, installRoot } from '../core/paths.ts'
 import sharedFile from './claude-settings.json' with { type: 'json' }
 import { withReadOnly, withoutWrites } from './read-only.ts'
 import { sandboxRules } from './sandbox.ts'
@@ -7,9 +8,14 @@ import { sandboxRules } from './sandbox.ts'
 type Permissions = { defaultMode?: string; allow?: string[]; ask?: string[]; deny?: string[] }
 export type ClaudeSettings = Record<string, unknown> & { env?: Record<string, string>; permissions?: Permissions }
 
-export function sharedSettings(checkout = dirname(CONF)): ClaudeSettings {
+function marketplaceDir(): string {
+  const link = currentLink(installRoot())
+  return existsSync(link) ? link : dirname(CONF)
+}
+
+export function sharedSettings(marketplace = marketplaceDir()): ClaudeSettings {
   const s = structuredClone(sharedFile)
-  return { ...s, extraKnownMarketplaces: { ...s.extraKnownMarketplaces, dominus: { source: { source: 'directory', path: checkout } } } }
+  return { ...s, extraKnownMarketplaces: { ...s.extraKnownMarketplaces, dominus: { source: { source: 'directory', path: marketplace } } } }
 }
 
 const WRITES = /^(Edit|Write|MultiEdit|NotebookEdit)(\(|$)/
