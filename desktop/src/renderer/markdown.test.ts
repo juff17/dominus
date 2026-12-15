@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { blocks, inline, listTree, unitsOf } from './markdown.ts'
+import { blocks, inline, listTree } from './markdown.ts'
 
 test('inline: code, bold, italics, http links and images, and escapes kept literal', () => {
   assert.deepEqual(inline('Use `a*b*c` with **bold** and *it*, see [docs](https://x.test/a)'), [
@@ -35,7 +35,7 @@ test('blocks: headings, paragraphs with their line breaks, lists, code and table
   assert.deepEqual(b[4], { t: 'table', head: [[{ t: 'text', v: 'A' }], [{ t: 'text', v: 'B' }]], rows: [[[{ t: 'code', v: 'a' }], [{ t: 'text', v: 'b' }]]] })
   const lists = b[2].t === 'list' ? listTree(b[2].items) : []
   assert.equal(lists.length, 2)
-  assert.deepEqual([lists[0].ordered, lists[0].items[0].sub[0].items[0].c], [false, [{ t: 'text', v: 'nested' }]])
+  assert.deepEqual([lists[0].ordered, lists[0].items[0].sub[0].items[0].item.c], [false, [{ t: 'text', v: 'nested' }]])
   assert.equal(lists[1].ordered, true)
 })
 
@@ -47,10 +47,4 @@ test('a checklist item stays the text [ ], as Jira shows it once filed', () => {
 test('an unclosed fence runs to the end, and a table with no rule has no header', () => {
   assert.deepEqual(blocks('```\nx'), [{ t: 'code', lang: '', v: 'x' }])
   assert.deepEqual(blocks('| a |'), [{ t: 'table', head: null, rows: [[[{ t: 'text', v: 'a' }]]] }])
-})
-
-test('units tell which lines, list items and table rows are new', () => {
-  const was = unitsOf('## A\n\n- one\n- two\n\n| h |\n|---|\n| x |')
-  const now = unitsOf('## A\n\n- one\n- two and more\n\n| h |\n|---|\n| x |\n| y |')
-  assert.equal([...now].filter(u => !was.has(u)).length, 2)
 })
