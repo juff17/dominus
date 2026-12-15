@@ -1,7 +1,7 @@
 import { dirname } from 'node:path'
 import { CONF } from '../core/paths.ts'
 import sharedFile from './claude-settings.json' with { type: 'json' }
-import { withReadOnly } from './read-only.ts'
+import { withReadOnly, withoutWrites } from './read-only.ts'
 import { sandboxRules } from './sandbox.ts'
 
 type Permissions = { defaultMode?: string; allow?: string[]; ask?: string[]; deny?: string[] }
@@ -34,3 +34,5 @@ export function agentSettings(sandbox: boolean, localSockets: boolean, readOnly?
   const s = readOnly ? withReadOnly(withSandbox(shared, sandboxRules(localSockets, cwd)), readOnly) : sandbox ? withSandbox(shared, sandboxRules(localSockets, cwd)) : shared
   return JSON.stringify(env ? { ...s, env: { ...s.env, ...env } } : s)
 }
+
+export const writerSettings = (): string => JSON.stringify(withoutWrites(sharedSettings()))
