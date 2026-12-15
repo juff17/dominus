@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, act, ago, call, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
+import { D, act, ago, call, currentNav, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
 import { Shots } from './shots.tsx'
 import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
@@ -114,7 +114,11 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
       if (r.isOk) setShown(null)
     })
   const which = d.versions.length > 1 ? ` v${d.label}` : ''
-  const file = () => void once(() => act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version }))
+  const file = () =>
+    void once(async () => {
+      const r = await act('POST', `/v1/tickets/drafts/${enc(d.id)}/file`, { version: d.version })
+      if (r.isOk && currentNav().route.id === d.id) close()
+    })
   const discard = () =>
     void once(async () => {
       const r = await act('DELETE', `/v1/tickets/drafts/${enc(d.id)}`)
