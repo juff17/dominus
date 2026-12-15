@@ -75,21 +75,41 @@ test('a note from the Start sheet goes into the prompt after the ticket facts, a
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Context from the user:'))
 })
 
-test("a reviewer and tester get a chip that points at the worker's transcript, and the worker gets none", async t => {
+test('every role gets a chip for each session on the ticket that has a transcript', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
   const s = start(setup, prefs)
   const fx = ticketsService(s, w)
   assert.deepEqual(fx.chips('ENG-1', 'review'), [])
-  s.links['ENG-1'] = { work: { name: 'ENG-1-eng-1-title', at: 1, jobId: 'job-9' } }
-  s.agents = [bgAgent('sess-9', 'ENG-1-eng-1-title', 'job-9')]
+  s.links['ENG-1'] = { work: { name: 'ENG-1-eng-1-title', at: 1, jobId: 'job-9' }, review: { name: 'ENG-1-review-eng-1-title', at: 1, jobId: 'job-10' } }
+  s.agents = [bgAgent('sess-9', 'ENG-1-eng-1-title', 'job-9'), bgAgent('sess-10', 'ENG-1-review-eng-1-title', 'job-10')]
   assert.deepEqual(fx.chips('ENG-1', 'review'), [], 'no transcript found, no chip')
   w.transcript = a => `/home/me/.claude/projects/-work/${a.id}.jsonl`
-  const [chip, ...rest] = fx.chips('ENG-1', 'test')
-  assert.deepEqual(rest, [])
-  assert.equal(chip?.id, 'worker-session')
-  assert.equal(chip?.label, "Worker's session")
-  assert.match(chip?.text ?? '', /^The worker's Claude session transcript is \/home\/me\/\.claude\/projects\/-work\/sess-9\.jsonl\. Read it/)
+  const chips = fx.chips('ENG-1', 'test')
+  assert.deepEqual(
+    chips.map(c => [c.id, c.label]),
+    [
+      ['worker-session', "Worker's session"],
+      ['reviewer-session', "Reviewer's session"],
+    ],
+  )
+  assert.match(chips[0].text, /^The worker's Claude session transcript is \/home\/me\/\.claude\/projects\/-work\/sess-9\.jsonl\. Read it/)
+  assert.match(chips[1].text, /^The reviewer's Claude session transcript is .*sess-10\.jsonl\./)
+})
+
+test('an ended session still gets a chip, and a new agent of the same role is told it is the previous one', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w } = fakeWorld(dir)
+  w.transcript = a => `${a.cwd}/${a.id}.jsonl`
+  const s = start(setup, prefs)
+  const fx = ticketsService(s, w)
+  s.links['ENG-1'] = { work: { name: 'ENG-1-eng-1-title', at: 1, jobId: 'job-9' } }
   assert.deepEqual(fx.chips('ENG-1', 'work'), [])
+  const past = (link: { jobId?: string }) => (link.jobId === 'job-9' ? { id: 'sess-9', cwd: '/w/ENG-1' } : undefined)
+  const [chip, ...rest] = fx.chips('ENG-1', 'work', past)
+  assert.deepEqual(rest, [])
+  assert.match(chip?.text ?? '', /^The previous worker's Claude session transcript is \/w\/ENG-1\/sess-9\.jsonl\./)
+  assert.match(fx.chips('ENG-1', 'review', past)[0]?.text ?? '', /^The worker's Claude session transcript/)
 })

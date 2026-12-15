@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
+import { dirname, join } from 'node:path'
 import { after, before, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
 
@@ -19,6 +21,8 @@ const post = (path, body = {}) => call('POST', path, body)
 
 before(async () => {
   w = await world()
+  const links = { 'ENG-3': { work: { name: 'login-retry', at: Date.now() - 60_000, jobId: 'job-past' } } }
+  w.box.write(join(dirname(w.box.env.AGENT_HUB_SETTINGS), 'tickets', 'links.json'), links)
   d = await w.dominusd()
 })
 after(async () => {
@@ -36,6 +40,19 @@ test('tickets: an Add details note reaches the worker prompt, and the context ch
   assert.deepEqual((await get('/v1/tickets/ENG-1/context?role=work')).body, { max: 2000, chips: [] })
   assert.equal((await get('/v1/tickets/ENG-1/context?role=boss')).status, 422)
   assert.equal((await get('/v1/tickets/ENG-99/context?role=review')).status, 404)
+})
+
+test("tickets: a new worker can be pointed at the ended worker's transcript", async () => {
+  let chips = []
+  for (let i = 0; i < 150 && !chips.length; i++) {
+    chips = (await get('/v1/tickets/ENG-3/context?role=work')).body.chips
+    if (!chips.length) await sleep(100)
+  }
+  assert.deepEqual(
+    chips.map(c => c.id),
+    ['worker-session'],
+  )
+  assert.match(chips[0].text, /^The previous worker's Claude session transcript is \/.*\/s-past\.jsonl\. Read it/)
 })
 
 test('every ticket context operation in the spec was called', () => {

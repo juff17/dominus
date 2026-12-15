@@ -1,38 +1,32 @@
 import type { Agent } from '../../agents/classify.ts'
-import { Role } from '../../agents/launch.ts'
+import { ROLES, Role } from '../../agents/launch.ts'
+import type { Link, Links } from './board.ts'
 
 export const CONTEXT_MAX = 2000
 const CONTEXT_LABEL = 'Context from the user:'
 
 export type ContextChip = { id: string; label: string; text: string }
+export type SessionAt = Pick<Agent, 'id' | 'cwd'>
 
-type ChipFacts = {
-  agents: readonly { role: Role; agent: Agent }[]
-  transcript: (a: Agent) => string | null
+type Sessions = {
+  links: Links | undefined
+  live: (role: Role) => SessionAt | null
+  past?: (link: Link) => SessionAt | undefined
+  transcript?: (s: SessionAt) => string | null
 }
 
-type Source = { id: string; label: string; roles: readonly Role[]; text: (f: ChipFacts) => string | null }
+const NAMES: Record<Role, string> = { [Role.Work]: 'worker', [Role.Review]: 'reviewer', [Role.Test]: 'tester' }
+const LABELS: Record<Role, string> = { [Role.Work]: "Worker's session", [Role.Review]: "Reviewer's session", [Role.Test]: "Tester's session" }
 
-const workerSession = (path: string): string =>
-  `The worker's Claude session transcript is ${path}. Read it to see what the worker did, what it decided and what it left undone.`
+const sessionText = (from: Role, to: Role, path: string): string =>
+  `The ${from === to ? 'previous ' : ''}${NAMES[from]}'s Claude session transcript is ${path}. Read it to see what the ${NAMES[from]} did, what it decided and what it left undone.`
 
-const SOURCES: readonly Source[] = [
-  {
-    id: 'worker-session',
-    label: "Worker's session",
-    roles: [Role.Review, Role.Test],
-    text: f => {
-      const worker = f.agents.find(a => a.role === Role.Work)?.agent
-      const path = worker ? f.transcript(worker) : null
-      return path ? workerSession(path) : null
-    },
-  },
-]
-
-export function contextChips(role: Role, f: ChipFacts): ContextChip[] {
-  return SOURCES.filter(s => s.roles.includes(role)).flatMap(s => {
-    const text = s.text(f)
-    return text ? [{ id: s.id, label: s.label, text }] : []
+export function contextChips(role: Role, s: Sessions): ContextChip[] {
+  return ROLES.flatMap(from => {
+    const link = s.links?.[from]
+    const session = link && (s.live(from) ?? s.past?.(link))
+    const path = session && s.transcript?.(session)
+    return path ? [{ id: `${NAMES[from]}-session`, label: LABELS[from], text: sessionText(from, role, path) }] : []
   })
 }
 

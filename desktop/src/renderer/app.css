@@ -125,6 +125,9 @@ select.field.rule-pick { width: 100%; }
 .textarea:focus { border-color: var(--patina); }
 .lbl { color: var(--subtext0); font-size: 12px; font-weight: 500; }
 .chip { padding: 1px 7px; border-radius: 6px; background: var(--surface0); font: 11px var(--font-mono); color: var(--subtext0); white-space: nowrap; }
+.add-pill { height: 24px; padding: 0 9px; border: 1px solid var(--surface1); border-radius: 999px; background: transparent; color: var(--text); font: 500 11.5px var(--font-ui); white-space: nowrap; cursor: pointer; }
+.add-pill:hover:not(:disabled) { border-color: var(--overlay0); }
+.add-pill:disabled { color: var(--subtext0); cursor: default; }
 .pill { padding: 0 7px; border-radius: 999px; background: var(--surface0); font: 600 11px var(--font-mono); }
 .kind { padding: 1px 7px; border-radius: 999px; background: var(--surface0); color: var(--subtext0); font: 600 10.5px var(--font-mono); }
 

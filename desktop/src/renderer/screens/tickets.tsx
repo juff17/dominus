@@ -383,7 +383,11 @@ function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role;
   const { data } = useApi<{ max: number; chips: Chip[] }>(`/v1/tickets/${enc(ticket)}/context?role=${role}`)
   const max = data?.max ?? 2000
   const name = ROLE_NAME[role].toLowerCase()
-  const add = (c: Chip) => set((text.trim() ? `${text.trimEnd()}\n\n${c.text}` : c.text).slice(0, max))
+  const withChip = (c: Chip) => (text.trim() ? `${text.trimEnd()}\n\n${c.text}` : c.text)
+  const add = (c: Chip) => {
+    set(withChip(c))
+    document.getElementById(`context-${role}`)?.focus()
+  }
   return (
     <div data-details={role} style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <label class="lbl" for={`context-${role}`}>
@@ -392,11 +396,15 @@ function DetailsField({ ticket, role, text, set }: { ticket: string; role: Role;
       <textarea id={`context-${role}`} class="textarea" rows={4} maxLength={max} ref={autoFocus} placeholder="Optional" value={text} onInput={e => set((e.target as HTMLTextAreaElement).value)} />
       {!!data?.chips.length && (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-          {data.chips.map(c => (
-            <button type="button" key={c.id} class="b b-line" data-chip={c.id} title={c.text} disabled={text.includes(c.text)} onClick={() => add(c)}>
-              + {c.label}
-            </button>
-          ))}
+          {data.chips.map(c => {
+            const isAdded = text.includes(c.text)
+            const isTooLong = !isAdded && withChip(c).length > max
+            return (
+              <button type="button" key={c.id} class="add-pill" data-chip={c.id} title={isTooLong ? 'Your details are too long to add this' : c.text} disabled={isAdded || isTooLong} onClick={() => add(c)}>
+                {isAdded ? '✓' : '+'} {c.label}
+              </button>
+            )
+          })}
         </div>
       )}
     </div>

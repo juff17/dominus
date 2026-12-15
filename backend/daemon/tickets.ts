@@ -253,7 +253,8 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       if (!ticketOf(k.m.board, key)) throw notFound(t('desktop.api.ticketGone'))
       const role = oneOf({ role: req.query.get('role') ?? undefined }, 'role', ROLES, true) as Role
       k.svc.agents()
-      return ok({ max: CONTEXT_MAX, chips: k.svc.chips(key, role) })
+      const ended = trail()?.world.pasts ?? []
+      return ok({ max: CONTEXT_MAX, chips: k.svc.chips(key, role, link => pastOf(link, ended)) })
     }),
 
     route('POST', '/v1/tickets/{ticketKey}/agents/{role}/reopen', 'spawn', async req => {

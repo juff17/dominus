@@ -20,12 +20,12 @@ import { defaultFolder, load as loadSettings, set as setSetting, settingsFile } 
 import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, configOf, jiraClient } from './jira.ts'
-import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
+import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
 import { type Board, type BoardChoice, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
 import { moveRefused, roleSettings, roleSkill } from './roles.ts'
-import { type ContextChip, contextChips, contextLine } from './context.ts'
+import { type ContextChip, type SessionAt, contextChips, contextLine } from './context.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
@@ -62,7 +62,7 @@ export type World = {
   now: () => number
   later: (fn: () => void, ms: number) => void
   home?: string
-  transcript?: (a: Agent) => string | null
+  transcript?: (s: SessionAt) => string | null
   sandboxHost?: (localSockets: boolean) => string | null
 }
 
@@ -144,7 +144,7 @@ export type TicketsService = {
   pick: (board: BoardChoice) => Promise<Result>
   move: (key: string, columnId: string) => Promise<Result>
   start: (ticket: Ticket, role: Role, fix: boolean, context?: string) => Promise<Result>
-  chips: (key: string, role: Role) => ContextChip[]
+  chips: (key: string, role: Role, past?: (link: Link) => SessionAt | undefined) => ContextChip[]
   setRules: (rules: Rule[]) => Result
   setLinks: (links: Record<string, Links>) => void
   checkMcp: (force?: boolean) => Promise<void>
@@ -558,7 +558,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     pick,
     move,
     start,
-    chips: (key, role) => contextChips(role, { agents: agentsOf(s, key), transcript: a => io.transcript?.(a) ?? null }),
+    chips: (key, role, past) => contextChips(role, { links: s.links[key], live: from => agentOf(s, key, from), past, transcript: io.transcript }),
     setRules,
     setLinks(links: Record<string, Links>): void {
       s.links = links
