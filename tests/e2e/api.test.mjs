@@ -113,9 +113,10 @@ test('start an agent: one in its own worktree is told what to do before merging,
     const before = w.calls('claude-calls').length
     const r = await call('POST', '/v1/agents?wait=true', { folder, prompt: `Merge rule ${inWorktree}`, inWorktree })
     assert.equal(r.body.isOk, true, r.body.message)
-    return w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg').args.at(-1)
+    const { args } = w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg')
+    return args[args.indexOf('--append-system-prompt') + 1] ?? ''
   }
-  assert.match(await started(true), /ask me whether to merge it; never merge unasked/)
+  assert.match(await started(true), /ask the user whether to merge it; never merge unasked/)
   assert.doesNotMatch(await started(false), /whether to merge/)
 })
 
