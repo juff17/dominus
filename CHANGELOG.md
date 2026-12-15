@@ -12,6 +12,7 @@ release's version and date, and uses the section as the GitHub Release's notes.
   can be approved right away, without ticking every changed file Viewed.
 - Write draft in Create ticket now takes you to the Drafts board, where the new draft shows as a
   card. It no longer opens the draft's panel.
+- The Submit to Jira button on a ticket draft centers its label.
 - Settings › Agents has Close ticket writers once their ticket is filed, off. Submitting a draft to
   Jira then closes the session that wrote it, as soon as it's idle.
 - The Todo screen always lists every repo's todos: the All repos / This repo switch is gone. Group by
