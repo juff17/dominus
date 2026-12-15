@@ -8,6 +8,9 @@ import { after, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { type ApiEvent, call, ensureApi, events, failedFile, retryAfter } from './api.ts'
 
+const { socketsBlocked }: { socketsBlocked(): Promise<string | false> } = await import(new URL('../../tests/harness.mjs', import.meta.url).href)
+const sockets = { skip: await socketsBlocked() }
+
 const TMP = mkdtempSync(join(tmpdir(), 'api-client-'))
 after(() => rmSync(TMP, { recursive: true, force: true }))
 
@@ -41,7 +44,7 @@ function fake(sock: string) {
   return { streams, ready, stop }
 }
 
-test('a socket that answered moments ago is up without asking its health', async () => {
+test('a socket that answered moments ago is up without asking its health', sockets, async () => {
   const sock = join(TMP, 'fresh.sock')
   let health = 0
   const server = createServer((req, res) => {
@@ -69,7 +72,7 @@ const answers = (sock: string) => async () => {
   }
 }
 
-test('call sends JSON and reads JSON back', async () => {
+test('call sends JSON and reads JSON back', sockets, async () => {
   const sock = join(TMP, 'call.sock')
   const f = fake(sock)
   await f.ready
@@ -80,7 +83,7 @@ test('call sends JSON and reads JSON back', async () => {
   }
 })
 
-test('call sends bytes of their own type, and reads a picture back as bytes', async () => {
+test('call sends bytes of their own type, and reads a picture back as bytes', sockets, async () => {
   const sock = join(TMP, 'bytes.sock')
   let got = { type: '', bytes: 0 }
   const server = createServer((req, res) => {
@@ -109,7 +112,7 @@ test('a dominusd that is missing is not started, and says so at once', async () 
   assert.ok(Date.now() - started < 1000)
 })
 
-test('a failed start waits longer each time in a row, from a record every process shares, cleared once it answers', async () => {
+test('a failed start waits longer each time in a row, from a record every process shares, cleared once it answers', sockets, async () => {
   assert.deepEqual([1, 2, 3, 4, 9].map(retryAfter), [10_000, 20_000, 40_000, 60_000, 60_000])
   const sock = join(TMP, 'backoff.sock')
   const record = () => JSON.parse(readFileSync(failedFile(sock), 'utf8'))
@@ -138,7 +141,7 @@ test('a failed start waits longer each time in a row, from a record every proces
   }
 })
 
-test('events: up, each event whole even split across writes, then down when it drops, and up again', async () => {
+test('events: up, each event whole even split across writes, then down when it drops, and up again', sockets, async () => {
   const sock = join(TMP, 'events.sock')
   let f = fake(sock)
   await f.ready
@@ -196,7 +199,7 @@ const environ = (pid: number): string[] => {
   }
 }
 
-test('a client with no dominusd running starts the real one, which runs in its environment', { timeout: 30_000 }, async () => {
+test('a client with no dominusd running starts the real one, which runs in its environment', { ...sockets, timeout: 30_000 }, async () => {
   const b = sandbox()
   let pid = 0
   try {
