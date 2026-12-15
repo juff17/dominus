@@ -11,6 +11,7 @@
         "backend/core/text.ts",
         "backend/services/watchers/{logs,pipeline,pr}.ts",
         "backend/bin/lib/todo-cli.ts",
+        "backend/bin/lib/env-cli.ts",
         "install/walkthrough/main.ts",
         "theme/build.mjs",
         "plugins/dominus/hooks/*.ts",
