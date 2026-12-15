@@ -1,0 +1,1 @@
+- Approvals no longer shows the git command a push, or a new PR or MR, runs.

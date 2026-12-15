@@ -28,7 +28,7 @@ Rules the code depends on that it can't show by itself. Each one is easy to brea
 - `backend/services/diff.ts`: read-only git runs with `GIT_OPTIONAL_LOCKS=0`, so it never takes the index lock and fails an agent's commit running at the same time.
 - `backend/services/monitors/checkout.ts`: the clone finder only reads config files and folder listings. It never runs git in a clone it finds.
 - `backend/services/proposals/babysit.ts`: remotes are accepted only as plain names, commits only as shas and job ids only in their own form, so nothing an agent writes reaches git's argv or an API path as an option.
-- `backend/services/proposals/babysit.ts`: the approved push sends the proposed sha with the lease and pins tags and submodules off, so it runs exactly the command shown.
+- `backend/services/proposals/babysit.ts`: the approved push sends the proposed sha with the lease and pins tags and submodules off, so it pushes exactly the commits shown.
 - `backend/services/proposals/babysit.ts`: LFS objects are pushed before the branch, because SAFE_GIT disables the pre-push hook that would upload them.
 - `backend/services/changes.ts`, `backend/daemon/changes.ts`: a file's diff and its Viewed mark are served only for a path the base already lists.
 - `backend/mcp/logs.ts`: `git diff` gets explicit options, so the user's diff config (noprefix, mnemonicPrefix, relative, color, external tools) can't change what the parser reads.

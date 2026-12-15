@@ -17,7 +17,7 @@ type Proposal = ProposalSummary & {
   comment: Comment | null
   context: string | null
   alwaysSetting: string | null
-  push: { local?: string; branch: string; remote?: string; command?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
+  push: { local?: string; branch: string; remote?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
   open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string; url?: string } | null
   notice: { category: string; cause: string; fix: string } | null
@@ -529,36 +529,28 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           )}
           {p.push && (
             <>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
-                <section aria-label="Commits" style={{ flex: '1 1 360px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  <h3 style={{ fontSize: 13 }}>
-                    Commits{' '}
-                    {!p.open && (
-                      <span class="sub" style={{ fontWeight: 400 }}>
-                        · untick one to drop it; the babysitter rebuilds and proposes again
-                      </span>
-                    )}
-                  </h3>
-                  {p.push.commits.map(c => (
-                    <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
-                      <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
-                      <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
-                        {c.sha.slice(0, 7)}
-                      </span>
-                      <span class="ellipsis grow">{c.subject}</span>
-                      <span class="mono" style={{ fontSize: 11 }}>
-                        <span style={{ color: 'var(--green)' }}>+{c.added ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{c.removed ?? 0}</span>
-                      </span>
-                    </label>
-                  ))}
-                </section>
-                <section aria-label="Command" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-                  <h3 style={{ fontSize: 13 }}>Command</h3>
-                  <code class="mono" style={{ padding: '8px 10px', borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', color: 'var(--subtext0)', whiteSpace: 'pre-wrap' }}>
-                    {p.push.command || `git push --force-with-lease=${p.push.branch}:${p.push.lease} ${p.push.remote || 'origin'} ${p.push.head || 'HEAD'}:refs/heads/${p.push.branch}`}
-                  </code>
-                </section>
-              </div>
+              <section aria-label="Commits" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                <h3 style={{ fontSize: 13 }}>
+                  Commits{' '}
+                  {!p.open && (
+                    <span class="sub" style={{ fontWeight: 400 }}>
+                      · untick one to drop it; the babysitter rebuilds and proposes again
+                    </span>
+                  )}
+                </h3>
+                {p.push.commits.map(c => (
+                  <label key={c.sha} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', borderRadius: 8, background: 'var(--mantle)', border: '1px solid #1d2120' }}>
+                    <input type="checkbox" aria-label={`Keep ${c.sha.slice(0, 7)}`} checked={!drop.has(c.sha)} disabled={p.status !== 'pending' || p.open !== null} onChange={e => setDrop(d => ((e.target as HTMLInputElement).checked ? new Set([...d].filter(x => x !== c.sha)) : new Set([...d, c.sha])))} style={{ width: 16, height: 16, accentColor: 'var(--patina)' }} />
+                    <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
+                      {c.sha.slice(0, 7)}
+                    </span>
+                    <span class="ellipsis grow">{c.subject}</span>
+                    <span class="mono" style={{ fontSize: 11 }}>
+                      <span style={{ color: 'var(--green)' }}>+{c.added ?? 0}</span> <span style={{ color: 'var(--red)' }}>−{c.removed ?? 0}</span>
+                    </span>
+                  </label>
+                ))}
+              </section>
               <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
                   <h3 style={{ fontSize: 13 }}>
