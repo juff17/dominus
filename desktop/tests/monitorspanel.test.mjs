@@ -35,7 +35,7 @@ test('Sessions lists every monitor in a side panel that folds away and opens a m
   await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
   assert.equal(await row.evaluate(n => n.classList.contains('sel')), true)
   await panel.getByRole('button', { name: 'Hide monitors' }).click()
-  await until('the panel to fold', async () => (await panel.evaluate(n => n.getBoundingClientRect().width)) === 44)
+  await until('the panel to fold', async () => (await panel.evaluate(n => n.getBoundingClientRect().width)) === 32)
   assert.equal(await row.count(), 0)
   await nav('board')
   await nav('session')
