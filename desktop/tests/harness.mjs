@@ -64,6 +64,24 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     shot: name => (isHeadless ? undefined : page.screenshot({ path: join(SHOTS, `${name}.png`) })),
     nav: name => page.locator(`nav[aria-label=Dominus] [data-screen=${name}]`).click(),
     toast: () => page.getByTestId('toast'),
+    holdReplies: async ending => {
+      await app.evaluate(({ ipcMain }, end) => {
+        const handlers = ipcMain._invokeHandlers
+        const real = handlers.get('api:call')
+        const held = new Promise(resolve => {
+          globalThis.releaseReplies = () => {
+            handlers.set('api:call', real)
+            resolve()
+          }
+        })
+        handlers.set('api:call', async (e, method, path, ...rest) => {
+          const reply = await real(e, method, path, ...rest)
+          if (method === 'GET' && path.endsWith(end)) await held
+          return reply
+        })
+      }, ending)
+      return () => app.evaluate(() => globalThis.releaseReplies())
+    },
     async answer(yes = true) {
       const q = page.getByRole('alertdialog')
       await q.waitFor()
