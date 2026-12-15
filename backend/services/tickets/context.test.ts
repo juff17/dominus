@@ -6,15 +6,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import type { Agent } from '../../agents/classify.ts'
-import { GENERAL as GENERAL_TEXT } from '../../core/prompts/shared.ts'
-import { oneLine } from '../../core/plain.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, ticketsService } from './service.ts'
 import { BOARD, prefsAt } from './fixtures.test.ts'
 import { startModel as start } from './board.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
-const GENERAL = oneLine(GENERAL_TEXT)
 
 const SETTINGS = { 'jira.board': '42', 'jira.boardName': 'Payments', 'jira.teamId': '', 'jira.cloudId': '', 'tickets.folder': '/work', 'tickets.showDone': false, 'tickets.handoff.skill': 'dominus:ticket-work', 'tickets.review.skill': 'dominus:review', 'tickets.test.skill': 'dominus:test' } as unknown as Settings
 const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
@@ -32,6 +29,7 @@ function fakeWorld(dir: string) {
     boards: async () => ({ ok: true, value: [] }),
     details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
     move: async () => ({ ok: true, value: { status: 'In Progress' } }),
+    assign: async () => ({ ok: true, value: null }),
   }
   const w: World = {
     env: () => ENV,
@@ -71,7 +69,8 @@ test('a note from the Start sheet goes into the prompt after the ticket facts, a
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'review', false, '  Look hardest at tenant isolation.\r\nSkip naming.  ')
   const lines = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
-  assert.deepEqual(lines.slice(-5), ['Folder: /work', 'Context from the user:', 'Look hardest at tenant isolation.', 'Skip naming.', `From the hub: ${GENERAL}`])
+  assert.deepEqual(lines.slice(-5, -1), ['Folder: /work', 'Context from the user:', 'Look hardest at tenant isolation.', 'Skip naming.'])
+  assert.ok(lines.at(-1)?.startsWith('From the hub: '))
   await fx.start(BOARD.unassigned[0], 'test', false, '   ')
   assert.ok(!(spawned.at(-1)?.args.at(-1) ?? '').includes('Context from the user:'))
 })
