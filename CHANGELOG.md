@@ -7,6 +7,8 @@ release's version and date, and uses the section as the GitHub Release's notes.
 
 - Settings › Agents has Close ticket writers once their ticket is filed, off. Submitting a draft to
   Jira then closes the session that wrote it, as soon as it's idle.
+- The Todo screen always lists every repo's todos: the All repos / This repo switch is gone. Group by
+  repo still splits the list up.
 - Approvals groups what waits for you by repo, then by the work it belongs to, so one MR's
   proposals sit together whichever agent raised them. Each group is named by its MR, ticket or
   branch, in the order set in Settings › Approvals › Name groups by, with the next name under it.
