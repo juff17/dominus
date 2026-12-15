@@ -9,7 +9,7 @@ type Props<T extends { id: string }> = {
   name: string
   color: string
   rows: readonly T[]
-  count?: number
+  count?: number | string
   selected?: string
   isSearching: boolean
   isShutAtFirst?: boolean

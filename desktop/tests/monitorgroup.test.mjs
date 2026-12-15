@@ -55,12 +55,16 @@ test('each agent group folds from its header, stays folded across screens, and o
     await head.click()
     await row.waitFor({ state: 'detached' })
     await nav('board')
+    await side.waitFor({ state: 'detached' })
     await nav('session')
     await head.waitFor()
     assert.equal(await head.getAttribute('aria-expanded'), 'false')
     assert.equal(await row.count(), 0)
-    await page.getByLabel('Find an agent').fill('a')
-    await until(`${group} to open while searching`, async () => (await head.count()) === 0 || (await head.getAttribute('aria-expanded')) === 'true')
+    const find = page.getByLabel('Find an agent')
+    await until(`${group} to open while searching`, async () => {
+      if ((await find.inputValue()) !== 'a') await find.fill('a')
+      return (await head.count()) === 0 || (await head.getAttribute('aria-expanded')) === 'true'
+    })
     await page.getByLabel('Find an agent').fill('')
     await row.waitFor({ state: 'detached' })
     await head.click()
