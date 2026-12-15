@@ -7,86 +7,20 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { GENERAL as GENERAL_TEXT } from '../../core/prompts/shared.ts'
+import { FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/prompts/ticket.ts'
 import { oneLine } from '../../core/plain.ts'
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type JiraTracker, type World, configOf, readCache, readLinks, readRules, ticketsService } from './service.ts'
-import { BOARD, prefsAt } from './fixtures.test.ts'
+import { BOARD, ENV, SETTINGS, type Spawned, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
 import { startModel as start, ticketsOfAgents } from './board.ts'
 import type { Agent } from '../../agents/classify.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
 const GENERAL = oneLine(GENERAL_TEXT)
+const HUB = (role: keyof typeof ROLE_LINE, ...notes: string[]): string => `From the hub: ${[FOLDER_LINE, ...notes, TICKET_CORE, ROLE_LINE[role], GENERAL].join(' ')}`
 
-const SETTINGS = {
-  'jira.board': '42',
-  'jira.boardName': 'Payments',
-  'jira.teamId': '',
-  'jira.cloudId': '',
-  'tickets.folder': '/work',
-  'tickets.handoff.model': 'opus',
-  'tickets.handoff.mode': 'auto',
-  'tickets.handoff.effort': 'medium',
-  'tickets.review.model': 'sonnet',
-  'tickets.review.mode': 'auto',
-  'tickets.review.effort': 'high',
-  'tickets.test.model': 'opus',
-  'tickets.test.mode': 'auto',
-  'tickets.test.effort': 'medium',
-  'tickets.handoff.skill': 'dominus:ticket-work',
-  'tickets.review.skill': 'dominus:review',
-  'tickets.test.skill': 'dominus:test',
-  'tickets.showDone': false,
-  'general.folder': '',
-} as unknown as Settings
-
-const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
-
-type Spawned = { cmd: string; args: readonly string[]; cwd?: string }
-
-function fakeWorld(dir: string) {
-  const spawned: Spawned[] = []
-  const timers: number[] = []
-  const tracker: JiraTracker = {
-    id: 'jira',
-    base: async () => 'https://acme.atlassian.net',
-    me: async () => ({ ok: true, value: { id: 'me-1', name: 'Me' } }),
-    board: async () => ({ ok: true, value: structuredClone(BOARD) }),
-    boards: async () => ({ ok: true, value: [] }),
-    details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
-    move: async () => ({ ok: true, value: { status: 'In Progress' } }),
-  }
-  const w: World = {
-    env: () => ENV,
-    envSet: () => ({ JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }),
-    envFile: join(dir, '.env'),
-    home: join(dir, 'home'),
-    settings: () => SETTINGS,
-    setSetting: () => {},
-    tracker: () => tracker,
-    run: async () => ({ ok: true, out: '', err: '', exit: 0 }),
-    spawn: (cmd, args, opts) => {
-      spawned.push({ cmd, args, cwd: opts.cwd?.toString() })
-      const child = new EventEmitter() as ChildProcess
-      Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
-      setImmediate(() => child.emit('close', 0))
-      return child
-    },
-    agents: () => [],
-    claude: () => 'claude',
-    plugin: () => true,
-    skills: () => [],
-    cacheFile: join(dir, 'cache.json'),
-    linksFile: join(dir, 'links.json'),
-    rulesFile: join(dir, 'rules.json'),
-    now: () => 1_000_000,
-    later: (_fn, ms) => void timers.push(ms),
-  }
-  return { w, spawned, timers }
-}
-
-const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }
 const prefs = prefsAt('/work')
 
 const sandboxedArgs = (args: readonly string[] = []): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
@@ -219,13 +153,14 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
-    'Assign to: account me-1 (Me)',
-    'Unassigned: yes',
-    'Started column: In Progress (status ids 3)',
+    'Status: In Progress',
     'Board: Payments, Sprint 42',
     'Folder: /work',
-    `From the hub: ${GENERAL}`,
+    HUB('work'),
   ])
+  const env = JSON.parse(bg.args[bg.args.indexOf('--settings') + 1]).env
+  assert.equal(env.DOMINUS_TICKET_ROLE, 'work')
+  assert.equal(env.DOMINUS_TICKET, 'ENG-1')
   assert.deepEqual(readLinks(w.linksFile), { 'ENG-1': { work: { name: 'ENG-1-eng-1-title', at: 1_000_000 } } })
   assert.deepEqual(timers, [30_000, 120_000])
 })
@@ -247,10 +182,12 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
+    'Status: To Do',
     'Board: Payments, Sprint 42',
     'Folder: /work',
-    `From the hub: ${GENERAL}`,
+    HUB('review'),
   ])
+  assert.equal(JSON.parse(review.args[review.args.indexOf('--settings') + 1]).env.DOMINUS_TICKET_ROLE, 'review')
   await fx.start(BOARD.unassigned[0], 'test', true)
   const tester = spawned.at(-1)
   assert.ok(!tester?.args.includes('--chrome'), 'a tester starts without Chrome: agents test in a browser through Playwright')
@@ -275,7 +212,7 @@ test('a role set to another installed skill runs it with the same link, mode and
   const lines = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
   assert.equal(lines[0], '/acme:deep-review https://acme.atlassian.net/browse/ENG-1 --fix')
   assert.deepEqual(lines.slice(1, 3), ['Ticket: ENG-1 (jira)', 'Link: https://acme.atlassian.net/browse/ENG-1'])
-  assert.equal(lines.at(-1), `From the hub: ${GENERAL}`)
+  assert.equal(lines.at(-1), HUB('review'))
   await fx.start(BOARD.unassigned[0], 'work', false)
   assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^\/my-work https:\/\/acme\.atlassian\.net\/browse\/ENG-1\nTicket: ENG-1/)
 })
@@ -801,6 +738,7 @@ test('a move into a column with two rules starts both agents, as a start by hand
   const byHand = fakeWorld(dir)
   const h = start(setup, prefs)
   h.board = structuredClone(BOARD)
+  h.board.unassigned[0].column = '2'
   await ticketsService(h, byHand.w).start(BOARD.unassigned[0], 'review', true)
   assert.deepEqual(started[0], claudes(byHand.spawned)[0])
 })

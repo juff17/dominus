@@ -15,6 +15,7 @@ import { promptLine } from './text.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
 import { GENERAL as GENERAL_TEXT, SANDBOX } from '../core/prompts/shared.ts'
+import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 
 const GENERAL = oneLine(GENERAL_TEXT)
 
@@ -628,6 +629,11 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
   assert.ok(!(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1) ?? '').includes(SANDBOX), 'no rules without the sandbox')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv.at(-1) ?? ''
   assert.equal(ticket.split('\n').at(-1), `From the hub: ${SANDBOX} ${GENERAL}`)
+  const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
+  assert.equal(keyed.at(-1)?.split('\n').at(-1), `From the hub: ${SANDBOX} ${TICKET_CORE} ${ROLE_LINE.test} ${GENERAL}`)
+  assert.equal(settings(keyed).env.DOMINUS_TICKET_ROLE, 'test')
+  assert.equal(settings(keyed).env.DOMINUS_TICKET, 'A-1')
+  assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], sandbox: true }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
   assert.ok(!(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true }).argv.at(-1) ?? '').includes(SANDBOX))
 })
 

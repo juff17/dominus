@@ -101,16 +101,15 @@ test('the plugin’s TypeScript (plugins/dominus/lib/ts) resolves what the JSON 
       { env },
       `const c = await import(${m('contract.ts')})
 const log = await import(${m('log.ts')})
-const ticket = await import(${m('ticket-guard.ts')})
 const pick = (keys, fn) => Object.fromEntries(keys.map(k => [k, fn(k)]))
 console.log(JSON.stringify({
   dirs: pick(${JSON.stringify(Object.keys(contract.dirs))}, c.dir),
   files: pick(${JSON.stringify(Object.keys(contract.files))}, c.file),
-  users: { logs: log.logDir(), ticketGuard: ticket.stateDir() },
+  users: { logs: log.logDir() },
 }))`,
     )
     assert.deepEqual({ dirs: got.dirs, files: got.files }, { dirs: want.dirs, files: want.files }, name)
-    assert.deepEqual(got.users, { logs: want.files.logs, ticketGuard: join(want.dirs.run, 'ticket-guard') }, name)
+    assert.deepEqual(got.users, { logs: want.files.logs }, name)
   })
 })
 

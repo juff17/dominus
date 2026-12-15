@@ -243,7 +243,7 @@ read:issue-details:jira
 read:jql:jira
 write:comment:jira                     # the comments you approve
 write:attachment:jira                  # their screenshots
-write:jira-work                        # moving a ticket you drag to another column
+write:jira-work                        # moving a ticket, and assigning it when its worker starts
 ```
 
 Where the token is kept:
@@ -255,15 +255,15 @@ Where the token is kept:
 - `.env` is `~/.config/dominus/.env` for a release, outside the versions, so an update keeps it. In
   a checkout it's the checkout's `.env`.
 - A hand-edited `.env` works too, and a `JIRA_…` key exported in the environment wins over it.
-- Only the board fetch, a drag's move, posting an approved comment and the check on save read the
-  token. Settings › Jira shows the site and email and whether a token is set, never the token, and
+- Only the board fetch, a drag's move, the assign and move when a worker starts, posting an
+  approved comment and the check on save read the token. Settings › Jira shows the site and email and whether a token is set, never the token, and
   nothing logs it.
 - Tokens expire within a year, and Tickets says when Jira refuses one.
 
 Agents never use this token:
 
-- Their two writes to a ticket (assigning it to you, one move to the started column) go through
-  the Atlassian MCP server, which holds its own login. Dominus denies them its comment tools.
+- They read tickets through the Atlassian MCP server, which holds its own login. The hub assigns
+  and moves the ticket itself, and Dominus denies agents the server's move and comment tools.
 - Add that server at user scope, as [After you install](#after-you-install) shows. Ticket agents
   start in the ticket's repo, and a server added for one folder only loads there.
 - Or install Atlassian's plugin with `/plugin install atlassian-mcp@anthropic-plugin-directory`,
@@ -284,30 +284,19 @@ Settings › Tickets has a Skill menu for the worker, the reviewer and the teste
 Dominus's own skill (`dominus:ticket-work`, `dominus:review`, `dominus:test`) unless you pick
 another installed one, and picking one asks first.
 
-**What stays the same.** The hub starts your skill exactly as it starts its own. The first line
-is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for the reviewer and tester. The
-lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, the worker's `Assign to:`,
-`Unassigned:` and `Started column:`, `Board:`, then `Repo:` or `Folder:`, and `Worktree:` when the
-hub made or found the ticket's worktree). Last comes `From the hub:` with your instructions from Settings. The model,
-permission mode, effort, sandbox and worktree are the role's, and the ticket board tracks the
-session the same way. Approvals work for any session through the `dominus` MCP tools, so a skill
-that proposes its pushes, PRs and comments with them behaves like Dominus's own.
+**What the hub does for any skill.** The hub starts your skill exactly as it starts its own. The
+first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for the reviewer and
+tester. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
+then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's worktree). Last
+comes `From the hub:`, with the hub's own instructions for working with it and then yours from
+Settings. Before it starts the worker, the hub assigns the ticket to you and moves it to the
+started column. Its instructions tell any skill to propose pushes, PRs and comments with the
+`dominus` MCP tools, so they wait in Approvals, and the ticket guard hook keeps every ticket
+session, whatever its skill, from moving the ticket, editing fields other than the assignee, or
+posting comments itself. The model, permission mode, effort, sandbox and worktree are the role's,
+and the ticket board tracks the session the same way.
 
-**What changes.** The ticket guard hook only knows a session by Dominus's skill names on its
-first line. With your own skill nothing limits the session to one move of the ticket, blocks edits
-to fields other than the assignee, or stops it posting comments on the ticket. Anything Dominus's
-skill does that yours leaves out won't happen.
-
-**Checklist for a skill that stands in for Dominus's:**
-
-- Read the hand-off facts above, and the worktree in `Worktree:` when it's there.
-- Write to the tracker only through its MCP server, and keep to the moves and edits you want.
-  The guard won't stop extra ones.
-- Never `git push`, `gh pr create` or `glab mr create`. Propose with `propose_open` for a new PR
-  or MR and `propose_push` for one already open, then `wait_for_proposal`.
-- Propose comments with `propose_jira` for the ticket and `propose_comment` or
-  `propose_general_comment` for a PR, rather than posting them.
-- Ask every question with AskUserQuestion, because the session runs in the background.
+**What's up to your skill.** How the work is planned, built, reviewed or tested.
 
 Dominus's skills in [`plugins/dominus/skills/`](plugins/dominus/skills) are the place to start:
 copy one into your own plugin or `~/.claude/skills/` and change it there.

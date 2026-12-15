@@ -267,16 +267,15 @@ test('the hand-off facts read the same for any tracker', () => {
   const meta = parseMeta(BOARD_CONFIG, STATUSES)
   const board = { id: '42', name: 'Payments', sprint: { id: '8', name: 'Sprint 42' }, others: [], columns: meta.columns, unassigned: [], mine: [] }
   const ticket = { key: 'ENG-1', title: 't', url: 'https://acme.atlassian.net/browse/ENG-1', column: '0', type: 'story', updated: '' }
-  const f = handoffFacts('jira', 'https://acme.atlassian.net', ticket, { id: 'me-1', name: 'Me' }, board)
+  const f = handoffFacts('jira', 'https://acme.atlassian.net', ticket, board)
   assert.deepEqual(factLines(f), [
     'Ticket: ENG-1 (jira)',
     'Link: https://acme.atlassian.net/browse/ENG-1',
     'Site: https://acme.atlassian.net',
-    'Assign to: account me-1 (Me)',
-    'Unassigned: yes',
-    'Started column: In Progress (status ids 3)',
+    `Status: ${meta.columns[0].name}`,
     'Board: Payments, Sprint 42',
   ])
+  assert.ok(!factLines(handoffFacts('jira', 'https://acme.atlassian.net', { ...ticket, column: '99' }, board)).some(l => l.startsWith('Status:')))
 })
 
 const ADF = {
@@ -331,6 +330,19 @@ test('a move takes the transition that reaches one of the column\'s statuses, an
   assert.match(read.url, /\/rest\/api\/3\/issue\/ENG-1\/transitions\?expand=transitions\.fields$/)
   assert.equal(post.method, 'POST')
   assert.deepEqual(JSON.parse(post.body ?? ''), { transition: { id: '21' } })
+})
+
+test('an assign puts the account on the issue, and a refusal says why', async () => {
+  const { fetch, calls } = fakeFetch({ ...ANSWERS, '/issue/ENG-1/assignee': '' }, { status: { '/issue/ENG-1/assignee': 204 } })
+  const jira = jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch, log: quiet })
+  assert.deepEqual(await jira.assign('ENG-1', 'me-1'), { ok: true, value: null })
+  const put = calls.find(c => c.url.endsWith('/rest/api/3/issue/ENG-1/assignee'))
+  assert.equal(put?.method, 'PUT')
+  assert.deepEqual(JSON.parse(put?.body ?? ''), { accountId: 'me-1' })
+  const denied = fakeFetch({ ...ANSWERS }, { status: { '/issue/ENG-2/assignee': 403 } })
+  const r = await jiraClient({ config: { ...CONFIG, kind: 'classic' }, fetch: denied.fetch, log: quiet }).assign('ENG-2', 'me-1')
+  assert.equal(r.ok, false)
+  assert.equal(r.ok ? '' : r.why, 'auth')
 })
 
 test('a move with no transition to the column, or only ones that ask for fields, is refused before anything is written', async () => {

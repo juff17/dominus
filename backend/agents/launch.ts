@@ -2,6 +2,7 @@ import { basename } from 'node:path'
 import { skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
 import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
+import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
 import { oneLine } from '../core/plain.ts'
 import { HUB, type PromptId, compose, instructions, withTyped } from '../settings/prompts.ts'
@@ -38,7 +39,7 @@ export const ROLES: readonly Role[] = Object.values(Role)
 export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: 'review', test: 'test' }
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 'review', test: 'test' }
 
-export type TicketSpec = SpecBase & { kind: 'ticket'; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[] }
+export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[] }
 export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 
@@ -99,8 +100,13 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
-  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd))
+  opts.push('--settings', agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, ticketEnv(spec)))
   return opts
+}
+
+function ticketEnv(spec: LaunchSpec): Record<string, string> | undefined {
+  if (spec.kind !== 'ticket' || !spec.key) return undefined
+  return { DOMINUS_TICKET_ROLE: spec.role ?? Role.Work, DOMINUS_TICKET: spec.key }
 }
 
 const sandboxed = (spec: LaunchSpec): boolean => Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor')
@@ -119,7 +125,7 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   }
   if (spec.kind === 'ticket') {
     const role = spec.role ?? Role.Work
-    const own = [spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX, ...(spec.hub ?? []), oneLine(instructions('general')).trim(), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
+    const own = [spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX, ...(spec.hub ?? []), spec.key && TICKET_CORE, spec.key && ROLE_LINE[role], oneLine(instructions('general')).trim(), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
     const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }

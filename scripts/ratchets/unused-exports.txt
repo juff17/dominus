@@ -97,6 +97,6 @@ install/walkthrough/pages.ts 4
 install/walkthrough/plan.ts 5
 install/walkthrough/probe.ts 17
 install/walkthrough/terminal.ts 1
+plugins/dominus/lib/ts/contract.ts 1
 plugins/dominus/lib/ts/log.ts 5
 plugins/dominus/lib/ts/pypath.ts 1
-plugins/dominus/lib/ts/ticket-guard.ts 5

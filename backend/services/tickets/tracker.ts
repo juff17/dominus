@@ -54,9 +54,7 @@ export type HandoffFacts = {
   key: string
   url: string
   site: string
-  assignee: Person
-  unassigned: boolean
-  started: { name: string; statusIds: string[] } | null
+  status: string
   board: string
   sprint: string
 }
@@ -70,6 +68,7 @@ export type Tracker = {
   boards(name: string): Promise<Result<BoardChoice[]>>
   details(key: string): Promise<Result<TicketDetails>>
   move(key: string, statusIds: readonly string[]): Promise<Result<{ status: string }>>
+  assign(key: string, accountId: string): Promise<Result<null>>
 }
 
 type FieldOption = { id: string; name: string }
@@ -119,31 +118,22 @@ export function scoutText(ticket: Ticket, more: TicketDetails | null): string {
     .join('\n')
 }
 
-export function handoffFacts(provider: string, site: string, ticket: Ticket, me: Person, board: Board): HandoffFacts {
-  const started = startedColumn(board.columns)
+export function handoffFacts(provider: string, site: string, ticket: Ticket, board: Board): HandoffFacts {
   return {
     provider,
     key: ticket.key,
     url: ticket.url,
     site,
-    assignee: me,
-    unassigned: !ticket.assignee,
-    started: started ? { name: started.name, statusIds: started.statusIds } : null,
+    status: board.columns.find(c => c.id === ticket.column)?.name ?? '',
     board: board.name,
     sprint: board.sprint?.name ?? '',
   }
 }
 
-export const factLines = (f: HandoffFacts, readOnly = false): string[] => [
+export const factLines = (f: HandoffFacts): string[] => [
   `Ticket: ${f.key} (${f.provider})`,
   `Link: ${f.url}`,
   `Site: ${f.site}`,
-  ...(readOnly
-    ? []
-    : [
-        `Assign to: account ${f.assignee.id} (${f.assignee.name})`,
-        `Unassigned: ${f.unassigned ? 'yes' : 'no'}`,
-        f.started ? `Started column: ${f.started.name} (status ids ${f.started.statusIds.join(', ')})` : 'Started column: none found',
-      ]),
+  ...(f.status ? [`Status: ${f.status}`] : []),
   `Board: ${f.board}${f.sprint ? `, ${f.sprint}` : ''}`,
 ]
