@@ -1,8 +1,8 @@
-export type WorkMr = { ref: string; title: string; url: string }
+type WorkMr = { ref: string; title: string; url: string }
 export type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: string; branch: string; base: string; worktree: string; agent: string }
 export type NameField = 'mr' | 'ticket' | 'branch'
 
-export const NAME_ORDER: NameField[] = ['mr', 'ticket', 'branch']
+const NAME_ORDER: NameField[] = ['mr', 'ticket', 'branch']
 
 export const orderOf = (v: unknown): NameField[] =>
   Array.isArray(v) && v.length === NAME_ORDER.length && NAME_ORDER.every(f => v.includes(f)) ? (v as NameField[]) : NAME_ORDER
@@ -33,8 +33,8 @@ const fill = (a: Work, b: Work): Work => ({
 })
 
 type Grouped = { work: Work; agentId: string | null }
-export type WorkItem<T> = { key: string; work: Work; name: string; sub: string; rows: T[] }
-export type RepoGroup<T> = { repo: string; items: WorkItem<T>[] }
+type WorkItem<T> = { key: string; work: Work; name: string; sub: string; rows: T[] }
+type RepoGroup<T> = { repo: string; items: WorkItem<T>[] }
 
 const keyOf = (w: Work, agentId: string | null): string =>
   w.mr ? `mr:${w.mr.ref}` : w.branch ? `branch:${w.branch}` : w.ticket ? `ticket:${w.ticket}` : agentId ? `agent:${agentId}` : 'other'

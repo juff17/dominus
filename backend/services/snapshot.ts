@@ -37,12 +37,12 @@ export type ProposalSummary = {
   work: Work
 }
 
-export type WorkMr = { ref: string; title: string; url: string }
-export type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: string; branch: string; base: string; worktree: string; agent: string }
+type WorkMr = { ref: string; title: string; url: string }
+type Work = { repo: string; forge: string; mr: WorkMr | null; ticket: string; branch: string; base: string; worktree: string; agent: string }
 
 const lastPart = (path: string): string => path.replace(/\/+$/, '').split('/').at(-1) ?? ''
 
-export function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]): Work {
+function workOf(p: Proposal, agent: Agent | undefined, prs: readonly AgentPr[]): Work {
   const pr = p.pr ?? {}
   const isJira = pr.forge === 'jira'
   const isMr = !isJira && !pr.isPipeline && pr.number !== undefined && pr.number !== ''
