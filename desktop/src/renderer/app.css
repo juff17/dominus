@@ -1,11 +1,7 @@
 * { box-sizing: border-box; }
 :root { color-scheme: dark; }
-::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
-::-webkit-scrollbar-button { display: none; }
-::-webkit-scrollbar-corner { background: transparent; }
-::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; background-color: transparent; }
-:hover::-webkit-scrollbar-thumb { background-color: rgba(138, 165, 157, .45); }
-::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(138, 165, 157, .7); }
+* { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+:hover { scrollbar-color: rgba(138, 165, 157, .45) transparent; }
 html, body, #app { margin: 0; height: 100%; }
 #app { display: flex; flex-direction: column; }
 body { background: var(--mantle); color: var(--text); font: 13px/18px var(--font-ui); overflow: hidden; }
@@ -138,7 +134,8 @@ select.field.rule-pick { width: 100%; }
 .tip { position: absolute; z-index: 5; width: 300px; display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 10px; background: var(--surface0); border: 1px solid var(--surface1); box-shadow: 0 14px 36px rgba(0, 0, 0, .5); pointer-events: none; overflow-wrap: anywhere; }
 .tip .chip { max-width: 100%; min-width: 0; }
 .tip-text { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; }
-.strip { flex-shrink: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--mantle); }
+.strip { flex-shrink: 0; max-height: 30%; min-height: 0; display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; background: var(--mantle); }
+.strip-rows { min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: auto; }
 .mon-row { display: grid; grid-template-columns: 130px 56px minmax(0, 1.1fr) minmax(0, 2fr) 90px 150px; align-items: center; column-gap: 12px; padding: 5px 8px; border-radius: 8px; }
 
 .stack > *, .side > *, .drawer > * { flex-shrink: 0; }
