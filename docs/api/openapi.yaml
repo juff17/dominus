@@ -1352,6 +1352,79 @@ paths:
               schema: { $ref: '#/components/schemas/JiraLogin' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/environments:
+    get:
+      operationId: listEnvironments
+      x-scope: read
+      summary: The environments a tester can be started on, without their secrets
+      tags: [Tickets]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The environments, in the order they were added
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Environments' }
+    post:
+      operationId: addEnvironment
+      x-scope: admin
+      summary: Add an environment
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvironmentInput' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '201':
+          description: The environment, without its secrets
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Environment' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/environments/{environmentId}:
+    parameters:
+      - { in: path, name: environmentId, required: true, schema: { type: string } }
+    put:
+      operationId: saveEnvironment
+      x-scope: admin
+      summary: Replace an environment
+      description: >-
+        The whole environment is sent. A secret sent without a value keeps the
+        one it has, and from names the variable it was called before. A
+        variable left out is removed, its secret too. A tester already running
+        keeps the values it started with.
+      tags: [Tickets]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/EnvironmentInput' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The environment after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Environment' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+    delete:
+      operationId: removeEnvironment
+      x-scope: admin
+      summary: Remove an environment and its secrets
+      tags: [Tickets]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Removed }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/logins:
     get:
       operationId: listLogins
@@ -1600,6 +1673,7 @@ paths:
                 role: { $ref: '#/components/schemas/Role' }
                 isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds rather than only reporting }
                 context: { type: string, maxLength: 2000, description: The user's own note for the agent, added to its prompt after the ticket's facts }
+                environmentId: { type: string, description: "A tester's environment: its variables, by name for secrets, and its instructions. The tester then runs outside the sandbox" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3693,6 +3767,49 @@ components:
           items: { type: string, enum: [site, email, token, kind] }
         store: { type: string, enum: [keyring, file, env, none], description: "Where the token is kept: the system keyring, .env as plain text, an exported JIRA_API_TOKEN, or nowhere" }
         hasKeyring: { type: boolean, description: Whether dominusd can reach a system keyring (secret-tool) to keep the token in }
+
+    Environment:
+      type: object
+      required: [id, name, instructions, variables]
+      properties:
+        id: { type: string }
+        name: { type: string, maxLength: 40, description: The nickname shown when a tester is started }
+        instructions: { type: string, maxLength: 4000, description: Added to the prompt of every tester started on it }
+        variables:
+          type: array
+          items:
+            type: object
+            required: [name, isSecret]
+            properties:
+              name: { type: string }
+              isSecret: { type: boolean, description: A secret's value is never returned }
+              value: { type: string, description: Only for a variable that isn't secret }
+
+    Environments:
+      type: object
+      required: [environments, store, hasKeyring]
+      properties:
+        environments: { type: array, items: { $ref: '#/components/schemas/Environment' } }
+        store: { type: string, enum: [keyring, file], description: "Where the secrets are kept: the system keyring, or a private file when there is none or some were saved before it" }
+        hasKeyring: { type: boolean, description: Whether dominusd can reach a system keyring (secret-tool) }
+
+    EnvironmentInput:
+      type: object
+      required: [name, variables]
+      properties:
+        name: { type: string, maxLength: 40 }
+        instructions: { type: string, maxLength: 4000, default: '' }
+        variables:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [name]
+            properties:
+              name: { type: string }
+              isSecret: { type: boolean, default: false }
+              value: { type: string, description: Left out to keep a secret as it is }
+              from: { type: string, description: "The variable's name before, when it was renamed" }
 
     Login:
       type: object

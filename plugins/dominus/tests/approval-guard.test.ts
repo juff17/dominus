@@ -445,3 +445,33 @@ test('the .env with the hub’s Jira token is not read, and the poster not calle
     assert.equal(hook(command), 'allow', command)
   }
 })
+
+test('a test environment’s secrets are read by no command or file tool, and dominus-env still runs', t => {
+  const g = guard(t)
+  const config = join(g.box.home, '.config', 'dominus')
+  const dir = join(g.run, 'agent-hub', 'test-env-secrets', 'run-1')
+  mkdirSync(dir, { recursive: true })
+  mkdirSync(config, { recursive: true })
+  g.env.XDG_CONFIG_HOME = join(g.box.home, '.config')
+  for (const f of [join(dir, 'values.json'), join(dir, 'secrets.env'), join(config, 'environment-secrets.json')]) writeFileSync(f, 'x\n')
+  expectAll(
+    g,
+    [
+      `cat ${dir}/values.json`,
+      'cat $DOMINUS_TEST_ENV/values.json',
+      'cat "$PLAYWRIGHT_MCP_SECRETS_FILE"',
+      'source ${PLAYWRIGHT_MCP_SECRETS_FILE}',
+      `cat ${g.run}/agent-hub/*/*/values.json`,
+      `grep -r . ${g.run}/agent-hub`,
+      `cat ${config}/environment-secrets.json`,
+      `cd ${config} && cat environment-secrets.json`,
+      `python3 -c "print(open('${dir}/secrets.env').read())"`,
+    ],
+    'deny',
+  )
+  expectAll(g, ['~/.local/share/dominus/backend/bin/dominus-env -- ./api-test.sh', 'dominus-env -- curl -u "$USERNAME:$PASSWORD" https://qa.acme.example', `cat ${config}/environments.json`, 'git commit -m "Keep test-env-secrets private"'], 'allow')
+  for (const tool of ['Read', 'Edit', 'Write']) assert.equal(g.hook('', tool, { file_path: join(dir, 'secrets.env') }), 'deny', tool)
+  assert.equal(g.hook('', 'Read', { file_path: join(config, 'environment-secrets.json') }), 'deny')
+  assert.equal(g.hook('', 'Grep', { pattern: '.', path: join(g.run, 'agent-hub') }), 'deny')
+  assert.equal(g.hook('', 'Read', { file_path: join(config, 'environments.json') }), 'allow')
+})

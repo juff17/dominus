@@ -3,6 +3,7 @@ import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.
 import { Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
+import { EnvironmentsPanel } from './environments.tsx'
 import { Chevron, RulesRow } from './rules.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
@@ -140,6 +141,8 @@ export function Settings() {
                 <JiraLoginRow key="jira-login" label={r.label ?? 'Jira login'} sub={r.sub ?? ''} />
               ) : r.picker === 'board' ? (
                 <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} reload={reload} />
+              ) : r.picker === 'environments' ? (
+                <EnvironmentsPanel key="environments" />
               ) : r.fixed !== undefined ? (
                 <div key={`f${i}`} data-setting-fact={r.label} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>

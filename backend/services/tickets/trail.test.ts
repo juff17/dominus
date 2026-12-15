@@ -8,7 +8,7 @@ import type { Agent } from '../../agents/classify.ts'
 import type { Past } from '../../agents/history.ts'
 import type { HostResult, Pr } from '../monitors/forge.ts'
 import { type Link, type Links, relinked } from './board.ts'
-import { readLinks } from './service.ts'
+import { readLinks } from './files.ts'
 import { type PrMark, type TrailWorld, endedOf, goneMarks, liveOf, markLinks, pastOf, prView, settleMark } from './trail.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'trail-'))

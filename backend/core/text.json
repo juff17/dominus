@@ -175,6 +175,16 @@
             "sub": "The board whose sprint Tickets shows, found by its name"
           }
         }
+      },
+      "environments": {
+        "name": "Environments",
+        "where": "Where testers can test, and the test accounts they use there",
+        "pickers": {
+          "environments": {
+            "label": "Environments",
+            "sub": ""
+          }
+        }
       }
     },
     "rows": {
@@ -1176,5 +1186,28 @@
   },
   "api": {
     "down": "dominusd isn't answering"
+  },
+  "environments": {
+    "unreadable": "Couldn't read your environments in {path}: {err}",
+    "gone": "That environment is gone.",
+    "noName": "Give the environment a nickname.",
+    "badName": "A nickname has at most {max} characters, on one line.",
+    "nameTaken": "You already have an environment called {name}.",
+    "tooMany": "You can have at most {max} environments.",
+    "instructionsLong": "Instructions have at most {max} characters.",
+    "tooManyVariables": "An environment has at most {max} variables.",
+    "badVariable": "{name} can't be a variable's name. Use letters, digits and _, starting with a letter or _.",
+    "reserved": "{name} is used by the system or by Dominus. Pick another name.",
+    "variableTwice": "{name} is there twice.",
+    "noValue": "Give {name} a value.",
+    "valueLong": "{name} is too long: at most {max} characters.",
+    "valueLines": "{name} can't hold a line break.",
+    "secretShort": "{name} needs at least {min} characters, or Dominus can't hide it.",
+    "secretSpace": "{name} starts or ends with a space. Remove it.",
+    "secretQuotes": "{name} can't hold all three kinds of quote.",
+    "testerOnly": "Only a tester can be given an environment.",
+    "cannotRead": "{key}: couldn't read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
+    "sandboxed": "{key}: environments don't work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the tester without one",
+    "notWritten": "{key}: couldn't prepare the environment: {err}"
   }
 }

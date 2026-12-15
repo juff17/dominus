@@ -41,4 +41,5 @@ until every case passes, then screenshot its output as proof.
 
 Use real calls against the app as it runs, never mocks. Make your own test
 data, and clean it up at the end of the script where the API allows. Never
-run against a shared environment unless the user's instructions name it.
+run against a shared environment unless the user picked it or their
+instructions name it.

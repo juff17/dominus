@@ -155,6 +155,7 @@ const DEFINED = [
     choice('tickets.write.effort', EFFORT, 'medium'),
     skill('tickets.write.skill', `${HUB_PLUGIN}:ticket-write`),
   ]),
+  define('environments', 'agents', [picker('environments')]),
   define('monitors', 'monitors', [
     head('running'),
     number('hub.endedFor', 5, { min: 1, max: 60 }),

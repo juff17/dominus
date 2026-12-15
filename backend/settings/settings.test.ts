@@ -10,10 +10,12 @@ import { type FixedLine, isSetting } from './rows.ts'
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json')
 
+const isPanel = (s: (typeof SECTIONS)[number]): boolean => s.rows.length === 1 && 'picker' in s.rows[0]
+
 test('keys are unique and every default is a valid value', () => {
   assert.equal(new Set(ROWS.map(r => r.key)).size, ROWS.length)
   for (const r of ROWS) assert.ok(valid(r, r.default), r.key)
-  for (const s of SECTIONS) assert.ok(s.rows.some(isSetting), s.name)
+  for (const s of SECTIONS) assert.ok(s.rows.some(isSetting) || isPanel(s), s.name)
 })
 
 test('no file reads as every default', () => {
@@ -84,8 +86,9 @@ test('set holds a lock from its read to its write, and takes over one a writer t
   assert.equal(existsSync(lock), false, 'released once written')
 })
 
-test('every section starts with a heading', () => {
-  for (const s of SECTIONS) {
+test('every section starts with a heading, but the one that is a panel of its own', () => {
+  assert.deepEqual(SECTIONS.filter(isPanel).map(s => s.id), ['environments'])
+  for (const s of SECTIONS.filter(x => !isPanel(x))) {
     const first = s.rows[0]
     assert.ok('head' in first && first.head, s.name)
   }

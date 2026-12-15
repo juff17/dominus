@@ -1,15 +1,14 @@
 import { type Command, LexError, Lexer, ShlexError, shlexSplit } from './bash.ts'
-import { type FileName, file as contractFile, fileEntry } from './contract.ts'
 import { envFile } from './envfile.ts'
 import { fnmatchcase, iglob } from './fnmatch.ts'
 import { logger } from './log.ts'
+import { TEST_ENV_REASON, TEST_ENV_WORD, protectedFiles, testEnvFiles } from './protected.ts'
 import {
   expanduser,
   hasCode,
   here,
   isOsError,
   joinPath,
-  lexists,
   normpath,
   parentName,
   parentOf,
@@ -827,27 +826,7 @@ function touchesApi(command: string, cwd: string): boolean {
   return names(command, API_WORD, cwd) || namesFile(command, secrets, cwd) || writes(command, cwd, protectedFiles('apiTokens'), STORE_WORD, STORE_PATH)
 }
 
-export function protectedFiles(name: FileName, reads = false): string[] {
-  try {
-    const env: Record<string, string | undefined> = { ...process.env }
-    const found = [contractFile(name, env)]
-    const override = fileEntry(name).override
-    if (override) {
-      const moved = env[override]
-      delete env[override]
-      if (moved) found.push(contractFile(name, env))
-    }
-    delete env.XDG_STATE_HOME
-    delete env.XDG_RUNTIME_DIR
-    const fallback = contractFile(name, env)
-    if (!reads || lexists(fallback)) found.push(fallback)
-    return [...new Set(found.map(resolve))]
-  } catch (e) {
-    if (!hasCode(e)) throw e
-    LOG.warn('contract unreadable', { err: e })
-    return []
-  }
-}
+const readsTestEnv = (command: string, cwd: string): boolean => names(command, TEST_ENV_WORD, cwd) || namesFile(command, testEnvFiles(), cwd)
 
 function jiraEnv(): string[] {
   try {
@@ -916,6 +895,8 @@ function fileRefusal(tool: string, toolInput: unknown, field: string): string | 
   const name = pyName(path)
   if (secrets.includes(real) || (hubFolder && (name === 'api.sock' || name === 'api.token' || name === 'mcp.token'))) return API_REASON
   if (tool === 'Grep' && under(real, secrets)) return API_REASON
+  const testEnv = testEnvFiles()
+  if (testEnv.some(f => real === f || real.startsWith(`${f}/`)) || (tool === 'Grep' && under(real, testEnv))) return TEST_ENV_REASON
   if (WRITERS.has(tool) && (protectedFiles('apiTokens').includes(real) || (hubFolder && name === 'api-tokens.json'))) return API_REASON
   if (WRITERS.has(tool) && (protectedFiles('settings').includes(real) || (hubFolder && name === 'settings.json'))) return SETTINGS_REASON
   if (name === '.env' && jiraEnv().includes(real)) return JIRA_REASON
@@ -951,6 +932,10 @@ export function decide(input: string): string | null {
   if (touchesApi(command, cwd)) {
     LOG.info('api use denied', fields())
     return API_REASON
+  }
+  if (readsTestEnv(command, cwd)) {
+    LOG.info('test environment read denied', fields())
+    return TEST_ENV_REASON
   }
   if (writesSettings(command, cwd)) {
     LOG.info('settings change denied', fields())

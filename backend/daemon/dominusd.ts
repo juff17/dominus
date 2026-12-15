@@ -31,6 +31,7 @@ import { followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { todoRoutes } from './todos.ts'
 import { noteRoutes } from './notes.ts'
+import { environmentRoutes, sweepTestRuns } from './environments.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import type { History } from '../agents/history.ts'
 import { retireAgentd, stepper, ticker } from './watch.ts'
@@ -49,6 +50,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   const drafts = openDrafts(ctx, tickets)
   const ticketTrail = { hosts: () => monitors.data.hosts, running: () => monitors.running(), past }
   followTicketPrs(ctx, tickets, ticketTrail)
+  sweepTestRuns(ctx)
   const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
   return [
@@ -82,6 +84,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...monitorRoutes(ctx, monitors),
     ...draftRoutes(ctx, drafts),
     ...ticketRoutes(ctx, tickets, ticketTrail, reopenWorld(ctx)),
+    ...environmentRoutes(ctx),
     ...loginRoutes(ctx, logins, () => monitors.data.hosts),
     ...todoRoutes(ctx),
     ...settingsRoutes(ctx, () => monitors.data.hosts),

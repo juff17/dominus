@@ -37,7 +37,8 @@ and `Worktree:` when the hub found the worktree of the ticket's existing
 branch and started you in it (it is then the branch and worktree step 1
 wants). The system prompt holds the hub's instructions for working with it,
 then the user's own for testers. The user's come first:
-test accounts, URLs, what to skip.
+test accounts, URLs, what to skip. When the user picked an environment, the
+system prompt says "You test on the <name> environment" and how to use it.
 
 ## 1. Find the change
 
@@ -72,7 +73,12 @@ to what the diff changes.
 
 ## 4. Boot the app
 
-First check whether the app is already running, and whether it runs this
+When the prompt names an environment whose URL isn't on this machine, test
+there and boot nothing. First check that it runs the change, from its version
+page, its build or the new behavior itself. If it doesn't, or you can't tell,
+ask with AskUserQuestion. Options: "It's deployed", "Test locally", "Stop".
+
+Otherwise check whether the app is already running, and whether it runs this
 worktree's latest code. If it's stale, rebuild or restart it.
 
 If it isn't running, start it the way the repo's own docs say (its README,
@@ -93,9 +99,16 @@ them.
 
 ## 5. Log in
 
-Use the test account the user's instructions or the repo's docs name. A
-credential is given as the name of an env var. Read its value into the
-request or the browser, and never print it, log it or put it in a file.
+Use the environment's account when the prompt names an environment, else the
+one the user's instructions or the repo's docs name. A credential is given as
+the name of a variable. Use it by that name and never print it, log it or put
+it in a file:
+
+- In a script, run it through the `dominus-env` command the prompt gives. It
+  sets the variables for that script alone and hides secrets in its output.
+  Write `$PASSWORD` in the script, never the value.
+- In the browser, type the secret's name exactly and Playwright fills in the
+  value. Take no screenshot while a page shows a secret.
 
 If no account is named, or login fails, ask with AskUserQuestion, giving the
 URL and the account you tried. Options: "Use another env var", "I'll log in

@@ -302,14 +302,16 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
       if (role === 'work' && fix) throw invalid('isFix', 'isFix is for a reviewer or tester')
       const context = str(o, 'context') ?? ''
       if (context.length > CONTEXT_MAX) throw invalid('context', `context is at most ${CONTEXT_MAX} characters`)
+      const environmentId = str(o, 'environmentId') ?? ''
+      if (environmentId && role !== 'test') throw invalid('environmentId', t('environments.testerOnly'))
       if (!ctx.state()) throw new Problem(503, 'starting', t('tray.stale.starting'))
       k.svc.agents()
       const has = agentsOf(k.m, key).find(a => a.role === role)
       if (has) throw conflict('has-agent', t('desktop.api.ticketHasAgent', { role }))
       const link = k.m.links[key]?.[role]
       if (link && Date.now() - link.at < STARTING_MS) throw conflict('starting', t('desktop.api.ticketStarting', { role }))
-      return ctx.act(req, 'start ticket agent', { id: key, role, contextChars: context.trim().length }, async () => {
-        const r = await k.svc.start(ticket, role, fix, context)
+      return ctx.act(req, 'start ticket agent', { id: key, role, contextChars: context.trim().length, ...(environmentId ? { env: environmentId } : {}) }, async () => {
+        const r = await k.svc.start(ticket, role, fix, context, environmentId)
         const name = (r.data as { name?: string } | undefined)?.name
         return { ...actionBody(r), ...(name ? { name } : {}) }
       })

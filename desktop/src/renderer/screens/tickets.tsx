@@ -5,6 +5,7 @@ import { Automation } from './ticket-automation.tsx'
 import { type Column, ROLE_NAME, type Role, type Rule } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
+import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
 import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
 import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
 
@@ -278,12 +279,15 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
   const [isFix, setIsFix] = useState<Record<Role, boolean>>({ work: true, review: true, test: true })
   const [busy, once] = useOnce()
   const [details, setDetails] = useState<Partial<Record<Role, string>>>({})
+  const environments = useEnvironments()
+  const [environmentId, setEnvironmentId] = useState('')
+  const environment = environments.isAllowed ? environments.list.find(e => e.id === environmentId) : undefined
   const setDetail = (role: Role, text: string | undefined) => setDetails(x => ({ ...x, [role]: text }))
   useEscape(() => (Object.values(details).some(x => x !== undefined) ? setDetails({}) : go({ screen: 'tickets' })))
   const start = (role: Role) =>
     void once(async () => {
       const context = details[role] ?? ''
-      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === 'work' ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}) })
+      const r = await act('POST', `/v1/tickets/${enc(t.key)}/agents`, { role, ...(role === 'work' ? {} : { isFix: isFix[role] }), ...(context.trim() ? { context } : {}), ...(role === 'test' && environment ? { environmentId: environment.id } : {}) })
       if (r.isOk) setDetail(role, undefined)
     })
   return (
@@ -316,7 +320,7 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
           const detail = details[role]
           const isOpen = detail !== undefined
           return (
-            <div key={role} data-role={role} style={{ display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
+            <div key={role} data-role={role} style={{ position: 'relative', display: 'flex', flexDirection: 'column', gap: 8, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: `1px solid ${a?.state === 'needs' ? 'rgba(255, 160, 77, 0.5)' : 'var(--surface0)'}` }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ color: s?.color ?? h?.color ?? 'var(--subtext0)', width: 14 }}>{s?.glyph ?? h?.glyph ?? '○'}</span>
                 <span class="grow" style={{ display: 'flex', flexDirection: 'column', minWidth: 0 }}>
@@ -352,10 +356,12 @@ function Drawer({ t, agentOf }: { t: Ticket; agentOf: (id: string | null) => Age
                 </span>
               )}
               {!a && isOpen && <DetailsField ticket={t.key} role={role} text={detail} set={text => setDetail(role, text)} />}
+              {!a && role === 'test' && environment && <EnvironmentFacts e={environment} leavesSandbox={environments.leavesSandbox} />}
               {!a && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: role === 'test' ? 5 : 8 }}>
                   {role !== 'work' && <FixSwitch role={role} on={isFix[role]} set={v => setIsFix(x => ({ ...x, [role]: v }))} />}
                   <span class="grow" />
+                  {role === 'test' && environments.isLoaded && <EnvironmentMenu list={environments.list} isAllowed={environments.isAllowed} value={environment?.id ?? ''} set={setEnvironmentId} />}
                   <button type="button" class="b b-fill" disabled={busy} onClick={() => start(role)}>
                     Start {name}
                   </button>

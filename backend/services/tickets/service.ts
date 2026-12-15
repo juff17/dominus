@@ -10,7 +10,6 @@ import { locate } from '../../agents/locate.ts'
 import { findTranscript } from '../../agents/tail.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
-import { isRecord, readJsonFile } from '../../core/json.ts'
 import { workSet } from '../../core/work.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { CLAUDE_DIR, claudeBin, expandHome, tilde } from '../../core/paths.ts'
@@ -22,7 +21,7 @@ import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../setti
 import { type FetchLike, type JiraConfig, browseUrl, configOf, jiraClient } from './jira.ts'
 import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
-import { type Board, type BoardChoice, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { type Board, type BoardChoice, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
 import { moveRefused, roleSettings, roleSkill } from './roles.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
@@ -34,6 +33,8 @@ import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
+import { type EnvironmentWorld, pickEnvironment } from './environment.ts'
+import { type Cache, readCache, readLinks, readRules } from './files.ts'
 import { ticketMoves } from './claim.ts'
 
 const log = logger('tickets')
@@ -42,7 +43,7 @@ export const ticketsDir = (): string => join(dirname(settingsFile()), 'tickets')
 
 export type JiraTracker = Tracker & { base(): Promise<string> }
 
-export type World = {
+export type World = EnvironmentWorld & {
   env: () => Record<string, string>
   envSet: () => Record<JiraKey, boolean>
   envFile: string
@@ -99,25 +100,7 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
 })
 
 const writeJson = (file: string, value: unknown): void => writeStateFile(file, value)
-const readJson = (file: string): unknown => readJsonFile(file, log)
-
 const isRepo = (dir: string): boolean => statSync(join(dir, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false
-
-export type Cache = { boardId: string; board: Board | null; fetchedAt: number; me: Person | null; mcp: { ok: boolean; at: number } | null; cloudFor?: string; meFor?: string }
-
-export function readCache(file: string): Cache | null {
-  const v = readJson(file)
-  if (!isRecord(v) || typeof v.boardId !== 'string') return null
-  const board = isBoard(v.board) ? v.board : null
-  const me = isRecord(v.me) && typeof v.me.id === 'string' ? (v.me as Person) : null
-  const mcp = isRecord(v.mcp) && typeof v.mcp.ok === 'boolean' && typeof v.mcp.at === 'number' ? { ok: v.mcp.ok, at: v.mcp.at } : null
-  const text = (x: unknown) => (typeof x === 'string' ? x : '')
-  return { boardId: v.boardId, board, fetchedAt: typeof v.fetchedAt === 'number' ? v.fetchedAt : 0, me, mcp, cloudFor: text(v.cloudFor), meFor: text(v.meFor) }
-}
-
-export const readLinks = (file: string): Record<string, Links> => linksOf(readJson(file))
-
-export const readRules = (file: string, board: string): Rule[] => (board ? (ruleBookOf(readJson(file))[board] ?? []) : [])
 
 const LINK_DAYS = 30
 
@@ -143,7 +126,7 @@ export type TicketsService = {
   boards: (query: string) => Promise<TrackerResult<BoardChoice[]>>
   pick: (board: BoardChoice) => Promise<Result>
   move: (key: string, columnId: string) => Promise<Result>
-  start: (ticket: Ticket, role: Role, fix: boolean, context?: string) => Promise<Result>
+  start: (ticket: Ticket, role: Role, fix: boolean, context?: string, environmentId?: string) => Promise<Result>
   chips: (key: string, role: Role) => ContextChip[]
   setRules: (rules: Rule[]) => Result
   setLinks: (links: Record<string, Links>) => void
@@ -468,17 +451,19 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     log.error('rule start failed', { id: key, role: rule.role, column: rule.column, err: r.message })
   }
 
-  function start(ticket: Ticket, role: Role, fix: boolean, context = ''): Promise<Result> {
+  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = ''): Promise<Result> {
     const id = `${ticket.key}:${role}`
     const under = starting.get(id)
     if (under) return Promise.resolve({ ...warn(t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), true), code: 'starting' })
-    const p = work.track(startOnce(ticket, role, fix, context)).finally(() => starting.delete(id))
+    const p = work.track(startOnce(ticket, role, fix, context, environmentId)).finally(() => starting.delete(id))
     starting.set(id, p)
     return p
   }
 
-  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string): Promise<Result> {
+  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string): Promise<Result> {
     if (!io.plugin()) return bad(pluginMissing())
+    const picked = environmentId ? pickEnvironment(ticket.key, role, environmentId, io.settings(), io) : null
+    if (picked && 'isOk' in picked) return picked
     const b = s.board
     if (!b) return bad(t('desktop.api.ticketGone'), 'not-found')
     const tr = tracker()
@@ -496,7 +481,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     const folder = v['tickets.folder'] ? expandHome(v['tickets.folder']) : defaultFolder(v)
     const repo = v['tickets.findRepo'] ? await findRepo(tr, ticket, folder, v) : null
     let cwd = repo ?? folder
-    const run = roleSettings(v, role)
+    const run = { ...roleSettings(v, role), ...(picked ? { sandbox: false } : {}) }
     const where = [repo ? `Repo: ${tilde(repo)}` : `Folder: ${tilde(folder)}`]
     const hub: string[] = []
     const guarded = run.sandbox && isCheckout(cwd)
@@ -516,7 +501,10 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     if (!where.some(w => w.startsWith('Worktree:')) && (!repo || role === Role.Work)) hub.unshift(repo ? BRANCH_LINE : FOLDER_LINE)
     const live = ticketOf(b, ticket.key)
     const notes = role === Role.Work && live ? await moves.claim(live, s.me, b) : []
+    if (picked) hub.push(picked.line)
     const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, b))
+    const unopened = picked?.open()
+    if (unopened) return unopened
     const spec: TicketSpec = {
       kind: 'ticket',
       key: ticket.key,
@@ -531,13 +519,16 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       url: ticket.url,
       lines: [...lines, roleFact(role), ...where, ...notes.map(n => `Note: ${n}`), ...[contextLine(context)].filter((x): x is string => !!x)],
       hub,
+      env: picked?.env(),
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }
     const { err, name, jobId } = await spawnBg(spec, ticket.key)
     if (err) {
+      picked?.failed()
       const untrusted = /Workspace not trusted/i.test(err)
       return bad(untrusted ? t('tickets.notes.untrusted', { key: ticket.key, dir: tilde(cwd) }) : t('tickets.notes.startFailed', { key: ticket.key, err }))
     }
+    picked?.started(jobId)
     s.links[ticket.key] = { ...s.links[ticket.key], [role]: { ...s.links[ticket.key]?.[role], name, at: io.now(), jobId: jobId || undefined } }
     if (s.failed[ticket.key]?.role === role) delete s.failed[ticket.key]
     saveLinks()

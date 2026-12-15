@@ -18,6 +18,7 @@
     "apiToken": { "dir": "run", "path": "api.token", "override": "DOMINUS_API_TOKEN_FILE" },
     "mcpToken": { "dir": "run", "path": "mcp.token", "override": "DOMINUS_MCP_TOKEN_FILE" },
     "apiTokens": { "dir": "state", "path": "api-tokens.json" },
+    "testEnvs": { "dir": "run", "path": "test-env-secrets" },
     "dominusdPid": { "dir": "run", "path": "dominusd.pid" },
     "desktopPid": { "dir": "run", "path": "desktop.pid" },
     "claude": { "dir": "layoutCache", "path": "claude" }
