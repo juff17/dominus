@@ -8,6 +8,8 @@ const OPS = {
 
 const DRAFT = prop('The draft id, as your prompt gives it', { pattern: '^d[a-z0-9]{6,24}$' })
 
+const REPLIES = 'A note with replyTo carries on the thread of that note, or of your message on that version (v2 is version 2): read the whole thread and change only what the reply asks. If it needs no change, save the same title and body with your answer in reply, and no new version is made.'
+
 type DraftSeen = { state?: string; notes?: { answered?: unknown }[] }
 
 async function waitForNote(args: Args, cx: ToolContext): Promise<ToolResult> {
@@ -22,7 +24,7 @@ async function waitForNote(args: Args, cx: ToolContext): Promise<ToolResult> {
     const d = r.body as DraftSeen
     if (d.state === 'filed') return { text: `Draft ${id} is filed, so your work on it is done. Stop.` }
     const open = (d.notes ?? []).filter(n => !n.answered).length
-    if (open) return { text: `${open} open note${open === 1 ? '' : 's'} from the user. Revise the draft, save it with answering, then wait again:\n${pretty(r.body)}` }
+    if (open) return { text: `${open} open note${open === 1 ? '' : 's'} from the user. Revise the draft, save it with answering, then wait again. ${REPLIES}\n${pretty(r.body)}` }
     if (cx.now() + POLL_MS > end) return { text: `No note after ${Math.round(most / 1000)} s. Wait again unless the draft is filed or gone.` }
     await cx.sleep(POLL_MS)
   }
@@ -31,7 +33,7 @@ async function waitForNote(args: Args, cx: ToolContext): Promise<ToolResult> {
 export const DRAFT_TOOLS: readonly Tool[] = [
   apiTool(
     'get_ticket_draft',
-    'Your ticket draft as it is now: its title and Markdown body (with any edit the user made), its version, fields, images, and the notes the user sent, answered or not.',
+    'Your ticket draft as it is now: its title and Markdown body (with any edit the user made), its version, fields, images, and the notes the user sent, answered or not. ' + REPLIES,
     obj({ id: DRAFT }, ['id']),
     OPS.getTicketDraft,
     a => ({ path: `/v1/tickets/drafts/${enc(String(a.id))}` }),
@@ -58,7 +60,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
           },
         },
         answering: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes this version answers' },
-        reply: prop('For answering: one or two lines to the user about what you changed'),
+        reply: prop('For answering: one or two lines to the user about what you changed, or your answer if nothing needed changing'),
         why: prop('A few words for the versions list, such as "first draft" or "split requirement 2"'),
       },
       ['id', 'version', 'title', 'body'],

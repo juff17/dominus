@@ -1,5 +1,5 @@
 export type Fields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string }
-type DraftNote = { id: string; at: number; text: string; quote?: string; answered?: { at: number; version: number; reply: string } }
+type DraftNote = { id: string; at: number; text: string; quote?: string; replyTo?: string; answered?: { at: number; version: number; reply: string } }
 export type WriterState = 'starting' | 'working' | 'waiting' | 'needs' | 'ended' | 'none'
 export type Draft = {
   id: string
@@ -11,9 +11,10 @@ export type Draft = {
   state: 'writing' | 'ready' | 'revising' | 'filing' | 'refused' | 'filed'
   updatedAt: number
   version: number
+  label: string
   title: string
   body: string
-  versions: { n: number; by: 'agent' | 'you'; at: number; why: string }[]
+  versions: { n: number; label: string; by: 'agent' | 'you'; at: number; why: string }[]
   fields: Fields
   notes: DraftNote[]
   writer: { state: WriterState; agentId: string | null; name: string }
@@ -44,27 +45,3 @@ export const WRITER: Record<WriterState, string> = {
 }
 
 export const titleOf = (d: Draft): string => d.title || d.ask
-
-export type Said = { at: number; who: 'You' | 'Agent'; text: string; quote: string; tail: string }
-type Thread = Said & { replies: Said[] }
-
-export function threadsOf(d: Pick<Draft, 'version' | 'versions' | 'notes'>, at: number): Thread[] {
-  const savedAt = at < d.version ? (d.versions.find(v => v.n === at)?.at ?? 0) : Infinity
-  const answered = new Set(d.notes.flatMap(n => (n.answered ? [n.answered.version] : [])))
-  const why = (n: number) => d.versions.find(v => v.n === n)?.why ?? ''
-  const notes: Thread[] = d.notes
-    .filter(n => n.at <= savedAt || (n.answered && n.answered.version <= at))
-    .map(n => {
-      const a = n.answered && n.answered.version <= at ? n.answered : undefined
-      return {
-        at: n.at,
-        who: 'You',
-        text: n.text,
-        quote: n.quote ?? '',
-        tail: a ? '' : n.answered ? `answered in v${n.answered.version}` : 'waiting for the agent',
-        replies: a ? [{ at: a.at, who: 'Agent', text: a.reply || why(a.version), quote: '', tail: `made v${a.version}` }] : [],
-      }
-    })
-  const own: Thread[] = d.versions.filter(v => v.n <= at && v.by === 'agent' && v.why && !answered.has(v.n)).map(v => ({ at: v.at, who: 'Agent', text: v.why, quote: '', tail: `made v${v.n}`, replies: [] }))
-  return [...notes, ...own].sort((x, y) => x.at - y.at)
-}

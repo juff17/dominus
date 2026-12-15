@@ -50,6 +50,11 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.equal((await put(`/v1/tickets/drafts/${id}`, { version: 0, body: 'x' })).status, 409)
   const noted = await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'mention the drawer too' })
   assert.equal(noted.body.isOk, true, noted.body.message)
+  const replied = await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: listed.drafts[0].id })
+  assert.deepEqual([replied.body.isOk, replied.body.message], [false, `no note ${id} on ${id} to reply to`])
+  const root = (await get(`/v1/tickets/drafts/${id}`)).body.notes[0].id
+  assert.equal((await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: root })).body.isOk, true)
+  assert.deepEqual((await get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => n.replyTo ?? ''), ['', root])
   const filed = await call('POST', `/v1/tickets/drafts/${id}/file?wait=true`, { version: 0 })
   assert.equal(filed.body.isOk, false)
   const token = readFileSync(join(w.box.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()

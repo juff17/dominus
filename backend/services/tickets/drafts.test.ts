@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { DraftRefused, addNote, current, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, newDraft, openNotes, saveByAgent, seen, startFiling } from './drafts.ts'
+import { DraftRefused, addNote, current, currentLabel, draftOf, draftStore, editByUser, filedOk, filedRefused, isUnseen, labelsOf, newDraft, openNotes, saveByAgent, seen, startFiling } from './drafts.ts'
 
 const NOW = 1_800_000_000_000
 const board = { id: '3', name: 'TB board', project: '' }
@@ -52,6 +52,48 @@ test('a note sends the draft to revising until a save answers it', () => {
   assert.equal(v2.state, 'ready')
   assert.deepEqual(openNotes(v2), [])
   assert.deepEqual(v2.notes[0].answered, { at: NOW + 2, version: 2, reply: 'split' })
+})
+
+test('a save that answers only replies makes a minor version, and anything else a major one', () => {
+  let d = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, why: 'first draft' }, NOW)
+  const say = (text: string, replyTo?: string) => {
+    const r = addNote(d, text, undefined, NOW + 1, replyTo)
+    d = r.draft
+    return r.note.id
+  }
+  const save = (body: string, ...answering: string[]) => {
+    d = saveByAgent(d, { title: 'T', body, version: current(d)?.n ?? 0, answering, reply: 'done' }, NOW + 2)
+  }
+  save('b1', say('shorter', 'v1'))
+  assert.equal(currentLabel(d), '1.1')
+  const root = say('add the drawer')
+  save('b2', root)
+  const first = say('say who approves', root)
+  save('b3', first)
+  const second = say('short form', first)
+  assert.equal(d.notes.at(-1)?.replyTo, root)
+  save('b4', second)
+  d = editByUser(d, { body: 'mine', version: 5 }, NOW + 3)
+  save('b6', say('and this', root), say('a new thing'))
+  save('b7', say('old thread', root))
+  assert.deepEqual(labelsOf(d.versions), ['1', '1.1', '2', '2.1', '2.2', '3', '4', '4.1'])
+  assert.deepEqual(d.versions.map(v => v.n), [1, 2, 3, 4, 5, 6, 7, 8])
+  assert.deepEqual(draftOf(JSON.parse(JSON.stringify(d))), d)
+})
+
+test('a reply answered with the same title and body makes no version', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0, why: 'is it right?' }, NOW)
+  const { draft, note } = addNote(v1, 'yes', undefined, NOW + 1, 'v1')
+  const d = saveByAgent(draft, { title: 'T', body: 'b', version: 1, answering: [note.id], reply: 'kept it' }, NOW + 2)
+  assert.equal(d.state, 'ready')
+  assert.equal(d.versions.length, 1)
+  assert.deepEqual(d.notes[0].answered, { at: NOW + 2, version: 1, reply: 'kept it' })
+})
+
+test('a reply to a note or version that is not there is refused', () => {
+  const v1 = saveByAgent(fresh(), { title: 'T', body: 'b', version: 0 }, NOW)
+  const v2 = editByUser(v1, { body: 'mine', version: 1 }, NOW + 1)
+  for (const gone of ['nope', 'v2', 'v9']) refused(() => addNote(v2, 'x', undefined, NOW + 2, gone), 'invalid')
 })
 
 test('an edit with only fields keeps the version, and a refused draft is ready again', () => {

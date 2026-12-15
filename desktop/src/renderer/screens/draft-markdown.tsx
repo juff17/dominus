@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact'
 import { useEffect, useState } from 'preact/hooks'
 import { D, call, enc, opened } from '../api.ts'
-import { type Block, type Inline, type Tree, blocks, listTree } from '../markdown.ts'
+import { type Block, type Inline, type Tree, blocks, listTree, unitKey } from '../markdown.ts'
 import type { Draft } from './draft-model.ts'
 
 function useImage(src: string | null): string | null {
@@ -65,14 +65,18 @@ function Inlines({ list, d }: { list: Inline[]; d: Draft }) {
   )
 }
 
-function Lists({ trees, d }: { trees: Tree[]; d: Draft }) {
+type Mark = (unit: Parameters<typeof unitKey>[0]) => { 'data-changed'?: true }
+
+function Lists({ trees, d, mark }: { trees: Tree[]; d: Draft; mark: Mark }) {
   return (
     <>
       {trees.map((tree, i) => {
         const items = tree.items.map((it, k) => (
           <li key={k}>
-            <Inlines list={it.c} d={d} />
-            {it.sub.length > 0 && <Lists trees={it.sub} d={d} />}
+            <span {...mark(it.c)}>
+              <Inlines list={it.c} d={d} />
+            </span>
+            {it.sub.length > 0 && <Lists trees={it.sub} d={d} mark={mark} />}
           </li>
         ))
         return tree.ordered ? <ol key={i}>{items}</ol> : <ul key={i}>{items}</ul>
@@ -81,19 +85,20 @@ function Lists({ trees, d }: { trees: Tree[]; d: Draft }) {
   )
 }
 
-export function Markdown({ text, d }: { text: string; d: Draft }) {
+export function Markdown({ text, d, before }: { text: string; d: Draft; before?: Set<string> | null }) {
+  const mark: Mark = unit => (before && !before.has(unitKey(unit)) ? { 'data-changed': true } : {})
   const shown: ComponentChildren[] = blocks(text).map((b: Block, i) => {
     if (b.t === 'h') {
       const H = `h${Math.min(6, b.level + 1)}` as 'h2'
       return (
-        <H key={i}>
+        <H key={i} {...mark(b)}>
           <Inlines list={b.c} d={d} />
         </H>
       )
     }
     if (b.t === 'p')
       return (
-        <p key={i}>
+        <p key={i} {...mark(b)}>
           {b.lines.map((l, k) => (
             <span key={k}>
               {k > 0 && <br />}
@@ -102,10 +107,10 @@ export function Markdown({ text, d }: { text: string; d: Draft }) {
           ))}
         </p>
       )
-    if (b.t === 'list') return <Lists key={i} trees={listTree(b.items)} d={d} />
+    if (b.t === 'list') return <Lists key={i} trees={listTree(b.items)} d={d} mark={mark} />
     if (b.t === 'code')
       return (
-        <pre key={i}>
+        <pre key={i} {...mark(b)}>
           <code>{b.v}</code>
         </pre>
       )
@@ -113,7 +118,7 @@ export function Markdown({ text, d }: { text: string; d: Draft }) {
       <table key={i}>
         {b.head && (
           <thead>
-            <tr>
+            <tr {...mark(b.head)}>
               {b.head.map((c, k) => (
                 <th key={k}>
                   <Inlines list={c} d={d} />
@@ -124,7 +129,7 @@ export function Markdown({ text, d }: { text: string; d: Draft }) {
         )}
         <tbody>
           {b.rows.map((r, k) => (
-            <tr key={k}>
+            <tr key={k} {...mark(r)}>
               {r.map((c, j) => (
                 <td key={j}>
                   <Inlines list={c} d={d} />
