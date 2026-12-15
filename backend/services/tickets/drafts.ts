@@ -12,7 +12,7 @@ const log = logger('drafts')
 const DRAFT_STATES = ['writing', 'ready', 'revising', 'filing', 'refused', 'filed'] as const
 type DraftState = (typeof DRAFT_STATES)[number]
 
-export type Version = { n: number; by: 'agent' | 'you'; at: number; title: string; body: string; why?: string; isMinor?: true }
+export type Version = { n: number; by: 'agent' | 'you'; at: number; title: string; body: string; why?: string; isMinor?: true; from?: number }
 
 export type DraftNote = { id: string; at: number; text: string; quote?: string; replyTo?: string; answered?: { at: number; version: number; reply: string } }
 
@@ -41,6 +41,7 @@ export type Draft = {
   refused?: { at: number; err: string }
   filed?: Filed
   seenVersion?: number
+  head?: number
 }
 
 const TITLE_MOST = 255
@@ -52,23 +53,32 @@ const LABEL = /^[^\s,]{1,255}$/
 const draftId = (): string => `d${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
 export const DRAFT_ID = /^d[a-z0-9]{6,24}$/
 
-export const current = (d: Pick<Draft, 'versions'>): Version | null => d.versions.at(-1) ?? null
-export function labelsOf(versions: readonly Pick<Version, 'isMinor'>[]): string[] {
-  let major = 0
-  let minor = 0
-  return versions.map(v => {
-    if (v.isMinor) minor++
-    else {
-      major++
-      minor = 0
-    }
-    return minor ? `${major}.${minor}` : `${major}`
+type Headed = Pick<Draft, 'versions' | 'head'>
+
+export const current = (d: Headed): Version | null => d.versions.find(v => v.n === d.head) ?? d.versions.at(-1) ?? null
+const newest = (d: Pick<Draft, 'versions'>): number => d.versions.at(-1)?.n ?? 0
+
+const withHead = (d: Draft, n: number): Draft => {
+  const { head: _, ...rest } = d
+  return n === newest(d) ? rest : { ...rest, head: n }
+}
+
+export function labelsOf(versions: readonly Pick<Version, 'n' | 'isMinor' | 'from'>[]): string[] {
+  const majorOf = new Map<number, number>()
+  const minors: number[] = []
+  return versions.map((v, i) => {
+    const under = v.isMinor ? majorOf.get(v.from ?? versions[i - 1]?.n) : undefined
+    const major = under ?? minors.push(0)
+    majorOf.set(v.n, major)
+    return under ? `${major}.${++minors[major - 1]}` : `${major}`
   })
 }
-export const currentLabel = (d: Pick<Draft, 'versions'>): string => labelsOf(d.versions).at(-1) ?? ''
+const labelAt = (d: Pick<Draft, 'versions'>, n: number): string => labelsOf(d.versions)[d.versions.findIndex(v => v.n === n)] ?? ''
+export const currentLabel = (d: Headed): string => labelAt(d, current(d)?.n ?? 0)
+const majorAt = (d: Pick<Draft, 'versions'>, n: number): string => labelAt(d, n).split('.')[0]
 export const openNotes = (d: Pick<Draft, 'notes'>): DraftNote[] => d.notes.filter(n => !n.answered)
 export const isOpen = (d: Pick<Draft, 'state'>): boolean => d.state !== 'filed'
-export const isUnseen = (d: Pick<Draft, 'state' | 'versions' | 'seenVersion'>): boolean => d.state === 'ready' && (current(d)?.n ?? 0) > (d.seenVersion ?? 0) && current(d)?.by === 'agent'
+export const isUnseen = (d: Pick<Draft, 'state' | 'versions' | 'head' | 'seenVersion'>): boolean => d.state === 'ready' && (current(d)?.n ?? 0) > (d.seenVersion ?? 0) && current(d)?.by === 'agent'
 
 export type NewDraft = { provider: string; board: Draft['board']; ask: string; repo: string; skill: string; images: string[]; sprint?: string }
 
@@ -150,14 +160,15 @@ export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
   const was = current(d)
   const isSame = answering.size > 0 && title === was?.title && body === was.body
   const isMinor = !!was && answering.size > 0 && d.notes.every(x => !answering.has(x.id) || x.replyTo)
-  const n = isSame ? at : at + 1
+  const last = newest(d)
+  const n = isSame ? at : last + 1
   const notes = d.notes.map(x => (answering.has(x.id) ? { ...x, answered: { at: now, version: n, reply: (s.reply ?? '').trim().slice(0, NOTE_MOST) } } : x))
   const left = notes.some(x => !x.answered)
   return {
-    ...unrefused(d),
+    ...(isSame ? unrefused(d) : withHead(unrefused(d), last)),
     state: left ? 'revising' : 'ready',
     updatedAt: now,
-    versions: isSame ? d.versions : [...d.versions, { n, by: 'agent', at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}), ...(isMinor ? { isMinor } : {}) }],
+    versions: isSame ? d.versions : [...d.versions, { n, by: 'agent', at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}), ...(isMinor ? { isMinor } : {}), ...(at === last ? {} : { from: at }) }],
     fields: s.fields ? { ...d.fields, ...cleanFields(s.fields) } : d.fields,
     notes,
   }
@@ -176,27 +187,45 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   if (!texts) return { ...d, fields, updatedAt: now, state: d.state === 'refused' ? 'ready' : d.state }
   const { title, body } = clean(e.title ?? was?.title ?? '', e.body ?? was?.body ?? '')
   if (title === was?.title && body === was?.body) return { ...d, fields, updatedAt: now }
+  const last = newest(d)
   return {
-    ...d,
+    ...withHead(d, last),
     fields,
     updatedAt: now,
     state: d.state === 'refused' ? 'ready' : d.state,
-    versions: [...d.versions, { n: at + 1, by: 'you', at: now, title, body }],
-    seenVersion: at + 1,
+    versions: [...d.versions, { n: last + 1, by: 'you', at: now, title, body, ...(at === last ? {} : { from: at }) }],
+    seenVersion: last + 1,
   }
 }
 
 const VERSION_THREAD = /^v([1-9]\d{0,5})$/
 
 function threadOf(d: Draft, replyTo: string): string {
-  const n = VERSION_THREAD.exec(replyTo)?.[1]
-  if (n && d.versions.some(v => v.n === Number(n) && v.by === 'agent')) return replyTo
+  const n = Number(VERSION_THREAD.exec(replyTo)?.[1] ?? 0)
+  const isVersion = d.versions.some(v => v.n === n && v.by === 'agent')
   const note = d.notes.find(x => x.id === replyTo)
-  return note ? (note.replyTo ?? note.id) : refuse('invalid', `no note ${replyTo} on ${d.id} to reply to`)
+  if (!isVersion && !note) refuse('invalid', `no note ${replyTo} on ${d.id} to reply to`)
+  const id = note?.replyTo ?? replyTo
+  const says = d.notes.filter(x => x.id === id || x.replyTo === id)
+  if (says.some(x => !x.answered)) return id
+  const root = Number(VERSION_THREAD.exec(id)?.[1] ?? 0)
+  const majors = [...(root ? [root] : []), ...says.map(x => x.answered?.version ?? 0)].map(v => majorAt(d, v))
+  if (!majors.includes(majorAt(d, current(d)?.n ?? 0))) refuse('invalid', `that thread is on v${majors.at(-1)}: open v${majors.at(-1)} to reply to it`)
+  return id
 }
 
-export function addNote(d: Draft, text: string, quote: string | undefined, now: number, replyTo?: string): { draft: Draft; note: DraftNote } {
-  editable(d)
+function goTo(d: Draft, version: number): Draft {
+  if (version === current(d)?.n) return d
+  if (!d.versions.some(v => v.n === version)) refuse('invalid', `no version ${version} of ${d.id}`)
+  if (openNotes(d).length) refuse('revising', `the agent is still answering your note on v${currentLabel(d)}`)
+  return withHead(d, version)
+}
+
+export type NewNote = { text: string; quote?: string; replyTo?: string; version?: number }
+
+export function addNote(was: Draft, { text, quote, replyTo, version }: NewNote, now: number): { draft: Draft; note: DraftNote } {
+  editable(was)
+  const d = version === undefined ? was : goTo(was, version)
   const t = text.trim()
   if (!t) refuse('invalid', 'the note is empty')
   if (t.length > NOTE_MOST) refuse('invalid', `the note is over ${NOTE_MOST} characters`)
@@ -222,7 +251,7 @@ export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 
 
 const versionOf = (v: unknown): Version | null => {
   if (!isRecord(v) || !Number.isSafeInteger(v.n) || (v.by !== 'agent' && v.by !== 'you') || typeof v.title !== 'string' || typeof v.body !== 'string') return null
-  return { n: v.n as number, by: v.by, at: num(v.at), title: v.title, body: v.body, ...(typeof v.why === 'string' ? { why: v.why } : {}), ...(v.isMinor === true ? { isMinor: true } : {}) }
+  return { n: v.n as number, by: v.by, at: num(v.at), title: v.title, body: v.body, ...(typeof v.why === 'string' ? { why: v.why } : {}), ...(v.isMinor === true ? { isMinor: true } : {}), ...(Number.isSafeInteger(v.from) ? { from: v.from as number } : {}) }
 }
 
 const noteOf = (v: unknown): DraftNote | null => {
@@ -270,6 +299,7 @@ export function draftOf(v: unknown): Draft | null {
     ...(refused ? { refused } : {}),
     ...(filed ? { filed } : {}),
     ...(typeof v.seenVersion === 'number' ? { seenVersion: v.seenVersion } : {}),
+    ...(Number.isSafeInteger(v.head) ? { head: v.head as number } : {}),
   }
 }
 

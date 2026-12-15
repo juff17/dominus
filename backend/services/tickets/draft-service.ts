@@ -13,9 +13,11 @@ import {
   type DraftFields,
   DraftRefused,
   type DraftStore,
+  type NewNote,
   type UserEdit,
   addNote,
   current,
+  currentLabel,
   editByUser,
   filedOk,
   filedRefused,
@@ -184,10 +186,10 @@ export function draftsService(w: DraftWorld) {
     return next
   }
 
-  async function note(id: string, text: string, quote?: string, replyTo?: string): Promise<Result<Draft>> {
-    const { draft } = addNote(need(id), text, quote, w.now(), replyTo)
+  async function note(id: string, n: NewNote): Promise<Result<Draft>> {
+    const { draft } = addNote(need(id), n, w.now())
     w.store.put(draft)
-    log.info('draft note added', { id, open: openNotes(draft).length, isReply: !!replyTo })
+    log.info('draft note added', { id, open: openNotes(draft).length, isReply: !!n.replyTo, version: current(draft)?.n })
     if (isAlive(draft)) return { ok: true, value: draft }
     return startWriter(draft, true)
   }
@@ -266,10 +268,10 @@ export function draftsService(w: DraftWorld) {
       createdAt: d.createdAt,
       updatedAt: d.updatedAt,
       version: v?.n ?? 0,
-      label: labels.at(-1) ?? '',
+      label: currentLabel(d),
       title: v?.title ?? '',
       body: v?.body ?? '',
-      versions: d.versions.map((x, i) => ({ n: x.n, label: labels[i], by: x.by, at: x.at, why: x.why ?? '' })),
+      versions: d.versions.map((x, i) => ({ n: x.n, label: labels[i], by: x.by, at: x.at, why: x.why ?? '', from: x.from ?? d.versions[i - 1]?.n ?? 0 })),
       fields: d.fields,
       notes: d.notes,
       writer: writerOf(d),

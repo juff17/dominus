@@ -14,7 +14,7 @@ export type Draft = {
   label: string
   title: string
   body: string
-  versions: { n: number; label: string; by: 'agent' | 'you'; at: number; why: string }[]
+  versions: { n: number; label: string; by: 'agent' | 'you'; at: number; why: string; from: number }[]
   fields: Fields
   notes: DraftNote[]
   writer: { state: WriterState; agentId: string | null; name: string }

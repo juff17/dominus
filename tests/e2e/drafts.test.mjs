@@ -52,6 +52,8 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.equal(noted.body.isOk, true, noted.body.message)
   const replied = await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: listed.drafts[0].id })
   assert.deepEqual([replied.body.isOk, replied.body.message], [false, `no note ${id} on ${id} to reply to`])
+  const elsewhere = await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on v9', version: 9 })
+  assert.deepEqual([elsewhere.body.isOk, elsewhere.body.message], [false, `no version 9 of ${id}`])
   const root = (await get(`/v1/tickets/drafts/${id}`)).body.notes[0].id
   assert.equal((await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: root })).body.isOk, true)
   assert.deepEqual((await get(`/v1/tickets/drafts/${id}`)).body.notes.map(n => n.replyTo ?? ''), ['', root])

@@ -1861,7 +1861,8 @@ paths:
               properties:
                 text: { type: string }
                 quote: { type: string, description: The part of the draft the note is about }
-                replyTo: { type: string, description: "The thread it replies in: a note's id, or v and the number of a version the agent saved, such as v1. A save that answers only replies makes a minor version" }
+                replyTo: { type: string, description: "The thread it replies in: a note's id, or v and the number of a version the agent saved, such as v1. It must be a thread of the version the note is sent from. A save that answers only replies makes a minor version" }
+                version: { type: integer, description: "The version the note is sent from, the current one if left out. An older one becomes current: a reply there makes its next minor version, and any other note the next major one. Refused while a note is open on another version" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -3531,13 +3532,13 @@ components:
         state: { type: string, enum: [writing, ready, revising, filing, refused, filed] }
         createdAt: { type: integer }
         updatedAt: { type: integer }
-        version: { type: integer, description: Counts every version. Send it back to edit or file the draft }
+        version: { type: integer, description: "The current version's n: the newest one, or the older one you last sent a note from. Send it back to edit or file the draft" }
         label: { type: string, description: "The version as shown, such as 2.1, empty before the first" }
         title: { type: string }
         body: { type: string, description: Markdown }
         versions:
           type: array
-          items: { type: object, required: [n, label, by, at, why], properties: { n: { type: integer }, label: { type: string, description: "As shown: 2, or 2.1 for a version that answers a reply" }, by: { type: string, enum: [agent, you] }, at: { type: integer }, why: { type: string } } }
+          items: { type: object, required: [n, label, by, at, why, from], properties: { n: { type: integer }, label: { type: string, description: "As shown: 2, or 2.1 for a version that answers a reply" }, by: { type: string, enum: [agent, you] }, at: { type: integer }, why: { type: string }, from: { type: integer, description: The n of the version it was written from, 0 for the first } } }
         fields: { $ref: '#/components/schemas/TicketDraftFields' }
         notes:
           type: array
