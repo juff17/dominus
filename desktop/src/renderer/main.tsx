@@ -86,8 +86,8 @@ function App() {
           {snapshot?.stale && <div class="banner" style={{ borderRadius: 0 }}>{snapshot.stale}</div>}
           {warning?.kind === 'plugin' && (
             <div class="banner" data-testid="plugin-skew" style={{ borderRadius: 0 }}>
-              Claude Code runs the Dominus plugin {warning.plugin}, not {warning.app}: run claude plugin update dominus@dominus --scope user, then /reload-plugins in open
-              sessions.
+              Claude Code runs the Dominus plugin {warning.plugin}, not {warning.app}: run claude plugin marketplace add
+              ~/.local/share/dominus/current && claude plugin update dominus@dominus --scope user, then /reload-plugins in open sessions.
             </div>
           )}
           {warning?.kind === 'skew' && (

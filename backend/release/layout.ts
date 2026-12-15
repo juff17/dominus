@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync, readlinkSync, realpathSync } fro
 import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { errCode } from '../core/log.ts'
+import { currentLink } from '../core/paths.ts'
 
 type Env = Record<string, string | undefined>
 
@@ -10,8 +11,6 @@ export const LATEST_URL = 'https://github.com/juff17/dominus/releases/latest/dow
 
 const home = (env: Env): string => env.HOME || homedir()
 
-export const installRoot = (env: Env = process.env): string => env.DOMINUS_HOME || join(home(env), '.local', 'share', 'dominus')
-export const currentLink = (root: string): string => join(root, 'current')
 export const versionsDir = (root: string): string => join(root, 'versions')
 export const versionDir = (root: string, name: string): string => join(versionsDir(root), name)
 export const binLink = (env: Env = process.env): string => join(home(env), '.local', 'bin', 'dominus')

@@ -110,14 +110,13 @@ Claude Code sends no desktop notifications. What needs you shows in the desktop 
 
 ### Staying up to date
 
-- **`dominus`** checks for a newer release before it opens the app, and installs it first if
-  there is one.
-- **The open app** checks once a day and shows a **Dominus x.y.z is out** notice in the
-  bottom right corner with an **Update** button. **Details** shows the release notes of every
-  release since yours. Dismissed, the notice stays hidden until you next open the app, or until a
-  newer release is out.
-- **`dominus update`** does the same by hand: download, check, switch, update the Claude Code
-  plugins, then restart dominusd and the app.
+- **`dominus`** opens the app on the version you have. It never updates by itself.
+- **The open app** checks for a newer release when it starts and once a day, and shows a
+  **Dominus x.y.z is out** notice in the bottom right corner with an **Update** button. **Details**
+  shows the release notes of every release since yours. Dismissed, the notice stays hidden until
+  you next open the app, or until a newer release is out.
+- **`dominus update`** does what the button does, by hand: download, check, switch, update the
+  Claude Code plugins, then restart dominusd and the app.
 - Your agents keep running through an update, because Claude Code runs them, not dominusd.
 - Two versions stay installed, the one in use and the newest other one, for `dominus rollback`.
 - If the app and dominusd run different versions, the app restarts dominusd once, then shows a
@@ -127,7 +126,7 @@ Claude Code sends no desktop notifications. What needs you shows in the desktop 
 
 | Command | Does |
 | --- | --- |
-| `dominus` | Check for an update, install it if there is one, open the app |
+| `dominus` | Open the app on the version in use |
 | `dominus update` | Install the newest release, then restart |
 | `dominus restart` | Restart dominusd and the app together (`--daemon`: dominusd only) |
 | `dominus rollback` | Go back to the previous installed release |
@@ -405,7 +404,7 @@ grep -h ' ERROR ' ~/.local/state/agent-hub/logs/*.log         # every error
 - **Restarting.** `dominus restart` rebuilds the desktop app from the checkout and restarts it with
   dominusd, for backend and desktop changes alike. `npm start` in `desktop/` with
   `DOMINUS_REPO=<checkout>` is the fast loop.
-- **No surprise updates.** In dev mode `dominus` skips the update check, and `dominus update`
+- **No surprise updates.** In dev mode the app doesn't check for updates, and `dominus update`
   refuses and says to `git pull`. `dominus use release` runs the newest installed release again,
   and `dominus use dev` comes back.
 - **The plugin** is a copy Claude Code makes when it installs it. After a pull that changes

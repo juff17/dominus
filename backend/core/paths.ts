@@ -14,6 +14,8 @@ export const VIEWED = join(STATE, 'viewed')
 export const STOPPED = join(RUN, 'stopped')
 export const CLAUDE_DIR = env.CLAUDE_CONFIG_DIR || join(homedir(), '.claude')
 export const CLAUDE_FILE = file('claude')
+export const installRoot = (e: NodeJS.ProcessEnv = env): string => e.DOMINUS_HOME || join(e.HOME || homedir(), '.local', 'share', 'dominus')
+export const currentLink = (root: string): string => join(root, 'current')
 type ClaudeBinOptions = { env?: NodeJS.ProcessEnv; read?: (path: string) => string; runnable?: (path: string) => boolean }
 
 export const isRunnable = (path: string): boolean => {

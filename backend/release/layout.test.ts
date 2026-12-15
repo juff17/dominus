@@ -3,12 +3,12 @@ import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { installRoot } from '../core/paths.ts'
 import {
   appCommand,
   compareVersions,
   currentDir,
   currentName,
-  installRoot,
   installedReleases,
   isNewer,
   kept,

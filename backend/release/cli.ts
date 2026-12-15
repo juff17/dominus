@@ -8,7 +8,7 @@ import { pipeline } from 'node:stream/promises'
 import { call } from '../core/api.ts'
 import { file } from '../core/contract.ts'
 import { errCode, errorMessage, logger } from '../core/log.ts'
-import { claudeBin } from '../core/paths.ts'
+import { claudeBin, currentLink, installRoot } from '../core/paths.ts'
 import { alivePid, readCmdline } from '../core/procfs.ts'
 import { envFileFor } from '../settings/env.ts'
 import {
@@ -16,9 +16,7 @@ import {
   type Latest,
   appCommand,
   currentDir,
-  currentLink,
   currentName,
-  installRoot,
   installedReleases,
   isCheckout,
   isNewer,
@@ -41,14 +39,14 @@ const fail = (s: string): number => {
 }
 
 const STOP_MS = 5000
-const CHECK_MS = 5000
+const CHECK_MS = 30_000
 const DOWNLOAD_MS = 10 * 60_000
 
 const root = installRoot()
 
 export const USAGE = `usage: dominus [command]
 
-  (none)            check for an update, install it if there is one, open the app
+  (none)            open the app on the version in use; the app says when an update is out
   update            install the newest release, then restart
   restart           restart dominusd and the app (in dev mode, rebuild the app first)
   restart --daemon  restart dominusd only
@@ -115,7 +113,7 @@ export function pointCurrent(name: string, at = root): void {
 function refreshPlugins(): void {
   const claude = claudeBin()
   const steps = [
-    ['plugin', 'marketplace', 'update', 'dominus'],
+    ['plugin', 'marketplace', 'add', currentLink(root)],
     ['plugin', 'update', 'dominus@dominus', '--scope', 'user'],
     ['plugin', 'update', 'diagram-pane@dominus', '--scope', 'user'],
   ]
@@ -271,7 +269,7 @@ async function update({ quiet = false } = {}): Promise<number> {
   const now = readVersion(currentDir(root) ?? '')
   let latest: Latest
   try {
-    latest = await fetchLatest(latestUrl(), 30_000)
+    latest = await fetchLatest()
   } catch (err) {
     log.warn('update check failed', { err: errorMessage(err) })
     return fail(`couldn't check for an update: ${errorMessage(err)}`)
@@ -299,16 +297,7 @@ async function update({ quiet = false } = {}): Promise<number> {
   }
 }
 
-async function open(): Promise<number> {
-  if (currentName(root) !== DEV) {
-    const now = readVersion(currentDir(root) ?? '')
-    try {
-      const latest = await fetchLatest()
-      if (isNewer(latest.version, now)) return update()
-    } catch (err) {
-      log.warn('update check failed', { err: errorMessage(err) })
-    }
-  }
+function open(): number {
   const why = startApp()
   return why ? fail(why) : 0
 }
