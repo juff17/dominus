@@ -30,7 +30,6 @@ backend/daemon/tickets.ts 3
 backend/daemon/todos.ts 2
 backend/daemon/transcript.ts 4
 backend/mcp/logs.ts 2
-backend/mcp/tools.ts 5
 backend/release/layout.ts 2
 backend/services/agents.ts 8
 backend/services/changes.ts 1
@@ -53,7 +52,7 @@ backend/services/proposals.ts 2
 backend/services/proposals/babysit.ts 9
 backend/services/proposals/engine.ts 5
 backend/services/proposals/forge.ts 1
-backend/services/proposals/jira.ts 9
+backend/services/proposals/jira.ts 8
 backend/services/proposals/kinds.ts 2
 backend/services/proposals/notice.ts 2
 backend/services/proposals/open.ts 1
@@ -64,7 +63,6 @@ backend/services/snapshot.ts 3
 backend/services/tickets/board.ts 2
 backend/services/tickets/jira.ts 3
 backend/services/tickets/login.ts 2
-backend/services/tickets/service.ts 4
 backend/services/tickets/tracker.ts 1
 backend/services/todos/store.ts 9
 backend/services/todos/work.ts 1

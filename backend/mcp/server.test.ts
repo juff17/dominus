@@ -4,7 +4,8 @@ import type { ApiReply } from '../core/api.ts'
 import { callerPid } from './caller.ts'
 import { type Api, Unreachable } from './client.ts'
 import { INVALID_PARAMS, INVALID_REQUEST, METHOD_NOT_FOUND, PARSE_ERROR, PROTOCOLS, type Reply, handle } from './server.ts'
-import { TOOLS, type ToolContext, argsProblem, toolNamed } from './tools.ts'
+import type { ToolContext } from './tool-kit.ts'
+import { TOOLS, argsProblem, toolNamed } from './tools.ts'
 
 type Call = { method: string; path: string; body: unknown }
 

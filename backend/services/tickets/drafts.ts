@@ -9,8 +9,8 @@ import type { Link } from './board.ts'
 
 const log = logger('drafts')
 
-export const DRAFT_STATES = ['writing', 'ready', 'revising', 'filing', 'refused', 'filed'] as const
-export type DraftState = (typeof DRAFT_STATES)[number]
+const DRAFT_STATES = ['writing', 'ready', 'revising', 'filing', 'refused', 'filed'] as const
+type DraftState = (typeof DRAFT_STATES)[number]
 
 export type Version = { n: number; by: 'agent' | 'you'; at: number; title: string; body: string; why?: string }
 
@@ -41,13 +41,13 @@ export type Draft = {
   seenVersion?: number
 }
 
-export const TITLE_MOST = 255
-export const BODY_MOST = 32_000
+const TITLE_MOST = 255
+const BODY_MOST = 32_000
 export const NOTE_MOST = 4000
-export const ASK_MOST = 4000
-export const LABEL = /^[^\s,]{1,255}$/
+const ASK_MOST = 4000
+const LABEL = /^[^\s,]{1,255}$/
 
-export const draftId = (): string => `d${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
+const draftId = (): string => `d${Date.now().toString(36)}${randomBytes(3).toString('hex')}`
 export const DRAFT_ID = /^d[a-z0-9]{6,24}$/
 
 export const current = (d: Pick<Draft, 'versions'>): Version | null => d.versions.at(-1) ?? null
@@ -107,7 +107,7 @@ const clean = (title: string, body: string): { title: string; body: string } => 
   return { title: t, body: body.replace(/\r\n/g, '\n').trim() }
 }
 
-export function cleanFields(f: DraftFields): DraftFields {
+function cleanFields(f: DraftFields): DraftFields {
   const out: DraftFields = {}
   if (f.type) out.type = f.type
   if (f.priority) out.priority = f.priority

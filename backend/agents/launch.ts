@@ -42,7 +42,7 @@ export type TicketSpec = SpecBase & { kind: 'ticket'; url: string; lines: string
 export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 
-export const DRAFT_SKILL = 'ticket-write'
+const DRAFT_SKILL = 'ticket-write'
 
 export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string }
 

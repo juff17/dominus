@@ -33,10 +33,10 @@ import type { NewTicket, Result, Sprint, TicketFields, TicketWriter } from './tr
 
 const log = logger('drafts')
 
-export const STARTING_MS = 45_000
-export const FILED_KEPT = 50
+const STARTING_MS = 45_000
+const FILED_KEPT = 50
 
-export type DraftBoard = { id: string; name: string; sprint: Sprint | null }
+type DraftBoard = { id: string; name: string; sprint: Sprint | null }
 
 export type DraftWorld = {
   store: DraftStore
@@ -53,12 +53,12 @@ export type DraftWorld = {
 
 export type WriterView = { state: 'starting' | 'working' | 'waiting' | 'needs' | 'ended' | 'none'; agentId: string | null; name: string }
 
-export const LISTEN_MS = 20_000
+const LISTEN_MS = 20_000
 
 export type Create = { ask: string; skill?: string; repo?: string; images?: string[]; sprint?: string }
 
-export const writerSkill = (v: Settings): string => v['tickets.write.skill']
-export const defaultWriterSkill = (): string => row('tickets.write.skill').default
+const writerSkill = (v: Settings): string => v['tickets.write.skill']
+const defaultWriterSkill = (): string => row('tickets.write.skill').default
 
 const isDir = (p: string): boolean => statSync(p, { throwIfNoEntry: false })?.isDirectory() ?? false
 

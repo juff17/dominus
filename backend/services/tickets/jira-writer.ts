@@ -35,14 +35,14 @@ export function fieldSpecs(values: unknown): FieldSpec[] {
     })
 }
 
-export const typesOf = (v: unknown): { id: string; name: string }[] =>
+const typesOf = (v: unknown): { id: string; name: string }[] =>
   list(rec(v).issueTypes ?? rec(v).values)
     .map(rec)
     .filter(t => t.subtask !== true)
     .map(t => ({ id: str(t.id), name: str(t.name) }))
     .filter(t => t.id && t.name)
 
-export const sprintsOf = (v: unknown): SprintChoice[] =>
+const sprintsOf = (v: unknown): SprintChoice[] =>
   list(rec(v).values)
     .map(rec)
     .flatMap(s => {

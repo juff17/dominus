@@ -9,7 +9,6 @@ import { ROLES, Role, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
 import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { type InstalledSkill, installedSkills } from '../../core/skills.ts'
-import { row } from '../../settings/catalog.ts'
 import { isRecord, readJsonFile } from '../../core/json.ts'
 import { workSet } from '../../core/work.ts'
 import { errorMessage, logger } from '../../core/log.ts'
@@ -22,12 +21,12 @@ import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../setti
 import { type FetchLike, type JiraConfig, browseUrl, jiraClient, trimSite } from './jira.ts'
 import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, isLinked, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
 import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
-import { type Board, type BoardChoice, type Failure, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
+import { type Board, type BoardChoice, type Person, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, isBoard, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
+import { moveRefused, roleSettings, roleSkill } from './roles.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
-import { sandboxed } from '../../agents/sandbox-policy.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
@@ -132,16 +131,6 @@ function linksOf(v: unknown): Record<string, Links> {
 
 const LINK_DAYS = 30
 
-const rowsOf = (role: Role) => (role === Role.Review ? 'tickets.review' : role === Role.Test ? 'tickets.test' : 'tickets.handoff')
-
-export const roleSkill = (role: Role): string => row(`${rowsOf(role)}.skill`).default
-
-export function roleSettings(v: Settings, role: Role): { model: string; mode: string; effort: string; skill: string; sandbox: boolean } {
-  const rows = rowsOf(role)
-  const starter = role === Role.Review ? 'ticket-review' : role === Role.Test ? 'ticket-test' : 'ticket-work'
-  return { model: v[`${rows}.model`], mode: v[`${rows}.mode`], effort: v[`${rows}.effort`], skill: v[`${rows}.skill`], sandbox: sandboxed(starter, v) }
-}
-
 export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
   return {
     site: trimSite(env.JIRA_SITE ?? ''),
@@ -168,13 +157,6 @@ export const prefsOf = (v: Settings): Prefs => ({
 const DAY = 24 * 3600 * 1000
 const ATLASSIAN_MCP = ['atlassian', 'plugin:atlassian:atlassian'] as const
 
-export function moveRefused(key: string, column: string, f: Failure): string {
-  if (f.refused === 'no-transition') return t('tickets.notes.noTransition', { key, column })
-  if (f.refused === 'needs-fields') return t('tickets.notes.needsFields', { key, column, fields: (f.fields ?? []).join(', ') })
-  if (f.why === 'auth') return t('tickets.notes.moveDenied', { key, err: f.err })
-  if (f.why === 'limited') return t('tickets.notes.moveLimited', { key, secs: f.retryAfter ?? 30 })
-  return t('tickets.notes.moveFailed', { key, err: f.err })
-}
 export type TicketsService = {
   load: () => void
   agents: () => void

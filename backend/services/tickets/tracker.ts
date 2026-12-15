@@ -72,7 +72,7 @@ export type Tracker = {
   move(key: string, statusIds: readonly string[]): Promise<Result<{ status: string }>>
 }
 
-export type FieldOption = { id: string; name: string }
+type FieldOption = { id: string; name: string }
 export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: FieldOption[] }
 export type IssueType = { id: string; name: string; fields: FieldSpec[] }
 export type SprintChoice = { id: string; name: string; state: 'active' | 'future' }
