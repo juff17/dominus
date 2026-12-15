@@ -2,7 +2,7 @@ import type { ComponentChildren } from 'preact'
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { D, act, ago, call, enc, home, openAgent, opened, useApi, useLive, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg } from '../ui.tsx'
-import { Shots } from './approvals.tsx'
+import { Shots } from './shots.tsx'
 import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
 import { Markdown } from './draft-markdown.tsx'
 
