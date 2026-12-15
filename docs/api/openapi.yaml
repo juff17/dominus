@@ -808,6 +808,34 @@ paths:
                 properties:
                   proposals: { type: array, items: { $ref: '#/components/schemas/ProposalRecord' } }
 
+  /v1/approval-history:
+    get:
+      operationId: listApprovalHistory
+      x-scope: read
+      summary: What was approved, rejected, failed or handed back, newest first
+      description: |
+        One entry each time a proposal settles, so one that failed and was
+        tried again has two. Kept for 90 days across restarts, with the names
+        of its PR, ticket, branch and agent as they were then. A proposal its
+        agent withdrew or replaced, and a notice, leave no entry.
+      tags: [Proposals]
+      parameters:
+        - { in: query, name: q, schema: { type: string }, description: "Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored" }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 5000, default: 500 } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The settled approvals
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [approvals, total]
+                properties:
+                  approvals: { type: array, items: { $ref: '#/components/schemas/SettledApproval' } }
+                  total: { type: integer, description: How many match, before the limit }
+
   /v1/proposals/{proposalId}:
     get:
       operationId: getProposal
@@ -2964,6 +2992,60 @@ components:
             isOk: { type: boolean }
             message: { type: string }
             at: { type: number }
+
+    SettledApproval:
+      type: object
+      required: [id, kind, outcome, by, proposedAt, settledAt, title, message, url, body, isEdited, thread, commits, agentId, work]
+      properties:
+        id: { type: string, description: "The proposal's id. Two entries share it when it failed and was tried again" }
+        kind: { $ref: '#/components/schemas/ProposalKind' }
+        outcome: { type: string, enum: [done, rejected, failed, handed] }
+        by: { type: string, enum: [user, auto, agent], description: 'Who settled it: you, a setting, or the agent itself where a setting allows that' }
+        proposedAt: { type: number }
+        settledAt: { type: number }
+        title: { type: string }
+        message: { type: string, description: 'What came of it, or why it failed' }
+        url: { type: string, description: "The PR, comment or thread it's about, '' for none" }
+        body: { type: string, description: 'The text it posted or wanted to post' }
+        isEdited: { type: boolean, description: You changed the text before approving it }
+        thread:
+          type: ['object', 'null']
+          required: [author, where, body]
+          properties:
+            author: { type: string }
+            where: { type: string }
+            body: { type: string }
+        commits:
+          type: array
+          items:
+            type: object
+            required: [sha, subject, added, removed, isDropped]
+            properties:
+              sha: { type: string }
+              subject: { type: string }
+              added: { type: integer }
+              removed: { type: integer }
+              isDropped: { type: boolean, description: You left it out when you approved the push }
+        agentId: { type: [string, 'null'], description: The session that proposed it }
+        work:
+          type: object
+          description: The work it belongs to, with the names as they were when it settled
+          required: [repo, forge, mr, ticket, branch, base, worktree, agent]
+          properties:
+            repo: { type: string }
+            forge: { type: string }
+            mr:
+              type: ['object', 'null']
+              required: [ref, title, url]
+              properties:
+                ref: { type: string }
+                title: { type: string }
+                url: { type: string }
+            ticket: { type: string }
+            branch: { type: string }
+            base: { type: string }
+            worktree: { type: string }
+            agent: { type: string }
 
     Proposal:
       allOf:
