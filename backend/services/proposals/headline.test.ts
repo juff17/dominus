@@ -17,7 +17,9 @@ test('the subject: the ticket key in the branch, else the branch, else the PR', 
   assert.equal(ticketIn('fixTB-39'), '')
   assert.equal(subjectOf('TB-39-x', { repo: 'gad', ref: '#3' }), 'TB-39')
   assert.equal(subjectOf('jl/sync-retry', { repo: 'gad', ref: '#3' }), 'jl/sync-retry')
-  assert.equal(subjectOf('', { repo: 'gad', ref: '!128' }), 'gad !128')
+  assert.equal(subjectOf('', { repo: 'gad', ref: '!128' }), 'gad MR!128')
+  assert.equal(subjectOf('', { repo: 'gad', ref: '#128' }), 'gad PR!128')
+  assert.equal(subjectOf('', { repo: 'gad', ref: 'run #5' }), 'gad run #5')
 })
 
 test('the title is the subject, the action and the detail when there is one', () => {

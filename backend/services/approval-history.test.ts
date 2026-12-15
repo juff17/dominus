@@ -98,6 +98,8 @@ test('search reads names, results, text and commits, and a limit keeps the whole
     assert.deepEqual(past.list(' IDEMPOTENCY ').approvals.map(e => e.id), ['2-reply'])
     assert.deepEqual(past.list('log attempts').approvals.map(e => e.id), ['1-push'])
     assert.equal(past.list('tb-61').total, 2)
+    assert.equal(past.list('PR!77').total, 2)
+    assert.equal(past.list('#77').total, 2)
     const one = past.list('', 1)
     assert.deepEqual([one.approvals.length, one.total], [1, 2])
   } finally {
