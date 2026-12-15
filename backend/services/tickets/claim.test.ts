@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+
+import { startModel as start } from './board.ts'
+import { BOARD, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
+import type { JiraConfig } from './jira.ts'
+import { ticketsService } from './service.ts'
+
+process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
+
+function world(t: { after(fn: () => void): void }) {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w, spawned } = fakeWorld(dir)
+  const tr = w.tracker({} as JiraConfig)
+  const s = start(setup, prefsAt('/work'))
+  const prompt = (): string => spawned.at(-1)?.args.at(-1) ?? ''
+  return { tr, s, fx: ticketsService(s, w), prompt }
+}
+
+test('the hub assigns an unassigned to-do ticket and moves it to the started column before the worker starts', async t => {
+  const { tr, s, fx, prompt } = world(t)
+  const calls: string[] = []
+  tr.assign = async (key, id) => (calls.push(`assign ${key} ${id}`), { ok: true, value: null })
+  tr.move = async (key, ids) => (calls.push(`move ${key} ${ids.join(',')}`), { ok: true, value: { status: 'In Progress' } })
+  await fx.refresh()
+  await fx.start(BOARD.unassigned[0], 'work', false)
+  assert.deepEqual(calls, ['assign ENG-1 me-1', 'move ENG-1 3'])
+  assert.ok(prompt().includes('\nStatus: In Progress\n'))
+  assert.equal(BOARD.unassigned[0].column, '0', 'the fixture is left alone')
+  assert.ok(!prompt().includes("couldn't"))
+  await fx.start(BOARD.unassigned[2], 'work', false)
+  assert.deepEqual(calls.slice(2), ['assign ENG-3 me-1'], 'a ticket already in progress is not moved')
+  await fx.start(BOARD.mine[0], 'work', false)
+  await fx.start(BOARD.unassigned[1], 'review', false)
+  assert.equal(calls.length, 3, 'nor one already assigned, nor for a reviewer')
+  assert.ok(prompt().includes('\nStatus: To Do\n'))
+  assert.equal(s.moving['ENG-1'], undefined)
+})
+
+test('a refused assign or move still starts the worker, and the hub tells it so', async t => {
+  const { tr, s, fx, prompt } = world(t)
+  tr.assign = async () => ({ ok: false, why: 'auth', err: 'HTTP 403' })
+  tr.move = async () => ({ ok: false, why: 'failed', err: 'the transition needs Resolution', refused: 'needs-fields', fields: ['Resolution'] })
+  await fx.refresh()
+  const r = await fx.start(BOARD.unassigned[0], 'work', false)
+  assert.equal(r.isOk, true)
+  const lines = prompt().split('\n')
+  assert.ok(lines.includes('Status: To Do'))
+  assert.match(lines.at(-1) ?? '', /couldn't assign the ticket to the user \(HTTP 403\)/)
+  assert.match(lines.at(-1) ?? '', /couldn't move the ticket to its started column \(.*Resolution/)
+  assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '0')
+})
+
+test('a move that throws is a refused move, and a board with no started column says so', async t => {
+  const { tr, fx, prompt } = world(t)
+  tr.move = async () => {
+    throw new Error('socket hang up')
+  }
+  await fx.refresh()
+  await fx.start(BOARD.unassigned[0], 'work', false)
+  assert.match(prompt(), /couldn't move the ticket to its started column \(.*socket hang up/)
+  const flat = structuredClone(BOARD)
+  for (const c of flat.columns) c.started = false
+  tr.board = async () => ({ ok: true, value: flat })
+  await fx.refresh({ fresh: true })
+  await fx.start(flat.unassigned[1], 'work', false)
+  assert.match(prompt(), /couldn't move the ticket to its started column \(the board has no started column\)/)
+})

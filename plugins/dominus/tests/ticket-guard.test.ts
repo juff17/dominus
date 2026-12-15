@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 import { fileURLToPath } from 'node:url'
@@ -13,17 +13,14 @@ type Out = { hookSpecificOutput: { hookEventName: string; permissionDecision: st
 
 const PLUGIN = fileURLToPath(new URL('..', import.meta.url))
 const HOOK = join(PLUGIN, 'hooks', 'ticket-guard.ts')
-const HANDOFF = `From the hub: Ask through AskUserQuestion.
+const HANDOFF = `/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412
 Ticket: ENG-412 (jira)
 Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
-Assign to: account 5b10ac8d82e05b22cc7d4ef5 (Jane Doe)
-Unassigned: yes
-Started column: In Progress (status ids 3, 10001)
+Status: In Progress
 Board: Payments, Sprint 42
 Folder: ~/projects
-My prompt:
-/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412`
+From the hub: Ask through AskUserQuestion.`
 const MOVE = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', transition: { id: '21' } }
 const ASSIGN = { accountId: '5b10ac8d82e05b22cc7d4ef5' }
 const COMMENT = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', commentBody: 'Tested on abc1234: all pass.' }
@@ -32,9 +29,8 @@ type Guard = {
   root: string
   logs: string
   start(prompt: string): void
-  result(toolUseId: string, error: boolean): void
-  runHook(stdin: string): Out
-  hook(tool: string, toolInput: Input, session?: string, toolUseId?: string): Out
+  runHook(stdin: string, extra?: Record<string, string>): Out
+  hook(tool: string, toolInput: Input, session?: string, toolUseId?: string, extra?: Record<string, string>): Out
   transcript: string
 }
 
@@ -44,6 +40,7 @@ function guard(t: TestContext): Guard {
   const logs = join(box.root, 'logs')
   const env: Record<string, string> = { ...box.env, XDG_RUNTIME_DIR: join(box.root, 'run'), AGENT_HUB_LOG_DIR: logs }
   delete env.CLAUDE_CODE_SESSION_ID
+  delete env.DOMINUS_TICKET_ROLE
   const transcript = join(box.root, 'session.jsonl')
   const g: Guard = {
     root: box.root,
@@ -56,18 +53,15 @@ function guard(t: TestContext): Guard {
       ]
       writeFileSync(transcript, entries.map(e => `${JSON.stringify(e)}\n`).join(''))
     },
-    result(toolUseId, error) {
-      const entry = { type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: toolUseId, is_error: error, content: 'done' }] } }
-      appendFileSync(transcript, `${JSON.stringify(entry)}\n`)
-    },
-    runHook(stdin) {
-      const r = spawnSync(process.execPath, [HOOK], { input: stdin, env, encoding: 'utf8', timeout: 30_000 })
+    runHook(stdin, extra = {}) {
+      const r = spawnSync(process.execPath, [HOOK], { input: stdin, env: { ...env, ...extra }, encoding: 'utf8', timeout: 30_000 })
       assert.equal(r.status, 0, r.stderr)
       return r.stdout.trim() ? JSON.parse(r.stdout) : null
     },
-    hook(tool, toolInput, session = 's1', toolUseId = 'toolu_1') {
+    hook(tool, toolInput, session = 's1', toolUseId = 'toolu_1', extra = {}) {
       return g.runHook(
         JSON.stringify({ hook_event_name: 'PreToolUse', session_id: session, transcript_path: transcript, tool_name: tool, tool_input: toolInput, tool_use_id: toolUseId }),
+        extra,
       )
     },
   }
@@ -87,15 +81,39 @@ test('other sessions are left alone', t => {
   const g = guard(t)
   g.start('fix the flaky tray test')
   assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, 's1', 'toolu_2'), null)
   assert.equal(g.hook('mcp__atlassian__editJiraIssue', { fields: { summary: 'x' } }), null)
+  g.start('Ticket: ENG-412 (jira) is the one I mean, move it please')
+  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null, 'a facts line alone is not a hand-off')
 })
 
-test('the first move is allowed, the second denied', t => {
+test('a ticket session never moves the ticket', t => {
   const g = guard(t)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null)
-  g.result('toolu_1', false)
-  denied(g.hook('mcp__jira__transitionJiraIssue', { ...MOVE, transition: { id: '31' } }, 's1', 'toolu_2'), 'allows one move')
+  denied(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), 'Dominus moves the ticket')
+  denied(g.hook('mcp__plugin_atlassian_atlassian__transitionJiraIssue', { ...MOVE, transitionId: '21' }), 'leaves the ticket')
+  denied(g.hook('mcp__atlassian__executeWrite', { toolName: 'transitionJiraIssue', arguments: MOVE }), 'Dominus moves')
+  denied(g.hook('mcp__plugin_atlassian_atlassian__executeDestructive', { name: 'transitionJiraIssue', cloudId: 'acme', inputs: MOVE }), 'Dominus moves')
+})
+
+test('the hub marker guards any skill', t => {
+  const g = guard(t)
+  g.start('/my-own:worker https://acme.atlassian.net/browse/ENG-412')
+  assert.equal(g.hook('transitionJiraIssue', MOVE), null, 'no marker, no hub facts')
+  denied(g.hook('transitionJiraIssue', MOVE, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'work' }), 'Dominus moves')
+  const edit = { issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN } }
+  assert.equal(g.hook('editJiraIssue', edit, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'work' }), null)
+  denied(g.hook('editJiraIssue', edit, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'test' }), 'only reads')
+  denied(g.hook('addCommentToJiraIssue', COMMENT, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'review' }), "doesn't comment")
+  assert.equal(g.hook('transitionJiraIssue', MOVE, 's1', 'toolu_1', { DOMINUS_TICKET_ROLE: 'other' }), null, 'an unknown role is no marker')
+})
+
+test("the hub's facts shape guards a resumed session with any skill", t => {
+  const g = guard(t)
+  g.start(HANDOFF.replace('/dominus:ticket-work', '/my-own:worker'))
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
+  assert.equal(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), null, 'a worker may set the assignee')
+  g.start(`/my-own:checker https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)\nFrom the hub: be careful.`)
+  denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
+  denied(g.hook('addCommentToJiraIssue', COMMENT), 'propose the comment')
 })
 
 test('the role is the command the prompt runs, not one it mentions', t => {
@@ -103,42 +121,9 @@ test('the role is the command the prompt runs, not one it mentions', t => {
   g.start('/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nFrom the hub: unlike /dominus:review, comment once.')
   denied(g.hook('addCommentToJiraIssue', COMMENT), 'propose the comment')
   g.start('From the hub: Ask first. Unlike /dominus:ticket-work, read only.\n\nMy prompt:\n/dominus:review https://x/pull/1')
-  denied(g.hook('transitionJiraIssue', MOVE), 'review skill only reads')
+  denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
   g.start('<command-message>dominus:ticket-work</command-message>\n<command-name>/dominus:ticket-work</command-name>')
-  assert.equal(g.hook('transitionJiraIssue', MOVE), null, 'typed as a slash command')
-})
-
-test('a call naming no move is an edit, and the one move may fill its required fields', t => {
-  const g = guard(t)
-  const sprint = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', sprintId: 42 }
-  denied(g.hook('transitionJiraIssue', sprint), 'also sets sprintId')
-  assert.equal(g.hook('transitionJiraIssue', { ...MOVE, fields: { resolution: { name: 'Done' } } }), null, 'the move')
-  denied(g.hook('transitionJiraIssue', MOVE, 's1', 'toolu_2'), 'one move')
-  g.start(HANDOFF)
-  const odd = { ...MOVE, transition: { id: 0 } }
-  assert.equal(g.hook('transitionJiraIssue', odd, 's9'), null)
-  denied(g.hook('transitionJiraIssue', MOVE, 's9', 'toolu_3'), 'one move')
-})
-
-test('moves are counted per session', t => {
-  const g = guard(t)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, 's2', 'toolu_2'), null)
-})
-
-test('a failed move does not use up the move', t => {
-  const g = guard(t)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null)
-  g.result('toolu_1', true)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, 's1', 'toolu_2'), null)
-  g.result('toolu_2', false)
-  denied(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, 's1', 'toolu_3'), 'one move')
-})
-
-test('a move through executeWrite counts', t => {
-  const g = guard(t)
-  assert.equal(g.hook('mcp__atlassian__transitionJiraIssue', MOVE), null)
-  denied(g.hook('mcp__atlassian__executeWrite', { toolName: 'transitionJiraIssue', arguments: MOVE }, 's1', 'toolu_2'), 'one move')
+  assert.equal(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), null, 'typed as a slash command')
 })
 
 test('an assignee-only edit is allowed', t => {
@@ -147,8 +132,9 @@ test('an assignee-only edit is allowed', t => {
     { cloudId: 'acme', issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN } },
     { issueIdOrKey: 'ENG-412', assignee: ASSIGN },
     { issueIdOrKey: 'ENG-412', fields: JSON.stringify({ assignee: ASSIGN }) },
+    { issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN }, actionSource: 'model_tool_call' },
   ]) {
-    assert.equal(g.hook('mcp__atlassian__editJiraIssue', args), null, JSON.stringify(args))
+    assert.equal(g.hook('mcp__plugin_atlassian_atlassian__editJiraIssue', args), null, JSON.stringify(args))
   }
 })
 
@@ -161,39 +147,16 @@ test('an edit with other fields is denied', t => {
   ]) {
     denied(g.hook('mcp__atlassian__editJiraIssue', args), 'summary')
   }
+  denied(g.hook('mcp__plugin_atlassian_atlassian__editJiraIssue', { issueIdOrKey: 'ENG-412', additional_fields: { 'Story Points': 8 } }), 'Story Points')
 })
 
-test('the Atlassian plugin is held to the same rules', t => {
-  const g = guard(t)
-  const plugin = 'mcp__plugin_atlassian_atlassian__'
-  const move = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', transitionId: '21' }
-  assert.equal(g.hook(`${plugin}transitionJiraIssue`, move), null)
-  g.result('toolu_1', false)
-  denied(g.hook(`${plugin}transitionJiraIssue`, move, 's1', 'toolu_2'), 'one move')
-  const moves = JSON.parse(readFileSync(join(g.root, 'run', 'agent-hub', 'ticket-guard', 's1.json'), 'utf8'))
-  assert.equal(moves[0].transition, '21')
-  const edit = { issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN }, actionSource: 'model_tool_call' }
-  assert.equal(g.hook(`${plugin}editJiraIssue`, edit), null)
-  const extra = { issueIdOrKey: 'ENG-412', additional_fields: { 'Story Points': 8 } }
-  denied(g.hook(`${plugin}editJiraIssue`, extra), 'Story Points')
-})
-
-test('an edit through executeWrite inputs is checked', t => {
+test('an edit through executeWrite or executeDestructive inputs is checked', t => {
   const g = guard(t)
   const call = { name: 'editJiraIssue', cloudId: 'acme', inputs: { issueIdOrKey: 'ENG-412', fields: { summary: 'Retry payouts' } } }
   denied(g.hook('mcp__plugin_atlassian_atlassian__executeWrite', call), 'summary')
-})
-
-test('executeDestructive is unwrapped like executeWrite', t => {
-  const g = guard(t)
-  const plugin = 'mcp__plugin_atlassian_atlassian__'
-  assert.equal(g.hook(`${plugin}transitionJiraIssue`, MOVE), null)
-  const call = { name: 'transitionJiraIssue', cloudId: 'acme', inputs: MOVE }
-  denied(g.hook(`${plugin}executeDestructive`, call, 's1', 'toolu_2'), 'one move')
-  const edit = { name: 'editJiraIssue', cloudId: 'acme', inputs: { issueIdOrKey: 'ENG-412', fields: { summary: 'Retry payouts' } } }
-  denied(g.hook(`${plugin}executeDestructive`, edit), 'summary')
+  denied(g.hook('mcp__plugin_atlassian_atlassian__executeDestructive', call), 'summary')
   const comment = { name: 'addOrEditJiraIssueComment', inputs: { ...COMMENT, commentId: '10042' } }
-  denied(g.hook(`${plugin}executeDestructive`, comment), 'never edits a comment')
+  denied(g.hook('mcp__plugin_atlassian_atlassian__executeDestructive', comment), 'never edits a comment')
 })
 
 test('the hook runs on both execute tools, through the Node shim', () => {
@@ -218,7 +181,7 @@ test('no session edits a comment already there', t => {
   const g = guard(t)
   for (const skill of ['ticket-work', 'test']) {
     g.start(`/dominus:${skill} https://acme.atlassian.net/browse/ENG-412`)
-    denied(g.hook('mcp__atlassian__addOrEditJiraIssueComment', { ...COMMENT, commentId: '10042' }, skill), `The ${skill} skill never edits a comment`)
+    denied(g.hook('mcp__atlassian__addOrEditJiraIssueComment', { ...COMMENT, commentId: '10042' }, skill), 'never edits a comment')
   }
 })
 
@@ -233,7 +196,7 @@ test('malformed input is allowed and logged', t => {
   assert.ok(readFileSync(join(g.logs, 'ticket_guard.log'), 'utf8').includes('WARN ticket_guard: check failed'))
 })
 
-test('a move that carries a comment is denied', t => {
+test('a move that carries a comment is denied as a comment', t => {
   const g = guard(t)
   const move = { ...MOVE, update: { comment: [{ add: { body: 'Started.' } }] } }
   denied(g.hook('mcp__atlassian__transitionJiraIssue', move), 'propose the comment')
@@ -248,7 +211,7 @@ test('review and test sessions never move or edit', t => {
   const g = guard(t)
   for (const skill of ['review', 'test']) {
     g.start(`/dominus:${skill} https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)`)
-    denied(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, skill), 'only reads')
+    denied(g.hook('mcp__atlassian__transitionJiraIssue', MOVE, skill), 'Dominus moves')
     const edit = { issueIdOrKey: 'ENG-412', fields: { assignee: ASSIGN } }
     denied(g.hook('mcp__atlassian__editJiraIssue', edit, skill), 'only reads')
   }

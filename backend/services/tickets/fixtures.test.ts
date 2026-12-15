@@ -1,4 +1,10 @@
+import type { ChildProcess } from 'node:child_process'
+import { EventEmitter } from 'node:events'
+import { join } from 'node:path'
+
+import type { Settings } from '../../settings/catalog.ts'
 import type { Prefs } from './board.ts'
+import type { JiraTracker, World } from './service.ts'
 import type { Board, Ticket } from './tracker.ts'
 
 const run = { model: 'opus', effort: 'medium' }
@@ -28,3 +34,73 @@ export const BOARD: Board = {
   unassigned: [tk('ENG-1', '0'), tk('ENG-2', '0'), tk('ENG-3', '1'), tk('ENG-9', '3')],
   mine: [tk('ENG-4', '1', true), tk('ENG-5', '2', true)],
 }
+
+export const SETTINGS = {
+  'jira.board': '42',
+  'jira.boardName': 'Payments',
+  'jira.teamId': '',
+  'jira.cloudId': '',
+  'tickets.folder': '/work',
+  'tickets.handoff.model': 'opus',
+  'tickets.handoff.mode': 'auto',
+  'tickets.handoff.effort': 'medium',
+  'tickets.review.model': 'sonnet',
+  'tickets.review.mode': 'auto',
+  'tickets.review.effort': 'high',
+  'tickets.test.model': 'opus',
+  'tickets.test.mode': 'auto',
+  'tickets.test.effort': 'medium',
+  'tickets.handoff.skill': 'dominus:ticket-work',
+  'tickets.review.skill': 'dominus:review',
+  'tickets.test.skill': 'dominus:test',
+  'tickets.showDone': false,
+  'general.folder': '',
+} as unknown as Settings
+
+export const ENV = { JIRA_SITE: 'https://acme.atlassian.net', JIRA_EMAIL: 'me@acme.test', JIRA_API_TOKEN: 'secret-token' }
+
+export type Spawned = { cmd: string; args: readonly string[]; cwd?: string }
+
+export function fakeWorld(dir: string) {
+  const spawned: Spawned[] = []
+  const timers: number[] = []
+  const tracker: JiraTracker = {
+    id: 'jira',
+    base: async () => 'https://acme.atlassian.net',
+    me: async () => ({ ok: true, value: { id: 'me-1', name: 'Me' } }),
+    board: async () => ({ ok: true, value: structuredClone(BOARD) }),
+    boards: async () => ({ ok: true, value: [] }),
+    details: async () => ({ ok: true, value: { description: 'Retry payouts that failed; see services/payouts.', components: ['payouts'], labels: [] } }),
+    move: async () => ({ ok: true, value: { status: 'In Progress' } }),
+    assign: async () => ({ ok: true, value: null }),
+  }
+  const w: World = {
+    env: () => ENV,
+    envSet: () => ({ JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }),
+    envFile: join(dir, '.env'),
+    home: join(dir, 'home'),
+    settings: () => SETTINGS,
+    setSetting: () => {},
+    tracker: () => tracker,
+    run: async () => ({ ok: true, out: '', err: '', exit: 0 }),
+    spawn: (cmd, args, opts) => {
+      spawned.push({ cmd, args, cwd: opts.cwd?.toString() })
+      const child = new EventEmitter() as ChildProcess
+      Object.assign(child, { stdout: new EventEmitter(), stderr: new EventEmitter(), unref: () => {} })
+      setImmediate(() => child.emit('close', 0))
+      return child
+    },
+    agents: () => [],
+    claude: () => 'claude',
+    plugin: () => true,
+    skills: () => [],
+    cacheFile: join(dir, 'cache.json'),
+    linksFile: join(dir, 'links.json'),
+    rulesFile: join(dir, 'rules.json'),
+    now: () => 1_000_000,
+    later: (_fn, ms) => void timers.push(ms),
+  }
+  return { w, spawned, timers }
+}
+
+export const setup = { env: { JIRA_SITE: true, JIRA_EMAIL: true, JIRA_API_TOKEN: true, JIRA_TOKEN_KIND: false }, board: '42', boardName: 'Payments', mcp: true, check: { state: 'ok' as const, name: 'Me' } }

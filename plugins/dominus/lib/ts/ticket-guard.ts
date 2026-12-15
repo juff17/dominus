@@ -1,24 +1,24 @@
-import { closeSync, constants, ftruncateSync, mkdirSync, openSync, readFileSync, rmdirSync, statSync, writeSync } from 'node:fs'
-import { dir, joinPath } from './contract.ts'
+import { readFileSync } from 'node:fs'
 import { logger } from './log.ts'
 
-export const LOG = logger('ticket_guard')
+const LOG = logger('ticket_guard')
 
-type Skill = 'work' | 'review' | 'test'
+type Role = 'work' | 'review' | 'test' | 'ticket'
 type Args = Record<string, unknown>
-type Claim = Record<string, unknown>
 
-const MARKS = new Map<string, Skill>([
+const ROLES = new Set<string>(['work', 'review', 'test'])
+const MARKS = new Map<string, Role>([
   ['/dominus:ticket-work', 'work'],
   ['/dominus:review', 'review'],
   ['/dominus:test', 'test'],
 ])
-const SKILLS: Record<Skill, string> = { work: 'ticket-work', review: 'review', test: 'test' }
 const MOVE = 'transitionJiraIssue'
 const EDIT = 'editJiraIssue'
 const COMMAND_NAME = /<command-name>\s*(\S+?)\s*<\/command-name>/
 const LABEL_LINE = /^My [a-z]+:$/
-const MOVE_ARGS = new Set(['transition', 'transitionId', 'transitionName'])
+const FACT_TICKET = /^Ticket: \S+ \([a-z]+\)$/
+const HUB_LINE = /^From the hub:/
+const MODE_FLAG = /\s--(fix|feedback)\s*$/
 const COMMENTS = new Set(['addCommentToJiraIssue', 'addOrEditJiraIssueComment'])
 const NOT_FIELDS = new Set([
   'cloudId', 'issueIdOrKey', 'issueKey', 'issueId', 'contentFormat', 'responseContentFormat', 'notifyUsers',
@@ -29,23 +29,18 @@ const EXECUTE = new Set(['executeWrite', 'executeDestructive'])
 const INNER_NAME = ['toolName', 'tool_name', 'tool', 'name']
 const INNER_ARGS = ['inputs', 'arguments', 'args', 'input', 'toolInput', 'params', 'parameters']
 
-export const MOVE_REASON =
-  'This session already moved the ticket once, and the ticket-work skill allows one move: to the ' +
-  'started column. People move it on after review, so leave its status as it is. If the user wants ' +
-  'it moved, tell them to move it in the tracker.'
-const readOnlyReason = (skill: string): string =>
-  `The ${skill} skill only reads the ticket: it never moves or edits it. People move it on after ` +
-  'review. If the user wants it changed, tell them to change it in the tracker.'
-export const REVIEW_COMMENT_REASON =
-  "The review skill doesn't comment on the ticket: findings go to the PR through approvals, or into the report."
-const commentReason = (skill: string): string =>
-  `The ${skill} skill doesn't post to the ticket itself: propose the comment with the dominus MCP tool ` +
-  'propose_jira, and the hub posts exactly the text the user approves.'
-const commentEditReason = (skill: string): string =>
-  `The ${skill} skill never edits a comment already on the ticket. If the user wants one changed, ` +
-  'tell them to change it in the tracker.'
+const MOVE_REASON =
+  "Dominus moves the ticket to its started column itself when it starts the worker, and people move it on after review, so a ticket session leaves the ticket's status as it is. If the user wants it moved, tell them to move it on the ticket board or in the tracker."
+const READ_ONLY_REASON =
+  "This ticket session only reads the ticket: it never edits it. If the user wants it changed, tell them to change it in the tracker."
+const REVIEW_COMMENT_REASON =
+  "The reviewer doesn't comment on the ticket: findings go to the PR through approvals, or into the report."
+const COMMENT_REASON =
+  'A ticket session never posts to the ticket itself: propose the comment with the dominus MCP tool propose_jira, and the hub posts exactly the text the user approves.'
+const COMMENT_EDIT_REASON =
+  'A ticket session never edits a comment already on the ticket. If the user wants one changed, tell them to change it in the tracker.'
 const editReason = (fields: string[]): string =>
-  `The ticket-work skill only sets the assignee, and this edit also sets ${fields.join(', ')}. Leave the ticket's ` +
+  `The worker only sets the assignee, and this edit also sets ${fields.join(', ')}. Leave the ticket's ` +
   'other fields as they are. If the user wants them changed, tell them to change them in the tracker.'
 
 const isDict = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -108,7 +103,12 @@ function splitlines(text: string): string[] {
   return lines
 }
 
-function skillOf(text: unknown): Skill | null {
+function hubHandoff(lines: string[]): Role | null {
+  if (!lines.some(l => FACT_TICKET.test(l.trim())) || !lines.some(l => HUB_LINE.test(l))) return null
+  return MODE_FLAG.test(lines[0] ?? '') ? 'ticket' : 'work'
+}
+
+function roleOf(text: unknown): Role | null {
   if (typeof text !== 'string') throw new TypeError('prompt text is not a string')
   const typed = COMMAND_NAME.exec(text)
   if (typed) return MARKS.get(typed[1]) ?? null
@@ -116,13 +116,13 @@ function skillOf(text: unknown): Skill | null {
   const starts = [...lines.slice(0, 1), ...lines.slice(0, -1).flatMap((line, i) => (LABEL_LINE.test(line) ? [lines[i + 1]] : []))]
   for (const line of starts) {
     const first = line.trim().split(/\s+/)[0]
-    const skill = first ? MARKS.get(first) : undefined
-    if (skill) return skill
+    const role = first ? MARKS.get(first) : undefined
+    if (role) return role
   }
-  return null
+  return hubHandoff(lines)
 }
 
-function sessionSkill(transcript: unknown): Skill | null {
+function transcriptRole(transcript: unknown): Role | null {
   if (!truthy(transcript)) return null
   if (typeof transcript !== 'string') throw new TypeError('transcript_path is not a string')
   for (const entry of entries(transcript)) {
@@ -130,19 +130,15 @@ function sessionSkill(transcript: unknown): Skill | null {
     const texts = blocks(entry)
       .filter(b => get(b, 'type') === 'text')
       .map(b => (Object.hasOwn(b, 'text') ? b.text : ''))
-    if (texts.length) return skillOf(texts[0])
+    if (texts.length) return roleOf(texts[0])
   }
   return null
 }
 
-function failed(transcript: unknown, toolUseId: unknown): boolean {
-  if (!truthy(toolUseId) || !truthy(transcript) || typeof transcript !== 'string') return false
-  for (const entry of entries(transcript)) {
-    for (const b of blocks(entry)) {
-      if (get(b, 'type') === 'tool_result' && get(b, 'tool_use_id') === toolUseId) return truthy(get(b, 'is_error'))
-    }
-  }
-  return false
+function sessionRole(event: Record<string, unknown>, env: NodeJS.ProcessEnv): Role | null {
+  const marked = env.DOMINUS_TICKET_ROLE
+  if (marked && ROLES.has(marked)) return marked as Role
+  return transcriptRole(get(event, 'transcript_path'))
 }
 
 function setFields(args: Args): Set<string> {
@@ -173,158 +169,63 @@ const sorted = (keys: Iterable<string>): string[] =>
     return x.length - y.length
   })
 
-export const stateDir = (): string => joinPath(dir('run'), 'ticket-guard')
-
-function stateFile(session: string, what: string): string {
-  const folder = stateDir()
-  mkdirSync(folder, { recursive: true })
-  const tail = what === 'moves' ? '' : `.${what}`
-  return joinPath(folder, `${session.replace(/[^A-Za-z0-9_.-]/gu, '_')}${tail}.json`)
-}
-
 const issueOf = (args: Args): unknown => or(get(args, 'issueIdOrKey'), get(args, 'issueKey'))
-
-const LOCK_STALE_MS = 10_000
-const LOCK_TIMEOUT_MS = 5_000
-
-function withLock<T>(path: string, fn: () => T): T {
-  const lock = `${path}.lock`
-  const started = Date.now()
-  const nap = new Int32Array(new SharedArrayBuffer(4))
-  for (;;) {
-    try {
-      mkdirSync(lock, { mode: 0o700 })
-      break
-    } catch (e) {
-      if (codeOf(e) !== 'EEXIST') throw e
-    }
-    try {
-      if (Date.now() - statSync(lock).mtimeMs > LOCK_STALE_MS) {
-        LOG.warn('stale lock removed', { path: lock })
-        rmdirSync(lock)
-        continue
-      }
-    } catch (e) {
-      if (codeOf(e) !== 'ENOENT') throw e
-      continue
-    }
-    if (Date.now() - started > LOCK_TIMEOUT_MS) throw new Error(`${lock} is held`)
-    Atomics.wait(nap, 0, 0, 10)
-  }
-  try {
-    return fn()
-  } finally {
-    try {
-      rmdirSync(lock)
-    } catch (e) {
-      LOG.warn('lock not removed', { path: lock, err: e })
-    }
-  }
-}
-
-function codeOf(e: unknown): unknown {
-  return typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined
-}
-
-function claimOnce(event: Record<string, unknown>, what: string, record: Claim): Claim | null {
-  const session = get(event, 'session_id')
-  if (typeof session !== 'string' || !session) throw new Error('no session_id')
-  const transcript = get(event, 'transcript_path')
-  const path = stateFile(session, what)
-  return withLock(path, () => {
-    const fd = openSync(path, constants.O_RDWR | constants.O_CREAT, 0o600)
-    try {
-      const text = readFileSync(fd, 'utf8')
-      const claims: unknown = text.trim() ? JSON.parse(text) : []
-      if (!Array.isArray(claims)) throw new TypeError('claims are not a list')
-      const done = claims.filter(c => {
-        if (!isDict(c)) throw new TypeError('a claim is not an object')
-        return !failed(transcript, get(c, 'toolUseId'))
-      })
-      if (done.length) return done[0] as Claim
-      claims.push({ ...record, toolUseId: get(event, 'tool_use_id') ?? null, at: new Date().toISOString().replace(/\.\d{3}Z$/, 'Z') })
-      ftruncateSync(fd, 0)
-      writeSync(fd, JSON.stringify(claims), 0)
-      return null
-    } finally {
-      closeSync(fd)
-    }
-  })
-}
 
 const msSince = (started: number): number => Math.round(performance.now() - started)
 
-function checkMove(event: Record<string, unknown>, args: Args, started: number): string | null {
-  const issue = issueOf(args)
-  const move = parsed(get(args, 'transition'))
-  const transition = or(isDict(move) ? get(move, 'id') : move, get(args, 'transitionId'), get(args, 'transitionName'))
-  const named = [...MOVE_ARGS].some(k => get(args, k) !== undefined && get(args, k) !== null)
-  const rest = Object.fromEntries(Object.entries(args).filter(([k]) => !MOVE_ARGS.has(k)))
-  const others = sorted([...setFields(rest)].filter(k => k !== 'assignee'))
-  if (others.includes('comment')) {
-    LOG.info('comment in a move denied', { id: issue, ms: msSince(started) })
-    return commentReason('ticket-work')
-  }
-  if (!named) {
-    if (others.length) {
-      LOG.info('edit as a move denied', { id: issue, fields: others, ms: msSince(started) })
-      return editReason(others)
-    }
-    return null
-  }
-  const before = claimOnce(event, 'moves', { id: issue ?? null, transition: transition ?? null, fields: others })
-  const ms = msSince(started)
-  if (before) {
-    LOG.info('move denied', { id: issue, transition, before: get(before, 'id'), ms })
-    return MOVE_REASON
-  }
-  LOG.info('move allowed', { id: issue, transition, fields: others, ms })
-  return null
-}
-
-function checkEdit(args: Args, started: number): string | null {
+function checkEdit(args: Args, role: Role, started: number): string | null {
   const issue = issueOf(args)
   const others = sorted([...setFields(args)].filter(k => k !== 'assignee'))
   const ms = msSince(started)
+  if (role !== 'work') {
+    LOG.info('edit denied', { id: issue, role, ms })
+    return READ_ONLY_REASON
+  }
   if (others.length) {
-    LOG.info('edit denied', { id: issue, fields: others, ms })
+    LOG.info('edit denied', { id: issue, role, fields: others, ms })
     return editReason(others)
   }
-  LOG.info('edit allowed', { id: issue, ms })
+  LOG.info('edit allowed', { id: issue, role, ms })
   return null
 }
 
-export function check(event: Record<string, unknown>, started: number): string | null {
+function check(event: Record<string, unknown>, started: number, env: NodeJS.ProcessEnv = process.env): string | null {
   const tool = get(event, 'tool_name')
   const input = get(event, 'tool_input')
   if (typeof tool !== 'string' || !isDict(input)) throw new TypeError('tool_name or tool_input missing')
   const [name, args] = unwrap(tool, input)
   if (name !== MOVE && name !== EDIT && !COMMENTS.has(name)) return null
-  const skill = sessionSkill(get(event, 'transcript_path'))
-  if (!skill) {
+  const role = sessionRole(event, env)
+  if (!role) {
     LOG.debug('not a ticket session', { tool })
     return null
   }
   const issue = issueOf(args)
   if (COMMENTS.has(name) && truthy(get(args, 'commentId'))) {
-    LOG.info('comment edit denied', { id: issue, skill, comment: get(args, 'commentId') })
-    return commentEditReason(SKILLS[skill])
+    LOG.info('comment edit denied', { id: issue, role, comment: get(args, 'commentId') })
+    return COMMENT_EDIT_REASON
   }
   if (COMMENTS.has(name)) {
-    LOG.info('comment denied', { id: issue, skill })
-    return skill === 'review' ? REVIEW_COMMENT_REASON : commentReason(SKILLS[skill])
+    LOG.info('comment denied', { id: issue, role })
+    return role === 'review' ? REVIEW_COMMENT_REASON : COMMENT_REASON
   }
-  if (skill === 'work') return name === MOVE ? checkMove(event, args, started) : checkEdit(args, started)
-  LOG.info('change denied', { id: issue, skill, tool: name })
-  return readOnlyReason(skill)
+  if (name === MOVE) {
+    if (sorted(setFields(args)).includes('comment')) {
+      LOG.info('comment in a move denied', { id: issue, role, ms: msSince(started) })
+      return COMMENT_REASON
+    }
+    LOG.info('move denied', { id: issue, role, ms: msSince(started) })
+    return MOVE_REASON
+  }
+  return checkEdit(args, role, started)
 }
 
-export function main(input: () => string): string | null {
+export function main(input: () => string, env: NodeJS.ProcessEnv = process.env): string | null {
   const started = performance.now()
   try {
     const event: unknown = JSON.parse(input())
     if (!isDict(event)) throw new TypeError('hook input is not an object')
-    return check(event, started)
+    return check(event, started, env)
   } catch (e) {
     LOG.warn('check failed', { err: e, ms: msSince(started) })
     return null

@@ -63,7 +63,7 @@ test('a skill row offers the Dominus skill first, then the rest, and keeps a cho
 test('every ticket skill row warns about swapping out its own Dominus skill', () => {
   for (const [key, name] of [['tickets.handoff.skill', 'ticket-work'], ['tickets.review.skill', 'review'], ['tickets.test.skill', 'test']] as const) {
     const r = row(key)
-    assert.ok(r.type === 'skill' && r.warn.includes(`Dominus's ${name} can change how tickets work`), key)
+    assert.ok(r.type === 'skill' && r.warn.includes(`in place of Dominus's ${name}.`), key)
     assert.ok(!r.warn.includes('{'), key)
   }
 })
