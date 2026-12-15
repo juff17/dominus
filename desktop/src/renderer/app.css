@@ -1,5 +1,11 @@
 * { box-sizing: border-box; }
-:root { color-scheme: dark; scrollbar-color: var(--surface1) transparent; }
+:root { color-scheme: dark; }
+::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+::-webkit-scrollbar-button { display: none; }
+::-webkit-scrollbar-corner { background: transparent; }
+::-webkit-scrollbar-thumb { border: 2px solid transparent; border-radius: 4px; background-clip: padding-box; background-color: transparent; }
+:hover::-webkit-scrollbar-thumb { background-color: rgba(138, 165, 157, .45); }
+::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: rgba(138, 165, 157, .7); }
 html, body, #app { margin: 0; height: 100%; }
 #app { display: flex; flex-direction: column; }
 body { background: var(--mantle); color: var(--text); font: 13px/18px var(--font-ui); overflow: hidden; }
