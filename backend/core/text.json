@@ -691,9 +691,14 @@
         "label": "Board name"
       },
       "jira.teamId": {
-        "label": "Team id (optional)",
-        "sub": "A Team field UUID, only for a board several teams share",
-        "empty": "none"
+        "label": "Team",
+        "sub": "Jira's Team field, for a board several teams share. The board shows only this team's tickets, and a new ticket goes to it unless its draft says otherwise. Lists the teams on the project's tickets.",
+        "empty": "Every team"
+      },
+      "jira.sprintTeam": {
+        "label": "Sprint team",
+        "sub": "For a project with a team field of its own, such as Sprint Team. A new ticket gets this value unless its draft says otherwise. It doesn't filter the board.",
+        "empty": "None"
       },
       "jira.cloudId": {
         "label": "Cloud id (optional)",

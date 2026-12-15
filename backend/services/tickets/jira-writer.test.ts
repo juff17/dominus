@@ -6,7 +6,7 @@ import { fieldSpecs, issueBody, jiraWriter, missingRequired } from './jira-write
 import type { NewTicket } from './tracker.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
-const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '' }
+const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '', sprintTeam: '' }
 const BASE = 'https://acme.atlassian.net'
 
 type Call = { url: string; method: string; body: string }
@@ -35,7 +35,7 @@ const META = {
         { fieldId: 'summary', name: 'Summary', required: true },
         { fieldId: 'priority', name: 'Priority', required: false, schema: { type: 'priority' }, allowedValues: [{ id: '3', name: 'Medium' }] },
         { fieldId: 'components', name: 'Components', required: true, schema: { type: 'array' }, allowedValues: [{ id: '10', name: 'desktop' }] },
-        { fieldId: 'customfield_1', name: 'Team', required: true, hasDefaultValue: true },
+        { fieldId: 'customfield_1', name: 'Team', required: true, hasDefaultValue: true, schema: { type: 'team' } },
         { fieldId: 'customfield_2', name: 'Area', required: true, allowedValues: [{ id: 'a', value: 'UI' }] },
         { fieldId: 'duedate', name: 'Due date', required: false },
       ],
@@ -54,7 +54,8 @@ test('fields come from the board’s project: shown and required ones, without s
     { id: '7', name: 'TB Sprint 2', state: 'active' },
     { id: '8', name: 'TB Sprint 3', state: 'future' },
   ])
-  assert.deepEqual(r.value.types.map(t => [t.name, t.fields.map(f => `${f.id}${f.required ? '*' : ''}`)]), [['Story', ['priority', 'components*', 'customfield_2*']]])
+  assert.deepEqual(r.value.types.map(t => [t.name, t.fields.map(f => `${f.id}${f.required ? '*' : ''}`)]), [['Story', ['priority', 'components*', 'customfield_1', 'customfield_2*']]])
+  assert.deepEqual(r.value.types[0].fields.map(f => f.kind ?? ''), ['', '', 'team', 'choice'])
   assert.deepEqual(fieldSpecs([{ fieldId: 'customfield_2', name: 'Area', required: true, allowedValues: [{ id: 'a', value: 'UI' }] }])[0].options, [{ id: 'a', name: 'UI' }])
 })
 

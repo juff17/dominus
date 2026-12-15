@@ -35,6 +35,10 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.equal(fields.project, 'ENG')
   assert.deepEqual(fields.types.map(t => t.name), ['Story'])
   assert.deepEqual(fields.sprints.map(s => s.name), ['Sprint 42'])
+  assert.deepEqual(fields.teams, [{ id: '36885b3c-1bf0-4f85-a357-c5b858c31de4', name: 'Payments' }])
+  assert.deepEqual(fields.types[0].fields.map(f => [f.name, f.kind]), [['Priority', undefined], ['Team', 'team'], ['Sprint Team', 'ownTeam']])
+  assert.equal((await call('PATCH', '/v1/settings', { 'jira.teamId': '36885b3c-1bf0-4f85-a357-c5b858c31de4', 'jira.sprintTeam': 'customfield_10050=7' })).status, 200)
+  assert.deepEqual((await get('/v1/tickets/fields')).body.defaults, { customfield_10001: '36885b3c-1bf0-4f85-a357-c5b858c31de4', customfield_10050: '7' })
   const made = await post('/v1/tickets/drafts', { ask: 'show how long a gate waited' })
   assert.equal(made.status, 201, JSON.stringify(made.body))
   const id = made.body.id
@@ -48,6 +52,7 @@ test('ticket drafts: Create ticket starts a read-only writer, notes and edits wa
   assert.deepEqual([listed.drafts.map(x => x.id), listed.unseen], [[id], 0])
   assert.equal((await get(`/v1/tickets/drafts/${id}`)).body.ask, 'show how long a gate waited')
   assert.equal((await put(`/v1/tickets/drafts/${id}`, { version: 0, body: 'x' })).status, 409)
+  assert.equal((await put(`/v1/tickets/drafts/${id}`, { version: 0, fields: { custom: { summary: 'x' } } })).status, 422)
   const noted = await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'mention the drawer too' })
   assert.equal(noted.body.isOk, true, noted.body.message)
   const replied = await call('POST', `/v1/tickets/drafts/${id}/notes?wait=true`, { text: 'on the card too', replyTo: listed.drafts[0].id })

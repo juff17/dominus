@@ -57,6 +57,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
             components: { type: 'array', items: { type: 'string' }, description: 'Component ids' },
             labels: { type: 'array', items: { type: 'string' }, description: 'Labels, no spaces' },
             sprint: prop('A sprint id, or backlog; leave it out for the active sprint'),
+            custom: { type: 'object', additionalProperties: { type: 'string' }, description: "A value id for each field that has a kind, by the field's id. A team field's values are in ticket_fields' teams, any other's in its options. Leave out one that defaults already fills, unless the user names another value; none clears it" },
           },
         },
         answering: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes this version answers' },
@@ -70,7 +71,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'ticket_fields',
-    "What a ticket on the user's board can be: the project, its issue types with the priority, component and label fields and any other required one, each with the values the tracker allows, and the board's sprints. Fill the draft's fields from it so it files first time.",
+    "What a ticket on the user's board can be: the project, its issue types with the priority, component and label fields and any other required one, each with the values the tracker allows, the board's sprints, the teams for a field of kind team, and defaults: the values the user's settings fill in. Fill the draft's fields from it so it files first time.",
     obj({ fresh: { type: 'boolean', description: 'Read it from the tracker again (it is kept 15 minutes)' } }),
     OPS.getTicketFields,
     a => ({ path: a.fresh ? '/v1/tickets/fields?fresh=true' : '/v1/tickets/fields' }),

@@ -16,7 +16,7 @@ export type Version = { n: number; by: 'agent' | 'you'; at: number; title: strin
 
 export type DraftNote = { id: string; at: number; text: string; quote?: string; replyTo?: string; answered?: { at: number; version: number; reply: string } }
 
-export type DraftFields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string }
+export type DraftFields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string; custom?: Record<string, string> }
 
 export type Filed = { key: string; url: string; at: number; attached: number }
 
@@ -145,8 +145,12 @@ function cleanFields(f: DraftFields): DraftFields {
     out.labels = [...new Set(f.labels)]
   }
   if (f.sprint) out.sprint = f.sprint
+  const custom = Object.entries(f.custom ?? {}).filter(([, v]) => v)
+  if (custom.length) out.custom = Object.fromEntries(custom)
   return out
 }
+
+const mergeFields = (was: DraftFields, next: DraftFields): DraftFields => ({ ...was, ...next, ...(next.custom ? { custom: { ...was.custom, ...next.custom } } : {}) })
 
 export type AgentSave = { title: string; body: string; fields?: DraftFields; version: number; answering?: string[]; reply?: string; why?: string }
 
@@ -169,7 +173,7 @@ export function saveByAgent(d: Draft, s: AgentSave, now: number): Draft {
     state: left ? 'revising' : 'ready',
     updatedAt: now,
     versions: isSame ? d.versions : [...d.versions, { n, by: 'agent', at: now, title, body, ...(s.why ? { why: s.why.trim().slice(0, 1000) } : {}), ...(isMinor ? { isMinor } : {}), ...(at === last ? {} : { from: at }) }],
-    fields: s.fields ? { ...d.fields, ...cleanFields(s.fields) } : d.fields,
+    fields: s.fields ? mergeFields(d.fields, cleanFields(s.fields)) : d.fields,
     notes,
   }
 }
@@ -182,7 +186,7 @@ export function editByUser(d: Draft, e: UserEdit, now: number): Draft {
   if (!was) refuse('writing', `${d.id} has no draft yet: wait for the agent's first version`)
   const at = was?.n ?? 0
   if (e.version !== at) refuse('stale', `the draft changed to v${currentLabel(d)} while you edited it`)
-  const fields = e.fields ? cleanFields({ ...d.fields, ...e.fields }) : d.fields
+  const fields = e.fields ? cleanFields(mergeFields(d.fields, e.fields)) : d.fields
   const texts = e.title !== undefined || e.body !== undefined
   if (!texts) return { ...d, fields, updatedAt: now, state: d.state === 'refused' ? 'ready' : d.state }
   const { title, body } = clean(e.title ?? was?.title ?? '', e.body ?? was?.body ?? '')
@@ -290,6 +294,7 @@ export function draftOf(v: unknown): Draft | null {
       ...(strs(f.components).length ? { components: strs(f.components) } : {}),
       ...(strs(f.labels).length ? { labels: strs(f.labels) } : {}),
       ...(str(f.sprint) ? { sprint: str(f.sprint) } : {}),
+      ...(isRecord(f.custom) ? { custom: Object.fromEntries(Object.entries(f.custom).filter((x): x is [string, string] => typeof x[1] === 'string')) } : {}),
     },
     notes: records(v.notes).map(noteOf).filter((x): x is DraftNote => !!x),
     writer: linkOf(v.writer),

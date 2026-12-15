@@ -22,6 +22,7 @@ const REF = /^(default branch|[\w./*+-]+)$/
 const ENV = /^[\w.-]+$/
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const SPRINT_TEAM = /^customfield_\d{1,12}=[\w-]{1,64}$/
 const CLOUD_ID = /^[\w-]{8,64}$/
 export const RULE_ACTIONS = ['fix', 'ask', 'reply', 'ignore'] as const
 const FORGE_USER = /^[a-z0-9_][\w.-]{0,254}(\[bot\])?$/i
@@ -86,6 +87,7 @@ const DEFINED = [
     textRow('jira.board', { item: DIGITS, hidden: true }),
     textRow('jira.boardName', { max: 200, hidden: true }),
     textRow('jira.teamId', { item: UUID }),
+    textRow('jira.sprintTeam', { item: SPRINT_TEAM }),
     textRow('jira.cloudId', { item: CLOUD_ID }),
     bool('tickets.showDone', false),
   ]),

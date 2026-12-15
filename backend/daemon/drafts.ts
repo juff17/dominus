@@ -71,18 +71,29 @@ const draftId = (id: string): string => {
   return id
 }
 
+const customOf = (v: unknown): Record<string, string> => {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalid('fields.custom', 'custom is { customfield_id: value id }')
+  const out: Record<string, string> = {}
+  for (const [id, value] of Object.entries(v)) {
+    if (!/^customfield_\d{1,12}$/.test(id) || typeof value !== 'string' || value.length > 200) throw invalid('fields.custom', 'custom is { customfield_id: value id }')
+    out[id] = value
+  }
+  return out
+}
+
 const fieldsOf = (o: Record<string, unknown>): DraftFields | undefined => {
   if (o.fields === undefined) return undefined
   const f = o.fields
-  if (typeof f !== 'object' || f === null || Array.isArray(f)) throw invalid('fields', 'fields is { type, priority, components, labels, sprint }')
+  if (typeof f !== 'object' || f === null || Array.isArray(f)) throw invalid('fields', 'fields is { type, priority, components, labels, sprint, custom }')
   const r = f as Record<string, unknown>
-  for (const key of Object.keys(r)) if (!['type', 'priority', 'components', 'labels', 'sprint'].includes(key)) throw invalid(`fields.${key}`, `${key} is not a draft field`)
+  for (const key of Object.keys(r)) if (!['type', 'priority', 'components', 'labels', 'sprint', 'custom'].includes(key)) throw invalid(`fields.${key}`, `${key} is not a draft field`)
   return {
     ...(str(r, 'type', { empty: true }) !== undefined ? { type: str(r, 'type', { empty: true }) } : {}),
     ...(str(r, 'priority', { empty: true }) !== undefined ? { priority: str(r, 'priority', { empty: true }) } : {}),
     ...(strings(r, 'components') ? { components: strings(r, 'components') } : {}),
     ...(strings(r, 'labels') ? { labels: strings(r, 'labels') } : {}),
     ...(str(r, 'sprint', { empty: true }) !== undefined ? { sprint: str(r, 'sprint', { empty: true }) } : {}),
+    ...(r.custom !== undefined ? { custom: customOf(r.custom) } : {}),
   }
 }
 

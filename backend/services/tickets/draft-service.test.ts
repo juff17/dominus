@@ -19,6 +19,8 @@ const FIELDS: TicketFields = {
     { id: '7', name: 'TB Sprint 2', state: 'active' },
     { id: '8', name: 'TB Sprint 3', state: 'future' },
   ],
+  teams: [],
+  defaults: {},
 }
 
 function world(o: { agents?: Agent[]; closeFiled?: boolean; file?: (t: NewTicket) => Result<{ key: string; url: string; attached: number; warnings: string[] }> } = {}) {
@@ -184,4 +186,33 @@ test('filing marks every writer to close only when the setting is on; a refusal 
   assert.deepEqual(await closing({ closeFiled: true }), ['job1', 'job2'])
   assert.deepEqual(await closing({}), [])
   assert.deepEqual(await closing({ closeFiled: true, file: () => ({ ok: false, why: 'failed', err: 'HTTP 400' }) }), [])
+})
+
+test('a draft fills team fields by id: its own pick, else the default in Settings, else a refusal that names the field', () => {
+  const fields: TicketFields = {
+    ...FIELDS,
+    types: [
+      {
+        id: '10012',
+        name: 'Story',
+        fields: [
+          { id: 'customfield_10001', name: 'Team', required: false, multi: false, options: [], kind: 'team' },
+          { id: 'customfield_10050', name: 'Sprint Team', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'ownTeam' },
+          { id: 'customfield_10060', name: 'Areas', required: false, multi: true, options: [{ id: '9', name: 'UI' }], kind: 'choice' },
+        ],
+      },
+    ],
+    teams: [{ id: 'team-a', name: 'Alpha' }],
+    defaults: { customfield_10001: 'team-a', customfield_10050: '1' },
+  }
+  const draft = (custom?: Record<string, string>) =>
+    saveByAgent(newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: '' }, ask: 'x', repo: '', skill: '', images: [] }, 0, 'dabcdef123'), { title: 'T', body: 'b', version: 0, fields: { type: 'Story', ...(custom ? { custom } : {}) } }, 0)
+  const customOf = (custom?: Record<string, string>) => {
+    const r = ticketOf(draft(custom), fields)
+    return typeof r === 'string' ? r : r.custom
+  }
+  assert.deepEqual(customOf(), { customfield_10001: 'team-a', customfield_10050: { id: '1' } })
+  assert.deepEqual(customOf({ customfield_10001: 'none', customfield_10050: '2', customfield_10060: '9' }), { customfield_10050: { id: '2' }, customfield_10060: [{ id: '9' }] })
+  assert.equal(customOf({ customfield_10050: 'none' }), 'set Sprint Team first')
+  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Sprint Team first')
 })
