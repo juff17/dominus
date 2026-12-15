@@ -109,29 +109,45 @@ const matches = (e: SettledApproval, q: string): boolean => {
   return [e.title, e.message, e.body, e.outcome, w.repo, w.mr?.ref, w.mr?.title, w.ticket, w.branch, w.agent, ...e.commits.map(c => c.subject)].some(s => s?.toLowerCase().includes(q))
 }
 
+export type Opened = { url: string; ticket: string }
+
+function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
+  const out = new Map<string, Opened[]>()
+  for (const e of all) {
+    if (e.kind !== 'open' || e.outcome !== 'done' || !e.agentId || !e.url) continue
+    out.set(e.agentId, [...(out.get(e.agentId) ?? []), { url: e.url, ticket: e.work.ticket }])
+  }
+  return out
+}
+
 type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
 
 export type ApprovalHistory = {
   isNew: () => boolean
   add: (entries: readonly SettledApproval[]) => void
   list: (q?: string, limit?: number) => { approvals: SettledApproval[]; total: number }
+  openedBy: (session: string) => readonly Opened[]
   version: () => string
 }
 
 export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
   const now = w.now ?? Date.now
-  let cached: { version: string; all: SettledApproval[] } | null = null
+  let cached: { version: string; all: SettledApproval[]; opened: Map<string, Opened[]> } | null = null
 
   const kept = (all: readonly SettledApproval[]): SettledApproval[] => {
     const since = now() - KEEP_MS
     return all.filter(e => e.settledAt >= since)
   }
 
-  function read(): SettledApproval[] {
+  function current() {
     const version = fileVersion(w.file)
-    if (cached?.version !== version) cached = { version, all: readStateFile({ file: w.file, parse, log: w.log, unreadable: 'approval history unreadable' }) }
-    return cached.all
+    if (cached?.version !== version) {
+      const all = readStateFile({ file: w.file, parse, log: w.log, unreadable: 'approval history unreadable' })
+      cached = { version, all, opened: openedIn(all) }
+    }
+    return cached
   }
+  const read = (): SettledApproval[] => current().all
 
   return {
     isNew: () => !existsSync(w.file),
@@ -147,6 +163,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
       const found = kept(read()).filter(e => !needle || matches(e, needle))
       return { approvals: found.slice(0, limit), total: found.length }
     },
+    openedBy: session => current().opened.get(session) ?? [],
     version: () => fileVersion(w.file),
   }
 }

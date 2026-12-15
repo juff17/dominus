@@ -101,6 +101,7 @@ export function buildSnapshot(
   steppedAt: number,
   revs: () => Record<string, string> = () => ({}),
   prsOf: PrsOf = noPrs,
+  listedPrsOf: PrsOf = prsOf,
 ): Snapshot {
   const list = state?.agents ?? []
   const all = readProposals()
@@ -111,7 +112,7 @@ export function buildSnapshot(
   const c = counts(list)
   return {
     at: state?.at ?? 0,
-    agents: list.map(a => apiAgent(a, prsOf)),
+    agents: list.map(a => apiAgent(a, listedPrsOf)),
     counts: { ...c, monitors: monitorsOf(list).length, proposals: props.filter(p => p.isOnApprovals).length, notes: notes.length },
     proposals: props,
     handed: all.filter(p => !waitsOnYou(p)),

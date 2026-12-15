@@ -96,7 +96,19 @@ export function openTickets(ctx: Context): Tickets {
   return { m, svc, envFile: w.envFile, isOpened: false }
 }
 
-export function ticketsView(k: Tickets, trail?: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
+type SessionTicket = { key: string; url: string | null }
+
+export function openedTickets(k: Pick<Tickets, 'm' | 'svc'>, agents: readonly { id: string }[], openedBy: Context['openedBy']): Record<string, SessionTicket[]> {
+  const linked = ticketsOfAgents(k.m)
+  return Object.fromEntries(
+    agents.flatMap(({ id }) => {
+      const keys = new Set(openedBy(id).map(o => o.ticket).filter(key => key && key !== linked[id]?.key))
+      return keys.size ? [[id, [...keys].sort().map(key => ({ key, url: k.svc.url(key) || null }))]] : []
+    }),
+  )
+}
+
+export function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>, trail?: { world: Pick<TrailWorld, 'live' | 'pasts' | 'hosts'>; monitors: (url: string) => PrMonitor[] }) {
   k.svc.agents()
   const { m } = k
   const tickets = m.board ? [...m.board.unassigned.map(x => ({ ...x, lane: 'unassigned' as const })), ...m.board.mine.map(x => ({ ...x, lane: 'mine' as const }))] : []
@@ -111,6 +123,7 @@ export function ticketsView(k: Tickets, trail?: { world: Pick<TrailWorld, 'live'
     links: m.links,
     rules: m.rules,
     sessions: Object.fromEntries(Object.entries(ticketsOfAgents(m)).map(([id, x]) => [id, { ...x, url: k.svc.url(x.key) || null }])),
+    opened,
     tickets: tickets.map(x => ({
       ...x,
       isMoving: !!m.moving[x.key],
@@ -159,7 +172,8 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
     if (!t || !k.m.board) return null
     return [...k.m.board.unassigned, ...k.m.board.mine].map(x => [prView(k.m.links[x.key], t.world.hosts, t.monitors), endedOf(k.m.links[x.key], t.world)])
   }
-  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.rules, k.m.failed, src?.past.version() ?? '', trailShown()])
+  const opened = () => openedTickets(k, ctx.agents(), ctx.openedBy)
+  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.rules, k.m.failed, src?.past.version() ?? '', trailShown(), opened()])
   ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
   return [
     route('GET', '/v1/jira', 'read', () => ok(loginView(k.envFile))),
@@ -194,7 +208,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
         const first = missing(k.m.setup).length ? k.svc.check() : k.svc.refresh()
         first.catch(err => log.warn('tickets first read failed', { err: errorMessage(err) }))
       }
-      return ok(ticketsView(k, trail()))
+      return ok(ticketsView(k, opened(), trail()))
     }),
 
     route('POST', '/v1/tickets/refresh', 'act', req => {

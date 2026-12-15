@@ -2,7 +2,8 @@ import { readFileSync, statSync } from 'node:fs'
 import type { ForgeId } from '../../core/forge.ts'
 import { logger, warnOnce } from '../../core/log.ts'
 import { gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf } from './checkout.ts'
-import type { HostResult } from './forge.ts'
+import type { HostResult, Pr } from './forge.ts'
+import { sameUrl } from './rows.ts'
 
 export type AgentPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; title: string; ref: string }
 
@@ -13,6 +14,20 @@ const log = logger('monitors')
 
 export const prRef = (forge: ForgeId, n: number): string => `${forge === 'gl' ? '!' : '#'}${n}`
 
+const agentPr = (p: Pr): AgentPr => ({ forge: p.forge, host: p.host, repo: p.repo, number: p.number, url: p.url, title: p.title, ref: prRef(p.forge, p.number) })
+const byNumber = (a: AgentPr, b: AgentPr): number => a.number - b.number
+
+export function withOpened(found: readonly AgentPr[], opened: readonly string[], hosts: readonly HostResult[]): AgentPr[] {
+  const all = new Map(found.map(p => [sameUrl(p.url), p]))
+  const urls = new Set(opened.map(sameUrl))
+  if (urls.size)
+    for (const p of hosts.flatMap(h => h.prs)) {
+      const url = sameUrl(p.url)
+      if (urls.has(url) && !all.has(url)) all.set(url, agentPr(p))
+    }
+  return [...all.values()].sort(byNumber)
+}
+
 export function prsOfAgent(agent: { cwd: string; branch: string }, hosts: readonly HostResult[], remotes: RemotesOf): AgentPr[] {
   if (!agent.branch || !agent.cwd) return []
   const mine = remotes(agent.cwd)
@@ -21,10 +36,10 @@ export function prsOfAgent(agent: { cwd: string; branch: string }, hosts: readon
   for (const h of hosts) {
     for (const p of h.prs) {
       if (p.head !== agent.branch || !mine.has(repoKey(p.host, p.repo)) || found.has(p.url)) continue
-      found.set(p.url, { forge: p.forge, host: p.host, repo: p.repo, number: p.number, url: p.url, title: p.title, ref: prRef(p.forge, p.number) })
+      found.set(p.url, agentPr(p))
     }
   }
-  return [...found.values()].sort((a, b) => a.number - b.number)
+  return [...found.values()].sort(byNumber)
 }
 
 export function checkoutRemotes(): RemotesOf {
