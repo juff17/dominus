@@ -5,7 +5,10 @@ import { runGroup, runningNow } from '../../agents/proposals.ts'
 import { file } from '../../core/contract.ts'
 import { writeAtomic } from '../../core/json.ts'
 import { errCode, errorMessage, logger } from '../../core/log.ts'
+import { type Rule, placeOf } from '../../settings/automations.ts'
 import { load as loadSettings } from '../../settings/settings.ts'
+import { t } from '../../core/text.ts'
+import { type Policy, decide } from './policy.ts'
 import type { Clock, Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored, Who } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -15,21 +18,12 @@ export const RUNNING = 'Already running'
 export const DEADLINE_S = 170
 export const SEND_S = 90
 
-export type Policy = 'ask' | 'agent' | 'auto' | 'off'
 export type By = 'user' | 'auto' | 'agent'
 export type Settled = { ok: boolean; message: string; id: string; status?: string }
 export type Approval = { body?: string; drop?: readonly string[]; by?: By }
 export type Proposed = { p: Stored; policy: Exclude<Policy, 'off'>; replaced: string | null; started: Promise<Settled> | null }
 
 const ID = /^[A-Za-z0-9_-]+$/
-
-export function policyOf(kind: string, settings: Record<string, unknown>): Policy {
-  const v = settings[`approvals.${kind}`]
-  if (kind === 'reply') return v === 'post' ? 'auto' : v === 'off' ? 'off' : v === 'agent' ? 'agent' : 'ask'
-  if (kind === 'retry' || kind === 'manual' || kind === 'push' || kind === 'move' || kind === 'open') return v === 'auto' || v === 'agent' ? v : 'ask'
-  if (kind === 'worktree') return v === 'auto' ? 'auto' : 'ask'
-  return 'ask'
-}
 
 export type Store = {
   dir: string
@@ -131,7 +125,7 @@ export type World = {
   kind: (name: string) => Kind | undefined
   exec: Exec
   fetch: Fetch
-  settings: () => Record<string, unknown>
+  rules: () => readonly Rule[]
   env: Record<string, string | undefined>
   now: () => number
   clock: (seconds: number) => Clock
@@ -155,7 +149,7 @@ export const realWorld = (kind: (name: string) => Kind | undefined): World => ({
   kind,
   exec: runExec,
   fetch: fetch as unknown as Fetch,
-  settings: () => loadSettings() as Record<string, unknown>,
+  rules: () => loadSettings().automations,
   env: process.env,
   now: Date.now,
   clock: s => realClock(s),
@@ -180,7 +174,7 @@ export function engine(w: World): Engine {
   const running = new Set<Promise<unknown>>()
   const listeners = new Set<OnSettled>()
 
-  const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, settings: w.settings(), history: w.store.history, env: w.env })
+  const proposeCx = (): ProposeCx => ({ exec: w.exec, fetch: w.fetch, history: w.store.history, env: w.env })
 
   const isRunning = (p: Stored): boolean => busy.has(p.id) || runningNow(p.running)
 
@@ -260,8 +254,7 @@ export function engine(w: World): Engine {
   function mayAgentApprove(p: Stored): boolean {
     const kind = w.kind(p.kind)
     if (!kind || p.kind === 'deploy') return false
-    const settings = w.settings()
-    if ((kind.policy?.(p, settings) ?? policyOf(p.kind, settings)) !== 'agent') return false
+    if (decide(p, w.rules()).policy !== 'agent') return false
     return !kind.mustAsk?.(p, proposeCx())
   }
 
@@ -270,8 +263,6 @@ export function engine(w: World): Engine {
     const kind = w.kind(name)
     if (!kind) throw new ProposeError(422, 'invalid', `kind must be one of reply, push, open, retry, manual, deploy, move, comment, general, jira, notice, worktree`, 'kind')
     const cx = proposeCx()
-    let policy = policyOf(name, cx.settings)
-    if (policy === 'off') throw new ProposeError(422, 'kind-off', `Settings > Approvals turns ${name} off`)
     const built = await kind.build(req, who, cx)
     const at = w.now()
     const p: Stored = {
@@ -284,12 +275,11 @@ export function engine(w: World): Engine {
       pane: who.pane,
       tmux: who.tmux,
     }
-    if (p.kind !== name) policy = policyOf(p.kind, cx.settings)
-    policy = kind.policy?.(p, cx.settings) ?? policy
-    if (p.kind === 'deploy' || kind.mustAsk?.(p, cx)) policy = 'ask'
+    const said = decide(p, w.rules())
+    const policy: Policy = said.policy !== 'off' && kind.mustAsk?.(p, cx) ? 'ask' : said.policy
     let replaced: string | null
     try {
-      if (policy === 'off') throw new ProposeError(422, 'kind-off', `Settings > Approvals turns ${p.kind} off`)
+      if (policy === 'off') throw new ProposeError(422, 'kind-off', t('automations.notes.off', { place: said.off ? placeOf(said.off) : p.kind }))
       replaced = replaceOlder(p)
     } catch (err) {
       dropCopies(p)

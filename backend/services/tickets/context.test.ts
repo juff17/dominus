@@ -53,7 +53,6 @@ function fakeWorld(dir: string) {
     skills: () => [],
     cacheFile: join(dir, 'cache.json'),
     linksFile: join(dir, 'links.json'),
-    rulesFile: join(dir, 'rules.json'),
     now: () => 1_000_000,
     later: () => {},
   }

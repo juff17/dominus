@@ -6,7 +6,7 @@ import { test } from 'node:test'
 
 import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, valid } from './settings.ts'
 import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
-import { type FixedLine, isSetting } from './rows.ts'
+import { isSetting } from './rows.ts'
 
 const fresh = () => join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json')
 
@@ -96,15 +96,9 @@ test('every section starts with a heading, but the one that is a panel of its ow
 
 test('a choice under 5 options is radio buttons; model, mode, effort and 5 or more are a dropdown', () => {
   const look = (key: string) => (row(key as never) as { look?: string }).look
-  assert.deepEqual(['approvals.retry', 'sandbox.agents'].map(look), ['radio', 'radio'])
+  assert.deepEqual(['hub.doneUntil', 'sandbox.agents'].map(look), ['radio', 'radio'])
   assert.deepEqual(['newAgent.task.model', 'todo.handoff.mode', 'todo.filing.effort', 'general.codeColors'].map(look), ['menu', 'menu', 'menu', 'menu'])
   assert.deepEqual(['newAgent.recent', 'locate.depth', 'todo.keepDone'].map(look), ['menu', 'menu', undefined], 'a short range of numbers is a dropdown, a long one a box')
-})
-
-test('fixed rows show a value but are not settings', () => {
-  const fixed = SECTIONS.flatMap(s => s.rows).filter((r): r is FixedLine => 'fixed' in r && Boolean(r.fixed))
-  assert.ok(fixed.some(r => r.label === 'Approve a deployment' && r.fixed === 'always asks you'))
-  for (const r of fixed) assert.equal((r as { key?: string }).key, undefined)
 })
 
 test('hosts: names typed comma or space apart, a scheme or path dropped; anything else isn’t a host', () => {
@@ -132,12 +126,6 @@ test('forges: GitHub on with github.com, and GitLab off with gitlab.com listed, 
   assert.equal(v['monitors.github'], true)
   assert.equal(v['monitors.gitlab'], false)
   assert.deepEqual(v['monitors.gitlabHosts'], ['gitlab.com'])
-})
-
-test('review agents: off by default, a switch under Settings › PRs', () => {
-  assert.equal(load(fresh())['monitors.reviewAgents'], false)
-  assert.equal(row('monitors.reviewAgents').type, 'bool')
-  assert.ok(SECTIONS.find(s => s.id === 'prs')!.rows.some(r => 'key' in r && r.key === 'monitors.reviewAgents'))
 })
 
 test('forges: switching one off keeps its hosts, and back on restores them', () => {
@@ -234,14 +222,6 @@ test('Keep finished is minutes now: an old 24h, 7d or always carries over, and n
   assert.deepEqual([kept('24h'), kept('7d'), kept('always'), kept()], [1440, 10080, 0, 5])
 })
 
-test('the old Retry flaky jobs switch, turned off, carries over to Approvals as ask me', () => {
-  const file = fresh()
-  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.autoRetry': false }))
-  assert.equal(load(file)['approvals.pipelineRetry'], 'ask')
-  writeFileSync(file, JSON.stringify({ 'monitors.pipelines.autoRetry': true }))
-  assert.equal(load(file)['approvals.pipelineRetry'], 'auto')
-})
-
 test('a code color saved under its old British key carries over, and the old key goes on the next save', () => {
   const file = fresh()
   writeFileSync(file, JSON.stringify({ 'general.codeColours': 'nord' }))
@@ -268,35 +248,6 @@ test('an agent with no folder starts in the Default folder, or home when it isn�
   const v = { ...load(fresh()), 'general.folder': dir }
   assert.equal(defaultFolder(v), dir)
   assert.equal(defaultFolder({ ...v, 'general.folder': join(dir, 'gone') }), homedir())
-})
-
-test('auto-start: off by default, with 7 days, at most 30 so an attach record outlives every PR it covers', () => {
-  const v = load(fresh())
-  assert.equal(v['monitors.autoStart'], false)
-  assert.equal(v['monitors.autoStartDays'], 7)
-  const days = row('monitors.autoStartDays')
-  assert.deepEqual([days.type, days.min, days.max], ['number', 1, 30])
-})
-
-test('comment rules take usernames and a known action, and round-trip', () => {
-  const r = row('prBabysit.commentRules')
-  const alice = { match: { authors: ['alice', 'renovate[bot]'] }, action: 'fix' }
-  assert.ok(valid(r, [alice, { match: { authors: ['dependabot[bot]'] }, action: 'ignore' }]))
-  assert.ok(!valid(r, [{ match: { authors: [] }, action: 'fix' }]))
-  assert.ok(!valid(r, [{ match: { authors: ['alice', 'Alice'] }, action: 'fix' }]))
-  assert.ok(!valid(r, [{ match: { authors: ['al ice'] }, action: 'fix' }]))
-  assert.ok(!valid(r, [{ match: { authors: ['alice'] }, action: 'merge' }]))
-  assert.ok(!valid(r, [{ authors: ['alice'], action: 'fix' }]))
-  const file = fresh()
-  set('prBabysit.commentRules', [alice], file)
-  assert.deepEqual(load(file)['prBabysit.commentRules'], [alice])
-})
-
-test('saved comment rules a later version added are skipped, the rest kept', () => {
-  const file = fresh()
-  const known = { match: { authors: ['alice'] }, action: 'ask' }
-  writeFileSync(file, JSON.stringify({ 'prBabysit.commentRules': [{ match: { labels: ['docs'] }, action: 'fix' }, known, { match: { authors: ['bob'] }, action: 'label' }] }))
-  assert.deepEqual(load(file)['prBabysit.commentRules'], [known])
 })
 
 test('the approvals name order takes each of PR, ticket and branch once, in any order', () => {

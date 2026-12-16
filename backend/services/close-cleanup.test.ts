@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
+import { rulesWith } from '../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../agents/classify.ts'
 import { runSync } from '../core/proc.ts'
@@ -34,10 +35,11 @@ function checkout() {
 
 const agent = (id: string, cwd: string, o: Partial<Agent> = {}): Agent => ({ id, cwd, title: id, state: 'idle', monitors: [], ...o }) as unknown as Agent
 
-function world(on: boolean, agents: Agent[] = []) {
+function world(on: boolean | { saved: boolean; unsaved: boolean }, agents: Agent[] = []) {
+  const { saved, unsaved } = typeof on === 'boolean' ? { saved: on, unsaved: on } : on
   const proposed: { req: Record<string, unknown>; session: string }[] = []
   const w: CloseWorld = {
-    settings: () => ({ 'hub.removeWorktreeOnClose': on }) as unknown as Settings,
+    settings: () => ({ automations: rulesWith({ 'sessions-ends-saved-remove': { isOn: saved }, 'sessions-ends-unsaved-remove': { isOn: unsaved } }) }) as unknown as Settings,
     git: args => runSync(['git', ...args]),
     agents: () => agents,
     propose: async (req, session) => void proposed.push({ req, session }),
@@ -79,6 +81,19 @@ test('unsaved work goes to Approvals and the worktree stays', async () => {
   assert.deepEqual(await cleanSessionTree(agent('a', path), w), { kind: 'asked', path, lost: ['1 uncommitted change', '1 unpushed commit'] })
   assert.ok(existsSync(path))
   assert.deepEqual(proposed, [{ session: 'a', req: { kind: 'worktree', path, repo, branch: 'TB-9-fix', lost: ['1 uncommitted change', '1 unpushed commit'] } }])
+})
+
+test('with one of the two rules on, only its kind of worktree goes', async () => {
+  const clean = checkout()
+  sh(clean.path, 'push', '-q', 'origin', 'HEAD:refs/heads/TB-9-fix')
+  assert.deepEqual(await cleanSessionTree(agent('a', clean.path), world({ saved: false, unsaved: true }).w), { kind: 'off' })
+  assert.ok(existsSync(clean.path))
+  const dirty = checkout()
+  writeFileSync(join(dirty.path, 'c.txt'), 'c\n')
+  const { w, proposed } = world({ saved: true, unsaved: false })
+  assert.deepEqual(await cleanSessionTree(agent('a', dirty.path), w), { kind: 'off' })
+  assert.ok(existsSync(dirty.path))
+  assert.equal(proposed.length, 0)
 })
 
 test('the main checkout, and a worktree another session still uses, are never touched', async () => {

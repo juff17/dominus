@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'preact/hooks'
 import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.ts'
-import { Empty, Pick, Search, Switch } from '../ui.tsx'
+import { Chevron, Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
 import { EnvironmentsPanel } from './environments.tsx'
-import { Chevron, RulesRow } from './rules.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
 import { SprintTeamSetting, TeamSetting } from './choicepick.tsx'
@@ -16,7 +15,7 @@ type Row = {
   label?: string
   sub?: string
   note?: string
-  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'order' | 'prompt' | 'rules' | 'skill' | string
+  type?: 'bool' | 'choice' | 'number' | 'text' | 'file' | 'list' | 'hosts' | 'flags' | 'order' | 'prompt' | 'skill' | string
   choices?: Choice[]
   look?: 'radio' | 'menu'
   min?: number
@@ -32,11 +31,7 @@ type Row = {
   hidden?: boolean
   none?: boolean
   keep?: string[]
-  fixed?: string
   when?: string
-  actions?: { value: string; label: string; sub: string }[]
-  author?: string
-  maxAuthors?: number
   warn?: string
 }
 type View = { sections: { id: string; group?: string; name: string; where: string; rows: Row[] }[] }
@@ -57,15 +52,14 @@ export function Settings() {
   const shown = (r: Row) => !r.hidden && (!r.when || values.get(r.when) !== false)
   const hits = ql ? data.sections.flatMap(s => s.rows.filter(r => r.key && shown(r) && `${r.label} ${r.sub} ${r.key}`.toLowerCase().includes(ql)).map(r => ({ s, r }))) : []
   const change = async (key: string, value: unknown): Promise<boolean> => {
-    const reply = await call<{ warning?: string } | null>('PATCH', '/v1/settings', { [key]: value })
+    const reply = await call('PATCH', '/v1/settings', { [key]: value })
     const res = messageOf(reply)
     if (!res.isOk) say(res)
-    else if (reply.body?.warning) say({ isOk: false, message: reply.body.warning })
     reload()
     return res.isOk
   }
   const resetAll = async () => {
-    if (!(await ask('Put every setting back to its default? Your instructions are kept.', 'Reset all', true))) return
+    if (!(await ask('Put every setting back to its default? Your instructions and your rules in Automations are kept.', 'Reset all', true))) return
     await act('DELETE', '/v1/settings')
     reload()
   }
@@ -108,9 +102,9 @@ export function Settings() {
         {ql ? (
           <>
             <h2 style={{ fontSize: 18 }}>Settings with “{q}”</h2>
-            {hits.map(({ s, r }) =>
-              r.type === 'rules' ? <RulesRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={v => change(r.key as string, v)} /> : <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />,
-            )}
+            {hits.map(({ s, r }) => (
+              <SettingRow key={`${s.id}:${r.key}`} r={r} where={s.name} change={change} />
+            ))}
             {!hits.length && <Empty>No setting has that in it.</Empty>}
           </>
         ) : (
@@ -129,8 +123,6 @@ export function Settings() {
                     </span>
                   )}
                 </div>
-              ) : r.key && r.type === 'rules' ? (
-                <RulesRow key={r.key} r={r} change={v => change(r.key as string, v)} />
               ) : r.key ? (
                 <SettingRow key={r.key} r={r} change={change} />
               ) : r.prompt ? (
@@ -143,20 +135,6 @@ export function Settings() {
                 <BoardRow key="board" label={r.label ?? 'Board'} sub={r.sub ?? ''} id={String(values.get('jira.board') ?? '')} name={String(values.get('jira.boardName') ?? '')} reload={reload} />
               ) : r.picker === 'environments' ? (
                 <EnvironmentsPanel key="environments" />
-              ) : r.fixed !== undefined ? (
-                <div key={`f${i}`} data-setting-fact={r.label} style={{ display: 'flex', alignItems: 'center', gap: 20, padding: '12px 0', borderBottom: '1px solid #1d2120' }}>
-                  <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <b style={{ fontWeight: 600 }}>{r.label}</b>
-                    {r.sub && (
-                      <span class="sub" style={{ fontSize: 12 }}>
-                        <Rich text={r.sub} />
-                      </span>
-                    )}
-                  </div>
-                  <span class="sub mono" style={{ fontSize: 12 }}>
-                    {r.fixed}
-                  </span>
-                </div>
               ) : null,
             )}
             {sec.id === 'general' && (
@@ -166,7 +144,7 @@ export function Settings() {
                   <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                     <b style={{ fontWeight: 600 }}>Reset to defaults</b>
                     <span class="sub" style={{ fontSize: 12 }}>
-                      Every setting in every section back to its default. Your instructions are kept.
+                      Every setting in every section back to its default. Your instructions and your rules in Automations are kept.
                     </span>
                   </div>
                   <button type="button" class="b b-danger" onClick={() => void resetAll()}>

@@ -18,7 +18,7 @@ type Proposal = ProposalSummary & {
   thread: { author?: string; body?: string; where?: string; url?: string } | null
   comment: Comment | null
   context: string | null
-  alwaysSetting: string | null
+  alwaysPlaces: string[]
   push: { local?: string; branch: string; remote?: string; worktree?: string; lease: string; head: string; commits: Commit[] } | null
   open: { title: string; base: string; from: string } | null
   job: { name?: string; stage?: string; reason?: string; url?: string } | null
@@ -319,7 +319,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     }
   }
   const approve = async (always: boolean) => {
-    if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysSetting ? ` (Settings: ${p.alwaysSetting})` : ''}`, 'Approve always'))) return
+    if (always && !(await ask(`Approve this and every ${p.kind} like it from now on?${p.alwaysPlaces.length ? ` This sets ${p.alwaysPlaces.join(' and ')} to automatically.` : ''}`, 'Approve always'))) return
     await settle(() => act('POST', `/v1/proposals/${enc(id)}/approve`, { ...(p.isEditable && body !== null && body !== p.body ? { body } : {}), ...(drop.size && p.status === 'pending' ? { drop: [...drop] } : {}), always }))
   }
   const decide = (method: string, path: string) => settle(() => act(method, path))

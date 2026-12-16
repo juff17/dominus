@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -27,7 +28,7 @@ function world(o: { on?: boolean; closes?: boolean; jobs?: string[] } = {}) {
   const prefs = { on: o.on ?? true }
   const w: FiledWorld = {
     store,
-    settings: () => ({ 'hub.closeFiled': prefs.on }) as unknown as Settings,
+    settings: () => ({ automations: rulesWith({ 'jira-filed-draft-close': { isOn: prefs.on } }) }) as unknown as Settings,
     agents: () => agents,
     closable,
     close: async a => {

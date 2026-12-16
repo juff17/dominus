@@ -42,7 +42,7 @@ function box(t: TestContext, envText = CLASSIC) {
   const shot = join(runs, '01-upload.png')
   writeFileSync(shot, PNG)
   let jiraFake = fakeJira()
-  const cx = (): ProposeCx => ({ exec: noExec, fetch: jiraFake.fetch, settings: {}, history: () => [], env })
+  const cx = (): ProposeCx => ({ exec: noExec, fetch: jiraFake.fetch, history: () => [], env })
   const propose = async (req: Record<string, unknown>, session = 'test-ENG-412'): Promise<Stored> =>
     ({ ...(await jira.build({ kind: 'jira', ticket: 'ENG-412', ...req }, { session, pane: '', tmux: '' }, cx())), id: 'p1', status: 'pending', at: 1, session }) as Stored
   const approve = (p: Stored) => jira.run(p, { exec: noExec, fetch: jiraFake.fetch, clock: clock(), env })

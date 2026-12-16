@@ -23,6 +23,7 @@ export type Pr = {
   title: string
   draft: boolean
   author: string
+  isBot?: true
   head: string
   base: string
   createdAt: number
@@ -126,6 +127,7 @@ function githubPr(n: JsonRecord, host: string): Pr | null {
     title: str(n.title),
     draft: n.isDraft === true,
     author: str(rec(n.author).login),
+    ...(rec(n.author).__typename === 'Bot' ? { isBot: true as const } : {}),
     head: str(n.headRefName),
     base: str(n.baseRefName),
     createdAt: time(n.createdAt),
@@ -254,7 +256,7 @@ const PR_FRAGMENT = `fragment pr on PullRequest {
   baseRef { target { oid } }
   comments { totalCount }
   reviews { totalCount }
-  author { login }
+  author { __typename login }
   repository { nameWithOwner }
   mergeable mergeStateStatus reviewDecision
   reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { slug } } } }
@@ -296,6 +298,7 @@ const CHECKS_PAGE = `query($id: ID!, $after: String!) {
 export const GITHUB_PAGES = { search: 4, threads: 5, checks: 5 }
 export const GITLAB_PAGES = { mrs: 1, discussions: 5, jobs: 5 }
 const PER = 100
+const WATCHED_DAYS = 30
 export const GITLAB_REUSE_MS = 5 * 60_000
 const GL_MOVING = new Set(['running', 'pending', 'created', 'preparing', 'waiting_for_resource', 'scheduled'])
 
@@ -414,7 +417,7 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const parsed = parseGithub(answer, host)
     if (!parsed) throw new ApiError('not a GraphQL answer', 'failed', cmd, 0)
     const found: (Pr | null)[] = []
-    for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? []))
+    for (const q of watchedSearches(othersThan(watching?.authors ?? [], parsed.me), watching?.repos ?? [], watching?.isAnyone))
       await partly(host, 'watched', '', async () => {
         found.push(...githubWatched(await gql(host, WATCHED_SEARCH, { q }), host))
       })
@@ -429,12 +432,12 @@ export function forgeClient({ run, log, timeoutMs = 30000, now = Date.now }: For
     const me = str(rec(await json(api('user'))).username)
     const mine = await pages('merge_requests?scope=created_by_me&state=opened', GITLAB_PAGES.mrs, 'mine')
     const asked = me ? await pages(`merge_requests?scope=all&state=opened&reviewer_username=${encodeURIComponent(me)}`, GITLAB_PAGES.mrs, 'review') : []
-    const others = othersThan(watching?.authors ?? [], me)
+    const others = watching?.isAnyone ? [''] : othersThan(watching?.authors ?? [], me)
     const watched: unknown[] = []
     for (const project of others.length ? (watching?.repos ?? []) : [])
       for (const author of others)
         try {
-          watched.push(...(await pages(`projects/${encodeURIComponent(project)}/merge_requests?state=opened&author_username=${encodeURIComponent(author)}`, GITLAB_PAGES.mrs, 'watched', project)))
+          watched.push(...(await pages(`projects/${encodeURIComponent(project)}/merge_requests?state=opened${author ? `&author_username=${encodeURIComponent(author)}` : `&created_after=${encodeURIComponent(new Date(Date.now() - WATCHED_DAYS * 24 * 3600_000).toISOString())}`}`, GITLAB_PAGES.mrs, 'watched', project)))
         } catch (err) {
           const { why, err: message, fields } = failure(err)
           log.warn('pages not fetched', { forge: 'gl', host, what: 'watched', id: project, why, err: message, ...fields })

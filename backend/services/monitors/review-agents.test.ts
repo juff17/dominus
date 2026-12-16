@@ -3,6 +3,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import type { Rule } from '../../settings/automations.ts'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'review-agents-'))
@@ -39,14 +41,14 @@ const GL_PR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platf
 const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
-function box({ on = true, failStart = '' } = {}) {
+function box({ on = true, failStart = '', extra = [] as readonly Rule[] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'review-agents-'))
   const clone = join(dir, 'site')
   mkdirSync(clone)
   const gitCalls: string[][] = []
   const starts: TicketSpec[] = []
   let now = NOW
-  const settings = { ...load(), 'monitors.reviewAgents': on } as Settings
+  const settings = { ...load(), automations: rulesWith({ 'github-asked-me-review': { isOn: on } }, extra) } as Settings
   const agents = reviewAgents({
     run: async args => {
       gitCalls.push(args.slice(1))
@@ -67,7 +69,7 @@ test('due: asked PRs on hosts read this time, none started or busy; not a PR you
   const reviewed = { ...PR, url: 'u/reviewed', asked: false }
   const mine = { ...PR, url: 'u/mine', mine: true }
   const down = host([{ ...PR, url: 'u/down' }], { ok: false, why: 'failed', err: 'x' } as Partial<HostResult>)
-  const due = reviewsDue([host([PR, reviewed, mine, { ...PR, url: 'u/started' }, { ...PR, url: 'u/busy' }]), down], { 'u/started': { at: 1, job: '' } }, url => url === 'u/busy')
+  const due = reviewsDue([host([PR, reviewed, mine, { ...PR, url: 'u/started' }, { ...PR, url: 'u/busy' }]), down], rulesWith({ 'github-asked-me-review': { isOn: true } }), NOW, { 'u/started': { at: 1, job: '' } }, url => url === 'u/busy')
   assert.deepEqual(
     due.map(p => p.url),
     [PR.url],
@@ -123,6 +125,33 @@ test('one per PR: no second agent on the next refresh, nor after a restart', asy
     const again = reviewAgents({ run: async () => ({ ok: true, out: '', err: '', exit: 0 }), start: async spec => (b.starts.push(spec), { err: '', jobId: '' }), settings: () => b.settings, file: join(b.dir, 'review-agents.json'), now: () => NOW, log: quiet })
     await again.check([host([PR])], b.checkouts)
     assert.equal(b.starts.length, 1)
+  } finally {
+    b.done()
+  }
+})
+
+test('a PR opened by someone a rule names gets a reviewer, whether or not you were asked', async () => {
+  const b = box({ on: false, extra: [aRule('github', 'opened', `@${PR.author}`, 'review')] })
+  try {
+    const fresh = { ...PR, asked: false, createdAt: NOW - 1000 }
+    const old = { ...fresh, url: `${PR.url}0`, number: 120, createdAt: NOW - 8 * 24 * 3600_000 }
+    const other = { ...fresh, url: `${PR.url}1`, number: 121, author: 'zoe' }
+    await b.agents.check([host([fresh, old, other])], b.checkouts)
+    assert.deepEqual(b.starts.map(s => s.url), [PR.url])
+  } finally {
+    b.done()
+  }
+})
+
+test('at most five reviewers start at a time, and the rest on the next reads', async () => {
+  const b = box({ on: false, extra: [aRule('github', 'opened', 'anyone', 'review')] })
+  try {
+    const many = Array.from({ length: 7 }, (_, i) => ({ ...PR, asked: false, number: 200 + i, url: `https://github.com/amy/site/pull/${200 + i}`, createdAt: NOW - 1000 }))
+    const noClone = Array.from({ length: 6 }, (_, i) => ({ ...PR, asked: false, repo: 'amy/elsewhere', number: 300 + i, url: `https://github.com/amy/elsewhere/pull/${300 + i}`, createdAt: NOW - 1000 }))
+    await b.agents.check([host([...noClone, ...many])], b.checkouts)
+    assert.equal(b.starts.length, 5)
+    await b.agents.check([host([...noClone, ...many])], b.checkouts)
+    assert.equal(new Set(b.starts.map(s => s.url)).size, 7)
   } finally {
     b.done()
   }

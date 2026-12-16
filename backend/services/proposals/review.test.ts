@@ -24,7 +24,7 @@ const noFetch: Fetch = async () => {
 function box(routes: Record<string, unknown>) {
   const forge = fakeForge(routes)
   const exec = execWith(forge)
-  const cx: ProposeCx = { exec, fetch: noFetch, settings: {}, history: () => [], env: {} }
+  const cx: ProposeCx = { exec, fetch: noFetch, history: () => [], env: {} }
   const propose = async (req: Record<string, unknown>): Promise<Stored> => ({ ...(await comment.build({ kind: 'comment', ...req }, who, cx)), id: 'p1', status: 'pending', at: 1, session: who.session }) as Stored
   const approve = (p: Stored) => comment.run(p, { exec, fetch: noFetch, clock: clock(), env: {} })
   return { forge, propose, approve }
@@ -186,7 +186,7 @@ test('a comment keeps the lines around it, from a GitHub PR’s patch or a GitLa
 function generalBox(routes: Record<string, unknown> = {}) {
   const forge = fakeForge(routes)
   const exec = execWith(forge)
-  const cx: ProposeCx = { exec, fetch: noFetch, settings: {}, history: () => [], env: {} }
+  const cx: ProposeCx = { exec, fetch: noFetch, history: () => [], env: {} }
   const propose = async (req: Record<string, unknown>): Promise<Stored> => ({ ...(await general.build({ kind: 'general', ...req }, who, cx)), id: 'p2', status: 'pending', at: 1, session: who.session }) as Stored
   const approve = (p: Stored) => general.run(p, { exec, fetch: noFetch, clock: clock(), env: {} })
   return { forge, propose, approve }

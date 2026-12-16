@@ -5,6 +5,8 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import type { Rule } from '../../settings/automations.ts'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import { GENERAL } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/prompts/ticket.ts'
@@ -12,7 +14,7 @@ import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { systemPrompt } from '../../settings/prompts.ts'
 import { type JiraTracker, type World, ticketsService } from './service.ts'
-import { readCache, readLinks, readRules } from './files.ts'
+import { readCache, readLinks } from './files.ts'
 import { configOf } from './jira.ts'
 import { BOARD, ENV, SETTINGS, type Spawned, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
 import type { JiraConfig } from './jira.ts'
@@ -24,6 +26,12 @@ const RULES = (role: keyof typeof ROLE_LINE): string => systemPrompt([FOLDER_LIN
 const systemOf = (argv: readonly string[] = []): string => argv[argv.indexOf('--append-system-prompt') + 1] ?? ''
 
 const prefs = prefsAt('/work')
+
+const column = (id: string, act: string, more: Parameters<typeof aRule>[4] = {}): Rule => aRule('jira', 'column', id, act, { board: '42', ...more })
+function withRules(w: World, extra: readonly Rule[]): void {
+  const was = w.settings
+  w.settings = () => ({ ...was(), automations: rulesWith({}, extra) })
+}
 
 const sandboxedArgs = (args: readonly string[] = []): boolean => 'sandbox' in JSON.parse(args[args.indexOf('--settings') + 1])
 
@@ -712,7 +720,7 @@ test('with no rules a move starts no agent, and a move Jira reports on a read st
   assert.ok((await fx.move('ENG-1', '2')).isOk)
   await fx.settled()
   assert.equal(claudes(spawned).length, 0)
-  assert.ok(fx.setRules([{ column: '1', role: 'work', isFix: false }]).isOk)
+  withRules(w, [column('1', 'work')])
   const elsewhere = structuredClone(BOARD)
   const eng2 = elsewhere.unassigned.find(x => x.key === 'ENG-2')
   if (eng2) eng2.column = '1'
@@ -726,18 +734,10 @@ test('a move into a column with two rules starts both agents, as a start by hand
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w, spawned } = fakeWorld(dir)
+  withRules(w, [column('2', 'review', { opt: 'fix' }), column('2', 'test'), column('2', 'work', { board: '7' })])
   const s = start(setup, prefs)
   s.board = structuredClone(BOARD)
   const fx = ticketsService(s, w)
-  const rules = [
-    { column: '2', role: 'review', isFix: true },
-    { column: '2', role: 'test', isFix: false },
-    { column: '2', role: 'review', isFix: false },
-  ] as const
-  assert.ok(fx.setRules([...rules]).isOk)
-  assert.deepEqual(s.rules, rules.slice(0, 2))
-  assert.deepEqual(readRules(w.rulesFile, '42'), rules.slice(0, 2))
-  assert.deepEqual(readRules(w.rulesFile, '7'), [])
   assert.ok((await fx.move('ENG-1', '2')).isOk)
   await fx.settled()
   assert.deepEqual(Object.keys(s.links['ENG-1'] ?? {}).sort(), ['review', 'test'])
@@ -751,6 +751,19 @@ test('a move into a column with two rules starts both agents, as a start by hand
   assert.deepEqual(started[0], claudes(byHand.spawned)[0])
 })
 
+test('a rule that is off starts nothing', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const { w, spawned } = fakeWorld(dir)
+  withRules(w, [column('2', 'review', { isOn: false })])
+  const s = start(setup, prefs)
+  s.board = structuredClone(BOARD)
+  const fx = ticketsService(s, w)
+  assert.ok((await fx.move('ENG-1', '2')).isOk)
+  await fx.settled()
+  assert.equal(claudes(spawned).length, 0)
+})
+
 test('a ticket that already has the rule role starting or running gets no second one', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -759,10 +772,7 @@ test('a ticket that already has the rule role starting or running gets no second
   s.board = structuredClone(BOARD)
   const fx = ticketsService(s, { ...w, agents: () => [{ id: 'a1', kind: 'bg', title: 'old-review', state: 'working' } as Agent] })
   s.links['ENG-1'] = { review: { name: 'old-review', at: 1 }, test: { name: 'fresh-test', at: 1_000_000 } }
-  fx.setRules([
-    { column: '2', role: 'review', isFix: false },
-    { column: '2', role: 'test', isFix: false },
-  ])
+  withRules(w, [column('2', 'review'), column('2', 'test')])
   assert.ok((await fx.move('ENG-1', '2')).isOk)
   await fx.settled()
   assert.equal(claudes(spawned).length, 0)
@@ -772,11 +782,11 @@ test('a start a rule makes that fails is kept on the ticket with why, until that
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
+  withRules(w, [column('1', 'work')])
   let installed = false
   const s = start(setup, prefs)
   s.board = structuredClone(BOARD)
   const fx = ticketsService(s, { ...w, plugin: () => installed })
-  fx.setRules([{ column: '1', role: 'work', isFix: false }])
   assert.ok((await fx.move('ENG-1', '1')).isOk)
   await fx.settled()
   assert.equal(s.failed['ENG-1']?.role, 'work')
@@ -784,19 +794,4 @@ test('a start a rule makes that fails is kept on the ticket with why, until that
   installed = true
   await fx.start(BOARD.unassigned[0], 'work', false)
   assert.equal(s.failed['ENG-1'], undefined)
-})
-
-test('rules belong to the board they were made on', async t => {
-  const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const { w } = fakeWorld(dir)
-  writeFileSync(w.rulesFile, JSON.stringify({ 42: [{ column: '1', role: 'work' }, { column: '', role: 'work' }, { column: '2', role: 'boss' }], 7: [{ column: '9', role: 'test', isFix: true }] }))
-  const s = start(setup, prefs)
-  ticketsService(s, w).load()
-  assert.deepEqual(s.rules, [{ column: '1', role: 'work', isFix: false }])
-  const none = start({ ...setup, board: '' }, prefs)
-  const fx = ticketsService(none, w)
-  fx.load()
-  assert.deepEqual(none.rules, [])
-  assert.equal(fx.setRules([]).code, 'not-found')
 })

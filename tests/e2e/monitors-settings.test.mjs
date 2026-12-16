@@ -14,12 +14,15 @@ after(async () => {
   await w?.close()
 })
 
-test('settings: PR monitors on with no names to start them for stay off, with a warning', async () => {
-  const r = await d.call('PATCH', '/v1/settings', { 'monitors.autoStart': true, 'monitors.autoStartAuthors': [] })
-  assert.deepEqual(check('PATCH', '/v1/settings', r), [])
-  assert.equal(r.status, 200)
-  assert.match(r.body.warning, /No names left under Opened by/)
-  const rows = r.body.sections.flatMap(s => s.rows)
-  assert.equal(rows.find(x => x.key === 'monitors.autoStart').value, false)
-  assert.equal(rows.find(x => x.key === 'monitors.autoStartAuthors').when, 'monitors.autoStart')
+test('automations: the starting rules, one changed, and a settings reset that leaves them alone', async () => {
+  const list = await d.call('GET', '/v1/automations')
+  assert.deepEqual(check('GET', '/v1/automations', list), [])
+  const flaky = list.body.rules.filter(r => r.app === 'github' && r.event === 'flaky')
+  assert.deepEqual(flaky.map(r => [r.which, r.gate]), [['pr', 'ask'], ['pipeline', 'auto']])
+  const changed = await d.call('PUT', '/v1/automations/github/flaky', { rules: flaky.map(r => ({ ...r, gate: 'ask' })) })
+  assert.deepEqual(check('PUT', '/v1/automations/{app}/{event}', changed), [])
+  const reset = await d.call('DELETE', '/v1/settings')
+  assert.equal(reset.status, 200)
+  const after = (await d.call('GET', '/v1/automations')).body.rules.filter(r => r.app === 'github' && r.event === 'flaky')
+  assert.deepEqual(after.map(r => r.gate), ['ask', 'ask'])
 })

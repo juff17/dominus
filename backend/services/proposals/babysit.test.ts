@@ -5,7 +5,9 @@ import { join } from 'node:path'
 import { type TestContext, test } from 'node:test'
 
 import { type FakeForge, clock, execWith, fakeForge, git, gitRepo } from '../../../tests/fixtures/proposals/fake-forge.ts'
-import { BABYSIT_KINDS, handBack, jobPolicy, loadNotes, mustAsk, notesPath, pushCommand, pushPolicy } from './babysit.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { BABYSIT_KINDS, handBack, loadNotes, mustAsk, notesPath, pushCommand } from './babysit.ts'
+import { decide } from './policy.ts'
 import { parsePrUrl } from '../../core/forge.ts'
 import { SAFE_GIT } from './forge.ts'
 import type { Exec, Fetch, HistoryEntry, Kind, ProposeCx, RunCx, Stored } from './types.ts'
@@ -47,7 +49,7 @@ function box(t: TestContext, routes: Record<string, unknown> = {}) {
   const exec = execWith(forge)
   const env = { HOME: root, XDG_CACHE_HOME: join(root, 'cache') }
   const history: HistoryEntry[] = []
-  const cx: ProposeCx = { exec, fetch: noFetch, settings: {}, history: () => history, env }
+  const cx: ProposeCx = { exec, fetch: noFetch, history: () => history, env }
   const propose = async (req: Record<string, unknown>, session = 's1'): Promise<Stored> => {
     const built = await kindOf(String(req.kind)).build(req, { ...who, session }, cx)
     return { ...built, id: 'p1', status: 'pending', at: 1, session } as Stored
@@ -470,14 +472,13 @@ test('on a pipeline, a retry runs on its own unless Approvals says otherwise, on
     [`${GL_PROJ}/jobs/15`]: { id: 15, name: 'smoke', stage: 'test', pipeline: { id: 700 } },
   })
   const retry = await b.propose({ kind: 'retry', pipelineUrl: GL_PIPE, job: { id: '12', name: 'lint' } })
-  assert.equal(jobPolicy(retry, {}), 'auto')
-  assert.equal(jobPolicy(retry, { 'approvals.pipelineRetry': 'ask', 'approvals.retry': 'auto' }), 'ask')
-  assert.equal(jobPolicy(retry, { 'approvals.pipelineRetry': 'agent' }), 'agent')
+  assert.equal(decide(retry, rulesWith()).policy, 'auto')
+  assert.equal(decide(retry, rulesWith({ 'gitlab-flaky-pipeline-retry': { gate: 'ask' }, 'gitlab-flaky-pr-retry': { gate: 'auto' } })).policy, 'ask')
   assert.equal(mustAsk(retry, b.cx), false)
   b.history.push({ pr: 'gitlab.com/grp/sub/gad/pipelines/700', kind: 'retry', job: '12', name: 'lint', ok: true, auto: true })
   assert.equal(mustAsk(retry, b.cx), true)
   const onPr = { ...retry, pr: { ...retry.pr, isPipeline: false } } as Stored
-  assert.equal(jobPolicy(onPr, {}), null)
+  assert.equal(decide(onPr, rulesWith()).policy, 'ask')
   const manual = await b.propose({ kind: 'manual', pipelineUrl: GL_PIPE, job: { id: '15', name: 'smoke' } })
   assert.equal(mustAsk(manual, b.cx), true)
 })
@@ -730,7 +731,8 @@ function behind(b: ReturnType<typeof box>, mainFiles: Record<string, string>) {
   return { clone, head }
 }
 
-const RULES = { 'approvals.push': 'ask', 'approvals.rebase': 'auto', 'approvals.rebaseConflict': 'ask' }
+const CLEAN_AUTO = { 'github-behind-clean-rebase': { gate: 'auto' as const } }
+const policyOf = (p: Stored, changes: Parameters<typeof rulesWith>[0] = {}): string => decide({ ...p, pushes_to: 'github.com/u/gad' }, rulesWith({ ...CLEAN_AUTO, ...changes })).policy
 
 test('a rebase with no conflict is a clean rebase: it replaces the old commits, takes none off, and follows the rebase setting', async t => {
   const b = box(t)
@@ -739,10 +741,8 @@ test('a rebase with no conflict is a clean rebase: it replaces the old commits, 
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
   assert.deepEqual([p.rebase, p.fresh, p.removes, p.title], ['clean', 0, [], 'feat · Rebase: onto main (+2), 2 commits'])
   assert.equal(mustAsk(p, b.cx), false)
-  assert.equal(pushPolicy(p, RULES), 'auto')
-  assert.equal(pushPolicy(p, { ...RULES, 'approvals.rebase': 'agent' }), 'agent')
-  assert.equal(pushPolicy(p, { ...RULES, 'approvals.rebase': 'off' }), 'ask')
-  assert.equal(pushPolicy(p, {}), 'ask')
+  assert.equal(policyOf(p), 'auto')
+  assert.equal(decide(p, rulesWith()).policy, 'ask')
   assert.match((await b.approve(p)).message, /^Pushed 2 commits to feat/)
 })
 
@@ -755,9 +755,9 @@ test('a clean rebase with a new commit on top needs both the rebase and the push
   git(clone, 'commit', '-qm', 'address review')
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, reason: 'review' })
   assert.deepEqual([p.rebase, p.fresh, p.title], ['clean', 1, 'feat · Rebase + address review: 1 new commit, onto main (+1)'])
-  assert.equal(pushPolicy(p, RULES), 'ask')
-  assert.equal(pushPolicy(p, { ...RULES, 'approvals.push': 'agent' }), 'agent')
-  assert.equal(pushPolicy(p, { ...RULES, 'approvals.push': 'auto' }), 'auto')
+  assert.equal(p.isWatched, true)
+  assert.equal(policyOf(p), 'ask')
+  assert.equal(policyOf(p, { 'github-comment-rest-fix': { gate: 'agent' } }), 'agent')
 })
 
 test('a rebase that had to resolve a conflict follows the conflict setting and says so in its title', async t => {
@@ -773,8 +773,8 @@ test('a rebase that had to resolve a conflict follows the conflict setting and s
   git(clone, '-c', 'core.editor=true', 'rebase', '--continue')
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
   assert.deepEqual([p.rebase, p.fresh, p.removes, p.title], ['conflict', 0, [], 'feat · Rebase: onto main (+1), conflicts resolved, 2 commits'])
-  assert.equal(pushPolicy(p, RULES), 'ask')
-  assert.equal(pushPolicy(p, { ...RULES, 'approvals.rebaseConflict': 'auto' }), 'auto')
+  assert.equal(policyOf(p), 'ask')
+  assert.equal(policyOf(p, { 'github-behind-conflict-rebase': { gate: 'auto' } }), 'auto')
 })
 
 test('a rebase whose commits were changed on the way is no clean rebase', async t => {
@@ -785,13 +785,42 @@ test('a rebase whose commits were changed on the way is no clean rebase', async 
   git(clone, 'commit', '-q', '-a', '--amend', '--no-edit')
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
   assert.deepEqual([p.rebase, p.fresh], ['conflict', 0])
-  assert.equal(pushPolicy(p, RULES), 'ask')
+  assert.equal(policyOf(p), 'ask')
 })
 
-test('a push with no rebase leaves its policy to the push setting', async t => {
+test('a push says which repo its remote really pushes to, and stops if that changes', async t => {
+  const b = box(t)
+  const { clone } = pushable(b)
+  const ask = () => b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
+  assert.equal((await ask()).pushes_to, '', 'a folder is no repo')
+  const bare = git(clone, 'remote', 'get-url', 'origin')
+  git(clone, 'config', `url.${bare}.insteadOf`, 'https://example.invalid/none')
+  git(clone, 'remote', 'set-url', '--push', 'origin', 'git@github.com:U/Gad.git')
+  const p = await ask()
+  assert.equal(p.pushes_to, 'github.com/u/gad')
+  git(clone, 'remote', 'set-url', '--push', 'origin', 'git@github.com:u/other.git')
+  assert.equal((await ask()).pushes_to, 'github.com/u/other')
+  await assert.rejects(b.approve(p), /points at another repo than when this was proposed; nothing was pushed/)
+  git(clone, 'remote', 'set-url', '--push', '--add', 'origin', 'git@github.com:u/gad.git')
+  assert.equal((await ask()).pushes_to, '', 'two repos at once is neither')
+})
+
+test('a review push keeps who wrote the comments it names, read from the PR', async t => {
+  const b = box(t, COMMENT_55)
+  const { clone } = pushable(b)
+  const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, reason: 'review', comments: ['rc:55', 'rc:55'] })
+  assert.deepEqual([p.authors, p.isWatched], [['alice'], true])
+  const none = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, reason: 'ci', comments: ['rc:55'] })
+  assert.equal('authors' in none, false)
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, reason: 'review', comments: 'rc:55' }), refused('invalid', /comments is a list/))
+  await assert.rejects(b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone, reason: 'review', comments: ['nope'] }), refused('invalid', /Not a comment id/))
+})
+
+test('a push with no rebase follows the rule for what began it', async t => {
   const b = box(t)
   const { clone } = pushable(b)
   const p = await b.propose({ kind: 'push', prUrl: GH_URL, worktree: clone })
   assert.equal(p.rebase, undefined)
-  assert.equal(pushPolicy(p, RULES), null)
+  assert.equal(policyOf(p), 'ask')
+  assert.equal(policyOf(p, { 'github-byhand-rest-push': { gate: 'auto' } }), 'auto')
 })

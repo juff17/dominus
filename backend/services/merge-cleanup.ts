@@ -6,10 +6,11 @@ import { type Logger, errorMessage } from '../core/log.ts'
 import type { RunResult } from '../core/proc.ts'
 import { readStateFile, writeStateFile } from '../core/state-file.ts'
 import { t } from '../core/text.ts'
+import { type Rule, appOf, find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
 import type { Closable } from './agents.ts'
 import { type AgentPr, prRef } from './monitors/agent-prs.ts'
-import type { MergedPr } from './monitors/merges.ts'
+import type { GonePr, MergedPr } from './monitors/merges.ts'
 import { sameUrl } from './monitors/rows.ts'
 import type { Result } from './result.ts'
 import { loadNotes, prBase, setNotes } from './watchers/babysit.ts'
@@ -84,8 +85,15 @@ export function whatWouldBeLost(git: Git, worktree: string, lease: string | unde
   return [...(dirty ? [t('monitors.merged.uncommitted', { n: dirty })] : []), ...(unpushed ? [t('monitors.merged.unpushed', { n: unpushed })] : [])]
 }
 
+const cleansMonitor = (rules: readonly Rule[], pr: Pick<MergedPr, 'forge'>): boolean => find(rules, appOf(pr.forge), 'merged', 'monitor') !== undefined
+const closesOn = (rules: readonly Rule[], forge: MergedPr['forge'], state: GonePr['state']): boolean => find(rules, appOf(forge), state, 'session') !== undefined
+
+const FORGES = ['gh', 'gl'] as const
+const closesAny = (rules: readonly Rule[]): boolean => FORGES.some(f => closesOn(rules, f, 'merged') || closesOn(rules, f, 'closed'))
+export const wantsMerges = (rules: readonly Rule[]): boolean => closesAny(rules) || FORGES.some(forge => cleansMonitor(rules, { forge }))
+
 export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
-  if (!w.settings()['prBabysit.removeWorktree']) return { kind: 'off' }
+  if (!cleansMonitor(w.settings().automations, pr)) return { kind: 'off' }
   return withLockSync(`${path}.cleanup.lock`, { staleMs: LOCK_STALE_MS, log: w.log }, () => cleanLocked(pr, path, w))
 }
 
@@ -148,7 +156,8 @@ export type CleanupWorld = WorktreeWorld & {
 }
 
 export type MergeCleanup = {
-  merged: (pr: MergedPr) => Promise<void>
+  gone: (g: GonePr) => Promise<void>
+  open: (urls: readonly string[]) => void
   tick: () => Promise<void>
 }
 
@@ -212,7 +221,7 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
   }
 
   async function closeMerged(): Promise<void> {
-    if (!w.settings()['hub.closeMerged']) {
+    if (!closesAny(w.settings().automations)) {
       if (matched.size) {
         matched.clear()
         save()
@@ -253,15 +262,22 @@ export function mergeCleanup(w: CleanupWorld): MergeCleanup {
 
   return {
     tick,
-    merged: async pr => {
-      const v = w.settings()
-      if (!v['hub.closeMerged'] && !v['prBabysit.removeWorktree']) return
-      w.log.info('pr merged', { id: pr.url })
-      if (v['hub.closeMerged']) {
+    open: urls => {
+      const again = urls.map(sameUrl).filter(u => merged.delete(u))
+      if (!again.length) return
+      w.log.info('prs open again', { prs: again })
+      save()
+    },
+    gone: async ({ pr, state }) => {
+      const rules = w.settings().automations
+      if (!wantsMerges(rules)) return
+      w.log.info('pr ended', { id: pr.url, state })
+      if (closesOn(rules, pr.forge, state)) {
         merged.set(sameUrl(pr.url), w.now())
         save()
         await tick()
       }
+      if (state !== 'merged') return
       for (const path of babysitNotes(pr)) {
         if (w.babysitLive(pr, notesSession(path, pr))) continue
         try {

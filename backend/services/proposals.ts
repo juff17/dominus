@@ -1,42 +1,36 @@
 import type { Proposal } from '../agents/proposals.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { t } from '../core/text.ts'
-import { set as setSetting } from '../settings/settings.ts'
+import { type Rule, ruleName } from '../settings/automations.ts'
+import { load as loadSettings, set as setSetting } from '../settings/settings.ts'
 import type { Engine, Settled } from './proposals/engine.ts'
-import { REBASE_SETTING } from './proposals/babysit.ts'
 import { sharedEngine } from './proposals/kinds.ts'
+import { decide } from './proposals/policy.ts'
 import { type Result, bad, ok } from './result.ts'
 
 const log = logger('approvals')
 
-export type AlwaysSetting =
-  | readonly ['approvals.reply', 'post']
-  | readonly ['approvals.push' | 'approvals.rebase' | 'approvals.rebaseConflict' | 'approvals.open' | 'approvals.retry' | 'approvals.manual' | 'approvals.move' | 'approvals.worktree', 'auto']
-const ALWAYS: Record<string, AlwaysSetting> = {
-  reply: ['approvals.reply', 'post'],
-  push: ['approvals.push', 'auto'],
-  open: ['approvals.open', 'auto'],
-  retry: ['approvals.retry', 'auto'],
-  manual: ['approvals.manual', 'auto'],
-  move: ['approvals.move', 'auto'],
-  worktree: ['approvals.worktree', 'auto'],
-}
-export function alwaysSetting(p: Proposal): AlwaysSetting | null {
-  if (p.kind === 'push' && (p.rebase === 'clean' || p.rebase === 'conflict') && !p.fresh) return [REBASE_SETTING[p.rebase], 'auto']
-  return Object.hasOwn(ALWAYS, p.kind) ? ALWAYS[p.kind] : null
+const rulesNow = (): readonly Rule[] => loadSettings().automations
+
+export function alwaysRules(p: Proposal, rules: readonly Rule[] = rulesNow()): readonly Rule[] {
+  const said = decide(p, rules)
+  const isBroad = p.reason === 'review' && !p.authors?.length && said.rules.filter(r => r.event === 'comment').length > 1
+  return said.isFixed || isBroad ? [] : said.rules
 }
 
-export const canAlways = (p: Proposal): boolean => p.status === 'pending' && alwaysSetting(p) !== null
+export const alwaysPlaces = (p: Proposal): string[] => [...new Set(alwaysRules(p).map(ruleName))]
+
+export const canAlways = (p: Proposal, rules?: readonly Rule[]): boolean => p.status === 'pending' && alwaysRules(p, rules).length > 0
 
 export type ProposalWorld = {
-  setSetting: (key: AlwaysSetting[0], value: AlwaysSetting[1]) => void
+  rules: () => readonly Rule[]
+  saveRules: (rules: readonly Rule[]) => void
   engine: Engine
 }
 
 export const proposalWorld = (): ProposalWorld => ({
-  setSetting: (key, value) => {
-    setSetting(key, value)
-  },
+  rules: rulesNow,
+  saveRules: rules => void setSetting('automations', rules),
   engine: sharedEngine(),
 })
 
@@ -56,16 +50,16 @@ export function proposalServices(w: ProposalWorld = proposalWorld()): ProposalSe
   }
 
   function saveAlways(p: Proposal): string {
-    const setting = alwaysSetting(p)
-    const [key, value] = setting ?? [`approvals.${p.kind}`, 'auto']
+    const rules = w.rules()
+    const ids = new Set(alwaysRules(p, rules).map(r => r.id))
     try {
-      if (!setting) throw new Error(`Not a value for ${key}: ${JSON.stringify(value)}`)
-      w.setSetting(setting[0], setting[1])
-      log.info('setting changed', { key, value, id: p.id })
+      if (!ids.size) throw new Error(t('desktop.api.noAlways'))
+      w.saveRules(rules.map(r => (ids.has(r.id) ? { ...r, gate: 'auto' as const } : r)))
+      log.info('rules set to automatic', { id: p.id, rules: [...ids] })
       return ''
     } catch (err) {
-      log.warn('setting change failed', { key, value, err: errorMessage(err) })
-      return t('approvals.notes.settingNotSaved', { err: errorMessage(err) })
+      log.warn('rules not saved', { id: p.id, rules: [...ids], err: errorMessage(err) })
+      return t('automations.notes.notSaved', { err: errorMessage(err) })
     }
   }
 

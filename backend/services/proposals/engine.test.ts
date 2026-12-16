@@ -3,10 +3,12 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import type { Gate, Rule } from '../../settings/automations.ts'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'engine-'))
 
-const { engine, fileStore, policyOf, realClock, SEND_S } = await import('./engine.ts')
+const { engine, fileStore, realClock, SEND_S } = await import('./engine.ts')
 type World = import('./engine.ts').World
 type Kind = import('./types.ts').Kind
 type Stored = import('./types.ts').Stored
@@ -32,31 +34,20 @@ function fakeKind(over: Partial<Kind> = {}): Kind & { ran: Stored[] } {
   }
 }
 
-function world(kind: Kind, settings: Record<string, unknown> = {}) {
+function world(kind: Kind, rules: () => readonly Rule[] = () => rulesWith()) {
   const dir = mkdtempSync(join(tmpdir(), 'approvals-'))
   const w: World = {
     store: fileStore(dir),
     kind: name => (kind.kinds.includes(name) ? kind : undefined),
     exec: async () => ({ ok: true, out: '', err: '', exit: 0 }),
     fetch: async () => ({ ok: true, status: 200, text: async () => '' }),
-    settings: () => settings,
+    rules,
     env: {},
     now: () => 1000,
     clock: s => realClock(s),
   }
   return { w, dir, done: () => rmSync(dir, { recursive: true, force: true }) }
 }
-
-test('the policy: reply has its own words, deploy, comment and jira always ask, the rest ask, agent or auto', () => {
-  assert.equal(policyOf('reply', {}), 'ask')
-  assert.equal(policyOf('reply', { 'approvals.reply': 'post' }), 'auto')
-  assert.equal(policyOf('reply', { 'approvals.reply': 'off' }), 'off')
-  assert.equal(policyOf('reply', { 'approvals.reply': 'agent' }), 'agent')
-  assert.equal(policyOf('push', { 'approvals.push': 'agent' }), 'agent')
-  assert.equal(policyOf('retry', { 'approvals.retry': 'auto' }), 'auto')
-  assert.equal(policyOf('retry', { 'approvals.retry': 'nonsense' }), 'ask')
-  for (const k of ['deploy', 'comment', 'jira']) assert.equal(policyOf(k, { [`approvals.${k}`]: 'auto' }), 'ask', k)
-})
 
 test('propose stores it pending with who proposed it, replacing an older one by the same agent about the same thing', async () => {
   const { w, done } = world(fakeKind())
@@ -78,10 +69,10 @@ test('propose stores it pending with who proposed it, replacing an older one by 
 
 test('off is refused, deploy and what the kind says must ask always ask, auto approves at once', async () => {
   const kind = fakeKind()
-  const { w, done } = world(kind, { 'approvals.reply': 'off', 'approvals.retry': 'auto' })
+  const { w, done } = world(kind, () => rulesWith({ 'github-answer-rest-reply': { act: 'leave', gate: undefined }, 'github-flaky-pr-retry': { gate: 'auto' } }))
   try {
     const e = engine(w)
-    await assert.rejects(e.propose({ kind: 'reply' }, who), (err: { status: number; type: string }) => err.status === 422 && err.type === 'kind-off')
+    await assert.rejects(e.propose({ kind: 'reply' }, who), (err: { status: number; type: string; message: string }) => err.status === 422 && err.type === 'kind-off' && /Automations › GitHub › Review comment needs an answer/.test(err.message))
     assert.equal((await e.propose({ kind: 'deploy' }, who)).policy, 'ask')
     assert.equal((await e.propose({ kind: 'retry', thing: 2, body: 'briefed' }, who)).policy, 'ask')
     const auto = await e.propose({ kind: 'retry', thing: 3 }, who)
@@ -97,16 +88,13 @@ test('off is refused, deploy and what the kind says must ask always ask, auto ap
   }
 })
 
-test("a kind's own policy goes over Approvals', and what must ask still asks", async () => {
-  const kind = fakeKind({ policy: p => (p.kind === 'retry' ? 'auto' : null) })
-  const { w, done } = world(kind, { 'approvals.retry': 'ask' })
+test('two kinds in one call each follow their own rule', async () => {
+  const { w, done } = world(fakeKind(), () => rulesWith({ 'github-pushed-local-move': { gate: 'agent' } }))
   try {
     const e = engine(w)
-    const auto = await e.propose({ kind: 'retry', thing: 1 }, who)
-    assert.equal(auto.policy, 'auto')
-    await auto.started
-    assert.equal((await e.propose({ kind: 'retry', thing: 2, body: 'briefed' }, who)).policy, 'ask')
-    assert.equal((await e.propose({ kind: 'reply', thing: 3 }, who)).policy, 'ask')
+    const { p, policy } = await e.propose({ kind: 'move' }, who)
+    assert.deepEqual([policy, e.mayAgentApprove(p)], ['agent', true])
+    assert.equal((await e.propose({ kind: 'reply' }, who)).policy, 'ask')
   } finally {
     done()
   }
@@ -142,7 +130,7 @@ test('approve runs it once, with an edited body, and settles it done or failed; 
 
 test('each settling is told to every listener, by whoever approved it; one that throws stops none', async () => {
   const kind = fakeKind()
-  const { w, done } = world(kind, { 'approvals.retry': 'auto' })
+  const { w, done } = world(kind, () => rulesWith({ 'github-flaky-pr-retry': { gate: 'auto' } }))
   try {
     const e = engine(w)
     const heard: string[] = []
@@ -215,18 +203,18 @@ test('reject, dismiss and withdraw; none while an approval runs, which also refu
 
 test('an agent may approve its own only while the kind is set to agent, never a deploy or one that must ask', async () => {
   const kind = fakeKind()
-  const settings: Record<string, unknown> = { 'approvals.reply': 'agent', 'approvals.retry': 'agent' }
-  const { w, done } = world(kind, settings)
+  let gate: Gate = 'agent'
+  const { w, done } = world(kind, () => rulesWith({ 'github-answer-rest-reply': { gate }, 'github-flaky-pr-retry': { gate: 'agent' } }))
   try {
     const e = engine(w)
     const { p, policy } = await e.propose({ kind: 'reply' }, who)
     assert.equal(policy, 'agent')
     assert.equal(e.mayAgentApprove(p), true)
-    settings['approvals.reply'] = 'ask'
+    gate = 'ask'
     assert.equal(e.mayAgentApprove(p), false, 'read at call time')
     assert.equal(e.mayAgentApprove((await e.propose({ kind: 'deploy' }, who)).p), false)
     assert.equal(e.mayAgentApprove((await e.propose({ kind: 'retry', body: 'briefed' }, who)).p), false)
-    settings['approvals.reply'] = 'agent'
+    gate = 'agent'
     const r = await e.approve(p.id, { by: 'agent' })
     const stored = w.store.load(p.id)
     assert.deepEqual([r.ok, stored?.approved_by, stored?.reported], [true, 'agent', true])
@@ -267,21 +255,5 @@ test("a Jira proposal's screenshot copies go with it, and nothing outside their 
     assert.deepEqual([existsSync(batch), existsSync(join(images, 'keep.png'))], [false, true])
   } finally {
     rmSync(images, { recursive: true, force: true })
-  }
-})
-
-test("an agent may approve its own when the kind's policy says agent, even where the kind's setting says ask", async () => {
-  const kind = fakeKind({ policy: (_p, s) => (s['approvals.rebase'] === 'agent' ? 'agent' : null) })
-  const settings: Record<string, unknown> = { 'approvals.rebase': 'agent' }
-  const { w, done } = world(kind, settings)
-  try {
-    const e = engine(w)
-    const { p, policy } = await e.propose({ kind: 'move' }, who)
-    assert.equal(policy, 'agent')
-    assert.equal(e.mayAgentApprove(p), true)
-    settings['approvals.rebase'] = 'ask'
-    assert.equal(e.mayAgentApprove(p), false)
-  } finally {
-    done()
   }
 })

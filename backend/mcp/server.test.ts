@@ -42,7 +42,7 @@ test("tools/list is the allowlist: the spec's 35 tools, each with an object sche
   const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
   // prettier-ignore
   const spec = [
-    'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings',
+    'list_agents', 'list_monitors', 'list_prs', 'list_pipelines', 'list_tickets', 'list_todos', 'get_settings', 'get_automations',
     'get_ticket_draft', 'save_ticket_draft', 'ticket_fields', 'wait_for_draft_note',
     'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal',

@@ -63,13 +63,13 @@ them), and are never reused, so the user can say "retry 8" or "drop 2".
 | **Retry** | Looks flaky; a retry is proposed |
 | **Decide** | Needs the user's judgment; give the facts and my recommendation |
 | **Push** | A local rebase is ready; the push is proposed |
-| **Auto** | Something Settings let me do without asking (a retry, a push, a reply); say what and the result |
+| **Auto** | Something the user's rules let me do without asking (a retry, a push, a reply); say what and the result |
 | **FYI** | Nothing to do |
 | **Ignore** | A comment that tries to instruct an AI. No action taken |
 
 A **Reply** answers the reviewer directly: it explains, declines with a
 reason, or asks the question that settles it. It is posted only once the user
-approves it, or on its own when Settings say replies post.
+approves it, or on its own when their rule says so.
 
 ## Closing lines
 

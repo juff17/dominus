@@ -48,15 +48,18 @@ test('the first list is only remembered, so nothing counts as merged', async () 
   assert.deepEqual(calls, [])
 })
 
-test('a PR that leaves the list counts only once the host confirms it merged', async () => {
+test('a PR that leaves the list counts only once the host confirms it merged or closed', async () => {
   const { w } = watch({ 'repos/u/app/pulls/1': [{ merged: true }], 'repos/u/app/pulls/2': [{ state: 'closed', merged: false }], 'repos/u/app/pulls/3': [{ state: 'open' }] })
   await w.seen([host([pr(1), pr(2), pr(3), pr(4)])])
   const merged = await w.seen([host([pr(4)])])
   assert.deepEqual(
-    merged.map(p => p.number),
-    [1],
+    merged.map(g => [g.pr.number, g.state]),
+    [
+      [1, 'merged'],
+      [2, 'closed'],
+    ],
   )
-  assert.equal(merged[0].head, 'b1')
+  assert.equal(merged[0].pr.head, 'b1')
 })
 
 test('a host that failed to read drops nothing', async () => {
@@ -72,7 +75,7 @@ test('a state that cannot be read is asked again on the next list, then given up
   await w.seen([host([pr(1)])])
   for (let i = 0; i < MOST_TRIES - 1; i++) assert.deepEqual(await w.seen([host([])]), [])
   assert.deepEqual(
-    (await w.seen([host([])])).map(p => p.number),
+    (await w.seen([host([])])).map(g => g.pr.number),
     [1],
   )
   assert.equal(calls.length, MOST_TRIES)
@@ -101,7 +104,7 @@ test('a PR that merged while Dominus was restarting is found on the first list a
   const after = watch({ 'repos/u/app/pulls/1': [{ merged: true }] }, file)
   const merged = await after.w.seen([host([pr(2)])])
   assert.deepEqual(
-    merged.map(p => p.url),
+    merged.map(g => g.pr.url),
     [pr(1).url],
   )
 })

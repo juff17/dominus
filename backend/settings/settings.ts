@@ -8,7 +8,7 @@ import { withLockSync } from '../core/lock.ts'
 import { errCode, errorMessage, logger, warnOnce } from '../core/log.ts'
 import { expandHome } from '../core/paths.ts'
 import { SKILL_ID } from '../core/skills.ts'
-import type { ListRow, Rule, RulesRow, Setting, SettingValue } from './rows.ts'
+import type { ListRow, Setting } from './rows.ts'
 import { BY_KEY, ROWS, type RowOf, type SettingKey, type SettingRow, type Settings, row } from './catalog.ts'
 
 const log = logger('settings')
@@ -18,7 +18,9 @@ export const settingsFile = (): string => file('settings')
 export const HOST_PATTERN = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/
 export const MAX_HOSTS = 8
 
-export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
+type SettingValue = SettingRow['default']
+
+export function valid<R extends Setting | SettingRow>(r: R, v: unknown): v is R['default'] {
   switch (r.type) {
     case 'choice':
       return r.choices.some(c => c.value === v)
@@ -38,25 +40,11 @@ export function valid<R extends Setting>(r: R, v: unknown): v is R['default'] {
       return validList(r, v)
     case 'text':
       return v === '' || (isText(v, r.max) && r.item.test(v))
-    case 'rules':
-      return Array.isArray(v) && v.length <= r.max && v.every(x => validRule(r, x))
+    case 'data':
+      return r.check(v)
     case 'skill':
       return typeof v === 'string' && v.length <= 200 && SKILL_ID.test(v)
   }
-}
-
-export function validRule(r: RulesRow, v: unknown): v is Rule {
-  if (!isRecord(v) || !isRecord(v.match) || !r.actions.some(a => a.value === v.action)) return false
-  const authors = v.match.authors
-  if (!Array.isArray(authors) || !authors.length || authors.length > r.maxAuthors) return false
-  if (!authors.every((a: unknown) => typeof a === 'string' && a.length <= 260 && r.author.test(a))) return false
-  return new Set(authors.map((a: string) => a.toLowerCase())).size === authors.length
-}
-
-function knownRules(r: RulesRow, saved: unknown[]): Rule[] {
-  const kept = saved.filter(x => validRule(r, x)).slice(0, r.max)
-  if (kept.length < saved.length) warnOnce(log, 'rules skipped', 'not a rule this version knows', { id: r.key, saved: saved.length, kept: kept.length })
-  return kept
 }
 
 function validList(r: ListRow, v: unknown): v is string[] {
@@ -111,7 +99,6 @@ const renamed = (saved: Record<string, unknown>): Record<string, unknown> =>
 const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, '7d': 10080, always: 0 }
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
   'monitors.pipelines.keepMins': s => KEPT_MINS[String(s['monitors.pipelines.keepFinished'])],
-  'approvals.pipelineRetry': s => (s['monitors.pipelines.autoRetry'] === false ? 'ask' : undefined),
   'tray.noteMins': s => (typeof s['tray.noteHours'] === 'number' ? Math.min(s['tray.noteHours'] * 60, 10080) : undefined),
   'monitors.gitlab': s => (Array.isArray(s['monitors.gitlabHosts']) && s['monitors.gitlabHosts'].length ? true : undefined),
 }
@@ -124,9 +111,15 @@ const raw = (file: string): Record<string, unknown> => {
   return { ...derived(saved), ...saved }
 }
 
+function readData(r: Extract<SettingRow, { type: 'data' }>, v: unknown): SettingValue {
+  const kept = r.read(v)
+  if (v !== undefined && (!Array.isArray(v) || kept.length < v.length)) warnOnce(log, 'saved entries skipped', 'not ones this version knows', { id: r.key, saved: Array.isArray(v) ? v.length : 0, kept: kept.length })
+  return kept
+}
+
 function savedOrDefault(r: SettingRow, saved: Record<string, unknown>): SettingValue {
   const v = saved[r.key]
-  if (r.type === 'rules' && Array.isArray(v)) return knownRules(r, v)
+  if (r.type === 'data') return readData(r, v)
   return valid(r, v) ? v : r.default
 }
 
@@ -212,7 +205,7 @@ export function resetAll(file = settingsFile()): Settings {
     } catch (e) {
       log.warn('broken settings replaced', { path: file, err: errorMessage(e) })
     }
-    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => !BY_KEY.has(k) && !(k in RENAMED)))
+    const kept = Object.fromEntries(Object.entries(saved).filter(([k]) => (BY_KEY.get(k)?.type === 'data' || !BY_KEY.has(k)) && !(k in RENAMED)))
     writeJson(file, kept)
   })
   cache = undefined

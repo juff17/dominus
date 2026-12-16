@@ -1,3 +1,4 @@
+import { SEEDS } from '../../settings/automations.ts'
 import type { ChildProcess } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { join } from 'node:path'
@@ -36,6 +37,7 @@ export const BOARD: Board = {
 }
 
 export const SETTINGS = {
+  automations: SEEDS,
   'jira.board': '42',
   'jira.boardName': 'Payments',
   'jira.teamId': '',
@@ -97,7 +99,6 @@ export function fakeWorld(dir: string) {
     skills: () => [],
     cacheFile: join(dir, 'cache.json'),
     linksFile: join(dir, 'links.json'),
-    rulesFile: join(dir, 'rules.json'),
     now: () => 1_000_000,
     later: (_fn, ms) => void timers.push(ms),
   }

@@ -58,7 +58,7 @@ function box(t: TestContext, routes: Record<string, unknown> = GH_ROUTES, url = 
     if (args[0] === 'git' && args[at] === 'remote' && args[at + 1] === 'get-url') return Promise.resolve({ ok: true, out: `${url}\n`, err: '', exit: 0 })
     return real(args, opts)
   }
-  const cx: ProposeCx = { exec, fetch: noFetch, settings: {}, history: () => [], env: {} }
+  const cx: ProposeCx = { exec, fetch: noFetch, history: () => [], env: {} }
   const propose = async (req: Record<string, unknown>): Promise<Stored> => {
     const built = await open.build({ kind: 'open', worktree: wt, title: 'ENG-412: Retry failed payouts', body: 'Retries payouts.', ...req }, who, cx)
     return { ...built, id: 'p1', status: 'pending', at: 1, session: 's1' } as Stored

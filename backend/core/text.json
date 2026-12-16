@@ -37,9 +37,7 @@
         "heads": {
           "prs": "PRs",
           "agent": "Agent",
-          "watcher": "Watcher",
-          "automation": "Automation",
-          "reviewComments": "Review comments"
+          "watcher": "Watcher"
         }
       },
       "pipelines": {
@@ -47,25 +45,16 @@
         "where": "The desktop app’s Pipelines view and pipeline-watch monitors",
         "heads": {
           "pipelines": "Pipelines",
-          "agent": "Agent",
-          "yours": "Automation"
+          "agent": "Agent"
         }
       },
       "approvals": {
         "name": "Approvals",
-        "where": "What agents may do for you. Ask me: it waits for you in Approvals. Agent decides: the agent that asked approves it. Automatically: it happens right away.",
+        "where": "The Approvals screen. What agents may do on their own is in Automations.",
         "heads": {
           "list": "List",
           "review": "Review",
-          "autoApprove": "Auto-approve",
           "notes": "Notes"
-        },
-        "fixed": {
-          "approveADeployment": {
-            "label": "Approve a deployment",
-            "value": "always asks you",
-            "sub": "A deployment to a protected GitHub environment"
-          }
         }
       },
       "logs": {
@@ -300,75 +289,6 @@
         "label": "Notify on stage finished",
         "sub": "[stage] events as notes in Approvals, not just chat"
       },
-      "prBabysit.removeWorktree": {
-        "label": "Remove the worktree after a merge",
-        "sub": "**On**: once the PR merges, removes the watcher's own worktree and its local branch when nothing in it is unsaved, and asks you when something is\n**Off**: leaves the worktree for you to remove"
-      },
-      "prBabysit.autoFix": {
-        "label": "Auto-fix review comments",
-        "sub": "**On**: commits obvious fixes without asking first\n**Off**: asks about each\nThe comment rules below come first"
-      },
-      "prBabysit.commentRules": {
-        "label": "Comment rules",
-        "sub": "How every PR watcher treats a review comment from these people. A rule beats Auto-fix review comments for the comments it matches, and the first rule that matches wins. Pushes and replies still go through Approvals.",
-        "choices": {
-          "fix": "Address automatically",
-          "ask": "Always ask first",
-          "reply": "Draft a reply only",
-          "ignore": "Ignore"
-        },
-        "hints": {
-          "fix": "fix it without asking first, and the push still waits in Approvals",
-          "ask": "ask before fixing anything, even an obvious one",
-          "reply": "no fix, and a reply waits in Approvals",
-          "ignore": "no fix and no reply, but still listed in the watcher’s report"
-        }
-      },
-      "approvals.retry": {
-        "label": "Retry a flaky job on a PR",
-        "sub": "A CI job that failed for a reason like a lost runner or a network error, at most once per job",
-        "choices": {
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.pipelineRetry": {
-        "label": "Retry a flaky job in a watched pipeline",
-        "sub": "A pipeline watcher's retry of a job that failed for a reason like a lost runner or a network error, at most once per job",
-        "choices": {
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.move": {
-        "label": "Move local commits after a push",
-        "sub": "After someone else pushes to the PR, put the agent's unpushed commits on top",
-        "choices": {
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.manual": {
-        "label": "Run a manual job",
-        "sub": "A GitLab job that waits for someone to press play. Deploy jobs always ask.",
-        "choices": {
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.open": {
-        "label": "Open a ticket's PR",
-        "sub": "Push a ticket's branch and open its PR, under your name",
-        "choices": {
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
       "approvals.groupBy": {
         "label": "Name groups by",
         "sub": "Approvals groups by repo, then by the work. The first name the work has is its heading, and the next one shows under it. No PR yet falls back to the ticket, and no ticket to the branch.",
@@ -381,53 +301,6 @@
       "approvals.requireViewed": {
         "label": "View every file before a push",
         "sub": "**On**: a push, or opening a PR, can be approved only once every changed file is ticked Viewed.\n**Off**: it can be approved right away, and the Viewed ticks are optional"
-      },
-      "approvals.worktree": {
-        "label": "Delete a worktree with unsaved work",
-        "sub": "When a closed session's worktree has uncommitted changes or unpushed commits. Rejecting keeps the worktree and its branch.",
-        "choices": {
-          "ask": "ask me",
-          "auto": "automatically"
-        }
-      },
-      "approvals.push": {
-        "label": "Push fixes to the PR",
-        "sub": "Commits an agent made to fix the PR, pushed under your name",
-        "choices": {
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.rebase": {
-        "label": "Push a clean rebase",
-        "sub": "When the PR falls behind its base branch and rebases without conflicts",
-        "choices": {
-          "off": "never",
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.rebaseConflict": {
-        "label": "Push a rebase with resolved conflicts",
-        "sub": "When the rebase had conflicts and the agent resolved them",
-        "choices": {
-          "off": "never",
-          "ask": "ask me",
-          "agent": "agent decides",
-          "auto": "automatically"
-        }
-      },
-      "approvals.reply": {
-        "label": "Post a reply",
-        "sub": "An answer to a review comment, posted under your name",
-        "choices": {
-          "off": "never",
-          "draft": "ask me",
-          "agent": "agent decides",
-          "post": "automatically"
-        }
       },
       "newAgent.logs.model": {
         "label": "Model",
@@ -520,18 +393,6 @@
         "label": "Ask before stopping a background agent",
         "sub": "Stop in the desktop app asks first. Closing a tab always asks."
       },
-      "hub.closeMerged": {
-        "label": "Close sessions once their PRs merge",
-        "sub": "**On**: closes a session once every PR on its branch has merged, as soon as it's idle. Its worktree and branch stay.\n**Off**: sessions stay open"
-      },
-      "hub.closeFiled": {
-        "label": "Close ticket writers once their ticket is filed",
-        "sub": "**On**: submitting a draft to Jira closes the session that wrote it, as soon as it's idle.\n**Off**: the session stays open"
-      },
-      "hub.removeWorktreeOnClose": {
-        "label": "Delete a session's worktree when it closes",
-        "sub": "**On**: closing a session in its own worktree, by hand or once its PRs merge, deletes the worktree and its local branch. With uncommitted changes or unpushed commits it asks in Approvals first.\n**Off**: the worktree and branch stay"
-      },
       "hub.restartStopped": {
         "label": "Restart stopped agents",
         "sub": "Background agents left with no process, as after a reboot: once each per login"
@@ -600,10 +461,6 @@
         "label": "Read GitLab",
         "sub": "**On**: asks GitLab for PRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
-      "monitors.reviewAgents": {
-        "label": "Start on review requests",
-        "sub": "A read-only review agent for each PR you're asked to review, once. Its comments wait in Approvals, and it uses Tickets' reviewer model and effort."
-      },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
         "sub": "The hosts PRs and pipelines are read from"
@@ -642,20 +499,6 @@
           "24h": "24h"
         }
       },
-      "monitors.autoStart": {
-        "label": "Start a PR monitor on new PRs",
-        "sub": "Each PR opened by someone below gets a monitor once, and so do their open ones younger than the age below"
-      },
-      "monitors.autoStartAuthors": {
-        "label": "Opened by",
-        "sub": "GitHub or GitLab usernames, yours to start with. Add a bot like renovate[bot] to watch its PRs in the repos you work in. With no names left, this turns off.",
-        "empty": "no one"
-      },
-      "monitors.autoStartDays": {
-        "label": "Only PRs younger than",
-        "sub": "Days since it was opened",
-        "unit": "days"
-      },
       "monitors.pipelines.fromPrs": {
         "label": "Pipelines from PR monitors",
         "sub": "List the pipelines of PRs a monitor watches, under From watched PRs"
@@ -676,10 +519,6 @@
       "monitors.pipelines.effort": {
         "label": "Effort",
         "sub": "They run in auto mode"
-      },
-      "monitors.pipelines.autoWatch": {
-        "label": "Watch every one",
-        "sub": "A watcher starts on each pipeline or run you trigger on a forge switched on in GitHub and GitLab. Scheduled ones are left out, and so is a PR a babysitter watches."
       },
       "monitors.logs.envs": {
         "label": "Environments",
@@ -1000,8 +839,7 @@
   "approvals": {
     "notes": {
       "done": "Done",
-      "failed": "Failed",
-      "settingNotSaved": "Couldn't save the setting: {err}"
+      "failed": "Failed"
     },
     "reply": {
       "posted": "Posted as you, exactly as shown.",
@@ -1031,6 +869,7 @@
       "24h": "for 24h"
     },
     "notes": {
+      "enoughRunning": "Waits: {n} PR monitors are running, the most that start on their own",
       "starting": {
         "one": "Starting a monitor…",
         "other": "Starting {n} monitors…"
@@ -1041,9 +880,7 @@
       },
       "startFailed": "Couldn't start {what}",
       "watchedAlready": "A babysitter already watches that PR: open it in Running",
-      "noCheckout": "no clone of {repo} on this machine",
-      "autoStartNoNames": "No names left under Opened by, so PR monitors no longer start on their own",
-      "autoStartNoLogin": "No GitHub or GitLab login to add under Opened by, so PR monitors still don't start on their own. Log in under Integrations first."
+      "noCheckout": "no clone of {repo} on this machine"
     },
     "reviewAgents": {
       "started": "Review agent started; its comments wait in Approvals",
@@ -1108,8 +945,6 @@
       "moveLimited": "{key} wasn't moved: Jira asked us to wait {secs} s",
       "moveFailed": "{key} wasn't moved: {err}",
       "noBoard": "Pick a board first: rules belong to a board's columns",
-      "rulesSaved": "Rules saved",
-      "rulesNotSaved": "Couldn't save the rules: {err}",
       "noSkill": "{key}: the {role} didn't start. Its skill {skill} isn't installed any more. Install it again, or pick another in Settings"
     },
     "roles": {
@@ -1209,5 +1044,243 @@
     "cannotRead": "{key}: couldn't read {variable} of {name}. Unlock your keyring, or enter it again in Settings › Environments",
     "sandboxed": "{key}: environments don't work in the sandbox yet, and Settings › General › Sandbox runs every agent in it. Change that, or start the tester without one",
     "notWritten": "{key}: couldn't prepare the environment: {err}"
+  },
+  "automations": {
+    "name": "Automations",
+    "apps": {
+      "jira": "Jira",
+      "github": "GitHub",
+      "gitlab": "GitLab",
+      "sessions": "Sessions"
+    },
+    "age": {
+      "one": "Under 1 day old",
+      "other": "Under {n} days old"
+    },
+    "fixes": {
+      "report": "Reports only",
+      "fix": "Fixes allowed"
+    },
+    "gates": {
+      "ask": "Ask me",
+      "agent": "Agent decides",
+      "auto": "Automatically",
+      "locked": "Always asks you"
+    },
+    "events": {
+      "forge": {
+        "opened": {
+          "name": "PR opened",
+          "hint": "Covers open ones too, once each",
+          "which": {
+            "me": "by me",
+            "anyone": "by anyone"
+          },
+          "acts": {
+            "monitor": "Start a PR monitor",
+            "review": "Start the reviewer"
+          }
+        },
+        "asked": {
+          "name": "Review requested",
+          "hint": "The reviewer only reads, and its comments wait in Approvals",
+          "which": {
+            "me": "from me"
+          },
+          "acts": {
+            "review": "Start the reviewer"
+          }
+        },
+        "comment": {
+          "name": "Review comment posted",
+          "hint": "Needs a PR monitor. First match counts.",
+          "which": {},
+          "acts": {
+            "fix": "Fix obvious ones",
+            "askFirst": "Ask me before fixing",
+            "reply": "Draft a reply only",
+            "ignore": "Ignore it"
+          },
+          "rest": "by anyone",
+          "others": "by anyone else"
+        },
+        "answer": {
+          "name": "Review comment needs an answer",
+          "hint": "Nothing to fix, or it needs your call. First match counts.",
+          "which": {},
+          "acts": {
+            "reply": "Reply to it",
+            "leave": "Leave it to me"
+          },
+          "rest": "by anyone",
+          "others": "by anyone else"
+        },
+        "behind": {
+          "name": "PR falls behind its base",
+          "hint": "Needs a PR monitor",
+          "which": {
+            "clean": "with no conflicts",
+            "conflict": "with conflicts"
+          },
+          "acts": {
+            "rebase": "Rebase and push it"
+          }
+        },
+        "pushed": {
+          "name": "Someone else pushes to the PR",
+          "hint": "Needs a PR monitor",
+          "which": {
+            "local": "with local commits waiting"
+          },
+          "acts": {
+            "move": "Move them on top"
+          }
+        },
+        "run": {
+          "name": "{Run} started",
+          "hint": "Leaves out scheduled ones, and a PR with a monitor",
+          "which": {
+            "me": "by me"
+          },
+          "acts": {
+            "watch": "Watch it"
+          }
+        },
+        "fails": {
+          "name": "{Run} fails",
+          "hint": "When the code is at fault",
+          "which": {
+            "monitored": "on a PR with a monitor"
+          },
+          "acts": {
+            "fix": "Fix it"
+          }
+        },
+        "flaky": {
+          "name": "Flaky job fails",
+          "hint": "Like a lost runner or a network error. Retried on its own once at most.",
+          "which": {
+            "pr": "on a PR with a monitor",
+            "pipeline": "in a watched pipeline"
+          },
+          "acts": {
+            "retry": "Retry it"
+          }
+        },
+        "manual": {
+          "name": "Manual job waits",
+          "hint": "Deploy jobs always ask",
+          "which": {
+            "pr": "on a PR with a monitor"
+          },
+          "acts": {
+            "run": "Run it"
+          }
+        },
+        "deploy": {
+          "name": "Deployment waits",
+          "hint": "",
+          "which": {},
+          "acts": {
+            "approve": "Approve it"
+          },
+          "rest": "to any environment",
+          "others": "to any environment"
+        },
+        "open": {
+          "name": "An agent has a PR ready to open",
+          "hint": "From a ticket, or work you started",
+          "which": {},
+          "acts": {
+            "open": "Push and open it"
+          },
+          "rest": "in any repo",
+          "others": "in any other repo"
+        },
+        "byhand": {
+          "name": "An agent wants to push",
+          "hint": "Work that no rule here began",
+          "which": {},
+          "acts": {
+            "push": "Push it"
+          },
+          "rest": "in any repo",
+          "others": "in any other repo"
+        },
+        "merged": {
+          "name": "PR merged",
+          "hint": "A session closes once all its PRs are done and it is idle",
+          "which": {
+            "session": "with a session",
+            "monitor": "with a PR monitor"
+          },
+          "acts": {
+            "close": "Close its session",
+            "clean": "Remove the monitor’s worktree"
+          }
+        },
+        "closed": {
+          "name": "PR closed without merging",
+          "hint": "A session closes once all its PRs are done and it is idle",
+          "which": {
+            "session": "with a session"
+          },
+          "acts": {
+            "close": "Close its session"
+          }
+        }
+      },
+      "jira": {
+        "column": {
+          "name": "Ticket enters a column",
+          "hint": "When you move it on the Tickets board. Moves made in Jira start nothing.",
+          "which": {},
+          "acts": {
+            "work": "Start the worker",
+            "review": "Start the reviewer",
+            "test": "Start the tester"
+          }
+        },
+        "filed": {
+          "name": "Draft filed",
+          "hint": "When you submit a draft to Jira",
+          "which": {
+            "draft": "any draft"
+          },
+          "acts": {
+            "close": "Close the session that wrote it"
+          }
+        }
+      },
+      "sessions": {
+        "ends": {
+          "name": "Session closes",
+          "hint": "By hand, or because a rule closed it. Only a session in its own worktree.",
+          "which": {
+            "saved": "with nothing unsaved",
+            "unsaved": "with unsaved work"
+          },
+          "acts": {
+            "remove": "Delete its worktree"
+          }
+        }
+      }
+    },
+    "notes": {
+      "badRules": "Not rules for {place}.",
+      "noEvent": "No automation called {id}.",
+      "unknownPerson": "{name} hasn't been checked on {app} yet. Add them by username first.",
+      "noColumn": "That column isn't on the board.",
+      "noBoard": "Pick a Jira board first.",
+      "off": "Automations has this turned off: {place}",
+      "noAgent": "Automations doesn't let an agent approve this",
+      "notSaved": "Couldn't save the rule: {err}",
+      "found": "{name} is on {app}.",
+      "notFound": "No {app} user named {name}.",
+      "notFoundBot": "No {app} user named {name}. Did you mean the bot?",
+      "notChecked": "Couldn't reach {app}, so {name} wasn't checked. Nothing was added.",
+      "noHost": "{app} is off in Settings, so {name} wasn't checked. Nothing was added.",
+      "badName": "{app} has no usernames like {name}."
+    }
   }
 }

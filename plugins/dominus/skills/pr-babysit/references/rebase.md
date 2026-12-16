@@ -19,8 +19,8 @@ Keep the branch on the newest base: rebase on every `[behind]` and
 With both off, don't rebase at all. The user can always ask for one.
 
 Each setting also says how its push is approved. You don't pick that: the
-push proposal works out whether the rebase was clean from git, and Settings
-choose. A rebase that changes any commit beyond what git would do on its own
+push proposal works out whether the rebase was clean from git, and the user's
+rules choose. A rebase that changes any commit beyond what git would do on its own
 counts as conflicted, so never fold a fix into a rebased commit: commit it on
 top.
 

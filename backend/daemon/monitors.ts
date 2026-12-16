@@ -24,7 +24,7 @@ import { MODEL_IDS } from '../settings/models.ts'
 import { row } from '../settings/catalog.ts'
 import { writeNote } from '../services/notes.ts'
 import { closable } from '../services/agents.ts'
-import { mergeCleanup } from '../services/merge-cleanup.ts'
+import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
@@ -107,8 +107,7 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
   let busy = false
   setInterval(() => {
     if (busy) return
-    const v = settings()
-    if (!v['hub.closeMerged'] && !v['prBabysit.removeWorktree']) {
+    if (!wantsMerges(settings().automations)) {
       seen = null
       return
     }
@@ -117,7 +116,8 @@ function watchMerges(ctx: Context, m: Monitors, log: ReturnType<typeof logger>):
     const step = async () => {
       if (hosts !== seen) {
         seen = hosts
-        for (const pr of await merges.seen(hosts)) await cleanup.merged(pr)
+        cleanup.open(hosts.flatMap(h => (h.ok ? h.prs.map(p => p.url) : [])))
+        for (const ended of await merges.seen(hosts)) await cleanup.gone(ended)
         merges.save()
       }
       await cleanup.tick()
@@ -152,7 +152,7 @@ export function prsView(m: Monitors) {
   const reviews = m.reviewStates()
   const v = settings()
   const hosts = inUse(d.hosts, v)
-  const waits = (url: string, monitorKey: string | null): string | null => (v['monitors.autoStart'] && !monitorKey ? (d.autoWaits.get(sameUrl(url)) ?? null) : null)
+  const waits = (url: string, monitorKey: string | null): string | null => (!monitorKey ? (d.autoWaits.get(sameUrl(url)) ?? null) : null)
   return {
     hosts: hosts.map(hostView),
     counts: roleCounts(hosts, true),

@@ -25,9 +25,9 @@ briefing and do not notify.
 
 | Cause | Signs | Do |
 |-------|-------|----|
-| The branch's code | Test, lint, type, or build errors in files the branch changed, or in code they call | Reproduce locally if it runs in a few minutes. If the fix is obvious (same bar as [feedback.md](feedback.md)), make it in the worktree, run lint and unit tests, and commit it on the babysit branch. Propose the push (SKILL.md step 6). |
+| The branch's code | Test, lint, type, or build errors in files the branch changed, or in code they call | Reproduce locally if it runs in a few minutes. If the fix is obvious (same bar as [feedback.md](feedback.md)), make it in the worktree, run lint and unit tests, and commit it on the babysit branch. Propose the push (SKILL.md step 6). With `ci fixes off` in `[settings]`, change nothing: notify with the cause and the fix you would make. |
 | The base branch | The same failure on the base branch's latest pipeline | FYI only; a rebase may fix it once the base is fixed |
-| Flaky or infra | Runner lost, network or registry errors, OOM, timeout with no code cause, test that passed on the last run | Propose a retry with `propose_retry` and its reason, such as "runner lost connection". Settings may run it at once, once per job. |
+| Flaky or infra | Runner lost, network or registry errors, OOM, timeout with no code cause, test that passed on the last run | Propose a retry with `propose_retry` and its reason, such as "runner lost connection". The user's rules may run it at once, once per job. With `retries off` in `[settings]`, don't propose one: notify instead. |
 | Unknown | None of the above | Notify with the key log line and your best guess. If a retry is worth trying, propose one. |
 
 Base branch pipelines: `gh api "repos/<owner>/<repo>/actions/runs?branch=<base>&per_page=5"`
@@ -41,7 +41,8 @@ status (`status:` id) can't be retried from here: give its URL.
 These need a person. Propose them, and the desktop app shows them at once.
 
 - GitLab manual job: `propose_manual` with `jobId`, `jobName` and
-  `jobStage`. Settings may play it on its own. A job whose name or stage
+  `jobStage`. The user's rules may play it on its own, and with `manual jobs
+  off` in `[settings]` you notify instead of proposing it. A job whose name or stage
   says deploy, release or prod always waits for the user.
 - GitHub environment or workflow approval: `propose_deploy` with `jobId`
   and `jobName`. A deployment approval always waits for the user. If the

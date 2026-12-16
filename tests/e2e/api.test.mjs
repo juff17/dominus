@@ -412,16 +412,17 @@ test('approve with an edited reply: dominusd posts the new text to its thread, a
   assert.equal(again.body.type, 'already-settled')
 })
 
-test('approve a push without a commit, and always: the commit is dropped and the setting saved', async () => {
-  const before = (await get('/v1/proposals/1001-push-gad')).body.alwaysSetting
-  assert.ok(before)
+test('approve a push without a commit, and always: the commit is dropped and its rule is automatic', async () => {
+  const before = (await get('/v1/proposals/1001-push-gad')).body.alwaysPlaces
+  assert.equal(before.length, 1)
+  const gates = async () => (await get('/v1/automations')).body.rules.filter(r => r.gate === 'auto').map(r => r.id)
+  const auto = await gates()
   const r = await call('POST', '/v1/proposals/1001-push-gad/approve?wait=true', { drop: [w.shas.head], always: true })
   assert.equal(r.body.isOk, true, r.body.message)
   const handed = (await get('/v1/proposals/1001-push-gad')).body
   assert.equal(handed.status, 'handed')
   assert.ok(!w.calls('forge-calls').some(c => c.includes('push')), 'nothing was pushed')
-  const settings = JSON.parse(readFileSync(w.env.AGENT_HUB_SETTINGS, 'utf8'))
-  assert.ok(before in settings, `${before} not saved`)
+  assert.match((await gates()).filter(id => !auto.includes(id)).join(), /^git(hub|lab)-byhand-rest-push$/)
 })
 
 test('a hand-back: listed apart, whole among the records, never approved, and dismissable', async () => {
@@ -609,20 +610,20 @@ test('tickets: a card dragged to another column moves in Jira, and a refused mov
 
 test('tickets: a rule starts its agent on a ticket moved into its column', async () => {
   await call('POST', '/v1/tickets/refresh?wait=true')
-  const saved = await call('PUT', '/v1/tickets/rules?wait=true', { rules: [{ column: '2', role: 'review', isFix: true }] })
-  assert.equal(saved.body.isOk, true, saved.body.message)
-  assert.deepEqual((await get('/v1/tickets')).body.rules, [{ column: '2', role: 'review', isFix: true }])
+  const rule = { id: 'r1', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'fix', isOn: true, board: (await get('/v1/automations')).body.board.id }
+  const saved = await put('/v1/automations/jira/column', { rules: [rule] })
+  assert.deepEqual(saved.body.rules.filter(r => r.event === 'column'), [rule])
   const before = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
   const moved = await call('POST', '/v1/tickets/ENG-1/move?wait=true', { columnId: '2' })
   assert.equal(moved.body.isOk, true, moved.body.message)
   const started = await until('the reviewer linked', async () => (await get('/v1/tickets')).body.links['ENG-1']?.review)
   assert.match(started.name, /^ENG-1-review-/)
   assert.equal(w.calls('claude-calls').filter(c => c.args[0] === '--bg').length, before + 1)
-  assert.equal((await put('/v1/tickets/rules', { rules: [{ column: '9', role: 'review' }] })).status, 422)
-  assert.equal((await put('/v1/tickets/rules', { rules: [{ column: '2', role: 'boss' }] })).status, 422)
-  assert.equal((await put('/v1/tickets/rules', {})).status, 422)
-  assert.equal((await call('PUT', '/v1/tickets/rules?wait=true', { rules: [] })).body.isOk, true)
-  assert.deepEqual((await get('/v1/tickets')).body.rules, [])
+  assert.deepEqual((await put('/v1/automations/jira/column', { rules: [] })).body.rules.filter(r => r.event === 'column'), [])
+})
+
+test('automations: a name no app could have is refused before anything is asked', async () => {
+  assert.equal((await post('/v1/automations/people', { app: 'github', name: 'not a name' })).body.status, 'invalid')
 })
 test('todos: list, add, change, finish, delete', async () => {
   const list = (await get('/v1/todos')).body

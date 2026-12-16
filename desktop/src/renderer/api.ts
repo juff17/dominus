@@ -352,7 +352,7 @@ export function useSetting(key: string): unknown {
   return data?.sections.flatMap(x => x.rows).find(r => r.key === key)?.value
 }
 
-export type Screen = 'board' | 'session' | 'monitors' | 'approvals' | 'tickets' | 'todo' | 'diagrams' | 'settings'
+export type Screen = 'board' | 'session' | 'monitors' | 'approvals' | 'tickets' | 'todo' | 'diagrams' | 'automations' | 'settings'
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string }
 type Nav = { route: Route; dialog: null | 'newAgent' | 'palette' | 'releaseNotes'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut'; opened: number; lastAgent: string | null }
 let nav: Nav = { route: { screen: 'board' }, dialog: null, newAgent: null, sidebar: 'open', opened: 0, lastAgent: null }

@@ -1,7 +1,6 @@
 import { isRecord, readJsonFile } from '../../core/json.ts'
 import { logger } from '../../core/log.ts'
 import { type Links, linksOf } from './board.ts'
-import { type Rule, ruleBookOf } from './rules.ts'
 import { type Board, type Person, isBoard } from './tracker.ts'
 
 const log = logger('tickets')
@@ -22,4 +21,3 @@ export function readCache(file: string): Cache | null {
 
 export const readLinks = (file: string): Record<string, Links> => linksOf(readJson(file))
 
-export const readRules = (file: string, board: string): Rule[] => (board ? (ruleBookOf(readJson(file))[board] ?? []) : [])

@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'notice-'))
 
@@ -20,7 +21,6 @@ const cx: ProposeCx = {
   fetch: async () => {
     throw new Error('a notice fetches nothing')
   },
-  settings: {},
   history: () => [],
   env: {},
 }
@@ -67,7 +67,7 @@ test('a notice always asks, is never approved, and is dismissed', async () => {
       kind: name => (name === 'notice' ? notice : undefined),
       exec: cx.exec,
       fetch: cx.fetch,
-      settings: () => ({ 'approvals.notice': 'auto', 'approvals.pipelineRetry': 'auto' }),
+      rules: () => rulesWith(),
       env: {},
       now: () => 1000,
       clock: s => realClock(s),

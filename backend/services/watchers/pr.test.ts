@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, test } from 'node:test'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import { Usage } from './args.ts'
 import { WARNED, babysits, loadNotes, notesPath, prBase, setNotes } from './babysit.ts'
@@ -286,7 +287,9 @@ async function watchWith(forge: PrForge, deps: Partial<PrDeps>, ...argv: string[
   return [code, c.lines]
 }
 
-const SETTINGS_LINE = '[settings] auto-fix on, clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), replies drafted: propose each reply for approval'
+const ON = 'clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), ci fixes on: fix a failure the code caused (its push waits for approval)'
+const SETTINGS_LINE = `[settings] comment rules, first match wins: 1. anyone: address without asking, reply rules, first match wins: 1. anyone: propose the reply for approval, ${ON}`
+const saved = (...a: Parameters<typeof rulesWith>): string => JSON.stringify({ automations: rulesWith(...a) })
 
 describe('the watch loop', () => {
   test('a whole watch', async () => {
@@ -338,7 +341,7 @@ describe('the watch loop', () => {
     const [, off] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
     assert.equal(off.at(-1), `[merged] ${URL}`)
     assert.deepEqual(ran, [])
-    writeFileSync(b.settings, JSON.stringify({ 'prBabysit.removeWorktree': true }))
+    writeFileSync(b.settings, saved({ 'github-merged-monitor-clean': { isOn: true } }))
     const [, on] = await watchWith(stand([snap({ state: 'merged' })]), { git }, '--session', 's1')
     assert.equal(on.at(-1), `[merged] ${URL} | worktree ${real} and branch babysit-PR91 removed`)
     assert.deepEqual(ran, ['worktree list --porcelain', 'status --porcelain', 'rev-list --count HEAD --not --remotes', `worktree remove ${real}`, 'branch -D babysit-PR91'])
@@ -353,22 +356,22 @@ describe('the watch loop', () => {
   })
 
   test('comment rules join the settings line, in order', async () => {
-    writeFileSync(b.settings, JSON.stringify({ 'prBabysit.autoFix': false, 'prBabysit.commentRules': [{ match: { authors: ['alice', 'bob'] }, action: 'fix' }, { match: { authors: ['renovate[bot]'] }, action: 'ignore' }] }))
+    writeFileSync(b.settings, saved({ 'github-comment-rest-fix': { act: 'askFirst' } }, [aRule('github', 'comment', '@renovate[bot]', 'ignore'), aRule('github', 'comment', '@alice', 'fix'), aRule('github', 'comment', '@off', 'reply', { isOn: false }), aRule('github', 'answer', '@alice', 'leave'), aRule('gitlab', 'comment', '@gitlab-only', 'ignore')]))
     const [, lines] = await watch(stand([snap({ state: 'merged' })]), '--session', 's1')
     assert.equal(
       lines[1],
-      '[settings] auto-fix off: ask before fixing any comment, clean rebase on: rebase whenever the branch is behind its base (its push waits for approval), conflicted rebase on: resolve conflicts (its push waits for approval), replies drafted: propose each reply for approval, comment rules, first match wins: 1. alice bob: address without asking; 2. renovate[bot]: ignore, no fix and no reply',
+      `[settings] comment rules, first match wins: 1. renovate[bot]: ignore, no fix and no reply; 2. alice: address without asking; 3. anyone else: ask before fixing, reply rules, first match wins: 1. alice: never propose a reply, keep it for the briefing; 2. anyone else: propose the reply for approval, ${ON}`,
     )
   })
 
   test('settings are told again when they change, the agent policy too', async () => {
     const change = (left: number) => {
-      if (left === 1) writeFileSync(b.settings, JSON.stringify({ 'prBabysit.autoFix': false, 'approvals.rebase': 'auto', 'approvals.rebaseConflict': 'off', 'approvals.reply': 'agent' }))
+      if (left === 1) writeFileSync(b.settings, saved({ 'github-comment-rest-fix': { act: 'reply' }, 'github-behind-clean-rebase': { gate: 'auto' }, 'github-behind-conflict-rebase': { isOn: false }, 'github-fails-monitored-fix': { isOn: false }, 'github-flaky-pr-retry': { isOn: false }, 'github-pushed-local-move': { isOn: false }, 'github-answer-rest-reply': { gate: 'agent' } }))
     }
     const [, lines] = await watch(stand([snap(), snap({ state: 'merged' })], change), '--session', 's1')
     assert.deepEqual(lines.slice(1), [
       SETTINGS_LINE,
-      "[settings] auto-fix off: ask before fixing any comment, clean rebase on: rebase whenever the branch is behind its base (its push goes out without asking), conflicted rebase off: on a conflict abort the rebase and leave it to the user, replies yours to approve: propose each reply, then approve it yourself once it's right",
+      "[settings] comment rules, first match wins: 1. anyone: reply only, no fix, reply rules, first match wins: 1. anyone: propose the reply, then approve it yourself once it's right, clean rebase on: rebase whenever the branch is behind its base (its push goes out without asking), conflicted rebase off: on a conflict abort the rebase and leave it to the user, ci fixes off: report a failure the code caused, don't fix it, retries off: don't propose one, moves off: don't propose one",
       `[merged] ${URL}`,
     ])
   })

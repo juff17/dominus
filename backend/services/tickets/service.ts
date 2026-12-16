@@ -20,7 +20,7 @@ import type { Settings } from '../../settings/catalog.ts'
 import { JIRA_NEEDED, type JiraKey, envFile, envSet, readEnv } from '../../settings/env.ts'
 import { type FetchLike, type JiraConfig, browseUrl, configOf, jiraClient } from './jira.ts'
 import { type Link, type Links, type Prefs, type Setup, STARTING_MS, type TicketsModel, agentOf, agentsOf, isLinked, linksOf, mergeLinks, missing, takeBoard, ticketOf, waitLeft } from './board.ts'
-import { type Rule, ruleBookOf, rulesFor, uniqueRules } from './rules.ts'
+import { type Rule, columnRules } from './rules.ts'
 import { type Board, type BoardChoice, type Ticket, type TicketWriter, type Tracker, type Result as TrackerResult, factLines, handoffFacts, scoutText } from './tracker.ts'
 import { jiraWriter } from './jira-writer.ts'
 import { moveRefused, roleSettings, roleSkill } from './roles.ts'
@@ -34,7 +34,7 @@ import { ticketWorktree } from '../../agents/worktree.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
 import { type EnvironmentWorld, pickEnvironment } from './environment.ts'
-import { type Cache, readCache, readLinks, readRules } from './files.ts'
+import { type Cache, readCache, readLinks } from './files.ts'
 import { ticketMoves } from './claim.ts'
 
 const log = logger('tickets')
@@ -59,7 +59,6 @@ export type World = EnvironmentWorld & {
   skills: () => InstalledSkill[]
   cacheFile: string
   linksFile: string
-  rulesFile: string
   now: () => number
   later: (fn: () => void, ms: number) => void
   home?: string
@@ -92,7 +91,6 @@ export const world = (agents: () => Agent[] | null, runner: Runner = run): World
   skills: () => installedSkills(),
   cacheFile: join(ticketsDir(), 'cache.json'),
   linksFile: join(ticketsDir(), 'links.json'),
-  rulesFile: join(ticketsDir(), 'rules.json'),
   now: Date.now,
   later: (fn, ms) => void setTimeout(fn, ms).unref(),
   transcript: a => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: a.id, cwd: a.cwd }),
@@ -128,7 +126,6 @@ export type TicketsService = {
   move: (key: string, columnId: string) => Promise<Result>
   start: (ticket: Ticket, role: Role, fix: boolean, context?: string, environmentId?: string) => Promise<Result>
   chips: (key: string, role: Role) => ContextChip[]
-  setRules: (rules: Rule[]) => Result
   setLinks: (links: Record<string, Links>) => void
   checkMcp: (force?: boolean) => Promise<void>
   url: (key: string) => string
@@ -196,7 +193,6 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     cloudFor = c?.cloudFor ?? ''
     meFor = c?.meFor ?? ''
     s.links = readLinks(io.linksFile)
-    s.rules = readRules(io.rulesFile, s.setup.board)
     s.agents = io.agents() ?? []
     if (c?.mcp && io.now() - c.mcp.at < DAY) {
       mcp = c.mcp
@@ -233,7 +229,6 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     if (boardChanged) {
       s.board = null
       s.fetchedAt = 0
-      s.rules = readRules(io.rulesFile, s.setup.board)
     }
   }
 
@@ -356,7 +351,6 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     }
     log.info('board picked', { id: board.id, project: board.project })
     s.setup = { ...setupOf(io, s.setup.mcp), check: s.setup.check }
-    s.rules = readRules(io.rulesFile, board.id)
     rememberName(board.name)
     s.board = null
     s.fetchedAt = 0
@@ -401,28 +395,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
   const starting = new Map<string, Promise<Result>>()
   const work = workSet()
 
-  function setRules(rules: Rule[]): Result {
-    const board = s.setup.board
-    if (!board) return bad(t('tickets.notes.noBoard'), 'not-found')
-    const next = uniqueRules(rules)
-    try {
-      updateStateFile({ file: io.rulesFile, parse: ruleBookOf, log }, onDisk => {
-        const book = { ...onDisk }
-        if (next.length) book[board] = next
-        else delete book[board]
-        return book
-      })
-    } catch (err) {
-      log.error('rules not saved', { id: board, path: io.rulesFile, err: errorMessage(err) })
-      return bad(t('tickets.notes.rulesNotSaved', { err: errorMessage(err) }))
-    }
-    s.rules = next
-    log.info('rules saved', { id: board, n: next.length })
-    return ok(t('tickets.notes.rulesSaved'))
-  }
-
   function fire(key: string, column: string): void {
-    const rules = rulesFor(s.rules, column)
+    const rules = columnRules(io.settings().automations, s.setup.board, column)
     if (!rules.length) return
     const listed = io.agents()
     if (listed) s.agents = listed
@@ -550,7 +524,6 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     move,
     start,
     chips: (key, role) => contextChips(role, { agents: agentsOf(s, key), transcript: a => io.transcript?.(a) ?? null }),
-    setRules,
     setLinks(links: Record<string, Links>): void {
       s.links = links
       saveLinks()

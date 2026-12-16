@@ -15,32 +15,28 @@ export type HostsRow<K extends string = string> = Row<K, 'hosts', string[]> & { 
 export type ListRow<K extends string = string> = Row<K, 'list', string[]> & { item: RegExp; max: number; keep: string[]; empty: string; when?: string }
 export type TextRow<K extends string = string> = Row<K, 'text', string> & { item: RegExp; max: number; empty: string; hidden?: true }
 export type SkillRow<K extends string = string> = Row<K, 'skill', string> & { look: 'menu'; warn: string }
-export type RuleAction = Choice & { sub: string }
-export type Rule = { match: { authors: string[] }; action: string }
-export type RulesRow<K extends string = string> = Row<K, 'rules', Rule[]> & { actions: RuleAction[]; author: RegExp; max: number; maxAuthors: number }
-export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | OrderRow | FileRow | HostsRow | ListRow | TextRow | RulesRow | SkillRow
+export type DataRow<K extends string = string, V = unknown> = { key: K; label: string; sub: string; type: 'data'; default: V; check: (v: unknown) => v is V; read: (v: unknown) => V }
+export type Setting = ChoiceRow | NumberRow | BoolRow | FlagsRow | OrderRow | FileRow | HostsRow | ListRow | TextRow | SkillRow
 export type SettingValue = Setting['default']
 
 export type Heading = { head: string; sub?: string }
 export type PromptLine = { prompt: PromptFile }
-export type FixedLine = { fixed: string; label: string; sub: string }
 export type LoginId = 'jira' | 'gh' | 'glab'
 export type LoginLine = { login: LoginId; label: string; sub: string; when?: string }
 export type PickerId = 'board' | 'environments'
 export type PickerLine = { picker: PickerId; label: string; sub: string }
-export type SectionRow = SettingRow | Heading | PromptLine | FixedLine | LoginLine | PickerLine
+export type SectionRow = SettingRow | Heading | PromptLine | LoginLine | PickerLine
 export type SectionGroup = 'app' | 'integrations' | 'agents' | 'monitors'
 export type Section = { id: string; group: string; name: string; where: string; rows: SectionRow[] }
 
 export const isSetting = <R extends object>(r: R): r is Extract<R, { key: string }> => 'key' in r
 
 type Named = { label?: string; sub?: string; note?: string }
-type RowWords = Named & { unit?: string; empty?: string; choices?: Record<string, string>; hints?: Record<string, string> }
+type RowWords = Named & { unit?: string; empty?: string; choices?: Record<string, string> }
 export type SectionWords = {
   name?: string
   where?: string
   heads?: Record<string, string | { name: string; sub?: string }>
-  fixed?: Record<string, Named & { value?: string }>
   login?: Record<string, Named>
   pickers?: Record<string, Named>
 }
@@ -110,25 +106,13 @@ export function skillChoices(r: SkillRow, value: string, installed: readonly { i
   const missing = known ? [] : [{ value, label: fill(T.skills?.missing ?? '{id} (not installed)', { id: value }) }]
   return [{ value: r.default, label: fill(T.skills?.dominus ?? '{name} (Dominus)', { name }) }, ...others, ...missing]
 }
-type RulesOptions = { author: RegExp; max?: number; maxAuthors?: number }
-export const rules = <K extends string>(key: K, actions: readonly string[], { author, max = 30, maxAuthors = 20 }: RulesOptions): RulesRow<K> => ({
-  key,
-  ...named(key),
-  type: 'rules',
-  actions: opts(key, actions).map(a => ({ ...a, sub: words(key).hints?.[a.value] ?? '' })),
-  author,
-  max,
-  maxAuthors,
-  default: [],
-})
+export const data = <K extends string, V>(key: K, def: V, check: (v: unknown) => v is V, read: (v: unknown) => V): DataRow<K, V> => ({ key, label: key, sub: '', type: 'data', default: def, check, read })
 
-type FixedDef = { fixedId: string }
 type LoginDef = { loginId: LoginId; when?: string }
 type PickerDef = { pickerId: PickerId }
-type Def = Setting | Heading | PromptLine | FixedDef | LoginDef | PickerDef
+type Def = Setting | Heading | PromptLine | LoginDef | PickerDef
 export const head = (id: string): Heading => ({ head: id })
 export const prompt = (id: PromptFile): PromptLine => ({ prompt: id })
-export const fixed = (id: string): FixedDef => ({ fixedId: id })
 export const login = (id: LoginId, when?: string): LoginDef => ({ loginId: id, ...(when ? { when } : {}) })
 export const picker = (id: PickerId): PickerDef => ({ pickerId: id })
 export const define = <D extends Def>(id: string, group: SectionGroup, rows: D[]) => ({ id, group, rows })

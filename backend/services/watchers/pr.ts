@@ -15,7 +15,7 @@ import { cleanedWorktree } from './pr-cleanup.ts'
 import { takeLock } from './pr-lock.ts'
 
 export { TAKEOVER_S, holderPath, isWatcher, takeLock } from './pr-lock.ts'
-import type { Rule } from '../../settings/rows.ts'
+import { babysitSettings } from './pr-settings.ts'
 import {
   type Emit,
   Exit,
@@ -305,53 +305,6 @@ export function prUrl(url: string): [PrGitHub | PrGitLab, number] | null {
   return p ? [forgeFor(makeForge, p.repo) as PrGitHub | PrGitLab, p.number] : null
 }
 
-const PUSHED: Record<string, string> = {
-  ask: 'its push waits for approval',
-  agent: 'approve its push yourself once it is right',
-  auto: 'its push goes out without asking',
-}
-const REBASE: Record<string, string> = {
-  off: "clean rebase off: don't rebase a branch that is only behind",
-  on: 'clean rebase on: rebase whenever the branch is behind its base',
-}
-const CONFLICT: Record<string, string> = {
-  off: 'conflicted rebase off: on a conflict abort the rebase and leave it to the user',
-  on: 'conflicted rebase on: resolve conflicts',
-}
-const rebaseLine = (words: Record<string, string>, v: string): string => (v === 'off' ? words.off : `${words.on} (${PUSHED[v] ?? PUSHED.ask})`)
-const REPLY: Record<string, string> = {
-  off: 'replies off: never propose replies, keep them for the briefing',
-  draft: 'replies drafted: propose each reply for approval',
-  agent: "replies yours to approve: propose each reply, then approve it yourself once it's right",
-  post: 'replies posted: propose each reply, it posts without asking',
-}
-
-const RULE: Record<string, string> = {
-  fix: 'address without asking',
-  ask: 'ask before fixing',
-  reply: 'reply only, no fix',
-  ignore: 'ignore, no fix and no reply',
-}
-
-function commentRules(rules: readonly Rule[]): string {
-  const known = rules.filter(r => RULE[r.action])
-  if (!known.length) return ''
-  return `comment rules, first match wins: ${known.map((r, i) => `${i + 1}. ${r.match.authors.join(' ')}: ${RULE[r.action]}`).join('; ')}`
-}
-
-export function babysitSettings(): string {
-  const s = settings()
-  return [
-    s['prBabysit.autoFix'] ? 'auto-fix on' : 'auto-fix off: ask before fixing any comment',
-    rebaseLine(REBASE, s['approvals.rebase']),
-    rebaseLine(CONFLICT, s['approvals.rebaseConflict']),
-    REPLY[s['approvals.reply']] ?? REPLY.draft,
-    commentRules(s['prBabysit.commentRules']),
-  ]
-    .filter(Boolean)
-    .join(', ')
-}
-
 export type PrState = State & { comments: Set<unknown>; resolved?: Set<unknown> }
 const SETS = ['comments', 'events'] as const
 export const UPGRADED = '_upgraded'
@@ -606,7 +559,7 @@ class Watch {
   }
 
   tellSettings(): void {
-    const now = babysitSettings()
+    const now = babysitSettings(this.forge.cli === CLI.gh ? 'github' : 'gitlab')
     if (this.args.once || now === this.said) return
     this.said = now
     this.emit('settings', now)
