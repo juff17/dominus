@@ -28,7 +28,7 @@
   "should_trigger": false
  },
  {
-  "query": "watch the CI on my MR !482 and rebase it if main moves",
+  "query": "watch the CI on my PR !482 and rebase it if main moves",
   "should_trigger": false
  },
  {

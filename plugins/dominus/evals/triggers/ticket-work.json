@@ -12,7 +12,7 @@
   "should_trigger": true
  },
  {
-  "query": "pick up https://acme.atlassian.net/browse/PAY-88 and get it ready for an MR",
+  "query": "pick up https://acme.atlassian.net/browse/PAY-88 and get it ready for a PR",
   "should_trigger": true
  },
  {
@@ -44,7 +44,7 @@
   "should_trigger": false
  },
  {
-  "query": "babysit my MR for ENG-412 until it merges",
+  "query": "babysit my PR for ENG-412 until it merges",
   "should_trigger": false
  }
 ]

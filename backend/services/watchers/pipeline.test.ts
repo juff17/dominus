@@ -90,7 +90,7 @@ describe('the target', () => {
     for (const text of ['', 'main', 'https://github.com/o/app', 'github.com/app@main', 'gitlab.com/grp/app@', 'https://gitlab.com/grp/app/-/jobs/5', 'github.com/o/app@main extra words']) {
       assert.throws(() => parseTarget(text), (e: unknown) => e instanceof SetupError, text)
     }
-    for (const url of ['https://github.com/o/app/pull/4', 'https://gitlab.com/grp/app/-/merge_requests/9']) assert.throws(() => parseTarget(url), /is a PR or MR, not a pipeline: watch it with \/pr-babysit/)
+    for (const url of ['https://github.com/o/app/pull/4', 'https://gitlab.com/grp/app/-/merge_requests/9']) assert.throws(() => parseTarget(url), /is a PR, not a pipeline: watch it with \/pr-babysit/)
   })
 })
 
@@ -150,7 +150,7 @@ describe('--once against a fake gh and glab', () => {
   test('setup problems and a refused token end with one line and exit 2', async () => {
     b.routes({ ...glRoutes('running', undefined, null), [`${GL}/pipelines?ref=gone&order_by=id&sort=desc&per_page=1`]: [] })
     for (const [target, want] of [
-      ['https://github.com/o/app/pull/4', '[setup] https://github.com/o/app/pull/4 is a PR or MR'],
+      ['https://github.com/o/app/pull/4', '[setup] https://github.com/o/app/pull/4 is a PR'],
       ['gitlab.com/grp/app@gone', '[setup] no pipeline on gone in gitlab.com/grp/app'],
       ['https://gitlab.com/grp/app/-/pipelines/404', '[setup] cannot read the pipeline on gitlab.com through glab: HTTP 404'],
     ]) {
@@ -289,7 +289,7 @@ describe('a watch over several polls', () => {
     assert.ok(!b.paths().some(p => p[2] === `${GL}/pipelines/901`))
   })
 
-  test('a newer push to the MR ends the watch of its old pipeline and withdraws only that pipeline’s waiting approvals', async () => {
+  test('a newer push to the PR ends the watch of its old pipeline and withdraws only that pipeline’s waiting approvals', async () => {
     const mrPipe = (latest: number, sha: string) => ({
       ...glRoutes('manual', [glJob(13, 'deploy:prod', 'deploy', 'manual')]),
       [`${GL}/pipelines/900`]: { id: 900, status: 'manual', ref: 'feat', sha: SHA, web_url: GL_URL },

@@ -1,7 +1,7 @@
 ---
 name: review
 description: >
-  Review a ticket's branch, a PR or MR, or a branch. Runs the installed
+  Review a ticket's branch, a PR, or a branch. Runs the installed
   pr-review-toolkit, then checks coding standards, comment quality, the
   implicit state machine of the change and tenant isolation, as far as the
   diff calls for them. With --fix it fixes what it finds as local commits.
@@ -21,7 +21,7 @@ adds the checks it lacks, each in `references/`.
 
 ## The prompt
 
-`/dominus:review <ticket link | PR/MR link | branch> [--fix|--feedback]`
+`/dominus:review <ticket link | PR link | branch> [--fix|--feedback]`
 
 Started from the ticket board, the prompt holds the ticket's facts, then a
 `From the hub:` line with the hub's instructions for working with it and the
@@ -44,7 +44,7 @@ after `Repo:`, is the worktree of the ticket's existing branch, which the hub
 found and started you in: it is the branch to review, and the worktree step
 2 wants.
 
-Started on its own on a PR or MR you're asked to review (Settings › PRs ›
+Started on its own on a PR you're asked to review (Settings › PRs ›
 Start on review requests), the prompt is the PR link with `--feedback`, then
 `Repo:` and a `Worktree:` the hub made detached at the PR's head. That
 session is read-only: editing files, committing and pushing are denied, so
@@ -162,7 +162,7 @@ Then ask one AskUserQuestion:
   ticket.
 - With `--feedback`, change no code. Nothing reaches the PR except comments
   the user approved, or let you approve in Settings > Approvals.
-- Never push, open an MR, or post a review yourself.
+- Never push, open a PR, or post a review yourself.
 - Ask every question through AskUserQuestion. The session runs in the
   background, so a question in plain text may never be seen.
 - Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:

@@ -24,7 +24,6 @@ const isDir = (path: string): boolean => {
   }
 }
 
-const noun = (f: Pick<Repo, 'kind'>): string => (f.kind === 'github' ? 'PR' : 'MR')
 
 async function repoOf(cx: Caller, wt: string, remote: string, forge: unknown): Promise<Repo> {
   const url = await git(cx, wt, 'remote', 'get-url', '--', remote)
@@ -118,7 +117,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const plan = { worktree: wt, remote, branch, local: branch, base, from, lease, head, commits, checks, removes: [] }
   return {
     kind: 'open',
-    ...headed({ subject: subjectOf(branch, prOf(f, branch)), action: `Open ${noun(f)}`, detail: title }),
+    ...headed({ subject: subjectOf(branch, prOf(f, branch)), action: 'Open PR', detail: title }),
     key: 'open',
     pr: prOf(f, branch),
     ...plan,
@@ -158,7 +157,7 @@ async function create(cx: Sender, f: Repo, p: Stored): Promise<string> {
       ? await send(cx, f, `repos/${f.project}/pulls`, 'POST', { title, head: branch, base, body })
       : await send(cx, f, `${proj(f)}/merge_requests`, 'POST', { title, source_branch: branch, target_branch: base, description: body })
   const url = str(rec(made).html_url || rec(made).web_url)
-  if (!url) throw new Error(`${f.cli} answered without the ${noun(f)}'s link`)
+  if (!url) throw new Error(`${f.cli} answered without the PR's link`)
   return url
 }
 
@@ -184,7 +183,7 @@ async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
   try {
     url = await create(cx, f, p)
   } catch (e) {
-    throw new Error(`Pushed ${branch}, but the ${noun(f)} wasn't opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
+    throw new Error(`Pushed ${branch}, but the PR wasn't opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
   }
   const n = Array.isArray(p.commits) ? p.commits.length : 0
   return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}`, extra: { url, head } }

@@ -4,7 +4,7 @@
   "should_trigger": true
  },
  {
-  "query": "keep an eye on my MR !482 on gitlab, the pipeline takes like 3 hours",
+  "query": "keep an eye on my PR !482 on gitlab, the pipeline takes like 3 hours",
   "should_trigger": true
  },
  {

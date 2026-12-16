@@ -29,7 +29,7 @@ With `Folder:`, look for that branch in each git repo under the folder, up
 to three levels down. Of several, take the one with a worktree, else the one
 with the newest commit. If none turns up, ask with AskUserQuestion.
 
-For a PR or MR link, take its head branch and base from `gh pr view` or
+For a PR link, take its head branch and base from `gh pr view` or
 `glab mr view`. For a branch, compare it with `origin/<default>`.
 
 ## Say what you found

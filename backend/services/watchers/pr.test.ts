@@ -631,7 +631,7 @@ describe('the command against a fake gh and glab', () => {
     const c = capture()
     assert.equal(await main([GH_URL, '-C', clone, '--once'], { write: c.write }), 2)
     assert.deepEqual(c.lines, [`[setup] ${clone} has no git remote for github.com/u/gad. Run from a clone of that repo, or pass -C <path>.`])
-    for (const url of ['https://github.com/u/gad/pulls', 'https://gitlab.com/a/b/merge_requests/1', 'not a url']) assert.deepEqual(await cli(url, '--once'), [2, [`[setup] not a PR or MR URL: ${url}`]])
+    for (const url of ['https://github.com/u/gad/pulls', 'https://gitlab.com/a/b/merge_requests/1', 'not a url']) assert.deepEqual(await cli(url, '--once'), [2, [`[setup] not a PR URL: ${url}`]])
     await assert.rejects(main([GH_URL], { write: () => {} }), (e: unknown) => e instanceof Usage && e.code === 2 && e.text.includes('--session is required unless --once'))
   })
 

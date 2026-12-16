@@ -64,7 +64,7 @@ test('a folder is its file manager window, an editor its folder’s window', () 
   assert.ok(!folderTarget('', 'Dolphin', '/home/u').is(win('')))
 })
 
-test("a page is the browser's window showing its ticket, MR or PR", () => {
+test("a page is the browser's window showing its ticket or PR", () => {
   assert.deepEqual(pageHints('https://acme.atlassian.net/browse/ENG-412'), ['[ENG-412]'])
   assert.deepEqual(pageHints('https://acme.atlassian.net/jira/software/projects/ENG/boards/8?selectedIssue=ENG-9'), ['[ENG-9]'])
   assert.deepEqual(pageHints('https://gitlab.com/platform/api/-/merge_requests/512'), ['!512'])

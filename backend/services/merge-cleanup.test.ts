@@ -76,7 +76,13 @@ describe('babysit worktree', () => {
     assert.match(worktreeLine(o), /worktree .*babysit-7 and branch babysit-PR7 removed/)
   })
 
-  test('a GitLab MR\'s babysit branch is babysit-MR<n>', () => {
+  test('a GitLab PR’s babysit branch is babysit-PR<n>', () => {
+    const b = babysat('s1', 'babysit-PR7')
+    const { w } = world({ worktree: true })
+    assert.deepEqual(cleanBabysitWorktree({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-PR7' })
+  })
+
+  test('a GitLab babysit branch named before the rename, babysit-MR7, is still cleaned up', () => {
     const b = babysat('s1', 'babysit-MR7')
     const { w } = world({ worktree: true })
     assert.deepEqual(cleanBabysitWorktree({ ...PR, forge: 'gl' }, b.path, w), { kind: 'removed', worktree: b.worktree, branch: 'babysit-MR7' })

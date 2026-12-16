@@ -89,7 +89,8 @@ export function cleanBabysitWorktree(pr: MergedPr, path: string, w: WorktreeWorl
   return withLockSync(`${path}.cleanup.lock`, { staleMs: LOCK_STALE_MS, log: w.log }, () => cleanLocked(pr, path, w))
 }
 
-const babysitBranch = (pr: Pick<MergedPr, 'forge' | 'number'>): string => `babysit-${pr.forge === 'gl' ? 'MR' : 'PR'}${pr.number}`
+const babysitBranch = (pr: Pick<MergedPr, 'number'>): string => `babysit-PR${pr.number}`
+const isBabysitBranch = (branch: string, pr: Pick<MergedPr, 'forge' | 'number'>): boolean => branch === babysitBranch(pr) || (pr.forge === 'gl' && branch === `babysit-MR${pr.number}`)
 
 function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutcome {
   const notes = loadNotes(path)
@@ -99,7 +100,7 @@ function cleanLocked(pr: MergedPr, path: string, w: WorktreeWorld): WorktreeOutc
   if (notes.cleanup === 'removed') return { kind: 'removed', worktree, branch: babysitBranch(pr) }
   const ours = basename(worktree) === `babysit-${pr.number}` && dirname(worktree) === join(clone, '.claude', 'worktrees')
   const branch = ours && isDir(worktree) ? listedBranch(w.git, clone, worktree) : null
-  if (!branch || branch !== babysitBranch(pr)) {
+  if (!branch || !isBabysitBranch(branch, pr)) {
     w.log.info('babysit worktree skipped', { id: pr.url, path: worktree, why: ours ? 'not a babysit worktree now' : 'not made by babysit' })
     return { kind: 'none' }
   }

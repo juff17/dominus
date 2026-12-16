@@ -21,7 +21,7 @@ const gl = (o: Partial<Mine> = {}): Mine => ({ forge: 'gl', host: 'gitlab.com', 
 const pipeRow = (target: string, group = 'watching') => ({ kind: 'pipe', group, pipeTarget: target, url: '', pr: null }) as unknown as RunRow
 const prRow = (url: string, head = '', group = 'watching') => ({ kind: 'pr', group, pipeTarget: '', url, pr: head ? { head } : null }) as unknown as RunRow
 
-test('your GitLab pipelines: not scheduled, not a parent’s child, not another user’s; an MR’s names its number', () => {
+test('your GitLab pipelines: not scheduled, not a parent’s child, not another user’s; a PR’s names its number', () => {
   const list = [
     { id: 5, status: 'running', source: 'push', ref: 'feat', web_url: 'https://gitlab.com/acme/api/-/pipelines/5', created_at: ago(2), user: { username: 'Jo' } },
     { id: 6, status: 'success', source: 'merge_request_event', ref: 'refs/merge-requests/12/head', web_url: 'https://gitlab.com/acme/api/-/pipelines/6', created_at: ago(3), user: { username: 'jo' } },
@@ -79,7 +79,7 @@ test('it watches what runs, is fresh, is new to it and nothing watches yet', () 
   assert.equal(toWatch([gl()], { ...c, running: [pipeRow('https://gitlab.com/acme/api/-/pipelines/1', 'ended')] }).length, 1)
 })
 
-test('a babysat PR’s pipeline is the babysitter’s: its MR’s, or its branch’s', () => {
+test('a babysat PR’s pipeline is the babysitter’s: its PR’s, or its branch’s', () => {
   const c = { running: [prRow('https://gitlab.com/acme/api/-/merge_requests/12', 'feat')], prs: [], started: new Set<string>(), now: NOW }
   assert.equal(toWatch([gl({ pr: 12 })], c).length, 0)
   assert.equal(toWatch([gl({ ref: 'feat' })], c).length, 0)

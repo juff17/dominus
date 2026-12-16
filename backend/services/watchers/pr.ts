@@ -704,8 +704,8 @@ function spec(): Spec {
   const stuck = s['prBabysit.stuckAfter']
   return {
     prog: COMMAND,
-    description: 'Watch a GitHub PR or GitLab MR and print one line per event worth acting on.',
-    positionals: [{ dest: 'url', help: 'PR or MR URL' }],
+    description: 'Watch a GitHub or GitLab PR and print one line per event worth acting on.',
+    positionals: [{ dest: 'url', help: 'PR URL' }],
     options: [
       { flags: ['-C'], dest: 'cwd', dflt: '.', help: 'local clone of the PR\'s repo (default: .)' },
       { flags: ['--interval'], dest: 'interval', int: true, dflt: interval, help: `seconds between polls (default ${interval}, from Settings)` },
@@ -751,7 +751,7 @@ export async function main(argv: readonly string[], deps: PrDeps): Promise<numbe
   try {
     const parsedUrl = deps.parseUrl ? deps.parseUrl(args.url) : prUrl(args.url)
     if (!parsedUrl) {
-      emit('setup', `not a PR or MR URL: ${args.url}`)
+      emit('setup', `not a PR URL: ${args.url}`)
       return 2
     }
     const [forge, n] = parsedUrl

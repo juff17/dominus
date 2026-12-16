@@ -4,7 +4,7 @@ description: >
   Work one ticket from the user's tracker through to a local commit: read
   it, find the one repo it belongs in, work on a branch named for the
   ticket, plan, build and test the change there, commit it locally, then
-  propose opening its MR or PR for the user to approve. Use when a prompt
+  propose opening its PR for the user to approve. Use when a prompt
   from the desktop app's Tickets screen holds `/dominus:ticket-work <link>`
   and a block of ticket facts (Ticket, Link, Site, Status, Board, and Repo
   or Folder), or when the user asks to "work on ENG-412", "pick up this
@@ -135,12 +135,12 @@ In that worktree only:
 ## 4. Finish
 
 Report in a few bullets: what changed, how it was tested, and the branch and
-worktree path. Then propose the MR or PR as `references/forge.md` says, tell
+worktree path. Then propose the PR as `references/forge.md` says, tell
 the user it's waiting in the desktop app's Approvals, and wait for it with
 `wait_for_proposal`. On a rejection ask one AskUserQuestion:
 
 - **Header**: "Rejected"
-- **Question**: "The MR for ENG-412 was rejected. What next?"
+- **Question**: "The PR for ENG-412 was rejected. What next?"
 - **Options**: "Walk me through the changes", "Stop".
 
 **Walk me through the changes**: go through `git diff origin/<default>...HEAD`
@@ -152,7 +152,7 @@ it again. **Stop**: say the branch and worktree path, and stop.
 - Never work in more than one repo, or outside the worktree from step 2.
 - Never use `git stash`; the stash is shared by every worktree of the repo.
 - Asked in chat, there's no `From the hub:` line, so its rules hold here
-  too: the MR or PR is proposed with `propose_open`, never pushed or opened
+  too: the PR is proposed with `propose_open`, never pushed or opened
   yourself, a comment on the ticket is proposed with `propose_jira`, and
   every question goes through AskUserQuestion.
 - Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:

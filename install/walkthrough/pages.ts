@@ -84,7 +84,7 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
   const typed = (await ask.input({ message: 'Default folder for new agents', default: now.folder || DEFAULT_FOLDER, validate: folderOk })).trim()
 
   screen.page(++n, of, [
-    'Monitors read your PRs, MRs and pipelines, and the approvals you give go out, through gh for',
+    'Monitors read your PRs and pipelines, and the approvals you give go out, through gh for',
     'GitHub and glab for GitLab. The review checks the login for each one you pick. A GitHub',
     'Enterprise or self-managed GitLab host goes in Settings › GitHub or Settings › GitLab.',
   ])

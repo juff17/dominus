@@ -59,7 +59,7 @@ test('GitHub checks: none, all canceled, and a status still pending', () => {
   assert.deepEqual(githubPipeline(status), { state: 'running', job: '', done: 0, total: 1 })
 })
 
-test('GitLab: the lists, then each MR’s detail, approvals, threads and jobs', async () => {
+test('GitLab: the lists, then each PR’s detail, approvals, threads and jobs', async () => {
   const r = await forgeClient({ run: fake(), log: quiet }).fetch('gl', 'gitlab.example.com')
   assert.equal(r.ok, true)
   assert.equal(r.me, 'jl')
@@ -77,7 +77,7 @@ test('GitLab: the lists, then each MR’s detail, approvals, threads and jobs', 
   const web = prs.get('platform/web!88')!
   assert.deepEqual([web.draft, web.pipeline.state, web.branch.behind], [true, 'none', 11])
   const bump = prs.get('platform/api!520')!
-  assert.deepEqual([bump.mine, bump.review, bump.asked], [false, true, true], 'GitLab lists the MRs you review, so each is asked')
+  assert.deepEqual([bump.mine, bump.review, bump.asked], [false, true, true], 'GitLab lists the PRs you review, so each is asked')
   assert.deepEqual(bump.pipeline, { state: 'running', job: '', done: 1, total: 3 })
 })
 
@@ -93,7 +93,7 @@ test('GitHub: each PR carries a mark that moves with what was read, as a new com
   assert.equal(after.get('jl/gad#77'), before.get('jl/gad#77'))
 })
 
-test('GitLab: a refresh reuses an unchanged MR’s approvals, threads and finished jobs, until they’re too old', async () => {
+test('GitLab: a refresh reuses an unchanged PR’s approvals, threads and finished jobs, until they’re too old', async () => {
   const dir = mkdtempSync(join(tmpdir(), 'forge-calls-'))
   try {
     const file = join(dir, 'calls')
@@ -227,7 +227,7 @@ test('GitHub: PRs opened by a watched name come from a search in your repos, fla
   assert.equal(asked.length, 1, 'only your own name searches nothing more')
 })
 
-test('GitLab: MRs opened by a watched name are read per project, and a project that fails is skipped', async () => {
+test('GitLab: PRs opened by a watched name are read per project, and a project that fails is skipped', async () => {
   const paths: string[] = []
   const mr = { iid: 9, project_id: 4, web_url: 'https://gitlab.example.com/platform/api/-/merge_requests/9', author: { username: 'renovate-bot' }, references: { full: 'platform/api!9' } }
   const runner: Runner = async args => {

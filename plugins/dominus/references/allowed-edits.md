@@ -5,7 +5,7 @@ You may change code, but only in the branch's worktree.
 - Commit each fix, or each group of related fixes, on the branch in the
   repo's commit style.
 - After each fix, re-run the tests and lint it touches.
-- Never push, open an MR or rewrite history. The user decides when the
+- Never push, open a PR or rewrite history. The user decides when the
   work leaves the machine.
 - Where the repo has no pattern of its own, follow
   `${CLAUDE_PLUGIN_ROOT}/references/standards.md`.

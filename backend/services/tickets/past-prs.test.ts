@@ -27,7 +27,7 @@ test('a live session, a ticket that has a PR and a host that failed are left alo
   assert.deepEqual(unmatched(links, ['ENG-1'], world({ hosts: [{ ...gitlab, ok: false } as HostResult] })), [])
 })
 
-test('a GitLab MR is looked up by source branch and read with its state and repo', () => {
+test('a GitLab PR is looked up by source branch and read with its state and repo', () => {
   assert.equal(branchPath(place, 'feat/x'), 'projects/grp%2Fsub%2Fapi/merge_requests?scope=created_by_me&state=all&source_branch=feat%2Fx')
   assert.deepEqual(marksIn(place, 'ENG-1-x', [mr, { ...mr, iid: 10, source_branch: 'other' }], 5), [
     { forge: 'gl', host: 'git.acme.io', repo: 'grp/sub/API', number: 9, url: mr.web_url, title: 'T', ref: '!9', state: 'merged', at: Date.parse(mr.created_at) },

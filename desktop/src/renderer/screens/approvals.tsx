@@ -208,10 +208,9 @@ function Names({ work, order }: { work: Work; order: NameField[] }) {
       </span>
     )
   }
-  const mr = isGitlab(work) ? 'MR' : 'PR'
   const tree = worktreeName(work)
   const chips = {
-    mr: work.mr ? chip(mr, mrName(work.mr), { url: work.mr.url || undefined }) : chip(mr, work.branch ? 'none yet' : 'none', { dim: true }),
+    mr: work.mr ? chip('PR', mrName(work.mr), { url: work.mr.url || undefined }) : chip('PR', work.branch ? 'none yet' : 'none', { dim: true }),
     ticket: chip('TICKET', work.ticket || 'none', { dim: !work.ticket }),
     branch: chip('BRANCH', work.branch ? (work.base ? `${work.branch} → ${work.base}` : work.branch) : 'none', { mono: !!work.branch, dim: !work.branch }),
   }
@@ -425,7 +424,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         )}
         {p.pr?.url && !p.comment && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
-            {p.pr.isPipeline ? 'Pipeline ↗' : `${isGitlab(p.pr) ? 'MR' : 'PR'} ↗`}
+            {p.pr.isPipeline ? 'Pipeline ↗' : 'PR ↗'}
           </button>
         )}
         {p.notice ? (
@@ -477,10 +476,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
               </div>
             </div>
           )}
-          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} mr={isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
+          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
           {p.open && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span class="lbl">{isGitlab(p.pr ?? {}) ? 'MR' : 'PR'} into {p.open.base}</span>
+              <span class="lbl">PR into {p.open.base}</span>
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
@@ -593,7 +592,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
 type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: boolean }
 type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
 
-function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Comment; cwd?: string; mr: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
+function Place({ comment: c, cwd, body, isEditable, setBody }: { comment: Comment; cwd?: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
   const lines = c.around ?? []
   const at = lines.findIndex(l => l.at)
   const row = (l: ContextLine, i: number) => (
@@ -617,7 +616,7 @@ function Place({ comment: c, cwd, mr, body, isEditable, setBody }: { comment: Co
         </button>
         {c.url && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(c.url as string).then(opened)}>
-            Open line in {mr} ↗
+            Open line in PR ↗
           </button>
         )}
       </div>

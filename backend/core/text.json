@@ -144,7 +144,7 @@
       },
       "gitlab": {
         "name": "GitLab",
-        "where": "Where MRs and pipelines come from, read with the glab CLI and its own login",
+        "where": "Where PRs and pipelines come from, read with the glab CLI and its own login",
         "heads": {
           "reading": "Reading",
           "login": "Login"
@@ -231,11 +231,11 @@
       },
       "newAgent.task.merge": {
         "label": "Before merging into main",
-        "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR/MR**: commits, then proposes a PR or MR for you to approve in Approvals",
+        "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR**: commits, then proposes a PR for you to approve in Approvals",
         "choices": {
           "ask": "ask",
           "never": "never merge",
-          "pr": "open PR/MR"
+          "pr": "open PR"
         }
       },
       "newAgent.task.sandbox": {
@@ -292,7 +292,7 @@
       },
       "prBabysit.removeWorktree": {
         "label": "Remove the worktree after a merge",
-        "sub": "**On**: once the PR or MR merges, removes the watcher's own worktree and its local branch when nothing in it is unsaved, and asks you when something is\n**Off**: leaves the worktree for you to remove"
+        "sub": "**On**: once the PR merges, removes the watcher's own worktree and its local branch when nothing in it is unsaved, and asks you when something is\n**Off**: leaves the worktree for you to remove"
       },
       "prBabysit.autoFix": {
         "label": "Auto-fix review comments",
@@ -351,8 +351,8 @@
         }
       },
       "approvals.open": {
-        "label": "Open a ticket's PR or MR",
-        "sub": "Push a ticket's branch and open its PR or MR, under your name",
+        "label": "Open a ticket's PR",
+        "sub": "Push a ticket's branch and open its PR, under your name",
         "choices": {
           "ask": "ask me",
           "agent": "agent decides",
@@ -361,16 +361,16 @@
       },
       "approvals.groupBy": {
         "label": "Name groups by",
-        "sub": "Approvals groups by repo, then by the work. The first name the work has is its heading, and the next one shows under it. No MR yet falls back to the ticket, and no ticket to the branch.",
+        "sub": "Approvals groups by repo, then by the work. The first name the work has is its heading, and the next one shows under it. No PR yet falls back to the ticket, and no ticket to the branch.",
         "choices": {
-          "mr": "MR",
+          "mr": "PR",
           "ticket": "Ticket",
           "branch": "Branch"
         }
       },
       "approvals.requireViewed": {
         "label": "View every file before a push",
-        "sub": "**On**: a push, or opening a PR or MR, can be approved only once every changed file is ticked Viewed.\n**Off**: it can be approved right away, and the Viewed ticks are optional"
+        "sub": "**On**: a push, or opening a PR, can be approved only once every changed file is ticked Viewed.\n**Off**: it can be approved right away, and the Viewed ticks are optional"
       },
       "approvals.worktree": {
         "label": "Delete a worktree with unsaved work",
@@ -468,11 +468,11 @@
       },
       "todo.handoff.merge": {
         "label": "Before merging into main",
-        "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR/MR**: commits, then proposes a PR or MR for you to approve in Approvals",
+        "sub": "Only for agents in their own worktree\n**Ask**: commits, then asks whether to merge and later whether to remove the worktree\n**Never merge**: commits and tells you, and you merge it yourself\n**Open PR**: commits, then proposes a PR for you to approve in Approvals",
         "choices": {
           "ask": "ask",
           "never": "never merge",
-          "pr": "open PR/MR"
+          "pr": "open PR"
         }
       },
       "todo.handoff.sandbox": {
@@ -512,7 +512,7 @@
       },
       "hub.closeMerged": {
         "label": "Close sessions once their PRs merge",
-        "sub": "**On**: closes a session once every PR or MR on its branch has merged, as soon as it's idle. Its worktree and branch stay.\n**Off**: sessions stay open"
+        "sub": "**On**: closes a session once every PR on its branch has merged, as soon as it's idle. Its worktree and branch stay.\n**Off**: sessions stay open"
       },
       "hub.closeFiled": {
         "label": "Close ticket writers once their ticket is filed",
@@ -588,11 +588,11 @@
       },
       "monitors.gitlab": {
         "label": "Read GitLab",
-        "sub": "**On**: asks GitLab for MRs and pipelines\n**Off**: hides its hosts but keeps them"
+        "sub": "**On**: asks GitLab for PRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
       "monitors.reviewAgents": {
         "label": "Start on review requests",
-        "sub": "A read-only review agent for each PR or MR you're asked to review, once. Its comments wait in Approvals, and it uses Tickets' reviewer model and effort."
+        "sub": "A read-only review agent for each PR you're asked to review, once. Its comments wait in Approvals, and it uses Tickets' reviewer model and effort."
       },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
@@ -600,7 +600,7 @@
       },
       "monitors.gitlabHosts": {
         "label": "GitLab hosts",
-        "sub": "The hosts MRs and pipelines are read from"
+        "sub": "The hosts PRs and pipelines are read from"
       },
       "monitors.githubPoll": {
         "label": "Read GitHub's PRs every",
@@ -608,8 +608,8 @@
         "unit": "seconds"
       },
       "monitors.gitlabPoll": {
-        "label": "Read GitLab's MRs every",
-        "sub": "Dominusd asks again on its own, so a monitor can start on a new MR, and a babysit sees its MR change",
+        "label": "Read GitLab's PRs every",
+        "sub": "Dominusd asks again on its own, so a monitor can start on a new PR, and a babysit sees its PR change",
         "unit": "seconds"
       },
       "monitors.watch": {
@@ -634,7 +634,7 @@
       },
       "monitors.autoStart": {
         "label": "Start a PR monitor on new PRs",
-        "sub": "Each PR or MR opened by someone below gets a monitor once, and so do their open ones younger than the age below"
+        "sub": "Each PR opened by someone below gets a monitor once, and so do their open ones younger than the age below"
       },
       "monitors.autoStartAuthors": {
         "label": "Opened by",
@@ -1130,7 +1130,7 @@
       "notAnImage": "Send a PNG, JPEG, GIF or WebP image.",
       "noteGone": "That note is gone.",
       "pipelineGone": "That pipeline is gone.",
-      "prGone": "Not in your PRs and MRs: {url}",
+      "prGone": "Not in your PRs: {url}",
       "refreshed": "Refreshed {n} hosts, {bad} failed.",
       "loginIn": "{cli} is logged in to {host} as {account}.",
       "loginInNoName": "{cli} is logged in to {host}.",

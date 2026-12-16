@@ -14,7 +14,7 @@ process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'proposals-review-'
 
 const URL = 'https://github.com/u/gad/pull/91'
 const GL_URL = 'https://gitlab.com/g/gad/-/merge_requests/5'
-const MR = 'projects/g%2Fgad/merge_requests/5'
+const GL_PR = 'projects/g%2Fgad/merge_requests/5'
 const who = { session: 'review-91', pane: '', tmux: '' }
 
 const noFetch: Fetch = async () => {
@@ -57,13 +57,13 @@ test('side old is the old file’s line', async () => {
 
 test('a GitLab comment posts on the diff it was read on, not the newest', async () => {
   const read = { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }
-  const b = box({ [MR]: { sha: 'h1', diff_refs: read } })
+  const b = box({ [GL_PR]: { sha: 'h1', diff_refs: read } })
   const p = await b.propose({ prUrl: GL_URL, path: 'a.py', line: 7, body: 'Off by one?' })
   assert.deepEqual(p.comment, { path: 'a.py', line: 7, side: 'RIGHT', sha: 'h1', refs: read })
-  b.forge.serve({ [MR]: { sha: 'h2', diff_refs: { base_sha: 'b1', start_sha: 's1', head_sha: 'h2' } } })
+  b.forge.serve({ [GL_PR]: { sha: 'h2', diff_refs: { base_sha: 'b1', start_sha: 's1', head_sha: 'h2' } } })
   b.forge.reset()
   await b.approve(p)
-  assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${MR}/discussions`]])
+  assert.deepEqual(b.forge.paths(), [['glab', 'POST', `${GL_PR}/discussions`]])
   const [post] = b.forge.posts()
   assert.deepEqual(post.fields, {})
   assert.deepEqual(post.json, {
@@ -75,7 +75,7 @@ test('a GitLab comment posts on the diff it was read on, not the newest', async 
 test('a GitLab comment on a kept line names both its lines and a renamed file’s old path', async () => {
   const read = { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }
   const diff = '@@ -10,4 +12,5 @@ def f():\n ctx = 1\n-old = 2\n+new = 2\n+more = 3\n keep = 4\n'
-  const b = box({ [MR]: { sha: 'h1', diff_refs: read }, [`${MR}/diffs?per_page=100&page=1`]: [{ old_path: 'old.py', new_path: 'a.py', diff }] })
+  const b = box({ [GL_PR]: { sha: 'h1', diff_refs: read }, [`${GL_PR}/diffs?per_page=100&page=1`]: [{ old_path: 'old.py', new_path: 'a.py', diff }] })
   const p = await b.propose({ prUrl: GL_URL, path: 'a.py', line: 15, body: 'Why keep this?' })
   const c = p.comment as Record<string, unknown>
   assert.deepEqual([c.lines, c.old_path, c.new_path], [[12, 15], 'old.py', 'a.py'], 'keep = 4: old line 12, new line 15')
@@ -85,10 +85,10 @@ test('a GitLab comment on a kept line names both its lines and a renamed file’
     ['old_path', 'new_path', 'old_line', 'new_line'].map(k => position[k]),
     ['old.py', 'a.py', 12, 15],
   )
-  b.forge.serve({ [`${MR}/diffs?per_page=100&page=1`]: { _exit: 1, _stderr: 'HTTP 404: Not Found' } })
+  b.forge.serve({ [`${GL_PR}/diffs?per_page=100&page=1`]: { _exit: 1, _stderr: 'HTTP 404: Not Found' } })
   const q = await b.propose({ prUrl: GL_URL, path: 'a.py', line: 15, body: 'Still fine?' })
   assert.equal('lines' in (q.comment as Record<string, unknown>), false)
-  b.forge.serve({ [`${MR}/diffs?per_page=100&page=1`]: [{ old_path: 'b.py', new_path: 'b.py', diff }] })
+  b.forge.serve({ [`${GL_PR}/diffs?per_page=100&page=1`]: [{ old_path: 'b.py', new_path: 'b.py', diff }] })
   assert.deepEqual(Object.keys((await b.propose({ prUrl: GL_URL, path: 'a.py', line: 15, body: 'x' })).comment as object).sort(), ['line', 'path', 'refs', 'sha', 'side'])
 })
 
@@ -136,19 +136,19 @@ test('a comment needs its place', async () => {
   assert.deepEqual(b.forge.calls, [], 'nothing asked of the forge for a bad request')
 })
 
-test('a GitLab MR with no diff refs yet is not proposed', async () => {
-  const b = box({ [MR]: { sha: 'h1', diff_refs: { base_sha: 'b1', start_sha: null, head_sha: 'h1' } } })
+test('a GitLab PR with no diff refs yet is not proposed', async () => {
+  const b = box({ [GL_PR]: { sha: 'h1', diff_refs: { base_sha: 'b1', start_sha: null, head_sha: 'h1' } } })
   await assert.rejects(b.propose({ prUrl: GL_URL, path: 'a.py', line: 1, body: 'x' }), (e: unknown) => e instanceof ProposeError && e.type === 'forge-failed' && /no diff refs/.test(e.message))
 })
 
 test('a proposal that names no version of the diff is not posted', async () => {
   const b = box({})
   const p = { id: 'p1', kind: 'comment', status: 'pending', at: 1, session: 's', title: '', key: '', body: 'x', comment: { path: 'a.py', line: 1, side: 'RIGHT' }, pr: { key: 'gitlab.com/g/gad#5', url: GL_URL, number: 5, forge: 'gitlab', repo: 'gad', ref: '!5' } }
-  await assert.rejects(b.approve(p), /names no version of the MR's diff/)
+  await assert.rejects(b.approve(p), /names no version of the PR's diff/)
   assert.deepEqual(b.forge.posts(), [])
 })
 
-test('commentLink: the line in the PR diff on GitHub, the file or kept line in the MR diff on GitLab', () => {
+test('commentLink: the line in the PR diff on GitHub, the file or kept line on GitLab', () => {
   const sha256 = createHash('sha256').update('src/a.py').digest('hex')
   const sha1 = createHash('sha1').update('src/a.py').digest('hex')
   assert.equal(commentLink({ pr: { url: `${URL}/files` }, comment: { path: 'src/a.py', line: 4, side: 'RIGHT' } }), `${URL}/files#diff-${sha256}R4`)
@@ -172,13 +172,13 @@ test('excerpt: the comment’s line and three either side, within its hunk', () 
   assert.equal(excerpt(diff, 30, 'RIGHT'), null)
 })
 
-test('a comment keeps the lines around it, from the PR’s patch or the MR’s diff', async () => {
+test('a comment keeps the lines around it, from a GitHub PR’s patch or a GitLab PR’s diff', async () => {
   const patch = '@@ -1,2 +1,3 @@\n a\n+b\n c\n'
   const gh = box({ 'repos/u/gad/pulls/91': { head: { sha: 'abc' } }, 'repos/u/gad/pulls/91/files?per_page=100&page=1': [{ filename: 'x.py', patch }] })
   const p = await gh.propose({ prUrl: URL, path: 'x.py', line: 2, body: 'Why b?' })
   assert.deepEqual((p.comment as { around: unknown[] }).around.map(l => (l as { text: string }).text), ['a', 'b', 'c'])
   const read = { base_sha: 'b1', start_sha: 's1', head_sha: 'h1' }
-  const gl = box({ [MR]: { sha: 'h1', diff_refs: read }, [`${MR}/diffs?per_page=100&page=1`]: [{ old_path: 'x.py', new_path: 'x.py', diff: patch }] })
+  const gl = box({ [GL_PR]: { sha: 'h1', diff_refs: read }, [`${GL_PR}/diffs?per_page=100&page=1`]: [{ old_path: 'x.py', new_path: 'x.py', diff: patch }] })
   const q = await gl.propose({ prUrl: GL_URL, path: 'x.py', line: 2, body: 'Why b?' })
   assert.deepEqual((q.comment as { around: { at?: true }[] }).around.map(l => l.at ?? false), [false, true, false])
 })
@@ -205,13 +205,13 @@ test('a general comment waits, then posts on the PR’s conversation as edited, 
   assert.equal(post.fields.body, 'Add a test for the retry path.')
 })
 
-test('a general comment on an MR posts as a note on it', async () => {
+test('a general comment on a PR posts as a note on it', async () => {
   const b = generalBox()
   const p = await b.propose({ prUrl: GL_URL, body: 'Should archived projects show here?' })
-  assert.equal(p.title, 'Comment on the MR')
+  assert.equal(p.title, 'Comment on the PR')
   await b.approve(p)
   const [post] = b.forge.posts()
-  assert.deepEqual([post.cli, post.path, post.fields.body], ['glab', `${MR}/notes`, 'Should archived projects show here?'])
+  assert.deepEqual([post.cli, post.path, post.fields.body], ['glab', `${GL_PR}/notes`, 'Should archived projects show here?'])
 })
 
 test('a general comment needs a PR link and a body', async () => {

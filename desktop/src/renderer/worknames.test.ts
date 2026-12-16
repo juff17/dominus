@@ -12,25 +12,25 @@ test('the heading is the first name the work has in the chosen order, and the su
   assert.deepEqual(namesOf(full, ['branch', 'ticket', 'mr']), { name: 'TB-80-names', sub: 'TB-80' })
 })
 
-test('a GitHub PR is named PR!n and a GitLab MR MR!n, with or without a title', () => {
+test('a PR is named PR!n on GitHub and GitLab, with or without a title', () => {
   const order = orderOf(undefined)
   assert.equal(namesOf(work({ mr: { ref: '#9', title: '', url: '' } }), order).name, 'PR!9')
-  assert.equal(namesOf(work({ forge: 'gitlab', mr: { ref: '!9', title: 'Retry payouts', url: '' } }), order).name, 'MR!9 Retry payouts')
+  assert.equal(namesOf(work({ forge: 'gitlab', mr: { ref: '!9', title: 'Retry payouts', url: '' } }), order).name, 'PR!9 Retry payouts')
 })
 
-test('with no MR the ticket names the work, with no ticket the branch, and one name alone has no subtext', () => {
+test('with no PR the ticket names the work, with no ticket the branch, and one name alone has no subtext', () => {
   const order = orderOf(undefined)
   assert.deepEqual(namesOf(work({ ticket: 'TB-81', branch: 'TB-81-group' }), order), { name: 'TB-81', sub: 'TB-81-group' })
   assert.deepEqual(namesOf(work({ branch: 'spike/ledger' }), order), { name: 'spike/ledger', sub: '' })
 })
 
-test('an order that is not a full set of the three names falls back to MR, ticket, branch', () => {
+test('an order that is not a full set of the three names falls back to PR, ticket, branch', () => {
   assert.deepEqual(orderOf(['ticket', 'mr', 'branch']), ['ticket', 'mr', 'branch'])
   assert.deepEqual(orderOf(['ticket']), ['mr', 'ticket', 'branch'])
   assert.deepEqual(orderOf('mr'), ['mr', 'ticket', 'branch'])
 })
 
-test('proposals for one MR share a group across agents, and repos with no repo sort last', () => {
+test('proposals for one PR share a group across agents, and repos with no repo sort last', () => {
   const list = [
     { id: 'notice', agentId: null, work: work({ repo: '' }) },
     { id: 'push', agentId: 'ticket', work: work({ mr: mr42, branch: 'TB-80-names', ticket: 'TB-80', agent: 'ticket agent' }) },
@@ -47,7 +47,7 @@ test('proposals for one MR share a group across agents, and repos with no repo s
   )
 })
 
-test('a proposal from the branch before its MR was seen joins the MR group', () => {
+test('a proposal from the branch before its PR was seen joins the PR group', () => {
   const list = [
     { id: 'push', agentId: 'a', work: work({ mr: mr42, branch: 'TB-80-names' }) },
     { id: 'early', agentId: 'a', work: work({ branch: 'TB-80-names', ticket: 'TB-80' }) },

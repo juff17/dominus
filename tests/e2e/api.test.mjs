@@ -455,7 +455,7 @@ test('reject turns one down; a failing approval says why; dismiss clears it', as
   assert.equal((await post('/v1/proposals/nope/reject')).status, 404)
 })
 
-test('PRs and MRs from every host, and babysitting one', async () => {
+test('PRs from every host, and babysitting one', async () => {
   const prs = (await get('/v1/prs?refresh=true')).body
   assert.deepEqual(prs.hosts.map(h => [h.host, h.isOk]), [
     ['github.com', true],

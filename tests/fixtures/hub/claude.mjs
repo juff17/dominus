@@ -76,7 +76,7 @@ export function claudeWorld(box, base, { runner, panePid, pane, deadPid, monitor
   ])
   session('monfail', { pid: runner, statusUpdatedAt: ms(20), startedAt: ms(60) }, [
     user(30, 'babysit'),
-    assistant(29, [tool('m1', 'Monitor', { command: `${monitorCmd} fail`, description: 'MR !1 pipeline' })]),
+    assistant(29, [tool('m1', 'Monitor', { command: `${monitorCmd} fail`, description: 'PR !1 pipeline' })]),
     user(29, [result('m1', 'Monitor started (task f1, expires in 30m)')]),
     user(3, note('f1', '[failed] test:unit id=9 https://gitlab.example.com/g/r/-/jobs/9')),
     assistant(3, text('It failed.'), { stop_reason: 'end_turn' }),

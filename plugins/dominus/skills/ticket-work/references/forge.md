@@ -1,11 +1,11 @@
-# Opening the MR or PR
+# Opening the PR
 
 The branch name holds the ticket key as the tracker writes it
 (`ENG-412-retry-failed-payouts`), so Jira's development panel links the
-branch, its commits and the MR or PR to the ticket, when the site has the
+branch, its commits and the PR to the ticket, when the site has the
 GitHub or GitLab app for Jira. Put the key in the title too.
 
-1. If the branch already has an open MR or PR (`list_prs`, or
+1. If the branch already has an open PR (`list_prs`, or
    `gh pr list --head <branch>` / `glab mr list --source-branch <branch>`),
    propose a push to it with `propose_push` instead.
 2. Otherwise call `propose_open` with the worktree's absolute path, the
@@ -17,4 +17,4 @@ GitHub or GitLab app for Jira. Put the key in the title too.
    `/dominus:pr-babysit <link>`; don't start it yourself.
 
 Don't move the ticket after opening it. If the site's automation moves it
-when the MR opens, that's fine; leave it.
+when the PR opens, that's fine; leave it.

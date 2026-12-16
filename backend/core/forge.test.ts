@@ -25,7 +25,7 @@ test('splitUrl keeps a port the URL names and drops the scheme’s own', () => {
   assert.equal(splitUrl('https://gitlab.internal:99999/x/y'), null)
 })
 
-test('a PR or MR link names its forge by its path, whatever the host is called', () => {
+test('a PR link names its forge by its path, whatever the host is called', () => {
   assert.deepEqual(parsePrUrl('https://github.com/u/gad/pull/91'), { repo: GH, number: 91 })
   assert.deepEqual(parsePrUrl('https://github.com/u/gad/pull/91/files'), { repo: GH, number: 91 })
   assert.deepEqual(parsePrUrl('https://gitlab.com/grp/sub/gad/-/merge_requests/91'), { repo: GL, number: 91 })
@@ -99,7 +99,7 @@ test('a merged-results pipeline tests the head when its merge commit has the hea
   assert.equal(await testsHead(parents, 91, '', 'h1', 'h1'), true)
   assert.equal(await testsHead(parents, 91, 'refs/merge-requests/91/merge', 'm1', 'h1'), true)
   assert.equal(await testsHead(parents, 91, 'refs/merge-requests/91/train', 'm1', 'h2'), false)
-  assert.equal(await testsHead(parents, 92, 'refs/merge-requests/91/merge', 'm1', 'h1'), false, 'another MR’s pipeline')
+  assert.equal(await testsHead(parents, 92, 'refs/merge-requests/91/merge', 'm1', 'h1'), false, 'another PR’s pipeline')
   assert.equal(await testsHead(parents, 91, 'main', 'm1', 'h1'), false)
 })
 
