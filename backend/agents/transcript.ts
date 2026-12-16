@@ -19,6 +19,7 @@ export type Transcript = {
   tools: ToolCall[]
   turnEndAt: number
   ctx: number
+  baseCtx: number
   model: string
   branch: string
   monitors: Record<string, TranscriptMonitor>
@@ -37,6 +38,7 @@ export function emptyTranscript(): Transcript {
     tools: [],
     turnEndAt: 0,
     ctx: 0,
+    baseCtx: 0,
     model: '',
     branch: '',
     monitors: {},
@@ -168,7 +170,10 @@ function addToolUse(t: Transcript, b: JsonRecord, at: number): void {
 function addAssistant(t: Transcript, msg: JsonRecord, at: number, apiError = false): void {
   if (typeof msg.model === 'string' && msg.model && msg.model !== '<synthetic>') t.model = msg.model
   const u = msg.usage
-  if (isRecord(u)) t.ctx = num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens)
+  if (isRecord(u)) {
+    t.ctx = num(u.input_tokens) + num(u.cache_creation_input_tokens) + num(u.cache_read_input_tokens)
+    t.baseCtx ||= t.ctx
+  }
   const blocks: unknown[] = Array.isArray(msg.content) ? msg.content : []
   for (const b of blocks) {
     if (!isRecord(b)) continue
@@ -214,6 +219,13 @@ function addUser(t: Transcript, content: unknown, at: number): void {
   if (prompt !== null || interrupted) t.tools = []
 }
 
+function addCompaction(t: Transcript, meta: unknown): void {
+  const kept = isRecord(meta) ? num(meta.postTokens) : 0
+  if (!kept) return
+  const estimate = t.baseCtx + kept
+  t.ctx = estimate < t.ctx ? estimate : kept
+}
+
 export function addEntry(t: Transcript, entry: unknown): void {
   if (!isRecord(entry)) return
   const at = time(entry)
@@ -222,6 +234,10 @@ export function addEntry(t: Transcript, entry: unknown): void {
   if (entry.type === 'queue-operation') {
     const queued = entry.content
     if (entry.operation === 'enqueue' && typeof queued === 'string' && queued.startsWith('<task-notification>')) addNotification(t, queued, at, true)
+    return
+  }
+  if (entry.type === 'system' && entry.subtype === 'compact_boundary') {
+    addCompaction(t, entry.compactMetadata)
     return
   }
   const msg = entry.message
