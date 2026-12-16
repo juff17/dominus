@@ -30,7 +30,7 @@ const PR_ROLES = ROLES.filter((r): r is PrRole => r !== Role.Work)
 const WORDS = { review: 'monitors.reviewAgents', test: 'monitors.testAgents' } as const
 const WORST = ['failed', 'no-clone', 'started'] as const
 
-export const keyOf = (url: string, role: PrRole): string => (role === Role.Review ? url : `${url}#${role}`)
+const keyOf = (url: string, role: PrRole): string => (role === Role.Review ? url : `${url}#${role}`)
 
 export type ReviewState = { state: 'started' | 'no-clone' | 'failed'; note: string }
 
