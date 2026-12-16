@@ -9,6 +9,7 @@ import { groupWork, orderOf } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
 import { ApprovalsHead } from './approval-history.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
+import { openLink, proposalLinks, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
@@ -181,7 +182,6 @@ type PrRef = { forge?: string }
 const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
 const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
 
-const linkName = (pr: PrRef & { isPipeline?: boolean }) => (pr.isPipeline ? 'Pipeline' : pr.forge === 'jira' ? 'Jira' : 'PR')
 const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move' }
 
 const drafts = new Map<string, string>()
@@ -189,6 +189,7 @@ const marks = new Map<string, { head: string; viewed: Set<string> }>()
 
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
+  const ticketOf = useTicketOf()
   const nameOrder = orderOf(useSetting('approvals.groupBy'))
   const mustView = useSetting('approvals.requireViewed') !== false
   const { data: fetched, error, reload } = useApi<Proposal>(`/v1/proposals/${enc(id)}`)
@@ -334,12 +335,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const item = groupWork(list, nameOrder).flatMap(g => g.items).find(x => x.rows.some(r => r.id === id))
   const named = item?.work ?? work
   const crumb = item?.name ?? ''
-  const prUrl = p.comment ? undefined : p.pr?.url
-  const linkTo = p.pr ? linkName(p.pr) : ''
-  const ref = /^[#!]/.test(p.pr?.ref ?? '') ? ` ${p.pr?.ref}` : ''
   const links: MoreAction[] = [
-    ...(agent ? [{ label: 'Go to session', short: 'Go to session', sub: agent.title, icon: ICON.session, onClick: () => void openAgent(agent) }] : []),
-    ...(prUrl ? [{ label: `${linkTo}${ref}`, short: `${linkTo} ↗`, end: '↗', icon: p.pr?.isPipeline ? ICON.monitors : ICON.pr, onClick: () => openLink(prUrl) }] : []),
+    ...(agent ? [sessionLink(agent.title, () => void openAgent(agent))] : []),
+    ...(p.comment ? [] : proposalLinks(p.pr)),
+    ...(p.pr?.forge === 'jira' ? [] : ticketLinks(ticketOf(named.ticket))),
   ]
   const always: MoreAction | undefined = p.canAlways && !p.notice ? { label: 'Approve always', short: 'Approve always', sub: `This and every ${ALWAYS_NAME[p.kind] ?? p.kind} like it`, icon: ICON.approvals, disabled: busy || p.isRunning || !canApprove, onClick: () => void approve(true) } : undefined
   const where = p.pr && p.pr.forge !== 'jira' ? `${forgeOf(p.pr)} ${p.pr.project ?? p.pr.repo ?? ''}`.trim() : (agent?.title ?? '')
@@ -653,8 +652,6 @@ function FileDiff({ id, head, f, layout, root, isShut, toggle, isViewed, setView
     </section>
   )
 }
-
-const openLink = (url: string) => void D().open.url(url).then(opened)
 
 function Context({ text, pr, sha }: { text: string; pr: Proposal['pr']; sha?: string }) {
   const parts = useMemo(() => pieces(text, (path, start, end) => codeUrl(pr, sha, path, start, end)), [text, pr?.url, sha])

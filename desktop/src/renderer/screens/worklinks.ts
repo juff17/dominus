@@ -1,0 +1,34 @@
+import { D, opened, useApi } from '../api.ts'
+import { ICON } from '../ui.tsx'
+import type { MoreAction } from './moreactions.tsx'
+
+export type TicketOf = { key: string; url: string | null }
+
+export const openLink = (url: string) => void D().open.url(url).then(opened)
+
+export const sessionLink = (title: string, onClick: () => void, disabled = false): MoreAction => ({ label: 'Go to session', short: 'Go to session', sub: title, icon: ICON.session, disabled, onClick })
+
+export const webLink = (name: string, ref: string, icon: string, url: string): MoreAction => ({ label: `${name} ${ref}`.trim(), short: `${name} ↗`, end: '↗', icon, onClick: () => openLink(url) })
+
+export const ticketLinks = (tickets: readonly TicketOf[]): MoreAction[] => tickets.flatMap(({ key, url }) => (url ? [webLink('Jira', key, ICON.tickets, url)] : []))
+
+type LinkedPr = { url?: string; forge?: string; number?: string | number; ref?: string; isPipeline?: boolean }
+
+export function proposalLinks(pr: LinkedPr | null): MoreAction[] {
+  if (!pr?.url) return []
+  if (pr.forge === 'jira') return ticketLinks([{ key: String(pr.number ?? ''), url: pr.url }])
+  const ref = /^[#!]/.test(pr.ref ?? '') ? (pr.ref ?? '') : ''
+  return [pr.isPipeline ? webLink('Pipeline', ref, ICON.monitors, pr.url) : webLink('PR', ref, ICON.pr, pr.url)]
+}
+
+export function useTicketOf(): (key: string) => TicketOf[] {
+  const site = useApi<{ site: string }>('/v1/jira').data?.site.replace(/\/+$/, '')
+  return key => (key && site ? [{ key, url: `${site}/browse/${encodeURIComponent(key)}` }] : [])
+}
+
+export function useTicketsOf(agentId: string | undefined): TicketOf[] {
+  const view = useApi<{ sessions: Record<string, TicketOf>; opened: Record<string, TicketOf[]> }>(agentId ? '/v1/tickets' : null)
+  if (!agentId) return []
+  const started = view.data?.sessions?.[agentId]
+  return [...(started ? [started] : []), ...(view.data?.opened?.[agentId] ?? [])]
+}

@@ -9,6 +9,7 @@ import { MonitorGroup } from './monitorgroup.tsx'
 import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
 import { groupMax } from '../fold.ts'
 import { SideGroup } from '../sidegroup.tsx'
+import { type TicketOf, useTicketsOf } from './worklinks.ts'
 
 const GROUPS: [State, string][] = [
   ['needs', 'NEEDS YOU'],
@@ -144,7 +145,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
   const [changesOpened, setChangesOpened] = useState(tab === 'changes')
   if (tab === 'changes' && !changesOpened) setChangesOpened(true)
-  const tickets = useTicketsOf(a)
+  const tickets = useTicketsOf(a.id)
   const typer = useRef<Typer | null>(null)
   const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
   return (
@@ -279,14 +280,6 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
       }}
     />
   )
-}
-
-type TicketOf = { key: string; url: string | null }
-
-function useTicketsOf(a: Agent): TicketOf[] {
-  const view = useApi<{ sessions: Record<string, TicketOf>; opened: Record<string, TicketOf[]> }>('/v1/tickets')
-  const started = view.data?.sessions?.[a.id]
-  return [...(started ? [started] : []), ...(view.data?.opened?.[a.id] ?? [])]
 }
 
 function OpenRow({ icon, label, end, name, title, testId, onClick }: { icon: string; label: string; end?: string; name?: string; title?: string; testId?: string; onClick: () => void }) {

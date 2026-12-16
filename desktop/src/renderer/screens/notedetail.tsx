@@ -1,20 +1,24 @@
 import { type ComponentChildren, Fragment } from 'preact'
 import { useState } from 'preact/hooks'
-import { D, type Note, act, ago, currentNav, enc, go, openAgent, opened, useLive } from '../api.ts'
+import { type Note, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
 import { ICON, Icon, NOTE } from '../ui.tsx'
+import { type MoreAction, MoreActions } from './moreactions.tsx'
+import { openLink, sessionLink, ticketLinks, useTicketsOf, webLink } from './worklinks.ts'
 
 export const NOTE_ID = 'note:'
 
-const linkLabel = (url: string): string => {
-  if (/\/(merge_requests\/|pull\/\d)/.test(url)) return 'PR ↗'
-  if (/\/jobs?\/\d/.test(url)) return 'Job ↗'
-  if (/\/(actions\/runs|pipelines)\/\d/.test(url)) return 'Pipeline ↗'
-  return 'Link ↗'
+const noteLink = (url: string): MoreAction => {
+  const pr = /\/(merge_requests|pull)\/(\d+)/.exec(url)
+  if (pr) return webLink('PR', `${pr[1] === 'pull' ? '#' : '!'}${pr[2]}`, ICON.pr, url)
+  if (/\/jobs?\/\d/.test(url)) return webLink('Job', '', ICON.monitors, url)
+  if (/\/(actions\/runs|pipelines)\/\d/.test(url)) return webLink('Pipeline', '', ICON.monitors, url)
+  return webLink('Link', '', ICON.note, url)
 }
 
 export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
   const { snapshot } = useLive()
   const agent = snapshot?.agents.find(a => a.id === note.agentId)
+  const tickets = useTicketsOf(agent?.id)
   const [busy, setBusy] = useState(false)
   const i = notes.findIndex(n => n.file === note.file)
   const drop = () => act('DELETE', `/v1/notes/${enc(note.file)}`)
@@ -35,13 +39,17 @@ export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
       if (isOpen) void drop()
     })
   }
-  const visit = (url: string) => void D().open.url(url).then(opened)
   const step = (to: Note | undefined) => go({ screen: 'approvals', id: to ? `${NOTE_ID}${to.file}` : undefined })
   const link = note.url ? (
-    <button type="button" class="link" style={{ color: 'var(--sky)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => visit(note.url as string)}>
+    <button type="button" class="link" style={{ color: 'var(--sky)', textAlign: 'left', overflowWrap: 'anywhere' }} onClick={() => openLink(note.url as string)}>
       {note.url}
     </button>
   ) : null
+  const links: MoreAction[] = [
+    ...(agent ? [sessionLink(agent.title, goTo, busy)] : []),
+    ...(note.url ? [noteLink(note.url)] : []),
+    ...ticketLinks(tickets.filter(x => x.url !== note.url)),
+  ]
   const rows: { label: string; value: ComponentChildren; isMono?: boolean }[] = [
     { label: 'From', value: agent?.title ?? 'Its session has ended' },
     { label: 'About', value: note.title },
@@ -74,19 +82,10 @@ export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
         <span class="sub grow">
           {agent ? 'Going to the session dismisses the note.' : 'Its session has ended.'}
         </span>
-        {note.url && (
-          <button type="button" class="b b-line" onClick={() => visit(note.url as string)}>
-            {linkLabel(note.url)}
-          </button>
-        )}
-        <button type="button" class="b b-line" disabled={busy} onClick={() => void dismiss()}>
+        <MoreActions links={links} />
+        <button type="button" class="b b-fill" disabled={busy} onClick={() => void dismiss()}>
           Dismiss
         </button>
-        {agent && (
-          <button type="button" class="b b-fill" disabled={busy} onClick={goTo}>
-            Go to session
-          </button>
-        )}
       </div>
       <div class="stack" style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: '16px 22px', display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
