@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countOf, folded } from './fold.ts'
+import { countOf, folded, groupMax } from './fold.ts'
 
 const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}` }))
 const ids = (r: { shown: readonly { id: string }[] }) => r.shown.map(x => x.id)
@@ -28,6 +28,12 @@ test('the selected agent stays in sight when it would be hidden', () => {
 test('a group can show more than three at first', () => {
   assert.deepEqual(folded(rows(7), undefined, false, 5), { shown: rows(5), hidden: 2 })
   assert.deepEqual(folded(rows(5), undefined, false, 5), { shown: rows(5), hidden: 0 })
+})
+
+test('agent groups show every agent until the limit is turned on', () => {
+  assert.deepEqual(folded(rows(60), undefined, false, groupMax(false, 3)), { shown: rows(60), hidden: 0 })
+  assert.deepEqual(folded(rows(60), undefined, false, groupMax(undefined, undefined)), { shown: rows(60), hidden: 0 })
+  assert.deepEqual(folded(rows(6), undefined, false, groupMax(true, 4)), { shown: rows(4), hidden: 2 })
 })
 
 test('a count gets a plus only when there are more than were loaded', () => {

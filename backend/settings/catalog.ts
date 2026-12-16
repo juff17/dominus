@@ -53,6 +53,8 @@ const DEFINED = [
   define('hub', 'app', [
     head('lanes'),
     choice('hub.doneUntil', ['reviewed', 'opened'], 'reviewed'),
+    bool('hub.limitGroups', false),
+    number('hub.groupMax', 3, { min: 1, max: 50, when: 'hub.limitGroups' }),
     head('stopping'),
     bool('hub.askStopAgent', true),
     bool('hub.closeMerged', false),

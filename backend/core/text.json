@@ -497,6 +497,15 @@
         "sub": "How long a finished todo is kept before it's deleted. The Todo screen lists the ones done today.",
         "unit": "days"
       },
+      "hub.limitGroups": {
+        "label": "Limit agents shown per group",
+        "sub": "For Needs you, Working, Done and Idle in the Sessions list\n**On**: shows the first few in each group, with a button for the rest\n**Off**: shows every agent"
+      },
+      "hub.groupMax": {
+        "label": "Most agents per group",
+        "sub": "The agent you have open always shows, even past this number",
+        "unit": "agents"
+      },
       "hub.askStopAgent": {
         "label": "Ask before stopping a background agent",
         "sub": "Stop in the desktop app asks first. Closing a tab always asks."
