@@ -9,7 +9,7 @@ const NAME_ORDER: NameField[] = ['mr', 'ticket', 'branch']
 export const orderOf = (v: unknown): NameField[] =>
   Array.isArray(v) && v.length === NAME_ORDER.length && NAME_ORDER.every(f => v.includes(f)) ? (v as NameField[]) : NAME_ORDER
 
-export const mrName = (mr: WorkMr | null): string => (mr ? `${mr.ref} ${mr.title}`.trim() : '')
+const mrName =(mr: WorkMr | null): string => (mr ? `${mr.ref} ${mr.title}`.trim() : '')
 
 const nameOf = (w: Work, f: NameField): string => (f === 'mr' ? mrName(w.mr && { ...w.mr, ref: prLabel(w.mr.ref) }) : f === 'ticket' ? w.ticket : w.branch)
 
