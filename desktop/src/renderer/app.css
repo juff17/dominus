@@ -67,6 +67,9 @@ h2, h3 { margin: 0; }
 .x-row:is(:hover, :focus-within, :has(.sel)) .row-x { visibility: visible; }
 .x-row.has-x:is(:hover, :focus-within, :has(.sel)) .age { visibility: hidden; }
 .x-row .row-x:hover { background: rgba(242, 100, 126, .14); color: var(--red); }
+.x-row .row-x.go:hover { background: rgba(217, 139, 196, .14); color: var(--rose); }
+.x-row.has-go .row-x.go { right: 28px; }
+.x-row.has-go:is(:hover, :focus-within) .age { min-width: 44px; }
 
 .b { height: 28px; padding: 0 11px; border-radius: 7px; font: 600 12px var(--font-ui); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .b-line { border: 1px solid var(--surface1); background: transparent; color: var(--text); font-weight: 500; }

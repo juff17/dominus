@@ -20,7 +20,7 @@ beforeEach(async () => {
   await t.escape()
 })
 
-test('Sessions lists every monitor in a group under Idle that starts folded and opens a monitor’s session', async () => {
+test('Sessions lists every monitor in a group under Idle that starts folded and opens a monitor’s session or the monitor itself', async () => {
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
   await side.locator('[data-agent=s-perm]').click()
@@ -38,6 +38,9 @@ test('Sessions lists every monitor in a group under Idle that starts folded and 
   await shot('session-monitors')
   await row.click()
   await page.getByTestId('session-title').filter({ hasText: /babysit-77|PR #77/ }).waitFor()
+  await row.hover()
+  await row.locator('..').getByRole('button', { name: /in Monitors$/ }).click()
+  await page.locator('[aria-label="Running monitors"] [data-monitor="s-mon:t1"][aria-current=page]').waitFor()
   await nav('board')
   await nav('session')
   await row.waitFor()
