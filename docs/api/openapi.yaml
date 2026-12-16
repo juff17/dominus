@@ -1522,7 +1522,8 @@ paths:
         Replaces the picked board's rules. Each starts its agent on a ticket
         you move into its column on Dominus's board, as a start by hand would,
         unless the ticket already has that role's agent. A move made in Jira
-        starts nothing. A column and role named twice count once.
+        starts nothing, and neither does a rule that is off. A column and role
+        named twice count once.
       tags: [Tickets]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
       requestBody:
@@ -3580,6 +3581,7 @@ components:
         column: { type: string, description: The board column's id }
         role: { $ref: '#/components/schemas/Role' }
         isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds }
+        isOn: { type: boolean, default: true, description: A rule that is off is kept but starts nothing }
 
     Ticket:
       type: object

@@ -246,12 +246,12 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
 
     route('PUT', '/v1/tickets/rules', 'spawn', async req => {
       const o = objectBody(await req.body())
-      if (!Array.isArray(o.rules)) throw invalid('rules', 'rules is a list of { column, role, isFix }')
+      if (!Array.isArray(o.rules)) throw invalid('rules', 'rules is a list of { column, role, isFix, isOn }')
       const board = k.m.board
       if (!board) throw notFound(t('tickets.notes.noBoard'))
       const rules = o.rules.map((x: unknown, i: number): Rule => {
         const r = ruleOf(x)
-        if (!r) throw invalid(`rules[${i}]`, 'a rule is { column, role, isFix } with role work, review or test')
+        if (!r) throw invalid(`rules[${i}]`, 'a rule is { column, role, isFix, isOn } with role work, review or test')
         if (!board.columns.some(c => c.id === r.column)) throw invalid(`rules[${i}].column`, 'no such column on the board')
         return r
       })

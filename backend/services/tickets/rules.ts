@@ -1,14 +1,14 @@
 import { ROLES, type Role } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 
-export type Rule = { column: string; role: Role; isFix: boolean }
+export type Rule = { column: string; role: Role; isFix: boolean; isOn: boolean }
 export type RuleBook = Record<string, Rule[]>
 
 const isRole = (v: unknown): v is Role => typeof v === 'string' && (ROLES as readonly string[]).includes(v)
 
 export function ruleOf(v: unknown): Rule | null {
   if (!isRecord(v) || typeof v.column !== 'string' || !v.column || !isRole(v.role)) return null
-  return { column: v.column, role: v.role, isFix: v.role !== 'work' && v.isFix === true }
+  return { column: v.column, role: v.role, isFix: v.role !== 'work' && v.isFix === true, isOn: v.isOn !== false }
 }
 
 export function uniqueRules(rules: readonly Rule[]): Rule[] {
@@ -32,4 +32,4 @@ export function ruleBookOf(v: unknown): RuleBook {
   return out
 }
 
-export const rulesFor = (rules: readonly Rule[], column: string): Rule[] => rules.filter(r => r.column === column)
+export const rulesFor = (rules: readonly Rule[], column: string): Rule[] => rules.filter(r => r.isOn && r.column === column)

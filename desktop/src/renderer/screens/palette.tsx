@@ -55,6 +55,7 @@ export function Palette() {
         { id: 'logs', glyph: '◉', color: 'var(--rose)', text: 'Watch logs', sub: 'Monitors › Log watcher', run: () => go({ screen: 'monitors', tab: 'logs' }) },
         { id: 'pipelines', glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: 'monitors', tab: 'pipelines' }) },
         { id: 'approvals', glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: 'approvals' }) },
+        { id: 'automations', glyph: '↯', color: 'var(--patina)', text: 'Automations', sub: 'Rules that start agents', run: () => go({ screen: 'automations' }) },
         { id: 'restart', glyph: '↻', color: 'var(--blue)', text: 'Restart stopped agents', sub: '', run: () => void restartStopped(snapshot?.agents ?? []) },
       ].filter(r => !ql || r.text.toLowerCase().includes(ql) || r.text.startsWith('New agent')),
     ],

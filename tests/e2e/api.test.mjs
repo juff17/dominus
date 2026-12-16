@@ -611,7 +611,7 @@ test('tickets: a rule starts its agent on a ticket moved into its column', async
   await call('POST', '/v1/tickets/refresh?wait=true')
   const saved = await call('PUT', '/v1/tickets/rules?wait=true', { rules: [{ column: '2', role: 'review', isFix: true }] })
   assert.equal(saved.body.isOk, true, saved.body.message)
-  assert.deepEqual((await get('/v1/tickets')).body.rules, [{ column: '2', role: 'review', isFix: true }])
+  assert.deepEqual((await get('/v1/tickets')).body.rules, [{ column: '2', role: 'review', isFix: true, isOn: true }])
   const before = w.calls('claude-calls').filter(c => c.args[0] === '--bg').length
   const moved = await call('POST', '/v1/tickets/ENG-1/move?wait=true', { columnId: '2' })
   assert.equal(moved.body.isOk, true, moved.body.message)

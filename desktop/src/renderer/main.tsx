@@ -5,6 +5,7 @@ import { currentNav, D, holdToast, openDialog, opened, startLive, useFailures, u
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
+import { Automations } from './screens/automations.tsx'
 import { Board } from './screens/board.tsx'
 import { Diagrams } from './screens/diagrams.tsx'
 import { Monitors } from './screens/monitors.tsx'
@@ -22,7 +23,7 @@ import { UpdateNotice } from './screens/updatenotice.tsx'
 import { AskDialog } from './ui.tsx'
 import { links } from './refs.ts'
 
-const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, settings: Settings }
+const SCREENS = { board: Board, session: Session, monitors: Monitors, approvals: Approvals, tickets: Tickets, todo: TodoScreen, diagrams: Diagrams, automations: Automations, settings: Settings }
 
 type Notices = Awaited<ReturnType<ReturnType<typeof D>['app']['notices']>>
 
