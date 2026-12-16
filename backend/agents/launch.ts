@@ -23,7 +23,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string }
+export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string; env?: Record<string, string> }
 export type MonitorSpec = SpecBase & {
   kind: 'monitor'
   skill: MonitorId

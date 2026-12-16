@@ -1,4 +1,4 @@
-import { oneLine } from '../plain.ts'
+import { clean } from '../plain.ts'
 
 type Named = { name: string; value: string; isSecret: boolean }
 
@@ -15,6 +15,6 @@ export function environmentLine(e: { name: string; instructions: string; values:
     said.push(`In the browser, type a secret's name exactly, such as ${secrets[0]}, with browser_type or browser_fill_form, and Playwright fills in its value. If the page gets the name itself, stop and tell me.`)
     said.push('Never print, encode, save or screenshot a secret, or a token you get by logging in with one, even while debugging.')
   }
-  if (e.instructions) said.push(`For this environment: ${oneLine(e.instructions).trim()}`)
+  if (e.instructions) said.push(`For this environment: ${clean(e.instructions).trim()}`)
   return said.join(' ')
 }

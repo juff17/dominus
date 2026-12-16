@@ -45,11 +45,11 @@ test('a tester with an environment is told its values and the names of its secre
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'test', false, '', QA.id)
   const args = claudes().at(-1)?.args ?? []
-  const prompt = args.at(-1) ?? ''
-  assert.match(prompt, /You test on the QA environment, which I picked\. BASE_URL is https:\/\/qa\.acme\.example\. /)
+  const prompt = args[args.indexOf('--append-system-prompt') + 1] ?? ''
+  assert.match(prompt, /You test on the QA environment, which I picked\. BASE_URL is https:\/\/qa\.acme\.example\./)
   assert.match(prompt, /bin\/dominus-env -- <command>`/)
   assert.match(prompt, /PASSWORD is a secret: you know only the name/)
-  assert.match(prompt, /For this environment: Use the tenant "qa-bots"\. Delete what you create\. /)
+  assert.match(prompt, /For this environment: Use the tenant "qa-bots"\. Delete what you create\./)
   assert.ok(!args.join('\n').includes('hunter2'))
   const { env } = JSON.parse(args[args.indexOf('--settings') + 1])
   assert.deepEqual([env.DOMINUS_TICKET_ROLE, env.DOMINUS_TEST_ENV, env.PLAYWRIGHT_MCP_SECRETS_FILE], ['test', '/run/x', '/run/x/secrets.env'])
@@ -62,7 +62,7 @@ test('a tester without an environment gets none of it, and keeps the sandbox swi
   await fx.refresh()
   await fx.start(BOARD.unassigned[0], 'test', false)
   const args = claudes().at(-1)?.args ?? []
-  assert.ok(!args.join('\n').includes('DOMINUS_TEST_ENV') && !args.at(-1)?.includes('environment, which I picked'))
+  assert.ok(!args.join('\n').includes('DOMINUS_TEST_ENV') && !args[args.indexOf('--append-system-prompt') + 1]?.includes('environment, which I picked'))
   assert.deepEqual(runs, [])
 })
 
