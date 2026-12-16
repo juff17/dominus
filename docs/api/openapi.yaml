@@ -824,6 +824,7 @@ paths:
       parameters:
         - { in: query, name: q, schema: { type: string }, description: "Only those whose title, result, text, commits, repo, PR, ticket, branch or agent holds this, case ignored" }
         - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 5000, default: 500 } }
+        - { in: query, name: whole, schema: { type: boolean, default: false }, description: "Past the limit, also give the older ones for the same PR, branch, ticket or agent as one within it, so no piece of work is cut" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
@@ -2422,7 +2423,8 @@ paths:
       tags: [History]
       parameters:
         - { in: query, name: q, schema: { type: string }, description: Only those whose title, repo, worktree, branch or ticket holds this, case ignored }
-        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 500, default: 200 } }
+        - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 5000, default: 200 } }
+        - { in: query, name: ids, schema: { type: string }, description: "Only these agents, their ids split by commas, 50 at most" }
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }

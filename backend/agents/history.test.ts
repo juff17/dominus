@@ -82,6 +82,14 @@ test('an agent back on the board is not in History', t => {
   assert.equal(w.h.find('a', new Set())?.id, 'a')
 })
 
+test('past agents are read by id, newest end first, without those on the board or unknown', t => {
+  const w = world(t)
+  for (const [i, id] of ['a', 'b', 'c'].entries()) utimesSync(w.transcript(id, '/r/x', 'hello'), 1000 + i, 1000 + i)
+  w.h.record(['a', 'b', 'c'].map(id => job(id, 'done', '/r/x')))
+  assert.deepEqual(w.h.among(['a', 'b', 'a', 'nope'], new Set()).map(p => p.id), ['b', 'a'])
+  assert.deepEqual(w.h.among(['a', 'c'], new Set(['c'])).map(p => p.id), ['a'])
+})
+
 test('an entry whose transcript Claude Code deleted drops out, and removing one hides it but keeps the transcript', t => {
   const w = world(t)
   const gone = w.transcript('a', '/r/x', 'one')
@@ -107,6 +115,6 @@ test('a removed entry comes back after it runs again and ends', t => {
 
 test('search matches the title, repo, worktree, branch or ticket', () => {
   const p = { title: 'Retry payouts', repo: 'payments', worktree: 'TB-61-retry', branch: 'TB-61-retry', ticket: 'TB-61' }
-  for (const q of ['retry', 'payments', 'tb-61', '']) assert.ok(matches(p as never, q), q)
+  for (const q of ['retry', 'payments', 'tb-61', 'retry payouts payments', '']) assert.ok(matches(p as never, q), q)
   assert.ok(!matches(p as never, 'jstack'))
 })

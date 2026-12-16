@@ -40,7 +40,7 @@ export function approvalHistoryRoutes(ctx: Context, past: ApprovalHistory = open
   return [
     route('GET', '/v1/approval-history', 'read', req => {
       const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? DEFAULT_LIMIT) || DEFAULT_LIMIT))
-      return ok(past.list(req.query.get('q') ?? '', limit))
+      return ok(past.list(req.query.get('q') ?? '', limit, req.query.get('whole') === 'true'))
     }),
   ]
 }

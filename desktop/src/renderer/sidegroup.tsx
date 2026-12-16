@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { FIRST, folded } from './fold.ts'
+import { FIRST, countOf, folded } from './fold.ts'
 
 const keyOf = (id: string) => `dominus.sessions.group.${id}`
 
@@ -10,6 +10,8 @@ type Props<T extends { id: string }> = {
   color: string
   rows: readonly T[]
   count?: number | string
+  total?: number
+  older?: ComponentChildren
   selected?: string
   isSearching: boolean
   isShutAtFirst?: boolean
@@ -20,11 +22,12 @@ type Props<T extends { id: string }> = {
   children: (row: T) => ComponentChildren
 }
 
-export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, selected, isSearching, isShutAtFirst = false, isTail = false, first = FIRST, more = 'more', empty, children }: Props<T>) {
+export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, total = rows.length, older, selected, isSearching, isShutAtFirst = false, isTail = false, first = FIRST, more = 'more', empty, children }: Props<T>) {
   const [isExpanded, setExpanded] = useState(() => (localStorage.getItem(keyOf(id)) ?? (isShutAtFirst ? 'shut' : 'open')) === 'open')
   const [isAll, setAll] = useState(false)
   const isOpen = isExpanded || isSearching
   const { shown, hidden } = folded(rows, selected, isSearching || isAll, first)
+  const unseen = hidden + Math.max(0, total - rows.length)
   const toggle = () => {
     if (isSearching) return
     localStorage.setItem(keyOf(id), isExpanded ? 'shut' : 'open')
@@ -47,9 +50,10 @@ export function SideGroup<T extends { id: string }>({ id, name, color, rows, cou
           {empty}
         </span>
       )}
+      {isOpen && (isAll || isSearching) && older}
       {isOpen && !isSearching && (hidden > 0 || (isAll && rows.length > first)) && (
         <button type="button" class="link more-btn" aria-expanded={isAll} onClick={() => setAll(!isAll)}>
-          {isAll ? 'Show fewer' : `Show ${hidden} ${more}`}
+          {isAll ? 'Show fewer' : `Show ${countOf(unseen)} ${more}`}
         </button>
       )}
     </div>
