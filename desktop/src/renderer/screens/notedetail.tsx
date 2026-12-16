@@ -70,9 +70,9 @@ export function NoteDetail({ note, notes }: { note: Note; notes: Note[] }) {
           →
         </button>
       </header>
-      <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
-        <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
-          {agent ? 'Going to the session dismisses the note.' : 'Its session has ended, so there is no session to go to.'}
+      <div role="toolbar" aria-label="Actions" class="ap-bar">
+        <span class="sub grow">
+          {agent ? 'Going to the session dismisses the note.' : 'Its session has ended.'}
         </span>
         {note.url && (
           <button type="button" class="b b-line" onClick={() => visit(note.url as string)}>

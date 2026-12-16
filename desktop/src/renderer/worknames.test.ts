@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Work, groupWork, namesOf, orderOf, worktreeName } from './worknames.ts'
+import { type Work, groupWork, namesOf, orderOf } from './worknames.ts'
 
 const work = (w: Partial<Work>): Work => ({ repo: 'dominus', forge: 'github', mr: null, ticket: '', branch: '', base: '', worktree: '', agent: '', ...w })
 const mr42 = { ref: '#42', title: 'Clearer approval names', url: 'https://github.com/o/dominus/pull/42' }
@@ -62,10 +62,4 @@ test('a proposal from the branch before its PR was seen joins the PR group', () 
 test('work with no names at all is named by its agent', () => {
   const [g] = groupWork([{ id: 'x', agentId: 'a', work: work({ agent: 'log watcher' }) }], orderOf(undefined))
   assert.deepEqual([g.items[0].name, g.items[0].sub], ['log watcher', ''])
-})
-
-test("the worktree shows only when its folder name is not the branch's", () => {
-  assert.equal(worktreeName(work({ branch: 'TB-80-names', worktree: '/r/.claude/worktrees/TB-80-names' })), '')
-  assert.equal(worktreeName(work({ branch: 'fix/retry', worktree: '/r/.claude/worktrees/fix-retry' })), '')
-  assert.equal(worktreeName(work({ branch: 'TB-81-group', worktree: '/r/.claude/worktrees/TB-81-retry/' })), 'TB-81-retry')
 })

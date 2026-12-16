@@ -9,18 +9,13 @@ const NAME_ORDER: NameField[] = ['mr', 'ticket', 'branch']
 export const orderOf = (v: unknown): NameField[] =>
   Array.isArray(v) && v.length === NAME_ORDER.length && NAME_ORDER.every(f => v.includes(f)) ? (v as NameField[]) : NAME_ORDER
 
-export const mrName = (mr: WorkMr | null): string => (mr ? `${mr.ref} ${mr.title}`.trim() : '')
+const mrName =(mr: WorkMr | null): string => (mr ? `${mr.ref} ${mr.title}`.trim() : '')
 
 const nameOf = (w: Work, f: NameField): string => (f === 'mr' ? mrName(w.mr && { ...w.mr, ref: prLabel(w.mr.ref) }) : f === 'ticket' ? w.ticket : w.branch)
 
 export function namesOf(w: Work, order: readonly NameField[]): { name: string; sub: string } {
   const have = order.map(f => nameOf(w, f)).filter(Boolean)
   return { name: have[0] ?? '', sub: have[1] ?? '' }
-}
-
-export const worktreeName = (w: Work): string => {
-  const name = w.worktree.replace(/\/+$/, '').split('/').at(-1) ?? ''
-  return name && name !== w.branch && name !== w.branch.replaceAll('/', '-') ? name : ''
 }
 
 const fill = (a: Work, b: Work): Work => ({

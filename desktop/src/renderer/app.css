@@ -233,8 +233,13 @@ table.grid tbody tr:hover { background: #1f2625; }
 .cd-menu { position: absolute; z-index: 5; top: 46px; left: 18px; width: 380px; max-height: 70vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 12px; background: #1b1f1e; border: 1px solid var(--surface1); box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
 .cd-menu .cap { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .06em; color: var(--subtext0); }
 .cd-menu .rule { margin: 4px 0; height: 1px; background: var(--surface0); }
+.ap-bar { display: flex; align-items: center; gap: 8px; padding: 10px 22px; border-bottom: 1px solid var(--surface0); background: var(--mantle); }
+.ap-bar > .sub { font-size: 12px; line-height: 16px; }
+.ap-bar .b { flex-shrink: 0; }
+.more-actions { position: relative; display: inline-flex; flex-shrink: 0; }
+.more-actions .cd-menu { top: 34px; left: auto; right: 0; width: 264px; }
 .cd-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 0; border-radius: 8px; text-align: left; background: transparent; color: var(--text); font: 13px var(--font-ui); }
-.cd-opt:hover, .cd-opt[aria-checked=true] { background: var(--surface0); }
+.cd-opt:hover:not(:disabled), .cd-opt[aria-checked=true] { background: var(--surface0); }
 .cd-opt .tick { width: 14px; flex-shrink: 0; color: var(--patina); font-weight: 700; }
 .cd-frame { flex: 1; min-height: 0; display: flex; margin: 0 18px 18px; border-radius: 10px; border: 1px solid var(--surface0); background: var(--crust); overflow: hidden; }
 .cd-files { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid #1d2120; overflow: auto; font: 12px/18px var(--font-mono); }
