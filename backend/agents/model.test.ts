@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { type AgentState, classify, describeTool, monitorProcess, pairParked, repoOf } from './classify.ts'
 import type { Session } from './sessions.ts'
+import { readLines } from './tail.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, lanes, monitorsOf, watches } from './board.ts'
 import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
@@ -89,6 +90,23 @@ test('the transcript gives the prompt, the running tool and the context', () => 
   assert.equal(describeTool(t.tools[0]), 'Bash(bats test/rm-guard.bats ⏎+1)')
   addEntry(t, user(4, [result('t1')]))
   assert.deepEqual(t.tools, [])
+})
+
+test('a compaction lowers the context at once, and the next reply gives the real figure', () => {
+  const usage = (n: number) => ({ usage: { input_tokens: n, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } })
+  const compacted = (postTokens?: number) => ({ type: 'system', subtype: 'compact_boundary', timestamp: ts(4), compactMetadata: { trigger: 'manual', preTokens: 700_000, postTokens } })
+  const read = (t: Transcript, ...entries: unknown[]) => readLines(t, entries.map(e => JSON.stringify(e)).join('\n'))
+  const t = emptyTranscript()
+  read(t, user(1, 'go'), assistant(2, [], usage(47_000)), assistant(3, [], usage(699_000)), compacted(32_000))
+  assert.equal(t.ctx, 79_000, 'what was kept, plus the system prompt and tools the first request carried')
+  read(t, assistant(5, [], usage(75_000)))
+  assert.equal(t.ctx, 75_000)
+  read(t, compacted())
+  assert.equal(t.ctx, 75_000, 'a compaction with no figure changes nothing')
+
+  const forked = emptyTranscript()
+  read(forked, assistant(2, [], usage(360_000)), assistant(3, [], usage(371_000)), compacted(31_000))
+  assert.equal(forked.ctx, 31_000, 'a session that opened full has no small first request to add')
 })
 
 test('calls made together stay pending until each one’s own result, and a prompt ends them all', () => {
