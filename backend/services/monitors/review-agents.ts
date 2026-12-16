@@ -1,15 +1,16 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
-import { Role, type TicketSpec, slug } from '../../agents/launch.ts'
+import { ROLES, Role, type TicketSpec, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
-import { type Rule, appOf, find } from '../../settings/automations.ts'
+import { type Rule, appOf, live } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { roleSettings } from '../tickets/roles.ts'
 import { monitorsDir } from './attach.ts'
 import { remoteKey, repoKey } from './checkout.ts'
 import type { HostResult, Pr } from './forge.ts'
@@ -21,6 +22,15 @@ export const RETRY_MS = 10 * 60_000
 const KEEP_MS = 90 * 24 * 3600 * 1000
 
 export type Started = Record<string, { at: number; job: string }>
+
+export type PrRole = typeof Role.Review | typeof Role.Test
+export type Due = { pr: Pr; role: PrRole }
+
+const PR_ROLES = ROLES.filter((r): r is PrRole => r !== Role.Work)
+const WORDS = { review: 'monitors.reviewAgents', test: 'monitors.testAgents' } as const
+const WORST = ['failed', 'no-clone', 'started'] as const
+
+export const keyOf = (url: string, role: PrRole): string => (role === Role.Review ? url : `${url}#${role}`)
 
 export type ReviewState = { state: 'started' | 'no-clone' | 'failed'; note: string }
 
@@ -35,34 +45,40 @@ export const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started =
 
 export const MOST_STARTS = 5
 
-const wantsReview = (pr: Pr, rules: readonly Rule[], now: number): boolean => (pr.asked && !pr.mine && !!find(rules, appOf(pr.forge), 'asked', 'me')) || isDue(pr, rules, 'review', now)
+const isAsked = (pr: Pr, role: PrRole, rules: readonly Rule[]): boolean => pr.asked && !pr.mine && live(rules, appOf(pr.forge), 'asked').some(r => r.act === role)
+const wants = (pr: Pr, role: PrRole, rules: readonly Rule[], now: number): boolean => isAsked(pr, role, rules) || (role === Role.Review && isDue(pr, rules, 'review', now))
 
-export function reviewsDue(hosts: readonly HostResult[], rules: readonly Rule[], now: number, started: Started, busy: (url: string) => boolean): Pr[] {
-  return hosts.filter(h => h.ok).flatMap(h => h.prs.filter(pr => !started[pr.url] && !busy(pr.url) && wantsReview(pr, rules, now)))
+export function reviewsDue(hosts: readonly HostResult[], rules: readonly Rule[], now: number, started: Started, busy: (key: string) => boolean): Due[] {
+  return hosts
+    .filter(h => h.ok)
+    .flatMap(h => h.prs.flatMap(pr => PR_ROLES.map(role => ({ pr, role }))))
+    .filter(({ pr, role }) => !started[keyOf(pr.url, role)] && !busy(keyOf(pr.url, role)) && wants(pr, role, rules, now))
 }
 
 export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge === 'gh' ? `refs/pull/${pr.number}/head` : `refs/merge-requests/${pr.number}/head`)
 
-export const reviewWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 'head'>): string =>
-  join(clone, '.claude', 'worktrees', `review-${pr.forge === 'gh' ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
+export const prWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 'head'>, role: PrRole): string =>
+  join(clone, '.claude', 'worktrees', `${role}-${pr.forge === 'gh' ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
 
 export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${pr.forge === 'gh' ? '#' : '!'}${pr.number}`
 
+const prSpec = (pr: Pr, clone: string, worktree: string, sha: string) => ({
+  kind: 'ticket' as const,
+  fix: false,
+  url: pr.url,
+  lines: [`Repo: ${clone}`, `Worktree: ${worktree} (detached at the PR's head, ${sha.slice(0, 12)})`],
+  hub: [MADE_WORKTREE],
+  cwd: worktree,
+})
+
 export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings): TicketSpec {
-  return {
-    kind: 'ticket',
-    role: Role.Review,
-    fix: false,
-    url: pr.url,
-    lines: [`Repo: ${clone}`, `Worktree: ${worktree} (detached at the PR's head, ${sha.slice(0, 12)})`],
-    hub: [MADE_WORKTREE],
-    name: `review ${refOf(pr)}`,
-    cwd: worktree,
-    model: v['tickets.review.model'],
-    mode: v['tickets.review.mode'],
-    effort: v['tickets.review.effort'],
-    readOnly: [clone, worktree],
-  }
+  const { model, mode, effort } = roleSettings(v, Role.Review)
+  return { ...prSpec(pr, clone, worktree, sha), role: Role.Review, name: `review ${refOf(pr)}`, model, mode, effort, readOnly: [clone, worktree] }
+}
+
+export function testSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings): TicketSpec {
+  const { model, mode, effort, sandbox } = roleSettings(v, Role.Test)
+  return { ...prSpec(pr, clone, worktree, sha), role: Role.Test, name: `test ${refOf(pr)}`, model, mode, effort, sandbox }
 }
 
 export type ReviewAgentsWorld = {
@@ -82,12 +98,19 @@ export type ReviewAgents = {
 export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
   const starting = new Set<string>()
   const missed = new Map<string, ReviewState & { at: number }>()
+  const turns = new Map<string, Promise<unknown>>()
   let started = readStarted(w.file, w.log)
 
   const git = async (args: string[]): Promise<string> => {
     const r = await w.run(['git', ...args], { timeout: 120_000 })
     if (!r.ok) throw new Error(r.err || `git ${args[0]} exited ${r.exit}`)
     return r.out.trim()
+  }
+
+  function inTurn<T>(clone: string, job: () => Promise<T>): Promise<T> {
+    const mine = (turns.get(clone) ?? Promise.resolve()).then(job, job)
+    turns.set(clone, mine)
+    return mine
   }
 
   async function remoteOf(clone: string, pr: Pr): Promise<string> {
@@ -98,71 +121,82 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     return hit[0]
   }
 
-  async function prepare(clone: string, pr: Pr): Promise<{ worktree: string; sha: string }> {
+  async function prepare(clone: string, pr: Pr, role: PrRole): Promise<{ worktree: string; sha: string }> {
     const remote = await remoteOf(clone, pr)
     await git(['-C', clone, 'fetch', '--quiet', remote, headRef(pr)])
     const sha = await git(['-C', clone, 'rev-parse', '--verify', 'FETCH_HEAD^{commit}'])
-    const worktree = reviewWorktree(clone, pr)
+    const worktree = prWorktree(clone, pr, role)
     if (existsSync(worktree)) await git(['-C', worktree, 'checkout', '--quiet', '--detach', sha])
     else await git(['-C', clone, 'worktree', 'add', '--quiet', '--detach', worktree, sha])
     return { worktree, sha }
   }
 
-  async function startOne(pr: Pr, clone: string): Promise<void> {
+  async function startOne({ pr, role }: Due, clone: string): Promise<void> {
+    const key = keyOf(pr.url, role)
     const began = w.now()
-    w.log.debug('review agent starting', { id: pr.url, cwd: clone })
+    w.log.debug('review agent starting', { id: pr.url, role, cwd: clone })
     let err = ''
     let job = ''
     try {
-      const { worktree, sha } = await prepare(clone, pr)
-      const r = await w.start(reviewSpec(pr, clone, worktree, sha, w.settings()), pr.url)
+      const { worktree, sha } = await inTurn(clone, () => prepare(clone, pr, role))
+      const specOf = role === Role.Test ? testSpec : reviewSpec
+      const r = await w.start(specOf(pr, clone, worktree, sha, w.settings()), pr.url)
       err = r.err
       job = r.jobId
     } catch (e) {
       err = e instanceof Error ? e.message : String(e)
     }
     if (err) {
-      missed.set(pr.url, { state: 'failed', note: t('monitors.reviewAgents.failed', { err }), at: w.now() })
-      w.log.error('review agent not started', { id: pr.url, err, ms: w.now() - began })
+      missed.set(key, { state: 'failed', note: t(`${WORDS[role]}.failed`, { err }), at: w.now() })
+      w.log.error('review agent not started', { id: pr.url, role, err, ms: w.now() - began })
       return
     }
-    missed.delete(pr.url)
+    missed.delete(key)
     const at = w.now()
     started = updateStateFile(
       { file: w.file, parse: startedOf },
-      onDisk => Object.fromEntries([...Object.entries(onDisk).filter(([, r]) => at - r.at < KEEP_MS), [pr.url, { at, job }]]),
+      onDisk => Object.fromEntries([...Object.entries(onDisk).filter(([, r]) => at - r.at < KEEP_MS), [key, { at, job }]]),
       true,
     )
-    w.log.info('review agent started', { id: pr.url, job, ms: at - began })
+    w.log.info('review agent started', { id: pr.url, role, job, ms: at - began })
   }
 
   async function check(hosts: readonly HostResult[], checkouts: ReadonlyMap<string, string>): Promise<void> {
     const now = w.now()
-    const recent = (url: string) => {
-      const m = missed.get(url)
+    const recent = (key: string) => {
+      const m = missed.get(key)
       return m?.state === 'failed' && now - m.at < RETRY_MS
     }
-    const due = reviewsDue(hosts, w.settings().automations, now, started, url => starting.has(url) || recent(url))
+    const due = reviewsDue(hosts, w.settings().automations, now, started, key => starting.has(key) || recent(key))
     const go: Promise<void>[] = []
-    for (const pr of due) {
+    for (const one of due) {
+      const { pr, role } = one
+      const key = keyOf(pr.url, role)
       const clone = checkouts.get(repoKey(pr.host, pr.repo))
       if (!clone) {
-        if (missed.get(pr.url)?.state !== 'no-clone') w.log.info('review agent skipped', { id: pr.url, why: 'no clone' })
-        missed.set(pr.url, { state: 'no-clone', note: t('monitors.reviewAgents.noClone', { repo: pr.repo }), at: now })
+        if (missed.get(key)?.state !== 'no-clone') w.log.info('review agent skipped', { id: pr.url, role, why: 'no clone' })
+        missed.set(key, { state: 'no-clone', note: t(`${WORDS[role]}.noClone`, { repo: pr.repo }), at: now })
         continue
       }
       if (starting.size >= MOST_STARTS) break
-      starting.add(pr.url)
-      go.push(startOne(pr, clone).finally(() => starting.delete(pr.url)))
+      starting.add(key)
+      go.push(startOne(one, clone).finally(() => starting.delete(key)))
     }
     await Promise.all(go)
   }
 
+  function stateOf(url: string): ReviewState {
+    const each = PR_ROLES.flatMap((role): ReviewState[] => {
+      const key = keyOf(url, role)
+      const m = missed.get(key)
+      return started[key] ? [{ state: 'started', note: t(`${WORDS[role]}.started`) }] : m ? [{ state: m.state, note: m.note }] : []
+    })
+    return { state: WORST.find(s => each.some(e => e.state === s)) ?? 'started', note: each.map(e => e.note).join(' · ') }
+  }
+
   function states(): Map<string, ReviewState> {
-    const out = new Map<string, ReviewState>()
-    for (const [url, m] of missed) out.set(url, { state: m.state, note: m.note })
-    for (const url of Object.keys(started)) out.set(url, { state: 'started', note: t('monitors.reviewAgents.started') })
-    return out
+    const urls = new Set([...missed.keys(), ...Object.keys(started)].map(key => key.replace(/#test$/, '')))
+    return new Map([...urls].map(url => [url, stateOf(url)]))
   }
 
   return { check, states }

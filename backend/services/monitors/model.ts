@@ -231,7 +231,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, {
         id,
         kind: 'agent',
-        fields: { skill: 'review', model: spec.model, effort: spec.effort, readOnly: true },
+        fields: { skill: spec.role, model: spec.model, effort: spec.effort, readOnly: !!spec.readOnly },
       })
       return { err: r.err, jobId: r.jobId }
     },

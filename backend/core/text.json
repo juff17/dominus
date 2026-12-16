@@ -887,6 +887,11 @@
       "noClone": "No review agent: no clone of {repo} on this machine",
       "failed": "Review agent didn't start: {err}"
     },
+    "testAgents": {
+      "started": "Tester started; its report will be in its session",
+      "noClone": "No tester: no clone of {repo} on this machine",
+      "failed": "Tester didn't start: {err}"
+    },
     "pipes": {
       "notes": {
         "notATarget": "Paste a pipeline URL, or project@ref",
@@ -1083,12 +1088,13 @@
         },
         "asked": {
           "name": "Review requested",
-          "hint": "The reviewer only reads, and its comments wait in Approvals",
+          "hint": "The reviewer’s comments wait in Approvals. The tester runs the PR’s code and reports in its session.",
           "which": {
             "me": "from me"
           },
           "acts": {
-            "review": "Start the reviewer"
+            "review": "Start the reviewer",
+            "test": "Start the tester"
           }
         },
         "comment": {

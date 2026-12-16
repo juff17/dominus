@@ -253,7 +253,7 @@ type CellProps = { label: string; value: string; name?: string; choices: readonl
 function Cell({ label, value, name, choices, isTaken: taken = () => false, none, busy, isNew, pick }: CellProps) {
   const isListed = choices.some(c => c.value === value)
   const open = choices.filter(c => c.value === value || !taken(c.value))
-  if (isListed && open.length === 1) return <span class="auto-fixed">{open[0].label}</span>
+  if (isListed && (isNew ? choices : open).length === 1) return <span class="auto-fixed">{open[0].label}</span>
   return (
     <select class={`field ${isNew ? 'rule-pick' : 'ghost'}`} aria-label={label} value={value} disabled={busy} onChange={e => pick((e.target as HTMLSelectElement).value)}>
       {!value && (

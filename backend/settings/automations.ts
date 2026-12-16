@@ -48,7 +48,7 @@ const FIXES = ['report', 'fix']
 
 const forge = (app: ForgeApp): Def[] => [
   { id: 'opened', pick: 'people', which: [ME, ANYONE], acts: ['monitor', 'review'], opts: { monitor: DAYS, review: DAYS }, seeds: [{ which: ME, act: 'monitor', isOn: false }] },
-  { id: 'asked', which: [ME], acts: ['review'], seeds: [{ which: ME, act: 'review', isOn: false }] },
+  { id: 'asked', which: [ME], acts: ['review', 'test'], seeds: [{ which: ME, act: 'review', isOn: false }] },
   { id: 'comment', pick: 'people', acts: ['fix', 'askFirst', 'reply', 'ignore'], sends: ['fix', 'askFirst', 'reply'], isFirst: true, rest: 'fix' },
   { id: 'answer', pick: 'people', acts: ['reply', 'leave'], sends: ['reply'], isFirst: true, rest: 'reply' },
   {
