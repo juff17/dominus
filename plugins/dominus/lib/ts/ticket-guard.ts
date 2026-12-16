@@ -18,6 +18,12 @@ const COMMAND_NAME = /<command-name>\s*(\S+?)\s*<\/command-name>/
 const LABEL_LINE = /^My [a-z]+:$/
 const FACT_TICKET = /^Ticket: \S+ \([a-z]+\)$/
 const HUB_LINE = /^From the hub:/
+const FACT_ROLE = /^Role: (worker|reviewer|tester)$/
+const FACT_ROLES = new Map<string, Role>([
+  ['worker', 'work'],
+  ['reviewer', 'review'],
+  ['tester', 'test'],
+])
 const MODE_FLAG = /\s--(fix|feedback)\s*$/
 const COMMENTS = new Set(['addCommentToJiraIssue', 'addOrEditJiraIssueComment'])
 const NOT_FIELDS = new Set([
@@ -104,15 +110,18 @@ function splitlines(text: string): string[] {
 }
 
 function hubHandoff(lines: string[]): Role | null {
-  if (!lines.some(l => FACT_TICKET.test(l.trim())) || !lines.some(l => HUB_LINE.test(l))) return null
+  if (!lines.some(l => FACT_TICKET.test(l.trim()))) return null
+  const named = lines.map(l => FACT_ROLE.exec(l.trim())?.[1]).find(Boolean)
+  if (named) return FACT_ROLES.get(named) ?? null
+  if (!lines.some(l => HUB_LINE.test(l))) return null
   return MODE_FLAG.test(lines[0] ?? '') ? 'ticket' : 'work'
 }
 
 function roleOf(text: unknown): Role | null {
   if (typeof text !== 'string') throw new TypeError('prompt text is not a string')
   const typed = COMMAND_NAME.exec(text)
-  if (typed) return MARKS.get(typed[1]) ?? null
   const lines = splitlines(text.trimStart())
+  if (typed) return MARKS.get(typed[1]) ?? hubHandoff(lines)
   const starts = [...lines.slice(0, 1), ...lines.slice(0, -1).flatMap((line, i) => (LABEL_LINE.test(line) ? [lines[i + 1]] : []))]
   for (const line of starts) {
     const first = line.trim().split(/\s+/)[0]

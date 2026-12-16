@@ -50,8 +50,8 @@ test('a refused assign or move still starts the worker, and the hub tells it so'
   assert.equal(r.isOk, true)
   const lines = prompt().split('\n')
   assert.ok(lines.includes('Status: To Do'))
-  assert.match(lines.at(-1) ?? '', /couldn't assign the ticket to the user \(HTTP 403\)/)
-  assert.match(lines.at(-1) ?? '', /couldn't move the ticket to its started column \(.*Resolution/)
+  assert.match(lines.at(-2) ?? '', /^Note: The hub couldn't assign the ticket to the user \(HTTP 403\)/)
+  assert.match(lines.at(-1) ?? '', /^Note: The hub couldn't move the ticket to its started column \(.*Resolution/)
   assert.equal(s.board?.unassigned.find(x => x.key === 'ENG-1')?.column, '0')
 })
 

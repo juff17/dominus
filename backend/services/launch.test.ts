@@ -24,3 +24,10 @@ test('an unsandboxed start never asks the host', async () => {
   const r = await startInBackground(w, plan({ refused: 'holds home' }), '/p', { id: 'a', kind: 'agent' })
   assert.equal(r.refused, 'holds home')
 })
+
+test('a failed start logs its options, never the prompt or the system prompt', async () => {
+  const logged: unknown[] = []
+  const w = { spawn: () => assert.fail('spawned'), claude: '/bin/claude', log: { ...log, error: (_: string, fields?: object) => void logged.push(fields) } }
+  await startInBackground(w, plan({ argv: ['claude', '--bg', '--model', 'opus', '--append-system-prompt', 'my rules', 'my prompt'], refused: 'no' }), '/p', { id: 'a', kind: 'agent' })
+  assert.deepEqual(logged, [{ id: 'a', cmd: ['claude', '--bg', '--model', 'opus', '--append-system-prompt', '…'], err: 'no' }])
+})

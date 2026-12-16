@@ -23,9 +23,9 @@ adds the checks it lacks, each in `references/`.
 
 `/dominus:review <ticket link | PR link | branch> [--fix|--feedback]`
 
-Started from the ticket board, the prompt holds the ticket's facts, then a
-`From the hub:` line with the hub's instructions for working with it and the
-user's own instructions for reviewers:
+Started from the ticket board, the prompt holds the ticket's facts. The
+hub's instructions for working with it and the user's own for reviewers are in
+the system prompt:
 
 ```
 /dominus:review https://acme.atlassian.net/browse/ENG-412 --fix
@@ -34,8 +34,8 @@ Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
 Status: In Review
 Board: Payments, Sprint 42
+Role: reviewer
 Repo: ~/projects/payments
-From the hub: <the hub's instructions, then the user's own for reviewers>
 ```
 
 `Repo:` is the repo to review. `Folder:` in its place holds the user's
@@ -163,7 +163,8 @@ Then ask one AskUserQuestion:
 - With `--feedback`, change no code. Nothing reaches the PR except comments
   the user approved, or let you approve in Settings > Approvals.
 - Never push, open a PR, or post a review yourself.
-- Ask every question through AskUserQuestion. The session runs in the
-  background, so a question in plain text may never be seen.
+- Ask every question through AskUserQuestion, unless the user's own
+  instructions say otherwise. The session runs in the background, so a
+  question in plain text may never be seen.
 - Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:
   the CLI's own login and never a token, and never `git stash`.

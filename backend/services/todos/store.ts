@@ -5,7 +5,7 @@ import { basename, dirname, join, resolve } from 'node:path'
 
 import { skillCommand } from '../../core/hub-skills.ts'
 import { todoFiler } from '../../core/prompts/todo-filer.ts'
-import { todoHandoff } from '../../core/prompts/todo-handoff.ts'
+import { handoffNote, handoffRules } from '../../core/prompts/todo-handoff.ts'
 import { type Image, imageList, imagesDir, imagesLine, withoutImages } from '../../core/images.ts'
 import { dir, file } from '../../core/contract.ts'
 import { isRecord, readJson, writeAtomic } from '../../core/json.ts'
@@ -370,10 +370,7 @@ export type HandoffOptions = { worktree?: boolean; model?: string; mode?: string
 
 const handoffTask = (item: Item): string => [item.title.trim(), item.note?.trim()].filter(Boolean).join('\n\n')
 
-function handoffHub(item: Item, worktree: boolean, merge: Settings['todo.handoff.merge']): string[] {
-  const about = [`a ${item.cat} in ${item.repo}`, item.branch && `added on ${item.branch}`].filter(Boolean).join(', ')
-  return todoHandoff({ id: item.id, about, worktree, merge })
-}
+const handoffAbout = (item: Item): string => [`a ${item.cat} in ${item.repo}`, item.branch && `added on ${item.branch}`].filter(Boolean).join(', ')
 
 export function handoffSpec(
   item: Item,
@@ -394,7 +391,8 @@ export function handoffSpec(
     cwd,
     name,
     prompt: handoffTask(item),
-    hub: handoffHub(item, own, merge),
+    hub: handoffRules(item.id, own, merge),
+    note: handoffNote(item.id, handoffAbout(item)),
     worktree: own,
     model,
     mode,

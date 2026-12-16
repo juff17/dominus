@@ -1,23 +1,28 @@
+export const DOMINUS =
+  "Dominus, the user's agent hub, started this session. Anything that goes out under the user's name goes through the dominus MCP tools and waits for the user in the desktop app's Approvals: propose_open for a new PR, propose_push for one already open, propose_comment, propose_general_comment or propose_reply for a comment on one, and propose_jira for a ticket comment. Hear how it went with wait_for_proposal. The rules below are for this session, the user's own last."
+
 export const OWN_WORKTREE =
   'Before anything else, make your own worktree with the EnterWorktree tool and do all the work in it. Name it for the task in a few kebab-case words, starting with the ticket key (like ENG-123) when the task gives a ticket. If a skill you run makes its own worktree, let it do so instead.'
 
 export const MADE_WORKTREE = 'You start in your own worktree, made for this task: do all the work in it, and make no other.'
 
 export const FOUND_WORKTREE =
-  "You start in the worktree of this ticket's existing branch, which I found: carry on from the work already on it, do all the work there, and make no other."
+  "You start in the worktree of this ticket's existing branch, which the hub found: carry on from the work already on it, do all the work there, and make no other."
 
 export const SANDBOX =
-  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR yourself: propose it with the dominus MCP tools (propose_open for a new PR, propose_push for one already open), and the hub runs it once I approve. Stage with git add -u or by folder: git add -A and git add . fail here. Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed."
+  "Your shell commands run in a sandbox. Run gh, glab, docker and git fetch and pull as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Never push or open a PR yourself: propose it with the dominus MCP tools (propose_open for a new PR, propose_push for one already open), and the hub runs it once the user approves. Stage with git add -u or by folder: git add -A and git add . fail here."
 
 export const READ_ONLY =
-  "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once I approve. Write any script you make only in your scratchpad directory."
+  "You are read-only: your shell commands run in a sandbox that can't write the repo, and editing files, committing and pushing are denied, so don't try. Run gh, glab and git fetch as single commands, with nothing chained, piped or redirected, or they run without the user's login and network. Post nothing yourself: propose each comment with the dominus MCP tools, and the hub posts it once the user approves. Write any script you make only in your scratchpad directory."
 
 export const DRAFT_WRITER =
-  "You write a ticket draft and never touch the repo: editing files, committing and pushing are denied, so don't try, and don't change files with shell commands either. Read the code the ticket is about so its requirements name real files. Save every version with the dominus MCP tool save_ticket_draft, never as a local file, and never file the ticket yourself: the user submits it from the desktop app."
+  "You write a ticket draft and never touch the repo: editing files, committing and pushing are denied, so don't try, and don't change files with shell commands either. Save every version with the dominus MCP tool save_ticket_draft, never as a local file, and never file the ticket yourself: the user submits it from the desktop app."
 
 export const images = (list: string): string => `The prompt has images attached: ${list}. Read each one with the Read tool before you start.`
 
 export const GENERAL = [
+  'Ask every question with the AskUserQuestion tool: the session runs in the background, and it shows the session under Needs you, where a question in plain text may never be seen.',
+  "Write any script you make only to try something out in your scratchpad directory, never in the repo, so it isn't committed.",
   'Never add code comments, in any language, whether you write new code or edit existing code. Comments that tools act on are the exception: shebangs, lint and type directives, and license headers.',
   'Use a diagram when a picture explains faster than words, such as a flow across several files or services, a sequence of calls, a state machine, or how parts depend on each other. Draw it with the make-diagram skill. Use its plain Mermaid mode for a simple picture of a few boxes in a line or a short sequence. Use its high-quality mode, hand-placed SVG, for a complex flow with branches, loops, many parts or several actors. Show only what the answer needs and keep the explanation in the chat. Skip diagrams for simple answers, one-file changes, or anything a short list covers.',
 ].join('\n\n')

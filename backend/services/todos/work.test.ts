@@ -72,7 +72,8 @@ test('a sandboxed hand-off in the Dominus checkout starts in a worktree made for
   assert.equal(dirname(path), join(checkout, '.claude', 'worktrees'))
   assert.equal(spawned.length, 1)
   assert.equal(spawned[0].cwd, path)
-  const prompt = spawned[0].args.at(-1) ?? ''
+  const { args } = spawned[0]
+  const prompt = args[args.indexOf('--append-system-prompt') + 1]
   assert.ok(prompt.includes(MADE_WORKTREE))
   assert.ok(!prompt.includes(OWN_WORKTREE))
 })

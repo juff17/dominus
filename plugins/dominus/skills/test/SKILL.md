@@ -32,11 +32,11 @@ Each track has its own files in `references/`.
 `/dominus:test <ticket link | PR link | branch> [--fix|--feedback]`
 
 Started from the ticket board, the prompt holds the ticket's facts
-(`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`), then `Repo:` or `Folder:`,
+(`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`, `Role:`), then `Repo:` or `Folder:`,
 and `Worktree:` when the hub found the worktree of the ticket's existing
 branch and started you in it (it is then the branch and worktree step 1
-wants). It ends with a `From the hub:` paragraph: the hub's instructions for
-working with it, then the user's own for testers. The user's come first:
+wants). The system prompt holds the hub's instructions for working with it,
+then the user's own for testers. The user's come first:
 test accounts, URLs, what to skip.
 
 ## 1. Find the change
@@ -168,6 +168,7 @@ Then ask one AskUserQuestion:
   push.
 - Never use `git stash`. `${CLAUDE_PLUGIN_ROOT}/references/watching.md`
   says why.
-- Ask every question through AskUserQuestion. The session runs in the
-  background, so a question in plain text may never be seen.
+- Ask every question through AskUserQuestion, unless the user's own
+  instructions say otherwise. The session runs in the background, so a
+  question in plain text may never be seen.
 - Call the Playwright plugin as installed. Never copy it.

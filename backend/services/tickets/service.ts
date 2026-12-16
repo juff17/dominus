@@ -4,7 +4,7 @@ import { realpathSync, statSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { Agent } from '../../agents/classify.ts'
-import { type TicketSpec, launch } from '../../agents/launch.ts'
+import { type TicketSpec, launch, roleFact } from '../../agents/launch.ts'
 import { ROLES, Role, slug } from '../../agents/launch.ts'
 import { locate } from '../../agents/locate.ts'
 import { findTranscript } from '../../agents/tail.ts'
@@ -33,7 +33,7 @@ import { isCheckout } from '../../agents/sandbox.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
-import { FOLDER_LINE } from '../../core/prompts/ticket.ts'
+import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
 import { ticketMoves } from './claim.ts'
 
 const log = logger('tickets')
@@ -513,9 +513,9 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
         cwd = tree.path
       }
     }
-    if (!repo && !where.some(w => w.startsWith('Worktree:'))) hub.unshift(FOLDER_LINE)
+    if (!where.some(w => w.startsWith('Worktree:')) && (!repo || role === Role.Work)) hub.unshift(repo ? BRANCH_LINE : FOLDER_LINE)
     const live = ticketOf(b, ticket.key)
-    if (role === Role.Work && live) hub.push(...(await moves.claim(live, s.me, b)))
+    const notes = role === Role.Work && live ? await moves.claim(live, s.me, b) : []
     const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, b))
     const spec: TicketSpec = {
       kind: 'ticket',
@@ -529,7 +529,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       ...(run.skill === roleSkill(role) ? {} : { skill: run.skill }),
       sandbox: run.sandbox,
       url: ticket.url,
-      lines: [...lines, ...where, ...[contextLine(context)].filter((x): x is string => !!x)],
+      lines: [...lines, roleFact(role), ...where, ...notes.map(n => `Note: ${n}`), ...[contextLine(context)].filter((x): x is string => !!x)],
       hub,
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }

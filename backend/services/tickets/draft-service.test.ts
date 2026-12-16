@@ -64,6 +64,7 @@ test('Create ticket starts a read-only writer in the repo with the skill and the
   assert.deepEqual([spec.cwd, spec.readOnly, spec.sandbox, spec.revise, spec.skill], [repo, undefined, undefined, false, undefined])
   const plan = launch(spec)
   assert.match(plan.argv.at(-1) ?? '', new RegExp(`^/dominus:ticket-write write draft ${r.value.id}\\nDraft: ${r.value.id} \\(jira\\)\\nBoard: TB board\\nRepo: .*\\nAsked: gates show their wait\\n`))
+  assert.match(plan.argv[plan.argv.indexOf('--append-system-prompt') + 1], /You write a ticket draft and never touch the repo/)
   assert.equal(plan.sandboxed, false)
   const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1])
   assert.equal(settings.sandbox, undefined)

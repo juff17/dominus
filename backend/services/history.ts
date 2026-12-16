@@ -1,8 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
-import { type BgSpawn, type TaskSpec, launch } from '../agents/launch.ts'
+import { type BgSpawn, type TaskSpec, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
 import { sandboxed } from '../agents/sandbox-policy.ts'
+import { headOf } from '../agents/stopped.ts'
 import { findTranscript } from '../agents/tail.ts'
 import { WORKTREE_PATH, reopenWorktree } from '../agents/worktree.ts'
 import type { Logger } from '../core/log.ts'
@@ -39,7 +40,7 @@ export function reopenRefusal(p: Pick<Past, 'cwd' | 'hasFolder' | 'title'>, wher
   return null
 }
 
-export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readonly<Record<string, unknown>> = settings()): TaskSpec {
+export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readonly<Record<string, unknown>> = settings(), ticket: TicketSession | null = null): TaskSpec {
   return {
     kind: 'task',
     cwd,
@@ -49,8 +50,12 @@ export function reopenSpec(p: Pick<Past, 'id' | 'title'>, cwd: string, v: Readon
     mode: String(v['newAgent.task.mode'] ?? ''),
     effort: String(v['newAgent.task.effort'] ?? ''),
     sandbox: sandboxed('task', v),
+    ...ticket,
   }
 }
+
+const ticketOf = (w: ReopenWorld, p: Pick<Past, 'id' | 'cwd'>): TicketSession | null =>
+  ticketSessionOf(headOf(findTranscript(join(w.claudeDir, 'projects'), { sessionId: p.id, cwd: p.cwd })).head?.said ?? '')
 
 function carryTranscript(w: ReopenWorld, p: Pick<Past, 'id' | 'cwd'>, to: string): string | null {
   const projects = join(w.claudeDir, 'projects')
@@ -83,7 +88,7 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     }
     cwd = made.path
   }
-  const spec = reopenSpec(p, cwd, w.values?.() ?? settings())
+  const spec = reopenSpec(p, cwd, w.values?.() ?? settings(), ticketOf(w, p))
   const plan = launch(spec)
   const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: 'agent', fields: { reopen: where } })
   const data = { jobId: r.jobId }

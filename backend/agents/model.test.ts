@@ -4,22 +4,22 @@ import { type AgentState, classify, describeTool, monitorProcess, pairParked, re
 import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, lanes, monitorsOf, watches } from './board.ts'
-import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch } from './launch.ts'
+import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
 import { SANDBOX_SETTINGS, sandboxSettings } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
 
 const SHARED = agentSettings(false, false)
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
-import { clean, oneLine } from '../core/plain.ts'
+import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
+import { systemPrompt } from '../settings/prompts.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
-import { GENERAL as GENERAL_TEXT, SANDBOX } from '../core/prompts/shared.ts'
+import { GENERAL, SANDBOX } from '../core/prompts/shared.ts'
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 
-const GENERAL = oneLine(GENERAL_TEXT)
-
-const told = (typed: string): string => `From the hub: ${GENERAL}\n\nMy prompt:\n${typed}`
+const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
+const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
@@ -546,24 +546,25 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
 
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
   const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
-  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', '--settings', SHARED, told("fix the user's page")])
+  assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', ...SYSTEM, '--settings', SHARED, "fix the user's page"])
   assert.equal(p.name, 'fix-the-user-s-page', 'its name still names its worktree and log lines')
   const b = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', mode: 'plan' })
-  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', '--settings', SHARED, told('write docs')])
+  assert.deepEqual(b.argv, ['claude', '--bg', '--permission-mode', 'plan', ...SYSTEM, '--settings', SHARED, 'write docs'])
   const bw = launch({ kind: 'task', cwd: '/p', prompt: 'write docs', worktree: true })
   assert.deepEqual(bw.argv.slice(0, 2), ['claude', '--bg'])
   assert.ok(!bw.argv.includes('--name'))
-  assert.match(bw.argv.at(-1)!, /^From the hub: Before anything else, make your own worktree with the EnterWorktree tool [^\n]*\n\nMy prompt:\nwrite docs$/)
-  assert.match(bw.argv.at(-1)!, /starting with the ticket key/, 'a ticket names the worktree')
+  assert.equal(bw.argv.at(-1), 'write docs')
+  assert.match(systemOf(bw.argv), /\n\nBefore anything else, make your own worktree with the EnterWorktree tool /)
+  assert.match(systemOf(bw.argv), /starting with the ticket key/, 'a ticket names the worktree')
 })
 
 test('launch: images pasted into a task follow its prompt with their paths, and stay out of its name', () => {
   const images = [{ n: 1, path: '/s/images/agent/a.png' }]
   const p = launch({ kind: 'task', cwd: '/p', prompt: 'fix [Image #1] layout', images })
   assert.equal(p.name, 'fix-layout')
-  assert.equal(p.argv.at(-1), `From the hub: The prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start. ${GENERAL}\n\nMy prompt:\nfix [Image #1] layout`)
+  assert.equal(p.argv.at(-1), 'fix [Image #1] layout\n\nThe prompt has images attached: [Image #1] is /s/images/agent/a.png. Read each one with the Read tool before you start.')
   const odd = launch({ kind: 'task', cwd: '/p', prompt: 'go', images: [{ n: 'x' }] as never })
-  assert.equal(odd.argv.at(-1), told('go'))
+  assert.equal(odd.argv.at(-1), 'go')
 })
 
 test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', () => {
@@ -576,27 +577,27 @@ test('jobIdOf: the job claude --bg printed, or its attach hint, else nothing', (
 
 test('launch: PR babysitters and log watchers', () => {
   const pr = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: ' https://github.com/u/gad/pull/91 ' })
-  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', '--settings', SHARED, `/dominus:pr-babysit https://github.com/u/gad/pull/91\nFrom the hub: ${GENERAL}`])
+  assert.deepEqual(pr.argv, ['claude', '--bg', '--name', 'monitor #91', ...SYSTEM, '--settings', SHARED, '/dominus:pr-babysit https://github.com/u/gad/pull/91'])
   const attached = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'until: merged;\n brief: be  quick ' })
-  assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick\nFrom the hub: ${GENERAL}`)
+  assert.equal(attached.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 until: merged; brief: be quick`)
   const shot = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'brief: like [Image #1]', images: [{ n: 1, path: '/i/a.png' }] })
-  assert.equal(shot.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.\nFrom the hub: ${GENERAL}`)
+  assert.equal(shot.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 brief: like [Image #1]\nThe prompt has images attached: [Image #1] is /i/a.png. Read each one with the Read tool before you start.`)
   const logs = launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker compose logs api' })
-  assert.equal(logs.argv.at(-1), `/dominus:log-watcher watch docker compose logs api\nFrom the hub: ${GENERAL}`)
-  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '-rf everything' }).argv.at(-1), told('-rf everything'))
+  assert.equal(logs.argv.at(-1), `/dominus:log-watcher watch docker compose logs api`)
+  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '-rf everything' }).argv.at(-1), ' -rf everything')
 })
 
-test('launch: what you typed is sent as typed, after the hub’s paragraph, and a monitor’s goes last', () => {
+test('launch: what you typed is sent as typed, and a monitor’s goes last', () => {
   const two = launch({ kind: 'task', cwd: '/p', prompt: '  fix the page\r\n\n  and the footer \n', worktree: true })
-  assert.match(two.argv.at(-1)!, /\n\nMy prompt:\nfix the page\n\n {2}and the footer$/)
-  assert.equal(two.argv.at(-1)!.split('\n\n').length, 3, 'the hub’s text is one paragraph')
+  assert.equal(two.argv.at(-1), 'fix the page\n\n  and the footer')
+  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: '/dominus:review https://x/pull/1' }).argv.at(-1), '/dominus:review https://x/pull/1', 'a slash command stays the first thing in the prompt')
   const brief = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', extra: 'Attach options: until merged or closed.', typed: { label: 'Brief:', text: ' flaky e2e,\nretry once ' } })
-  assert.equal(brief.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 Attach options: until merged or closed.\nFrom the hub: ${GENERAL}\n\nBrief:\nflaky e2e,\nretry once`)
+  assert.equal(brief.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91 Attach options: until merged or closed.\n\nBrief:\nflaky e2e,\nretry once`)
   const none = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://github.com/u/gad/pull/91', typed: { label: 'Brief:', text: '  ' } })
-  assert.equal(none.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91\nFrom the hub: ${GENERAL}`, 'no brief, no paragraph')
+  assert.equal(none.argv.at(-1), `/dominus:pr-babysit https://github.com/u/gad/pull/91`, 'no brief, no paragraph')
 })
 
-test('the card’s prompt line skips the hub’s paragraph and its label', () => {
+test('the card’s prompt line skips the hub’s paragraph and its label, which older sessions start with', () => {
   assert.equal(promptLine('From the hub: Before anything else, make a worktree.\n\nMy prompt:\nfix the page\nand more'), 'fix the page')
   assert.equal(promptLine('fix the page\n\nMy prompt:\nnot this'), 'fix the page', 'a prompt you typed yourself is left alone')
   assert.equal(promptLine('From the hub: only hub text'), 'From the hub: only hub text')
@@ -616,9 +617,18 @@ test('every agent the hub starts gets the general prompt once: tasks, hand-offs,
     ...MONITORS.map(m => ({ kind: 'monitor' as const, skill: m.id, cwd: '/p', target: 'https://x/pull/1' })),
   ]
   for (const spec of specs) {
-    const prompt = launch(spec).argv.at(-1) ?? ''
-    assert.equal(prompt.split(GENERAL).length, 2, `${spec.kind} ${JSON.stringify(spec)}`)
+    const { argv } = launch(spec)
+    assert.equal(systemOf(argv).split(GENERAL).length, 2, `${spec.kind} ${JSON.stringify(spec)}`)
   }
+})
+
+test('a ticket session’s role and key are read back from its first prompt', () => {
+  const facts = 'https://x/browse/A-1\nTicket: A-1 (jira)'
+  assert.deepEqual(ticketSessionOf(`/my-own:qa ${facts}\nRole: tester\nRepo: /p`), { role: 'test', key: 'A-1' }, 'any skill')
+  assert.deepEqual(ticketSessionOf(`/dominus:ticket-work ${facts}\nFrom the hub: x`), { role: 'work', key: 'A-1' }, 'started before the role was a fact')
+  assert.deepEqual(ticketSessionOf('/dominus:review https://x/pull/1 --feedback\nRepo: /p'), { role: 'review' }, 'a PR review has no ticket')
+  assert.equal(ticketSessionOf('fix the page, see /dominus:review'), null)
+  assert.equal(ticketSessionOf('/dominus:pr-babysit https://x/pull/1'), null)
 })
 
 test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
@@ -630,17 +640,16 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
   const mon = launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true })
   assert.equal(settings(mon.argv).sandbox, undefined)
   assert.equal(mon.sandboxed, false)
-  const told = launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv.at(-1) ?? ''
-  assert.match(told, /^From the hub: Your shell commands run in a sandbox\..*\n\nMy prompt:\ngo$/s, 'the rules go first, the prompt last')
-  assert.ok(!(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1) ?? '').includes(SANDBOX), 'no rules without the sandbox')
-  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv.at(-1) ?? ''
-  assert.equal(ticket.split('\n').at(-1), `From the hub: ${SANDBOX} ${GENERAL}`)
+  assert.ok(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).includes(SANDBOX))
+  assert.ok(!systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).includes(SANDBOX), 'no rules without the sandbox')
+  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
+  assert.equal(systemOf(ticket), systemPrompt([SANDBOX, GENERAL]))
   const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
-  assert.equal(keyed.at(-1)?.split('\n').at(-1), `From the hub: ${SANDBOX} ${TICKET_CORE} ${ROLE_LINE.test} ${GENERAL}`)
+  assert.equal(systemOf(keyed), systemPrompt([SANDBOX, TICKET_CORE, ROLE_LINE.test, GENERAL]))
   assert.equal(settings(keyed).env.DOMINUS_TICKET_ROLE, 'test')
   assert.equal(settings(keyed).env.DOMINUS_TICKET, 'A-1')
   assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], sandbox: true }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')
-  assert.ok(!(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1', sandbox: true }).argv.at(-1) ?? '').includes(SANDBOX))
+  assert.ok(!systemOf(mon.argv).includes(SANDBOX))
 })
 
 test('the sandbox settings are strict, and tell rm-guard', () => {

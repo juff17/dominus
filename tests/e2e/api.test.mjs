@@ -111,11 +111,11 @@ test('start an agent: one in its own worktree is told what to do before merging,
   const folder = join(w.root, 'projects', 'api')
   const started = async inWorktree => {
     const before = w.calls('claude-calls').length
-    const r = await call('POST', '/v1/agents?wait=true', { folder, prompt: `Merge rule ${inWorktree}`, inWorktree })
-    assert.equal(r.body.isOk, true, r.body.message)
-    return w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg').args.at(-1)
+    assert.equal((await call('POST', '/v1/agents?wait=true', { folder, prompt: `Merge rule ${inWorktree}`, inWorktree })).body.isOk, true)
+    const { args } = w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg')
+    return args[args.indexOf('--append-system-prompt') + 1] ?? ''
   }
-  assert.match(await started(true), /ask me whether to merge it; never merge unasked/)
+  assert.match(await started(true), /ask the user whether to merge it; never merge unasked/)
   assert.doesNotMatch(await started(false), /whether to merge/)
 })
 
@@ -736,7 +736,7 @@ test('settings: read, change, refuse, reset', async () => {
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
   assert.deepEqual(prompts.map(p => p.id), ['general', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
-  assert.match(prompts[0].body, /^Never add code comments/, 'the general prompt opens with its default')
+  assert.match(prompts[0].body, /^Ask every question with the AskUserQuestion tool/, 'the general prompt opens with its default')
   assert.equal(prompts[1].body, '', 'the others open blank')
   assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body

@@ -19,8 +19,8 @@ Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
 Status: In Progress
 Board: Payments, Sprint 42
-Folder: ~/projects
-From the hub: Ask through AskUserQuestion.`
+Role: worker
+Folder: ~/projects`
 const MOVE = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', transition: { id: '21' } }
 const ASSIGN = { accountId: '5b10ac8d82e05b22cc7d4ef5' }
 const COMMENT = { cloudId: 'https://acme.atlassian.net', issueIdOrKey: 'ENG-412', commentBody: 'Tested on abc1234: all pass.' }
@@ -111,6 +111,18 @@ test("the hub's facts shape guards a resumed session with any skill", t => {
   g.start(HANDOFF.replace('/dominus:ticket-work', '/my-own:worker'))
   denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
   assert.equal(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), null, 'a worker may set the assignee')
+  g.start(HANDOFF.replace('/dominus:ticket-work', '/my-own:checker').replace('worker', 'reviewer'))
+  denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
+  denied(g.hook('addCommentToJiraIssue', COMMENT), "doesn't comment")
+  const [first, ...facts] = HANDOFF.split('\n')
+  g.start(`<command-message>my-own:worker</command-message>\n<command-name>/my-own:worker</command-name>\n<command-args>${first.split(' ')[1]}\n${facts.join('\n')}</command-args>`)
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
+})
+
+test('a session started before the role was a fact is still guarded by its hub line', t => {
+  const g = guard(t)
+  g.start(HANDOFF.replace('/dominus:ticket-work', '/my-own:worker').replace('Role: worker\n', '') + '\nFrom the hub: be careful.')
+  denied(g.hook('transitionJiraIssue', MOVE), 'Dominus moves')
   g.start(`/my-own:checker https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)\nFrom the hub: be careful.`)
   denied(g.hook('editJiraIssue', { issueIdOrKey: 'ENG-412', assignee: ASSIGN }), 'only reads')
   denied(g.hook('addCommentToJiraIssue', COMMENT), 'propose the comment')

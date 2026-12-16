@@ -366,7 +366,7 @@ test('a pasted screenshot shows as a thumbnail, not text in the task: a click op
   await dialog.getByRole('button', { name: 'Start agent' }).click()
   const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(bg.args.at(-1), /\[Image #1\] is \/\S+\.png\b/)
-  assert.match(bg.args.at(-1), /My prompt:\nFix this$/)
+  assert.match(bg.args.at(-1), /^Fix this\n\nThe prompt has images attached/)
 })
 
 test('the palette finds agents and runs actions', async () => {

@@ -172,8 +172,9 @@ test('the launch: /dominus:review <PR> --feedback, read-only and sandboxed, with
   const plan = launch(spec)
   const prompt = plan.argv.at(-1)!
   assert.match(prompt, /^\/dominus:review https:\/\/github\.com\/amy\/site\/pull\/12 --feedback\n/)
-  assert.match(prompt, /You are read-only/)
-  assert.doesNotMatch(prompt, /propose_open/)
+  const rules = plan.argv[plan.argv.indexOf('--append-system-prompt') + 1]
+  assert.match(rules, /You are read-only/)
+  assert.doesNotMatch(rules, /Stage with git add|This session is for the ticket/, 'no rules for a writer or a ticket')
   assert.equal(plan.sandboxed, true)
   assert.equal(plan.name, 'review amy/site #12')
   const settings = JSON.parse(plan.argv[plan.argv.indexOf('--settings') + 1]) as { permissions: { allow: string[]; deny: string[] }; sandbox: { excludedCommands: string[]; filesystem: { denyWrite: string[] } } }

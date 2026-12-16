@@ -7,12 +7,11 @@ import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
-import { oneLine } from '../core/plain.ts'
-import { GENERAL } from '../core/prompts/shared.ts'
-import { AGENTS, type PromptId, bodyOf, compose, fileOf, instructions, promptsDir, resetPrompt, savePrompt, viewOf } from './prompts.ts'
+import { DOMINUS, GENERAL, SANDBOX } from '../core/prompts/shared.ts'
+import { AGENTS, type PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
-const GENERAL_LINE = oneLine(GENERAL)
+const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
 
 beforeEach(() => {
   const dir = mkdtempSync(join(tmpdir(), 'prompts-'))
@@ -30,29 +29,41 @@ test('instructions leave out comments and blank space, and read as none when mis
   assert.equal(instructions('task'), 'Be brief.')
 })
 
-test('compose puts the hub’s words and your instructions in one paragraph before what you typed', () => {
-  assert.equal(compose('task', ' fix the page\n'), 'fix the page', 'nothing to add: only what you typed')
-  write('task', 'Run the tests.\n\nKeep it small.')
-  assert.equal(compose('task', 'fix the page\n\nand the footer'), 'From the hub: Run the tests. Keep it small.\n\nMy prompt:\nfix the page\n\nand the footer')
-  assert.equal(compose('task', 'x', ['Use a worktree.', false]), 'From the hub: Use a worktree. Run the tests. Keep it small.\n\nMy prompt:\nx')
-  assert.equal(compose('todo-handoff', 'Fix it', ['About todo k2x.']), 'From the hub: About todo k2x.\n\nMy todo:\nFix it')
+test('the system prompt says Dominus started the session, then gives each rule its own paragraph', () => {
+  assert.equal(systemPrompt([]), DOMINUS)
+  assert.equal(systemPrompt(['Use a worktree.', false, '', 'Run the tests.\n\nKeep it small.']), `${DOMINUS}\n\nUse a worktree.\n\nRun the tests.\n\nKeep it small.`)
 })
 
-test('launch adds a task’s or a hand-off’s instructions after the general prompt, and only the general prompt to a monitor', () => {
+test('launch gives every kind of agent its own instructions in the system prompt', () => {
   write('task', 'TASK RULES')
   write('todo-handoff', 'HANDOFF RULES')
   write('ticket', 'TICKET RULES')
   const task = launch({ kind: 'task', cwd: '/p', prompt: 'write docs' })
-  assert.equal(task.argv!.at(-1), `From the hub: ${GENERAL_LINE} TASK RULES\n\nMy prompt:\nwrite docs`, 'your instructions come after the general prompt, so they can refine it')
+  assert.equal(task.argv.at(-1), 'write docs', 'only what you typed')
+  assert.equal(systemOf(task.argv), `${DOMINUS}\n\n${GENERAL}\n\nTASK RULES`, 'your instructions come after the general prompt, so they can refine it')
   assert.equal(task.name, 'write-docs', 'the name comes from what you typed')
   const item = { id: 'k2x', title: 'Fix it', note: '', cat: 'bug', repo: 'dot', branch: '', root: '/r', worktree: '', cwd: '/r', created: 0, done: null }
   const handoff = launch(handoffSpec(item, {}, () => true)!)
-  assert.match(handoff.argv!.at(-1)!, /^From the hub: Before anything else, make your own worktree [^\n]* Work on todo k2x [^\n]* Never add code comments[^\n]* HANDOFF RULES\n\nMy todo:\nFix it$/)
-  assert.doesNotMatch(handoff.argv!.at(-1)!, /TASK RULES/, 'a hand-off isn’t a task from New agent')
+  assert.match(handoff.argv.at(-1)!, /^Fix it\n\nThis is todo k2x from my todo list, a bug in dot\. [^\n]*finish_todo, ids \["k2x"\]\.$/)
+  assert.match(systemOf(handoff.argv), /make your own worktree [\s\S]*todo's id, k2x[\s\S]*Never add code comments[\s\S]*\n\nHANDOFF RULES$/)
+  assert.doesNotMatch(systemOf(handoff.argv), /TASK RULES/, 'a hand-off isn’t a task from New agent')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] })
-  assert.equal(ticket.argv!.at(-1), `/dominus:ticket-work https://x/browse/A-1\nFrom the hub: ${GENERAL_LINE} TICKET RULES`)
-  assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv!.at(-1), `/dominus:pr-babysit https://x/pull/1\nFrom the hub: ${GENERAL_LINE}`)
-  assert.equal(launch({ kind: 'monitor', skill: 'logs', cwd: '/p', target: 'docker logs api' }).argv!.at(-1), `/dominus:log-watcher watch docker logs api\nFrom the hub: ${GENERAL_LINE}`)
+  assert.equal(ticket.argv.at(-1), '/dominus:ticket-work https://x/browse/A-1')
+  assert.equal(systemOf(ticket.argv), `${DOMINUS}\n\n${GENERAL}\n\nTICKET RULES`)
+  for (const [skill, target, prompt] of [['pr', 'https://x/pull/1', '/dominus:pr-babysit https://x/pull/1'], ['logs', 'docker logs api', '/dominus:log-watcher watch docker logs api']] as const) {
+    const { argv } = launch({ kind: 'monitor', skill, cwd: '/p', target })
+    assert.deepEqual([argv.at(-1), systemOf(argv)], [prompt, `${DOMINUS}\n\n${GENERAL}`])
+  }
+})
+
+test('a new session and one reopened from History get the same rules as a task, with no prompt', () => {
+  write('task', 'TASK RULES')
+  for (const how of [{ blank: true }, { resume: 'sess-1' }]) {
+    const open = launch({ kind: 'task', cwd: '/p', ...how })
+    assert.equal(systemOf(open.argv), `${DOMINUS}\n\n${GENERAL}\n\nTASK RULES`)
+    assert.equal(open.argv.at(-2), '--settings', 'no prompt follows the options')
+    assert.equal(systemOf(launch({ kind: 'task', cwd: '/p', sandbox: true, ...how }).argv), `${DOMINUS}\n\n${SANDBOX}\n\n${GENERAL}\n\nTASK RULES`)
+  }
 })
 
 test('the general prompt is the built-in rule until you save your own, which every agent then gets instead', () => {
@@ -66,13 +77,11 @@ test('the general prompt is the built-in rule until you save your own, which eve
     { kind: 'monitor', skill: 'pipe', cwd: '/p', target: 'https://x/actions/runs/1' },
   ]
   for (const spec of specs) {
-    const told = launch(spec).argv.at(-1) ?? ''
-    assert.match(told, /From the hub: Keep diffs small\./, spec.kind)
-    assert.ok(!told.includes(GENERAL_LINE), spec.kind)
+    const { argv } = launch(spec)
+    assert.equal(systemOf(argv), `${DOMINUS}\n\nKeep diffs small.`, spec.kind)
   }
   writeFileSync(fileOf('general'), '')
-  assert.equal(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv.at(-1), 'go', 'an emptied file sends nothing')
-  assert.equal(launch({ kind: 'monitor', skill: 'pr', cwd: '/p', target: 'https://x/pull/1' }).argv.at(-1), '/dominus:pr-babysit https://x/pull/1')
+  assert.equal(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv), DOMINUS, 'an emptied file sends nothing of its own')
 })
 
 test('saving writes a file only when it differs from the default, and reset puts the default back', () => {

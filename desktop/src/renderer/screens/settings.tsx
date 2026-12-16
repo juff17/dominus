@@ -391,7 +391,7 @@ function PromptRow({ id, label }: { id: string; label: string }) {
         <div class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
           <b style={{ fontWeight: 600 }}>{label}</b>
           <span class="sub" style={{ fontSize: 12 }}>
-            Added to every new agent’s first prompt. {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
+            Added to the system prompt of each new agent. {p?.custom ? <span class="mono">{p.path}</span> : 'Using the default.'}
           </span>
         </div>
         {p?.custom && (
