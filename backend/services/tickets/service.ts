@@ -33,7 +33,7 @@ import { isCheckout } from '../../agents/sandbox.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
 import { ticketWorktree } from '../../agents/worktree.ts'
 import { FOUND_WORKTREE, MADE_WORKTREE } from '../../core/prompts/shared.ts'
-import { FOLDER_LINE } from '../../core/prompts/ticket.ts'
+import { BRANCH_LINE, FOLDER_LINE } from '../../core/prompts/ticket.ts'
 import { ticketMoves } from './claim.ts'
 
 const log = logger('tickets')
@@ -513,7 +513,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
         cwd = tree.path
       }
     }
-    if (!repo && !where.some(w => w.startsWith('Worktree:'))) hub.unshift(FOLDER_LINE)
+    if (!where.some(w => w.startsWith('Worktree:')) && (!repo || role === Role.Work)) hub.unshift(repo ? BRANCH_LINE : FOLDER_LINE)
     const live = ticketOf(b, ticket.key)
     const notes = role === Role.Work && live ? await moves.claim(live, s.me, b) : []
     const lines = factLines(handoffFacts(tr.id, configOf(io.env(), v).site, live ?? ticket, b))

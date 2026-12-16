@@ -157,7 +157,10 @@ it again. **Stop**: say the branch and worktree path, and stop.
 - Never use `git stash`; the stash is shared by every worktree of the repo.
 - Asked in chat, the system prompt may not hold the hub's rules, so they
   hold here too: the PR is proposed with `propose_open`, never pushed
-  or opened yourself, a comment on the ticket is proposed with `propose_jira`, and
-  every question goes through AskUserQuestion.
+  or opened yourself, and a comment on the ticket is proposed with
+  `propose_jira`.
+- Ask every question through AskUserQuestion, unless the user's own
+  instructions say otherwise. The session runs in the background, so a
+  question in plain text may never be seen.
 - Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:
   the CLI's own login and never a token.

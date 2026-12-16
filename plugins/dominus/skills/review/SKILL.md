@@ -162,8 +162,9 @@ Then ask one AskUserQuestion:
   ticket.
 - With `--feedback`, change no code. Nothing reaches the PR except comments
   the user approved, or let you approve in Settings > Approvals.
-- Never push, open a PR, or post a review yourself.
-- Ask every question through AskUserQuestion. The session runs in the
-  background, so a question in plain text may never be seen.
+- Never push, open an MR, or post a review yourself.
+- Ask every question through AskUserQuestion, unless the user's own
+  instructions say otherwise. The session runs in the background, so a
+  question in plain text may never be seen.
 - Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:
   the CLI's own login and never a token, and never `git stash`.

@@ -337,7 +337,7 @@ export const TOOLS: readonly Tool[] = [
       {
         ticket: prop('The ticket key', { pattern: '^[A-Z][A-Z0-9]+-[0-9]+$' }),
         body: prop('The comment'),
-        images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots, in order. Dominus keeps its own copies' },
+        images: { type: 'array', items: { type: 'string' }, description: 'Absolute paths of screenshots, in order, each under ~/.local/state/agent-hub/runs/ or it is refused. Dominus keeps its own copies' },
       },
       ['ticket', 'body'],
     ),

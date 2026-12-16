@@ -290,14 +290,27 @@ first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for th
 tester. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
 `Role:`, then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's
 worktree), then what you typed in Add details. The hub's own instructions for working with it, and
-then yours from Settings, are in the session's system prompt. Before it starts the worker, the hub assigns the ticket to you and moves it to the
-started column. Its instructions tell any skill to propose pushes, PRs and comments with the
-`dominus` MCP tools, so they wait in Approvals, and the ticket guard hook keeps every ticket
+then yours from Settings, are in the session's system prompt. Before it starts the worker, the hub
+assigns the ticket to you and moves it to the started column. The ticket guard hook keeps every ticket
 session, whatever its skill, from moving the ticket, editing fields other than the assignee, or
 posting comments itself. The model, permission mode, effort, sandbox and worktree are the role's,
 and the ticket board tracks the session the same way.
 
-**What's up to your skill.** How the work is planned, built, reviewed or tested.
+**What stays the same with any skill.** The hub's own instructions say what must come out, so
+Approvals and the ticket board keep working:
+
+- The worker works in a worktree, on a branch named for the ticket key, and proposes its PR or MR
+  when it's done.
+- The reviewer proposes its findings as comments on the PR or MR, or commits fixes with `--fix`.
+- The tester proposes its proof as one ticket comment, with screenshots saved under
+  `~/.local/state/agent-hub/runs/`.
+
+**What's up to your skill.** How the work is planned, built, reviewed or tested, and the wording of
+PR titles and comments.
+
+**What's up to your instructions in Settings.** Anything on top of the skill. The ones for every
+agent start with Dominus's suggestions, such as asking through AskUserQuestion so the session shows
+under Needs you. Change or delete any of them.
 
 Dominus's skills in [`plugins/dominus/skills/`](plugins/dominus/skills) are the place to start:
 copy one into your own plugin or `~/.claude/skills/` and change it there.

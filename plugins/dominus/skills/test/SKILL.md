@@ -168,6 +168,7 @@ Then ask one AskUserQuestion:
   push.
 - Never use `git stash`. `${CLAUDE_PLUGIN_ROOT}/references/watching.md`
   says why.
-- Ask every question through AskUserQuestion. The session runs in the
-  background, so a question in plain text may never be seen.
+- Ask every question through AskUserQuestion, unless the user's own
+  instructions say otherwise. The session runs in the background, so a
+  question in plain text may never be seen.
 - Call the Playwright plugin as installed. Never copy it.

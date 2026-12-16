@@ -7,7 +7,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 
 import { GENERAL } from '../../core/prompts/shared.ts'
-import { FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/prompts/ticket.ts'
+import { BRANCH_LINE, FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/prompts/ticket.ts'
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { systemPrompt } from '../../settings/prompts.ts'
@@ -265,6 +265,10 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   assert.equal(spawned.at(-1)?.cwd, payouts)
   assert.ok(sandboxedArgs(spawned.at(-1)?.args), 'Run in the sandbox is on')
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Repo: ${payouts}`))
+  assert.ok(systemOf(spawned.at(-1)?.args).includes(BRANCH_LINE), 'no branch yet: any skill is told to make one the hub can find')
+  await fx.start(BOARD.unassigned[0], 'review', true)
+  assert.ok(!systemOf(spawned.at(-1)?.args).includes(BRANCH_LINE), 'a reviewer makes none')
+  await fx.start(BOARD.unassigned[0], 'work', true)
   assert.match(systemOf(spawned.at(-1)?.args), /\n\nYour shell commands run in a sandbox\./)
   sure = false
   await fx.start(BOARD.unassigned[1], 'work', true)
