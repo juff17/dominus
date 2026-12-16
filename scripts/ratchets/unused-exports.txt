@@ -7,7 +7,7 @@ backend/agents/permission.ts 1
 backend/agents/proposals.ts 10
 backend/agents/read-only.ts 1
 backend/agents/sandbox-policy.ts 1
-backend/agents/stopped.ts 3
+backend/agents/stopped.ts 2
 backend/agents/tick.ts 1
 backend/agents/transcript.ts 2
 backend/core/api.ts 2
