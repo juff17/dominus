@@ -2537,6 +2537,41 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/history/{agentId}/links:
+    get:
+      operationId: getHistoryLinks
+      x-scope: read
+      summary: The PRs and tickets a past agent was linked to
+      description: |
+        PRs: the open ones on its branch, the ones it opened or pushed to
+        through Approvals, and the ones kept with the ticket it worked on, so
+        a merged PR stays listed. Tickets: the one it was started on, then
+        the ones its PRs' branches name.
+      tags: [History]
+      parameters: [{ $ref: '#/components/parameters/AgentId' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: Its links
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [prs, tickets]
+                properties:
+                  prs: { type: array, items: { $ref: '#/components/schemas/AgentPr' } }
+                  tickets:
+                    type: array
+                    items:
+                      type: object
+                      required: [key, url]
+                      properties:
+                        key: { type: string }
+                        url: { type: [string, 'null'], description: "The ticket's page, null when .env names no site" }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+
   /v1/history/{agentId}/reopen:
     post:
       operationId: reopenAgent

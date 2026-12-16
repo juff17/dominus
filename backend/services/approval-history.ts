@@ -127,6 +127,7 @@ function wholeWork(found: readonly SettledApproval[], limit: number): SettledApp
 }
 
 export type Opened = { url: string; ticket: string }
+export type LinkedPr = Opened & { title: string }
 
 function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
   const out = new Map<string, Opened[]>()
@@ -137,6 +138,13 @@ function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
   return out
 }
 
+const linkedIn = (all: readonly SettledApproval[], session: string): LinkedPr[] =>
+  all.flatMap(e => {
+    if (e.agentId !== session || e.outcome !== 'done' || (e.kind !== 'open' && e.kind !== 'push')) return []
+    const url = e.work.mr?.url || (e.kind === 'open' ? e.url : '')
+    return url ? [{ url, ticket: e.work.ticket, title: e.work.mr?.title ?? '' }] : []
+  })
+
 type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; now?: () => number }
 
 export type ApprovalHistory = {
@@ -144,6 +152,7 @@ export type ApprovalHistory = {
   add: (entries: readonly SettledApproval[]) => void
   list: (q?: string, limit?: number, isWhole?: boolean) => { approvals: SettledApproval[]; total: number }
   openedBy: (session: string) => readonly Opened[]
+  linkedTo: (session: string) => LinkedPr[]
   version: () => string
 }
 
@@ -181,6 +190,7 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
       return { approvals: isWhole ? wholeWork(found, limit) : found.slice(0, limit), total: found.length }
     },
     openedBy: session => current().opened.get(session) ?? [],
+    linkedTo: session => linkedIn(read(), session),
     version: () => fileVersion(w.file),
   }
 }

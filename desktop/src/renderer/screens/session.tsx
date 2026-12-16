@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, type State, act, ago, ask, call, enc, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, type State, act, ago, ask, call, enc, home, messageOf, openAgent, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
@@ -9,6 +9,8 @@ import { MonitorGroup } from './monitorgroup.tsx'
 import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
 import { groupMax } from '../fold.ts'
 import { SideGroup } from '../sidegroup.tsx'
+import { OpenList, OpenRow } from './openlist.tsx'
+import { type TicketOf, useTicketsOf } from './worklinks.ts'
 
 const GROUPS: [State, string][] = [
   ['needs', 'NEEDS YOU'],
@@ -144,7 +146,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
   const changes = useApi<Changes>(ended ? null : changesPath(a.id, view), [a.cmd, a.state, tick])
   const [changesOpened, setChangesOpened] = useState(tab === 'changes')
   if (tab === 'changes' && !changesOpened) setChangesOpened(true)
-  const tickets = useTicketsOf(a)
+  const tickets = useTicketsOf(a.id)
   const typer = useRef<Typer | null>(null)
   const typeNote = (text: string): Promise<void> => (typer.current ? typer.current(text) : Promise.reject(new Error('it has no terminal open here')))
   return (
@@ -281,53 +283,9 @@ function ShellTerminal({ a, onExit }: { a: Agent; onExit: () => void }) {
   )
 }
 
-type TicketOf = { key: string; url: string | null }
-
-function useTicketsOf(a: Agent): TicketOf[] {
-  const view = useApi<{ sessions: Record<string, TicketOf>; opened: Record<string, TicketOf[]> }>('/v1/tickets')
-  const started = view.data?.sessions?.[a.id]
-  return [...(started ? [started] : []), ...(view.data?.opened?.[a.id] ?? [])]
-}
-
-function OpenRow({ icon, label, end, name, title, testId, onClick }: { icon: string; label: string; end?: string; name?: string; title?: string; testId?: string; onClick: () => void }) {
-  return (
-    <button type="button" class="link row open-row" aria-label={name} title={title ?? name} data-testid={testId} onClick={onClick}>
-      <Icon d={icon} size={14} width={2} color="var(--subtext0)" />
-      <span class="ellipsis grow">{label}</span>
-      {end && (
-        <span class="sub" style={{ fontSize: 12 }}>
-          {end}
-        </span>
-      )}
-    </button>
-  )
-}
-
-function OpenList({ a, tickets, ended }: { a: Agent; tickets: TicketOf[]; ended: boolean }) {
-  const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
-  const hasManyRepos = new Set((a.prs ?? []).map(p => `${p.host}/${p.repo}`)).size > 1
-  return (
-    <section aria-label="Open" style={{ display: 'flex', flexDirection: 'column' }}>
-      <span class="sub" style={{ padding: '0 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-        OPEN
-      </span>
-      {tickets.map(({ key, url }) => url && <OpenRow key={key} icon={ICON.tickets} label={key} end="Jira ↗" name={`Open ${key} in Jira`} onClick={() => void D().open.url(url).then(opened)} />)}
-      {(a.prs ?? []).map(p => {
-        const isGitlab = p.forge === 'gl'
-        const what = `PR ${p.ref}${hasManyRepos ? ` · ${p.repo.split('/').at(-1)}` : ''}`
-        return <OpenRow key={p.url} testId="session-pr" icon={ICON.pr} label={what} end={isGitlab ? 'GitLab ↗' : 'GitHub ↗'} name={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)} />
-      })}
-      <OpenRow icon={ICON.code} label="Editor" onClick={() => void D().open.editor(a.cwd).then(opened)} />
-      <OpenRow icon={ICON.folder} label="Open folder" onClick={() => void D().open.path(a.cwd).then(opened)} />
-      {!ended && (a.pane || a.jobId) && (
-        <OpenRow icon={ICON.terminal} label="Show in terminal" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)} />
-      )}
-    </section>
-  )
-}
-
 function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tickets: TicketOf[]; ended: boolean; isDocked: boolean; open: boolean; close: () => void }) {
   const ctx = Math.round(ctxPct(a))
+  const terminal = useApi<{ name: string; problem: string | null }>('/v1/terminal').data
   return (
     <aside class={`stack inspector ${isDocked ? '' : 'floating'} ${open ? 'open drawer' : ''}`} aria-label="Inspector">
       <button type="button" class={`icon-btn ${isDocked ? 'only-narrow' : ''}`} aria-label="Hide details" onClick={close} style={{ position: 'absolute', top: 10, right: 10 }}>
@@ -342,7 +300,11 @@ function Inspector({ a, tickets, ended, isDocked, open, close }: { a: Agent; tic
           </span>
         </span>
       </div>
-      <OpenList a={a} tickets={tickets} ended={ended} />
+      <OpenList tickets={tickets} prs={a.prs ?? []} folder={a.cwd}>
+        {!ended && (a.pane || a.jobId) && (
+          <OpenRow icon={ICON.terminal} label="Show in terminal" title={terminal?.problem ?? (terminal ? `Opens in ${terminal.name}` : undefined)} onClick={() => void act('POST', `/v1/agents/${enc(a.id)}/go`)} />
+        )}
+      </OpenList>
       <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
         <dt class="sub">Model</dt>
         <dd style={{ margin: 0 }}>{a.model || 'default'}</dd>

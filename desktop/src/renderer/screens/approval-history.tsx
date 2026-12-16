@@ -1,10 +1,12 @@
 import { useState } from 'preact/hooks'
-import { D, type PastAgent, enc, go, openAgent, opened, useApi, useLive, useNav, useSetting } from '../api.ts'
+import { type PastAgent, enc, go, openAgent, useApi, useLive, useNav, useSetting } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
-import { Empty, Search, Seg } from '../ui.tsx'
+import { Empty, ICON, Search, Seg } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, type Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
+import { type MoreAction, MoreActions } from './moreactions.tsx'
+import { sessionLink, ticketLinks, useTicketOf, webLink } from './worklinks.ts'
 
 const MOST_SESSIONS = 50
 
@@ -100,7 +102,13 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const agent = snapshot?.agents.find(a => ids.includes(a.id))
   const sessions = [...new Set(ids.filter(id => id !== null))].slice(0, MOST_SESSIONS)
   const ended = useApi<{ agents: PastAgent[] }>(!agent && sessions.length ? `/v1/history?limit=1&ids=${sessions.map(enc).join(',')}` : null).data?.agents[0]
-  const url = t.work.mr?.url
+  const ticketOf = useTicketOf()
+  const { mr, ticket } = t.work
+  const links: MoreAction[] = [
+    ...(agent ? [sessionLink(agent.title, () => void openAgent(agent))] : ended ? [sessionLink(ended.title, () => void go({ screen: 'session', agentId: ended.id }))] : []),
+    ...(mr?.url ? [webLink('PR', mr.ref, ICON.pr, mr.url)] : []),
+    ...ticketLinks(ticketOf(ticket)),
+  ]
   const auto = t.events.filter(e => e.by === 'auto').length
   const n = t.events.length
   return (
@@ -117,16 +125,7 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
             {[`${n} ${n === 1 ? 'approval' : 'approvals'}${isSearch ? ' found' : ''}`, auto ? `${auto} by a setting` : '', t.work.agent].filter(Boolean).join(' · ')}
           </span>
         </span>
-        {url && (
-          <button type="button" class="b b-line" onClick={() => void D().open.url(url).then(opened)}>
-            PR ↗
-          </button>
-        )}
-        {(agent || ended) && (
-          <button type="button" class="b b-line" onClick={() => void (agent ? openAgent(agent) : go({ screen: 'session', agentId: ended?.id }))}>
-            Go to session
-          </button>
-        )}
+        <MoreActions links={links} />
       </header>
       <ol style={{ flex: 1, minHeight: 0, margin: 0, padding: '18px 22px 24px', overflow: 'auto', listStyle: 'none' }}>
         {t.events.map((e, i) => {

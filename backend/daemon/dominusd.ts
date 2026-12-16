@@ -25,7 +25,7 @@ import { mediaRoutes, sweepPasted } from './media.ts'
 import { loginRoutes, openLogins } from './logins.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
 import { proposalRoutes } from './proposals.ts'
-import { approvalHistoryRoutes } from './approval-history.ts'
+import { approvalHistoryRoutes, openApprovalHistory } from './approval-history.ts'
 import { settingsRoutes } from './settings.ts'
 import { automationRoutes } from './automations.ts'
 import { followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
@@ -54,6 +54,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   sweepTestRuns(ctx)
   const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
+  const approved = openApprovalHistory(ctx)
   return [
     route('POST', '/v1/tokens', 'admin', async req => {
       const o = objectBody(await req.body())
@@ -81,7 +82,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...agentRoutes(ctx, agents),
     ...changeRoutes(ctx),
     ...proposalRoutes(ctx),
-    ...approvalHistoryRoutes(ctx),
+    ...approvalHistoryRoutes(ctx, approved),
     ...monitorRoutes(ctx, monitors),
     ...draftRoutes(ctx, drafts),
     ...ticketRoutes(ctx, tickets, ticketTrail, reopenWorld(ctx)),
@@ -92,7 +93,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...automationRoutes(ctx, { hosts: () => monitors.data.hosts, clones: () => monitors.data.checkouts, board: () => tickets.m.board }),
     ...mediaRoutes(ctx),
     ...noteRoutes(ctx),
-    ...historyRoutes(ctx, past),
+    ...historyRoutes(ctx, past, { approved, links: () => tickets.m.links, hosts: () => monitors.data.hosts, ticketUrl: tickets.svc.url }),
   ]
 }
 

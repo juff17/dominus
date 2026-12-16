@@ -18,7 +18,7 @@ export function staleness(steppedAt: number, now = Date.now()): string {
 
 export type ApiAgent = Agent & { isWatcher: boolean; isStopped: boolean; lane: Lane | null; where: string; prs: AgentPr[] }
 
-export type PrsOf = (a: Agent) => AgentPr[]
+export type PrsOf = (a: Pick<Agent, 'id' | 'cwd' | 'branch'>) => AgentPr[]
 const noPrs: PrsOf = () => []
 
 export type ProposalSummary = {

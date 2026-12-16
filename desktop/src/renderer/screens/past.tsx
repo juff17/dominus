@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'preact/hooks'
-import { type PastAgent, act, ago, ask, call, enc, go, home, messageOf, useApi } from '../api.ts'
+import { type AgentPr, type PastAgent, act, ago, ask, call, enc, go, home, messageOf, useApi } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
+import { type MoreAction, MoreActions } from './moreactions.tsx'
+import { OpenList } from './openlist.tsx'
+import type { TicketOf } from './worklinks.ts'
 
 export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash: string; name: string }> = {
   finished: { glyph: '✓', color: 'var(--green)', wash: 'rgba(166, 227, 95, 0.14)', name: 'finished' },
@@ -78,7 +81,10 @@ async function remove(p: PastAgent): Promise<void> {
 
 export function PastView({ p }: { p: PastAgent }) {
   const h = HOW[p.how]
+  const links = useApi<{ prs: AgentPr[]; tickets: TicketOf[] }>(`/v1/history/${enc(p.id)}/links`).data
+  const [details, setDetails] = useState(false)
   const [busy, setBusy] = useState(false)
+  const isNewOnly = !p.hasFolder && p.worktree !== ''
   const reopen = async (where: 'same' | 'new') => {
     setBusy(true)
     try {
@@ -87,6 +93,7 @@ export function PastView({ p }: { p: PastAgent }) {
       setBusy(false)
     }
   }
+  const more: MoreAction[] = p.worktree && p.hasFolder ? [{ label: 'Reopen in new worktree', short: 'Reopen in new worktree', sub: 'A fresh one on its branch', icon: ICON.plus, disabled: busy, onClick: () => void reopen('new') }] : []
   return (
     <>
       <section aria-label="Past session" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -94,32 +101,26 @@ export function PastView({ p }: { p: PastAgent }) {
           <span class="glyph-box" style={{ width: 26, height: 26, background: h.wash, color: h.color }}>
             {h.glyph}
           </span>
-          <span style={{ display: 'flex', flexDirection: 'column' }}>
-            <h1 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
+          <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
+            <h1 class="clamp2" style={{ fontSize: 17, lineHeight: '22px' }} data-testid="session-title">
               {p.title}
             </h1>
             <span class="sub" style={{ fontSize: 12 }}>
               {h.name} · {when(p.startedAt)} → {when(p.endedAt)} · {ran(p)}
             </span>
           </span>
-          {p.worktree && <span class="chip" style={{ color: 'var(--text)' }}>⑂ {p.branch || p.worktree}</span>}
-          {!p.worktree && p.branch && <span class="chip" style={{ color: 'var(--text)' }}>⎇ {p.branch}</span>}
-          <span class="grow" />
-          <button type="button" class="b b-line" onClick={() => void remove(p)}>
-            Remove from History
+          <button type="button" class="b b-line only-narrow" aria-expanded={details} onClick={() => setDetails(d => !d)}>
+            <Icon d={ICON.panel} size={14} width={2} />
+            Details
           </button>
-          {p.worktree && (
-            <button type="button" class="b b-line" disabled={busy} onClick={() => void reopen('new')}>
-              Reopen in new worktree
-            </button>
-          )}
-          <button type="button" class="b b-fill" disabled={busy || !p.hasFolder} title={p.hasFolder ? undefined : 'Its folder no longer exists'} onClick={() => void reopen('same')}>
-            Reopen
+          <MoreActions links={more} last={{ label: 'Remove from History', short: 'Remove from History', sub: 'Its transcript stays on disk', icon: ICON.close, onClick: () => void remove(p) }} />
+          <button type="button" class="b b-fill" disabled={busy || (!p.hasFolder && !isNewOnly)} title={p.hasFolder || isNewOnly ? undefined : 'Its folder no longer exists'} onClick={() => void reopen(isNewOnly ? 'new' : 'same')}>
+            {isNewOnly ? 'Reopen in new worktree' : 'Reopen'}
           </button>
         </header>
         {!p.hasFolder && (
           <div role="alert" class="banner" style={{ margin: '0 18px 4px', background: 'rgba(242, 100, 126, .1)', borderColor: 'rgba(242, 100, 126, .45)', color: 'var(--text)' }}>
-            <b style={{ color: 'var(--red)' }}>{p.worktree ? 'Its worktree is gone, so Reopen is off.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
+            <b style={{ color: 'var(--red)' }}>{p.worktree ? 'Its worktree is gone.' : 'Its folder is gone, so it can’t be reopened.'}</b>{' '}
             <span class="sub">
               {home(p.cwd)} no longer exists.
               {p.worktree && ` Reopen in new worktree checks out ${p.branch || 'its branch'} in a fresh worktree there and carries on the same conversation.`}
@@ -128,7 +129,11 @@ export function PastView({ p }: { p: PastAgent }) {
         )}
         <Transcript id={p.id} />
       </section>
-      <aside class="stack inspector" aria-label="Inspector">
+      <aside class={`stack inspector ${details ? 'open drawer' : ''}`} aria-label="Inspector">
+        <button type="button" class="icon-btn only-narrow" aria-label="Hide details" onClick={() => setDetails(false)} style={{ position: 'absolute', top: 10, right: 10 }}>
+          <Icon d={ICON.close} size={14} width={2} />
+        </button>
+        <OpenList tickets={links?.tickets ?? []} prs={links?.prs ?? []} folder={p.hasFolder ? p.cwd : null} />
         <dl style={{ margin: 0, display: 'grid', gridTemplateColumns: '76px minmax(0, 1fr)', gap: '7px 10px', fontSize: 12.5 }}>
           <dt class="sub">Ended</dt>
           <dd style={{ margin: 0, color: h.color }}>{h.name}</dd>
@@ -149,14 +154,6 @@ export function PastView({ p }: { p: PastAgent }) {
             </>
           )}
         </dl>
-        {p.ticket && (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, padding: 10, borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)' }}>
-            <b>Ticket</b>
-            <button type="button" class="link" onClick={() => go({ screen: 'tickets', id: p.ticket })} style={{ color: 'var(--patina)', fontWeight: 600 }}>
-              {p.ticket}
-            </button>
-          </div>
-        )}
         <span class="sub" style={{ fontSize: 12 }}>
           Reopen carries on this conversation in its own folder. Reopen in new worktree makes a fresh one on its branch. Either way it runs with the shared settings and sandbox, and moves back up to the live groups.
         </span>

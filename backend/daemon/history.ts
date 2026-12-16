@@ -5,6 +5,10 @@ import { join } from 'node:path'
 import { CLAUDE_DIR, STATE, claudeBin } from '../core/paths.ts'
 import { type Runner, run as runProc } from '../core/proc.ts'
 import { t } from '../core/text.ts'
+import type { ApprovalHistory } from '../services/approval-history.ts'
+import type { HostResult } from '../services/monitors/forge.ts'
+import { pastLinks } from '../services/past-links.ts'
+import type { Links } from '../services/tickets/board.ts'
 import { type ReopenWorld, WHERE, reopen, reopenRefusal } from '../services/history.ts'
 import { load as settings } from '../settings/settings.ts'
 import { type Context, actionBody as body } from './context.ts'
@@ -33,9 +37,17 @@ export function reopenWorld(ctx: Pick<Context, 'log'>): ReopenWorld {
   }
 }
 
-export function historyRoutes(ctx: Context, past: History, w: ReopenWorld = reopenWorld(ctx)): Route[] {
+type LinkSources = {
+  approved: Pick<ApprovalHistory, 'linkedTo' | 'version'>
+  links: () => Readonly<Record<string, Links>>
+  hosts: () => readonly HostResult[]
+  ticketUrl: (key: string) => string
+}
+
+export function historyRoutes(ctx: Context, past: History, src: LinkSources, w: ReopenWorld = reopenWorld(ctx)): Route[] {
   const onBoard = () => new Set(ctx.agents().map(a => a.id))
   ctx.resource('/v1/history', () => [past.version(), [...onBoard()].sort().join(',')])
+  ctx.resource('/v1/history/*/links', () => [src.approved.version(), src.links(), src.hosts().flatMap(h => h.prs.map(p => [p.url, p.head, p.title]))])
 
   const need = (id: string): Past => {
     const p = past.find(id, onBoard())
@@ -57,6 +69,11 @@ export function historyRoutes(ctx: Context, past: History, w: ReopenWorld = reop
       const p = need(req.params.agentId)
       const limit = Math.min(200, Math.max(1, Number(req.query.get('limit') ?? 50) || 50))
       return ok(transcriptPage(p, req.query.get('cursor'), limit))
+    }),
+
+    route('GET', '/v1/history/{agentId}/links', 'read', req => {
+      const p = need(req.params.agentId)
+      return ok(pastLinks(p, { openPrs: ctx.prsOf(p), linked: src.approved.linkedTo(p.id), links: src.links(), ticketUrl: src.ticketUrl }))
     }),
 
     route('POST', '/v1/history/{agentId}/reopen', 'spawn', async req => {
