@@ -20,9 +20,8 @@ export function MonitorGroup({ ql }: { ql: string }) {
     .map(m => ({ id: m.key, m }))
   if (!rows.length) return null
   const live = rows.filter(r => r.m.group !== 'ended').length
-  const color = rows.some(r => r.m.group === 'needs') ? 'var(--peach)' : live ? 'var(--rose)' : 'var(--subtext0)'
   return (
-    <SideGroup id="monitors" name="MONITORS" color={color} rows={rows} count={live} isSearching={Boolean(ql)} isShutAtFirst isTail>
+    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutAtFirst isTail>
       {({ m }) => <MonitorRow key={m.key} m={m} owner={ownerOf(m)} />}
     </SideGroup>
   )
@@ -31,9 +30,10 @@ export function MonitorGroup({ ql }: { ql: string }) {
 function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
   const canStop = m.group !== 'ended' && !m.standIn
   const description = owner?.monitors.find(x => x.key === m.key)?.description ?? m.title
-  const show = () => void (owner ? openAgent(owner) : go({ screen: 'monitors', tab: 'running', id: m.key }))
+  const showMonitor = () => void go({ screen: 'monitors', tab: 'running', id: m.key })
+  const show = () => (owner ? void openAgent(owner) : showMonitor())
   return (
-    <div class={`x-row ${canStop ? 'has-x' : ''}`}>
+    <div class={`x-row ${canStop || owner ? 'has-x' : ''} ${canStop && owner ? 'has-go' : ''}`}>
       <button type="button" class="link row" data-monitor={m.key} title={owner ? `Open ${nameOf(owner)}` : 'Open in Monitors'} onClick={show} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
         <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
           <span style={{ color: STATE_COLOR[m.state], fontSize: 11 }}>{STATE_GLYPH[m.state]}</span>
@@ -50,6 +50,11 @@ function MonitorRow({ m, owner }: { m: Running; owner?: Agent }) {
         </span>
         {m.waits.length > 0 && <span style={{ paddingLeft: 17, fontSize: 11, color: 'var(--peach)' }}>▲ {m.waits.length} to approve</span>}
       </button>
+      {owner && (
+        <button type="button" class="icon-btn row-x go" aria-label={`Open ${description} in Monitors`} title="Open in Monitors" onClick={showMonitor}>
+          <Icon d={ICON.monitors} size={13} width={2} />
+        </button>
+      )}
       {canStop && (
         <button type="button" class="icon-btn row-x" aria-label={`Stop monitor ${description}`} title="Stop monitor" onClick={() => void stopMonitor({ key: m.key, description }, owner ? nameOf(owner) : description)}>
           <Icon d={ICON.close} size={13} width={2} />
