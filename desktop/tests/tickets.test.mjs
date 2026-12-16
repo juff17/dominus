@@ -48,5 +48,7 @@ test('Automations holds the Jira rules: add one, turn it off, remove it', async 
   await row.getByRole('button', { name: /^Remove the rule/ }).click()
   await until('no rules', async () => (await rules()).length === 0)
   await nav('tickets')
-  assert.equal(await page.getByRole('tablist', { name: 'Tickets views' }).getByRole('tab').count(), 2)
+  const tabs = page.getByRole('tablist', { name: 'Tickets views' }).getByRole('tab')
+  await tabs.first().waitFor()
+  assert.equal(await tabs.count(), 2)
 })
