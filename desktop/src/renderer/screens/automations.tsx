@@ -257,12 +257,12 @@ function Cell({ label, value, name, choices, isTaken: taken = () => false, none,
   return (
     <select class={`field ${isNew ? 'rule-pick' : 'ghost'}`} aria-label={label} value={value} disabled={busy} onChange={e => pick((e.target as HTMLSelectElement).value)}>
       {!value && (
-        <option value="" disabled>
+        <option value="" disabled hidden>
           {none}
         </option>
       )}
-      {choices.map(c => (
-        <option key={c.value} value={c.value} disabled={c.value !== value && taken(c.value)}>
+      {open.map(c => (
+        <option key={c.value} value={c.value}>
           {c.label}
         </option>
       ))}
