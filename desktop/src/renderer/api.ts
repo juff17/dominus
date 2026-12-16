@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Dominus } from '../preload.ts'
+import { backTo, sessionLeft } from './lastsession.ts'
 import { outcomeOf } from './outcome.ts'
 import { type Toast, toasts } from './toasts.ts'
 import type { Work } from './worknames.ts'
@@ -353,8 +354,8 @@ export function useSetting(key: string): unknown {
 }
 
 export type Screen = 'board' | 'session' | 'monitors' | 'approvals' | 'tickets' | 'todo' | 'diagrams' | 'automations' | 'settings'
-export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string }
-type Nav = { route: Route; dialog: null | 'newAgent' | 'palette' | 'releaseNotes'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut'; opened: number; lastAgent: string | null }
+export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean }
+type Nav = { route: Route; dialog: null | 'newAgent' | 'palette' | 'releaseNotes'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut'; opened: number; lastAgent: string | null; lastSession?: string }
 let nav: Nav = { route: { screen: 'board' }, dialog: null, newAgent: null, sidebar: 'open', opened: 0, lastAgent: null }
 const navListeners = new Set<() => void>()
 const setNav = (next: Partial<Nav>) => {
@@ -367,14 +368,18 @@ export function guardLeaving(check: Leaving | null): void {
   leaving = check
   for (const l of navListeners) l()
 }
+function arrive(route: Route): void {
+  const lastSession = sessionLeft(nav.route, nav.lastSession)
+  setNav({ route: backTo(route, lastSession), dialog: null, lastSession })
+}
 export function go(route: Route): Promise<boolean> {
   const check = leaving
   if (!check) {
-    setNav({ route, dialog: null })
+    arrive(route)
     return Promise.resolve(true)
   }
   return check(route).then(yes => {
-    if (yes) setNav({ route, dialog: null })
+    if (yes) arrive(route)
     return yes
   })
 }

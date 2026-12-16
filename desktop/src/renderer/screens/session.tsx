@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, type State, act, ago, ask, call, enc, home, messageOf, openAgent, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, type State, act, ago, ask, call, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
@@ -8,6 +8,7 @@ import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { MonitorGroup } from './monitorgroup.tsx'
 import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
 import { groupMax } from '../fold.ts'
+import { inListOrder, settled } from '../lastsession.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { OpenList, OpenRow } from './openlist.tsx'
 import { type TicketOf, useTicketsOf } from './worklinks.ts'
@@ -18,6 +19,8 @@ const GROUPS: [State, string][] = [
   ['done', 'DONE'],
   ['idle', 'IDLE'],
 ]
+
+const ORDER = GROUPS.map(([state]) => state)
 
 const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
 const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
@@ -46,7 +49,10 @@ export function Session() {
   const [q, setQ] = useState('')
   const askFirst = useSetting('hub.askStopAgent') !== false
   const max = groupMax(useSetting('hub.limitGroups'), useSetting('hub.groupMax'))
-  const agents = (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId)
+  const agents = inListOrder(
+    (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId),
+    ORDER,
+  )
   const a = usePinned(agents, 'agentId')
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
@@ -55,6 +61,11 @@ export function Session() {
   const shown = a ?? held
   const past = usePast(q)
   const ended = usePastAgent(snapshot && !shown ? route.agentId : undefined, past.page?.agents ?? [])
+  const found = shown || ended.past ? 'yes' : !snapshot || ended.isLoading ? 'loading' : 'no'
+  useEffect(() => {
+    const next = settled(route, found)
+    if (next) pin(next)
+  }, [route, found])
   const lastPast = useRef<string | null>(null)
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()

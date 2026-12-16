@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks'
-import { type AgentPr, type PastAgent, act, ago, ask, call, enc, go, home, messageOf, useApi } from '../api.ts'
+import { type AgentPr, type PastAgent, act, ago, ask, call, currentNav, enc, go, home, messageOf, pin, useApi } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
@@ -76,7 +76,7 @@ function ran(p: PastAgent): string {
 async function remove(p: PastAgent): Promise<void> {
   if (!(await ask(`Remove ${p.title} from History? Its transcript stays on disk.`, 'Remove'))) return
   const r = await act('DELETE', `/v1/history/${enc(p.id)}`)
-  if (r.isOk) void go({ screen: 'session' })
+  if (r.isOk && currentNav().route.agentId === p.id) pin({ agentId: undefined })
 }
 
 export function PastView({ p }: { p: PastAgent }) {
