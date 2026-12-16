@@ -3,7 +3,7 @@ import { ICON, Icon } from '../ui.tsx'
 
 export type MoreAction = { label: string; short: string; icon: string; sub?: string; end?: string; disabled?: boolean; onClick: () => void }
 
-export function MoreActions({ links, always }: { links: MoreAction[]; always?: MoreAction }) {
+export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreAction }) {
   const [isOpen, setOpen] = useState(false)
   const box = useRef<HTMLSpanElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -22,7 +22,7 @@ export function MoreActions({ links, always }: { links: MoreAction[]; always?: M
       window.removeEventListener('keydown', esc)
     }
   }, [isOpen])
-  const all = always ? [...links, always] : links
+  const all = last ? [...links, last] : links
   if (!all.length) return null
   if (all.length === 1) {
     const [only] = all
@@ -69,8 +69,8 @@ export function MoreActions({ links, always }: { links: MoreAction[]; always?: M
       {isOpen && (
         <div class="cd-menu" role="menu" aria-label="More actions">
           {links.map(item)}
-          {always && links.length > 0 && <span class="rule" />}
-          {always && item(always)}
+          {last && links.length > 0 && <span class="rule" />}
+          {last && item(last)}
         </div>
       )}
     </span>

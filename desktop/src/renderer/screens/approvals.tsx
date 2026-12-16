@@ -387,7 +387,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
             ''
           )}
         </span>
-        <MoreActions links={links} always={always} />
+        <MoreActions links={links} last={always} />
         {p.notice ? (
           <button type="button" class="b b-fill" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
             Dismiss

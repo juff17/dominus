@@ -148,6 +148,8 @@ test('openedBy names the PRs a session opened and their tickets, and nothing tha
   assert.deepEqual(past.openedBy('s-9'), [])
   past.add([open('6', 's-9', 6)])
   assert.deepEqual(past.openedBy('s-9').map(o => o.ticket), ['TB-6'])
+  assert.deepEqual(past.linkedTo('s-9'), [{ url: 'https://github.com/jl/gad/pull/6', ticket: 'TB-6', title: '' }])
+  assert.deepEqual(past.linkedTo('s-1').map(l => l.ticket), ['TB-61', 'TB-1', 'TB-2'], 'a PR it pushed to is linked too')
   s.done()
 })
 
