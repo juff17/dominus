@@ -3563,7 +3563,7 @@ components:
         autoStartWaits: { type: [string, 'null'], description: "With a rule in Automations that starts PR monitors, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
         reviewAgent:
           type: [object, 'null']
-          description: The review agent a rule in Automations started, or why none did; null when it didn't look at this PR
+          description: The reviewer and tester that rules in Automations started, or why they didn't start; null when none looked at this PR. With both, state is the worse one and note says both
           required: [state, note]
           properties:
             state: { type: string, enum: [started, no-clone, failed] }

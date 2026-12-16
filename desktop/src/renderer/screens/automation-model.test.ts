@@ -12,6 +12,7 @@ const act = (value: string, sends = false, opts: string[] = []) => ({ value, lab
 
 const comment = event({ id: 'comment', pick: 'people', isFirst: true, rest: { alone: 'by anyone', others: 'by anyone else' }, acts: [act('fix', true), act('ignore')] })
 const opened = event({ id: 'opened', pick: 'people', which: [{ value: 'me', label: 'by me' }, { value: 'anyone', label: 'by anyone' }], acts: [act('monitor', false, ['7', '1']), act('review', false, ['7', '1'])] })
+const asked = event({ id: 'asked', which: [{ value: 'me', label: 'from me' }], acts: [act('review'), act('test')] })
 const merged = event({ id: 'merged', which: [{ value: 'session', label: 'with a session', act: 'close' }, { value: 'monitor', label: 'with a monitor', act: 'clean' }], acts: [act('close'), act('clean')] })
 const column = event({ id: 'column', pick: 'columns', acts: [act('work'), act('review', false, ['report', 'fix'])] })
 const byhand = event({ id: 'byhand', pick: 'repos', isFirst: true, rest: { alone: 'in any repo', others: 'in any other repo' }, acts: [act('push', true)] })
@@ -94,6 +95,14 @@ test('a new rule starts empty, unless only one is left to add', () => {
   assert.deepEqual(firstDraft(view([]), 'github', merged), { which: '', act: 'close' })
   assert.deepEqual(firstDraft(view([rule({ event: 'merged', which: 'session', act: 'close' })]), 'github', merged), { which: 'monitor', act: 'clean' })
   assert.deepEqual(firstDraft(view([]), 'github', comment), { which: '', act: 'fix', gate: 'ask' })
+})
+
+test('a review request: Add offers the one not used yet, and is gone once both are there', () => {
+  const review = rule({ event: 'asked', which: 'me', act: 'review' })
+  const tester = rule({ event: 'asked', which: 'me', act: 'test' })
+  assert.deepEqual(firstDraft(view([]), 'github', asked), { which: 'me', act: 'review' })
+  assert.deepEqual(firstDraft(view([review]), 'github', asked), { which: 'me', act: 'test' })
+  assert.deepEqual([canAdd(view([review]), 'github', asked), canAdd(view([review, tester]), 'github', asked)], [true, false])
 })
 
 test('a new rule is on, goes before the last row, and a column rule names its board', () => {

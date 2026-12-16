@@ -97,7 +97,8 @@ export function canAdd(v: View, app: App, e: Event): boolean {
 export function firstDraft(v: View, app: App, e: Event): Draft {
   const mine = rulesOf(v, app, e)
   const open = whichChoices(v, app, e).flatMap(w => actsFor(e, w.value).map(a => ({ which: w.value, act: a.value }))).filter(d => !isTaken(e, mine, d))
-  return fill(e, open.length === 1 && e.pick !== 'people' ? open[0] : { which: '', act: e.acts[0].value })
+  const isOneWhich = new Set(open.map(d => d.which)).size === 1
+  return fill(e, isOneWhich && e.pick !== 'people' ? open[0] : { which: '', act: e.acts[0].value })
 }
 
 export const ruleFrom = (v: View, app: App, e: Event, d: Draft, id: string): Rule => ({ id, app, event: e.id, ...fill(e, d), isOn: true, ...(e.pick === 'columns' && v.board ? { board: v.board.id } : {}) })

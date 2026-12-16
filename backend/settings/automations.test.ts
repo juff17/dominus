@@ -185,3 +185,9 @@ test('resetting every setting keeps the rules and the people', () => {
   const v = resetAll(file)
   assert.deepEqual([v.automations, v['automations.people'], v['hub.askStopAgent']], [mine, people, true])
 })
+
+test('a review request can start the reviewer and the tester, each its own rule', () => {
+  const both = (['github', 'gitlab'] as const).flatMap(app => ['review', 'test'].map(act => aRule(app, 'asked', 'me', act)))
+  assert.deepEqual(both.map(ruleOf), both)
+  assert.deepEqual(rulesOf(both).filter(r => r.event === 'asked'), both)
+})
