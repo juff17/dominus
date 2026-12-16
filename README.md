@@ -299,9 +299,9 @@ and the ticket board tracks the session the same way.
 **What stays the same with any skill.** The hub's own instructions say what must come out, so
 Approvals and the ticket board keep working:
 
-- The worker works in a worktree, on a branch named for the ticket key, and proposes its PR or MR
+- The worker works in a worktree, on a branch named for the ticket key, and proposes its PR
   when it's done.
-- The reviewer proposes its findings as comments on the PR or MR, or commits fixes with `--fix`.
+- The reviewer proposes its findings as comments on the PR, or commits fixes with `--fix`.
 - The tester proposes its proof as one ticket comment, with screenshots saved under
   `~/.local/state/agent-hub/runs/`.
 

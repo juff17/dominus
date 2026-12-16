@@ -162,7 +162,7 @@ Then ask one AskUserQuestion:
   ticket.
 - With `--feedback`, change no code. Nothing reaches the PR except comments
   the user approved, or let you approve in Settings > Approvals.
-- Never push, open an MR, or post a review yourself.
+- Never push, open a PR, or post a review yourself.
 - Ask every question through AskUserQuestion, unless the user's own
   instructions say otherwise. The session runs in the background, so a
   question in plain text may never be seen.
