@@ -20,4 +20,3 @@ export function readCache(file: string): Cache | null {
 }
 
 export const readLinks = (file: string): Record<string, Links> => linksOf(readJson(file))
-

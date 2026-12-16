@@ -134,7 +134,7 @@ async function baseRefs(cx: Caller, wt: string, f: Pick<BranchFacts, 'base' | 'b
   return [ref]
 }
 
-export type RebaseKind = 'clean' | 'conflict'
+type RebaseKind = 'clean' | 'conflict'
 type Shape = { ahead: number; shas: string[]; base: number; rebase?: RebaseKind; fresh: number; removes: string[] }
 
 async function keyed(cx: Caller, wt: string, ...range: string[]): Promise<Map<string, string>> {

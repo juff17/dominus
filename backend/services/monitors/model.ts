@@ -106,7 +106,7 @@ export type Monitors = {
 const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
 
 const FORGES: readonly ForgeId[] = ['gh', 'gl']
-export const MOST_RUNNING = 20
+const MOST_RUNNING = 20
 const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
 
 function serial(work: () => Promise<void>): () => Promise<void> {

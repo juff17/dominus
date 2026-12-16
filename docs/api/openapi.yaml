@@ -3892,7 +3892,7 @@ components:
 
     Tickets:
       type: object
-      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, rules, sessions, opened, tickets]
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, sessions, opened, tickets]
       properties:
         missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
         setup: { type: object }
