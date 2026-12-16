@@ -40,7 +40,7 @@ async function until(what, fn, ms = 15000) {
 }
 
 before(async () => {
-  w = await world()
+  w = await world({ pushesTo: 'github.com/jl/gad' })
   d = await w.dominusd()
 })
 after(async () => {
