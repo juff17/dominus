@@ -736,7 +736,7 @@ test('settings: read, change, refuse, reset', async () => {
 test('prompts', async () => {
   const prompts = (await get('/v1/prompts')).body.prompts
   assert.deepEqual(prompts.map(p => p.id), ['general', 'task', 'todo-handoff', 'ticket', 'review', 'test'])
-  assert.match(prompts[0].body, /^Never add code comments/, 'the general prompt opens with its default')
+  assert.match(prompts[0].body, /^Ask every question with the AskUserQuestion tool/, 'the general prompt opens with its default')
   assert.equal(prompts[1].body, '', 'the others open blank')
   assert.ok(prompts.every(p => !p.custom && p.body === p.default), 'nothing saved yet: every prompt is its default')
   const saved = (await put('/v1/prompts/review', { body: 'Be brief.\n' })).body
