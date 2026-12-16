@@ -1,14 +1,15 @@
-import { closeSync, openSync, readSync, statSync } from 'node:fs'
+import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs'
 import { isRecord } from '../core/json.ts'
 import { logger, warnOnce } from '../core/log.ts'
 import { t } from '../core/text.ts'
 import { type Agent, namedBy, repoOf, titleOf } from './classify.ts'
-import { findTranscript } from './tail.ts'
+import { findTranscript, readLines } from './tail.ts'
 import { promptLine, short } from './text.ts'
-import { type Names, addEntry, emptyTranscript } from './transcript.ts'
+import { type Names, emptyTranscript } from './transcript.ts'
 
 const log = logger('watch')
-const HEAD_BYTES = 256 * 1024
+const CHUNK_BYTES = 256 * 1024
+const TAIL_BYTES = 128 * 1024
 export const FAILED_KEEP_MS = 3 * 24 * 3600_000
 export const STARTING_MS = 30_000
 const FINISHED = new Set(['done', 'stopped'])
@@ -46,19 +47,49 @@ export const shown = (j: Job, since: number, now: number): boolean => j.state !=
 
 export type Head = { prompt: string; said: string; names: Names; branch: string }
 
+const NAME_LINE = /"type":"(?:ai-title|custom-title|agent-name)"/
+const AI_LINE = '"type":"ai-title"'
+
+function readSpan(fd: number, from: number, to: number): Buffer {
+  const buf = Buffer.alloc(to - from)
+  let n = 0
+  while (n < buf.length) {
+    const got = readSync(fd, buf, n, buf.length - n, from + n)
+    if (got <= 0) break
+    n += got
+  }
+  return buf.subarray(0, n)
+}
+
+function lastNames(fd: number, from: number, size: number): string[] {
+  const start = Math.max(from, size - TAIL_BYTES)
+  const lines = readSpan(fd, start, size).toString('utf8').split('\n')
+  if (start === from) return lines.filter(l => NAME_LINE.test(l))
+  const names = lines.slice(1).filter(l => NAME_LINE.test(l))
+  const firstAi = names.findIndex(l => l.includes(AI_LINE))
+  return names.filter((l, i) => i >= firstAi || l.includes('"type":"custom-title"'))
+}
+
 export function readHead(path: string): Head {
   const fd = openSync(path, 'r')
   try {
-    const head = Buffer.alloc(HEAD_BYTES)
-    const n = readSync(fd, head, 0, HEAD_BYTES, 0)
-    const lines = head.subarray(0, n).toString('utf8').split('\n')
-    if (n === HEAD_BYTES) lines.pop()
+    const { size } = fstatSync(fd)
     const tr = emptyTranscript()
-    for (const line of lines) {
-      const { custom, agent, ai } = tr.names
-      if (tr.prompt && (custom || agent || ai)) break
-      if (line.trim()) addEntry(tr, JSON.parse(line))
+    const isFound = (): boolean => Boolean(tr.startPrompt && (tr.names.custom || tr.names.agent || tr.names.ai))
+    let at = 0
+    let rest: Buffer = Buffer.alloc(0)
+    while (at < size && !isFound()) {
+      const chunk = readSpan(fd, at, Math.min(size, at + CHUNK_BYTES))
+      if (!chunk.length) break
+      at += chunk.length
+      const data = Buffer.concat([rest, chunk])
+      const end = at >= size ? data.length : data.lastIndexOf(10) + 1
+      rest = data.subarray(end)
+      for (const line of data.subarray(0, end).toString('utf8').split('\n')) {
+        if (!isFound() || NAME_LINE.test(line)) readLines(tr, line, path)
+      }
     }
+    for (const line of lastNames(fd, at - rest.length, size)) readLines(tr, line, path)
     const said = tr.startPrompt?.text ?? ''
     return { prompt: promptLine(said), said, names: tr.names, branch: tr.branch }
   } finally {
