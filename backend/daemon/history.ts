@@ -12,6 +12,8 @@ import { type Route, conflict, none, notFound, objectBody, ok, oneOf, route } fr
 import { transcriptPage } from './transcript.ts'
 
 const RUN_MS = 30_000
+const MOST = 5000
+const MOST_IDS = 50
 const bounded: Runner = (args, opts) => runProc(args, { timeout: RUN_MS, ...opts })
 
 export function openHistory(ctx: Pick<Context, 'log'>, claudeDir = CLAUDE_DIR): History {
@@ -45,8 +47,9 @@ export function historyRoutes(ctx: Context, past: History, w: ReopenWorld = reop
   return [
     route('GET', '/v1/history', 'read', req => {
       const q = (req.query.get('q') ?? '').trim().toLowerCase()
-      const limit = Math.min(500, Math.max(1, Number(req.query.get('limit') ?? 200) || 200))
-      const all = past.list(onBoard()).filter(p => matches(p, q))
+      const limit = Math.min(MOST, Math.max(1, Number(req.query.get('limit') ?? 200) || 200))
+      const ids = req.query.get('ids')
+      const all = (ids === null ? past.list(onBoard()) : past.among(ids.split(',').slice(0, MOST_IDS), onBoard())).filter(p => matches(p, q))
       return ok({ agents: all.slice(0, limit), total: all.length })
     }),
 

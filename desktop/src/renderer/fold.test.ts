@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countOf, folded, groupMax } from './fold.ts'
+import { canPage, countOf, folded, groupMax } from './fold.ts'
 
 const rows = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `a${i}` }))
 const ids = (r: { shown: readonly { id: string }[] }) => r.shown.map(x => x.id)
@@ -36,8 +36,18 @@ test('agent groups show every agent until the limit is turned on', () => {
   assert.deepEqual(folded(rows(6), undefined, false, groupMax(true, 4)), { shown: rows(4), hidden: 2 })
 })
 
-test('a count gets a plus only when there are more than were loaded', () => {
-  assert.equal(countOf(200, true), '200+')
-  assert.equal(countOf(200, false), '200')
-  assert.equal(countOf(12, false), '12')
+test('a count stops at 200 and gets a plus past it', () => {
+  assert.equal(countOf(12), '12')
+  assert.equal(countOf(200), '200')
+  assert.equal(countOf(201), '200+')
+  assert.equal(countOf(4000), '200+')
+})
+
+test('a list pages until every row is loaded, or the server gives fewer than asked for', () => {
+  const at = (over: object) => canPage({ loaded: 100, total: 250, limit: 100, isWaiting: false, ...over })
+  assert.equal(at({}), true)
+  assert.equal(at({ loaded: 104 }), true)
+  assert.equal(at({ loaded: 250, limit: 300 }), false)
+  assert.equal(at({ limit: 200 }), false)
+  assert.equal(at({ limit: 200, isWaiting: true }), true)
 })

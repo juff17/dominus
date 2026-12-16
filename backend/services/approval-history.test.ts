@@ -150,3 +150,20 @@ test('openedBy names the PRs a session opened and their tickets, and nothing tha
   assert.deepEqual(past.openedBy('s-9').map(o => o.ticket), ['TB-6'])
   s.done()
 })
+
+test('a whole page brings the older approvals of the work it shows, and leaves other work for the next page', () => {
+  const s = store()
+  try {
+    const past = s.open()
+    const at = (id: string, ago: number, over: Record<string, unknown> = {}) => settled({ id, result: { ok: true, message: 'ok', at: NOW - ago }, ...over })
+    const other = { branch: 'TB-9-other', subject: 'TB-9', pr: { key: 'k', url: 'https://github.com/jl/gad/pull/9', number: 9, forge: 'github', repo: 'gad', ref: '#9' } }
+    past.add([at('1', 0), at('2', 10, other), at('3', 20)])
+    const ids = (limit: number, isWhole?: boolean) => past.list('', limit, isWhole).approvals.map(e => e.id)
+    assert.deepEqual(ids(1), ['1'])
+    assert.deepEqual(ids(1, true), ['1', '3'])
+    assert.deepEqual(ids(2, true), ['1', '2', '3'])
+    assert.equal(past.list('', 1, true).total, 3)
+  } finally {
+    s.done()
+  }
+})

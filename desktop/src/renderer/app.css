@@ -365,7 +365,7 @@ table.grid tbody tr:hover { background: #1f2625; }
 
 .ap-tree { background: var(--crust); }
 .ap-file { border: 1px solid var(--surface0); border-radius: 10px; background: var(--crust); overflow: clip; }
-.ap-fhead { position: sticky; top: 0; z-index: 1; }
+.ap-fhead { position: sticky; top: -16px; z-index: 1; }
 .ap-fold { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
 .ap-file .cd-scroll { overflow: visible; }
 div.cd-gap { display: block; text-align: center; line-height: 24px; color: var(--overlay1); }

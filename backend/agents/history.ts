@@ -60,6 +60,7 @@ export type HistoryWorld = { file: string; projects: string; log: Pick<Logger, '
 export type History = {
   record(jobs: readonly Job[]): void
   list(onBoard: ReadonlySet<string>): Past[]
+  among(ids: readonly string[], onBoard: ReadonlySet<string>): Past[]
   find(id: string, onBoard: ReadonlySet<string>): Past | undefined
   hide(id: string): boolean
   version(): string
@@ -141,6 +142,10 @@ export function history(w: HistoryWorld): History {
     return pastOf(k) ?? undefined
   }
 
+  function among(ids: readonly string[], onBoard: ReadonlySet<string>): Past[] {
+    return [...new Set(ids)].flatMap(id => find(id, onBoard) ?? []).sort((a, b) => b.endedAt - a.endedAt)
+  }
+
   function hide(id: string): boolean {
     return withFileLock(w.file, () => {
       const s = read()
@@ -157,7 +162,7 @@ export function history(w: HistoryWorld): History {
     return `${st?.mtimeMs ?? 0}:${listed?.size ?? -1}`
   }
 
-  return { record, list, find, hide, version }
+  return { record, list, among, find, hide, version }
 }
 
 export function toPast(k: Kept, head: Head | null, endedAt: number): Past {
@@ -182,4 +187,4 @@ export function toPast(k: Kept, head: Head | null, endedAt: number): Past {
 
 export const projectsOf = (claudeDir: string): string => join(claudeDir, 'projects')
 
-export const matches = (p: Past, q: string): boolean => !q || [p.title, p.repo, p.worktree, p.branch, p.ticket].some(s => s.toLowerCase().includes(q))
+export const matches = (p: Past, q: string): boolean => !q || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(q)
