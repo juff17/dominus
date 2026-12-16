@@ -26,7 +26,8 @@ export type PromptLine = { prompt: PromptFile }
 export type FixedLine = { fixed: string; label: string; sub: string }
 export type LoginId = 'jira' | 'gh' | 'glab'
 export type LoginLine = { login: LoginId; label: string; sub: string; when?: string }
-export type PickerLine = { picker: 'board'; label: string; sub: string }
+export type PickerId = 'board' | 'environments'
+export type PickerLine = { picker: PickerId; label: string; sub: string }
 export type SectionRow = SettingRow | Heading | PromptLine | FixedLine | LoginLine | PickerLine
 export type SectionGroup = 'app' | 'integrations' | 'agents' | 'monitors'
 export type Section = { id: string; group: string; name: string; where: string; rows: SectionRow[] }
@@ -123,11 +124,11 @@ export const rules = <K extends string>(key: K, actions: readonly string[], { au
 
 type FixedDef = { fixedId: string }
 type LoginDef = { loginId: LoginId; when?: string }
-type PickerDef = { pickerId: 'board' }
+type PickerDef = { pickerId: PickerId }
 type Def = Setting | Heading | PromptLine | FixedDef | LoginDef | PickerDef
 export const head = (id: string): Heading => ({ head: id })
 export const prompt = (id: PromptFile): PromptLine => ({ prompt: id })
 export const fixed = (id: string): FixedDef => ({ fixedId: id })
 export const login = (id: LoginId, when?: string): LoginDef => ({ loginId: id, ...(when ? { when } : {}) })
-export const picker = (id: 'board'): PickerDef => ({ pickerId: id })
+export const picker = (id: PickerId): PickerDef => ({ pickerId: id })
 export const define = <D extends Def>(id: string, group: SectionGroup, rows: D[]) => ({ id, group, rows })

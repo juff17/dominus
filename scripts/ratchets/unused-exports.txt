@@ -81,7 +81,7 @@ backend/settings/scopes.ts 2
 backend/settings/settings.ts 4
 backend/settings/terminal.ts 2
 desktop/src/main/updates.ts 2
-desktop/src/renderer/api.ts 4
+desktop/src/renderer/api.ts 3
 desktop/src/renderer/diffrows.ts 4
 desktop/src/renderer/drawing.ts 1
 desktop/src/renderer/screens/board.tsx 1

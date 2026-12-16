@@ -23,7 +23,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string }
+export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string; env?: Record<string, string> }
 export type MonitorSpec = SpecBase & {
   kind: 'monitor'
   skill: MonitorId
@@ -38,7 +38,7 @@ export const ROLES: readonly Role[] = Object.values(Role)
 export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: 'review', test: 'test' }
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 'review', test: 'test' }
 
-export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[] }
+export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; sandbox?: never; localSockets?: never; readOnly?: never }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 
@@ -141,7 +141,7 @@ function options(spec: LaunchSpec): string[] {
 function ticketEnv(spec: LaunchSpec): Record<string, string> | undefined {
   if (spec.kind !== 'ticket' && spec.kind !== 'task') return undefined
   const role = roleOf(spec)
-  return role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key } : undefined
+  return role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key, ...spec.env } : undefined
 }
 
 const sandboxed = (spec: LaunchSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))

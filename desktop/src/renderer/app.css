@@ -105,7 +105,7 @@ h2, h3 { margin: 0; }
 .radio input:focus-visible { outline: 2px solid var(--patina); outline-offset: 2px; }
 .radios-stacked .radio { white-space: normal; }
 .seg[aria-checked=true] { background: var(--surface0); color: var(--text); font-weight: 600; }
-.switch { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; }
+.switch { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; border: 0; background: transparent; padding: 0; }
 .switch .track { width: 34px; height: 20px; border-radius: 10px; background: var(--surface1); padding: 2px; display: flex; }
 .switch .knob { width: 16px; height: 16px; border-radius: 8px; background: var(--subtext0); }
 .switch[aria-checked=true] .track { background: var(--patina); justify-content: flex-end; }
@@ -241,6 +241,21 @@ table.grid tbody tr:hover { background: #1f2625; }
 .cd-opt { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border: 0; border-radius: 8px; text-align: left; background: transparent; color: var(--text); font: 13px var(--font-ui); }
 .cd-opt:hover:not(:disabled), .cd-opt[aria-checked=true] { background: var(--surface0); }
 .cd-opt .tick { width: 14px; flex-shrink: 0; color: var(--patina); font-weight: 700; }
+.envs { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 18px; }
+.envs-list { flex: 1 0 190px; max-width: 420px; display: flex; flex-direction: column; gap: 8px; }
+.envs-item { height: 30px; padding: 0 10px; border-radius: 7px; color: var(--subtext0); font: 500 12.5px var(--font-ui); text-align: left; }
+.envs-item:hover { background: #1a1e1d; }
+.envs-item[aria-current=true] { background: #1f2625; color: var(--text); font-weight: 600; }
+.envs-form { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 18px; padding: 18px 20px; border: 1px solid var(--surface0); border-radius: 12px; background: var(--mantle); }
+.envs-form input.field { width: 100%; min-width: 0; outline: none; color: var(--text); font-size: 12px; }
+.envs-vars { display: grid; grid-template-columns: minmax(0, 170px) minmax(120px, 1fr) 40px 24px; gap: 8px; align-items: center; }
+.env-menu { position: absolute; z-index: 5; top: calc(100% - 4px); right: 12px; width: 300px; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--surface1); border-radius: 10px; background: #1b1f1e; box-shadow: 0 18px 40px rgba(0, 0, 0, .45); }
+.env-menu .field { width: 100%; height: 30px; margin-bottom: 6px; outline: none; color: var(--text); font-size: 12px; }
+.env-menu-list { max-height: 210px; display: flex; flex-direction: column; gap: 1px; overflow: auto; }
+.env-menu-edit { height: 30px; margin-top: 6px; padding: 4px 8px 0 28px; border-top: 1px solid var(--surface0); color: var(--patina); font-size: 12px; text-align: left; }
+.env-opt { display: flex; align-items: center; gap: 8px; height: 30px; flex-shrink: 0; padding: 0 8px; border: 0; border-radius: 7px; background: transparent; color: var(--text); font: 500 12px var(--font-ui); text-align: left; }
+.env-opt:hover { background: var(--surface0); }
+.env-opt[aria-pressed=true] { background: rgba(95, 204, 169, .1); }
 .cd-frame { flex: 1; min-height: 0; display: flex; margin: 0 18px 18px; border-radius: 10px; border: 1px solid var(--surface0); background: var(--crust); overflow: hidden; }
 .cd-files { width: 240px; flex-shrink: 0; display: flex; flex-direction: column; padding: 8px 6px; border-right: 1px solid #1d2120; overflow: auto; font: 12px/18px var(--font-mono); }
 .cd-dir { display: flex; align-items: center; gap: 6px; padding: 5px 8px 3px; color: var(--subtext0); }
