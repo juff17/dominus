@@ -119,10 +119,21 @@ h2, h3 { margin: 0; }
 select.field { appearance: none; padding-right: 30px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%23a2bdb5' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; color: var(--text); font: 12.5px var(--font-ui); outline: none; cursor: pointer; }
 select.field option { background: var(--base); color: var(--text); }
 select.field.ghost { width: 100%; height: 30px; background-color: transparent; border-color: transparent; font-weight: 600; }
-select.field.ghost:hover:not(:disabled) { border-color: var(--surface1); }
+select.field.ghost:hover:not(:disabled, :open) { border-color: var(--surface1); }
 select.field.ghost:focus { border-color: var(--patina); }
 select.field.ghost.sub-pick { color: var(--subtext0); font-weight: 500; }
 select.field.rule-pick { width: 100%; }
+.auto-rule select.field, .auto-rule select.field::picker(select) { appearance: base-select; }
+.auto-rule select.field { display: block; min-width: 0; min-height: 0; overflow: hidden; line-height: 28px; text-overflow: ellipsis; white-space: nowrap; }
+.auto-rule select.field.rule-pick { line-height: 30px; }
+.auto-rule select.field:open:not(:disabled) { border-color: var(--patina); }
+.auto-rule select.field::picker-icon { display: none; }
+.auto-rule select.field::picker(select) { position-try-order: normal; min-width: anchor-size(width); max-height: 340px; margin: 3px 0; padding: 5px; border: 1px solid var(--surface1); border-radius: 9px; background: var(--mantle); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+.auto-rule select.field option { display: block; min-height: 30px; padding: 0 10px; border-radius: 6px; outline: none; background: transparent; color: var(--text); font: 400 12.5px/30px var(--font-ui); white-space: nowrap; cursor: pointer; }
+.auto-rule select.field option[hidden] { display: none; }
+.auto-rule select.field option::checkmark { display: none; }
+.auto-rule select.field option:is(:hover, :focus-visible) { background: var(--surface0); }
+.auto-rule select.field option:checked { color: var(--patina); font-weight: 600; }
 
 .auto-show { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; margin: 0; padding: 0; border: 0; }
 .auto-chip { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 11px; border: 1px solid var(--surface1); border-radius: 999px; background: transparent; color: var(--text); font: 500 12px var(--font-ui); }
@@ -169,7 +180,8 @@ select.field.rule-pick { width: 100%; }
 .who-btn > span { flex: 1; min-width: 0; }
 .who-btn::after { content: ''; width: 5px; height: 5px; margin: -3px 3px 0 0; flex-shrink: 0; border: solid var(--subtext0); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .who-btn.ghost { height: 30px; border-color: transparent; background: transparent; font-weight: 600; }
-.who-btn.ghost:hover:not(:disabled), .who-btn[aria-expanded=true] { border-color: var(--surface1); }
+.who-btn.ghost:hover:not(:disabled) { border-color: var(--surface1); }
+.who-btn.field[aria-expanded=true]:not(:disabled) { border-color: var(--patina); }
 .who-menu { position: absolute; top: 34px; left: 0; z-index: 9; width: max(100%, 300px); max-height: 340px; padding: 5px; overflow: auto; display: flex; flex-direction: column; border: 1px solid var(--surface1); border-radius: 9px; background: var(--mantle); box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
 .who-opt { min-height: 30px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: 12.5px var(--font-ui); text-align: left; }
 .who-opt:hover, .who-opt:focus-visible { background: var(--surface0); }
