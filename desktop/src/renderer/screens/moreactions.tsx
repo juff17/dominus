@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ICON, Icon } from '../ui.tsx'
 
-export type MoreAction = { label: string; short: string; icon: string; sub?: string; end?: string; disabled?: boolean; onClick: () => void }
+export type MoreAction = { label: string; short: string; icon: string; sub?: string; end?: string; disabled?: boolean; isDanger?: boolean; onClick: () => void }
 
 export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreAction }) {
   const [isOpen, setOpen] = useState(false)
@@ -27,7 +27,7 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
   if (all.length === 1) {
     const [only] = all
     return (
-      <button type="button" class="b b-line" disabled={only.disabled} onClick={only.onClick}>
+      <button type="button" class={`b ${only.isDanger ? 'b-danger' : 'b-line'}`} disabled={only.disabled} onClick={only.onClick}>
         {only.short}
       </button>
     )
@@ -43,9 +43,9 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
         setOpen(false)
         a.onClick()
       }}
-      style={{ alignItems: 'center' }}
+      style={{ alignItems: 'center', color: a.isDanger ? 'var(--red)' : undefined }}
     >
-      <Icon d={a.icon} size={14} width={2} color="var(--subtext0)" />
+      <Icon d={a.icon} size={14} width={2} color={a.isDanger ? 'var(--red)' : 'var(--subtext0)'} />
       <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
         <span class="ellipsis">{a.label}</span>
         {a.sub && (

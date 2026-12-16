@@ -90,6 +90,10 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
       await q.waitFor({ state: 'detached' })
       return text
     },
+    async more(name, inside = page) {
+      await inside.getByRole('button', { name: 'More actions' }).click()
+      await inside.getByRole('menuitem', { name }).click()
+    },
     async escape() {
       for (let i = 0; i < 3 && (await page.locator('.scrim').count()); i++) await page.keyboard.press('Escape')
     },

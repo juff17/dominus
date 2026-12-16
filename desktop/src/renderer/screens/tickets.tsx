@@ -5,6 +5,7 @@ import { type Column, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
 import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
+import { type MoreAction, MoreActions } from './moreactions.tsx'
 import { PrSection, endedText, reopenAgent, statusLine } from './ticket-pr.tsx'
 import { type Ended, type TicketPr, howOf } from './ticket-trail.ts'
 
@@ -57,6 +58,10 @@ export function Tickets() {
     })
   }
   const ends = data.board?.sprint?.ends ? ` · ends ${new Date(data.board.sprint.ends).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}` : ''
+  const menu: MoreAction[] = [
+    { label: 'Refresh', short: 'Refresh', sub: data.fetchedAt ? `Read ${ago(data.fetchedAt)} ago` : undefined, icon: ICON.refresh, onClick: () => void act('POST', '/v1/tickets/refresh') },
+    { label: data.board ? 'Choose another board' : 'Choose a board', short: 'Board…', sub: data.board ? `Now on ${data.board.name}` : undefined, icon: ICON.board, onClick: () => setPicking(true) },
+  ]
   return (
     <div class="page">
       <main class="main" aria-label="Tickets">
@@ -72,12 +77,7 @@ export function Tickets() {
           <span class="sub" style={{ fontSize: 12 }}>
             {data.fetch.state === 'loading' ? 'reading…' : data.fetchedAt ? `read ${ago(data.fetchedAt)} ago` : ''}
           </span>
-          <button type="button" class="b b-line" onClick={() => void act('POST', '/v1/tickets/refresh')}>
-            Refresh
-          </button>
-          <button type="button" class="b b-line" onClick={() => setPicking(true)}>
-            Board…
-          </button>
+          <MoreActions links={menu} />
           {data.board && (
             <button type="button" class="b b-fill" onClick={() => setCreating(true)}>
               <Icon d={ICON.plus} size={12} width={2.4} />

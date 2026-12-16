@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, currentNav, enc, go, home, openAgent, opened, pin, stopMonitor, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
-import { nameOf } from './board.tsx'
+import { D, type ProposalSummary, act, ago, currentNav, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
+import { MonitorActions } from './monitoractions.tsx'
 import { Empty, Pick, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
@@ -141,21 +141,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
                 </span>
               )}
             </div>
-            {agent && (
-              <button type="button" class="b b-accent" onClick={() => openAgent(agent)}>
-                Open session
-              </button>
-            )}
-            {chosen.url && (
-              <button type="button" class="b b-line" onClick={() => void D().open.url(chosen.url as string).then(opened)}>
-                {chosen.kind === 'pr' ? 'PR ↗' : 'Open ↗'}
-              </button>
-            )}
-            {chosen.group !== 'ended' && !chosen.standIn && (
-              <button type="button" class="b b-danger" onClick={() => void stopMonitor({ key: chosen.key, description: mon?.description ?? chosen.title }, agent ? nameOf(agent) : chosen.title)}>
-                Stop
-              </button>
-            )}
+            <MonitorActions m={chosen} agent={agent} description={mon?.description ?? chosen.title} />
           </div>
           <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', fontSize: 12.5 }}>
             {agent?.model && (
