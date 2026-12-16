@@ -382,7 +382,7 @@
       },
       "hub.limitGroups": {
         "label": "Limit agents shown per group",
-        "sub": "For Needs you, Working, Done and Idle in the Sessions list\n**On**: shows the first few in each group, with a button for the rest\n**Off**: shows every agent"
+        "sub": "For Needs you, Working, Done, Idle and Monitors in the Sessions list\n**On**: shows the first few in each group, with a button for the rest\n**Off**: shows every agent and monitor"
       },
       "hub.groupMax": {
         "label": "Most agents per group",
