@@ -291,7 +291,7 @@ const STATES = [
   [
     'tickets, board picker',
     async () => {
-      await page.getByRole('button', { name: 'Board…' }).click()
+      await t.more('Choose another board')
       await page.getByRole('dialog', { name: 'Pick a board' }).waitFor()
     },
   ],
