@@ -1,21 +1,10 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
-import type { FieldSpec, IssueType, TeamChoice } from './tracker.ts'
+import type { IssueType, TeamChoice } from './tracker.ts'
 
 const ROUNDS = 20
 const PAGE = 100
-const TEAM_TYPE = 'com.atlassian.teams:rm-teams-custom-field-team'
-const SPRINT_TYPE = 'com.pyxis.greenhopper.jira:gh-sprint'
-
-export const isSprint = (schema: unknown): boolean => str(rec(schema).custom) === SPRINT_TYPE
-
-export function customKind(id: string, name: string, schema: unknown, options: number): FieldSpec['kind'] {
-  const s = rec(schema)
-  if (str(s.type) === 'team' || str(s.custom) === TEAM_TYPE) return 'team'
-  if (!id.startsWith('customfield_') || !options) return undefined
-  return /\bteam\b/i.test(name) ? 'ownTeam' : 'choice'
-}
 
 export function teamDefaults(types: readonly IssueType[], teamId: string, sprintTeam: string): Record<string, string> {
   const all = types.flatMap(t => t.fields)

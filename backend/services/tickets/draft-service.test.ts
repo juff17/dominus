@@ -238,3 +238,17 @@ test('a bug is filed with its own Sprint Team option and the sprint in the creat
   }
   assert.equal(filed({ sprint: 'backlog' }), 'set Sprint first')
 })
+
+test('a refusal keeps the fields Jira named on the draft, with their names in the message', async () => {
+  const { svc, w } = world({ file: () => ({ ok: false, why: 'failed', err: 'HTTP 400: Specify a valid value', fields: ['customfield_9'] }) })
+  const writer = w.writer()
+  assert.ok(writer)
+  const potato = { id: 'customfield_9', name: 'Potato', required: false, multi: false, options: [], kind: 'text' as const, isExtra: true }
+  w.writer = () => ({ ...writer, fields: async () => ({ ok: true, value: { ...FIELDS, types: [{ id: '10012', name: 'Story', fields: [potato] }] } }) })
+  const made = await svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  svc.saveFromAgent(made.value.id, null, { title: 'T', body: 'b', version: 0, fields: { type: 'Story' } })
+  await svc.file(made.value.id, 1)
+  const { refused } = svc.get(made.value.id)
+  assert.deepEqual([refused?.err, refused?.fields], ['Potato: HTTP 400: Specify a valid value', ['customfield_9']])
+})

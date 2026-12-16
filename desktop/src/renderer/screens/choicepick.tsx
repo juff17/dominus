@@ -1,4 +1,5 @@
 import { optionFor } from '../../../../backend/services/tickets/options.ts'
+import { useEffect, useState } from 'preact/hooks'
 import { act, useApi } from '../api.ts'
 import { type Option, defaultFor, draftOptions, ownTeamField, ownTeamNote, ownTeamValues, settingOptions, teamsNote } from './choices.ts'
 import type { FieldSpec, TicketFields } from './draft-model.ts'
@@ -13,12 +14,51 @@ const Options = ({ list }: { list: Option[] }) => (
   </>
 )
 
-export function ChoicePick({ f, fields, value: picked, busy, onChange }: { f: FieldSpec; fields: TicketFields; value: string; busy: boolean; onChange: (v: string) => void }) {
+const RED = { borderColor: 'rgba(242, 100, 126, 0.6)' }
+type InputType = 'text' | 'number' | 'date' | 'datetime-local'
+const INPUT: Partial<Record<NonNullable<FieldSpec['kind']>, { type: InputType; hint: string }>> = {
+  text: { type: 'text', hint: '' },
+  number: { type: 'number', hint: '' },
+  date: { type: 'date', hint: '' },
+  datetime: { type: 'datetime-local', hint: '' },
+  words: { type: 'text', hint: 'words, with spaces between' },
+  person: { type: 'text', hint: 'email or full name' },
+  issue: { type: 'text', hint: 'ticket key' },
+}
+
+type PickProps = { f: FieldSpec; fields: TicketFields; value: string; busy: boolean; isRefused: boolean; onChange: (v: string) => void }
+
+export function CustomPick(p: PickProps) {
+  const input = p.f.kind && INPUT[p.f.kind]
+  return input ? <ValueInput {...p} type={input.type} hint={p.f.kind === 'person' && p.f.multi ? 'emails or names, with commas' : input.hint} /> : <ChoicePick {...p} />
+}
+
+function ValueInput({ f, value, busy, isRefused, onChange, type, hint }: PickProps & { type: InputType; hint: string }) {
+  const [text, setText] = useState(value)
+  useEffect(() => setText(value), [value])
+  const commit = () => {
+    if (text.trim() !== value) onChange(text.trim())
+  }
+  const props = {
+    class: 'field',
+    'aria-label': f.name,
+    placeholder: hint || (f.required ? 'required' : 'none'),
+    value: text,
+    disabled: busy,
+    onInput: (e: Event) => setText((e.target as HTMLInputElement).value),
+    onBlur: commit,
+    style: { color: 'var(--text)', ...(isRefused || (f.required && !text) ? RED : {}) },
+  }
+  if (type === 'number') return <input type="number" step="any" {...props} />
+  return type === 'text' ? <input type="text" {...props} /> : <input type={type} {...props} />
+}
+
+function ChoicePick({ f, fields, value: picked, busy, isRefused, onChange }: PickProps) {
   const value = optionFor(fields.types, f, picked) || picked
   const isMissing = f.required && (value === 'none' || (!value && !defaultFor(fields, f)))
   const note = f.kind === 'team' ? teamsNote(fields, '') : ''
   return (
-    <select class="field" aria-label={f.name} title={note || undefined} value={value} disabled={busy} onChange={e => onChange((e.target as HTMLSelectElement).value)} style={isMissing ? { borderColor: 'rgba(242, 100, 126, 0.6)' } : undefined}>
+    <select class="field" aria-label={f.name} title={note || undefined} value={value} disabled={busy} onChange={e => onChange((e.target as HTMLSelectElement).value)} style={isMissing || isRefused ? RED : undefined}>
       <Options list={draftOptions(fields, f, value)} />
     </select>
   )

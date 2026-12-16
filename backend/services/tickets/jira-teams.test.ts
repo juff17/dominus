@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { customKind, readTeams, teamDefaults } from './jira-teams.ts'
+import { readTeams, teamDefaults } from './jira-teams.ts'
+import { fieldKind } from './field-values.ts'
 import { optionFor } from './options.ts'
 import type { FieldSpec, IssueType } from './tracker.ts'
 
@@ -38,12 +39,12 @@ test('the team in Settings gets its name even when no ticket in the project has 
 })
 
 test('a custom field is Jira’s Team, the project’s own team field, or another choice', () => {
-  assert.equal(customKind(FIELD, 'Team', { type: 'team' }, 0), 'team')
-  assert.equal(customKind(FIELD, 'Team', { type: 'any', custom: 'com.atlassian.teams:rm-teams-custom-field-team' }, 0), 'team')
-  assert.equal(customKind('customfield_2', 'Sprint Team', { type: 'option' }, 3), 'ownTeam')
-  assert.equal(customKind('customfield_2', 'Steam pressure', { type: 'option' }, 3), 'choice')
-  assert.equal(customKind('customfield_2', 'Sprint Team', { type: 'string' }, 0), undefined)
-  assert.equal(customKind('priority', 'Priority', { type: 'priority' }, 5), undefined)
+  assert.equal(fieldKind(FIELD, 'Team', { type: 'team' }, 0), 'team')
+  assert.equal(fieldKind(FIELD, 'Team', { type: 'any', custom: 'com.atlassian.teams:rm-teams-custom-field-team' }, 0), 'team')
+  assert.equal(fieldKind('customfield_2', 'Sprint Team', { type: 'option' }, 3), 'ownTeam')
+  assert.equal(fieldKind('customfield_2', 'Steam pressure', { type: 'option' }, 3), 'choice')
+  assert.equal(fieldKind('customfield_2', 'Sprint Team', { type: 'string' }, 0), 'text')
+  assert.equal(fieldKind('priority', 'Priority', { type: 'priority' }, 5), undefined)
 })
 
 test('defaults are keyed by field, and a Sprint Team value Jira no longer has is dropped', () => {

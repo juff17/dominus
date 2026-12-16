@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { draftOptions, ownTeamField, ownTeamNote, ownTeamValues, settingOptions, teamsNote } from './choices.ts'
+import { draftOptions, ownTeamField, ownTeamNote, ownTeamValues, settingOptions, splitFields, teamsNote } from './choices.ts'
 import type { FieldSpec, TicketFields } from './draft-model.ts'
 
 const TEAM: FieldSpec = { id: 'customfield_1', name: 'Team', required: false, multi: false, options: [], kind: 'team' }
@@ -39,4 +39,11 @@ test('a default saved from Story shows as the Bug option of the same name', () =
   const fields = { ...FIELDS, types: [...FIELDS.types, { id: '2', name: 'Bug', fields: [bug] }] }
   assert.deepEqual(labels(draftOptions({ ...fields, defaults: { customfield_2: '7' } }, bug, '')), ['Payments (from Settings)', 'Payments'])
   assert.deepEqual(labels(draftOptions({ ...fields, defaults: { customfield_2: '8' } }, bug, '')), ['Pick one…', 'Payments'])
+})
+
+test('an optional field stays under More fields until it has a value or Jira names it', () => {
+  const extra = (id: string): FieldSpec => ({ id, name: id, required: false, multi: false, options: [], kind: 'text', isExtra: true })
+  const all = [OWN, extra('a'), extra('b'), extra('c')]
+  const { main, extra: rest } = splitFields(all, { fields: { custom: { a: 'x' } }, refused: { at: 0, err: '', fields: ['b'] } })
+  assert.deepEqual([main.map(f => f.id), rest.map(f => f.id)], [['customfield_2', 'a', 'b'], ['c']])
 })

@@ -38,7 +38,7 @@ export type Draft = {
   writers: number
   earlier: Link[]
   closing: Link[]
-  refused?: { at: number; err: string }
+  refused?: { at: number; err: string; fields?: string[] }
   filed?: Filed
   seenVersion?: number
   head?: number
@@ -247,7 +247,7 @@ export function startFiling(d: Draft, version: number, now: number): Draft {
 
 export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unrefused(d), state: 'filed', filed: f, updatedAt: f.at, closing: closes ? [...d.earlier, ...(d.writer ? [d.writer] : [])] : [] })
 
-export const filedRefused = (d: Draft, err: string, now: number): Draft => ({ ...d, state: 'refused', refused: { at: now, err: err.slice(0, 2000) }, updatedAt: now })
+export const filedRefused = (d: Draft, err: string, now: number, fields: string[] = []): Draft => ({ ...d, state: 'refused', refused: { at: now, err: err.slice(0, 2000), ...(fields.length ? { fields } : {}) }, updatedAt: now })
 
 export const withWriter = (d: Draft, w: Link): Draft => ({ ...d, writer: w, writers: d.writers + 1, earlier: d.writer ? [...d.earlier, d.writer] : d.earlier })
 
@@ -275,7 +275,7 @@ export function draftOf(v: unknown): Draft | null {
   const b = isRecord(v.board) ? v.board : {}
   const f = isRecord(v.fields) ? v.fields : {}
   const filed = isRecord(v.filed) && typeof v.filed.key === 'string' ? { key: v.filed.key, url: str(v.filed.url), at: num(v.filed.at), attached: num(v.filed.attached) } : undefined
-  const refused = isRecord(v.refused) ? { at: num(v.refused.at), err: str(v.refused.err) } : undefined
+  const refused = isRecord(v.refused) ? { at: num(v.refused.at), err: str(v.refused.err), ...(strs(v.refused.fields).length ? { fields: strs(v.refused.fields) } : {}) } : undefined
   return {
     id: v.id,
     provider: str(v.provider) || 'jira',

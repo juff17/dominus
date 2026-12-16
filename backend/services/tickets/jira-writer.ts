@@ -2,8 +2,9 @@ import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import { attachment, names, picture, wiki } from '../proposals/jira.ts'
-import { type FetchLike, type JiraConfig, browseUrl, fail, jiraCall, trimSite } from './jira.ts'
-import { customKind, isSprint, readTeams, teamDefaults } from './jira-teams.ts'
+import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, jiraCall, trimSite } from './jira.ts'
+import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
+import { readTeams, teamDefaults } from './jira-teams.ts'
 import type { FieldSpec, FiledTicket, IssueType, NewTicket, Result, SprintChoice, TeamChoice, TicketFields, TicketWriter } from './tracker.ts'
 
 export type JiraWriterOptions = {
@@ -18,10 +19,7 @@ export type JiraWriterOptions = {
   read?: (path: string) => Uint8Array
 }
 
-const SHOWN = new Set(['priority', 'components', 'labels'])
-const SET_BY_US = new Set(['summary', 'description', 'issuetype', 'project', 'reporter', 'attachment', 'issuelinks', 'parent'])
-
-const optionOf = (v: unknown) => ({ id: str(rec(v).id), name: str(rec(v).name) || str(rec(v).value) })
+const META_PAGES = 20
 
 export function fieldSpecs(values: unknown): FieldSpec[] {
   return list(values)
@@ -30,10 +28,11 @@ export function fieldSpecs(values: unknown): FieldSpec[] {
       const id = str(f.fieldId) || str(f.key)
       if (!id || SET_BY_US.has(id) || isSprint(f.schema)) return []
       const required = f.required === true && f.hasDefaultValue !== true
-      const options = list(f.allowedValues).map(optionOf).filter(o => o.id && o.name)
-      const kind = customKind(id, str(f.name), f.schema, options.length)
-      if (!SHOWN.has(id) && kind !== 'team' && kind !== 'ownTeam' && !required) return []
-      return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options, ...(kind ? { kind } : {}) }]
+      const options = optionsOf(f.allowedValues)
+      const kind = fieldKind(id, str(f.name), f.schema, options.length)
+      const isMain = required || OWN_INPUT.has(id) || kind === 'team' || kind === 'ownTeam'
+      if (!isMain && !kind) return []
+      return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options, ...(kind ? { kind } : {}), ...(isMain ? {} : { isExtra: true }) }]
     })
 }
 
@@ -60,11 +59,6 @@ const sprintsOf = (v: unknown): SprintChoice[] =>
       return (state === 'active' || state === 'future') && str(s.id) ? [{ id: str(s.id), name: str(s.name), state }] : []
     })
 
-export function customValue(f: FieldSpec, id: string): unknown {
-  if (f.kind === 'team') return id
-  return f.multi ? [{ id }] : { id }
-}
-
 export function missingRequired(t: NewTicket, type: IssueType | undefined): string[] {
   if (!type) return []
   const gone = type.fields
@@ -73,7 +67,7 @@ export function missingRequired(t: NewTicket, type: IssueType | undefined): stri
       if (f.id === 'priority') return !t.priority
       if (f.id === 'components') return !t.components?.length
       if (f.id === 'labels') return !t.labels?.length
-      if (f.kind) return !t.custom?.[f.id]
+      if (f.kind) return t.custom?.[f.id] === undefined && !t.people?.some(p => p.id === f.id)
       return true
     })
     .map(f => f.name)
@@ -114,6 +108,45 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     return key
   }
 
+  async function createFields(url: string): Promise<unknown[]> {
+    const all: unknown[] = []
+    for (let page = 0; page < META_PAGES; page++) {
+      const v = rec(await call(`${url}?maxResults=100${all.length ? `&startAt=${all.length}` : ''}`))
+      const got = list(v.fields ?? v.values)
+      all.push(...got)
+      if (!got.length || all.length >= Number(v.total ?? 0)) return all
+    }
+    log.debug('pages truncated', { what: 'fields', pages: META_PAGES, n: all.length })
+    return all
+  }
+
+  async function accountOf(b: string, project: string, field: string, who: string): Promise<string> {
+    const query = new URLSearchParams({ query: who, maxResults: '50', ...(field === 'assignee' ? { project } : {}) })
+    const found = list(await call(`${b}/rest/api/3/user/${field === 'assignee' ? 'assignable/search' : 'search'}?${query}`))
+      .map(rec)
+      .filter(u => u.active !== false && str(u.accountId))
+    const is = (v: unknown) => str(v).toLowerCase() === who.toLowerCase()
+    const exact = found.filter(u => is(u.accountId) || is(u.emailAddress) || is(u.displayName))
+    const left = exact.length ? exact : found
+    if (left.length === 1) return str(left[0].accountId)
+    throw new Error(left.length ? `${left.length} people match ${who}: use their email` : `nobody in Jira matches ${who}`)
+  }
+
+  async function peopleOf(b: string, t: NewTicket): Promise<Record<string, unknown>> {
+    const out: Record<string, unknown> = {}
+    for (const p of t.people ?? []) {
+      const names = p.multi ? p.who.split(',').map(x => x.trim()).filter(Boolean) : [p.who.trim()]
+      try {
+        const ids = await Promise.all(names.map(async who => ({ accountId: await accountOf(b, t.project, p.id, who) })))
+        out[p.id] = p.multi ? ids : ids[0]
+      } catch (e) {
+        const f = fail(e)
+        throw new JiraFailed(f.why, `${p.name}: ${f.err}`, f.status, f.retryAfter, [p.id])
+      }
+    }
+    return out
+  }
+
   async function readFields(): Promise<TicketFields> {
     const b = await o.base()
     const key = await project(b)
@@ -127,8 +160,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     ])
     const full: IssueType[] = await Promise.all(
       typesOf(types).map(async t => {
-        const v = rec(await call(`${b}/rest/api/3/issue/createmeta/${p}/issuetypes/${encodeURIComponent(t.id)}?maxResults=100`))
-        const all = v.fields ?? v.values
+        const all = await createFields(`${b}/rest/api/3/issue/createmeta/${p}/issuetypes/${encodeURIComponent(t.id)}`)
         const sprint = sprintField(all)
         return { ...t, fields: fieldSpecs(all), ...(sprint ? { sprint } : {}) }
       }),
@@ -175,12 +207,12 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     let key: string
     try {
       b = await o.base()
-      const made = rec(await call(`${b}/rest/api/2/issue`, { method: 'POST', body: JSON.stringify(issueBody(t, attached)), headers: json }))
+      const made = rec(await call(`${b}/rest/api/2/issue`, { method: 'POST', body: JSON.stringify(issueBody({ ...t, custom: { ...t.custom, ...(await peopleOf(b, t)) } }, attached)), headers: json }))
       key = str(made.key)
       if (!key) return { ok: false, why: 'failed', err: 'Jira made no ticket key' }
     } catch (e) {
       const f = fail(e)
-      log.error('ticket not filed', { project: t.project, why: f.why, err: f.err, ms: now() - started })
+      log.error('ticket not filed', { project: t.project, type: t.type, why: f.why, err: f.err, fields: f.fields ?? [], ms: now() - started })
       return f
     }
     const warnings: string[] = []

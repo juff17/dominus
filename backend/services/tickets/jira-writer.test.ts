@@ -135,3 +135,37 @@ test('an image that can’t be read stops the filing before Jira is called', asy
   assert.match(r.err, /No such screenshot/)
   assert.equal(calls.length, 0)
 })
+
+const PERSON = { ...TICKET, images: [], sprint: undefined, people: [{ id: 'customfield_5', name: 'Reviewer', who: 'ana@acme.test', multi: false }] }
+const MADE = { 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'TB-74' } } }
+const ana = { accountId: 'a1', displayName: 'Ana', emailAddress: 'ana@acme.test' }
+const file = (fetch: FetchLike, t: NewTicket) => jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file(t)
+
+test('a person is found in Jira by email or name before the ticket is made', async () => {
+  const { fetch, calls } = jira({ 'GET https://acme.atlassian.net/rest/api/3/user/search?': { json: [ana, { accountId: 'a2', displayName: 'Ana Two' }] }, ...MADE })
+  assert.ok((await file(fetch, PERSON)).ok)
+  assert.deepEqual(JSON.parse(calls[1].body).fields.customfield_5, { accountId: 'a1' })
+})
+
+test('a person Jira can’t tell apart stops the filing and names the field', async () => {
+  const { fetch, calls } = jira({ 'GET https://acme.atlassian.net/rest/api/3/user/search?': { json: [{ accountId: 'a2', displayName: 'Ana Two' }, { accountId: 'a3', displayName: 'Ana Three' }] }, ...MADE })
+  const r = await file(fetch, { ...PERSON, people: [{ ...PERSON.people[0], who: 'Ana' }] })
+  assert.deepEqual([r.ok, !r.ok && r.err, !r.ok && r.fields, calls.length], [false, 'Reviewer: 2 people match Ana: use their email', ['customfield_5'], 1])
+})
+
+test('a refusal carries the ids of the fields Jira names', async () => {
+  const { fetch } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 400, json: { errorMessages: [], errors: { customfield_9: 'Specify a valid value' } } } })
+  const r = await file(fetch, { ...TICKET, images: [] })
+  assert.deepEqual(!r.ok && r.fields, ['customfield_9'])
+})
+
+test('every page of a type’s fields is read', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ fieldId: `customfield_${i + 100}`, name: `F${i}`, required: false, schema: { type: 'string' } }))
+  const last = { fieldId: 'customfield_9', name: 'Potato', required: true, schema: { type: 'string' } }
+  const { fetch } = jira({ 'issuetypes/10012?maxResults=100&startAt=100': { json: { total: 101, fields: [last] } }, ...META, 'createmeta/TB/issuetypes/10012': { json: { total: 101, fields: many } } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet }).fields()
+  assert.ok(r.ok)
+  const fields = r.value.types[0].fields
+  assert.equal(fields.length, 101)
+  assert.deepEqual([fields[0].isExtra, fields.at(-1)], [true, { id: 'customfield_9', name: 'Potato', required: true, multi: false, options: [], kind: 'text' }])
+})

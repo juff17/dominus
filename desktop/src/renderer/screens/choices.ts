@@ -1,5 +1,5 @@
 import { optionFor } from '../../../../backend/services/tickets/options.ts'
-import type { FieldSpec, TicketFields } from './draft-model.ts'
+import type { Draft, FieldSpec, TicketFields } from './draft-model.ts'
 
 export type Option = { value: string; label: string }
 type Value = { id: string; name: string }
@@ -14,6 +14,11 @@ const named = (values: readonly Value[], chosen: string): Option[] => [
 ]
 
 export const defaultFor = (fields: Pick<TicketFields, 'types' | 'defaults'>, f: FieldSpec): string => optionFor(fields.types, f, fields.defaults[f.id] ?? '')
+
+export function splitFields(all: readonly FieldSpec[], d: Pick<Draft, 'fields' | 'refused'>): { main: FieldSpec[]; extra: FieldSpec[] } {
+  const isMain = (f: FieldSpec) => !f.isExtra || !!d.fields.custom?.[f.id] || !!d.refused?.fields?.includes(f.id)
+  return { main: all.filter(isMain), extra: all.filter(f => !isMain(f)) }
+}
 
 export function draftOptions(fields: Pick<TicketFields, 'types' | 'teams' | 'defaults'>, f: FieldSpec, chosen: string): Option[] {
   const values = f.kind === 'team' ? fields.teams : f.options

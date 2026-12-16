@@ -14,6 +14,7 @@ import { startInBackground } from '../services/launch.ts'
 import { closeFiledWriters } from '../services/tickets/filed-cleanup.ts'
 import { type DraftsService, draftsService } from '../services/tickets/draft-service.ts'
 import { DRAFT_ID, type DraftFields, DraftRefused, type DraftStore, NOTE_MOST, current, draftStore } from '../services/tickets/drafts.ts'
+import { isCustomId } from '../services/tickets/field-values.ts'
 import { ticketsDir } from '../services/tickets/service.ts'
 import { defaultFolder, load as settings } from '../settings/settings.ts'
 import { servicesOf } from './agents.ts'
@@ -72,10 +73,10 @@ const draftId = (id: string): string => {
 }
 
 const customOf = (v: unknown): Record<string, string> => {
-  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalid('fields.custom', 'custom is { customfield_id: value id }')
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) throw invalid('fields.custom', 'custom is { field id: value }')
   const out: Record<string, string> = {}
   for (const [id, value] of Object.entries(v)) {
-    if (!/^customfield_\d{1,12}$/.test(id) || typeof value !== 'string' || value.length > 200) throw invalid('fields.custom', 'custom is { customfield_id: value id }')
+    if (!isCustomId(id) || typeof value !== 'string' || value.length > 5000) throw invalid('fields.custom', 'custom is { field id: value }')
     out[id] = value
   }
   return out
@@ -128,7 +129,8 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
     route('GET', '/v1/tickets/fields', 'read', async req => {
       const r = await d.fields(req.query.get('fresh') === 'true')
       if (!r.ok) throw conflict('tracker-failed', r.err)
-      return ok(r.value)
+      if (req.query.get('all') === 'true') return ok(r.value)
+      return ok({ ...r.value, types: r.value.types.map(t => ({ ...t, fields: t.fields.filter(f => !f.isExtra) })) })
     }),
 
     route('POST', '/v1/tickets/drafts', 'spawn', async req => {
