@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, D, type PastAgent, type State, act, ago, ask, call, enc, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, D, type State, act, ago, ask, call, enc, home, messageOf, openAgent, opened, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
 import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { MonitorGroup } from './monitorgroup.tsx'
-import { PastGroup, PastView, pastMatches } from './past.tsx'
+import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
 import { groupMax } from '../fold.ts'
 import { SideGroup } from '../sidegroup.tsx'
 
@@ -51,14 +51,13 @@ export function Session() {
   const [shellOf, setShellOf] = useState<string | null>(null)
   const held = !a && shellOf !== null && shellOf === route.agentId && last.current?.id === shellOf ? last.current : null
   const shown = a ?? held
-  const history = useApi<{ agents: PastAgent[]; total: number }>('/v1/history')
+  const past = usePast(q)
+  const ended = usePastAgent(snapshot && !shown ? route.agentId : undefined, past.page?.agents ?? [])
   const lastPast = useRef<string | null>(null)
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
   const ql = q.toLowerCase()
   const live = new Set(snapshot.agents.map(x => x.id))
-  const past = (history.data?.agents ?? []).filter(p => !live.has(p.id))
-  const isCut = (history.data?.total ?? 0) > (history.data?.agents.length ?? 0)
-  const pastShown = !shown && route.agentId ? past.find(p => p.id === route.agentId) : undefined
+  const pastShown = ended.past
   if (pastShown) lastPast.current = pastShown.id
   return (
     <div class="page">
@@ -70,14 +69,14 @@ export function Session() {
           return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} max={max} />
         })}
         <MonitorGroup ql={ql} />
-        <PastGroup list={past.filter(p => pastMatches(p, ql))} loaded={past.length} isCut={isCut} selected={route.agentId} isSearching={Boolean(ql)} />
+        <PastGroup past={past} live={live} selected={route.agentId} />
       </aside>
       {shown ? (
         <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
         <PastView key={pastShown.id} p={pastShown} />
       ) : (
-        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : history.isLoading ? 'Loading…' : 'That agent has ended or was closed. Pick another on the left.'}</Empty>
+        <Empty>{!route.agentId ? 'No agents yet. Start one with New agent.' : route.agentId === lastPast.current ? 'Reopening it: it shows here once it starts.' : ended.isLoading ? 'Loading…' : 'That agent has ended or was closed. Pick another on the left.'}</Empty>
       )}
     </div>
   )

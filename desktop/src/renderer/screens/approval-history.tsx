@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState } from 'preact/hooks'
+import { useState } from 'preact/hooks'
 import { D, type PastAgent, enc, go, openAgent, opened, useApi, useLive, useNav, useSetting } from '../api.ts'
+import { countOf } from '../fold.ts'
+import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { Empty, Search, Seg } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, type Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 
-const PAGE = 500
-const SEARCH_MS = 200
+const MOST_SESSIONS = 50
 
 const LOOK: Record<Outcome, { glyph: string; color: string; wash: string; name: string }> = {
   done: { glyph: '✓', color: 'var(--green)', wash: 'rgba(166, 227, 95, 0.14)', name: 'done' },
@@ -25,7 +26,7 @@ export function ApprovalsHead({ tab, children }: { tab: 'waiting' | 'history'; c
         label="Show"
         value={tab}
         options={['waiting', 'history'] as const}
-        names={{ waiting: `Waiting ${waiting}`, history: data ? `History ${data.total}` : 'History' }}
+        names={{ waiting: `Waiting ${waiting}`, history: data ? `History ${countOf(data.total)}` : 'History' }}
         onChange={v => void go({ screen: 'approvals', ...(v === 'history' ? { tab: 'history' } : {}) })}
       />
       {children && (
@@ -37,24 +38,11 @@ export function ApprovalsHead({ tab, children }: { tab: 'waiting' | 'history'; c
   )
 }
 
-function useDebounced(value: string): string {
-  const [late, setLate] = useState(value)
-  useEffect(() => {
-    const timer = setTimeout(() => setLate(value), SEARCH_MS)
-    return () => clearTimeout(timer)
-  }, [value])
-  return late
-}
-
 export function ApprovalHistory() {
   const { route } = useNav()
   const [q, setQ] = useState('')
-  const [limit, setLimit] = useState(PAGE)
   const needle = useDebounced(q.trim())
-  const { data, error } = useApi<ApprovalPage>(`/v1/approval-history?limit=${limit}${needle ? `&q=${enc(needle)}` : ''}`)
-  const last = useRef<ApprovalPage | null>(null)
-  if (data) last.current = data
-  const page = data ?? last.current
+  const { page, error, older } = usePaged<ApprovalPage>('/v1/approval-history?whole=true', needle, p => p.approvals)
   const order = orderOf(useSetting('approvals.groupBy'))
   const list = timelines(page?.approvals ?? [], order)
   const chosen = list.find(t => t.key === route.id) ?? list[0]
@@ -68,11 +56,7 @@ export function ApprovalHistory() {
             <WorkRow key={t.key} t={t} isOn={t.key === chosen?.key} />
           ))}
         </div>
-        {page && page.total > page.approvals.length && (
-          <button type="button" class="link more-btn" onClick={() => setLimit(n => n + PAGE)}>
-            Show older
-          </button>
-        )}
+        {older && <ShowOlder older={older} />}
       </aside>
       {chosen ? (
         <WorkTimeline key={chosen.key} t={chosen} isSearch={needle !== ''} />
@@ -110,12 +94,12 @@ const hasMore = (e: SettledApproval): boolean => Boolean(e.body || e.thread || e
 
 function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const { snapshot } = useLive()
-  const past = useApi<{ agents: PastAgent[] }>('/v1/history').data?.agents
   const [flipped, setFlipped] = useState<ReadonlySet<string>>(new Set())
   const flip = (key: string) => setFlipped(s => (s.has(key) ? new Set([...s].filter(x => x !== key)) : new Set([...s, key])))
   const ids = t.events.map(e => e.agentId)
   const agent = snapshot?.agents.find(a => ids.includes(a.id))
-  const ended = agent ? undefined : past?.find(p => ids.includes(p.id))
+  const sessions = [...new Set(ids.filter(id => id !== null))].slice(0, MOST_SESSIONS)
+  const ended = useApi<{ agents: PastAgent[] }>(!agent && sessions.length ? `/v1/history?limit=1&ids=${sessions.map(enc).join(',')}` : null).data?.agents[0]
   const url = t.work.mr?.url
   const auto = t.events.filter(e => e.by === 'auto').length
   const n = t.events.length

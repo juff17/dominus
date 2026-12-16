@@ -784,7 +784,7 @@ test('history: past agents are listed and searched, read, reopened in place, ref
   assert.deepEqual([byId['s-past'].how, byId['s-past'].ticket, byId['s-past'].hasFolder], ['finished', 'TB-61', true])
   assert.deepEqual([byId['s-lost'].how, byId['s-lost'].worktree, byId['s-lost'].hasFolder], ['closed', 'TB-62-lost', false])
   assert.ok(!byId['s-done'], 'a live agent is not in History')
-  assert.deepEqual((await get('/v1/history?q=tb-62')).body.agents.map(p => p.id), ['s-lost'])
+  for (const [query, id] of [['q=tb-62', 's-lost'], ['ids=s-past,s-done,nobody', 's-past']]) assert.deepEqual((await get(`/v1/history?${query}`)).body.agents.map(p => p.id), [id])
 
   const page = (await get('/v1/history/s-past/transcript')).body
   assert.equal(page.turns[0].text, 'Done: it retries twice.')

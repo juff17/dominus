@@ -2,7 +2,12 @@ export const FIRST = 3
 
 export const groupMax = (isLimited: unknown, max: unknown): number => (isLimited === true && typeof max === 'number' ? max : Number.POSITIVE_INFINITY)
 
-export const countOf = (loaded: number, isCut: boolean): string => `${loaded}${isCut ? '+' : ''}`
+export const PAGE = 100
+const MOST_COUNTED = 200
+
+export const countOf = (n: number): string => (n > MOST_COUNTED ? `${MOST_COUNTED}+` : `${n}`)
+
+export const canPage = (p: { loaded: number; total: number; limit: number; isWaiting: boolean }): boolean => p.loaded < p.total && (p.isWaiting || p.loaded >= p.limit)
 
 export function folded<T extends { id: string }>(rows: readonly T[], selected: string | undefined, isOpen: boolean, first = FIRST): { shown: readonly T[]; hidden: number } {
   if (isOpen || rows.length <= first) return { shown: rows, hidden: 0 }

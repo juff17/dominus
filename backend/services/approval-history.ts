@@ -110,6 +110,22 @@ const matches = (e: SettledApproval, q: string): boolean => {
   return [e.title, e.message, e.body, e.outcome, w.repo, w.mr?.ref, w.mr && `${prLabel(w.mr.ref)} ${w.mr.title}`, w.ticket, w.branch, w.agent, ...e.commits.map(c => c.subject)].some(s => s?.toLowerCase().includes(q))
 }
 
+function workKeys({ work: w, agentId }: SettledApproval): string[] {
+  const keys = [w.mr && `mr:${w.mr.ref}`, w.branch && `branch:${w.branch}`].filter(Boolean)
+  const all = keys.length ? keys : [w.ticket ? `ticket:${w.ticket}` : `agent:${agentId ?? ''}`]
+  return all.map(k => `${w.repo}/${k}`)
+}
+
+function wholeWork(found: readonly SettledApproval[], limit: number): SettledApproval[] {
+  const seen = new Set<string>()
+  return found.filter((e, i) => {
+    const keys = workKeys(e)
+    if (i >= limit && !keys.some(k => seen.has(k))) return false
+    for (const k of keys) seen.add(k)
+    return true
+  })
+}
+
 export type Opened = { url: string; ticket: string }
 
 function openedIn(all: readonly SettledApproval[]): Map<string, Opened[]> {
@@ -126,7 +142,7 @@ type ApprovalHistoryWorld = { file: string; log: Pick<Logger, 'warn' | 'info'>; 
 export type ApprovalHistory = {
   isNew: () => boolean
   add: (entries: readonly SettledApproval[]) => void
-  list: (q?: string, limit?: number) => { approvals: SettledApproval[]; total: number }
+  list: (q?: string, limit?: number, isWhole?: boolean) => { approvals: SettledApproval[]; total: number }
   openedBy: (session: string) => readonly Opened[]
   version: () => string
 }
@@ -159,10 +175,10 @@ export function approvalHistory(w: ApprovalHistoryWorld): ApprovalHistory {
           .slice(0, MAX_KEPT)
         writeStateFile(w.file, { v: 1, approvals })
       }),
-    list: (q = '', limit = MAX_KEPT) => {
+    list: (q = '', limit = MAX_KEPT, isWhole = false) => {
       const needle = q.trim().toLowerCase()
       const found = kept(read()).filter(e => !needle || matches(e, needle))
-      return { approvals: found.slice(0, limit), total: found.length }
+      return { approvals: isWhole ? wholeWork(found, limit) : found.slice(0, limit), total: found.length }
     },
     openedBy: session => current().opened.get(session) ?? [],
     version: () => fileVersion(w.file),

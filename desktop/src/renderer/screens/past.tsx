@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
-import { type PastAgent, act, ago, ask, call, enc, go, home, messageOf } from '../api.ts'
+import { type PastAgent, act, ago, ask, call, enc, go, home, messageOf, useApi } from '../api.ts'
 import { countOf } from '../fold.ts'
+import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
 import { SideGroup } from '../sidegroup.tsx'
 import { ICON, Icon } from '../ui.tsx'
 
@@ -12,12 +13,28 @@ export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash:
 
 const NEWEST = 5
 
-export const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
+type PastPage = { agents: PastAgent[]; total: number }
 
-export function PastGroup({ list, loaded, isCut, selected, isSearching }: { list: PastAgent[]; loaded: number; isCut: boolean; selected?: string; isSearching: boolean }) {
-  if (!loaded) return null
+const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
+
+export function usePast(q: string) {
+  const ql = q.trim().toLowerCase()
+  return { ql, ...usePaged<PastPage>('/v1/history', useDebounced(ql), p => p.agents) }
+}
+
+export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
+  const { data, isLoading } = useApi<PastPage>(id ? `/v1/history?ids=${enc(id)}` : null)
+  if (!id) return { past: undefined, isLoading: false }
+  return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
+}
+
+export function PastGroup({ past: { ql, page, q, older }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
+  if (!page || (!ql && !q && !page.total)) return null
+  const rows = page.agents.filter(p => !live.has(p.id) && pastMatches(p, ql))
+  const isFound = q === ql
+  const total = isFound ? page.total : rows.length
   return (
-    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={list} count={isSearching ? list.length : countOf(loaded, isCut)} selected={selected} isSearching={isSearching} isShutAtFirst isTail first={NEWEST} more="older" empty="No past agent matches.">
+    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={isFound ? 'No past agent matches.' : 'Searching…'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
