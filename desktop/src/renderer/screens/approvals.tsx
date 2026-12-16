@@ -5,9 +5,10 @@ import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
 import { Shots } from './shots.tsx'
-import { type NameField, type Work, groupWork, mrName, orderOf, worktreeName } from '../worknames.ts'
+import { groupWork, orderOf } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
 import { ApprovalsHead } from './approval-history.tsx'
+import { type MoreAction, MoreActions } from './moreactions.tsx'
 
 type Commit = { sha: string; subject?: string; added?: number; removed?: number }
 type Proposal = ProposalSummary & {
@@ -180,48 +181,11 @@ type PrRef = { forge?: string }
 const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
 const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
 
+const linkName = (pr: PrRef & { isPipeline?: boolean }) => (pr.isPipeline ? 'Pipeline' : pr.forge === 'jira' ? 'Jira' : 'PR')
+const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move' }
+
 const drafts = new Map<string, string>()
 const marks = new Map<string, { head: string; viewed: Set<string> }>()
-
-function Names({ work, order }: { work: Work; order: NameField[] }) {
-  const chip = (label: string, value: string, opts: { mono?: boolean; dim?: boolean; url?: string } = {}) => {
-    const inner = (
-      <>
-        <span class="sub" style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: '.04em' }}>
-          {label}
-        </span>
-        <span class={`ellipsis${opts.mono ? ' mono' : ''}`} style={{ color: opts.dim ? 'var(--subtext0)' : 'var(--text)' }}>
-          {value}
-          {opts.url ? ' ↗' : ''}
-        </span>
-      </>
-    )
-    const style = { display: 'inline-flex', alignItems: 'center', gap: 6, height: 24, maxWidth: 360, padding: '0 9px', borderRadius: 6, background: 'var(--mantle)', border: '1px solid var(--surface0)', fontSize: 12 }
-    const url = opts.url
-    return url ? (
-      <button type="button" key={label} class="link" title={value} style={style} onClick={() => void D().open.url(url).then(opened)}>
-        {inner}
-      </button>
-    ) : (
-      <span key={label} title={value} style={style}>
-        {inner}
-      </span>
-    )
-  }
-  const tree = worktreeName(work)
-  const chips = {
-    mr: work.mr ? chip('PR', mrName(work.mr), { url: work.mr.url || undefined }) : chip('PR', work.branch ? 'none yet' : 'none', { dim: true }),
-    ticket: chip('TICKET', work.ticket || 'none', { dim: !work.ticket }),
-    branch: chip('BRANCH', work.branch ? (work.base ? `${work.branch} → ${work.base}` : work.branch) : 'none', { mono: !!work.branch, dim: !work.branch }),
-  }
-  return (
-    <span data-testid="proposal-names" style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
-      {order.map(f => chips[f])}
-      {tree && chip('WORKTREE', tree, { mono: true })}
-      {work.agent && chip('AGENT', work.agent)}
-    </span>
-  )
-}
 
 function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const { snapshot } = useLive()
@@ -370,6 +334,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const item = groupWork(list, nameOrder).flatMap(g => g.items).find(x => x.rows.some(r => r.id === id))
   const named = item?.work ?? work
   const crumb = item?.name ?? ''
+  const prUrl = p.comment ? undefined : p.pr?.url
+  const linkTo = p.pr ? linkName(p.pr) : ''
+  const ref = /^[#!]/.test(p.pr?.ref ?? '') ? ` ${p.pr?.ref}` : ''
+  const links: MoreAction[] = [
+    ...(agent ? [{ label: 'Go to session', short: 'Go to session', sub: agent.title, icon: ICON.session, onClick: () => void openAgent(agent) }] : []),
+    ...(prUrl ? [{ label: `${linkTo}${ref}`, short: `${linkTo} ↗`, end: '↗', icon: p.pr?.isPipeline ? ICON.monitors : ICON.pr, onClick: () => openLink(prUrl) }] : []),
+  ]
+  const always: MoreAction | undefined = p.canAlways && !p.notice ? { label: 'Approve always', short: 'Approve always', sub: `This and every ${ALWAYS_NAME[p.kind] ?? p.kind} like it`, icon: ICON.approvals, disabled: busy || p.isRunning || !canApprove, onClick: () => void approve(true) } : undefined
   const where = p.pr && p.pr.forge !== 'jira' ? `${forgeOf(p.pr)} ${p.pr.project ?? p.pr.repo ?? ''}`.trim() : (agent?.title ?? '')
   return (
     <section aria-label="Proposal" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
@@ -392,7 +364,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           <h2 style={{ fontSize: 17, lineHeight: '22px' }} data-testid="proposal-title">
             {p.title}
           </h2>
-          <Names work={named} order={nameOrder} />
           <span class="sub" style={{ fontSize: 12 }}>
             {[where, p.kind, `proposed ${ago(p.at)} ago`, list.length > 1 ? `${i + 1} of ${list.length}` : ''].filter(Boolean).join(' · ')}
           </span>
@@ -404,29 +375,20 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           →
         </button>
       </header>
-      <div role="toolbar" aria-label="Actions" style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: '10px 22px', borderBottom: '1px solid var(--surface0)', background: 'var(--mantle)' }}>
-        <span class="sub" style={{ fontSize: 12, flex: '1 1 260px' }}>
+      <div role="toolbar" aria-label="Actions" class="ap-bar">
+        <span class="sub grow">
           {p.push && !diff.data ? (
-            <span style={{ color: 'var(--yellow)' }}>{diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : `Reading the diff…${mustView ? ' Approve unlocks once every file is ticked Viewed.' : ''}`}</span>
+            <span style={{ color: 'var(--yellow)' }}>{diff.error ? `The diff could not be read${mustView ? ', so this can’t be approved' : ''}.` : 'Reading the diff…'}</span>
           ) : p.push && files.length ? (
             <>
               <span style={{ color: allViewed ? 'var(--green)' : mustView ? 'var(--yellow)' : undefined }}>{files.filter(f => viewed.has(f.path)).length} of {files.length} files viewed.</span>{' '}
-              {canApprove ? '' : 'Approve unlocks once every file is ticked Viewed.'}
+              {canApprove ? '' : 'Tick them all to unlock.'}
             </>
           ) : (
             ''
           )}
         </span>
-        {agent && (
-          <button type="button" class="b b-line" onClick={() => openAgent(agent)}>
-            Go to session
-          </button>
-        )}
-        {p.pr?.url && !p.comment && (
-          <button type="button" class="b b-line" onClick={() => void D().open.url(p.pr?.url as string).then(opened)}>
-            {p.pr.isPipeline ? 'Pipeline ↗' : 'PR ↗'}
-          </button>
-        )}
+        <MoreActions links={links} always={always} />
         {p.notice ? (
           <button type="button" class="b b-fill" disabled={busy} onClick={() => void decide('DELETE', `/v1/proposals/${enc(id)}`)}>
             Dismiss
@@ -438,11 +400,6 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
         ) : (
           <button type="button" class="b b-line" disabled={busy || p.isRunning} onClick={() => void decide('POST', `/v1/proposals/${enc(id)}/reject`)}>
             {p.kind === 'worktree' ? 'Keep' : 'Reject'}
-          </button>
-        )}
-        {p.canAlways && !p.notice && (
-          <button type="button" class="b b-line" disabled={busy || p.isRunning || !canApprove} onClick={() => void approve(true)}>
-            Approve always
           </button>
         )}
         {!p.notice && (

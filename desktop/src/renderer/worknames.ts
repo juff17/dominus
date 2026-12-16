@@ -18,11 +18,6 @@ export function namesOf(w: Work, order: readonly NameField[]): { name: string; s
   return { name: have[0] ?? '', sub: have[1] ?? '' }
 }
 
-export const worktreeName = (w: Work): string => {
-  const name = w.worktree.replace(/\/+$/, '').split('/').at(-1) ?? ''
-  return name && name !== w.branch && name !== w.branch.replaceAll('/', '-') ? name : ''
-}
-
 const fill = (a: Work, b: Work): Work => ({
   repo: a.repo || b.repo,
   forge: a.forge || b.forge,
