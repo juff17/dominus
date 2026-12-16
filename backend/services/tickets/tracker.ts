@@ -73,7 +73,7 @@ export type Tracker = {
 
 type FieldOption = { id: string; name: string }
 export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: FieldOption[]; kind?: 'team' | 'ownTeam' | 'choice' }
-export type IssueType = { id: string; name: string; fields: FieldSpec[] }
+export type IssueType = { id: string; name: string; fields: FieldSpec[]; sprint?: { id: string; required: boolean } }
 export type SprintChoice = { id: string; name: string; state: 'active' | 'future' }
 export type TeamChoice = { id: string; name: string }
 export type TicketFields = { project: string; types: IssueType[]; sprints: SprintChoice[]; teams: TeamChoice[]; defaults: Record<string, string>; teamsErr?: string }
@@ -87,6 +87,7 @@ export type NewTicket = {
   components?: string[]
   labels?: string[]
   sprint?: string
+  sprintField?: string
   custom?: Record<string, unknown>
   images: string[]
 }

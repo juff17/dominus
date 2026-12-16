@@ -33,6 +33,7 @@ import {
   withWriter,
 } from './drafts.ts'
 import { customValue, missingRequired } from './jira-writer.ts'
+import { optionFor } from './options.ts'
 import type { NewTicket, Result, Sprint, TicketFields, TicketWriter } from './tracker.ts'
 
 const log = logger('drafts')
@@ -78,7 +79,8 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
   const sprint = d.fields.sprint === 'backlog' ? undefined : d.fields.sprint || fields.sprints.find(s => s.state === 'active')?.id
   const custom = Object.fromEntries(
     type.fields.flatMap(f => {
-      const value = d.fields.custom?.[f.id] || fields.defaults[f.id]
+      const pick = d.fields.custom?.[f.id]
+      const value = optionFor(fields.types, f, pick || fields.defaults[f.id] || '') || pick
       return f.kind && value && value !== 'none' ? [[f.id, customValue(f, value)]] : []
     }),
   )
@@ -90,7 +92,7 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
     ...(d.fields.priority ? { priority: d.fields.priority } : {}),
     ...(d.fields.components?.length ? { components: d.fields.components } : {}),
     ...(d.fields.labels?.length ? { labels: d.fields.labels } : {}),
-    ...(sprint ? { sprint } : {}),
+    ...(sprint ? { sprint, ...(type.sprint ? { sprintField: type.sprint.id } : {}) } : {}),
     ...(Object.keys(custom).length ? { custom } : {}),
     images: d.images,
   }
@@ -217,6 +219,7 @@ export function draftsService(w: DraftWorld) {
       }
       const t = ticketOf(d, f.value)
       if (typeof t === 'string') {
+        log.warn('draft not ready to file', { id, project: f.value.project, type: d.fields.type ?? '', err: t })
         w.store.put(filedRefused(d, t, w.now()))
         return { ok: false, why: 'failed', err: t }
       }

@@ -1,5 +1,6 @@
+import { optionFor } from '../../../../backend/services/tickets/options.ts'
 import { act, useApi } from '../api.ts'
-import { type Option, draftOptions, ownTeamField, ownTeamNote, ownTeamValues, settingOptions, teamsNote } from './choices.ts'
+import { type Option, defaultFor, draftOptions, ownTeamField, ownTeamNote, ownTeamValues, settingOptions, teamsNote } from './choices.ts'
 import type { FieldSpec, TicketFields } from './draft-model.ts'
 
 const Options = ({ list }: { list: Option[] }) => (
@@ -12,8 +13,9 @@ const Options = ({ list }: { list: Option[] }) => (
   </>
 )
 
-export function ChoicePick({ f, fields, value, busy, onChange }: { f: FieldSpec; fields: TicketFields; value: string; busy: boolean; onChange: (v: string) => void }) {
-  const isMissing = f.required && (value === 'none' || (!value && !fields.defaults[f.id]))
+export function ChoicePick({ f, fields, value: picked, busy, onChange }: { f: FieldSpec; fields: TicketFields; value: string; busy: boolean; onChange: (v: string) => void }) {
+  const value = optionFor(fields.types, f, picked) || picked
+  const isMissing = f.required && (value === 'none' || (!value && !defaultFor(fields, f)))
   const note = f.kind === 'team' ? teamsNote(fields, '') : ''
   return (
     <select class="field" aria-label={f.name} title={note || undefined} value={value} disabled={busy} onChange={e => onChange((e.target as HTMLSelectElement).value)} style={isMissing ? { borderColor: 'rgba(242, 100, 126, 0.6)' } : undefined}>

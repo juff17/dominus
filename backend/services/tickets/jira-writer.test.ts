@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { FetchLike, JiraConfig } from './jira.ts'
-import { fieldSpecs, issueBody, jiraWriter, missingRequired } from './jira-writer.ts'
+import { fieldSpecs, issueBody, jiraWriter, missingRequired, sprintField } from './jira-writer.ts'
 import type { NewTicket } from './tracker.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
@@ -81,6 +81,27 @@ test('filing makes the ticket, adds it to the sprint and attaches each image', a
     ['POST /rest/api/2/issue', 'POST /rest/agile/1.0/sprint/7/issue', 'POST /rest/api/2/issue/TB-71/attachments', 'POST /rest/api/2/issue/TB-71/attachments'],
   )
   assert.deepEqual(JSON.parse(calls[1].body), { issues: ['TB-71'] })
+})
+
+const SPRINT_FIELD = { fieldId: 'customfield_10020', name: 'Sprint', required: true, schema: { type: 'array', items: 'json', custom: 'com.pyxis.greenhopper.jira:gh-sprint' } }
+
+test('a required Sprint is filled by the draft’s sprint, not listed as a field Dominus can’t set', () => {
+  const sprint = sprintField([{ fieldId: 'summary' }, SPRINT_FIELD])
+  assert.deepEqual(sprint, { id: 'customfield_10020', required: true })
+  assert.deepEqual(fieldSpecs([SPRINT_FIELD]), [])
+  assert.equal(sprintField([{ fieldId: 'summary' }]), undefined)
+  const type = { id: '10013', name: 'Bug', fields: [], sprint }
+  assert.deepEqual(missingRequired(TICKET, type), [])
+  assert.deepEqual(missingRequired({ ...TICKET, sprint: undefined }, type), ['Sprint'])
+})
+
+test('a type with Sprint on its create screen gets it in the create call, as a number', async () => {
+  const { fetch, calls } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'TB-73' } } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file({ ...TICKET, images: [], sprintField: 'customfield_10020' })
+  assert.ok(r.ok)
+  assert.deepEqual(r.value.warnings, [])
+  assert.equal(calls.length, 1)
+  assert.equal(JSON.parse(calls[0].body).fields.customfield_10020, 7)
 })
 
 test('a ticket made but not added to the sprint is still filed, with a warning', async () => {

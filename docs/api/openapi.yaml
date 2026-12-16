@@ -3679,6 +3679,7 @@ components:
             properties:
               id: { type: string }
               name: { type: string }
+              sprint: { type: object, required: [id, required], properties: { id: { type: string }, required: { type: boolean } }, description: "Jira's Sprint field, when the type's create screen has it: the draft's sprint fills it" }
               fields:
                 type: array
                 items:

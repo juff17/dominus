@@ -3,7 +3,7 @@ import { rec } from '../../core/json.ts'
 import { errorMessage, type Logger } from '../../core/log.ts'
 import { attachment, names, picture, wiki } from '../proposals/jira.ts'
 import { type FetchLike, type JiraConfig, browseUrl, fail, jiraCall, trimSite } from './jira.ts'
-import { customKind, readTeams, teamDefaults } from './jira-teams.ts'
+import { customKind, isSprint, readTeams, teamDefaults } from './jira-teams.ts'
 import type { FieldSpec, FiledTicket, IssueType, NewTicket, Result, SprintChoice, TeamChoice, TicketFields, TicketWriter } from './tracker.ts'
 
 export type JiraWriterOptions = {
@@ -28,13 +28,21 @@ export function fieldSpecs(values: unknown): FieldSpec[] {
     .map(rec)
     .flatMap(f => {
       const id = str(f.fieldId) || str(f.key)
-      if (!id || SET_BY_US.has(id)) return []
+      if (!id || SET_BY_US.has(id) || isSprint(f.schema)) return []
       const required = f.required === true && f.hasDefaultValue !== true
       const options = list(f.allowedValues).map(optionOf).filter(o => o.id && o.name)
       const kind = customKind(id, str(f.name), f.schema, options.length)
       if (!SHOWN.has(id) && kind !== 'team' && kind !== 'ownTeam' && !required) return []
       return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options, ...(kind ? { kind } : {}) }]
     })
+}
+
+export function sprintField(values: unknown): IssueType['sprint'] {
+  const f = list(values)
+    .map(rec)
+    .find(x => isSprint(x.schema))
+  const id = str(f?.fieldId) || str(f?.key)
+  return id ? { id, required: f?.required === true && f.hasDefaultValue !== true } : undefined
 }
 
 const typesOf = (v: unknown): { id: string; name: string }[] =>
@@ -59,7 +67,7 @@ export function customValue(f: FieldSpec, id: string): unknown {
 
 export function missingRequired(t: NewTicket, type: IssueType | undefined): string[] {
   if (!type) return []
-  return type.fields
+  const gone = type.fields
     .filter(f => f.required)
     .filter(f => {
       if (f.id === 'priority') return !t.priority
@@ -69,6 +77,7 @@ export function missingRequired(t: NewTicket, type: IssueType | undefined): stri
       return true
     })
     .map(f => f.name)
+  return type.sprint?.required && !t.sprint ? ['Sprint', ...gone] : gone
 }
 
 export function issueBody(t: NewTicket, attached: ReadonlyMap<string, string>): Record<string, unknown> {
@@ -81,6 +90,7 @@ export function issueBody(t: NewTicket, attached: ReadonlyMap<string, string>): 
       ...(t.priority ? { priority: { id: t.priority } } : {}),
       ...(t.components?.length ? { components: t.components.map(id => ({ id })) } : {}),
       ...(t.labels?.length ? { labels: t.labels } : {}),
+      ...(t.sprint && t.sprintField ? { [t.sprintField]: Number(t.sprint) } : {}),
       ...t.custom,
     },
   }
@@ -118,7 +128,9 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
     const full: IssueType[] = await Promise.all(
       typesOf(types).map(async t => {
         const v = rec(await call(`${b}/rest/api/3/issue/createmeta/${p}/issuetypes/${encodeURIComponent(t.id)}?maxResults=100`))
-        return { ...t, fields: fieldSpecs(v.fields ?? v.values) }
+        const all = v.fields ?? v.values
+        const sprint = sprintField(all)
+        return { ...t, fields: fieldSpecs(all), ...(sprint ? { sprint } : {}) }
       }),
     )
     const field = full.flatMap(t => t.fields).find(f => f.kind === 'team')?.id
@@ -172,7 +184,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
       return f
     }
     const warnings: string[] = []
-    if (t.sprint) {
+    if (t.sprint && !t.sprintField) {
       try {
         await call(`${b}/rest/agile/1.0/sprint/${encodeURIComponent(t.sprint)}/issue`, { method: 'POST', body: JSON.stringify({ issues: [key] }), headers: json })
       } catch (e) {

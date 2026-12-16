@@ -6,6 +6,9 @@ import type { FieldSpec, IssueType, TeamChoice } from './tracker.ts'
 const ROUNDS = 20
 const PAGE = 100
 const TEAM_TYPE = 'com.atlassian.teams:rm-teams-custom-field-team'
+const SPRINT_TYPE = 'com.pyxis.greenhopper.jira:gh-sprint'
+
+export const isSprint = (schema: unknown): boolean => str(rec(schema).custom) === SPRINT_TYPE
 
 export function customKind(id: string, name: string, schema: unknown, options: number): FieldSpec['kind'] {
   const s = rec(schema)

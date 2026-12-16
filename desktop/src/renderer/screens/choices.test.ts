@@ -33,3 +33,10 @@ test('an empty list says why', () => {
   assert.equal(ownTeamNote(FIELDS, ''), 'Fills Sprint Team, which Jira requires.')
   assert.match(ownTeamNote(bare, ''), /no team field of its own/)
 })
+
+test('a default saved from Story shows as the Bug option of the same name', () => {
+  const bug: FieldSpec = { ...OWN, options: [{ id: '17', name: 'Payments' }] }
+  const fields = { ...FIELDS, types: [...FIELDS.types, { id: '2', name: 'Bug', fields: [bug] }] }
+  assert.deepEqual(labels(draftOptions({ ...fields, defaults: { customfield_2: '7' } }, bug, '')), ['Payments (from Settings)', 'Payments'])
+  assert.deepEqual(labels(draftOptions({ ...fields, defaults: { customfield_2: '8' } }, bug, '')), ['Pick one…', 'Payments'])
+})

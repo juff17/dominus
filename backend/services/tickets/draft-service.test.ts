@@ -218,3 +218,23 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
   assert.equal(customOf({ customfield_10050: 'none' }), 'set Sprint Team first')
   assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Sprint Team first')
 })
+
+test('a bug is filed with its own Sprint Team option and the sprint in the create call', () => {
+  const own = (id: string) => ({ id: 'customfield_10050', name: 'Sprint Team', required: true, multi: false, options: [{ id, name: 'Payments' }], kind: 'ownTeam' as const })
+  const fields: TicketFields = {
+    ...FIELDS,
+    types: [
+      { id: '10012', name: 'Story', fields: [own('1')] },
+      { id: '10013', name: 'Bug', fields: [own('11')], sprint: { id: 'customfield_10020', required: true } },
+    ],
+    defaults: { customfield_10050: '1' },
+  }
+  const filed = (f: { custom?: Record<string, string>; sprint?: string }) =>
+    ticketOf(saveByAgent(newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: '' }, ask: 'x', repo: '', skill: '', images: [] }, 0, 'dabcdef124'), { title: 'T', body: 'b', version: 0, fields: { type: 'Bug', ...f } }, 0), fields)
+  for (const f of [{}, { custom: { customfield_10050: '1' } }, { custom: { customfield_10050: '11' } }]) {
+    const t = filed(f)
+    assert.ok(typeof t !== 'string', String(t))
+    assert.deepEqual([t.custom, t.sprint, t.sprintField], [{ customfield_10050: { id: '11' } }, '7', 'customfield_10020'])
+  }
+  assert.equal(filed({ sprint: 'backlog' }), 'set Sprint first')
+})

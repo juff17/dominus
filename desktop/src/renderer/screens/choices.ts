@@ -1,3 +1,4 @@
+import { optionFor } from '../../../../backend/services/tickets/options.ts'
 import type { FieldSpec, TicketFields } from './draft-model.ts'
 
 export type Option = { value: string; label: string }
@@ -12,9 +13,11 @@ const named = (values: readonly Value[], chosen: string): Option[] => [
   ...(chosen && chosen !== 'none' && !values.some(v => v.id === chosen) ? [{ value: chosen, label: nameOf(values, chosen) }] : []),
 ]
 
-export function draftOptions(fields: Pick<TicketFields, 'teams' | 'defaults'>, f: FieldSpec, chosen: string): Option[] {
+export const defaultFor = (fields: Pick<TicketFields, 'types' | 'defaults'>, f: FieldSpec): string => optionFor(fields.types, f, fields.defaults[f.id] ?? '')
+
+export function draftOptions(fields: Pick<TicketFields, 'types' | 'teams' | 'defaults'>, f: FieldSpec, chosen: string): Option[] {
   const values = f.kind === 'team' ? fields.teams : f.options
-  const byDefault = fields.defaults[f.id]
+  const byDefault = defaultFor(fields, f)
   const first = byDefault ? `${nameOf(values, byDefault)} (from Settings)` : f.required ? 'Pick one…' : 'None'
   return [{ value: '', label: first }, ...((byDefault && !f.required) || chosen === 'none' ? [{ value: 'none', label: 'None' }] : []), ...named(values, chosen)]
 }

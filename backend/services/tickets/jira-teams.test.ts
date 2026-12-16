@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import { customKind, readTeams, teamDefaults } from './jira-teams.ts'
-import type { IssueType } from './tracker.ts'
+import { optionFor } from './options.ts'
+import type { FieldSpec, IssueType } from './tracker.ts'
 
 const quiet = { debug: () => {} }
 const FIELD = 'customfield_10001'
@@ -59,4 +60,16 @@ test('defaults are keyed by field, and a Sprint Team value Jira no longer has is
   assert.deepEqual(teamDefaults(types, A, 'customfield_2=7'), { [FIELD]: A, customfield_2: '7' })
   assert.deepEqual(teamDefaults(types, '', 'customfield_2=8'), {})
   assert.deepEqual(teamDefaults([], A, 'customfield_2=7'), {})
+})
+
+test('a value saved from one issue type becomes the option of the same name on another', () => {
+  const own = (options: FieldSpec['options']): FieldSpec => ({ id: 'customfield_2', name: 'Sprint Team', required: true, multi: false, options, kind: 'ownTeam' })
+  const story = own([{ id: '7', name: 'Payments' }, { id: '8', name: 'Growth' }])
+  const bug = own([{ id: '17', name: 'Payments' }])
+  const types: IssueType[] = [{ id: '1', name: 'Story', fields: [story] }, { id: '2', name: 'Bug', fields: [bug] }]
+  assert.equal(optionFor(types, story, '7'), '7')
+  assert.equal(optionFor(types, bug, '7'), '17')
+  assert.equal(optionFor(types, bug, '8'), '')
+  assert.equal(optionFor(types, bug, ''), '')
+  assert.equal(optionFor(types, { ...bug, kind: 'team', options: [] }, A), A)
 })
