@@ -10,7 +10,7 @@ export type JiraConfig = JiraLogin & {
   cloudId: string
   boardId: string
   teamId: string
-  sprintTeam: string
+  fieldDefaults: string[]
 }
 
 export type FetchLike = (
@@ -481,6 +481,6 @@ export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
     cloudId: v['jira.cloudId'],
     boardId: v['jira.board'],
     teamId: v['jira.teamId'],
-    sprintTeam: v['jira.sprintTeam'],
+    fieldDefaults: v['jira.fieldDefaults'],
   }
 }

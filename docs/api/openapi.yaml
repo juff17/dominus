@@ -3665,7 +3665,7 @@ components:
         components: { type: array, items: { type: string } }
         labels: { type: array, items: { type: string } }
         sprint: { type: string, description: A sprint id, backlog, or none for the active sprint }
-        custom: { type: object, additionalProperties: { type: string }, description: "The value for each field that has a kind, by the field's id, in the form its kind says. The word none leaves a team, ownTeam or choice empty, and a field left out gets its default" }
+        custom: { type: object, additionalProperties: { type: string }, description: "The value for each field that has a kind, by the field's id, in the form its kind says. The word none leaves a team or choice empty, and a field left out gets its default" }
 
     TicketFields:
       type: object
@@ -3691,7 +3691,7 @@ components:
                     name: { type: string }
                     required: { type: boolean }
                     multi: { type: boolean }
-                    kind: { type: string, enum: [team, ownTeam, choice, text, number, date, datetime, words, person, issue], description: "What a draft's custom holds for the field, from its type in Jira: team is Jira's Team field, whose values are in teams. ownTeam and choice take an option's id, and ownTeam has team in its name, so Settings can fill it. words is split on spaces, person is an email or name, and issue is a ticket key. A required field without one, other than priority, components and labels, can't be filled in Dominus" }
+                    kind: { type: string, enum: [team, choice, text, number, date, datetime, words, person, issue], description: "What a draft's custom holds for the field, from its type in Jira: team is Jira's Team field, whose values are in teams. choice takes an option's id. words is split on spaces, person is an email or name, and issue is a ticket key. A required field without one, other than priority, components and labels, can't be filled in Dominus" }
                     isExtra: { type: boolean, description: The field is optional, so it is listed only with all=true }
                     options: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } }
         sprints:

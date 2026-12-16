@@ -24,12 +24,12 @@ const BY_TYPE: Readonly<Record<string, FieldKind>> = {
 
 export const isSprint = (schema: unknown): boolean => str(rec(schema).custom) === SPRINT_TYPE
 
-export function fieldKind(id: string, name: string, schema: unknown, options: number): FieldKind | undefined {
+export function fieldKind(id: string, schema: unknown, options: number): FieldKind | undefined {
   if (OWN_INPUT.has(id)) return undefined
   const s = rec(schema)
   const type = str(s.type)
   if (type === 'team' || str(s.custom) === TEAM_TYPE) return 'team'
-  if (options) return id.startsWith('customfield_') && /\bteam\b/i.test(name) ? 'ownTeam' : 'choice'
+  if (options) return 'choice'
   return BY_TYPE[type === 'array' ? `array of ${str(s.items)}` : type]
 }
 
@@ -51,7 +51,6 @@ export type Filled = { value: unknown } | { err: string }
 
 export function fieldValue(f: FieldSpec, v: string): Filled {
   switch (f.kind) {
-    case 'ownTeam':
     case 'choice':
       return { value: f.multi ? [picked(v)] : picked(v) }
     case 'number':

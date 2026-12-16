@@ -57,7 +57,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
             components: { type: 'array', items: { type: 'string' }, description: 'Component ids' },
             labels: { type: 'array', items: { type: 'string' }, description: 'Labels, no spaces' },
             sprint: prop('A sprint id, or backlog; leave it out for the active sprint'),
-            custom: { type: 'object', additionalProperties: { type: 'string' }, description: "A value for each field that has a kind, by the field's id, always as a string. team: an id from ticket_fields' teams. ownTeam and choice: an id from its options. text and number: as is. date: 2027-01-15. datetime: 2027-01-15T09:30. words: separated by spaces. person: an email or full name, with commas between several if multi. issue: a ticket key. Leave out one that defaults already fills, unless the user names another value; none clears a team, ownTeam or choice" },
+            custom: { type: 'object', additionalProperties: { type: 'string' }, description: "A value for each field that has a kind, by the field's id, always as a string. team: an id from ticket_fields' teams. choice: an id from its options. text and number: as is. date: 2027-01-15. datetime: 2027-01-15T09:30. words: separated by spaces. person: an email or full name, with commas between several if multi. issue: a ticket key. Leave out one that defaults already fills, unless the user names another value; none clears a team or choice" },
           },
         },
         answering: { type: 'array', items: { type: 'string' }, description: 'The ids of the notes this version answers' },

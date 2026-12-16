@@ -6,7 +6,7 @@ import { fieldSpecs, issueBody, jiraWriter, missingRequired, sprintField } from 
 import type { NewTicket } from './tracker.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
-const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '', sprintTeam: '' }
+const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '', fieldDefaults: [] }
 const BASE = 'https://acme.atlassian.net'
 
 type Call = { url: string; method: string; body: string }

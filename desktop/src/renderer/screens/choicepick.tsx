@@ -1,7 +1,7 @@
 import { optionFor } from '../../../../backend/services/tickets/options.ts'
 import { useEffect, useState } from 'preact/hooks'
 import { act, useApi } from '../api.ts'
-import { type Option, defaultFor, draftOptions, ownTeamField, ownTeamNote, ownTeamValues, settingOptions, teamsNote } from './choices.ts'
+import { type Option, defaultFor, defaultRows, draftOptions, settingOptions, teamsNote, withDefault } from './choices.ts'
 import type { FieldSpec, TicketFields } from './draft-model.ts'
 
 const Options = ({ list }: { list: Option[] }) => (
@@ -89,7 +89,30 @@ export function TeamSetting({ label, none, value, change }: SettingProps) {
   return <SettingSelect label={label} value={value} list={settingOptions(data?.teams ?? null, isLoading, none, value)} note={teamsNote(data, error ?? notApplicable ?? '')} pick={v => void pick(v)} />
 }
 
-export function SprintTeamSetting({ label, none, value, change }: SettingProps) {
-  const { data, error, notApplicable, isLoading } = useApi<TicketFields>('/v1/tickets/fields')
-  return <SettingSelect label={label} value={value} list={settingOptions(ownTeamValues(ownTeamField(data)), isLoading, none, value)} note={ownTeamNote(data, error ?? notApplicable ?? '')} pick={v => void change(v)} />
+export function FieldDefaultsSetting({ none, value, change }: { none: string; value: string[]; change: (v: unknown) => Promise<boolean> }) {
+  const { data, error, notApplicable, isLoading } = useApi<TicketFields>('/v1/tickets/fields?all=true')
+  const [added, setAdded] = useState<string[]>([])
+  const why = error ?? notApplicable
+  if (!data) return <span class="sub" style={{ fontSize: 11.5 }}>{why ? `Can't list the fields: ${why}` : isLoading ? 'Reading from Jira…' : ''}</span>
+  const { rows, rest } = defaultRows(data.types, value, added)
+  if (!rows.length && !rest.length) return <span class="sub" style={{ fontSize: 11.5 }}>This project has no list fields.</span>
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'auto 200px', gap: 8, alignItems: 'center', justifyContent: 'end' }}>
+      {rows.map(r => (
+        <label key={r.id} style={{ display: 'contents' }}>
+          <span class="sub" style={{ fontSize: 12, textAlign: 'right' }}>
+            {r.name}
+          </span>
+          <select class="field" value={r.value} onChange={e => void change(withDefault(value, r.id, (e.target as HTMLSelectElement).value))}>
+            <Options list={settingOptions(r.options, false, none, r.value)} />
+          </select>
+        </label>
+      ))}
+      {rest.length > 0 && (
+        <select class="field" aria-label="Add a field" value="" onChange={e => setAdded([...added, (e.target as HTMLSelectElement).value])} style={{ gridColumn: 2 }}>
+          <Options list={settingOptions(rest, false, 'Add a field…', '')} />
+        </select>
+      )}
+    </div>
+  )
 }

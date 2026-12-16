@@ -15,8 +15,8 @@ const named = (values: readonly Value[], chosen: string): Option[] => [
 
 export const defaultFor = (fields: Pick<TicketFields, 'types' | 'defaults'>, f: FieldSpec): string => optionFor(fields.types, f, fields.defaults[f.id] ?? '')
 
-export function splitFields(all: readonly FieldSpec[], d: Pick<Draft, 'fields' | 'refused'>): { main: FieldSpec[]; extra: FieldSpec[] } {
-  const isMain = (f: FieldSpec) => !f.isExtra || !!d.fields.custom?.[f.id] || !!d.refused?.fields?.includes(f.id)
+export function splitFields(all: readonly FieldSpec[], d: Pick<Draft, 'fields' | 'refused'>, defaults: Record<string, string>): { main: FieldSpec[]; extra: FieldSpec[] } {
+  const isMain = (f: FieldSpec) => !f.isExtra || !!defaults[f.id] || !!d.fields.custom?.[f.id] || !!d.refused?.fields?.includes(f.id)
   return { main: all.filter(isMain), extra: all.filter(f => !isMain(f)) }
 }
 
@@ -32,13 +32,6 @@ export function settingOptions(values: readonly Value[] | null, isReading: boole
   return [{ value: '', label: none }, ...named(values ?? [], chosen)]
 }
 
-export function ownTeamField(fields: Pick<TicketFields, 'types'> | null): FieldSpec | undefined {
-  const all = fields?.types.flatMap(t => t.fields).filter(f => f.kind === 'ownTeam') ?? []
-  return all.find(f => f.required) ?? all[0]
-}
-
-export const ownTeamValues = (f: FieldSpec | undefined): Value[] | null => f?.options.map(o => ({ id: `${f.id}=${o.id}`, name: o.name })) ?? null
-
 export function teamsNote(fields: Pick<TicketFields, 'types' | 'teams' | 'teamsErr'> | null, why: string): string {
   if (why) return `Can't list the teams: ${why}`
   if (!fields) return ''
@@ -47,9 +40,21 @@ export function teamsNote(fields: Pick<TicketFields, 'types' | 'teams' | 'teamsE
   return fields.teams.length ? '' : 'No ticket in this project has a team yet. Set one on a ticket in Jira to see it here.'
 }
 
-export function ownTeamNote(fields: Pick<TicketFields, 'types'> | null, why: string): string {
-  if (why) return `Can't list the teams: ${why}`
-  if (!fields) return ''
-  const f = ownTeamField(fields)
-  return f ? `Fills ${f.name}${f.required ? ', which Jira requires' : ''}.` : "This project has no team field of its own."
+type DefaultRow = { id: string; name: string; value: string; options: Value[] }
+
+export function defaultRows(types: TicketFields['types'], saved: readonly string[], added: readonly string[]): { rows: DefaultRow[]; rest: Value[] } {
+  const lists = types.flatMap(t => t.fields).filter(f => f.kind === 'choice')
+  const chosen = new Map(saved.map(s => s.split('=') as [string, string]))
+  const ids = [...new Set([...lists.map(f => f.id), ...chosen.keys()])]
+  const all = ids.map(id => {
+    const same = lists.filter(f => f.id === id)
+    const every = same.flatMap(f => f.options)
+    const options = every.filter((o, i) => every.findIndex(x => x.name === o.name) === i)
+    const value = chosen.get(id) ?? ''
+    const name = every.find(o => o.id === value)?.name
+    return { id, name: same[0]?.name ?? id, value: options.find(o => o.name === name)?.id ?? value, options, isShown: same.some(f => f.required) || !!value || added.includes(id) }
+  })
+  return { rows: all.filter(r => r.isShown).map(({ isShown, ...r }) => r), rest: all.filter(r => !r.isShown).map(r => ({ id: r.id, name: r.name })) }
 }
+
+export const withDefault = (saved: readonly string[], id: string, value: string): string[] => [...saved.filter(s => !s.startsWith(`${id}=`)), ...(value ? [`${id}=${value}`] : [])]

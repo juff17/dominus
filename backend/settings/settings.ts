@@ -100,6 +100,7 @@ const KEPT_MINS: Record<string, number> = { '6h': 360, '24h': 1440, '3d': 4320, 
 const DERIVED: Record<string, (saved: Record<string, unknown>) => unknown> = {
   'monitors.pipelines.keepMins': s => KEPT_MINS[String(s['monitors.pipelines.keepFinished'])],
   'tray.noteMins': s => (typeof s['tray.noteHours'] === 'number' ? Math.min(s['tray.noteHours'] * 60, 10080) : undefined),
+  'jira.fieldDefaults': s => (typeof s['jira.sprintTeam'] === 'string' && s['jira.sprintTeam'] ? [s['jira.sprintTeam']] : undefined),
   'monitors.gitlab': s => (Array.isArray(s['monitors.gitlabHosts']) && s['monitors.gitlabHosts'].length ? true : undefined),
 }
 const derived = (saved: Record<string, unknown>): Record<string, unknown> =>

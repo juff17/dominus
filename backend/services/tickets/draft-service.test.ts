@@ -199,7 +199,7 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
         name: 'Story',
         fields: [
           { id: 'customfield_10001', name: 'Team', required: false, multi: false, options: [], kind: 'team' },
-          { id: 'customfield_10050', name: 'Sprint Team', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'ownTeam' },
+          { id: 'customfield_10050', name: 'Potato Squad', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'choice' },
           { id: 'customfield_10060', name: 'Areas', required: false, multi: true, options: [{ id: '9', name: 'UI' }], kind: 'choice' },
         ],
       },
@@ -215,12 +215,12 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
   }
   assert.deepEqual(customOf(), { customfield_10001: 'team-a', customfield_10050: { id: '1' } })
   assert.deepEqual(customOf({ customfield_10001: 'none', customfield_10050: '2', customfield_10060: '9' }), { customfield_10050: { id: '2' }, customfield_10060: [{ id: '9' }] })
-  assert.equal(customOf({ customfield_10050: 'none' }), 'set Sprint Team first')
-  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Sprint Team first')
+  assert.equal(customOf({ customfield_10050: 'none' }), 'set Potato Squad first')
+  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Potato Squad first')
 })
 
-test('a bug is filed with its own Sprint Team option and the sprint in the create call', () => {
-  const own = (id: string) => ({ id: 'customfield_10050', name: 'Sprint Team', required: true, multi: false, options: [{ id, name: 'Payments' }], kind: 'ownTeam' as const })
+test('a bug is filed with its own Potato Squad option and the sprint in the create call', () => {
+  const own = (id: string) => ({ id: 'customfield_10050', name: 'Potato Squad', required: true, multi: false, options: [{ id, name: 'Payments' }], kind: 'choice' as const })
   const fields: TicketFields = {
     ...FIELDS,
     types: [

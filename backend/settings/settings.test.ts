@@ -4,7 +4,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, valid } from './settings.ts'
+import { defaultFolder, defaultFolderSetting, load, parseHosts, parseList, reset, resetAll, set, setMany, valid } from './settings.ts'
 import { ROWS, SECTIONS, type SettingKey, row } from './catalog.ts'
 import { isSetting } from './rows.ts'
 
@@ -257,4 +257,12 @@ test('the approvals name order takes each of PR, ticket and branch once, in any 
   assert.equal(valid(r, ['mr', 'ticket']), false, 'all three')
   assert.equal(valid(r, ['mr', 'mr', 'ticket']), false, 'each once')
   assert.equal(valid(r, ['mr', 'ticket', 'agent']), false, 'only the three names')
+})
+
+test('a saved Sprint team becomes a field default, and clearing it stays cleared', () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'settings-')), 'settings.json')
+  writeFileSync(file, JSON.stringify({ 'jira.sprintTeam': 'customfield_10050=7' }))
+  assert.deepEqual(load(file)['jira.fieldDefaults'], ['customfield_10050=7'])
+  assert.deepEqual(setMany({ 'jira.fieldDefaults': ['customfield_10050=7', 'versions=3'] }, file)['jira.fieldDefaults'], ['customfield_10050=7', 'versions=3'])
+  assert.deepEqual(setMany({ 'jira.fieldDefaults': [] }, file)['jira.fieldDefaults'], [])
 })

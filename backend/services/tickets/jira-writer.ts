@@ -4,7 +4,8 @@ import { errorMessage, type Logger } from '../../core/log.ts'
 import { attachment, names, picture, wiki } from '../proposals/jira.ts'
 import { type FetchLike, type JiraConfig, JiraFailed, browseUrl, fail, jiraCall, trimSite } from './jira.ts'
 import { OWN_INPUT, SET_BY_US, fieldKind, isSprint, optionsOf } from './field-values.ts'
-import { readTeams, teamDefaults } from './jira-teams.ts'
+import { readTeams } from './jira-teams.ts'
+import { fieldDefaults } from './options.ts'
 import type { FieldSpec, FiledTicket, IssueType, NewTicket, Result, SprintChoice, TeamChoice, TicketFields, TicketWriter } from './tracker.ts'
 
 export type JiraWriterOptions = {
@@ -29,8 +30,8 @@ export function fieldSpecs(values: unknown): FieldSpec[] {
       if (!id || SET_BY_US.has(id) || isSprint(f.schema)) return []
       const required = f.required === true && f.hasDefaultValue !== true
       const options = optionsOf(f.allowedValues)
-      const kind = fieldKind(id, str(f.name), f.schema, options.length)
-      const isMain = required || OWN_INPUT.has(id) || kind === 'team' || kind === 'ownTeam'
+      const kind = fieldKind(id, f.schema, options.length)
+      const isMain = required || OWN_INPUT.has(id) || kind === 'team'
       if (!isMain && !kind) return []
       return [{ id, name: str(f.name) || id, required, multi: str(rec(f.schema).type) === 'array', options, ...(kind ? { kind } : {}), ...(isMain ? {} : { isExtra: true }) }]
     })
@@ -166,7 +167,7 @@ export function jiraWriter(o: JiraWriterOptions): TicketWriter {
       }),
     )
     const field = full.flatMap(t => t.fields).find(f => f.kind === 'team')?.id
-    return { project: key, types: full, sprints: sprintsOf(sprints), defaults: teamDefaults(full, config.teamId, config.sprintTeam), ...(field ? await teams(b, key, field) : { teams: [] }) }
+    return { project: key, types: full, sprints: sprintsOf(sprints), defaults: fieldDefaults(full, config.teamId, config.fieldDefaults), ...(field ? await teams(b, key, field) : { teams: [] }) }
   }
 
   async function teams(b: string, key: string, field: string): Promise<{ teams: TeamChoice[]; teamsErr?: string }> {

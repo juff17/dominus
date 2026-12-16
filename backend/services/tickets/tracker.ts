@@ -72,7 +72,7 @@ export type Tracker = {
 }
 
 type FieldOption = { id: string; name: string }
-export type FieldKind = 'team' | 'ownTeam' | 'choice' | 'text' | 'number' | 'date' | 'datetime' | 'words' | 'person' | 'issue'
+export type FieldKind = 'team' | 'choice' | 'text' | 'number' | 'date' | 'datetime' | 'words' | 'person' | 'issue'
 export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: FieldOption[]; kind?: FieldKind; isExtra?: boolean }
 export type IssueType = { id: string; name: string; fields: FieldSpec[]; sprint?: { id: string; required: boolean } }
 export type SprintChoice = { id: string; name: string; state: 'active' | 'future' }

@@ -93,7 +93,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const whyOf = (v: Draft['versions'][number]) => (v.by === 'you' ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
   const cause = version ? madeBy(threads, version.n) : undefined
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
-  const { main, extra } = splitFields(type?.fields ?? [], d)
+  const { main, extra } = splitFields(type?.fields ?? [], d, fields?.defaults ?? {})
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
   const save = () => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: base, title, body }))

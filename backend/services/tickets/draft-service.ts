@@ -77,7 +77,7 @@ const typeOf = (d: Draft, fields: TicketFields): IssueType | undefined => fields
 function chosenValue(d: Draft, fields: TicketFields, f: FieldSpec): string {
   const pick = d.fields.custom?.[f.id]?.trim()
   const value = optionFor(fields.types, f, pick || fields.defaults[f.id] || '') || pick || ''
-  const isPick = f.kind === 'team' || f.kind === 'ownTeam' || f.kind === 'choice'
+  const isPick = f.kind === 'team' || f.kind === 'choice'
   return isPick && value === 'none' ? '' : value
 }
 

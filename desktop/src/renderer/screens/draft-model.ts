@@ -23,7 +23,7 @@ export type Draft = {
   isUnseen: boolean
 }
 export type DraftList = { drafts: Draft[]; unseen: number }
-type FieldKind = 'team' | 'ownTeam' | 'choice' | 'text' | 'number' | 'date' | 'datetime' | 'words' | 'person' | 'issue'
+type FieldKind = 'team' | 'choice' | 'text' | 'number' | 'date' | 'datetime' | 'words' | 'person' | 'issue'
 export type FieldSpec = { id: string; name: string; required: boolean; multi: boolean; options: { id: string; name: string }[]; kind?: FieldKind; isExtra?: boolean }
 type Team = { id: string; name: string }
 export type TicketFields = { project: string; types: { id: string; name: string; fields: FieldSpec[] }[]; sprints: { id: string; name: string; state: 'active' | 'future' }[]; teams: Team[]; defaults: Record<string, string>; teamsErr?: string }
