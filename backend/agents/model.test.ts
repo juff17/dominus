@@ -4,23 +4,21 @@ import { type AgentState, classify, describeTool, monitorProcess, pairParked, re
 import type { Session } from './sessions.ts'
 import { type Transcript, addEntry, emptyTranscript, eventTag, parseNotification } from './transcript.ts'
 import { counts, lanes, monitorsOf, watches } from './board.ts'
-import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch } from './launch.ts'
+import { type LaunchSpec, MONITORS, ROLES, Role, jobIdOf, launch, ticketSessionOf } from './launch.ts'
 import { SANDBOX_SETTINGS, sandboxSettings } from './sandbox.ts'
 import { agentSettings } from './shared-settings.ts'
 
 const SHARED = agentSettings(false, false)
 import { permissionTool, promptShown, showsPermission } from './permission.ts'
-import { clean, oneLine } from '../core/plain.ts'
+import { clean } from '../core/plain.ts'
 import { promptLine } from './text.ts'
 import { systemPrompt } from '../settings/prompts.ts'
 import { type BgChild, BgTimeout, startBg } from './launch.ts'
 import { EventEmitter } from 'node:events'
-import { GENERAL as GENERAL_TEXT, SANDBOX } from '../core/prompts/shared.ts'
+import { GENERAL, SANDBOX } from '../core/prompts/shared.ts'
 import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
 
-const GENERAL = oneLine(GENERAL_TEXT)
-
-const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL_TEXT])]
+const SYSTEM = ['--append-system-prompt', systemPrompt([GENERAL])]
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
@@ -620,8 +618,17 @@ test('every agent the hub starts gets the general prompt once: tasks, hand-offs,
   ]
   for (const spec of specs) {
     const { argv } = launch(spec)
-    assert.equal(oneLine(`${systemOf(argv)}\n${argv.at(-1)}`).split(GENERAL).length, 2, `${spec.kind} ${JSON.stringify(spec)}`)
+    assert.equal(systemOf(argv).split(GENERAL).length, 2, `${spec.kind} ${JSON.stringify(spec)}`)
   }
+})
+
+test('a ticket session’s role and key are read back from its first prompt', () => {
+  const facts = 'https://x/browse/A-1\nTicket: A-1 (jira)'
+  assert.deepEqual(ticketSessionOf(`/my-own:qa ${facts}\nRole: tester\nRepo: /p`), { role: 'test', key: 'A-1' }, 'any skill')
+  assert.deepEqual(ticketSessionOf(`/dominus:ticket-work ${facts}\nFrom the hub: x`), { role: 'work', key: 'A-1' }, 'started before the role was a fact')
+  assert.deepEqual(ticketSessionOf('/dominus:review https://x/pull/1 --feedback\nRepo: /p'), { role: 'review' }, 'a PR review has no ticket')
+  assert.equal(ticketSessionOf('fix the page, see /dominus:review'), null)
+  assert.equal(ticketSessionOf('/dominus:pr-babysit https://x/pull/1'), null)
 })
 
 test('an agent runs in the sandbox only when its spec asks, and a monitor never does', () => {
@@ -635,10 +642,10 @@ test('an agent runs in the sandbox only when its spec asks, and a monitor never 
   assert.equal(mon.sandboxed, false)
   assert.ok(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go', sandbox: true }).argv).includes(SANDBOX))
   assert.ok(!systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv).includes(SANDBOX), 'no rules without the sandbox')
-  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv.at(-1) ?? ''
-  assert.equal(ticket.split('\n').at(-1), `From the hub: ${SANDBOX} ${GENERAL}`)
+  const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
+  assert.equal(systemOf(ticket), systemPrompt([SANDBOX, GENERAL]))
   const keyed = launch({ kind: 'ticket', key: 'A-1', role: 'test', cwd: '/p', url: 'https://x/browse/A-1', lines: ['Repo: /p'], sandbox: true }).argv
-  assert.equal(keyed.at(-1)?.split('\n').at(-1), `From the hub: ${SANDBOX} ${TICKET_CORE} ${ROLE_LINE.test} ${GENERAL}`)
+  assert.equal(systemOf(keyed), systemPrompt([SANDBOX, TICKET_CORE, ROLE_LINE.test, GENERAL]))
   assert.equal(settings(keyed).env.DOMINUS_TICKET_ROLE, 'test')
   assert.equal(settings(keyed).env.DOMINUS_TICKET, 'A-1')
   assert.equal(settings(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/pull/1', lines: [], sandbox: true }).argv).env?.DOMINUS_TICKET_ROLE, undefined, 'a PR review is no ticket session')

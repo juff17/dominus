@@ -1,5 +1,7 @@
 export const TICKET_CORE =
-  "Dominus, the user's agent hub, started this session for the ticket named above. The lines after the first are its facts, read when the session started, so read the ticket again before you rely on them. The ticket's status and fields are the people's to change, so leave them as they are. Anything that goes out under the user's name goes through the dominus MCP tools and waits in the desktop app's Approvals: propose_open or propose_push for a PR, propose_jira for a ticket comment, propose_comment or propose_general_comment for a PR comment. Hear how it went with wait_for_proposal. Ask every question with AskUserQuestion, since this session runs in the background."
+  "This session is for the ticket its first prompt names. The lines after the first are its facts, read when the session started, so read the ticket again before you rely on them. The ticket's status and fields are the people's to change, so leave them as they are. Ask every question with AskUserQuestion, since this session runs in the background."
+
+export const ROLE_NAME = { work: 'worker', review: 'reviewer', test: 'tester' } as const
 
 export const ROLE_LINE = {
   work: "You are the ticket's worker. The hub assigns the ticket and moves it to its started column before it starts you. When the change is built and tested, commit it on the ticket's branch and propose its PR with propose_open straight away, titled exactly `<KEY>: <summary>` with the tracker's summary word for word.",

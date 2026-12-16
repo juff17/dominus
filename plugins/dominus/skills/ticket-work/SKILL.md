@@ -18,8 +18,9 @@ license: MIT
 
 Started from the desktop app's Tickets screen, the hub has already assigned
 the ticket, moved it to its started column and, when it could, made the
-ticket's worktree. Its `From the hub:` line says how to work with it. This
-skill is the job: read the ticket, build the change, test it and commit it.
+ticket's worktree. The session's system prompt says how to work with the
+hub, and holds the user's own instructions. This skill is the job: read the
+ticket, build the change, test it and commit it.
 
 ## The hand-off
 
@@ -30,9 +31,9 @@ Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
 Status: In Progress
 Board: Payments, Sprint 42
+Role: worker
 Repo: ~/projects/payments
 Worktree: ~/projects/payments/.claude/worktrees/ENG-412-retry-failed-payouts (new branch ENG-412-retry-failed-payouts)
-From the hub: <the hub's instructions, then the user's own>
 ```
 
 - **Repo** is the repo the hub picked. In its place, **Folder** holds the
@@ -40,6 +41,9 @@ From the hub: <the hub's instructions, then the user's own>
 - **Worktree**, after Repo, is the ticket's worktree and branch, and the
   current directory. `existing branch` means earlier work on the ticket, so
   carry on from it. Either way skip step 2.
+- **Note** is something the hub couldn't do, such as assign the ticket. Say it
+  in your report.
+- **Context from the user** holds what the user typed when they started you.
 
 Asked in chat instead ("work on ENG-412"), there is no facts block. Take the
 ticket from the user's key or link, and ask for one if they gave neither.
@@ -151,9 +155,9 @@ it again. **Stop**: say the branch and worktree path, and stop.
 
 - Never work in more than one repo, or outside the worktree from step 2.
 - Never use `git stash`; the stash is shared by every worktree of the repo.
-- Asked in chat, there's no `From the hub:` line, so its rules hold here
-  too: the PR is proposed with `propose_open`, never pushed or opened
-  yourself, a comment on the ticket is proposed with `propose_jira`, and
+- Asked in chat, the system prompt may not hold the hub's rules, so they
+  hold here too: the PR is proposed with `propose_open`, never pushed
+  or opened yourself, a comment on the ticket is proposed with `propose_jira`, and
   every question goes through AskUserQuestion.
 - Follow the shared rules in `${CLAUDE_PLUGIN_ROOT}/references/watching.md`:
   the CLI's own login and never a token.

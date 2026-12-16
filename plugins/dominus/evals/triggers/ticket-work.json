@@ -1,10 +1,10 @@
 [
  {
-  "query": "From the hub: Ask through AskUserQuestion.\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nStatus: In Progress\nBoard: Payments, Sprint 42\nFolder: ~/projects\nMy prompt:\n/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412",
+  "query": "/dominus:ticket-work https://acme.atlassian.net/browse/ENG-412\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nStatus: In Progress\nBoard: Payments, Sprint 42\nRole: worker\nFolder: ~/projects",
   "should_trigger": true
  },
  {
-  "query": "From the hub: Ask through AskUserQuestion.\nTicket: OPS-77 (jira)\nLink: https://acme.atlassian.net/browse/OPS-77\nSite: https://acme.atlassian.net\nStatus: To Do\nBoard: Platform, Sprint 9\nFolder: ~/work\nMy prompt:\n/dominus:ticket-work https://acme.atlassian.net/browse/OPS-77",
+  "query": "/dominus:ticket-work https://acme.atlassian.net/browse/OPS-77\nTicket: OPS-77 (jira)\nLink: https://acme.atlassian.net/browse/OPS-77\nSite: https://acme.atlassian.net\nStatus: To Do\nBoard: Platform, Sprint 9\nRole: worker\nFolder: ~/work",
   "should_trigger": true
  },
  {

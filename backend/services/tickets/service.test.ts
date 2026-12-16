@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { GENERAL as GENERAL_TEXT } from '../../core/prompts/shared.ts'
+import { GENERAL } from '../../core/prompts/shared.ts'
 import { FOLDER_LINE, ROLE_LINE, TICKET_CORE } from '../../core/prompts/ticket.ts'
-import { oneLine } from '../../core/plain.ts'
 import { run } from '../../core/proc.ts'
 import type { Settings } from '../../settings/catalog.ts'
+import { systemPrompt } from '../../settings/prompts.ts'
 import { type JiraTracker, type World, readCache, readLinks, readRules, ticketsService } from './service.ts'
 import { configOf } from './jira.ts'
 import { BOARD, ENV, SETTINGS, type Spawned, fakeWorld, prefsAt, setup } from './fixtures.test.ts'
@@ -19,8 +19,8 @@ import { startModel as start, ticketsOfAgents } from './board.ts'
 import type { Agent } from '../../agents/classify.ts'
 
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/prompts'
-const GENERAL = oneLine(GENERAL_TEXT)
-const HUB = (role: keyof typeof ROLE_LINE, ...notes: string[]): string => `From the hub: ${[FOLDER_LINE, ...notes, TICKET_CORE, ROLE_LINE[role], GENERAL].join(' ')}`
+const RULES = (role: keyof typeof ROLE_LINE): string => systemPrompt([FOLDER_LINE, TICKET_CORE, ROLE_LINE[role], GENERAL])
+const systemOf = (argv: readonly string[] = []): string => argv[argv.indexOf('--append-system-prompt') + 1] ?? ''
 
 const prefs = prefsAt('/work')
 
@@ -156,9 +156,10 @@ test('starting an agent runs the skill on the ticket with its facts, never the t
     'Site: https://acme.atlassian.net',
     'Status: In Progress',
     'Board: Payments, Sprint 42',
+    'Role: worker',
     'Folder: /work',
-    HUB('work'),
   ])
+  assert.equal(systemOf(bg.args), RULES('work'))
   const env = JSON.parse(bg.args[bg.args.indexOf('--settings') + 1]).env
   assert.equal(env.DOMINUS_TICKET_ROLE, 'work')
   assert.equal(env.DOMINUS_TICKET, 'ENG-1')
@@ -185,9 +186,10 @@ test('a reviewer and a tester run their own skill and Settings, read-only facts,
     'Site: https://acme.atlassian.net',
     'Status: To Do',
     'Board: Payments, Sprint 42',
+    'Role: reviewer',
     'Folder: /work',
-    HUB('review'),
   ])
+  assert.equal(systemOf(review.args), RULES('review'))
   assert.equal(JSON.parse(review.args[review.args.indexOf('--settings') + 1]).env.DOMINUS_TICKET_ROLE, 'review')
   await fx.start(BOARD.unassigned[0], 'test', true)
   const tester = spawned.at(-1)
@@ -213,7 +215,7 @@ test('a role set to another installed skill runs it with the same link, mode and
   const lines = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
   assert.equal(lines[0], '/acme:deep-review https://acme.atlassian.net/browse/ENG-1 --fix')
   assert.deepEqual(lines.slice(1, 3), ['Ticket: ENG-1 (jira)', 'Link: https://acme.atlassian.net/browse/ENG-1'])
-  assert.equal(lines.at(-1), HUB('review'))
+  assert.equal(systemOf(spawned.at(-1)?.args), RULES('review'))
   await fx.start(BOARD.unassigned[0], 'work', false)
   assert.match(spawned.at(-1)?.args.at(-1) ?? '', /^\/my-work https:\/\/acme\.atlassian\.net\/browse\/ENG-1\nTicket: ENG-1/)
 })
@@ -263,7 +265,7 @@ test('with Find the repo first, the agent starts in the repo the finder is sure 
   assert.equal(spawned.at(-1)?.cwd, payouts)
   assert.ok(sandboxedArgs(spawned.at(-1)?.args), 'Run in the sandbox is on')
   assert.ok((spawned.at(-1)?.args.at(-1) ?? '').split('\n').includes(`Repo: ${payouts}`))
-  assert.match(spawned.at(-1)?.args.at(-1) ?? '', /\nFrom the hub: Your shell commands run in a sandbox\./)
+  assert.match(systemOf(spawned.at(-1)?.args), /\n\nYour shell commands run in a sandbox\./)
   sure = false
   await fx.start(BOARD.unassigned[1], 'work', true)
   assert.equal(spawned.at(-1)?.cwd, folder)
@@ -291,7 +293,7 @@ test("a sandboxed agent on a ticket in Dominus's checkout starts in the ticket's
   assert.equal(spawned.at(-1)?.cwd, made)
   const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
   assert.ok(prompt.some(l => l.startsWith('Worktree: ') && l.endsWith('ENG-1-eng-1-title (new branch ENG-1-eng-1-title)')))
-  assert.match(prompt.at(-1) ?? '', /You start in your own worktree, made for this task/)
+  assert.match(systemOf(spawned.at(-1)?.args), /You start in your own worktree, made for this task/)
   const n = spawned.length
   const review = await fx.start(BOARD.unassigned[1], 'review', false)
   assert.equal(review.tone, 'bad')
@@ -319,7 +321,7 @@ test("a reviewer or tester starts in the ticket's worktree, sandboxed or not, an
     assert.ok(!sandboxedArgs(spawned.at(-1)?.args), 'the sandbox is off')
     const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
     assert.ok(prompt.includes(`Worktree: ${tree} (existing branch ENG-1-retry)`))
-    assert.match(prompt.at(-1) ?? '', /You start in the worktree of this ticket's existing branch/)
+    assert.match(systemOf(spawned.at(-1)?.args), /You start in the worktree of this ticket's existing branch/)
   }
   const r = await fx.start(BOARD.unassigned[1], 'review', false)
   assert.equal(r.tone, 'ok', r.message)
@@ -357,7 +359,7 @@ test("an agent on a ticket with an earlier branch in its repo starts in that bra
     assert.equal(spawned.at(-1)?.cwd, tree)
     const prompt = (spawned.at(-1)?.args.at(-1) ?? '').split('\n')
     assert.ok(prompt.includes(`Worktree: ${tree} (existing branch eng-1-retry-payouts)`), prompt.join('\n'))
-    assert.match(prompt.at(-1) ?? '', /You start in the worktree of this ticket's existing branch, which I found/)
+    assert.match(systemOf(spawned.at(-1)?.args), /You start in the worktree of this ticket's existing branch, which the hub found/)
   }
 })
 

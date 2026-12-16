@@ -7,12 +7,10 @@ import { join } from 'node:path'
 import { beforeEach, test } from 'node:test'
 
 import { type LaunchSpec, launch } from '../agents/launch.ts'
-import { oneLine } from '../core/plain.ts'
 import { DOMINUS, GENERAL, SANDBOX } from '../core/prompts/shared.ts'
 import { AGENTS, type PromptId, bodyOf, fileOf, instructions, promptsDir, resetPrompt, savePrompt, systemPrompt, viewOf } from './prompts.ts'
 import { handoffSpec } from '../services/todos/store.ts'
 
-const GENERAL_LINE = oneLine(GENERAL)
 const systemOf = (argv: readonly string[]): string => (argv.includes('--append-system-prompt') ? argv[argv.indexOf('--append-system-prompt') + 1] : '')
 
 beforeEach(() => {
@@ -36,7 +34,7 @@ test('the system prompt says Dominus started the session, then gives each rule i
   assert.equal(systemPrompt(['Use a worktree.', false, '', 'Run the tests.\n\nKeep it small.']), `${DOMINUS}\n\nUse a worktree.\n\nRun the tests.\n\nKeep it small.`)
 })
 
-test('launch gives a task, a hand-off or a monitor its instructions as the system prompt, and a ticket its own in the prompt', () => {
+test('launch gives every kind of agent its own instructions in the system prompt', () => {
   write('task', 'TASK RULES')
   write('todo-handoff', 'HANDOFF RULES')
   write('ticket', 'TICKET RULES')
@@ -50,8 +48,8 @@ test('launch gives a task, a hand-off or a monitor its instructions as the syste
   assert.match(systemOf(handoff.argv), /make your own worktree [\s\S]*todo's id, k2x[\s\S]*Never add code comments[\s\S]*\n\nHANDOFF RULES$/)
   assert.doesNotMatch(systemOf(handoff.argv), /TASK RULES/, 'a hand-off isn’t a task from New agent')
   const ticket = launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] })
-  assert.equal(ticket.argv.at(-1), `/dominus:ticket-work https://x/browse/A-1\nFrom the hub: ${GENERAL_LINE} TICKET RULES`)
-  assert.equal(systemOf(ticket.argv), '', 'the ticket skills and guard read the prompt’s hub line')
+  assert.equal(ticket.argv.at(-1), '/dominus:ticket-work https://x/browse/A-1')
+  assert.equal(systemOf(ticket.argv), `${DOMINUS}\n\n${GENERAL}\n\nTICKET RULES`)
   for (const [skill, target, prompt] of [['pr', 'https://x/pull/1', '/dominus:pr-babysit https://x/pull/1'], ['logs', 'docker logs api', '/dominus:log-watcher watch docker logs api']] as const) {
     const { argv } = launch({ kind: 'monitor', skill, cwd: '/p', target })
     assert.deepEqual([argv.at(-1), systemOf(argv)], [prompt, `${DOMINUS}\n\n${GENERAL}`])
@@ -80,13 +78,10 @@ test('the general prompt is the built-in rule until you save your own, which eve
   ]
   for (const spec of specs) {
     const { argv } = launch(spec)
-    const told = `${systemOf(argv)}\n${argv.at(-1)}`
-    assert.match(told, /Keep diffs small\./, spec.kind)
-    assert.ok(!told.includes(GENERAL_LINE) && !told.includes(GENERAL), spec.kind)
+    assert.equal(systemOf(argv), `${DOMINUS}\n\nKeep diffs small.`, spec.kind)
   }
   writeFileSync(fileOf('general'), '')
   assert.equal(systemOf(launch({ kind: 'task', cwd: '/p', prompt: 'go' }).argv), DOMINUS, 'an emptied file sends nothing of its own')
-  assert.equal(launch({ kind: 'ticket', cwd: '/p', url: 'https://x/browse/A-1', lines: [] }).argv.at(-1), '/dominus:ticket-work https://x/browse/A-1')
 })
 
 test('saving writes a file only when it differs from the default, and reset puts the default back', () => {

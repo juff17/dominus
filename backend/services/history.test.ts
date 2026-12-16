@@ -64,6 +64,26 @@ test('Reopen runs claude --bg --resume with the session id in its own folder', a
   assert.ok(s.calls[0]?.args.includes('--append-system-prompt'), 'a reopened session knows Dominus started it')
 })
 
+test('a reopened ticket session gets its own role’s rules and guard, and another keeps New agent’s', async t => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'reopen-role-')))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const dir = join(root, 'projects', slug('/r/payments'))
+  mkdirSync(dir, { recursive: true })
+  const reopened = async (said: string) => {
+    writeFileSync(join(dir, 'sess-1.jsonl'), `${JSON.stringify({ type: 'user', message: { role: 'user', content: said } })}\n`)
+    const s = spawner()
+    await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: root, log, values: () => VALUES }, past({}), 'same')
+    const args = s.calls[0]?.args ?? []
+    return { rules: args[args.indexOf('--append-system-prompt') + 1], env: JSON.parse(args[args.indexOf('--settings') + 1]).env }
+  }
+  const tester = await reopened('<command-name>/my-own:qa</command-name>\n<command-args>https://x/browse/A-1 --fix\nTicket: A-1 (jira)\nRole: tester</command-args>')
+  assert.match(tester.rules, /You are the ticket's tester/)
+  assert.deepEqual([tester.env.DOMINUS_TICKET_ROLE, tester.env.DOMINUS_TICKET], ['test', 'A-1'])
+  const task = await reopened('fix the page')
+  assert.doesNotMatch(task.rules, /the ticket's/)
+  assert.equal(task.env?.DOMINUS_TICKET_ROLE, undefined)
+})
+
 test('Reopen with its folder gone starts nothing and says why', async () => {
   const s = spawner()
   const r = await reopen({ run, spawn: s.spawn, claude: '/bin/claude', claudeDir: '/c', log, values: () => VALUES }, past({ hasFolder: false }), 'same')

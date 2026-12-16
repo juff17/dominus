@@ -288,9 +288,9 @@ another installed one, and picking one asks first.
 **What the hub does for any skill.** The hub starts your skill exactly as it starts its own. The
 first line is `/<your-skill> <ticket link>`, with `--fix` or `--feedback` for the reviewer and
 tester. The lines after it are the ticket's facts (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`,
-then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's worktree). Last
-comes `From the hub:`, with the hub's own instructions for working with it and then yours from
-Settings. Before it starts the worker, the hub assigns the ticket to you and moves it to the
+`Role:`, then `Repo:` or `Folder:`, and `Worktree:` when the hub made or found the ticket's
+worktree), then what you typed in Add details. The hub's own instructions for working with it, and
+then yours from Settings, are in the session's system prompt. Before it starts the worker, the hub assigns the ticket to you and moves it to the
 started column. Its instructions tell any skill to propose pushes, PRs and comments with the
 `dominus` MCP tools, so they wait in Approvals, and the ticket guard hook keeps every ticket
 session, whatever its skill, from moving the ticket, editing fields other than the assignee, or

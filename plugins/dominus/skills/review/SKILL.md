@@ -23,9 +23,9 @@ adds the checks it lacks, each in `references/`.
 
 `/dominus:review <ticket link | PR link | branch> [--fix|--feedback]`
 
-Started from the ticket board, the prompt holds the ticket's facts, then a
-`From the hub:` line with the hub's instructions for working with it and the
-user's own instructions for reviewers:
+Started from the ticket board, the prompt holds the ticket's facts. The
+hub's instructions for working with it and the user's own for reviewers are in
+the system prompt:
 
 ```
 /dominus:review https://acme.atlassian.net/browse/ENG-412 --fix
@@ -34,8 +34,8 @@ Link: https://acme.atlassian.net/browse/ENG-412
 Site: https://acme.atlassian.net
 Status: In Review
 Board: Payments, Sprint 42
+Role: reviewer
 Repo: ~/projects/payments
-From the hub: <the hub's instructions, then the user's own for reviewers>
 ```
 
 `Repo:` is the repo to review. `Folder:` in its place holds the user's

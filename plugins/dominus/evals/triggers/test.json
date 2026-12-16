@@ -1,6 +1,6 @@
 [
  {
-  "query": "/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nBoard: Payments, Sprint 42\nRepo: ~/projects/payments\nFrom the hub: Ask through AskUserQuestion.",
+  "query": "/dominus:test https://acme.atlassian.net/browse/ENG-412 --fix\nTicket: ENG-412 (jira)\nLink: https://acme.atlassian.net/browse/ENG-412\nSite: https://acme.atlassian.net\nBoard: Payments, Sprint 42\nRole: tester\nRepo: ~/projects/payments",
   "should_trigger": true
  },
  {

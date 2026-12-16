@@ -2,10 +2,9 @@ import { basename } from 'node:path'
 import { skillCommand } from '../core/hub-skills.ts'
 import { skillLine } from '../core/skills.ts'
 import { DRAFT_WRITER, OWN_WORKTREE, READ_ONLY, SANDBOX } from '../core/prompts/shared.ts'
-import { ROLE_LINE, TICKET_CORE } from '../core/prompts/ticket.ts'
+import { ROLE_LINE, ROLE_NAME, TICKET_CORE } from '../core/prompts/ticket.ts'
 import { type Image, imageList, imagesLine, withoutImages } from '../core/images.ts'
-import { oneLine } from '../core/plain.ts'
-import { HUB, type PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
+import { type PromptId, instructions, systemPrompt, typedText, withTyped } from '../settings/prompts.ts'
 import { fitEffort } from '../settings/models.ts'
 import { load as settings } from '../settings/settings.ts'
 import { short } from './text.ts'
@@ -24,7 +23,7 @@ type SpecBase = {
   name?: string
   images?: Image[]
 }
-export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean }
+export type TaskSpec = SpecBase & { kind: 'task'; worktree?: boolean; agent?: PromptId; hub?: string[]; note?: string; resume?: string; blank?: boolean; role?: Role; key?: string }
 export type MonitorSpec = SpecBase & {
   kind: 'monitor'
   skill: MonitorId
@@ -44,6 +43,21 @@ export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[];
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 
 const DRAFT_SKILL = 'ticket-write'
+
+const ROLE_FACT = new RegExp(`^Role: (${Object.values(ROLE_NAME).join('|')})$`, 'm')
+const TICKET_FACT = /^Ticket: (\S+) \([a-z]+\)$/m
+
+export const roleFact = (role: Role): string => `Role: ${ROLE_NAME[role]}`
+
+export type TicketSession = { role: Role; key?: string }
+
+export function ticketSessionOf(said: string): TicketSession | null {
+  const fact = said.match(ROLE_FACT)?.[1]
+  const role = ROLES.find(r => (fact ? ROLE_NAME[r] === fact : said.trimStart().split(/\s/)[0] === skillCommand(ROLE_SKILL[r])))
+  if (!role) return null
+  const key = said.match(TICKET_FACT)?.[1]
+  return key ? { role, key } : { role }
+}
 
 export type LaunchPlan = { cwd: string; argv: string[]; name: string; sandboxed?: boolean; localSockets?: boolean; refused?: string }
 
@@ -94,11 +108,21 @@ const socketsOf = (spec: LaunchSpec): boolean => spec.localSockets ?? settings()
 
 export const APPEND_SYSTEM = '--append-system-prompt'
 
-function standingRules(spec: LaunchSpec): (string | false | undefined)[] | null {
-  if (spec.kind === 'ticket') return null
+const roleOf = (spec: TaskSpec | TicketSpec): Role | undefined => spec.role ?? (spec.kind === 'ticket' ? Role.Work : undefined)
+
+function standingRules(spec: LaunchSpec): (string | false | undefined)[] {
   if (spec.kind === 'monitor') return [instructions('general')]
   if (spec.kind === 'draft') return [DRAFT_WRITER, instructions('general')]
-  return [spec.worktree && OWN_WORKTREE, spec.sandbox && SANDBOX, ...(spec.hub ?? []), instructions('general'), instructions(spec.agent ?? 'task')]
+  const role = roleOf(spec)
+  const own = role ? ROLE_PROMPT[role] : spec.kind === 'task' && spec.agent ? spec.agent : 'task'
+  return [
+    spec.kind === 'task' && spec.worktree && OWN_WORKTREE,
+    spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX,
+    ...(spec.hub ?? []),
+    ...(spec.key && role ? [TICKET_CORE, ROLE_LINE[role]] : []),
+    instructions('general'),
+    instructions(own),
+  ]
 }
 
 function options(spec: LaunchSpec): string[] {
@@ -109,15 +133,15 @@ function options(spec: LaunchSpec): string[] {
     ['--effort', spec.effort && fitEffort(spec.model ?? 'default', spec.effort)],
   ] as const
   for (const [flag, value] of flags) if (value && value !== 'default') opts.push(flag, value)
-  const rules = standingRules(spec)
-  if (rules) opts.push(APPEND_SYSTEM, systemPrompt(rules))
+  opts.push(APPEND_SYSTEM, systemPrompt(standingRules(spec)))
   opts.push('--settings', spec.kind === 'draft' ? writerSettings() : agentSettings(sandboxed(spec), socketsOf(spec), spec.readOnly, spec.cwd, ticketEnv(spec)))
   return opts
 }
 
 function ticketEnv(spec: LaunchSpec): Record<string, string> | undefined {
-  if (spec.kind !== 'ticket' || !spec.key) return undefined
-  return { DOMINUS_TICKET_ROLE: spec.role ?? Role.Work, DOMINUS_TICKET: spec.key }
+  if (spec.kind !== 'ticket' && spec.kind !== 'task') return undefined
+  const role = roleOf(spec)
+  return role && spec.key ? { DOMINUS_TICKET_ROLE: role, DOMINUS_TICKET: spec.key } : undefined
 }
 
 const sandboxed = (spec: LaunchSpec): boolean => spec.kind !== 'draft' && (Boolean(spec.readOnly) || (Boolean(spec.sandbox) && spec.kind !== 'monitor'))
@@ -135,9 +159,8 @@ function job(spec: LaunchSpec): { prompt: string; name: string } {
   }
   if (spec.kind === 'ticket') {
     const role = spec.role ?? Role.Work
-    const own = [spec.readOnly ? READ_ONLY : spec.sandbox && SANDBOX, ...(spec.hub ?? []), spec.key && TICKET_CORE, spec.key && ROLE_LINE[role], oneLine(instructions('general')).trim(), oneLine(instructions(ROLE_PROMPT[role])).trim()].filter(Boolean).join(' ')
     const mode = role === Role.Work ? '' : spec.fix ? ' --fix' : ' --feedback'
-    const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines, own && `${HUB} ${own}`].filter(Boolean).join('\n')
+    const prompt = [`${spec.skill ? skillLine(spec.skill) : skillCommand(ROLE_SKILL[role])} ${spec.url.trim()}${mode}`, ...spec.lines].filter(Boolean).join('\n')
     return { prompt, name: spec.name || slug(spec.url) }
   }
   if (spec.kind === 'draft') {

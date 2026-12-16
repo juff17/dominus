@@ -44,7 +44,7 @@ export function instructions(id: PromptFile): string {
   return body.replace(/<!--[\s\S]*?-->/g, '').trim()
 }
 
-export const HUB = 'From the hub:'
+const HUB = 'From the hub:'
 
 export const typedText = (typed: string): string => typed.replace(/\r\n?/g, '\n').trim()
 
