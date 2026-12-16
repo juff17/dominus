@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_SETTINGS = '/nonexistent/agent-hub/settings.json'
 process.env.AGENT_HUB_PROMPTS = '/nonexistent/agent-hub/prompts'
@@ -95,7 +96,6 @@ function world(dir: string, more: Partial<MonitorsWorld> = {}) {
     forge: { fetch: async (forge, h) => (calls.push(['fetch', forge, h]), host([PR, OTHER])) },
     spawn: ((cmd: string, args: readonly string[], opts: { cwd?: string }) => (calls.push(['spawn', cmd, args, opts.cwd]), child(0, 'started job 1'))) as unknown as MonitorsWorld['spawn'],
     settings: () => settings,
-    saveSettings: values => void Object.assign(settings, values),
     claude: () => '/bin/claude',
     plugin: () => true,
     pipelines: {
@@ -471,7 +471,7 @@ function cloneOf(home: string, name: string, remote: string): string {
 
 function autoWorld(dir: string, prs: Pr[], on = true) {
   const made = world(dir, { forge: { fetch: async () => host(prs) } })
-  Object.assign(made.settings, { 'monitors.autoStart': on, 'monitors.autoStartDays': 7 })
+  Object.assign(made.settings, { automations: rulesWith({ 'github-opened-me-monitor': { isOn: on } }) })
   return made
 }
 const spawnedFor = (calls: unknown[][]) => calls.filter(c => c[0] === 'spawn').map(c => (c[2] as string[]).at(-1)!.split(' ')[1])
@@ -525,14 +525,40 @@ test('auto-start: none for a PR someone else opened, one older than the days, or
   }
 })
 
-test('auto-start: with no names yet, your login is saved as the one name and your PRs start', async () => {
+test('auto-start: at most five at a time, and PRs with no clone never hold up the rest', async () => {
   const { dir, done } = fresh()
   try {
     cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
-    const { w, calls, settings } = autoWorld(dir, [PR])
-    await monitors(w, () => [], () => []).refresh()
-    assert.deepEqual(settings['monitors.autoStartAuthors'], ['jl'])
-    assert.deepEqual(spawnedFor(calls), [PR.url])
+    const at = (repo: string, number: number): Pr => ({ ...PR, repo, number, url: `https://github.com/${repo}/pull/${number}` })
+    const noClone = Array.from({ length: 6 }, (_, i) => at('jl/elsewhere', 300 + i))
+    const prs = [...noClone, ...Array.from({ length: 7 }, (_, i) => at('jl/gad', 200 + i))]
+    const { w, calls } = autoWorld(dir, prs)
+    const m = monitors(w, () => [], () => [])
+    await m.refresh()
+    assert.equal(spawnedFor(calls).length, 5)
+    assert.equal(m.data.autoWaits.size, 6)
+    await m.refresh()
+    assert.equal(new Set(spawnedFor(calls)).size, 7)
+  } finally {
+    done()
+  }
+})
+
+test('auto-start: ones that fail to start let the others go first', async () => {
+  const { dir, done } = fresh()
+  try {
+    cloneOf(dir, 'gad', 'git@github.com:jl/gad.git')
+    const prs = Array.from({ length: 8 }, (_, i): Pr => ({ ...PR, number: 200 + i, url: `https://github.com/jl/gad/pull/${200 + i}` }))
+    const { w } = autoWorld(dir, prs)
+    const tried: string[] = []
+    let now = NOW
+    w.now = () => now
+    w.spawn = ((_c: string, args: readonly string[]) => (tried.push(args.at(-1)!.split(' ')[1]), child(1, 'Error: no\n'))) as unknown as MonitorsWorld['spawn']
+    const m = monitors(w, () => [], () => [])
+    await m.refresh()
+    now += 1000
+    await m.refresh()
+    assert.equal(new Set(tried).size, 8)
   } finally {
     done()
   }
@@ -545,10 +571,10 @@ test('auto-start: only PRs opened by a name on the list, a bot’s included, and
     const bot = { ...PR, number: 90, url: 'https://github.com/jl/gad/pull/90', author: 'renovate', mine: false, watched: true as const }
     const asked: unknown[] = []
     const made = world(dir, { forge: { fetch: async (_f, _h, _b, watching) => (asked.push(watching), host([PR, bot])) } })
-    Object.assign(made.settings, { 'monitors.autoStart': true, 'monitors.autoStartDays': 7, 'monitors.autoStartAuthors': ['renovate[bot]'] })
+    Object.assign(made.settings, { automations: rulesWith({}, [aRule('github', 'opened', '@renovate[bot]', 'monitor')]) })
     await monitors(made.w, () => [], () => []).refresh()
     assert.deepEqual(spawnedFor(made.calls), [bot.url])
-    assert.deepEqual(asked[0], { authors: ['renovate[bot]'], repos: ['jl/gad'] })
+    assert.deepEqual(asked[0], { authors: ['renovate[bot]'], isAnyone: false, repos: ['jl/gad'] })
   } finally {
     done()
   }

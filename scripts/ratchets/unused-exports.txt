@@ -72,13 +72,13 @@ backend/services/watchers/fixtures/box.ts 1
 backend/services/watchers/forge.ts 1
 backend/services/watchers/shared-read.ts 2
 backend/services/watchers/shared.ts 2
-backend/settings/catalog.ts 3
+backend/settings/catalog.ts 2
 backend/settings/editor.ts 1
 backend/settings/env.ts 3
 backend/settings/prompts.ts 1
 backend/settings/rows.ts 4
 backend/settings/scopes.ts 2
-backend/settings/settings.ts 4
+backend/settings/settings.ts 3
 backend/settings/terminal.ts 2
 desktop/src/main/updates.ts 2
 desktop/src/renderer/api.ts 3

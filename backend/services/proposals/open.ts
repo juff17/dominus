@@ -3,7 +3,7 @@ import { existsSync, statSync } from 'node:fs'
 
 import { type ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
-import { type CommitInfo, checksOf, commitInfo, lfsFirst, midRebase, pushArgs, pushCommand, remoteHead } from './babysit.ts'
+import { type CommitInfo, checksOf, commitInfo, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
 import type { Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
@@ -122,6 +122,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
     pr: prOf(f, branch),
     ...plan,
     pr_title: title,
+    pushes_to: await pushesTo(cx, wt, remote),
     body,
     command: pushCommand(plan),
     where: `${prOf(f, branch).repo} ${branch} → ${base}`,

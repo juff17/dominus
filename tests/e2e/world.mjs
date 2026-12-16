@@ -169,7 +169,7 @@ function repo(dir, origin) {
   return { lease, first, head: git('rev-parse', 'HEAD') }
 }
 
-export async function world() {
+export async function world({ pushesTo = '' } = {}) {
   const box = sandbox('e2e')
   const root = box.root
   const bin = join(root, 'bin')
@@ -299,7 +299,8 @@ export async function world() {
     at: min(9),
     title: 'Push 2 commits to jl/sync-retry',
     claude_session: 's-mon',
-    pr: { url: 'https://github.com/jl/gad/pull/77', project: 'jl/gad', forge: 'github', repo: 'gad', ref: '#77' },
+    pr: { url: 'https://github.com/jl/gad/pull/77', host: 'github.com', project: 'jl/gad', forge: 'github', repo: 'gad', ref: '#77' },
+    ...(pushesTo ? { pushes_to: pushesTo } : {}),
     local: 'jl/sync-retry',
     remote: 'origin',
     branch: 'jl/sync-retry',

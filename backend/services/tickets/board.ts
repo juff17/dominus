@@ -3,7 +3,6 @@ import { isRecord } from '../../core/json.ts'
 import { ROLES, Role } from '../../agents/launch.ts'
 import type { Board, Person, Ticket, Why } from './tracker.ts'
 import { JIRA_NEEDED, type JiraKey } from '../../settings/env.ts'
-import type { Rule } from './rules.ts'
 import type { PrMark } from './trail.ts'
 
 export type Setup = {
@@ -83,7 +82,6 @@ export type TicketsModel = {
   agents: Agent[]
   prefs: Prefs
   moving: Record<string, { from: string; to: string }>
-  rules: Rule[]
   failed: Record<string, StartFailure>
 }
 
@@ -97,7 +95,6 @@ export const startModel = (setup: Setup, prefs: Prefs): TicketsModel => ({
   agents: [],
   prefs,
   moving: {},
-  rules: [],
   failed: {},
 })
 

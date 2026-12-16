@@ -1,28 +1,16 @@
-import { t } from '../../core/text.ts'
-import { type Settings, row } from '../../settings/catalog.ts'
-import type { HostResult, Pr } from './forge.ts'
-import { sameLogin } from './watching.ts'
+import { ANYONE, ME, type Rule, appOf, live, personOf, sameLogin } from '../../settings/automations.ts'
+import type { ForgeId } from '../../core/forge.ts'
+import type { Pr } from './forge.ts'
 
-export const ON = 'monitors.autoStart'
-export const NAMES = 'monitors.autoStartAuthors'
+const DAY_MS = 24 * 3600 * 1000
 
-type Names = Pick<Settings, typeof ON | typeof NAMES>
+const isBy = (pr: Pick<Pr, 'author' | 'mine'>, r: Rule): boolean => r.which === ANYONE || (r.which === ME ? pr.mine : sameLogin(personOf(r.which), pr.author))
 
-export function loginsOf(hosts: readonly HostResult[]): string[] {
-  const out: string[] = []
-  for (const h of hosts) if (h.me && row(NAMES).item.test(h.me) && !out.some(x => sameLogin(x, h.me))) out.push(h.me)
-  return out.slice(0, row(NAMES).max)
+export function isDue(pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: 'monitor' | 'review', now: number): boolean {
+  return pr.createdAt > 0 && live(rules, appOf(pr.forge), 'opened').some(r => r.act === act && isBy(pr, r) && now - pr.createdAt < Number(r.opt) * DAY_MS)
 }
 
-export const openedBy = (pr: Pr, names: readonly string[]): boolean => names.some(n => sameLogin(n, pr.author))
-
-export type Checked = { patch: Record<string, unknown>; warning: string }
-
-export function autoStartPatch(patch: Record<string, unknown>, now: Names, logins: readonly string[]): Checked {
-  const on = (patch[ON] ?? now[ON]) === true
-  const names = NAMES in patch ? patch[NAMES] : now[NAMES]
-  if (!on || (Array.isArray(names) && names.length)) return { patch, warning: '' }
-  const turning = patch[ON] === true && !(NAMES in patch)
-  if (turning && logins.length) return { patch: { ...patch, [NAMES]: [...logins] }, warning: '' }
-  return { patch: { ...patch, [ON]: false }, warning: t(turning ? 'monitors.notes.autoStartNoLogin' : 'monitors.notes.autoStartNoNames') }
+export function openers(rules: readonly Rule[], forge: ForgeId): { authors: string[]; isAnyone: boolean } {
+  const mine = live(rules, appOf(forge), 'opened')
+  return { authors: [...new Set(mine.map(r => personOf(r.which)).filter(Boolean))], isAnyone: mine.some(r => r.which === ANYONE) }
 }

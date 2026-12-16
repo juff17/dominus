@@ -3,6 +3,7 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../../agents/classify.ts'
 import { type DraftSpec, launch } from '../../agents/launch.ts'
@@ -47,7 +48,7 @@ function world(o: { agents?: Agent[]; closeFiled?: boolean; file?: (t: NewTicket
     writer: () => writer,
     board: () => ({ id: '3', name: 'TB board', sprint: { id: '7', name: 'TB Sprint 2' } }),
     provider: 'jira',
-    settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write', 'hub.closeFiled': o.closeFiled ?? false }) as unknown as Settings,
+    settings: () => ({ 'tickets.write.model': 'sonnet', 'tickets.write.effort': 'medium', 'tickets.write.skill': 'dominus:ticket-write', automations: rulesWith({ 'jira-filed-draft-close': { isOn: o.closeFiled ?? false } }) }) as unknown as Settings,
     folder: () => repo,
     installed: s => s === 'docify:ticket-write',
   }

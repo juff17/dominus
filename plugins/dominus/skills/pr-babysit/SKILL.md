@@ -139,10 +139,10 @@ Monitor(
   stuck jobs and conflicts. Handle them like any other event once the
   worktree exists (step 3). The whole sweep gets at most one notification,
   and none when everything in it was proposed (step 5).
-- The `[settings]` line right after `[watch]` says what Settings let you do
-  on your own: auto-fix, clean and conflicted rebases, replies and any
-  comment rules (how to treat comments from given people,
-  [references/feedback.md](references/feedback.md)).
+- The `[settings]` line right after `[watch]` says what the user's rules in
+  Automations let you do on your own: whose comments to address and reply to
+  ([references/feedback.md](references/feedback.md)), clean and conflicted
+  rebases, CI fixes, and any of retries, moves and manual jobs that are off.
   It comes again whenever the user changes them; the latest one holds.
 - Options: `--interval` (seconds between polls) and `--stuck-after` (minutes
   a job may wait for a runner). Leave them off: their defaults (60 and 30)
@@ -219,11 +219,11 @@ so the push lists only the branch's own commits.
 | `[review]` | Approved or changes requested | Note it for the briefing; notify on changes requested |
 | `[push]` | The PR head moved (an approved push, the user, or someone else) | [When the head moves](#when-the-head-moves), below |
 | `[superseded]` | After a push, the watcher withdrew the retry, manual and deploy approvals still waiting for the old head's pipeline. Only the latest pipeline is tracked | Don't propose them again, and don't list them as waiting. Propose the new head's steps as their `[manual]` lines come |
-| `[merged]` / `[closed]` | Done. The watcher withdrew every proposal still waiting on this PR and exits. With Remove the worktree after a merge on in Settings, a `[merged]` line ends with `\| worktree ... removed` or `\| worktree ... kept` | Give the final briefing and stop. Don't list withdrawn proposals as waiting. |
+| `[merged]` / `[closed]` | Done. The watcher withdrew every proposal still waiting on this PR and exits. With Automations set to remove a merged PR's worktree, a `[merged]` line ends with `\| worktree ... removed` or `\| worktree ... kept` | Give the final briefing and stop. Don't list withdrawn proposals as waiting. |
 | `[unwatched]` | The user stopped this watch from Monitors (`x`). The watcher exits. A watcher killed that way first exits with no event; the re-arm brings this line | Do not re-arm. Give a short briefing of what is still open (waiting proposals from `list_my_proposals`, unpushed commits) and stop. Start it again only if the user asks |
 | `[error]` | API calls, or reading their replies, keep failing. The watcher keeps retrying and says so again if it goes on | Tell the user, with what it says |
-| `[settings]` | What Settings let you do on your own | Follow the latest one from now on |
-| `[approval]` | The user (or Settings) settled a proposal: approved, approved with changes, rejected, or it failed when run | Step 6 |
+| `[settings]` | What the user's rules let you do on your own | Follow the latest one from now on |
+| `[approval]` | The user (or a rule) settled a proposal: approved, approved with changes, rejected, or it failed when run | Step 6 |
 
 `[failed]`, `[manual]`, `[stuck]`, `[stage]`, and `[pipeline]` end with
 `| <progress>`: every stage in pipeline order with its state. Show it as the
@@ -272,7 +272,7 @@ tool takes `prUrl`, the PR link.
 | Kind | When | Tool and arguments |
 |------|------|--------------------|
 | `reply` | [references/feedback.md](references/feedback.md) says to answer a comment | `propose_reply`: `threadId` (the id from the `[comment]` event), `body` (the exact text), and optionally `commit` (the sha that addressed it) and `briefing` (why it needs the user's call) |
-| `push` | Fix or rebase commits are ready and lint and tests pass | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), and optionally `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
+| `push` | Fix or rebase commits are ready and lint and tests pass | `propose_push`: `worktree` (its absolute path), `checks` such as `[{name: "lint", isOk: true}, {name: "unit tests 214", isOk: true}]`, `reason` (`ci` when the commits fix a failing pipeline, `review` when they address review comments, `work` otherwise), `comments` with `reason: "review"` (the id of every `[comment]` event these commits address), and optionally `commitNotes` such as `[{sha: "<sha>", note: "#8 @alice"}]` |
 | `retry` | A failure looks flaky ([references/pipelines.md](references/pipelines.md)) | `propose_retry`: `jobId`, `jobName`, `reason` (why it looks flaky) |
 | `manual` | A `[manual]` job is waiting on GitLab | `propose_manual`: `jobId`, `jobName`, `jobStage` |
 | `deploy` | A `[manual]` deployment or workflow approval is waiting on GitHub | `propose_deploy`: `jobId`, `jobName` |
@@ -285,11 +285,13 @@ tool takes `prUrl`, the PR link.
   the worktree, which must be clean. Pass a check for each one you ran, with
   its result. A commit note labels a commit with the comment it addresses.
   The `reason` names the push in Approvals (Fix CI, Address review); a
-  rebase is seen from git, so don't pass a reason for one alone.
+  rebase is seen from git, so don't pass a reason for one alone. The reason
+  and the comments' authors pick the user's rule for it, so name them
+  truthfully and leave no comment out.
 - The answer has the proposal's `id` and `policy`. `ask` means it waits for
-  the user. `auto` means Settings let it run at once (the briefing marks it
-  auto). An error says why it was refused: `kind-off` means Settings turn
-  that kind off, so keep it for the briefing. Fix anything else it names and
+  the user. `auto` means a rule let it run at once (the briefing marks it
+  auto). An error says why it was refused: `kind-off` means no rule is on
+  for it, so keep it for the briefing. Fix anything else it names and
   propose again.
 - `agent` means it waits for the user, and they have also let you approve
   that kind yourself with the `approve_my_proposal` tool. Check the proposal

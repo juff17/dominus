@@ -25,6 +25,7 @@ export const BOUND_ROUTES: ReadonlySet<string> = new Set([
   'POST /v1/todos',
   'PATCH /v1/todos/{todoId}',
   'GET /v1/settings',
+  'GET /v1/automations',
   'GET /v1/proposals',
   'GET /v1/proposals/{proposalId}',
   'POST /v1/proposals',

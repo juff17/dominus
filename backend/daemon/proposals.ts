@@ -2,7 +2,7 @@ import { type Proposal, readApprovals, readProposalFile, readProposals, runningN
 import { file } from '../core/contract.ts'
 import { filesVersion } from '../core/versions.ts'
 import { t } from '../core/text.ts'
-import { alwaysSetting, canAlways, proposalServices } from '../services/proposals.ts'
+import { alwaysPlaces, canAlways, proposalServices } from '../services/proposals.ts'
 import { changeOf, gitAsync } from '../services/diff.ts'
 import { errorMessage } from '../core/log.ts'
 import { summary } from '../services/snapshot.ts'
@@ -29,7 +29,7 @@ export function fullProposal(p: Proposal, ctx: Context) {
     thread: p.thread ?? null,
     comment: p.comment ? { ...(p.comment as object), url: commentLink(p) } : null,
     context: p.context ?? null,
-    alwaysSetting: alwaysSetting(p)?.[0] ?? null,
+    alwaysPlaces: alwaysPlaces(p),
     push:
       p.kind === 'push' || p.kind === 'open'
         ? {
@@ -234,7 +234,7 @@ export function proposalRoutes(ctx: Context): Route[] {
     route('POST', '/v1/proposals/{proposalId}/self-approve', 'propose', async req => {
       const p = own(req)
       if (p.status !== 'pending' && p.status !== 'failed') throw conflict('already-settled', t('desktop.api.alreadySettled', { status: p.status }))
-      if (!eng.mayAgentApprove(p as never)) throw new Problem(403, 'policy', 'Settings > Approvals does not let an agent approve this', `Only you can approve a ${p.kind} unless you set it to agent`)
+      if (!eng.mayAgentApprove(p as never)) throw new Problem(403, 'policy', t('automations.notes.noAgent'), `Only you can approve a ${p.kind} unless you set it to agent`)
       return ctx.act(req, 'self-approve proposal', { id: p.id, kind: p.kind, agent: req.caller?.id }, () => eng.approve(p.id, { by: 'agent' }).then(r => ({ isOk: r.ok, message: r.message })))
     }),
 

@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, describe, test } from 'node:test'
+import { aRule, rulesWith } from '../settings/rule-fixtures.test.ts'
 
 import type { Agent } from '../agents/classify.ts'
 import { runSync } from '../core/proc.ts'
@@ -19,7 +20,8 @@ after(() => rmSync(root, { recursive: true, force: true }))
 process.env.XDG_CACHE_HOME = join(root, 'cache')
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
-const prefs = (o: { sessions?: boolean; worktree?: boolean } = {}) => () => ({ 'hub.closeMerged': o.sessions ?? false, 'prBabysit.removeWorktree': o.worktree ?? false }) as unknown as Settings
+const prefs = (o: { sessions?: boolean; worktree?: boolean; closed?: boolean } = {}) => () =>
+  ({ automations: rulesWith({ 'github-merged-session-close': { isOn: o.sessions ?? false }, 'github-merged-monitor-clean': { isOn: o.worktree ?? false }, 'gitlab-merged-monitor-clean': { isOn: o.worktree ?? false } }, o.closed ? [aRule('github', 'closed', 'session', 'close')] : []) }) as unknown as Settings
 const git = (args: string[]) => runSync(['git', ...args])
 const sh = (cwd: string, ...args: string[]) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, stdio: 'pipe' }).toString().trim()
 
@@ -189,7 +191,7 @@ describe('sessions', () => {
   test('an idle session whose only PR merged closes', async () => {
     const s = sessions({ agents: [agent('a'), agent('b')], prs: { a: [1], b: [2] } })
     await s.c.tick()
-    await s.c.merged(merged(1))
+    await s.c.gone({ pr: merged(1), state: 'merged' })
     assert.deepEqual(s.closed, ['a'])
     await s.c.tick()
     assert.deepEqual(s.closed, ['a'])
@@ -198,7 +200,7 @@ describe('sessions', () => {
   test('with the setting off no session closes', async () => {
     const s = sessions({ on: false, agents: [agent('a')], prs: { a: [1] } })
     await s.c.tick()
-    await s.c.merged(merged(1))
+    await s.c.gone({ pr: merged(1), state: 'merged' })
     await s.c.tick()
     assert.deepEqual(s.closed, [])
   })
@@ -208,20 +210,66 @@ describe('sessions', () => {
     const s = sessions({ agents: [agent('a')], prs })
     await s.c.tick()
     prs.a = [2]
-    await s.c.merged(merged(1))
+    await s.c.gone({ pr: merged(1), state: 'merged' })
     assert.deepEqual(s.closed, [])
     prs.a = []
     await s.c.tick()
     assert.deepEqual(s.closed, [])
-    await s.c.merged(merged(2))
+    await s.c.gone({ pr: merged(2), state: 'merged' })
     assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('a PR closed without merging closes its session only with its own rule on', async () => {
+    const off = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    await off.c.tick()
+    await off.c.gone({ pr: merged(1), state: 'closed' })
+    assert.deepEqual(off.closed, [])
+    const on = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    const c = mergeCleanup({ ...on.w, settings: prefs({ closed: true }) })
+    await c.tick()
+    await c.gone({ pr: merged(1), state: 'closed' })
+    assert.deepEqual(on.closed, ['a'])
+  })
+
+  test('with one PR merged and one closed, the session closes only when both rules are on', async () => {
+    for (const closed of [false, true]) {
+      const s = sessions({ agents: [agent('a')], prs: { a: [1, 2] } })
+      const c = mergeCleanup({ ...s.w, settings: prefs({ sessions: true, closed }) })
+      await c.tick()
+      await c.gone({ pr: merged(1), state: 'merged' })
+      await c.gone({ pr: merged(2), state: 'closed' })
+      assert.deepEqual(s.closed, closed ? ['a'] : [])
+    }
+  })
+
+  test('a PR that was closed and opened again no longer counts as closed', async () => {
+    const prs: Record<string, number[]> = {}
+    const agents: Agent[] = []
+    const s = sessions({ agents, prs })
+    const c = mergeCleanup({ ...s.w, settings: prefs({ closed: true }) })
+    await c.gone({ pr: merged(1), state: 'closed' })
+    c.open([merged(1).url])
+    agents.push(agent('a'))
+    prs.a = [1]
+    await c.tick()
+    await c.tick()
+    assert.deepEqual(s.closed, [])
+    await c.gone({ pr: merged(1), state: 'closed' })
+    assert.deepEqual(s.closed, ['a'])
+  })
+
+  test('a GitLab PR follows GitLab’s rules', async () => {
+    const s = sessions({ agents: [agent('a')], prs: { a: [1] } })
+    await s.c.tick()
+    await s.c.gone({ pr: { ...merged(1), forge: 'gl' }, state: 'merged' })
+    assert.deepEqual(s.closed, [])
   })
 
   test('a working session waits until it is idle', async () => {
     const closable: Record<string, Closable> = { a: 'busy' }
     const s = sessions({ agents: [agent('a', 'working')], prs: { a: [1] }, closable })
     await s.c.tick()
-    await s.c.merged(merged(1))
+    await s.c.gone({ pr: merged(1), state: 'merged' })
     await s.c.tick()
     assert.deepEqual(s.closed, [])
     closable.a = 'yes'
@@ -235,7 +283,7 @@ describe('sessions', () => {
     await first.c.tick()
     prs.a = []
     const again = mergeCleanup(first.w)
-    await again.merged(merged(1))
+    await again.gone({ pr: merged(1), state: 'merged' })
     assert.deepEqual(first.closed, ['a'])
   })
 
@@ -246,7 +294,7 @@ describe('sessions', () => {
     prs.a = []
     const agents: Agent[] = []
     const again = sessions({ agents, prs })
-    await again.c.merged(merged(1))
+    await again.c.gone({ pr: merged(1), state: 'merged' })
     assert.deepEqual(again.closed, [])
     agents.push(agent('a'))
     await again.c.tick()
@@ -273,9 +321,12 @@ describe('sessions', () => {
     const b = babysat('live')
     const s = sessions({ agents: [], prs: {} })
     const w = { ...s.w, settings: prefs({ worktree: true }), babysitLive: () => true }
-    await mergeCleanup(w).merged(PR)
+    await mergeCleanup(w).gone({ pr: PR, state: 'closed' })
+    await mergeCleanup(w).gone({ pr: PR, state: 'merged' })
     assert.ok(existsSync(b.worktree))
-    await mergeCleanup({ ...w, babysitLive: () => false }).merged(PR)
+    await mergeCleanup({ ...w, babysitLive: () => false }).gone({ pr: PR, state: 'closed' })
+    assert.ok(existsSync(b.worktree), 'a PR closed without merging keeps it')
+    await mergeCleanup({ ...w, babysitLive: () => false }).gone({ pr: PR, state: 'merged' })
     assert.ok(!existsSync(b.worktree))
   })
 })

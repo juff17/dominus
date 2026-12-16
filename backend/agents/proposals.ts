@@ -13,7 +13,7 @@ const log = logger('tray')
 export const APPROVALS = file('approvals')
 
 export type ProposalStatus = 'pending' | 'failed' | 'handed'
-export type ProposalPr = { url?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number; isPipeline?: boolean }
+export type ProposalPr = { url?: string; host?: string; project?: string; forge?: string; repo?: string; ref?: string; number?: string | number; isPipeline?: boolean }
 export type ProposalJob = { id?: string | number; run_id?: string | number; name?: string; stage?: string; reason?: string; url?: string }
 export type ProposalThread = { url?: string; where?: string; id?: string | number; author?: string; body?: string }
 export type ProposalCommit = { sha: string; subject?: string; note?: string; added?: number; removed?: number }
@@ -59,6 +59,10 @@ export type Proposal = {
   onto?: string
   rebase?: string
   fresh?: number
+  reason?: string
+  authors?: string[]
+  isWatched?: boolean
+  pushes_to?: string
   job?: ProposalJob
   result?: { message?: string; at?: number }
 }

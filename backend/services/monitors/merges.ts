@@ -8,6 +8,7 @@ import { sameUrl } from './rows.ts'
 
 export type MergedPr = { forge: ForgeId; host: string; repo: string; number: number; url: string; head: string }
 export type PrState = 'merged' | 'closed' | 'open'
+export type GonePr = { pr: MergedPr; state: Exclude<PrState, 'open'> }
 
 export type MergesWorld = {
   call: (forge: ForgeId, host: string, path: string) => Promise<unknown>
@@ -46,7 +47,7 @@ const parseOpen = (v: unknown): OpenHost[] => {
 }
 
 export type Merges = {
-  seen: (hosts: readonly HostResult[]) => Promise<MergedPr[]>
+  seen: (hosts: readonly HostResult[]) => Promise<GonePr[]>
   save: () => void
 }
 
@@ -84,7 +85,7 @@ export function mergeWatch(w: MergesWorld): Merges {
       }
       if (!gone.length) return []
       const states = await pool(gone, 4, confirm)
-      const merged: MergedPr[] = []
+      const ended: GonePr[] = []
       gone.forEach((pr, i) => {
         const url = sameUrl(pr.url)
         const state = states[i]
@@ -99,9 +100,9 @@ export function mergeWatch(w: MergesWorld): Merges {
         }
         unsure.delete(url)
         w.log.debug('pr left the list', { id: pr.url, state })
-        if (state === 'merged') merged.push(pr)
+        if (state !== 'open') ended.push({ pr, state })
       })
-      return merged
+      return ended
     },
     save: () => {
       const asking = [...unsure.values()].map(u => u.pr)

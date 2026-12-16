@@ -14,18 +14,18 @@ import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { savedRecents } from '../../settings/prefs.ts'
-import { defaultFolder, load as loadSettings, setMany } from '../../settings/settings.ts'
+import { defaultFolder, load as loadSettings } from '../../settings/settings.ts'
 import { startInBackground } from '../launch.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { type AttachOptions, type Attached, BRIEF_LABEL, attachLine, attachedFile, monitorsDir, readAttached, recordAttached } from './attach.ts'
-import { NAMES, ON, loginsOf, openedBy } from './autostart.ts'
+import { isDue, openers } from './autostart.ts'
 import { projectsOf } from './autowatch.ts'
 import { configuredHosts, inUse, pipeQueries, readCache, writeCache } from './cache.ts'
 import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import type { Watching } from './watching.ts'
 import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from './logs.ts'
-import { type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
+import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
 import { type Gate, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
 import { attachDefaults } from './options.ts'
 import { type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
@@ -41,7 +41,6 @@ export type MonitorsWorld = {
   sources: (folder: string) => Blocked
   spawn: BgSpawn
   settings: () => Settings
-  saveSettings: (values: Partial<Settings>) => void
   claude: () => string
   plugin: () => boolean
   cacheFile: string
@@ -65,7 +64,6 @@ export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
     }),
   spawn,
   settings: loadSettings,
-  saveSettings: values => void setMany(values),
   claude: () => claudeBin(),
   plugin: pluginInstalled,
   cacheFile: join(monitorsDir(), 'cache.json'),
@@ -108,6 +106,7 @@ export type Monitors = {
 const sameHost = (a: { forge: string; host: string }, b: { forge: string; host: string }): boolean => a.forge === b.forge && a.host === b.host
 
 const FORGES: readonly ForgeId[] = ['gh', 'gl']
+const MOST_RUNNING = 20
 const POLL_KEY = { gh: 'monitors.githubPoll', gl: 'monitors.gitlabPoll' } as const
 
 function serial(work: () => Promise<void>): () => Promise<void> {
@@ -189,8 +188,9 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const watching = (h: { forge: ForgeId; host: string }): Watching | undefined => {
     const v = w.settings()
-    if (!v[ON] || !v[NAMES].length) return undefined
-    return { authors: v[NAMES], repos: projectsOf(h.forge, h.host, v['monitors.pipelines.projects'], d.hosts, d.checkouts.keys()) }
+    const who = openers(v.automations, h.forge)
+    if (!who.authors.length && !who.isAnyone) return undefined
+    return { ...who, repos: projectsOf(h.forge, h.host, v['monitors.pipelines.projects'], d.hosts, d.checkouts.keys()) }
   }
 
   const fetchPrs = async (forge: ForgeId): Promise<void> => {
@@ -325,22 +325,11 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     return { ...bad([said, t('monitors.notes.startFailed', { what })].filter(Boolean).join(' · ')), isOk: started.length > 0 }
   }
 
+  const failedAt = new Map<string, number>()
+
   async function autoStartPrs(): Promise<void> {
     const v = w.settings()
-    const names = v[ON] ? (v[NAMES].length ? v[NAMES] : loginsOf(d.hosts)) : []
-    if (!names.length) {
-      d.autoWaits = new Map()
-      return
-    }
-    if (!v[NAMES].length) {
-      try {
-        w.saveSettings({ [NAMES]: names })
-        log.info('auto-start names filled', { n: names.length })
-      } catch (err) {
-        log.warn('auto-start names not saved', { err: errorMessage(err) })
-      }
-    }
-    const maxMs = v['monitors.autoStartDays'] * 24 * 3600 * 1000
+    const live = running().filter(r => r.kind === 'pr' && !r.standIn && r.group !== 'ended').length
     const had = new Set([
       ...running()
         .filter(r => r.pr && !r.standIn)
@@ -349,12 +338,19 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     ])
     const due = inUse(d.hosts, v)
       .flatMap(h => h.prs)
-      .filter(pr => openedBy(pr, names) && pr.createdAt > 0 && w.now() - pr.createdAt < maxMs && !had.has(sameUrl(pr.url)))
+      .filter(pr => isDue(pr, v.automations, 'monitor', w.now()) && !had.has(sameUrl(pr.url)))
     const waits = new Map<string, string>()
     if (due.length) {
       log.debug('monitors auto-starting', { n: due.length })
-      const { failed } = await launchPrs(due, { ...attachDefaults(v), brief: '' }, [], true)
-      for (const f of failed) waits.set(sameUrl(f.pr.url), f.err)
+      const hasClone = (pr: Pr): boolean => d.checkouts.has(repoKey(pr.host, pr.repo))
+      const ready = due.filter(hasClone).sort((a, b) => (failedAt.get(a.url) ?? 0) - (failedAt.get(b.url) ?? 0))
+      const now = [...ready.slice(0, Math.max(0, Math.min(MOST_STARTS, MOST_RUNNING - live))), ...due.filter(pr => !hasClone(pr))]
+      if (live >= MOST_RUNNING) for (const pr of ready) waits.set(sameUrl(pr.url), t('monitors.notes.enoughRunning', { n: MOST_RUNNING }))
+      const { failed } = await launchPrs(now, { ...attachDefaults(v), brief: '' }, [], true)
+      for (const f of failed) {
+        waits.set(sameUrl(f.pr.url), f.err)
+        failedAt.set(f.pr.url, w.now())
+      }
     }
     d.autoWaits = waits
   }

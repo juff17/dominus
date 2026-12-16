@@ -3,6 +3,7 @@ import { num, rec, records, str } from '../../core/json.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
 import { pool } from '../../core/proc.ts'
 import { readStateFile, writeStateFile } from '../../core/state-file.ts'
+import { appOf, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Result } from '../result.ts'
 import { configuredHosts } from './cache.ts'
@@ -126,8 +127,7 @@ export function autoWatcher(w: AutoWatchWorld): AutoWatcher {
 
   async function once(): Promise<string[]> {
     const v = w.settings()
-    if (!v['monitors.pipelines.autoWatch']) return []
-    const wanted = configuredHosts(v)
+    const wanted = configuredHosts(v).filter(h => find(v.automations, appOf(h.forge), 'run', 'me'))
     if (!wanted.length) return []
     const started = w.now()
     const known = () => w.hosts().filter(h => h.ok && h.me)

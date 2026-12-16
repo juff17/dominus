@@ -2,6 +2,7 @@ import { statSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { type Logger, errorMessage } from '../core/log.ts'
+import { find } from '../settings/automations.ts'
 import type { Settings } from '../settings/catalog.ts'
 import { type Git, real, whatWouldBeLost } from './merge-cleanup.ts'
 import { branchAt, isSessionTree } from './proposals/worktree.ts'
@@ -35,7 +36,9 @@ const inside = (cwd: string, path: string): boolean => {
 }
 
 export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOutcome> {
-  if (!w.settings()['hub.removeWorktreeOnClose']) return { kind: 'off' }
+  const rules = w.settings().automations
+  const removes = { saved: !!find(rules, 'sessions', 'ends', 'saved'), unsaved: !!find(rules, 'sessions', 'ends', 'unsaved') }
+  if (!removes.saved && !removes.unsaved) return { kind: 'off' }
   const tree = a.cwd ? sessionTree(a.cwd) : null
   if (!tree || !isSessionTree(tree.repo, tree.path) || !statSync(tree.path, { throwIfNoEntry: false })?.isDirectory()) return { kind: 'none' }
   const { repo, path } = tree
@@ -53,6 +56,10 @@ export async function cleanSessionTree(a: Agent, w: CloseWorld): Promise<TreeOut
   if (lost === null) {
     w.log.error('session worktree not checked', { id: a.id, path })
     return { kind: 'failed', path, err: 'git status failed' }
+  }
+  if (!removes[lost.length ? 'unsaved' : 'saved']) {
+    w.log.info('session worktree kept', { id: a.id, path, why: 'no rule deletes it', lost })
+    return { kind: 'off' }
   }
   if (lost.length) {
     try {

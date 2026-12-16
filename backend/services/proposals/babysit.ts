@@ -94,6 +94,12 @@ const isDir = (path: string): boolean => {
   }
 }
 
+export async function pushesTo(cx: Caller, wt: string, remote: string): Promise<string> {
+  const urls = lines(await git(cx, wt, 'remote', 'get-url', '--push', '--all', '--', remote)).filter(Boolean)
+  const repos = [...new Set(urls.map(u => parseRemote(u).join('/').toLowerCase()))]
+  return repos.length === 1 && repos[0] !== '/' ? repos[0] : ''
+}
+
 type BranchFacts = { worktree: string; remote: string; branch: string; lease: string; base: string; base_remote: string; local: string }
 
 async function branchFacts(cx: Caller, notes: Notes): Promise<BranchFacts> {
@@ -128,7 +134,7 @@ async function baseRefs(cx: Caller, wt: string, f: Pick<BranchFacts, 'base' | 'b
   return [ref]
 }
 
-export type RebaseKind = 'clean' | 'conflict'
+type RebaseKind = 'clean' | 'conflict'
 type Shape = { ahead: number; shas: string[]; base: number; rebase?: RebaseKind; fresh: number; removes: string[] }
 
 async function keyed(cx: Caller, wt: string, ...range: string[]): Promise<Map<string, string>> {
@@ -318,12 +324,23 @@ function commitNotesOf(v: unknown): NoteIn[] {
   return v as NoteIn[]
 }
 
+const MOST_COMMENTS = 50
+
+async function authorsOf(cx: Caller, url: string, v: unknown): Promise<string[]> {
+  if (v === undefined || v === null) return []
+  if (!Array.isArray(v) || v.length > MOST_COMMENTS || !v.every((id): id is string => typeof id === 'string' && id !== '')) throw invalid(`comments is a list of at most ${MOST_COMMENTS} comment ids`, 'comments')
+  const authors = new Set<string>()
+  for (const id of new Set(v)) authors.add(text((await fetchComment(cx, url, id)).author))
+  return [...authors]
+}
+
 async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) {
   const url = prUrlOf(req)
   const pr = prInfo(url)
   const checksIn = checksOf(req.checks)
   const notesIn = commitNotesOf(req.commitNotes)
   const reason = reasonOf(req.reason)
+  const authors = reason === 'review' ? await authorsOf(cx, url, req.comments) : []
   const saved = savedNotes(cx.env, url, who.session)
   pushWorktree(req, saved)
   const notes = Object.keys(saved).length ? saved : await forgeNotes(cx, url, req.worktree as string)
@@ -355,7 +372,7 @@ async function buildPush(req: Record<string, unknown>, who: Who, cx: ProposeCx) 
   const headline = pushHeadline({ subject: subjectOf(facts.branch, pr), reason, n: shas.length, base, fresh, onto: facts.base, conflict: rebase === 'conflict' })
   const plan = { ...facts, commits, head, checks, remote_head, removes }
   const shape = rebase ? { rebase, fresh } : {}
-  return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), ...shape, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
+  return { kind: 'push', ...headed(headline), ...(reason !== 'work' ? { reason } : {}), ...(authors.length ? { authors } : {}), isWatched: Object.keys(saved).length > 0, pushes_to: await pushesTo(cx, wt, facts.remote), ...shape, key: 'push', pr, ...plan, command: pushCommand(plan), where: whereOf(pr) }
 }
 
 export const NO_ACCESS = /^(?![\s\S]*rate limit)[\s\S]*(Resource not accessible by (personal access token|integration)|HTTP 403)/i
@@ -490,6 +507,7 @@ async function runPush(p: Stored, cx: Sender): Promise<Ran> {
   if (p.command && p.command !== pushCommand(p)) throw new Error("The push to run isn't the one shown; propose it again")
   const now = await git(cx, wt, 'rev-parse', 'HEAD')
   if (now !== head) throw new Error(`${text(p.local)} moved since the proposal (${head.slice(0, 7)} → ${now.slice(0, 7)}); propose it again`)
+  if (typeof p.pushes_to === 'string' && p.pushes_to !== (await pushesTo(cx, wt, str(p.remote)))) throw new Error(`${text(p.remote)} points at another repo than when this was proposed; nothing was pushed`)
   const theirs = await remoteHead(cx, wt, str(p.remote), branch)
   if (theirs !== lease) throw new Error(`Someone pushed to ${branch} since ${lease.slice(0, 7)} (now ${theirs.slice(0, 7) || 'gone'}); nothing was pushed`)
   const { removes } = await pushShape(cx, wt, lease, head, await baseRefs(cx, wt, { base: str(p.base), base_remote: str(p.base_remote) }))
@@ -557,28 +575,9 @@ const ran = (fn: (p: Stored, cx: Sender) => Promise<Ran>): Kind['run'] => (p: St
 
 export const reply: Kind = { kinds: ['reply'], isEditable: true, build: built(buildReply), mustAsk, run: ran(runReply) }
 
-const STRICTER = ['auto', 'agent', 'ask'] as const
-type Strict = (typeof STRICTER)[number]
-const strict = (v: unknown): Strict => (v === 'auto' || v === 'agent' ? v : 'ask')
+export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, handBack, run: ran(runPush) }
 
-export const REBASE_SETTING: Record<RebaseKind, 'approvals.rebase' | 'approvals.rebaseConflict'> = { clean: 'approvals.rebase', conflict: 'approvals.rebaseConflict' }
-
-export function pushPolicy(p: Stored, settings: Record<string, unknown>): Strict | null {
-  if (p.rebase !== 'clean' && p.rebase !== 'conflict') return null
-  const parts = [strict(settings[REBASE_SETTING[p.rebase]])]
-  if (Number(p.fresh) > 0) parts.push(strict(settings['approvals.push']))
-  return parts.reduce((a, b) => (STRICTER.indexOf(a) >= STRICTER.indexOf(b) ? a : b))
-}
-
-export const push: Kind = { kinds: ['push'], isEditable: false, build: built(buildPush), mustAsk, policy: pushPolicy, handBack, run: ran(runPush) }
-
-export function jobPolicy(p: Stored, settings: Record<string, unknown>): Strict | null {
-  if (p.kind !== 'retry' || !p.pr.isPipeline) return null
-  const v = settings['approvals.pipelineRetry']
-  return v === 'ask' || v === 'agent' ? v : 'auto'
-}
-
-export const job: Kind = { kinds: JOB_KINDS, isEditable: false, build: built(buildJob), mustAsk, policy: jobPolicy, run: ran(runJob) }
+export const job: Kind = { kinds: JOB_KINDS, isEditable: false, build: built(buildJob), mustAsk, run: ran(runJob) }
 
 export const move: Kind = {
   kinds: ['move'],

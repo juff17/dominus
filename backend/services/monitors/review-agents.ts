@@ -8,10 +8,12 @@ import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
 import { t } from '../../core/text.ts'
+import { type Rule, appOf, find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { monitorsDir } from './attach.ts'
 import { remoteKey, repoKey } from './checkout.ts'
 import type { HostResult, Pr } from './forge.ts'
+import { isDue } from './autostart.ts'
 
 export const reviewAgentsFile = (): string => join(monitorsDir(), 'review-agents.json')
 
@@ -31,8 +33,12 @@ const startedOf = (raw: unknown): Started =>
 
 export const readStarted = (file: string, log?: Pick<Logger, 'warn'>): Started => readStateFile({ file, parse: startedOf, log, unreadable: 'review agent records unreadable' })
 
-export function reviewsDue(hosts: readonly HostResult[], started: Started, busy: (url: string) => boolean): Pr[] {
-  return hosts.filter(h => h.ok).flatMap(h => h.prs.filter(pr => pr.asked && !pr.mine && !started[pr.url] && !busy(pr.url)))
+export const MOST_STARTS = 5
+
+const wantsReview = (pr: Pr, rules: readonly Rule[], now: number): boolean => (pr.asked && !pr.mine && !!find(rules, appOf(pr.forge), 'asked', 'me')) || isDue(pr, rules, 'review', now)
+
+export function reviewsDue(hosts: readonly HostResult[], rules: readonly Rule[], now: number, started: Started, busy: (url: string) => boolean): Pr[] {
+  return hosts.filter(h => h.ok).flatMap(h => h.prs.filter(pr => !started[pr.url] && !busy(pr.url) && wantsReview(pr, rules, now)))
 }
 
 export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge === 'gh' ? `refs/pull/${pr.number}/head` : `refs/merge-requests/${pr.number}/head`)
@@ -131,13 +137,12 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
   }
 
   async function check(hosts: readonly HostResult[], checkouts: ReadonlyMap<string, string>): Promise<void> {
-    if (!w.settings()['monitors.reviewAgents']) return
     const now = w.now()
     const recent = (url: string) => {
       const m = missed.get(url)
       return m?.state === 'failed' && now - m.at < RETRY_MS
     }
-    const due = reviewsDue(hosts, started, url => starting.has(url) || recent(url))
+    const due = reviewsDue(hosts, w.settings().automations, now, started, url => starting.has(url) || recent(url))
     const go: Promise<void>[] = []
     for (const pr of due) {
       const clone = checkouts.get(repoKey(pr.host, pr.repo))
@@ -146,6 +151,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
         missed.set(pr.url, { state: 'no-clone', note: t('monitors.reviewAgents.noClone', { repo: pr.repo }), at: now })
         continue
       }
+      if (starting.size >= MOST_STARTS) break
       starting.add(pr.url)
       go.push(startOne(pr, clone).finally(() => starting.delete(pr.url)))
     }

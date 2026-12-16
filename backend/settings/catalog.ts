@@ -1,14 +1,13 @@
 import { EDITORS, EDITOR_IDS } from './apps.ts'
 import { MERGES } from '../core/prompts/merge.ts'
 import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
-import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, define, file, fixed, flags, head, hosts, isSetting, list, login, number, order, picker, prompt, rules, skill, textRow } from './rows.ts'
+import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, data, define, file, flags, head, hosts, isSetting, list, login, number, order, picker, prompt, skill, textRow } from './rows.ts'
+import { type Person, type Rule, SEEDS, isPeople, isRules, peopleOf, rulesOf } from './automations.ts'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
 export const EFFORT = ['default', ...EFFORTS] as const
-const ASK_AGENT = ['ask', 'agent', 'auto'] as const
-const REBASE = ['off', 'ask', 'agent', 'auto'] as const
 export const CODE_COLORS = ['dominus', 'github-dark', 'github-dark-dimmed', 'one-dark', 'vs-dark', 'monokai', 'dracula', 'nord', 'tokyo-night', 'gruvbox-dark', 'solarized-dark'] as const
 const agent = <P extends string>(prefix: P, model: ModelId) => [
   choice(`${prefix}.model`, MODEL, model),
@@ -24,8 +23,6 @@ const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const SPRINT_TEAM = /^customfield_\d{1,12}=[\w-]{1,64}$/
 const CLOUD_ID = /^[\w-]{8,64}$/
-export const RULE_ACTIONS = ['fix', 'ask', 'reply', 'ignore'] as const
-const FORGE_USER = /^[a-z0-9_][\w.-]{0,254}(\[bot\])?$/i
 
 const DEFINED = [
   define('general', 'app', [
@@ -57,9 +54,6 @@ const DEFINED = [
     number('hub.groupMax', 3, { min: 1, max: 50, when: 'hub.limitGroups' }),
     head('stopping'),
     bool('hub.askStopAgent', true),
-    bool('hub.closeMerged', false),
-    bool('hub.closeFiled', false),
-    bool('hub.removeWorktreeOnClose', false),
     head('stopped'),
     bool('hub.restartStopped', false),
     head('everyAgent'),
@@ -175,15 +169,6 @@ const DEFINED = [
     number('prBabysit.stuckAfter', 30, { min: 5, max: 240, step: 5 }),
     number('prBabysit.errorAfter', 5, { min: 1, max: 20 }),
     bool('prBabysit.notifyStage', false),
-    bool('prBabysit.removeWorktree', false),
-    head('automation'),
-    bool('monitors.reviewAgents', false),
-    bool('monitors.autoStart', false),
-    list('monitors.autoStartAuthors', [], { item: FORGE_USER, max: 20, when: 'monitors.autoStart' }),
-    number('monitors.autoStartDays', 7, { min: 1, max: 30 }),
-    head('reviewComments'),
-    bool('prBabysit.autoFix', true),
-    rules('prBabysit.commentRules', RULE_ACTIONS, { author: FORGE_USER }),
   ]),
   define('pipelines', 'monitors', [
     head('pipelines'),
@@ -194,8 +179,6 @@ const DEFINED = [
     head('agent'),
     choice('monitors.pipelines.model', MODEL, 'haiku'),
     choice('monitors.pipelines.effort', EFFORT, 'low'),
-    head('yours'),
-    bool('monitors.pipelines.autoWatch', true),
   ]),
   define('logs', 'monitors', [
     head('logs'),
@@ -218,30 +201,21 @@ const DEFINED = [
     order('approvals.groupBy', ['mr', 'ticket', 'branch']),
     head('review'),
     bool('approvals.requireViewed', true),
-    head('autoApprove'),
-    choice('approvals.retry', ASK_AGENT, 'ask'),
-    choice('approvals.pipelineRetry', ASK_AGENT, 'auto'),
-    choice('approvals.move', ASK_AGENT, 'ask'),
-    choice('approvals.manual', ASK_AGENT, 'ask'),
-    choice('approvals.push', ASK_AGENT, 'ask'),
-    choice('approvals.rebase', REBASE, 'ask'),
-    choice('approvals.rebaseConflict', REBASE, 'ask'),
-    choice('approvals.open', ASK_AGENT, 'ask'),
-    choice('approvals.worktree', ['ask', 'auto'], 'ask'),
-    choice('approvals.reply', ['off', 'draft', 'agent', 'post'], 'draft'),
-    fixed('approveADeployment'),
     head('notes'),
     number('tray.noteMins', 30, { min: 1, max: 10080 }),
   ]),
 ]
 
+const DATA = [data<'automations', readonly Rule[]>('automations', SEEDS, isRules, rulesOf), data<'automations.people', readonly Person[]>('automations.people', [], isPeople, peopleOf)]
+
 type Defined = (typeof DEFINED)[number]['rows'][number]
-export type SettingRow = Extract<Defined, { key: string }>
+type Shown = Extract<Defined, { key: string }>
+export type SettingRow = Shown | (typeof DATA)[number]
 export type SettingKey = SettingRow['key']
 export type RowOf<K extends SettingKey> = Extract<SettingRow, { key: K }>
 export type Settings = { readonly [K in SettingKey]: RowOf<K>['default'] }
 
-export const ROWS: SettingRow[] = DEFINED.flatMap(s => s.rows.filter(isSetting))
+export const ROWS: SettingRow[] = [...DEFINED.flatMap(s => s.rows.filter(isSetting)), ...DATA]
 export const BY_KEY = new Map<string, SettingRow>(ROWS.map(r => [r.key, r]))
 
 export function row<K extends SettingKey>(key: K): RowOf<K>
@@ -262,10 +236,6 @@ function sectionRow(d: Defined, w: SectionWords): SectionRow {
   }
   if ('loginId' in d) return { login: d.loginId, label: w.login?.[d.loginId]?.label ?? d.loginId, sub: w.login?.[d.loginId]?.sub ?? '', ...(d.when ? { when: d.when } : {}) }
   if ('pickerId' in d) return { picker: d.pickerId, label: w.pickers?.[d.pickerId]?.label ?? d.pickerId, sub: w.pickers?.[d.pickerId]?.sub ?? '' }
-  if ('fixedId' in d) {
-    const f = w.fixed?.[d.fixedId] ?? {}
-    return { fixed: f.value ?? '', label: f.label ?? d.fixedId, sub: f.sub ?? '' }
-  }
   return d
 }
 

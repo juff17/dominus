@@ -30,7 +30,6 @@ export type Clock = { left: () => number; inTime: (what: string) => void }
 export type ProposeCx = {
   exec: Exec
   fetch: Fetch
-  settings: Record<string, unknown>
   history: () => HistoryEntry[]
   env: Record<string, string | undefined>
 }
@@ -49,7 +48,6 @@ export type Kind = {
   isDismissOnly?: boolean
   build: (req: Record<string, unknown>, who: Who, cx: ProposeCx) => Promise<Built>
   mustAsk?: (p: Stored, cx: ProposeCx) => boolean
-  policy?: (p: Stored, settings: Record<string, unknown>) => 'auto' | 'agent' | 'ask' | null
   handBack?: (p: Stored, drop: readonly string[]) => HandBack | null
   run: (p: Stored, cx: RunCx) => Promise<Ran>
 }

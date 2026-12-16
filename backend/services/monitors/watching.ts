@@ -1,17 +1,17 @@
-export type Watching = { authors: readonly string[]; repos: readonly string[] }
+import { sameLogin } from '../../settings/automations.ts'
 
-const loginOf = (name: string): string => name.toLowerCase().replace(/\[bot\]$/, '')
-
-export const sameLogin = (a: string, b: string): boolean => !!a && !!b && loginOf(a) === loginOf(b)
+export type Watching = { authors: readonly string[]; repos: readonly string[]; isAnyone?: boolean }
 
 export const othersThan = (authors: readonly string[], me: string): string[] => authors.filter(a => !sameLogin(a, me))
 
 const SEARCH_MOST = 256
 
-export function watchedSearches(authors: readonly string[], repos: readonly string[]): string[] {
+const authorIs = (a: string): string => ` author:${/\[bot\]$/i.test(a) ? `app/${a.slice(0, -5)}` : a}`
+
+export function watchedSearches(authors: readonly string[], repos: readonly string[], isAnyone = false): string[] {
   const out: string[] = []
-  for (const a of authors) {
-    const base = `is:pr is:open archived:false author:${/\[bot\]$/i.test(a) ? `app/${a.slice(0, -5)}` : a}`
+  for (const who of isAnyone ? [''] : authors.map(authorIs)) {
+    const base = `is:pr is:open archived:false${who}`
     let q = base
     for (const r of repos) {
       const more = `${q} repo:${r}`

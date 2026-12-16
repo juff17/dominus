@@ -66,6 +66,7 @@ tags:
   - name: Todos
   - name: Repos
   - name: Settings
+  - name: Automations
   - name: Media
   - name: Notes
   - name: History
@@ -738,16 +739,16 @@ paths:
         same kind, same comment or job), unless that one is being approved
         right now (`409 running`).
 
-        What happens next follows Settings > Approvals for the kind
-        (`policy` in the response):
+        What happens next follows the rule in Automations it comes
+        under (`policy` in the response), the strictest when there are several:
         - `ask`: it waits in the desktop app's Approvals.
         - `agent`: it waits as with `ask`, and the proposing agent may also
           approve it itself with `POST /v1/proposals/{proposalId}/self-approve`.
         - `auto`: dominusd approves it at once, as if you had.
-        - A kind set to `off` is refused (`422 kind-off`).
+        - `off`: no rule is on for it, so it's refused (`422 kind-off`).
 
         `deploy`, and a `manual` job whose name or stage says deploy,
-        release or prod, always ask, whatever the setting says.
+        release or prod, always ask, whatever the rules say.
       tags: [Proposals]
       parameters: [{ $ref: '#/components/parameters/Caller' }]
       requestBody:
@@ -991,7 +992,7 @@ paths:
       summary: Approve your own proposal, where you allow it for its kind
       description: |
         Only with a caller-bound token, only for a proposal the calling agent
-        made, and only while Settings > Approvals sets its kind to `agent`
+        made, and only while its rule in Automations says `agent`
         (read at call time). Runs exactly what the file holds through the same
         path as `approveProposal` (lock, running marker, 180 s deadline,
         lease), with no edits, no trimming and no "always". The file records
@@ -1587,35 +1588,6 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '422': { $ref: '#/components/responses/Problem' }
 
-  /v1/tickets/rules:
-    put:
-      operationId: setTicketRules
-      x-scope: spawn
-      summary: Set the board's automation rules
-      description: >-
-        Replaces the picked board's rules. Each starts its agent on a ticket
-        you move into its column on Dominus's board, as a start by hand would,
-        unless the ticket already has that role's agent. A move made in Jira
-        starts nothing. A column and role named twice count once.
-      tags: [Tickets]
-      parameters: [{ $ref: '#/components/parameters/Wait' }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [rules]
-              properties:
-                rules: { type: array, items: { $ref: '#/components/schemas/TicketRule' } }
-      responses:
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '403': { $ref: '#/components/responses/Forbidden' }
-        '200': { $ref: '#/components/responses/Result' }
-        '202': { $ref: '#/components/responses/Accepted' }
-        '404': { $ref: '#/components/responses/Problem' }
-        '422': { $ref: '#/components/responses/Problem' }
-
   /v1/tickets/{ticketKey}/context:
     get:
       operationId: ticketContextChips
@@ -2173,6 +2145,97 @@ paths:
         '422': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/automations:
+    get:
+      operationId: getAutomations
+      x-scope: read
+      summary: Every event Dominus can act on, your rules for them, and what a rule can name
+      tags: [Automations]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The automations
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Automations' }
+
+  /v1/automations/{app}/{event}:
+    put:
+      operationId: setAutomationRules
+      x-scope: admin
+      summary: Set the rules of one event
+      description: >-
+        Replaces this event's rules, in order, and leaves the others. A rule
+        that doesn't fit its event is refused (422), and then nothing is saved.
+        An event with a last row (`rest`) always keeps one, put back when it's
+        left out. A person must have been checked first (see
+        `checkPerson`), or be in a rule or on one of your PRs already. A Jira
+        column must be on the picked board, whose rules alone are replaced;
+        with no board read it's refused (409).
+      tags: [Automations]
+      parameters:
+        - { name: app, in: path, required: true, schema: { $ref: '#/components/schemas/AutomationApp' } }
+        - { name: event, in: path, required: true, schema: { type: string }, example: comment }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [rules]
+              properties:
+                rules: { type: array, items: { $ref: '#/components/schemas/AutomationRule' } }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The automations after the change
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Automations' }
+        '404': { $ref: '#/components/responses/Problem' }
+        '409': { $ref: '#/components/responses/Problem' }
+        '422': { $ref: '#/components/responses/Problem' }
+
+  /v1/automations/people:
+    post:
+      operationId: checkPerson
+      x-scope: admin
+      summary: Check a username, so a rule can name it
+      description: >-
+        Asks GitHub or GitLab whether the user exists and saves the name as
+        they spell it. A name saved before, or seen on one of your PRs, is
+        answered without asking, so each is looked up once.
+      tags: [Automations]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [app, name]
+              properties:
+                app: { type: string, enum: [github, gitlab] }
+                name: { type: string, example: 'renovate[bot]' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: What the app said
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, message]
+                properties:
+                  status: { type: string, enum: [found, missing, unchecked, 'off', invalid], description: 'missing: no such user. unchecked: the app could not be reached. off: no host is on in Settings. invalid: not a name it allows. Only found saves it' }
+                  name: { type: string, description: With found, the name as the app spells it }
+                  isBot: { type: boolean }
+                  bot: { type: string, description: 'With missing, a bot by that name, as renovate[bot] for renovate' }
+                  message: { type: string }
+        '422': { $ref: '#/components/responses/Problem' }
+
   /v1/settings:
     get:
       operationId: getSettings
@@ -2191,7 +2254,7 @@ paths:
       operationId: changeSettings
       x-scope: admin
       summary: Change settings by key; every value is checked before any is saved
-      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.installer, terminal.path) must be an executable file. A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty. Turning on monitors.autoStart with no monitors.autoStartAuthors adds your GitHub and GitLab logins; with none to add, or with the last name taken away, monitors.autoStart is saved off and the answer carries a warning.
+      description: A keybind that another key holds, counting the others in the same change, is refused (409). A terminal path (terminal.installer, terminal.path) must be an executable file. A change refused (409, 422) saves nothing. Changed keybinds are handed to tmux and Ghostty.
       tags: [Settings]
       requestBody:
         required: true
@@ -2215,7 +2278,7 @@ paths:
       operationId: resetSettings
       x-scope: admin
       summary: Put every setting back to its default
-      description: Your instructions (the prompt files) are kept.
+      description: Your instructions (the prompt files) and the rules in Automations are kept.
       tags: [Settings]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -2895,7 +2958,12 @@ components:
           type: string
           enum: [ci, review, work]
           default: work
-          description: 'Why it pushes, shown in its title: Fix CI, Address review, or Push. A rebase is told from git, as Rebase (or Rebase + ... with new commits)'
+          description: 'Why it pushes, shown in its title: Fix CI, Address review, or Push, and which rule in Automations it comes under. A rebase is told from git, as Rebase (or Rebase + ... with new commits)'
+        comments:
+          type: array
+          maxItems: 50
+          description: 'With reason review: the comments these commits address. Their authors are read from the PR, and the strictest of their rules counts. Left out, it goes by every comment rule, and asks when one of them fixes nothing'
+          items: { type: string, pattern: '^(rc|ic|rv|note):[0-9]+$' }
 
     OpenProposal:
       type: object
@@ -2927,8 +2995,8 @@ components:
       description: >-
         A job on a PR (prUrl) or on a pipeline outside one (pipelineUrl):
         exactly one of the two. On a pipeline, a manual job always asks, and a
-        retry runs without asking while Settings › Approvals' Retry a flaky job
-        in a watched pipeline is automatically (a second retry of the same job, or one that deploys, asks).
+        retry runs without asking while Automations' rule for a flaky job in a
+        watched pipeline is automatic (a second retry of the same job, or one that deploys, asks).
       required: [kind, job]
       additionalProperties: false
       properties:
@@ -3028,7 +3096,7 @@ components:
         policy:
           type: string
           enum: [ask, agent, auto]
-          description: What Settings > Approvals said for this kind. `agent` means the calling agent may self-approve it. `auto` means dominusd has already started approving it
+          description: What its rule in Automations said. `agent` means the calling agent may self-approve it. `auto` means dominusd has already started approving it
         title: { type: string }
         replaced: { type: [string, 'null'], description: The id of the older proposal this one replaced }
 
@@ -3130,7 +3198,7 @@ components:
       allOf:
         - { $ref: '#/components/schemas/ProposalSummary' }
         - type: object
-          required: [pr, body, alwaysSetting, push, open, images]
+          required: [pr, body, alwaysPlaces, push, open, images]
           properties:
             pr: { type: ['object', 'null'] }
             body: { type: [string, 'null'] }
@@ -3156,7 +3224,7 @@ components:
                       text: { type: string }
                       at: { type: boolean, description: The comment's own line }
             context: { type: [string, 'null'], description: "A comment's reason, for you only: never posted" }
-            alwaysSetting: { type: [string, 'null'], description: The setting Approve always changes }
+            alwaysPlaces: { type: array, items: { type: string }, description: 'The rules Approve always sets to automatic, as Automations › GitHub › Review comment posted (alice); empty when it has no always' }
             push:
               type: ['object', 'null']
               required: [branch, lease, head, commits]
@@ -3457,10 +3525,10 @@ components:
         asked: { type: boolean, description: You're asked to review it now (a review request on GitHub, a reviewer on GitLab) }
         monitorKey: { type: [string, 'null'], description: The monitor babysitting it, if one is }
         clone: { type: [string, 'null'], description: The clone a monitor on it starts in, if one was found }
-        autoStartWaits: { type: [string, 'null'], description: "With Settings › PRs' Start a PR monitor on new PRs on, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
+        autoStartWaits: { type: [string, 'null'], description: "With a rule in Automations that starts PR monitors, why this PR, due a monitor of its own, has none yet (no clone, or claude didn't start); it's tried again on the next refresh" }
         reviewAgent:
           type: [object, 'null']
-          description: The review agent Settings › PRs started on its own, or why none did; null when it didn't look at this PR
+          description: The review agent a rule in Automations started, or why none did; null when it didn't look at this PR
           required: [state, note]
           properties:
             state: { type: string, enum: [started, no-clone, failed] }
@@ -3649,14 +3717,6 @@ components:
         filed: { type: [object, 'null'], properties: { key: { type: string }, url: { type: string }, at: { type: integer }, attached: { type: integer } } }
         isUnseen: { type: boolean }
 
-    TicketRule:
-      type: object
-      required: [column, role]
-      properties:
-        column: { type: string, description: The board column's id }
-        role: { $ref: '#/components/schemas/Role' }
-        isFix: { type: boolean, default: false, description: A reviewer or tester fixes what it finds }
-
     Ticket:
       type: object
       required: [key, title, url, column, type, lane, isMoving, startFailed, agents]
@@ -3834,7 +3894,7 @@ components:
 
     Tickets:
       type: object
-      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, rules, sessions, opened, tickets]
+      required: [missing, setup, fetch, fetchedAt, me, showDone, board, links, sessions, opened, tickets]
       properties:
         missing: { type: array, items: { type: string }, description: What setup still needs (JIRA_SITE, board…) }
         setup: { type: object }
@@ -3880,7 +3940,6 @@ components:
                 name: { type: string }
                 at: { type: number }
                 jobId: { type: string, description: The job claude --bg printed, when it printed one }
-        rules: { type: array, items: { $ref: '#/components/schemas/TicketRule' }, description: The picked board's automation rules }
         sessions:
           type: object
           description: The ticket each listed agent was started on as a worker, reviewer or tester, by agent id, whether or not the board shows the ticket
@@ -3955,11 +4014,80 @@ components:
             session: { type: [string, 'null'], description: The Claude session that added it }
             agentId: { type: [string, 'null'] }
 
+    AutomationApp: { type: string, enum: [jira, github, gitlab, sessions] }
+
+    AutomationRule:
+      type: object
+      required: [id, app, event, which, act, isOn]
+      properties:
+        id: { type: string, pattern: '^[\w@:.[\]/-]{1,200}$', description: 'Yours to choose for a new rule, once per event' }
+        app: { $ref: '#/components/schemas/AutomationApp' }
+        event: { type: string }
+        which: { type: string, description: "What it's for: one of the event's choices, `@name` for a person, `host/owner/repo`, a Jira column's id, or `rest` for the last row", example: '@alice' }
+        act: { type: string, example: fix }
+        opt: { type: string, description: The action's option, when it has any }
+        gate: { type: string, enum: [ask, agent, auto], description: 'Before it goes out: ask you, let the agent decide, or go at once. Only on an action that sends something' }
+        isOn: { type: boolean }
+        board: { type: string, description: A Jira column's board }
+
+    Automations:
+      type: object
+      required: [apps, rules, savedAt, board, people, repos]
+      properties:
+        apps:
+          type: array
+          items:
+            type: object
+            required: [id, name, where, events]
+            properties:
+              id: { $ref: '#/components/schemas/AutomationApp' }
+              name: { type: string }
+              where: { type: array, items: { type: string }, description: The hosts it reads or the Jira board; empty when there is none }
+              events:
+                type: array
+                items:
+                  type: object
+                  required: [id, name, hint, pick, which, rest, isFirst, acts, sendsFor, gates]
+                  properties:
+                    id: { type: string }
+                    name: { type: string }
+                    hint: { type: string }
+                    pick: { type: string, enum: [fixed, people, repos, columns], description: What a rule names besides `which` }
+                    which: { type: array, items: { type: object, required: [value, label], properties: { value: { type: string }, label: { type: string }, act: { type: string, description: The one action that goes with it } } } }
+                    rest: { type: [object, 'null'], required: [alone, others], properties: { alone: { type: string }, others: { type: string } }, description: "The last row's words, alone and after other rules" }
+                    isFirst: { type: boolean, description: 'Only the first rule that matches counts; otherwise all do' }
+                    acts:
+                      type: array
+                      items:
+                        type: object
+                        required: [value, label, opts, sends]
+                        properties:
+                          value: { type: string }
+                          label: { type: string }
+                          opts: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
+                          sends: { type: boolean, description: It sends something out, so its rules have a gate }
+                    sendsFor: { type: [string, 'null'], description: The one `which` whose rules have a gate, when not all do }
+                    gates: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
+        rules: { type: array, items: { $ref: '#/components/schemas/AutomationRule' } }
+        savedAt: { type: number, description: 'When the settings file last changed, in ms: of two answers, the later one holds' }
+        board: { type: [object, 'null'], required: [id, name, columns], properties: { id: { type: string }, name: { type: string }, columns: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } } } }
+        people: { $ref: '#/components/schemas/AutomationPeople' }
+        repos: { type: object, required: [github, gitlab], properties: { github: { type: array, items: { type: string } }, gitlab: { type: array, items: { type: string } } }, description: 'The repos you have PRs or clones in, as host/owner/repo' }
+
+    AutomationChoice: { type: object, required: [value, label], properties: { value: { type: string }, label: { type: string } } }
+
+    AutomationPeople:
+      type: object
+      description: People a rule can name without a new check
+      required: [github, gitlab]
+      properties:
+        github: { type: array, items: { type: object, required: [name, isBot], properties: { name: { type: string }, isBot: { type: boolean } } } }
+        gitlab: { type: array, items: { type: object, required: [name, isBot], properties: { name: { type: string }, isBot: { type: boolean } } } }
+
     Settings:
       type: object
       required: [sections]
       properties:
-        warning: { type: string, description: "Sent only by a change that was saved in another way than asked, as PRs' Start a PR monitor on new PRs left off with no name under Opened by" }
         sections:
           type: array
           items:
@@ -3975,11 +4103,9 @@ components:
                 description: |
                   A setting (key, type, label, sub, default, value, and its
                   type's own fields: choices, min/max/step/unit…), or a line
-                  shown with them: a heading, a prompt file, a fixed value or
-                  an environment variable. A hosts or number row's `when`
+                  shown with them: a heading, a prompt file or an
+                  environment variable. A hosts or number row's `when`
                   names the on/off setting that must be on for it to show.
-                  A rules row's value is an ordered list of
-                  `{match: {authors}, action}`, one of its `actions`.
                 items: { type: object }
 
     Prompt:

@@ -11,6 +11,7 @@ const NAME: Record<Screen, string> = {
   tickets: 'Tickets',
   todo: 'Todo',
   diagrams: 'Diagrams',
+  automations: 'Automations',
   settings: 'Settings',
 }
 

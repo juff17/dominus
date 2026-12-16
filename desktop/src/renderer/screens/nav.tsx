@@ -55,7 +55,7 @@ export function Nav() {
         item('approvals', 'Approvals', ICON.approvals, c?.proposals ? String(c.proposals) : '', 'peach', c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note', label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : []),
       ],
     ],
-    ['WORK', [item('tickets', 'Tickets', ICON.tickets, draftsReady ? String(draftsReady) : '', 'note'), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, '')]],
+    ['WORK', [item('tickets', 'Tickets', ICON.tickets, draftsReady ? String(draftsReady) : '', 'note'), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, ''), item('automations', 'Automations', ICON.automations, '')]],
   ]
   return (
     <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>

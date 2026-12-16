@@ -1,45 +1,40 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { aRule, rulesWith } from '../../settings/rule-fixtures.test.ts'
+import { isDue, openers } from './autostart.ts'
 
-import { autoStartPatch, loginsOf, openedBy } from './autostart.ts'
-import type { HostResult, Pr } from './forge.ts'
+const NOW = 1_790_000_000_000
+const DAY = 24 * 3600_000
+const pr = { forge: 'gh' as const, author: 'amy', mine: false, createdAt: NOW - DAY / 2 }
 
-const off = { 'monitors.autoStart': false, 'monitors.autoStartAuthors': [] }
-const on = { 'monitors.autoStart': true, 'monitors.autoStartAuthors': ['jl'] }
-
-test('turning auto-start on with no names adds your logins', () => {
-  assert.deepEqual(autoStartPatch({ 'monitors.autoStart': true }, off, ['jl', 'jl-gl']), { patch: { 'monitors.autoStart': true, 'monitors.autoStartAuthors': ['jl', 'jl-gl'] }, warning: '' })
+test('off to start with: nobody’s PR gets a monitor', () => {
+  assert.equal(isDue({ ...pr, mine: true }, rulesWith(), 'monitor', NOW), false)
+  assert.deepEqual(openers(rulesWith(), 'gh'), { authors: [], isAnyone: false })
 })
 
-test('turning it on with no names and no login keeps it off, with a warning', () => {
-  const r = autoStartPatch({ 'monitors.autoStart': true }, off, [])
-  assert.deepEqual(r.patch, { 'monitors.autoStart': false })
-  assert.match(r.warning, /login/)
+test('me is your own PRs, a name is theirs, anyone is all, and each only for its own action and app', () => {
+  const me = rulesWith({ 'github-opened-me-monitor': { isOn: true } })
+  assert.deepEqual([isDue({ ...pr, mine: true }, me, 'monitor', NOW), isDue(pr, me, 'monitor', NOW)], [true, false])
+  const amy = rulesWith({}, [aRule('github', 'opened', '@Amy', 'review')])
+  assert.deepEqual([isDue(pr, amy, 'review', NOW), isDue(pr, amy, 'monitor', NOW), isDue({ ...pr, author: 'bob' }, amy, 'review', NOW)], [true, false, false])
+  assert.equal(isDue({ ...pr, forge: 'gl' }, amy, 'review', NOW), false)
+  const anyone = rulesWith({}, [aRule('gitlab', 'opened', 'anyone', 'monitor')])
+  assert.equal(isDue({ ...pr, forge: 'gl' }, anyone, 'monitor', NOW), true)
 })
 
-test('removing the last name turns it off, with a warning', () => {
-  const r = autoStartPatch({ 'monitors.autoStartAuthors': [] }, on, ['jl'])
-  assert.deepEqual(r.patch, { 'monitors.autoStartAuthors': [], 'monitors.autoStart': false })
-  assert.match(r.warning, /No names/)
+test('a bot matches with or without its [bot] ending', () => {
+  const rules = rulesWith({}, [aRule('github', 'opened', '@renovate[bot]', 'monitor')])
+  for (const author of ['renovate', 'renovate[bot]']) assert.equal(isDue({ ...pr, author }, rules, 'monitor', NOW), true, author)
 })
 
-test('names already there, other names, or the switch off change nothing', () => {
-  for (const [patch, now] of [
-    [{ 'monitors.autoStart': true }, { ...off, 'monitors.autoStartAuthors': ['sam'] }],
-    [{ 'monitors.autoStartAuthors': ['renovate[bot]'] }, on],
-    [{ 'monitors.autoStart': false }, on],
-    [{ 'monitors.autoStartAuthors': [] }, off],
-    [{ 'hub.endedFor': 9 }, off],
-  ] as const)
-    assert.deepEqual(autoStartPatch({ ...patch }, now as typeof off, ['jl']), { patch, warning: '' })
+test('only younger than the rule’s days, and never one whose age is unknown', () => {
+  const one = rulesWith({ 'github-opened-me-monitor': { isOn: true, opt: '1' } })
+  const mine = { ...pr, mine: true }
+  assert.deepEqual([NOW - DAY + 1, NOW - DAY, 0].map(createdAt => isDue({ ...mine, createdAt }, one, 'monitor', NOW)), [true, false, false])
 })
 
-test('logins: each host’s name once, and opened by matches a bot with or without its suffix', () => {
-  const host = (me: string) => ({ forge: 'gh', host: 'h', me, at: 0, ms: 0, prs: [], ok: true }) as HostResult
-  assert.deepEqual(loginsOf([host('jl'), host('JL'), host(''), host('jl-gl')]), ['jl', 'jl-gl'])
-  const pr = (author: string) => ({ author }) as Pr
-  assert.equal(openedBy(pr('renovate'), ['renovate[bot]']), true)
-  assert.equal(openedBy(pr('Sam'), ['sam']), true)
-  assert.equal(openedBy(pr('jl'), ['sam']), false)
-  assert.equal(openedBy(pr(''), ['sam']), false)
+test('the read asks for named people, or everyone, per app', () => {
+  const rules = rulesWith({ 'github-opened-me-monitor': { isOn: true } }, [aRule('github', 'opened', '@amy', 'monitor'), aRule('github', 'opened', '@amy', 'review'), aRule('gitlab', 'opened', 'anyone', 'review'), aRule('github', 'opened', '@zed', 'review', { isOn: false })])
+  assert.deepEqual(openers(rules, 'gh'), { authors: ['amy'], isAnyone: false })
+  assert.deepEqual(openers(rules, 'gl'), { authors: [], isAnyone: true })
 })

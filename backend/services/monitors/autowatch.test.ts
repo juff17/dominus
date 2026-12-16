@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { rulesWith } from '../../settings/rule-fixtures.test.ts'
 
 process.env.AGENT_HUB_LOG_DIR ??= mkdtempSync(join(tmpdir(), 'autowatch-'))
 
@@ -96,7 +97,7 @@ function world(over: { settings?: Partial<Settings>; hosts?: HostResult[]; answe
   let hosts: HostResult[] = over.hosts ?? [{ forge: 'gl', host: 'gitlab.com', me: 'jo', at: 0, ms: 0, prs: [{ repo: 'acme/api', mine: true }], ok: true }] as unknown as HostResult[]
   const runs = Array.from({ length: 7 }, (_, i) => ({ id: 100 + i, status: 'running', source: 'push', ref: `b${i}`, web_url: `https://gitlab.com/acme/api/-/pipelines/${100 + i}`, created_at: ago(1), user: { username: 'jo' } }))
   const w = autoWatcher({
-    settings: () => ({ 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.com'], 'monitors.github': false, 'monitors.githubHosts': [], 'monitors.pipelines.projects': [], 'monitors.pipelines.autoWatch': true, ...over.settings }) as Settings,
+    settings: () => ({ 'monitors.gitlab': true, 'monitors.gitlabHosts': ['gitlab.com'], 'monitors.github': false, 'monitors.githubHosts': [], 'monitors.pipelines.projects': [], automations: rulesWith(), ...over.settings }) as Settings,
     hosts: () => hosts,
     refreshPrs: async () => {
       refreshed++
@@ -133,7 +134,7 @@ test('a look starts a few watchers at most, each pipeline once, the rest on the 
 })
 
 test('switched off, or with no forge on, it looks at nothing; without your login it reads the PRs first', async () => {
-  const off = world({ settings: { 'monitors.pipelines.autoWatch': false } })
+  const off = world({ settings: { automations: rulesWith({ 'gitlab-run-me-watch': { isOn: false } }) } })
   const none = world({ settings: { 'monitors.gitlab': false } })
   const fresh = world({ hosts: [] })
   try {

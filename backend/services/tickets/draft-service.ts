@@ -5,6 +5,7 @@ import { type DraftSpec, slug } from '../../agents/launch.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { tilde } from '../../core/paths.ts'
 import { row } from '../../settings/catalog.ts'
+import { find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { type Link, isLinked } from './board.ts'
 import {
@@ -224,7 +225,7 @@ export function draftsService(w: DraftWorld) {
         w.store.put(filedRefused(d, r.err, w.now()))
         return r
       }
-      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached }, w.settings()['hub.closeFiled'])
+      const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached }, !!find(w.settings().automations, 'jira', 'filed', 'draft'))
       w.store.put(done)
       prune()
       log.info('draft filed', { id, key: r.value.key, warnings: r.value.warnings.length })

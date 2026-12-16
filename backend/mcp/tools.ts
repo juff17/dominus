@@ -43,6 +43,7 @@ const OPS = {
   addTodo: { id: 'addTodo', method: 'POST', path: '/v1/todos' },
   changeTodo: { id: 'changeTodo', method: 'PATCH', path: '/v1/todos/{todoId}' },
   getSettings: { id: 'getSettings', method: 'GET', path: '/v1/settings' },
+  getAutomations: { id: 'getAutomations', method: 'GET', path: '/v1/automations' },
   listProposals: { id: 'listProposals', method: 'GET', path: '/v1/proposals' },
   getProposal: { id: 'getProposal', method: 'GET', path: '/v1/proposals/{proposalId}' },
   createProposal: { id: 'createProposal', method: 'POST', path: '/v1/proposals' },
@@ -221,7 +222,8 @@ export const TOOLS: readonly Tool[] = [
   apiTool('list_todos', "The user's todo list, across every repo.", obj({ includeDone: { type: 'boolean', description: 'Also the finished ones (default true)' } }), OPS.listTodos, a => ({
     path: a.includeDone === false ? '/v1/todos?done=false' : '/v1/todos',
   })),
-  apiTool('get_settings', "Dominus's settings, Settings > Approvals among them. Only the user can change them.", obj({}), OPS.getSettings),
+  apiTool('get_settings', "Dominus's settings. Only the user can change them.", obj({}), OPS.getSettings),
+  apiTool('get_automations', "The user's rules in Automations: what Dominus does on its own when something happens, and what agents may send out without asking. Only the user can change them.", obj({}), OPS.getAutomations),
 
   apiTool(
     'propose_reply',
@@ -249,11 +251,12 @@ export const TOOLS: readonly Tool[] = [
         checks: { type: 'array', description: 'Local checks you ran, shown in the push review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
         commitNotes: { type: 'array', description: 'A line per commit, shown next to it', items: obj({ sha: prop('The commit', SHA), note: prop('The line') }, ['sha', 'note']) },
         reason: { type: 'string', enum: ['ci', 'review', 'work'], description: "Why it pushes, shown in its title: ci (fixes a failing pipeline), review (addresses review comments), work (anything else, the default). A rebase is told from git; don't name it" },
+        comments: { type: 'array', maxItems: 50, description: "With reason review: the ids of the comments these commits address, from the watcher's [comment] events. Their authors' rules in Automations say whether it asks first; left out, every comment rule counts, the strictest first", items: prop('A comment id', { pattern: '^(rc|ic|rv|note):[0-9]+$' }) },
       },
       ['prUrl', 'worktree'],
     ),
     OPS.createProposal,
-    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason']) } }),
+    a => ({ body: { kind: 'push', ...some(a, ['prUrl', 'worktree', 'checks', 'commitNotes', 'reason', 'comments']) } }),
   ),
   apiTool(
     'propose_open',
@@ -272,7 +275,7 @@ export const TOOLS: readonly Tool[] = [
     OPS.createProposal,
     a => ({ body: { kind: 'open', ...some(a, ['worktree', 'title', 'body', 'remote', 'forge', 'checks']) } }),
   ),
-  jobTool('retry', "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Settings › Approvals' Retry a flaky job in a watched pipeline is automatically, once per job: a second retry of the same job asks the user."),
+  jobTool('retry', "Propose retrying a failed CI job. On a pipeline outside a PR it runs at once while Automations' rule for a flaky job in a watched pipeline is automatic, once per job: a second retry of the same job asks the user."),
   jobTool('manual', 'Propose running a manual CI job. On a pipeline outside a PR it always asks the user.'),
   jobTool('deploy', 'Propose approving a protected deployment. It always asks the user.'),
   apiTool(
@@ -366,7 +369,7 @@ export const TOOLS: readonly Tool[] = [
   },
   apiTool(
     'approve_my_proposal',
-    "Approve one of your own proposals, only where the user's Settings > Approvals sets its kind to agent. It runs exactly what you proposed and says how it went.",
+    "Approve one of your own proposals, only where the user's rule for it in Automations says the agent decides. It runs exactly what you proposed and says how it went.",
     obj({ id: ID }, ['id']),
     OPS.selfApproveProposal,
     a => ({ path: `/v1/proposals/${enc(String(a.id))}/self-approve?wait=true` }),

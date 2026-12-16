@@ -12,7 +12,6 @@ import { load as settings } from '../settings/settings.ts'
 import { type TicketsService, prefsOf, setupOf, ticketsService, world } from '../services/tickets/service.ts'
 import type { BoardChoice } from '../services/tickets/tracker.ts'
 import { STARTING_MS, type TicketsModel, agentsOf, missing, relinked, startModel, ticketOf, ticketsOfAgents } from '../services/tickets/board.ts'
-import { type Rule, ruleOf } from '../services/tickets/rules.ts'
 import { CONTEXT_MAX } from '../services/tickets/context.ts'
 import { type PrMonitor, type TrailWorld, endedOf, liveOf, pastOf, prView } from '../services/tickets/trail.ts'
 import { followPrs } from '../services/tickets/follow.ts'
@@ -121,7 +120,6 @@ export function ticketsView(k: Tickets, opened: Record<string, SessionTicket[]>,
     showDone: settings()['tickets.showDone'],
     board: m.board ? { id: m.board.id, name: m.board.name, sprint: m.board.sprint, next: m.board.next ?? null, others: m.board.others, columns: m.board.columns } : null,
     links: m.links,
-    rules: m.rules,
     sessions: Object.fromEntries(Object.entries(ticketsOfAgents(m)).map(([id, x]) => [id, { ...x, url: k.svc.url(x.key) || null }])),
     opened,
     tickets: tickets.map(x => ({
@@ -173,7 +171,7 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
     return [...k.m.board.unassigned, ...k.m.board.mine].map(x => [prView(k.m.links[x.key], t.world.hosts, t.monitors), endedOf(k.m.links[x.key], t.world)])
   }
   const opened = () => openedTickets(k, ctx.agents(), ctx.openedBy)
-  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.rules, k.m.failed, src?.past.version() ?? '', trailShown(), opened()])
+  ctx.resource('/v1/tickets', () => [k.m.fetchedAt, k.m.fetch, k.m.setup, k.m.links, k.m.me?.id ?? '', settings()['tickets.showDone'], agentsShown(), columns(), k.m.moving, k.m.failed, src?.past.version() ?? '', trailShown(), opened()])
   ctx.resource('/v1/jira', () => [fileVersion(k.envFile), JIRA_KEYS.map(key => !!process.env[key])])
   return [
     route('GET', '/v1/jira', 'read', () => ok(loginView(k.envFile))),
@@ -241,24 +239,6 @@ export function ticketRoutes(ctx: Context, k: Tickets, src?: TrailSources, reope
         const moving = k.svc.move(key, column)
         ctx.publish()
         return actionBody(await moving)
-      })
-    }),
-
-    route('PUT', '/v1/tickets/rules', 'spawn', async req => {
-      const o = objectBody(await req.body())
-      if (!Array.isArray(o.rules)) throw invalid('rules', 'rules is a list of { column, role, isFix }')
-      const board = k.m.board
-      if (!board) throw notFound(t('tickets.notes.noBoard'))
-      const rules = o.rules.map((x: unknown, i: number): Rule => {
-        const r = ruleOf(x)
-        if (!r) throw invalid(`rules[${i}]`, 'a rule is { column, role, isFix } with role work, review or test')
-        if (!board.columns.some(c => c.id === r.column)) throw invalid(`rules[${i}].column`, 'no such column on the board')
-        return r
-      })
-      return ctx.act(req, 'save ticket rules', { id: board.id, n: rules.length }, async () => {
-        const r = k.svc.setRules(rules)
-        ctx.publish()
-        return actionBody(r)
       })
     }),
 

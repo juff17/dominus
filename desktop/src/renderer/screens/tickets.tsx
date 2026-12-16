@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'preact/hooks'
 import { BoardPicker } from './boardpicker.tsx'
 import { CreateTicket, Drafts, useDrafts } from './drafts.tsx'
-import { Automation } from './ticket-automation.tsx'
-import { type Column, ROLE_NAME, type Role, type Rule } from './ticket-model.ts'
+import { type Column, ROLE_NAME, type Role } from './ticket-model.ts'
 import { type Agent, D, act, ago, enc, go, openAgent, opened, useApi, useLive, useNav, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, STATE, Switch, autoFocus, useEscape } from '../ui.tsx'
 import { EnvironmentFacts, EnvironmentMenu, useEnvironments } from './environments.tsx'
@@ -18,7 +17,6 @@ type View = {
   fetch: { state: 'idle' | 'loading' | 'failed'; why?: string; err?: string }
   fetchedAt: number
   board: { id: string; name: string; sprint: { name: string; ends?: string } | null; columns: Column[] } | null
-  rules: Rule[]
   tickets: Ticket[]
 }
 type Drag = { key: string; lane: Ticket['lane']; column: string }
@@ -41,7 +39,7 @@ export function Tickets() {
     return () => clearTimeout(id)
   }, [pending, data])
   if (!data) return <Empty>{error ?? 'Reading the board…'}</Empty>
-  const tab = route.tab === 'automation' || route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
+  const tab = route.tab === 'drafts' || route.tab === 'history' ? route.tab : 'board'
   const inDrafts = tab === 'drafts' || tab === 'history'
   const agentOf = (id: string | null) => (id ? snapshot?.agents.find(a => a.id === id) : undefined)
   const chosen = tab === 'board' ? data.tickets.find(t => t.key === route.id) : undefined
@@ -95,16 +93,11 @@ export function Tickets() {
             <button type="button" role="tab" class="tab" aria-selected={inDrafts} onClick={() => go({ screen: 'tickets', tab: 'drafts' })}>
               Drafts {openDrafts > 0 && <span class="pill">{openDrafts}</span>}
             </button>
-            <button type="button" role="tab" class="tab" aria-selected={tab === 'automation'} onClick={() => go({ screen: 'tickets', tab: 'automation' })}>
-              Automation {data.rules.length > 0 && <span class="pill">{data.rules.length}</span>}
-            </button>
           </div>
         )}
         {data.fetch.state === 'failed' && !data.missing.length && <div class="banner">{data.fetch.err ?? data.fetch.why ?? 'Jira did not answer.'}</div>}
         {data.board && inDrafts ? (
           <Drafts history={tab === 'history'} chosen={route.id} />
-        ) : data.board && tab === 'automation' ? (
-          <Automation columns={data.board.columns} rules={data.rules} saved={reload} />
         ) : data.board ? (
           <div class="stack" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 14, overflow: 'auto' }}>
             {(['unassigned', 'mine'] as const).map(lane => {

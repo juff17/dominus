@@ -44,8 +44,8 @@ after `Repo:`, is the worktree of the ticket's existing branch, which the hub
 found and started you in: it is the branch to review, and the worktree step
 2 wants.
 
-Started on its own on a PR you're asked to review (Settings › PRs ›
-Start on review requests), the prompt is the PR link with `--feedback`, then
+Started on its own on a PR you're asked to review, or one a
+rule in Automations names, the prompt is the PR link with `--feedback`, then
 `Repo:` and a `Worktree:` the hub made detached at the PR's head. That
 session is read-only: editing files, committing and pushing are denied, so
 don't try. Read the code there and propose comments.
@@ -161,7 +161,7 @@ Then ask one AskUserQuestion:
 - The tracker is read only. Never move, edit, assign or comment on the
   ticket.
 - With `--feedback`, change no code. Nothing reaches the PR except comments
-  the user approved, or let you approve in Settings > Approvals.
+  the user approved, or let you approve in Automations.
 - Never push, open a PR, or post a review yourself.
 - Ask every question through AskUserQuestion, unless the user's own
   instructions say otherwise. The session runs in the background, so a

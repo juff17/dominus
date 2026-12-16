@@ -51,7 +51,6 @@ function world(dir: string, clock: { now: number }) {
     skills: () => [],
     cacheFile: join(dir, 'cache.json'),
     linksFile: join(dir, 'links.json'),
-    rulesFile: join(dir, 'rules.json'),
     now: () => clock.now,
     later: () => {},
   }

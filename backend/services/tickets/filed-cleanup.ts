@@ -1,5 +1,6 @@
 import type { Agent } from '../../agents/classify.ts'
 import { type Logger, errorMessage } from '../../core/log.ts'
+import { find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import type { Closable } from '../agents.ts'
 import type { Result } from '../result.ts'
@@ -20,7 +21,7 @@ export type FiledWorld = {
 export async function closeFiledWriters(w: FiledWorld): Promise<void> {
   const due = w.store.all().filter(d => d.closing.length)
   if (!due.length) return
-  if (!w.settings()['hub.closeFiled']) {
+  if (!find(w.settings().automations, 'jira', 'filed', 'draft')) {
     for (const d of due) w.store.put({ ...d, closing: [] })
     return
   }
