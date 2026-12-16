@@ -6,7 +6,7 @@ import { KIND, type Running, STATE_COLOR, STATE_GLYPH } from './monitors.tsx'
 
 const ORDER = { needs: 0, watching: 1, ended: 2 } as const
 
-export function MonitorGroup({ ql }: { ql: string }) {
+export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
   const { snapshot } = useLive()
   const all = useApi<{ monitors: Running[] }>('/v1/monitors').data?.monitors ?? []
   const ownerOf = (m: Running) => snapshot?.agents.find(x => x.id === m.agentId)
@@ -21,7 +21,7 @@ export function MonitorGroup({ ql }: { ql: string }) {
   if (!rows.length) return null
   const live = rows.filter(r => r.m.group !== 'ended').length
   return (
-    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutAtFirst isTail>
+    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutAtFirst isTail first={max}>
       {({ m }) => <MonitorRow key={m.key} m={m} owner={ownerOf(m)} />}
     </SideGroup>
   )

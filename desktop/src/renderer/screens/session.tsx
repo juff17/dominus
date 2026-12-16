@@ -70,7 +70,7 @@ export function Session() {
           if (!rows.length) return null
           return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} max={max} />
         })}
-        <MonitorGroup ql={ql} />
+        <MonitorGroup ql={ql} max={max} />
         <PastGroup past={past} live={live} selected={route.agentId} />
       </aside>
       {shown ? (

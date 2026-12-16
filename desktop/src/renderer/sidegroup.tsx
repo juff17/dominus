@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact'
 import { useState } from 'preact/hooks'
-import { FIRST, countOf, folded } from './fold.ts'
+import { countOf, folded } from './fold.ts'
 
 const keyOf = (id: string) => `dominus.sessions.group.${id}`
 
@@ -16,13 +16,13 @@ type Props<T extends { id: string }> = {
   isSearching: boolean
   isShutAtFirst?: boolean
   isTail?: boolean
-  first?: number
+  first: number
   more?: string
   empty?: string
   children: (row: T) => ComponentChildren
 }
 
-export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, total = rows.length, older, selected, isSearching, isShutAtFirst = false, isTail = false, first = FIRST, more = 'more', empty, children }: Props<T>) {
+export function SideGroup<T extends { id: string }>({ id, name, color, rows, count = rows.length, total = rows.length, older, selected, isSearching, isShutAtFirst = false, isTail = false, first, more = 'more', empty, children }: Props<T>) {
   const [isExpanded, setExpanded] = useState(() => (localStorage.getItem(keyOf(id)) ?? (isShutAtFirst ? 'shut' : 'open')) === 'open')
   const [isAll, setAll] = useState(false)
   const isOpen = isExpanded || isSearching

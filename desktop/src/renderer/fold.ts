@@ -1,4 +1,4 @@
-export const FIRST = 3
+const FIRST = 3
 
 export const groupMax = (isLimited: unknown, max: unknown): number => (isLimited === true && typeof max === 'number' ? max : Number.POSITIVE_INFINITY)
 
