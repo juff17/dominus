@@ -3,6 +3,7 @@ import { type Proposal, cleanProposal } from '../agents/proposals.ts'
 import { parsePrUrl } from '../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
+import { prLabel } from '../core/pr-label.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { By } from './proposals/engine.ts'
@@ -106,7 +107,7 @@ const parse = (v: unknown): SettledApproval[] => records(rec(v).approvals).flatM
 
 const matches = (e: SettledApproval, q: string): boolean => {
   const { work: w } = e
-  return [e.title, e.message, e.body, e.outcome, w.repo, w.mr?.ref, w.mr?.title, w.ticket, w.branch, w.agent, ...e.commits.map(c => c.subject)].some(s => s?.toLowerCase().includes(q))
+  return [e.title, e.message, e.body, e.outcome, w.repo, w.mr?.ref, w.mr && `${prLabel(w.mr.ref)} ${w.mr.title}`, w.ticket, w.branch, w.agent, ...e.commits.map(c => c.subject)].some(s => s?.toLowerCase().includes(q))
 }
 
 export type Opened = { url: string; ticket: string }

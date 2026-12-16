@@ -1,5 +1,6 @@
 import { rec, str } from '../../core/json.ts'
 import { api } from '../../core/forge.ts'
+import { prLabel } from '../../core/pr-label.ts'
 import { type Caller, call, log, parseUrl, proj } from './forge.ts'
 
 export type Headline = { subject: string; action: string; detail: string }
@@ -7,7 +8,7 @@ export type Headline = { subject: string; action: string; detail: string }
 const TICKET = /(?:^|[/_-])([A-Z][A-Z0-9]+-\d+)(?=$|[/_.-])/
 export const ticketIn = (branch: string): string => TICKET.exec(branch)?.[1] ?? ''
 
-export const subjectOf = (branch: string, pr: { repo?: string; ref?: string }): string => ticketIn(branch) || branch || `${pr.repo ?? ''} ${pr.ref ?? ''}`.trim()
+export const subjectOf = (branch: string, pr: { repo?: string; ref?: string }): string => ticketIn(branch) || branch || `${pr.repo ?? ''} ${prLabel(pr.ref ?? '')}`.trim()
 
 export const titleOf = (h: Headline): string => `${h.subject} · ${h.action}${h.detail ? `: ${h.detail}` : ''}`
 
