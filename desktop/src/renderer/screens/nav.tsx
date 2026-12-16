@@ -29,7 +29,7 @@ export function Nav() {
     return (
       <button type="button" key={key} class="link item" aria-current={on ? 'page' : undefined} aria-label={label} title={label} onClick={() => go({ screen: key })} data-screen={key}>
         <Icon d={icon} />
-        {!shut && <span class="grow">{label}</span>}
+        {!shut && <span class="grow ellipsis">{label}</span>}
         {!shut &&
           badges.map(b => (
             <span key={b.tone} class="badge" title={b.label} style={{ background: TONE[b.tone][0], color: TONE[b.tone][1] }}>
