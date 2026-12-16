@@ -39,7 +39,7 @@ export const text = (v: unknown): string => (v === null || v === undefined ? '' 
 
 export function parseUrl(url: string): { repo: Repo; number: number } {
   const parsed = parsePrUrl(url)
-  if (!parsed) throw new ProposeError(422, 'invalid', `Not a PR or MR link: ${url}`, 'prUrl')
+  if (!parsed) throw new ProposeError(422, 'invalid', `Not a PR link: ${url}`, 'prUrl')
   return parsed
 }
 
@@ -82,13 +82,13 @@ export function forgeOf(p: Stored): { repo: Repo; number: number } {
     if (pipe) return { repo: pipe.repo, number: pipe.id }
   }
   const parsed = parsePrUrl(url)
-  if (!parsed) throw new Error('The proposal names no PR or MR; propose it again')
+  if (!parsed) throw new Error('The proposal names no PR; propose it again')
   return parsed
 }
 
 export function prUrlOf(req: Record<string, unknown>): string {
   const url = req.prUrl
-  if (typeof url !== 'string' || !url.trim()) throw new ProposeError(422, 'invalid', 'prUrl must be a GitHub PR or GitLab MR link', 'prUrl')
+  if (typeof url !== 'string' || !url.trim()) throw new ProposeError(422, 'invalid', 'prUrl must be a GitHub or GitLab PR link', 'prUrl')
   return url
 }
 

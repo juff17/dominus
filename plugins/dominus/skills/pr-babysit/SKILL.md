@@ -1,22 +1,22 @@
 ---
 name: pr-babysit
 description: >
-  Babysit a GitHub PR or GitLab MR in the background until it merges: watch
+  Babysit a GitHub or GitLab PR in the background until it merges: watch
   its pipeline (including runs that take hours), flag failed, manual, blocked,
   or stuck jobs, rebase locally whenever the branch falls behind or conflicts,
   and triage new review comments, fixing the obvious ones as local commits.
   Pushes, replies, retries and manual jobs are proposed for the user to
   approve in the desktop app's Approvals. Uses gh or glab, logged in
   with gh auth login / glab auth login. Use when the user wants to babysit, watch,
-  monitor, or keep an eye on a PR or MR, its pipeline or CI, or its review
-  comments. A pipeline with no PR or MR (a branch, a tag, an Actions run or
+  monitor, or keep an eye on a PR, its pipeline or CI, or its review
+  comments. A pipeline with no PR (a branch, a tag, an Actions run or
   pipeline link) is pipeline-watch's.
 license: MIT
 ---
 
-# pr-babysit: watch a PR/MR until it merges
+# pr-babysit: watch a PR until it merges
 
-A watcher polls the PR/MR and runs under the **Monitor** tool, so the
+A watcher polls the PR and runs under the **Monitor** tool, so the
 conversation only hears about changes worth acting on. Do not poll the host
 yourself in a loop.
 
@@ -45,8 +45,7 @@ The watcher and the proposals share this session's id by themselves.
 
 - Never push, merge, or force anything to the remote yourself. A push goes
   out only through the `propose_push` tool (step 6).
-- Commit only in the babysit worktree, on its local `babysit-PR<number>` or
-  `babysit-MR<number>` branch.
+- Commit only in the babysit worktree, on its local `babysit-PR<number>` branch.
 - Never reply to comments except through the `propose_reply` tool. Never
   resolve or react to them.
 - Retry or play jobs, and approve deployments, only through a proposal.
@@ -62,7 +61,7 @@ The watcher and the proposals share this session's id by themselves.
 
 ## 1. Preflight
 
-1. The input is the PR/MR URL. If the user gave none, ask for it.
+1. The input is the PR URL. If the user gave none, ask for it.
 2. The host CLI must be installed: `gh` for GitHub, `glab` for GitLab. If it is
    missing, tell the user to install it and stop:
    [GitHub CLI](https://cli.github.com/), [GitLab CLI](https://gitlab.com/gitlab-org/cli).
@@ -109,9 +108,8 @@ With no `Attach options` line, watch everything until it merges.
 ## 2. Start the watcher
 
 Several babysitters can run on the same repo at once, one per PR. Each one
-works only in its own worktree, on its own local branch, `babysit-PR<number>`
-for a GitHub PR or `babysit-MR<number>` for a GitLab MR, so they never touch
-each other's files or the user's checkout.
+works only in its own worktree, on its own local branch, `babysit-PR<number>`,
+so they never touch each other's files or the user's checkout.
 
 Run this from the user's clone of the repo (or pass `-C <clone>`):
 
@@ -170,8 +168,7 @@ one; it may be the user's or another babysitter's.
    `.claude/worktrees/` to `$(git rev-parse --git-common-dir)/info/exclude`.
    That file is local to the clone, so no tracked file changes.
 3. `git worktree add -b <local> .claude/worktrees/babysit-<number> <head sha>`,
-   where `<local>` is `babysit-PR<number>` on GitHub and `babysit-MR<number>`
-   on GitLab (`babysit-PR42`, `babysit-MR17`).
+   where `<local>` is `babysit-PR<number>` (`babysit-PR42`).
    If that path or branch already exists from an earlier run, check that it
    has no uncommitted changes and no commits outside the PR, then reuse it
    after `git -C <worktree> reset --hard <head sha>`; otherwise ask the user.
@@ -257,7 +254,7 @@ proposed, don't notify at all.
 
 1. Add a note with the `add_note` tool: title `<repo> <ref>`, message
    `<one line: what needs them>`, where `<ref>` is `#<number>` on GitHub and
-   `!<number>` on GitLab. Give `url` the PR or MR link, or the failed job's,
+   `!<number>` on GitLab. Give `url` the PR link, or the failed job's,
    and `detail` one more line the user would want when they open it.
 2. In the chat, write the briefing for that event using
    [references/briefing.md](references/briefing.md).
@@ -270,7 +267,7 @@ give the full briefing of everything not yet reviewed.
 ## 6. Propose actions
 
 Everything that goes out under the user's name is proposed, never run. Every
-tool takes `prUrl`, the PR/MR link.
+tool takes `prUrl`, the PR link.
 
 | Kind | When | Tool and arguments |
 |------|------|--------------------|

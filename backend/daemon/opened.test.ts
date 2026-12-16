@@ -30,7 +30,7 @@ const opened = [
 ]
 const openedBy = (id: string) => (id === 'a1' ? opened : [])
 
-test('a session outside a git repo lists the MRs it opened in the repos below it, and its next proposal is not filed under one of them', () => {
+test('a session outside a git repo lists the PRs it opened in the repos below it, and its next proposal is not filed under one of them', () => {
   const next: Proposal = { id: 'p', kind: 'open', status: 'pending', title: 'p', at: 1, claude_session: 'a1', pr: { forge: 'gitlab', repo: 'docs', ref: 'TB-9-x', number: '' } }
   const ctx = createContext(logger('dominusd'), () => [next])
   ctx.setState({ at: 1, agents: [parent] } as unknown as AgentdState)

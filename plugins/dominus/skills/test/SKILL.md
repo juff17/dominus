@@ -29,7 +29,7 @@ Each track has its own files in `references/`.
 
 ## The prompt
 
-`/dominus:test <ticket link | PR/MR link | branch> [--fix|--feedback]`
+`/dominus:test <ticket link | PR link | branch> [--fix|--feedback]`
 
 Started from the ticket board, the prompt holds the ticket's facts
 (`Ticket:`, `Link:`, `Site:`, `Status:`, `Board:`), then `Repo:` or `Folder:`,

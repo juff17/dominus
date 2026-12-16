@@ -148,7 +148,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
             )}
             {chosen.url && (
               <button type="button" class="b b-line" onClick={() => void D().open.url(chosen.url as string).then(opened)}>
-                {chosen.kind === 'pr' ? `${chosen.forge === 'gl' ? 'MR' : 'PR'} ↗` : 'Open ↗'}
+                {chosen.kind === 'pr' ? 'PR ↗' : 'Open ↗'}
               </button>
             )}
             {chosen.group !== 'ended' && !chosen.standIn && (
@@ -285,7 +285,7 @@ function PrsView({ data }: { data: PrList | null }) {
     setModel(attach.model)
     setEffort(attach.effort)
   }, [attach])
-  if (!data) return <Empty>Reading your PRs and MRs…</Empty>
+  if (!data) return <Empty>Reading your PRs…</Empty>
   const ql = q.toLowerCase()
   const prs = data.prs.filter(p => (whose === 'mine' ? p.mine : p.review) && (!ql || `${p.repo} ${p.number} ${p.title} ${p.head}`.toLowerCase().includes(ql)))
   const chosen = data.prs.filter(p => marked.has(p.url) && !p.monitorKey)
@@ -300,7 +300,7 @@ function PrsView({ data }: { data: PrList | null }) {
   }
   return (
     <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16 }}>
-      <section aria-label="Your PRs and MRs" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <section aria-label="Your PRs" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <Seg label="Whose" value={whose} options={['mine', 'reviewer'] as const} names={{ mine: `Mine ${data.counts.mine}`, reviewer: `Reviewer ${data.counts.reviewer}` }} onChange={setWhose} />
           <Search label="Filter PRs" placeholder="Filter" value={q} onInput={setQ} width={220} />
@@ -372,7 +372,7 @@ function PrsView({ data }: { data: PrList | null }) {
               })}
             </tbody>
           </table>
-          {!prs.length && <Empty>No PRs or MRs here.</Empty>}
+          {!prs.length && <Empty>No PRs here.</Empty>}
         </div>
       </section>
       {chosen.length > 0 && (

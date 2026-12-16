@@ -6,7 +6,7 @@ import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, 
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
-const PR_URL = prop('The GitHub PR or GitLab MR link', { format: 'uri' })
+const PR_URL = prop('The GitHub or GitLab PR link', { format: 'uri' })
 const PIPELINE_URL = prop('The GitLab pipeline or GitHub Actions run link, for a pipeline outside a PR (give it instead of prUrl)', { format: 'uri' })
 const SHA = { pattern: '^[0-9a-f]{7,64}$' }
 const ID = prop('Its id, as the tool that listed it gave it', { pattern: '^[A-Za-z0-9_.-]+$' })
@@ -214,7 +214,7 @@ async function addTodos(args: Args, cx: ToolContext): Promise<ToolResult> {
 export const TOOLS: readonly Tool[] = [
   apiTool('list_agents', 'Every agent Dominus watches: its name, state, lane, folder and branch.', obj({}), OPS.listAgents),
   apiTool('list_monitors', 'The monitors running (PR babysitters, pipeline and log watchers), and their latest events.', obj({}), OPS.listMonitors),
-  apiTool('list_prs', "The user's open PRs and MRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
+  apiTool('list_prs', "The user's open PRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
   apiTool('list_pipelines', 'The pipelines Dominus follows, their stages and gates.', obj({}), OPS.listPipelines),
   apiTool('list_tickets', "The tickets on the user's board.", obj({}), OPS.getTickets),
   ...DRAFT_TOOLS,
@@ -225,7 +225,7 @@ export const TOOLS: readonly Tool[] = [
 
   apiTool(
     'propose_reply',
-    `Propose a reply to a PR or MR review comment.${PROPOSED}`,
+    `Propose a reply to a PR review comment.${PROPOSED}`,
     obj(
       {
         prUrl: PR_URL,
@@ -257,12 +257,12 @@ export const TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'propose_open',
-    `Propose pushing a worktree's branch and opening a PR (GitHub) or MR (GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR or MR is refused: propose_push to that one instead. Refused too, until you fix it and propose again: uncommitted changes, no commits past the default branch, or a remote branch with commits the worktree lacks. The body says what changed and how it was tested, links the ticket when there is one, and follows the repo's PR or MR template when it has one.${PROPOSED}`,
+    `Propose pushing a worktree's branch and opening a PR (GitHub or GitLab) for it against the repo's default branch. Approving it pushes and opens it; never push or open it yourself. Once it's done, its result names the link. A branch that already has an open PR is refused: propose_push to that one instead. Refused too, until you fix it and propose again: uncommitted changes, no commits past the default branch, or a remote branch with commits the worktree lacks. The body says what changed and how it was tested, links the ticket when there is one, and follows the repo's PR template when it has one.${PROPOSED}`,
     obj(
       {
         worktree: prop('Absolute path of the git worktree whose branch is pushed'),
-        title: prop('The PR or MR title, one line'),
-        body: prop('The PR or MR description, in Markdown'),
+        title: prop('The PR title, one line'),
+        body: prop('The PR description, in Markdown'),
         remote: prop('The remote to push to and open it on (default origin)'),
         forge: { type: 'string', enum: ['github', 'gitlab'], description: "Only when the remote's host name doesn't say which it is" },
         checks: { type: 'array', description: 'Local checks you ran, shown in the review', items: obj({ name: prop('The check'), isOk: { type: 'boolean' } }, ['name', 'isOk']) },
@@ -310,7 +310,7 @@ export const TOOLS: readonly Tool[] = [
   ),
   {
     name: 'propose_comment',
-    description: `Propose inline review comments on a PR or MR: every comment of a review in one call, each its own proposal the user approves, edits or rejects on its own. Says for each comment, in order, its proposal id and policy (agent: you may approve it yourself), or why it wasn't proposed; the rest are proposed either way.${PROPOSED}`,
+    description: `Propose inline review comments on a PR: every comment of a review in one call, each its own proposal the user approves, edits or rejects on its own. Says for each comment, in order, its proposal id and policy (agent: you may approve it yourself), or why it wasn't proposed; the rest are proposed either way.${PROPOSED}`,
     inputSchema: obj({ comments: { type: 'array', items: COMMENT, minItems: 1, description: 'The comments, each on one line of the diff' } }, ['comments']),
     isReadOnly: false,
     op: OPS.createProposal,
@@ -318,7 +318,7 @@ export const TOOLS: readonly Tool[] = [
   },
   apiTool(
     'propose_general_comment',
-    `Propose one comment on a PR or MR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment). The user approves, edits or rejects it.${PROPOSED}`,
+    `Propose one comment on a PR as a whole, for a review finding that isn't about one line of the diff (a line's goes through propose_comment). The user approves, edits or rejects it.${PROPOSED}`,
     obj(
       {
         prUrl: PR_URL,

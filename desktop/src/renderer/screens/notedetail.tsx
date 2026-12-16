@@ -6,8 +6,7 @@ import { ICON, Icon, NOTE } from '../ui.tsx'
 export const NOTE_ID = 'note:'
 
 const linkLabel = (url: string): string => {
-  if (url.includes('/merge_requests/')) return 'MR ↗'
-  if (/\/pull\/\d/.test(url)) return 'PR ↗'
+  if (/\/(merge_requests\/|pull\/\d)/.test(url)) return 'PR ↗'
   if (/\/jobs?\/\d/.test(url)) return 'Job ↗'
   if (/\/(actions\/runs|pipelines)\/\d/.test(url)) return 'Pipeline ↗'
   return 'Link ↗'

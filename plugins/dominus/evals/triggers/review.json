@@ -8,7 +8,7 @@
   "should_trigger": true
  },
  {
-  "query": "review ENG-412 before I open the MR",
+  "query": "review ENG-412 before I open the PR",
   "should_trigger": true
  },
  {
@@ -20,7 +20,7 @@
   "should_trigger": true
  },
  {
-  "query": "review this MR for state bugs and tenant leaks: https://gitlab.com/acme/api/-/merge_requests/57",
+  "query": "review this PR for state bugs and tenant leaks: https://gitlab.com/acme/api/-/merge_requests/57",
   "should_trigger": true
  },
  {

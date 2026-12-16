@@ -40,7 +40,7 @@ test('the PR as proposals name it', () => {
   })
   const gl = prInfo('https://gitlab.com/grp/sub/gad/-/merge_requests/91')
   assert.deepEqual([gl.key, gl.forge, gl.repo, gl.ref], ['gitlab.com/grp/sub/gad#91', 'gitlab', 'gad', '!91'])
-  assert.throws(() => prInfo('https://example.com/x'), (e: unknown) => e instanceof ProposeError && e.status === 422 && e.field === 'prUrl' && /Not a PR or MR link/.test(e.message))
+  assert.throws(() => prInfo('https://example.com/x'), (e: unknown) => e instanceof ProposeError && e.status === 422 && e.field === 'prUrl' && /Not a PR link/.test(e.message))
 })
 
 test('the login hint names the host to log in to', () => {

@@ -35,7 +35,7 @@ const PR: Pr = {
   review: true,
   asked: true,
 }
-const MR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platform/api', number: 5, url: 'https://gitlab.example.com/platform/api/-/merge_requests/5' }
+const GL_PR: Pr = { ...PR, forge: 'gl', host: 'gitlab.example.com', repo: 'platform/api', number: 5, url: 'https://gitlab.example.com/platform/api/-/merge_requests/5' }
 const host = (prs: Pr[], more: Partial<HostResult> = {}): HostResult => ({ forge: 'gh', host: 'github.com', me: 'jl', at: NOW, ms: 1, prs, ok: true, ...more }) as HostResult
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
 
@@ -76,7 +76,7 @@ test('due: asked PRs on hosts read this time, none started or busy; not a PR you
 
 test('the PR head to fetch and the worktree it reads in, inside the clone', () => {
   assert.equal(headRef(PR), 'refs/pull/12/head')
-  assert.equal(headRef(MR), 'refs/merge-requests/5/head')
+  assert.equal(headRef(GL_PR), 'refs/merge-requests/5/head')
   assert.equal(reviewWorktree('/c/site', PR), '/c/site/.claude/worktrees/review-pr-12-amy-header')
 })
 

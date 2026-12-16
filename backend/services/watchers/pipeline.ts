@@ -68,7 +68,7 @@ export function parseTarget(input: string, kind?: ForgeKind | null): Target {
   if (gh) return [make('github', host, gh[1]), Number(gh[2]), null]
   const gl = /^(.+?)\/-\/pipelines\/(\d+)(?:\/|$)/.exec(path)
   if (gl) return [make('gitlab', host, gl[1]), Number(gl[2]), null]
-  if (/\/pull\/\d+|\/-\/merge_requests\/\d+/.test(path)) throw new SetupError(`${text} is a PR or MR, not a pipeline: watch it with /pr-babysit, or give its pipeline's URL`)
+  if (/\/pull\/\d+|\/-\/merge_requests\/\d+/.test(path)) throw new SetupError(`${text} is a PR, not a pipeline: watch it with /pr-babysit, or give its pipeline's URL`)
   throw new SetupError(`not a pipeline URL or host/project@ref: ${text}`)
 }
 
@@ -99,7 +99,7 @@ async function newerOnGitHub(forge: GitHub, run: unknown, sha: string): Promise<
 async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string): Promise<string | null> {
   let iid: unknown = MR_REF.exec(ref)?.[1] ?? null
   if (!iid) {
-    const mrs = items((await forge.api(`${forge.proj()}/merge_requests?state=opened&source_branch=${quote(ref)}&per_page=2`)) ?? [], 'merge requests')
+    const mrs = items((await forge.api(`${forge.proj()}/merge_requests?state=opened&source_branch=${quote(ref)}&per_page=2`)) ?? [], 'PRs')
     if (mrs.length !== 1) return null
     iid = need(mrs[0], 'iid')
   }

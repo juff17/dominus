@@ -43,13 +43,12 @@ export const reviewWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 
 export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${pr.forge === 'gh' ? '#' : '!'}${pr.number}`
 
 export function reviewSpec(pr: Pr, clone: string, worktree: string, sha: string, v: Settings): TicketSpec {
-  const what = pr.forge === 'gh' ? 'PR' : 'MR'
   return {
     kind: 'ticket',
     role: Role.Review,
     fix: false,
     url: pr.url,
-    lines: [`Repo: ${clone}`, `Worktree: ${worktree} (detached at the ${what}'s head, ${sha.slice(0, 12)})`],
+    lines: [`Repo: ${clone}`, `Worktree: ${worktree} (detached at the PR's head, ${sha.slice(0, 12)})`],
     hub: [MADE_WORKTREE],
     name: `review ${refOf(pr)}`,
     cwd: worktree,

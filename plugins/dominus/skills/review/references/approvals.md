@@ -31,7 +31,7 @@ Call `propose_comment` once for the whole review, with every comment in its
 `comments` list. Each comment is its own proposal, which the user approves,
 edits or rejects on its own. Each comment takes:
 
-- `prUrl` is the PR or MR link.
+- `prUrl` is the PR link.
 - `path` is the file's path in the repo, as the diff names it.
 - `line` is a line inside the PR's diff. `side: "new"`, the default, counts
   lines in the new file (added or kept lines). `side: "old"` counts lines in
@@ -64,8 +64,7 @@ The user rejects the ones they don't want.
 Some findings aren't about a line: a missing test for the whole change, a
 file the PR should have touched and didn't, a design question about the
 approach. Don't pin those to an arbitrary line. Propose each with
-`propose_general_comment`, which posts on the PR's conversation (GitHub) or
-the MR's (GitLab). It takes `prUrl`, `body` and `context`, written as above,
+`propose_general_comment`, which posts on the PR's conversation. It takes `prUrl`, `body` and `context`, written as above,
 one finding per call. It answers with the proposal's id and policy.
 
 The answer has one line per comment, in the order given:

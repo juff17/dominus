@@ -296,7 +296,7 @@ test('saved comment rules a later version added are skipped, the rest kept', () 
   assert.deepEqual(load(file)['prBabysit.commentRules'], [known])
 })
 
-test('the approvals name order takes each of MR, ticket and branch once, in any order', () => {
+test('the approvals name order takes each of PR, ticket and branch once, in any order', () => {
   const r = row('approvals.groupBy')
   assert.deepEqual(r.default, ['mr', 'ticket', 'branch'])
   assert.equal(valid(r, ['branch', 'mr', 'ticket']), true)

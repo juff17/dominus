@@ -99,7 +99,7 @@ test('a pipeline target: a pipeline or run address, or [host/]project@ref', () =
   assert.equal(targetLabel(parsePipeTarget('https://gitlab.example.com/platform/api/-/pipelines/4512')!), 'platform/api #4512')
 })
 
-test('fetching a GitLab host: each project’s default branch and tags, the newest per ref, and a watched MR’s pipeline', async () => {
+test('fetching a GitLab host: each project’s default branch and tags, the newest per ref, and a watched PR’s pipeline', async () => {
   const h = await client.fetch({
     forge: 'gl',
     host: 'gitlab.example.com',

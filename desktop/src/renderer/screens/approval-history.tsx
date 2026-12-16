@@ -135,7 +135,7 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
         </span>
         {url && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(url).then(opened)}>
-            {url.includes('/merge_requests/') ? 'MR ↗' : 'PR ↗'}
+            PR ↗
           </button>
         )}
         {(agent || ended) && (

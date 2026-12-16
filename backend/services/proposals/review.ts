@@ -15,7 +15,7 @@ async function pinned(cx: Caller, f: Repo, number: number): Promise<Record<strin
   if (f.kind === 'github') return { sha: await headNow(cx, f, number) }
   const refs = rec(rec(await api(call(cx), f, `${proj(f)}/merge_requests/${number}`)).diff_refs)
   const keys = ['base_sha', 'start_sha', 'head_sha'] as const
-  if (!keys.every(k => refs[k])) throw new ProposeError(422, 'forge-failed', 'GitLab gave no diff refs for the MR; try again once its diff is ready')
+  if (!keys.every(k => refs[k])) throw new ProposeError(422, 'forge-failed', 'GitLab gave no diff refs for the PR; try again once its diff is ready')
   return { sha: refs.head_sha, refs: Object.fromEntries(keys.map(k => [k, refs[k]])) }
 }
 
@@ -146,7 +146,7 @@ async function runComment(p: Stored, cx: Sender): Promise<Ran> {
     await send(cx, f, `repos/${f.project}/pulls/${number}/comments`, 'POST', { body, commit_id: c.sha, path: c.path, side: c.side }, { line: c.line })
   } else {
     const refs = rec(c.refs)
-    if (!refs.head_sha) throw new Error("The proposal names no version of the MR's diff; propose the comment again")
+    if (!refs.head_sha) throw new Error("The proposal names no version of the PR's diff; propose the comment again")
     const line = c.side === 'RIGHT' ? 'new_line' : 'old_line'
     const kept = Array.isArray(c.lines) && c.lines.length ? c.lines : null
     const position = {
@@ -192,8 +192,7 @@ export function buildGeneral(req: Record<string, unknown>) {
   if (context !== undefined && context !== null && typeof context !== 'string') throw invalid('context must be text', 'context')
   const pr = prInfo(url)
   const digest = createHash('sha256').update(body, 'utf8').digest('hex').slice(0, 12)
-  const what = pr.forge === 'gitlab' ? 'MR' : 'PR'
-  return { kind: 'general', title: `Comment on the ${what}`, key: `general:${digest}`, pr, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
+  return { kind: 'general', title: 'Comment on the PR', key: `general:${digest}`, pr, body, ...(context ? { context } : {}), where: `${pr.repo} ${pr.ref}` }
 }
 
 async function runGeneral(p: Stored, cx: Sender): Promise<Ran> {

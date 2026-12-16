@@ -288,7 +288,7 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
     route('POST', '/v1/monitors/pr', 'spawn', async req => {
       const o = objectBody(await req.body())
       const urls = strings(o, 'prUrls')
-      if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR or MR')
+      if (!urls?.length) throw invalid('prUrls', 'prUrls must name at least one PR')
       const all = m.data.hosts.flatMap(h => h.prs)
       const found = urls.map(u => {
         const pr = all.find(p => sameUrl(p.url) === sameUrl(u))

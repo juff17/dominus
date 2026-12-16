@@ -31,7 +31,7 @@ function watch(answers: Record<string, unknown[]>, file = newFile()) {
   return { w, calls }
 }
 
-test('reads the state of a GitHub PR and a GitLab MR', () => {
+test('reads the state of a GitHub and a GitLab PR', () => {
   assert.equal(stateOf('gh', { state: 'closed', merged: true }), 'merged')
   assert.equal(stateOf('gh', { state: 'closed', merged_at: '2026-12-01T00:00:00Z' }), 'merged')
   assert.equal(stateOf('gh', { state: 'closed', merged: false }), 'closed')

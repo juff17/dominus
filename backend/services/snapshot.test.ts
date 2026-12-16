@@ -49,7 +49,7 @@ test("each agent carries the PRs its prsOf finds, and none without one", () => {
   assert.deepEqual(buildSnapshot(state, () => [], 0).agents[0].prs, [])
 })
 
-test('each proposal names its work: the MR from the agent PR list, the ticket from the branch, and the worktree', () => {
+test('each proposal names its work: the PR from the agent PR list, the ticket from the branch, and the worktree', () => {
   const agent = { id: 'a1', title: 'TB-80 ticket agent', repo: '/r/dominus', worktree: '/r/dominus/.claude/worktrees/TB-80-names', cwd: '/r/dominus', branch: 'TB-80-names', pane: null, monitors: [], state: 'idle' } as unknown as import('../agents/classify.ts').Agent
   const state = { at: 1, agents: [agent] } as unknown as import('../agents/tick.ts').AgentdState
   const found = [{ forge: 'gh' as const, host: 'github.com', repo: 'o/dominus', number: 42, url: 'https://github.com/o/dominus/pull/42', title: 'Clearer names', ref: '#42' }]

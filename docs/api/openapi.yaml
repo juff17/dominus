@@ -1090,7 +1090,7 @@ paths:
     post:
       operationId: startPrMonitors
       x-scope: spawn
-      summary: Babysit one or more PRs and MRs from the list
+      summary: Babysit one or more PRs from the list
       tags: [Monitors]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
       requestBody:
@@ -1169,7 +1169,7 @@ paths:
     get:
       operationId: listPrs
       x-scope: read
-      summary: Your PRs and MRs, and those waiting for your review, on every host
+      summary: Your PRs, and those waiting for your review, on every host
       description: |
         As dominusd last read them. It reads each forge's again on its own,
         every Settings › GitHub or GitLab interval (monitors.githubPoll,
@@ -1183,7 +1183,7 @@ paths:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '200':
-          description: The PRs and MRs
+          description: The PRs
           content:
             application/json:
               schema: { $ref: '#/components/schemas/PrList' }
@@ -1192,7 +1192,7 @@ paths:
     post:
       operationId: refreshPrs
       x-scope: act
-      summary: Fetch PRs, MRs and pipelines from every host again
+      summary: Fetch PRs and pipelines from every host again
       tags: [Forge]
       parameters: [{ $ref: '#/components/parameters/Wait' }]
       responses:
@@ -2656,7 +2656,7 @@ components:
         toReview: { type: integer, minimum: 1, description: "In Done with this many changed files not yet marked Viewed; left out otherwise" }
         prs:
           type: array
-          description: "The open PRs and MRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, and those it opened through Approvals, in any repo, lowest number first"
+          description: "The open PRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, and those it opened through Approvals, in any repo, lowest number first"
           items: { $ref: '#/components/schemas/AgentPr' }
 
     AgentPr:
@@ -2669,7 +2669,7 @@ components:
         number: { type: integer }
         url: { type: string }
         title: { type: string }
-        ref: { type: string, description: "#123 for a GitHub PR, !45 for a GitLab MR" }
+        ref: { type: string, description: "#123 on GitHub, !45 on GitLab" }
 
     Monitor:
       type: object
@@ -2764,7 +2764,7 @@ components:
     PrLink:
       type: string
       format: uri
-      description: A GitHub PR or GitLab MR link
+      description: A GitHub or GitLab PR link
       example: https://gitlab.example.com/acme/api/-/merge_requests/412
 
     PipelineLink:
@@ -2824,7 +2824,7 @@ components:
     OpenProposal:
       type: object
       description: >-
-        Push a worktree's branch and open a PR (GitHub) or MR (GitLab) for it
+        Push a worktree's branch and open a PR (GitHub or GitLab) for it
         against the repo's default branch. Refused when the branch already has
         an open one: propose a push to that instead.
       required: [kind, worktree, title, body]
@@ -2832,8 +2832,8 @@ components:
       properties:
         kind: { const: open }
         worktree: { type: string, description: Absolute path of the git worktree whose branch is pushed }
-        title: { type: string, minLength: 1, maxLength: 255, description: The PR or MR title, one line }
-        body: { type: string, minLength: 1, description: 'The PR or MR description, in Markdown. You may edit it before approving' }
+        title: { type: string, minLength: 1, maxLength: 255, description: The PR title, one line }
+        body: { type: string, minLength: 1, description: 'The PR description, in Markdown. You may edit it before approving' }
         remote: { type: string, default: origin, description: The remote to push to and open it on }
         forge: { type: string, enum: [github, gitlab], description: Only when the remote's host name doesn't say which it is }
         checks:
@@ -2892,7 +2892,7 @@ components:
 
     GeneralProposal:
       type: object
-      description: A review comment on the PR or MR as a whole, for a finding no one line holds. Posted on the PR's conversation (GitHub) or as an MR note (GitLab). Always asks.
+      description: A review comment on the PR as a whole, for a finding no one line holds. Posted on the PR's conversation (GitHub) or as a PR note (GitLab). Always asks.
       required: [kind, prUrl, body]
       additionalProperties: false
       properties:
@@ -2976,7 +2976,7 @@ components:
             The title in parts. subject is the ticket key in the branch's
             name, else the branch, else the PR; action says what it does (a
             push's says why: Rebase, Fix CI, Address review, Push); ref is
-            the PR's or MR's (#3, !128), '' for a Jira ticket. Null on a
+            the PR's (#3, !128), '' for a Jira ticket. Null on a
             proposal made before headlines.
           required: [subject, action, detail, ref]
           properties:
@@ -3066,7 +3066,7 @@ components:
               properties:
                 path: { type: string }
                 line: { type: integer }
-                url: { type: ['string', 'null'], description: "The comment's line in the PR's or MR's diff on the web (its file, for a GitLab line the change added or removed)" }
+                url: { type: ['string', 'null'], description: "The comment's line in the PR's diff on the web (its file, for a GitLab line the change added or removed)" }
                 around:
                   type: array
                   description: The diff lines around the comment, up to three either side within its hunk, as read when it was proposed; absent when they could not be read
@@ -3106,7 +3106,7 @@ components:
                 checks: { type: array }
             open:
               type: ['object', 'null']
-              description: An open's PR or MR, whose push is in `push`. Its diff starts at `from`, where the branch left `base`
+              description: An open's PR, whose push is in `push`. Its diff starts at `from`, where the branch left `base`
               required: [title, base, from]
               properties:
                 title: { type: string }
@@ -3774,7 +3774,7 @@ components:
               url: { type: [string, 'null'], description: The ticket's page, null when .env names no site }
         opened:
           type: object
-          description: The tickets named by the branches of the PRs and MRs each listed agent opened through Approvals, by agent id, leaving out the one in sessions
+          description: The tickets named by the branches of the PRs each listed agent opened through Approvals, by agent id, leaving out the one in sessions
           additionalProperties:
             type: array
             items:

@@ -33,7 +33,7 @@ test('a GitHub PR matches when its repo is a remote of the checkout and its head
   assert.equal(got[0].url, 'https://github.com/jl/app/pull/9')
 })
 
-test('a GitLab MR matches and is named with a !', () => {
+test('a GitLab PR matches and is named with a !', () => {
   const got = prsOfAgent({ cwd: '/r/api', branch: 'TB-2-feat' }, hosts, remotesFor({ '/r/api': ['gitlab.example.com/platform/api'] }))
   assert.deepEqual(
     got.map(p => p.ref),

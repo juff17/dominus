@@ -315,7 +315,7 @@ function OpenList({ a, tickets, ended }: { a: Agent; tickets: TicketOf[]; ended:
       {tickets.map(({ key, url }) => url && <OpenRow key={key} icon={ICON.tickets} label={key} end="Jira ↗" name={`Open ${key} in Jira`} onClick={() => void D().open.url(url).then(opened)} />)}
       {(a.prs ?? []).map(p => {
         const isGitlab = p.forge === 'gl'
-        const what = `${isGitlab ? 'MR' : 'PR'} ${p.ref}${hasManyRepos ? ` · ${p.repo.split('/').at(-1)}` : ''}`
+        const what = `PR ${p.ref}${hasManyRepos ? ` · ${p.repo.split('/').at(-1)}` : ''}`
         return <OpenRow key={p.url} testId="session-pr" icon={ICON.pr} label={what} end={isGitlab ? 'GitLab ↗' : 'GitHub ↗'} name={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => void D().open.url(p.url).then(opened)} />
       })}
       <OpenRow icon={ICON.code} label="Editor" onClick={() => void D().open.editor(a.cwd).then(opened)} />
