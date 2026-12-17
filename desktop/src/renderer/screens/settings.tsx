@@ -3,6 +3,7 @@ import { act, ask, call, enc, go, messageOf, say, useApi, useNav } from '../api.
 import { Chevron, Empty, Pick, Search, Switch } from '../ui.tsx'
 import { JiraLoginRow } from './jira.tsx'
 import { ForgeLoginRow } from './logins.tsx'
+import { FolderField } from './folderfield.tsx'
 import { EnvironmentsPanel } from './environments.tsx'
 import { moveRule } from '../rules.ts'
 import { BoardPicker, loadBoards } from './boardpicker.tsx'
@@ -23,6 +24,7 @@ type Row = {
   max?: number
   unit?: string
   empty?: string
+  dir?: boolean
   default?: unknown
   value?: unknown
   prompt?: string
@@ -217,6 +219,18 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
   if (r.type === 'list' || r.type === 'hosts') return <ListControl r={r} label={label} change={change} />
   if (r.type === 'order' && r.choices) return <OrderControl label={label} choices={r.choices} value={r.value} change={change} />
   const isList = Array.isArray(r.default)
+  const put = (v: unknown) => {
+    if (same(v, r.value)) return
+    void change(v).then(took => {
+      if (!took) setText(asText(r.value))
+    })
+  }
+  if (r.dir)
+    return (
+      <div style={{ width: 300, maxWidth: '100%' }}>
+        <FolderField label={label} placeholder={r.empty} value={text} onChange={setText} onDone={put} />
+      </div>
+    )
   const save = () => {
     const v = isList ? text.split(',').map(s => s.trim()).filter(Boolean) : r.type === 'number' ? (r.none && text.trim() === '' ? 0 : Number(text)) : text
     if (r.type === 'number' && ((text.trim() === '' && !r.none) || !Number.isFinite(v))) {
@@ -224,10 +238,7 @@ function Control({ r, change }: { r: Row; change: (v: unknown) => Promise<boolea
       setText(asText(r.value))
       return
     }
-    if (!same(v, r.value))
-      void change(v).then(took => {
-        if (!took) setText(asText(r.value))
-      })
+    put(v)
   }
   return (
     <form

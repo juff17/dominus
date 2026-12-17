@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, currentNav, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
+import { FolderField } from './folderfield.tsx'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { Empty, Pick, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
@@ -586,7 +587,6 @@ function LogsView() {
   useEffect(() => {
     if (!folder) setFolder(snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? folders.data?.folders[0]?.path ?? '')
   }, [folders.data, snapshot])
-  const [draft, setDraft] = useState<string | null>(null)
   const src = useApi<Sources>(folder ? `/v1/logs/sources?folder=${enc(folder)}` : null)
   const [env, setEnv] = useState('')
   const [source, setSource] = useState<Sources['sources'][number]['id'] | ''>('')
@@ -621,7 +621,7 @@ function LogsView() {
       <form aria-label="New log watcher" onSubmit={e => e.preventDefault()} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span class="lbl">Folder</span>
-          <input aria-label="Folder" class="field mono" value={draft ?? home(folder)} onInput={e => setDraft((e.target as HTMLInputElement).value)} onBlur={() => draft !== null && (setFolder(draft), setDraft(null))} style={{ outline: 'none', fontSize: 12.5 }} />
+          <FolderField label="Folder" value={home(folder)} onDone={setFolder} />
         </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <span class="lbl">Environment</span>

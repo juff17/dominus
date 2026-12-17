@@ -205,6 +205,13 @@ test('Environments always has local: typed without it, it goes first; a saved li
   assert.equal(valid(envs, ['local']), true)
 })
 
+test('a folder setting takes ~ itself, and a program setting does not', () => {
+  assert.equal(valid(row('general.folder'), '~'), true)
+  assert.equal(valid(row('general.folder'), '~/work'), true)
+  assert.equal(valid(row('general.folder'), 'work'), false)
+  assert.equal(valid(row('terminal.path'), '~'), false)
+})
+
 test('Reset to defaults clears every setting and keeps a key that is not one; a broken file is replaced', () => {
   const file = fresh()
   writeFileSync(file, JSON.stringify({ 'general.folder': '~/work', 'todo.keepDone': 3, 'todo.handoff.defaultRepo': '~/a', 'future.key': 1 }))

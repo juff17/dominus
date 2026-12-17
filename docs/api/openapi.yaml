@@ -758,6 +758,38 @@ paths:
                           brings: { $ref: '#/components/schemas/Brings' }
                     description: Set when Claude Code would refuse to start here until you trust it
 
+  /v1/folders/inside:
+    get:
+      operationId: listFoldersInside
+      x-scope: read
+      summary: The folders directly inside one, by name, for the fields that pick a folder
+      tags: [Agents]
+      parameters:
+        - { in: query, name: path, required: true, schema: { type: string }, description: 'The folder, absolute or starting with ~' }
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The folders inside
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, exists, isReadable, folders]
+                properties:
+                  path: { type: string }
+                  exists: { type: boolean }
+                  isReadable: { type: boolean }
+                  folders:
+                    type: array
+                    items:
+                      type: object
+                      required: [name, isRepoRoot, hasFolders]
+                      properties:
+                        name: { type: string, description: Hidden folders are included }
+                        isRepoRoot: { type: boolean, description: Whether it holds .git itself }
+                        hasFolders: { type: boolean, description: 'Whether it holds a folder, hidden ones left out' }
+
   /v1/repos:
     get:
       operationId: listRepos
