@@ -191,6 +191,45 @@ test('only the lines in sight are drawn, however many there are', async () => {
   assert.ok((await page.locator('.log-line').count()) < 140, String(await page.locator('.log-line').count()))
 })
 
+test('1,000 lines a second: the newest line shows at once, none is drawn twice, and frames stay smooth', async () => {
+  flood(1, 'before')
+  await open(BUSY)
+  const SECONDS = 6
+  await page.evaluate(() => {
+    window.gaps = []
+    let last = performance.now()
+    const tick = now => {
+      window.gaps.push(now - last)
+      last = now
+      window.frame = requestAnimationFrame(tick)
+    }
+    window.frame = requestAnimationFrame(tick)
+  })
+  const began = Date.now()
+  let n = 0
+  while (n < SECONDS * 1000) {
+    const due = Math.min(SECONDS * 1000, Date.now() - began)
+    const now = Date.now()
+    const batch = []
+    for (; n < due; n++) batch.push(`level=info msg="speed ${n}" job.id=${n} grid=2x2`)
+    if (batch.length) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', now, batch.join(`\n${new Date(now).toISOString().slice(0, -1)}000000Z `))
+    await new Promise(r => setTimeout(r, 20))
+  }
+  const wrote = Date.now() - began
+  await line(`speed ${n - 1} `).waitFor()
+  const lag = Date.now() - began - wrote
+  const gaps = await page.evaluate(() => {
+    cancelAnimationFrame(window.frame)
+    return window.gaps.sort((a, b) => a - b)
+  })
+  const at = p => Math.round(gaps[Math.floor((gaps.length - 1) * p)])
+  assert.ok(lag < 2000, `the last line showed ${lag} ms late`)
+  assert.ok(at(0.95) < 100, `p95 frame ${at(0.95)} ms`)
+  assert.ok(await page.locator('.log-line').count() < 200)
+  const refs = await page.locator('.log-line').evaluateAll(all => all.map(e => e.dataset.ref))
+  assert.equal(new Set(refs).size, refs.length)
+})
+
 test('two streams side by side: pick the second, lines share a clock, lines from both can be picked, and one closes', async () => {
   await open(WORKER)
   await button('Open a second stream beside this one').click()
