@@ -98,7 +98,7 @@ function createWindow(): void {
   })
   win.webContents.on('did-start-loading', () => pty.closeAll())
   win.webContents.on('render-process-gone', () => pty.closeAll())
-  void win.loadFile(join(HERE, 'index.html'))
+  void win.loadFile(join(HERE, 'index.html'), { hash: load()['general.homePage'] })
 }
 
 const send = (channel: string, ...args: unknown[]) => {

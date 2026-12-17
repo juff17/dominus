@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
+import { HOME, type PageId } from '../../../backend/settings/pages.ts'
 import type { Dominus } from '../preload.ts'
 import { backTo, sessionLeft } from './lastsession.ts'
 import { outcomeOf } from './outcome.ts'
@@ -353,10 +354,10 @@ export function useSetting(key: string): unknown {
   return data?.sections.flatMap(x => x.rows).find(r => r.key === key)?.value
 }
 
-export type Screen = 'board' | 'session' | 'monitors' | 'approvals' | 'tickets' | 'todo' | 'diagrams' | 'automations' | 'settings'
+export type Screen = PageId | 'settings'
 export type Route = { screen: Screen; agentId?: string; tab?: string; id?: string; isReturn?: boolean }
 type Nav = { route: Route; dialog: null | 'newAgent' | 'palette' | 'releaseNotes'; newAgent: { folder?: string; prompt?: string } | null; sidebar: 'open' | 'shut'; opened: number; lastAgent: string | null; lastSession?: string }
-let nav: Nav = { route: { screen: 'board' }, dialog: null, newAgent: null, sidebar: 'shut', opened: 0, lastAgent: null }
+let nav: Nav = { route: { screen: HOME }, dialog: null, newAgent: null, sidebar: 'shut', opened: 0, lastAgent: null }
 const navListeners = new Set<() => void>()
 const setNav = (next: Partial<Nav>) => {
   nav = { ...nav, ...next }

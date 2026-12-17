@@ -140,7 +140,7 @@ test('another board’s rules are kept when this board’s change', async () => 
 
 test('the settings API neither shows the rules nor changes or resets them', async () => {
   const { json } = await call('GET', '/v1/settings')
-  assert.ok(!JSON.stringify(json).includes('"automations'))
+  assert.doesNotMatch(JSON.stringify(json), /"key":"automations/)
   for (const key of ['automations', 'automations.people']) {
     await assert.rejects(call('PATCH', '/v1/settings', { [key]: [] }), refused(422, /No setting/))
     await assert.rejects(call('DELETE', `/v1/settings/${key}`), refused(404, /No setting/))

@@ -1,3 +1,4 @@
+import { PAGES } from '../../../../backend/settings/pages.ts'
 import { GEAR, artPath } from '../../gear.ts'
 import { type Screen, act, go, openDialog, openWhenListed, toggleSidebar, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { useRef, useState } from 'preact/hooks'
@@ -15,6 +16,8 @@ const TONE: Record<Tone, [string, string]> = {
   note: [NOTE.badge, NOTE.color],
   grey: ['var(--surface0)', 'var(--subtext0)'],
 }
+const GROUPS = [...new Set(PAGES.map(p => p.group))]
+const count = (text: string | number | undefined, tone: Tone = 'grey'): Badge[] => (text ? [{ text, tone }] : [])
 
 export function Nav() {
   const { snapshot, isUp } = useLive()
@@ -23,40 +26,31 @@ export function Nav() {
   const c = snapshot?.counts
   const todoOpen = useTodoCount()
   const draftsReady = useUnseenDrafts()
-  const item = (key: Screen, label: string, icon: string, badge: string, tone: Tone = 'grey', more: Badge[] = []) => {
+  const badges: Partial<Record<Screen, Badge[]>> = {
+    board: count(c?.needs ? `▲ ${c.needs}` : '', 'peach'),
+    session: count(snapshot?.agents.filter(a => a.lane !== null).length),
+    monitors: count(c?.watching ? `◉ ${c.watching}` : '', 'rose'),
+    approvals: [...count(c?.proposals, 'peach'), ...(c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note' as const, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
+    tickets: count(draftsReady, 'note'),
+    todo: count(todoOpen),
+  }
+  const item = (key: Screen, label: string) => {
     const on = route.screen === key
-    const badges = [...(badge ? [{ text: badge, tone }] : []), ...more]
+    const own = badges[key] ?? []
     return (
       <button type="button" key={key} class="link item" aria-current={on ? 'page' : undefined} aria-label={label} title={label} onClick={() => go({ screen: key })} data-screen={key}>
-        <Icon d={icon} />
+        <Icon d={ICON[key]} />
         {!shut && <span class="grow ellipsis">{label}</span>}
         {!shut &&
-          badges.map(b => (
+          own.map(b => (
             <span key={b.tone} class="badge" title={b.label} style={{ background: TONE[b.tone][0], color: TONE[b.tone][1] }}>
               {b.text}
             </span>
           ))}
-        {shut && badges.map((b, i) => <span key={b.tone} class="dot" aria-hidden="true" style={{ background: TONE[b.tone][1], right: 10 + i * 9 }} />)}
+        {shut && own.map((b, i) => <span key={b.tone} class="dot" aria-hidden="true" style={{ background: TONE[b.tone][1], right: 10 + i * 9 }} />)}
       </button>
     )
   }
-  const groups: [string, ReturnType<typeof item>[]][] = [
-    [
-      'AGENTS',
-      [
-        item('board', 'Board', ICON.board, c?.needs ? `▲ ${c.needs}` : '', 'peach'),
-        item('session', 'Sessions', ICON.session, snapshot ? String(snapshot.agents.filter(a => a.lane !== null).length || '') : ''),
-      ],
-    ],
-    [
-      'WATCH',
-      [
-        item('monitors', 'Monitors', ICON.monitors, c?.watching ? `◉ ${c.watching}` : '', 'rose'),
-        item('approvals', 'Approvals', ICON.approvals, c?.proposals ? String(c.proposals) : '', 'peach', c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note', label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : []),
-      ],
-    ],
-    ['WORK', [item('tickets', 'Tickets', ICON.tickets, draftsReady ? String(draftsReady) : '', 'note'), item('todo', 'Todo', ICON.todo, todoOpen ? String(todoOpen) : ''), item('diagrams', 'Diagrams', ICON.diagrams, ''), item('automations', 'Automations', ICON.automations, '')]],
-  ]
   return (
     <nav aria-label="Dominus" class={`nav ${shut ? 'shut' : 'open'}`}>
       <div class="brand">
@@ -90,14 +84,14 @@ export function Nav() {
         </button>
         <NewSession shut={shut} />
       </div>
-      {groups.map(([name, items]) => (
+      {GROUPS.map(name => (
         <div key={name} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
           {shut ? <span class="rule" aria-hidden="true" /> : <span class="group-name">{name}</span>}
-          {items}
+          {PAGES.filter(p => p.group === name).map(p => item(p.id, p.label))}
         </div>
       ))}
       <div style={{ flex: 1 }} />
-      {item('settings', 'Settings', ICON.settings, '')}
+      {item('settings', 'Settings')}
     </nav>
   )
 }

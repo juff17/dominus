@@ -4,6 +4,7 @@ import { EFFORTS, FILER_MODELS, MODEL_IDS, type ModelId } from './models.ts'
 import { type Section, type SectionGroup, type SectionRow, type SectionWords, T, bool, choice, data, define, file, flags, head, hosts, isSetting, list, login, number, order, picker, prompt, skill, textRow } from './rows.ts'
 import { type Person, type Rule, SEEDS, isPeople, isRules, peopleOf, rulesOf } from './automations.ts'
 import { HUB_PLUGIN } from '../core/hub-skills.ts'
+import { HOME, PAGES } from './pages.ts'
 
 export const MODEL = ['default', ...MODEL_IDS] as const
 export const MODE = ['default', 'auto', 'acceptEdits', 'plan'] as const
@@ -26,6 +27,8 @@ const CLOUD_ID = /^[\w-]{8,64}$/
 
 const DEFINED = [
   define('general', 'app', [
+    head('startup'),
+    choice('general.homePage', PAGES.map(p => [p.id, p.label] as const), HOME),
     head('folders'),
     file('general.folder', { dir: true }),
     head('sandbox'),

@@ -11,6 +11,7 @@
         "name": "General",
         "where": "What every part of Dominus shares",
         "heads": {
+          "startup": "Startup",
           "folders": "Folders",
           "sandbox": "Sandbox",
           "appearance": "Appearance"
@@ -208,6 +209,10 @@
           "gruvbox-dark": "Gruvbox Dark",
           "solarized-dark": "Solarized Dark"
         }
+      },
+      "general.homePage": {
+        "label": "Home page",
+        "sub": "The page the desktop app opens on"
       },
       "general.folder": {
         "label": "Default folder",
