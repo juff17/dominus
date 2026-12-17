@@ -109,6 +109,14 @@ test('a deployment can never be set to anything but ask', () => {
   assert.equal(ruleOf({ ...deploy, isOn: false }), null)
 })
 
+test('posting a Jira comment asks at first, can be the agent’s call or automatic, and is never off', () => {
+  const post = SEEDS.find(r => r.id === 'jira-comment-rest-post')!
+  assert.equal(post.gate, 'ask')
+  for (const gate of ['agent', 'auto']) assert.ok(ruleOf({ ...post, gate }), gate)
+  assert.equal(ruleOf({ ...post, isOn: false }), null)
+  assert.deepEqual(rulesOf(SEEDS.filter(r => r !== post)), SEEDS)
+})
+
 test('deleting unsaved work can be automatic but never the agent’s call', () => {
   const unsaved = SEEDS.find(r => r.id === 'sessions-ends-unsaved-remove')!
   assert.ok(ruleOf({ ...unsaved, gate: 'auto' }))

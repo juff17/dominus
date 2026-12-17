@@ -1,5 +1,5 @@
 import { isRecord, rec, str } from '../../core/json.ts'
-import { type ForgeApp, type Gate, type Place, type Rule, byPerson, byRepo, find, live, sameRepo } from '../../settings/automations.ts'
+import { type ForgeApp, type Gate, type Place, REST, type Rule, byPerson, byRepo, find, live, sameRepo } from '../../settings/automations.ts'
 
 export type Policy = Gate | 'off'
 
@@ -70,6 +70,8 @@ export function decide(p: Sent, rules: readonly Rule[]): Decision {
       return pr.isPipeline === true ? ASKS : offOr(find(rules, app, 'manual', 'pr'), { app, event: 'manual' })
     case 'move':
       return offOr(find(rules, app, 'pushed', 'local'), { app, event: 'pushed' })
+    case 'jira':
+      return decided([find(rules, 'jira', 'comment', REST)])
     case 'worktree':
       return decided([find(rules, 'sessions', 'ends', 'unsaved')])
     default:

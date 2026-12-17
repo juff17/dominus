@@ -69,11 +69,14 @@ the findings stay in `report.md` and the chat.
    - `images` are the screenshots' absolute paths in the run folder, in the
      order the comment names them.
 
-   Keep the answer's `id`. When its `policy` is `agent`, the user has let
-   you approve Jira comments yourself with `approve_my_proposal`. Read the
-   comment once more first, and never use it on one they rejected.
-3. Ask one AskUserQuestion: header "Jira", question "The Jira comment for
-   <KEY> is waiting for your approval. Done?", options "Done", "Stop". Then read the
+   Keep the answer's `id` and act on its `policy`, the user's rule for Jira
+   comments. `ask` means it waits for the user. `agent` means they let you
+   approve it yourself with `approve_my_proposal`: read the comment once
+   more first, and never use it on one they rejected. `auto` means it's
+   being posted already: hear how it went with `wait_for_proposal`.
+3. While it waits for the user, ask one AskUserQuestion: header "Jira",
+   question "The Jira comment for <KEY> is waiting for your approval.
+   Done?", options "Done", "Stop". Whatever the policy, then read the
    proposal with the `get_proposal` tool and act on its `status`.
 
    | `status` | Do |
@@ -84,5 +87,5 @@ the findings stay in `report.md` and the chat.
    | `pending` | It's still waiting. Say so in the report and leave it |
 
 Propose one comment, whole. Never post to the ticket yourself, through the
-Atlassian MCP, `curl` or a script: what goes up is only ever the text the user
-approved, posted by the hub.
+Atlassian MCP, `curl` or a script: what goes up is only ever the text you
+proposed, approved by the user or their rule and posted by the hub.
