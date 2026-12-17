@@ -46,6 +46,12 @@ function toSession(v: unknown): Session | null {
   }
 }
 
+export function launchPrompt(claudeDir: string, jobId: string | undefined): string {
+  if (!jobId) return ''
+  const job = readJsonFile(join(claudeDir, 'jobs', jobId, 'state.json'), onceLogger(log), 'job file unreadable')
+  return isRecord(job) ? str(job.intent) : ''
+}
+
 const lastGood = new Map<string, { s: Session; at: number }>()
 const HALF_WRITTEN_MS = 3000
 

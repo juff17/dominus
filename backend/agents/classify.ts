@@ -249,6 +249,7 @@ function sessionMonitors(t: Transcript, context: MonitorContext): Monitor[] {
 export type ClassifyInput = {
   session: Session
   t: Transcript
+  launched?: string
   subs?: Subagent[]
   pane?: Pane | null
   reviewedAt?: number
@@ -258,7 +259,7 @@ export type ClassifyInput = {
   now?: number
 }
 
-export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
+export function classify({ session, t, launched = '', subs = [], pane = null, reviewedAt = 0, review = null, alive = () => null, stopped = new Set(), now = Date.now() }: ClassifyInput): Agent {
   const { repo, worktree } = repoOf(session.cwd)
   const status = statusOf(session)
   const stateSince = session.statusUpdatedAt ?? session.startedAt ?? 0
@@ -266,7 +267,8 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, r
     status === 'waiting' ? waiting(session, t, subs, stateSince) : status === 'busy' ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
   const bg = session.kind === 'bg' || session.kind === 'background'
-  const watcher = startedToWatch(t.startPrompt?.text)
+  const start = t.startPrompt?.text ?? launched
+  const watcher = startedToWatch(start)
   return {
     id: session.sessionId,
     pid: session.pid,
@@ -282,7 +284,7 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, r
     cmd: act.cmd,
     since: act.since,
     stateSince,
-    prompt: promptLine((watcher ? t.startPrompt : t.prompt)?.text),
+    prompt: promptLine(watcher ? start : t.prompt?.text),
     ctx: t.ctx,
     model: t.model,
     jobId: session.jobId ?? null,
