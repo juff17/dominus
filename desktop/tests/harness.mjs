@@ -25,9 +25,7 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
   let pid
   let page
   let stderr = ''
-  try {
-    prepare(w)
-    d = await w.dominusd()
+  const start = async () => {
     const display = isHeadless ? ['--ozone-platform=headless', '--disable-gpu', '--ozone-override-screen-size=1600,1000'] : []
     app = await _electron.launch({
       executablePath: join(APP, 'node_modules', 'electron', 'dist', 'electron'),
@@ -43,6 +41,11 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     page.on('pageerror', e => console.error('page error', e))
     page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
     await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
+  }
+  try {
+    prepare(w)
+    d = await w.dominusd()
+    await start()
   } catch (err) {
     console.error(`the app did not start: ${err?.stack ?? err}\nelectron stderr:\n${stderr.slice(-3000)}`)
     try {
@@ -96,6 +99,11 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     },
     async escape() {
       for (let i = 0; i < 3 && (await page.locator('.scrim').count()); i++) await page.keyboard.press('Escape')
+    },
+    async restart() {
+      await app.close()
+      await start()
+      return page
     },
     async close() {
       if (process.env.DESKTOP_TEST_LOG) {

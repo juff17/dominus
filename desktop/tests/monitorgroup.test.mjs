@@ -48,6 +48,21 @@ test('Sessions lists every monitor in a group under Idle that starts folded and 
   await row.waitFor({ state: 'detached' })
 })
 
+test('Monitors is folded again after a restart, even when it was left open', async () => {
+  const group = () => page.locator('aside[aria-label=Agents] [data-group=monitors]')
+  const head = () => group().locator('.side-group-head')
+  await nav('session')
+  await head().waitFor()
+  await page.evaluate(() => localStorage.setItem('dominus.sessions.group.monitors', 'open'))
+  if ((await head().getAttribute('aria-expanded')) === 'false') await head().click()
+  await group().locator('[data-monitor]').first().waitFor()
+  page = await t.restart()
+  await nav('session')
+  await head().waitFor()
+  assert.equal(await head().getAttribute('aria-expanded'), 'false')
+  assert.equal(await group().locator('[data-monitor]').count(), 0)
+})
+
 test('each agent group folds from its header, stays folded across screens, and opens while searching', async () => {
   await nav('session')
   const side = page.locator('aside[aria-label=Agents]')
