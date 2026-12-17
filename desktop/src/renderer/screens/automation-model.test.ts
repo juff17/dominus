@@ -1,120 +1,144 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { type Event, REST, type Rule, type View, asks, canAdd, changed, fill, firstDraft, fits, goesOut, isTaken, newer, ruleFrom, rulesOf, shownRules, suggestions, whichChoices, whichLabel, withNew } from './automation-model.ts'
+import { APPS, type Rule as Saved, SEEDS, appName, groupsOf, ruleOf, rulesOf } from '../../../../backend/settings/automations.ts'
+import { type App, type Change, type Rule, type Topic, type View, addedRules, changedRules, isListed, matches, newer, onCount, rowsOf, summaryOf, withoutRow } from './automation-model.ts'
 
-const GATES: Event['gates'] = [
-  { value: 'ask', label: 'Ask me' },
-  { value: 'agent', label: 'Agent decides' },
-  { value: 'auto', label: 'Automatically' },
-]
-const event = (o: Partial<Event> & { id: string }): Event => ({ name: o.id, hint: '', pick: 'fixed', which: [], rest: null, isFirst: false, acts: [], sendsFor: null, gates: GATES, ...o })
-const act = (value: string, sends = false, opts: string[] = []) => ({ value, label: value, sends, opts: opts.map(v => ({ value: v, label: v })) })
-
-const comment = event({ id: 'comment', pick: 'people', isFirst: true, rest: { alone: 'by anyone', others: 'by anyone else' }, acts: [act('fix', true), act('ignore')] })
-const opened = event({ id: 'opened', pick: 'people', which: [{ value: 'me', label: 'by me' }, { value: 'anyone', label: 'by anyone' }], acts: [act('monitor', false, ['7', '1']), act('review', false, ['7', '1'])] })
-const asked = event({ id: 'asked', which: [{ value: 'me', label: 'from me' }], acts: [act('review'), act('test')] })
-const merged = event({ id: 'merged', which: [{ value: 'session', label: 'with a session', act: 'close' }, { value: 'monitor', label: 'with a monitor', act: 'clean' }], acts: [act('close'), act('clean')] })
-const column = event({ id: 'column', pick: 'columns', acts: [act('work'), act('review', false, ['report', 'fix'])] })
-const byhand = event({ id: 'byhand', pick: 'repos', isFirst: true, rest: { alone: 'in any repo', others: 'in any other repo' }, acts: [act('push', true)] })
-const ends = event({ id: 'ends', which: [{ value: 'saved', label: 'saved' }, { value: 'unsaved', label: 'unsaved' }], acts: [act('remove', true)], sendsFor: 'unsaved', gates: [GATES[0], GATES[2]] })
-
-const rule = (o: Partial<Rule> & { event: string; which: string; act: string }): Rule => ({ id: `${o.event}-${o.which}-${o.act}`, app: 'github', isOn: true, ...o })
-const view = (rules: Rule[], o: Partial<View> = {}): View => ({ apps: [], rules, savedAt: 1, board: { id: '42', name: 'B', columns: [{ id: '1', name: 'To Do' }, { id: '2', name: 'Review' }] }, people: { github: [], gitlab: [] }, repos: { github: ['github.com/a/web', 'github.com/a/api'], gitlab: [] }, ...o })
-const rest = rule({ event: 'comment', which: REST, act: 'fix', gate: 'ask' })
-
-test('the filter: what asks, what goes out on its own or by the agent, and nothing that is off', () => {
-  const on = (gate?: Rule['gate'], isOn = true) => rule({ event: 'x', which: 'y', act: 'z', gate, isOn })
-  assert.deepEqual([on('ask'), on('agent'), on('auto'), on(), on('ask', false)].map(asks), [true, false, false, false, false])
-  assert.deepEqual([on('ask'), on('agent'), on('auto'), on(), on('auto', false)].map(goesOut), [false, true, true, false, false])
-  assert.equal(fits(on(undefined, false), 'all'), true)
+const apps: View['apps'] = APPS.map(id => ({ id, name: appName(id), where: [], groups: groupsOf(id) }))
+const view = (rules: readonly Saved[] = SEEDS, o: Partial<View> = {}): View => ({
+  apps,
+  rules: [...rules],
+  savedAt: 1,
+  board: { id: '42', name: 'B', columns: [{ id: '1', name: 'To Do' }, { id: '2', name: 'Review' }] },
+  people: { github: ['alice', 'Alina', 'renovate[bot]'].map(name => ({ name, isBot: name.endsWith('[bot]') })), gitlab: [] },
+  repos: { github: ['github.com/a/web', 'github.com/a/api'], gitlab: [] },
+  ...o,
 })
+const topic = (app: App, id: string): Topic => {
+  const o = apps.find(a => a.id === app)?.groups.flatMap(g => g.topics).find(x => x.id === id)
+  if (!o) throw new Error(`no topic ${app}/${id}`)
+  return o
+}
+const apply = (v: View, app: App, o: Topic, rules: Rule[]): View => {
+  for (const r of rules) assert.deepEqual(ruleOf(r), r, JSON.stringify(r))
+  return view(rulesOf([...v.rules.filter(r => r.app !== app || r.event !== o.event), ...rules]))
+}
+const change = (v: View, app: App, o: Topic, which: string, c: Change, id = 'new'): View => {
+  const row = rowsOf(v, app, o).find(r => r.which === which)
+  if (!row) throw new Error(`no row ${which}`)
+  return apply(v, app, o, changedRules(v, app, o, row, c, id))
+}
+const shown = (v: View, app: App, o: Topic) => rowsOf(v, app, o).map(r => [r.name, r.answer, ...r.values].join(' '))
 
 test('a save’s answer holds until a read at least as new arrives', () => {
   const old = view([])
-  const put = view([rest], { savedAt: 2 })
+  const put = { ...view(), savedAt: 2 }
   assert.equal(newer(old, null), old)
   assert.equal(newer(old, put), put)
-  const read = view([], { savedAt: 3 })
+  const read = { ...view([]), savedAt: 3 }
   assert.equal(newer(read, put), read)
 })
 
-test('only this board’s column rules show', () => {
-  const here = rule({ app: 'jira', event: 'column', which: '1', act: 'work', board: '42' })
-  const v = view([here, { ...here, id: 'there', board: '7' }, rest])
-  assert.deepEqual(shownRules(v).map(r => r.id), [here.id, rest.id])
-  assert.deepEqual(rulesOf(v, 'jira', column), [here])
-  assert.deepEqual(rulesOf({ ...v, board: null }, 'jira', column), [])
+test('every column of the board has a row; turning one on makes a rule on this board, and off keeps its setting', () => {
+  const review = topic('jira', 'column-review')
+  assert.deepEqual(shown(view(), 'jira', review), ['To Do off report', 'Review off report'])
+  const on = change(view(), 'jira', review, '2', { answer: 'on' })
+  assert.deepEqual(on.rules.find(r => r.id === 'new'), { id: 'new', app: 'jira', event: 'column', which: '2', act: 'review', opt: 'report', isOn: true, board: '42' })
+  const fixes = change(on, 'jira', review, '2', { field: review.fields[0], value: 'fix' })
+  const off = change(fixes, 'jira', review, '2', { answer: 'off' })
+  assert.deepEqual(shown(off, 'jira', review), ['To Do off report', 'Review off fix'])
+  assert.deepEqual(shown(off, 'jira', topic('jira', 'column-work')), ['To Do off', 'Review off'])
 })
 
-test('changing an action brings its options and approval, and drops the old ones', () => {
-  const r = rule({ event: 'comment', which: '@a', act: 'fix', gate: 'auto' })
-  assert.deepEqual(changed(comment, r, { act: 'ignore' }), { id: r.id, app: 'github', event: 'comment', which: '@a', act: 'ignore', isOn: true })
-  assert.equal(changed(comment, { ...r, act: 'ignore', gate: undefined }, { act: 'fix' }).gate, 'ask')
-  const w = rule({ app: 'jira', event: 'column', which: '1', act: 'work', board: '42', isOn: false })
-  assert.deepEqual(changed(column, w, { act: 'review' }), { ...w, act: 'review', opt: 'report' })
-  assert.equal(changed(column, { ...w, act: 'review', opt: 'fix' }, { which: '2' }).opt, 'fix')
+test('another board’s rules stay out; a column that left this board stays listed and can be removed', () => {
+  const work = topic('jira', 'column-work')
+  const rule = (id: string, which: string, board: string): Saved => ({ id, app: 'jira', event: 'column', which, act: 'work', isOn: true, board })
+  const v = view([rule('gone', '9', '42'), rule('there', '1', '7')])
+  const rows = rowsOf(v, 'jira', work)
+  assert.deepEqual(rows.map(r => [r.which, r.answer, r.isAdded]), [['1', 'off', false], ['2', 'off', false], ['9', 'on', true]])
+  assert.match(rows[2].name, /no longer on the board \(9\)/)
+  assert.deepEqual(withoutRow(v, 'jira', work, rows[2]), [])
 })
 
-test('an action tied to what it’s for follows it, and so does an approval only one of them needs', () => {
-  assert.equal(fill(merged, { which: 'monitor', act: 'close' }).act, 'clean')
-  assert.equal('gate' in fill(ends, { which: 'saved', act: 'remove', gate: 'auto' }), false)
-  assert.equal(fill(ends, { which: 'unsaved', act: 'remove' }).gate, 'ask')
+test('new PRs: me, then people, then everyone else, each with an age of their own', () => {
+  const review = topic('github', 'opened-review')
+  assert.deepEqual(shown(view(), 'github', review), ['Me off 7', 'Everyone else off 7'])
+  const alice = apply(view(), 'github', review, addedRules(view(), 'github', review, '@alice', 'a'))
+  const young = change(alice, 'github', review, '@alice', { field: review.fields[0], value: '1' })
+  const all = change(young, 'github', review, 'anyone', { answer: 'on' })
+  assert.deepEqual(shown(all, 'github', review), ['Me off 7', 'alice on 1', 'Everyone else on 7'])
+  assert.deepEqual(shown(all, 'github', topic('github', 'opened-monitor')), ['Me off 7', 'Everyone else off 7'])
 })
 
-test('taken: one per person where the first match counts, else one per person and action; never itself', () => {
-  const a = rule({ event: 'comment', which: '@Alice', act: 'fix' })
-  assert.equal(isTaken(comment, [a], { which: '@alice', act: 'ignore' }), true)
-  assert.equal(isTaken(comment, [a], { which: '@alice', act: 'ignore' }, a.id), false)
-  const m = rule({ event: 'opened', which: 'me', act: 'monitor' })
-  assert.deepEqual([isTaken(opened, [m], { which: 'me', act: 'review' }), isTaken(opened, [m], { which: 'me', act: 'monitor' })], [false, true])
+test('comments: off is ignoring them, and a person’s settings start as everyone else’s', () => {
+  const comment = topic('github', 'comment')
+  assert.deepEqual(shown(view(), 'github', comment), ['Everyone ask fix'])
+  const auto = change(view(), 'github', comment, 'rest', { answer: 'auto' })
+  const alice = apply(auto, 'github', comment, addedRules(auto, 'github', comment, '@alice', 'a'))
+  assert.deepEqual(shown(alice, 'github', comment), ['alice auto fix', 'Everyone else auto fix'])
+  const off = change(alice, 'github', comment, '@alice', { answer: 'off' })
+  assert.deepEqual(off.rules.find(r => r.id === 'a'), { id: 'a', app: 'github', event: 'comment', which: '@alice', act: 'ignore', isOn: true })
+  assert.equal(shown(change(off, 'github', comment, '@alice', { answer: 'ask' }), 'github', comment)[0], 'alice ask fix')
+  const reply = change(alice, 'github', comment, '@alice', { field: comment.fields[0], value: 'reply' })
+  assert.deepEqual(shown(reply, 'github', comment), ['alice auto reply', 'Everyone else auto fix'])
 })
 
-test('names: people, repos without their host unless there are two, columns, and one that left the board', () => {
-  const v = view([])
-  assert.equal(whichLabel(v, 'github', comment, '@renovate[bot]'), 'by renovate[bot]')
-  assert.deepEqual([false, true].map(o => whichLabel(v, 'github', comment, REST, o)), ['by anyone', 'by anyone else'])
-  assert.equal(whichLabel(v, 'github', byhand, 'github.com/a/web'), 'in a/web')
-  assert.equal(whichLabel(v, 'github', byhand, 'ghe.corp/a/web'), 'in ghe.corp/a/web')
-  assert.equal(whichLabel(v, 'jira', column, '2'), 'Review')
-  assert.match(whichLabel(v, 'jira', column, '9'), /no longer on the board \(9\)/)
+test('a rule with nothing to list is one row, made the first time it’s turned on', () => {
+  const tester = topic('github', 'asked-test')
+  assert.deepEqual(shown(view(), 'github', tester), [' off'])
+  const on = change(view(), 'github', tester, 'me', { answer: 'on' })
+  assert.deepEqual([shown(on, 'github', tester), shown(on, 'github', topic('github', 'asked-review'))], [[' on'], [' off']])
+  const clean = topic('github', 'behind-clean')
+  const off = change(view(), 'github', clean, 'clean', { answer: 'off' })
+  assert.deepEqual([shown(off, 'github', clean), shown(off, 'github', topic('github', 'behind-conflict'))], [[' off'], [' ask']])
+  assert.deepEqual(shown(change(off, 'github', clean, 'clean', { answer: 'agent' }), 'github', clean), [' agent'])
 })
 
-test('the list of people: me and anyone where they fit, then everyone in a rule on that app, once each', () => {
-  const v = view([rule({ event: 'comment', which: '@alice', act: 'fix' }), rule({ event: 'answer', which: '@Alice', act: 'reply' }), rule({ app: 'gitlab', event: 'comment', which: '@zed', act: 'fix' }), rest])
-  assert.deepEqual(whichChoices(v, 'github', opened).map(c => c.value), ['me', 'anyone', '@alice'])
-  assert.deepEqual(whichChoices(v, 'github', comment).map(c => c.value), ['@alice'])
+test('every answer and setting on every rule saves as one the backend takes', () => {
+  for (const a of apps)
+    for (const o of a.groups.flatMap(g => g.topics))
+      for (const row of rowsOf(view(), a.id, o)) {
+        const now = (v: View) => rowsOf(v, a.id, o).find(r => r.which === row.which)
+        const answers = o.answers.length ? o.answers.map(x => x.value) : (['on', 'off'] as const)
+        for (const answer of answers) {
+          const v = change(view(), a.id, o, row.which, { answer })
+          assert.equal(now(v)?.answer, answer, `${a.id}/${o.id} ${answer}`)
+          if (answer === 'off') continue
+          for (const f of o.fields) for (const x of f.options) assert.deepEqual(now(change(v, a.id, o, row.which, { field: f, value: x.value }, 'again'))?.values, [x.value], `${a.id}/${o.id} ${x.value}`)
+        }
+      }
 })
 
-test('Add: always for people, else while something is left to add', () => {
-  const both = view([rule({ event: 'merged', which: 'session', act: 'close' }), rule({ event: 'merged', which: 'monitor', act: 'clean' })])
-  assert.deepEqual([canAdd(both, 'github', comment), canAdd(both, 'github', merged), canAdd(view([]), 'github', merged)], [true, false, true])
-  assert.equal(canAdd(view([], { repos: { github: [], gitlab: [] } }), 'github', byhand), false)
+test('the list says On or Off, or the answer for everyone else, and counts the rest', () => {
+  const said = (v: View, app: App, id: string) => {
+    const s = summaryOf(topic(app, id), rowsOf(v, app, topic(app, id)))
+    return `${s.label}${s.more ? ` +${s.more}` : ''}`
+  }
+  const work = topic('jira', 'column-work')
+  const one = change(view(), 'jira', work, '1', { answer: 'on' }, 'one')
+  const two = change(one, 'jira', work, '2', { answer: 'on' }, 'two')
+  assert.deepEqual([view(), one, two].map(v => said(v, 'jira', 'column-work')), ['Off', 'On', 'On +1'])
+  const comment = topic('github', 'comment')
+  const alice = apply(view(), 'github', comment, addedRules(view(), 'github', comment, '@alice', 'a'))
+  assert.deepEqual([said(view(), 'github', 'comment'), said(alice, 'github', 'comment'), said(view(), 'github', 'deploy')], ['Ask me', 'Ask me +1', 'Always asks'])
+  assert.equal(said(change(alice, 'github', comment, 'rest', { answer: 'off' }), 'github', 'comment'), 'Ask me +1')
+  assert.equal(said(change(view(), 'github', comment, 'rest', { answer: 'off' }), 'github', 'comment'), 'Off')
 })
 
-test('a new rule starts empty, unless only one is left to add', () => {
-  assert.deepEqual(firstDraft(view([]), 'github', merged), { which: '', act: 'close' })
-  assert.deepEqual(firstDraft(view([rule({ event: 'merged', which: 'session', act: 'close' })]), 'github', merged), { which: 'monitor', act: 'clean' })
-  assert.deepEqual(firstDraft(view([]), 'github', comment), { which: '', act: 'fix', gate: 'ask' })
+test('a tab counts the rules that are on', () => {
+  const jira = apps[0]
+  assert.equal(onCount(view(), jira), 0)
+  assert.equal(onCount(change(view(), 'jira', topic('jira', 'column-work'), '1', { answer: 'on' }), jira), 1)
 })
 
-test('a review request: Add offers the one not used yet, and is gone once both are there', () => {
-  const review = rule({ event: 'asked', which: 'me', act: 'review' })
-  const tester = rule({ event: 'asked', which: 'me', act: 'test' })
-  assert.deepEqual(firstDraft(view([]), 'github', asked), { which: 'me', act: 'review' })
-  assert.deepEqual(firstDraft(view([review]), 'github', asked), { which: 'me', act: 'test' })
-  assert.deepEqual([canAdd(view([review]), 'github', asked), canAdd(view([review, tester]), 'github', asked)], [true, false])
-})
-
-test('a new rule is on, goes before the last row, and a column rule names its board', () => {
-  const r = ruleFrom(view([]), 'github', comment, { which: '@a', act: 'ignore' }, 'new')
-  assert.deepEqual(withNew([rest], r).map(x => x.id), ['new', rest.id])
-  assert.deepEqual(ruleFrom(view([]), 'jira', column, { which: '1', act: 'work' }, 'c'), { id: 'c', app: 'jira', event: 'column', which: '1', act: 'work', isOn: true, board: '42' })
-})
-
-test('suggestions: known people who match, not the ones already listed', () => {
-  const people = ['alice', 'renovate[bot]', 'Alina'].map(name => ({ name, isBot: name.endsWith('[bot]') }))
-  const listed = [{ value: '@alice', label: 'by alice' }]
-  assert.deepEqual(suggestions(people, '@AL', listed).map(p => p.name), ['Alina'])
-  assert.deepEqual(suggestions(people, ' ', listed), [])
-  assert.equal(suggestions(people, 'a', [], 2).length, 2)
+test('the search offers known people and repos that aren’t listed yet, and names a host only when there are two', () => {
+  const comment = topic('github', 'comment')
+  const v = apply(view(), 'github', comment, addedRules(view(), 'github', comment, '@alice', 'a'))
+  const rows = rowsOf(v, 'github', comment)
+  assert.equal(isListed(rows, '@ALICE'), true)
+  assert.deepEqual(matches(v, 'github', comment, rows, '@al').map(x => x.name), ['Alina'])
+  assert.deepEqual(matches(v, 'github', comment, rows, '').map(x => [x.which, x.note]), [['@Alina', ''], ['@renovate[bot]', 'Bot']])
+  const push = topic('github', 'byhand')
+  assert.deepEqual(matches(v, 'github', push, rowsOf(v, 'github', push), 'a/').map(x => x.name), ['a/web', 'a/api'])
+  const two = view(SEEDS, { repos: { github: ['github.com/a/web', 'ghe.corp/a/web'], gitlab: [] } })
+  assert.deepEqual(matches(two, 'github', push, [], '').map(x => x.name), ['github.com/a/web', 'ghe.corp/a/web'])
 })

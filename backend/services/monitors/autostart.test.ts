@@ -22,6 +22,13 @@ test('me is your own PRs, a name is theirs, anyone is all, and each only for its
   assert.equal(isDue({ ...pr, forge: 'gl' }, anyone, 'monitor', NOW), true)
 })
 
+test('a person’s own rule wins over everyone else’s, and everyone else never means you', () => {
+  const all = rulesWith({}, [aRule('github', 'opened', 'anyone', 'monitor', { opt: '7' }), aRule('github', 'opened', '@amy', 'monitor', { isOn: false }), aRule('github', 'opened', '@bob', 'monitor', { opt: '1' })])
+  const old = { ...pr, createdAt: NOW - 3 * DAY }
+  const due = (author: string, mine = false) => isDue({ ...old, author, mine }, all, 'monitor', NOW)
+  assert.deepEqual([due('zed'), due('amy'), due('bob'), due('jo', true)], [true, false, false, false])
+})
+
 test('a bot matches with or without its [bot] ending', () => {
   const rules = rulesWith({}, [aRule('github', 'opened', '@renovate[bot]', 'monitor')])
   for (const author of ['renovate', 'renovate[bot]']) assert.equal(isDue({ ...pr, author }, rules, 'monitor', NOW), true, author)

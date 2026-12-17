@@ -4,10 +4,14 @@ import type { Pr } from './forge.ts'
 
 const DAY_MS = 24 * 3600 * 1000
 
-const isBy = (pr: Pick<Pr, 'author' | 'mine'>, r: Rule): boolean => r.which === ANYONE || (r.which === ME ? pr.mine : sameLogin(personOf(r.which), pr.author))
+function ruleFor(pr: Pick<Pr, 'forge' | 'author' | 'mine'>, rules: readonly Rule[], act: string): Rule | undefined {
+  const mine = rules.filter(r => r.app === appOf(pr.forge) && r.event === 'opened' && r.act === act)
+  return pr.mine ? mine.find(r => r.which === ME) : (mine.find(r => sameLogin(personOf(r.which), pr.author)) ?? mine.find(r => r.which === ANYONE))
+}
 
 export function isDue(pr: Pick<Pr, 'forge' | 'author' | 'mine' | 'createdAt'>, rules: readonly Rule[], act: 'monitor' | 'review', now: number): boolean {
-  return pr.createdAt > 0 && live(rules, appOf(pr.forge), 'opened').some(r => r.act === act && isBy(pr, r) && now - pr.createdAt < Number(r.opt) * DAY_MS)
+  const r = ruleFor(pr, rules, act)
+  return !!r?.isOn && pr.createdAt > 0 && now - pr.createdAt < Number(r.opt) * DAY_MS
 }
 
 export function openers(rules: readonly Rule[], forge: ForgeId): { authors: string[]; isAnyone: boolean } {

@@ -1,9 +1,8 @@
 import { isRecord, rec, str } from '../../core/json.ts'
-import { type ForgeApp, type Gate, type Rule, byPerson, byRepo, find, live, sameRepo } from '../../settings/automations.ts'
+import { type ForgeApp, type Gate, type Place, type Rule, byPerson, byRepo, find, live, sameRepo } from '../../settings/automations.ts'
 
 export type Policy = Gate | 'off'
 
-type Place = Pick<Rule, 'app' | 'event'>
 type Decision = { policy: Policy; rules: readonly Rule[]; isFixed: boolean; off: Place | null }
 
 type Sent = { kind: string; pr?: unknown; [field: string]: unknown }
@@ -28,6 +27,8 @@ function replyTo(rules: readonly Rule[], app: ForgeApp, author: string): Decisio
   const answer = byPerson(rules, app, 'answer', author)
   return offOr(answer, { app, event: 'answer' })
 }
+
+const flaky = (rules: readonly Rule[], app: ForgeApp, which: string): Decision => offOr(find(rules, app, 'flaky', which), { app, event: 'flaky', which })
 
 const isFix = (r: Rule): boolean => r.act === 'fix' || r.act === 'askFirst'
 
@@ -64,7 +65,7 @@ export function decide(p: Sent, rules: readonly Rule[]): Decision {
     case 'open':
       return decided([byRepo(rules, app, 'open', repo)])
     case 'retry':
-      return offOr(find(rules, app, 'flaky', pr.isPipeline === true ? 'pipeline' : 'pr'), { app, event: 'flaky' })
+      return flaky(rules, app, pr.isPipeline === true ? 'pipeline' : 'pr')
     case 'manual':
       return pr.isPipeline === true ? ASKS : offOr(find(rules, app, 'manual', 'pr'), { app, event: 'manual' })
     case 'move':

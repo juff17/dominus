@@ -92,8 +92,8 @@ test('a person in a rule stays usable there even when the checked list is gone',
   const kim = aRule('github', 'comment', '@kim', 'ignore')
   await put('github', 'comment', [kim, rest()])
   reset('automations.people')
-  await put('github', 'comment', [{ ...kim, isOn: false }, rest()])
-  assert.equal(load().automations.find(r => r.id === kim.id)?.isOn, false)
+  await put('github', 'comment', [{ ...kim, act: 'reply', gate: 'ask' }, rest()])
+  assert.equal(load().automations.find(r => r.id === kim.id)?.act, 'reply')
 })
 
 test('a made-up name says so, and a forge that’s off isn’t asked', async () => {
@@ -107,7 +107,7 @@ test('rules that don’t fit their event are refused whole, and nothing is saved
   const was = load().automations
   const monitor = aRule('github', 'opened', 'me', 'monitor')
   const bad: unknown[] = [undefined, 'all', [{ ...monitor, act: 'merge' }], [aRule('gitlab', 'opened', 'me', 'monitor')], [aRule('github', 'run', 'me', 'watch')], [monitor, { ...monitor, id: 'twice' }], [null]]
-  for (const rules of bad) await assert.rejects(put('github', 'opened', rules), refused(422, /Not rules for Automations › GitHub › PR opened/), JSON.stringify(rules))
+  for (const rules of bad) await assert.rejects(put('github', 'opened', rules), refused(422, /Not rules for Automations › GitHub › New PRs/), JSON.stringify(rules))
   await assert.rejects(put('github', 'starred', []), refused(404, /No automation called github\/starred/))
   assert.deepEqual(load().automations, was)
 })

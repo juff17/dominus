@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { EVENTS, REST, type Rule, SEEDS, byPerson, byRepo, eventOf, eventView, isRules, placeOf, putEvent, ruleOf, rulesOf } from './automations.ts'
+import { APPS, EVENTS, REST, type Rule, SEEDS, byPerson, byRepo, eventOf, groupsOf, isRules, placeOf, putEvent, ruleName, ruleOf, rulesOf } from './automations.ts'
 import { aRule, rulesWith } from './rule-fixtures.test.ts'
 import { load, reset, resetAll, set } from './settings.ts'
 
@@ -54,14 +54,30 @@ test('the starting rules are valid, each id once, and survive a save and a read'
   assert.deepEqual(rulesOf(JSON.parse(JSON.stringify(SEEDS))), SEEDS)
 })
 
-test('every event has its words', () => {
-  for (const e of EVENTS) {
-    const v = eventView(e)
-    const said = [v.name, v.hint, ...v.which.map(w => w.label), ...v.acts.flatMap(a => [a.label, ...a.opts.map(o => o.label)]), ...v.gates.map(g => g.label), ...(v.rest ? [v.rest.alone, v.rest.others] : [])]
-    for (const s of said) assert.ok(!/automations\.|[{}]/.test(s), `${e.app}/${e.id}: ${s}`)
-    assert.ok(v.name && v.acts.length, `${e.app}/${e.id}`)
+test('every event is in a group, and each of its rules has its words', () => {
+  for (const app of APPS) {
+    const groups = groupsOf(app)
+    const topics = groups.flatMap(g => g.topics)
+    assert.deepEqual([...new Set(topics.map(o => o.event))].sort(), EVENTS.filter(e => e.app === app).map(e => e.id).sort())
+    assert.equal(new Set(topics.map(o => o.id)).size, topics.length)
+    for (const o of topics) {
+      const said = [o.name, o.about, ...groups.map(g => g.name), ...o.fields.flatMap(f => [f.name, ...f.options.map(x => x.label)]), ...o.answers.flatMap(a => [a.label, a.about]), ...[o.first, o.last].flatMap(x => Object.values(x ?? {}))]
+      for (const s of said) assert.ok(s && !/automations\.|[{}]/.test(s), `${app}/${o.id}: ${s}`)
+    }
   }
-  assert.equal(placeOf({ app: 'gitlab', event: 'merged' }), 'Automations › GitLab › PR merged')
+})
+
+test('a rule’s answers: off and all three, never off for a push, only ask for a deployment, none when it only starts something', () => {
+  const answers = (id: string) => groupsOf('github').flatMap(g => g.topics).find(o => o.id === id)?.answers.map(a => a.value)
+  assert.deepEqual(['comment', 'open', 'deploy', 'opened-monitor'].map(answers), [['off', 'ask', 'agent', 'auto'], ['ask', 'agent', 'auto'], ['ask'], []])
+  assert.deepEqual(groupsOf('sessions').flatMap(g => g.topics).map(o => o.answers.length), [0, 3])
+})
+
+test('a rule is named as the screen names it, or by its group when several fit', () => {
+  assert.equal(placeOf({ app: 'gitlab', event: 'merged' }), 'Automations › GitLab › Cleanup')
+  assert.equal(placeOf({ app: 'gitlab', event: 'merged', which: 'session' }), 'Automations › GitLab › Close merged sessions')
+  assert.equal(placeOf({ app: 'gitlab', event: 'run' }), 'Automations › GitLab › Watch my pipelines')
+  assert.equal(ruleName(aRule('github', 'comment', '@alice', 'fix')), 'Automations › GitHub › Fix review comments (alice)')
 })
 
 test('a rule must fit its event: who, what, options and approval', () => {
@@ -80,6 +96,7 @@ test('a rule must fit its event: who, what, options and approval', () => {
     ['an option it has none of', { ...good, opt: 'fix' }],
     ['a board on a forge rule', { ...good, board: '42' }],
     ['no switch', { ...good, isOn: undefined }],
+    ['switched off where off is an action', { ...good, isOn: false }],
     ['a bad id', { ...good, id: 'a b' }],
     ['not an object', 'fix'],
   ]
