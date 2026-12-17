@@ -7,6 +7,7 @@ import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
 import { RUN, bin, claudeBin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
+import { t } from '../core/text.ts'
 import type { AgentServices } from '../services/agents.ts'
 import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService, typedOf } from '../services/logs/chat.ts'
 import type { Pane } from '../services/logs/context.ts'
@@ -76,6 +77,11 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const loginFile = join(centerDir(), 'login')
   const login = loginId(join(RUN, 'login'))
   const isNewLogin = readTextFile(loginFile)?.trim() !== login
+  const resume = async (x: { id: string; name: string; cwd: string; session: string; jobId: string }, prompt: string): Promise<string> =>
+    (await startInBackground({ spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), log }, { cwd: x.cwd, name: x.name, argv: ['claude', '--bg', '--resume', x.session || x.jobId, prompt] }, x.cwd, { id: x.id, kind: 'agent', title: x.name, isAuto: true, again: async () => {
+      const err = await resume(x, prompt)
+      return { isOk: !err, message: err || t('monitors.notes.resumed', { title: x.name }) }
+    }, fields: { resumed: true } })).err
   const watchers = watcherService({
     hub,
     reports,
@@ -84,7 +90,7 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
       const v = settings()
       return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: `watch ${x.name}`.slice(0, 60), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id) }))
     },
-    resume: async (x, prompt) => (await startInBackground({ spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), log }, { cwd: x.cwd, name: x.name, argv: ['claude', '--bg', '--resume', x.session || x.jobId, prompt] }, x.cwd, { id: x.id, kind: 'agent', fields: { resumed: true } })).err,
+    resume: (x, prompt) => resume(x, prompt),
     close: a => svc.close(a, ''),
     command: waitCommand,
     folder: () => defaultFolder(),
