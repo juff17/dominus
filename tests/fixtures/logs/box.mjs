@@ -1,0 +1,88 @@
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+
+const HERE = import.meta.dirname
+
+export function fakeLogs(root = mkdtempSync(join(tmpdir(), 'dominus-logs-'))) {
+  const dir = join(root, 'logs-world')
+  const bin = join(root, 'logs-bin')
+  mkdirSync(dir, { recursive: true })
+  mkdirSync(bin, { recursive: true })
+  for (const name of ['kubectl', 'docker']) {
+    writeFileSync(join(bin, name), `#!/bin/sh\nexec "${process.execPath}" "${join(HERE, `fake-${name}.mjs`)}" "$@"\n`)
+    chmodSync(join(bin, name), 0o755)
+  }
+  const calls = join(root, 'logs-calls')
+  const save = (file, value) => {
+    const path = join(dir, file)
+    writeFileSync(`${path}.tmp`, JSON.stringify(value))
+    renameSync(`${path}.tmp`, path)
+  }
+  const load = file => JSON.parse(readFileSync(join(dir, file), 'utf8'))
+  const append = (path, at, text) => {
+    mkdirSync(dirname(path), { recursive: true })
+    appendFileSync(path, `${typeof at === 'number' ? `${new Date(at).toISOString().slice(0, -1)}000000Z` : at} ${text}\n`)
+  }
+  save('cluster.json', { contexts: [], namespaces: {}, workloads: {} })
+  save('docker.json', { containers: [] })
+  return {
+    root,
+    dir,
+    bin,
+    env: { FAKE_LOGS_DIR: dir, FAKE_LOGS_CALLS: calls },
+    cluster: change => {
+      const c = load('cluster.json')
+      save('cluster.json', change(c) ?? c)
+    },
+    docker: change => {
+      const d = load('docker.json')
+      save('docker.json', change(d) ?? d)
+    },
+    podLog: (where, pod, container, at, text) => append(join(dir, where, pod, `${container}.log`), at, text),
+    dockerLog: (name, at, text) => append(join(dir, 'docker', `${name}.log`), at, text),
+    calls: () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []),
+    cleanup: () => rmSync(root, { recursive: true, force: true }),
+  }
+}
+
+export const MIN = 60_000
+
+export function photocraft(now = Date.now()) {
+  const hash = '7b9d4c5f6'
+  const old = '3f2c1ab9d'
+  const pod = (id, h, o = {}) => ({ name: `upscale-worker-${h}-${id}`, ready: [1, 1], status: 'Running', restarts: 0, made: now - 6 * MIN, hash: h, containers: ['worker'], ...o })
+  return {
+    contexts: ['prod-eu', 'stage-eu', 'qa'],
+    down: ['qa'],
+    namespaces: { 'prod-eu': ['payments', 'photocraft'], 'stage-eu': ['photocraft'] },
+    events: [
+      { about: `upscale-worker-${hash}-tq7zz`, at: now - 2 * MIN, type: 'Warning', reason: 'BackOff', n: 14, text: 'Back-off restarting failed container worker' },
+      { about: 'upscale-worker', at: now - 6 * MIN, type: 'Normal', reason: 'ScalingReplicaSet', text: `Scaled up replica set upscale-worker-${hash} to 3` },
+    ],
+    workloads: {
+      'prod-eu/photocraft': [
+        {
+          kind: 'Deployment',
+          name: 'upscale-worker',
+          image: 'registry.example.com/upscale:8d41e07',
+          replicas: 3,
+          updated: 3,
+          total: 4,
+          progress: { reason: 'ReplicaSetUpdated', at: now - 5 * MIN },
+          pods: [pod('k2xaa', hash), pod('p8mbb', hash), pod('tq7zz', hash, { ready: [0, 1], status: 'CrashLoopBackOff', restarts: 2, last: { reason: 'OOMKilled', exit: 137, at: now - 2 * MIN } }), pod('hn4cc', old, { made: now - 48 * 60 * MIN })],
+        },
+        { kind: 'Deployment', name: 'photocraft-api', image: 'registry.example.com/api:1.8.2', replicas: 2, pods: ['aaaaa', 'bbbbb'].map(id => ({ name: `photocraft-api-5f6d7-${id}`, ready: [1, 1], status: 'Running', restarts: 0, made: now - 300 * MIN, hash: '5f6d7', containers: ['api', 'proxy'] })) },
+        { kind: 'StatefulSet', name: 'redis-cache', image: 'redis:8', replicas: 1, pods: [{ name: 'redis-cache-0', ready: [1, 1], status: 'Running', restarts: 0, made: now - 9000 * MIN, containers: ['redis'] }] },
+        { kind: 'CronJob', name: 'nightly-cleanup', image: 'cleanup:2', jobs: ['nightly-cleanup-1'], pods: [{ name: 'nightly-cleanup-1-x1x1x', ready: [0, 1], status: 'Completed', restarts: 0, made: now - 700 * MIN, containers: ['cleanup'] }] },
+      ],
+      'prod-eu/payments': [{ kind: 'Deployment', name: 'render-farm', hash: '9c8b7', image: 'farm:5', many: 5000, bad: 31, starting: 49 }],
+      'stage-eu/photocraft': [{ kind: 'Deployment', name: 'upscale-worker', image: 'registry.example.com/upscale:9e0f1', replicas: 1, pods: [{ name: 'upscale-worker-aa11-zzzzz', ready: [1, 1], status: 'Running', restarts: 0, made: now - 30 * MIN, hash: 'aa11', containers: ['worker'] }] }],
+    },
+  }
+}
+
+export function composeStack(folder = '/srv/photocraft') {
+  const c = (id, service, o = {}) => ({ id: id.padEnd(12, '0'), name: `photocraft-${service}-1`, state: 'running', says: 'Up 2 hours', image: `photocraft-${service}:dev`, project: 'photocraft', service, folder, n: '1', startedAt: '2026-12-16T10:00:00Z', ...o })
+  return [c('a1', 'api'), c('b2', 'worker'), c('c3', 'postgres', { image: 'postgres:18', says: 'Up 2 hours (healthy)' }), { id: 'd40000000000', name: 'scratch-db', state: 'exited', says: 'Exited (0) 3 days ago', image: 'postgres:15', startedAt: '2026-12-13T10:00:00Z' }]
+}

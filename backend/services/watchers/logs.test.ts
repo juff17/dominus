@@ -22,7 +22,6 @@ import {
   feedPrefixed,
   kubectl,
   lineOut,
-  normalize,
   parseLogs,
   parseSince,
   podKey,
@@ -38,6 +37,7 @@ import {
   watchContainer,
   watchContainerOrSay,
 } from './logs.ts'
+import { normalize } from '../../core/logline.ts'
 import { ShapeError } from './reply.ts'
 import { Exit } from './shared.ts'
 

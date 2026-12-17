@@ -4,6 +4,7 @@ import { constants } from 'node:os'
 
 import { onPath } from '../../core/forge.ts'
 import { errorMessage, logger } from '../../core/log.ts'
+import { isBenign, isContinuation, isError, isExceptionLine, normalize } from '../../core/logline.ts'
 import { run as runProgram } from '../../core/proc.ts'
 import { type Spec, Usage, fail, parse } from './args.ts'
 import { cli } from './cli.ts'
@@ -12,14 +13,6 @@ import { Exit, type Sleep, type Write, errFields, isShape, onExit, settings, sle
 
 export const LOG = logger('watch_logs')
 export const COMMAND = 'dominus-watch-logs'
-
-const ERROR_WORDS =
-  /\b(error|exception|traceback|fatal|panic|critical|unhandled|uncaught|failed|failure|refused|timed? ?out|deadlock|oom|out of memory|killed|segmentation fault|stack ?trace)\b|"level"\s*:\s*"(error|fatal|critical)"|\blevel=(error|fatal|crit)|\b(status|code)[=:"\s]+5\d\d\b|"\s5\d\d\s/i
-const ERROR_CLASS = /\b[A-Z]\w*(?:Error|Exception)(?::|$)/
-const isError = (text: string): boolean => ERROR_WORDS.test(text) || ERROR_CLASS.test(text)
-const BENIGN = /\b(0|no) (errors?|failures?)\b|\berrors?[=:]\s*(0|nil|none|null|\[\])\b/i
-const CONTINUATION = /^(\s+\S|at |Caused by|File "|\.\.\. \d+ more)/
-const EXCEPTION_LINE = /^(?:[a-z_]\w*\.)*[A-Z]\w*(?:Error|Exception)(?::|$)/
 
 export const FLOOD_WINDOW = 10
 export const MAX_SEEN = 5000
@@ -61,14 +54,6 @@ export function parseSince(value: string | null | undefined, now: () => number =
 
 export const stamp = (ms: number): string => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
 export const stampMs = (ms: number): string => new Date(ms).toISOString()
-
-export function normalize(text: string): string {
-  return text
-    .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, '<uuid>')
-    .replace(/\b[0-9a-f]{12,}\b/gi, '<hex>')
-    .replace(/\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*\d)[0-9a-f]{7,11}\b/gi, '<hex>')
-    .replace(/\d+/g, '<n>')
-}
 
 const userPattern = (p: string): RegExp =>
   new RegExp(
@@ -112,7 +97,7 @@ export class Filter {
 
   classify(text: string): 'match' | 'error' | null {
     if (this.match.some(p => p.test(text))) return 'match'
-    if (!this.onlyMatch && isError(text) && !BENIGN.test(text)) return 'error'
+    if (!this.onlyMatch && isError(text) && !isBenign(text)) return 'error'
     return null
   }
 
@@ -121,8 +106,8 @@ export class Filter {
     if (!text || this.ignore.some(p => p.test(text))) return
     const tag = this.classify(text)
     const [left, keep] = this.continuing.get(source) ?? [0, false]
-    const exceptionLine = EXCEPTION_LINE.test(text)
-    if (left && tag !== 'match' && (CONTINUATION.test(text) || exceptionLine)) {
+    const exceptionLine = isExceptionLine(text)
+    if (left && tag !== 'match' && (isContinuation(text) || exceptionLine)) {
       const ends = exceptionLine && left < this.limits.trace
       this.continuing.set(source, ends ? [0, false] : [left - 1, keep])
       if (keep) this.send(`    ${text.trim()}`)
