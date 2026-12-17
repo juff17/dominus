@@ -21,7 +21,7 @@ export function MonitorGroup({ ql, max }: { ql: string; max: number }) {
   if (!rows.length) return null
   const live = rows.filter(r => r.m.group !== 'ended').length
   return (
-    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutAtFirst isTail first={max}>
+    <SideGroup id="monitors" name="MONITORS" color="var(--rose)" rows={rows} count={live} isSearching={Boolean(ql)} isShutOnRestart isTail first={max}>
       {({ m }) => <MonitorRow key={m.key} m={m} owner={ownerOf(m)} />}
     </SideGroup>
   )
