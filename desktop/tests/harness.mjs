@@ -40,6 +40,7 @@ export async function launch({ args = [], env = {}, prepare = w => {} } = {}) {
     page.on('crash', () => console.error('renderer crashed'))
     page.on('pageerror', e => console.error('page error', e))
     page.on('console', m => m.type() === 'error' && console.error('console', m.text()))
+    await page.getByRole('button', { name: 'Expand sidebar' }).click()
     await page.getByTestId('connection').filter({ hasText: 'live' }).waitFor()
   }
   try {
