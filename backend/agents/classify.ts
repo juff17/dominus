@@ -7,7 +7,7 @@ import type { Pane } from './panes.ts'
 import type { Subagent } from './tail.ts'
 import { firstLine, plain, promptLine, short } from './text.ts'
 import type { Ended, MonitorEvent, Names, ToolCall, ToolInput, Transcript, TranscriptMonitor } from './transcript.ts'
-import { startedToWatch } from './board.ts'
+import { startedToDraft, startedToWatch } from './board.ts'
 
 export type AgentState = 'needs' | 'working' | 'done' | 'idle'
 export type Need = 'question' | 'permission' | 'input'
@@ -57,6 +57,7 @@ export type Agent = {
   pane: Pane | null
   monitor: boolean
   watcher?: boolean
+  draftWriter?: boolean
   monitors: Monitor[]
   stopped?: boolean
   failed?: boolean
@@ -291,6 +292,7 @@ export function classify({ session, t, launched = '', subs = [], pane = null, re
     pane,
     monitor: monitors.some(m => m.state !== 'ended'),
     watcher,
+    draftWriter: startedToDraft(t.startPrompt?.text),
     monitors,
     ...(act.state === 'done' && review?.left ? { toReview: review.left } : {}),
   }

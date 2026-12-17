@@ -568,6 +568,19 @@ test('lanes: a session started as a monitor stays out of Done and Idle once its 
   assert.deepEqual([l.done.map(a => a.id), l.idle.map(a => a.id), l.needs.map(a => a.id)], [['task'], [], ['ask']])
 })
 
+test('lanes: a ticket draft writer shows only while it needs you, whatever skill it runs or is told later', () => {
+  for (const spec of [{}, { skill: 'my-team:tickets' }, { revise: true }]) {
+    const first = launch({ kind: 'draft', cwd: '/p/gad', id: 'dmabc123f00', lines: ['Board: TB'], ...spec }).argv.at(-1)!
+    const said = feed([user(1, first), user(5, 'Make it shorter')])
+    const inLane = (status: string) => lanes([classify({ session: session(status), t: said })])
+    for (const status of ['busy', 'idle']) assert.deepEqual(Object.values(inLane(status)).flat(), [], `${first} ${status}`)
+    assert.equal(inLane('waiting').needs.length, 1)
+  }
+  const mk = (id: string, state: AgentState, prompt: string) => ({ id, title: id, state, since: 1, monitor: false, monitors: [], prompt })
+  const l = lanes([mk('stopped', 'idle', '/dominus:ticket-write write draft dmabc123f00'), mk('done', 'done', '/dominus:ticket-write revise draft dmabc123f00'), mk('task', 'idle', 'write draft docs for the API')])
+  assert.deepEqual([l.idle.map(a => a.id), l.done.length], [['task'], 0])
+})
+
 test('launch: every task is a background agent, its options as claude --bg flags, with no --name so Claude titles it', () => {
   const p = launch({ kind: 'task', cwd: '/p/gad', prompt: "fix the user's page", model: 'sonnet', mode: 'default', effort: 'high' })
   assert.deepEqual(p.argv, ['claude', '--bg', '--model', 'sonnet', '--effort', 'high', ...SYSTEM, '--settings', SHARED, "fix the user's page"])

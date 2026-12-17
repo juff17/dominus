@@ -8,14 +8,18 @@ export type Lanes<A> = Record<Lane, A[]>
 export type StripMonitor<A> = Monitor & { agent: A }
 export type Counts = Record<Lane, number> & { watching: number; monitors: number }
 
-type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'prompt'>
+type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'draftWriter' | 'prompt'>
 
 const WATCHER = new RegExp(skillAt('pr-babysit|pipeline-watch|log-watcher'))
 export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim())
 const WATCH_KINDS = new Set(['pr-babysit', 'pipeline-watch', 'log-watcher'])
 export const watches = (a: Placed): boolean => Boolean(a.watcher) || startedToWatch(a.prompt) || a.monitors.some(m => m.state !== 'ended' && WATCH_KINDS.has(m.kind))
 
-export const laneOf = (a: Placed): Lane | null => (!watches(a) || a.state === 'needs' ? a.state : null)
+const DRAFT_WRITER = /^\/\S+ (?:write|revise) draft d[a-z0-9]{6,24}(?!\S)/
+export const startedToDraft = (prompt: string | undefined): boolean => DRAFT_WRITER.test((prompt ?? '').trim())
+const writesDraft = (a: Placed): boolean => Boolean(a.draftWriter) || startedToDraft(a.prompt)
+
+export const laneOf = (a: Placed): Lane | null => (a.state === 'needs' || !(watches(a) || writesDraft(a)) ? a.state : null)
 
 export function lanes<A extends Placed & Pick<Agent, 'id' | 'title'>>(agents: readonly A[]): Lanes<A> {
   const by = (state: Lane) => agents.filter(a => laneOf(a) === state).sort(laneOrder(state))
