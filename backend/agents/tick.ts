@@ -10,10 +10,12 @@ import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './m
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
 import { isHeadless, launchPrompt, sessions } from './sessions.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
+import { t } from '../core/text.ts'
 import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
 import { type Job, allJobs, isFinished, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
+import { type AgainResult, holdRestart } from './holds.ts'
 import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 
 export const TICK_MS = 1000
@@ -211,6 +213,12 @@ export function createAgentd({
     if (!readOnly && !stopping && settings()['hub.restartStopped']) restartStopped(stopped)
   }
 
+  async function restartAgain(a: Agent): Promise<AgainResult> {
+    const r = await restart(a.jobId!)
+    const untrusted = r.ok ? null : holdRestart(a, r.err, true, () => restartAgain(a))
+    return { isOk: r.ok, message: r.ok ? t('hub.notes.restarted', { title: a.title }) : (untrusted ?? t('hub.notes.restartFailed', { title: a.title, err: r.err })) }
+  }
+
   function restartStopped(agents: Agent[]): void {
     for (const a of agents.filter(x => !watches(x))) {
       try {
@@ -225,7 +233,10 @@ export function createAgentd({
         .then(r => {
           const fields = { id: a.jobId, ms: now() - started }
           if (r.ok) log.info('agent restarted', fields)
-          else log.error('agent not restarted', { ...fields, err: r.err })
+          else {
+            log.error('agent not restarted', { ...fields, err: r.err })
+            holdRestart(a, r.err, true, () => restartAgain(a))
+          }
         })
         .catch(err => log.error('agent not restarted', { id: a.jobId, err }))
     }

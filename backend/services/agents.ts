@@ -2,7 +2,8 @@ import type { Agent } from '../agents/classify.ts'
 import { watches } from '../agents/board.ts'
 import { markReviewed } from '../agents/client.ts'
 import { respawnOnce } from '../agents/respawn.ts'
-import { type BgSpawn, type LaunchSpec, type TaskSpec, launch } from '../agents/launch.ts'
+import { holdRestart } from '../agents/holds.ts'
+import { type BgSpawn, type LaunchPlan, type LaunchSpec, type TaskSpec, launch } from '../agents/launch.ts'
 import { isCheckout } from '../agents/sandbox.ts'
 import { newWorktree } from '../agents/worktree.ts'
 import { MADE_WORKTREE } from '../core/prompts/shared.ts'
@@ -206,13 +207,15 @@ export function agentServices(w: AgentWorld): AgentServices {
   async function restart(a: Agent): Promise<Result> {
     if (!a.stopped || !a.jobId) return info(t('hub.notes.notStopped', { title: a.title }), 'not-stopped')
     const r = await respawn(a)
-    return r.ok ? ok(t('hub.notes.restarted', { title: a.title })) : bad(t('hub.notes.restartFailed', { title: a.title, err: brief(r.err) }))
+    if (r.ok) return ok(t('hub.notes.restarted', { title: a.title }))
+    const untrusted = holdRestart(a, r.err, false, () => restart(a))
+    return bad(untrusted ?? t('hub.notes.restartFailed', { title: a.title, err: brief(r.err) }))
   }
 
   async function restartAll(ids: readonly string[]): Promise<Result> {
     const still = stoppedOf(w.agents()).filter(a => ids.includes(a.id))
     let n = 0
-    for (const a of still) if ((await respawn(a)).ok) n++
+    for (const a of still) if ((await restart(a)).isOk) n++
     const message = t('hub.notes.restartedAll', { ok: n, n: still.length })
     return n === still.length ? ok(message) : bad(message)
   }
@@ -234,7 +237,11 @@ export function agentServices(w: AgentWorld): AgentServices {
       spec = made.spec
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: plan.name, kind: 'agent', fields: { kind: spec.kind } })
+    return startPlan(plan, spec)
+  }
+
+  async function startPlan(plan: LaunchPlan, spec: LaunchSpec): Promise<Result<{ name: string; jobId: string }>> {
+    const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, spec.cwd, { id: plan.name, kind: 'agent', title: spec.kind === 'task' && spec.prompt ? brief(spec.prompt.split('\n')[0], 80) : undefined, again: () => startPlan(plan, spec), fields: { kind: spec.kind } })
     const data = { name: plan.name, jobId: r.jobId }
     if (r.refused) return { ...bad(r.refused), data }
     if (!r.ran) return { ...bad(t('hub.notes.startFailed', { err: brief(r.err) })), data }

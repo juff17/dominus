@@ -1,9 +1,12 @@
 import { statSync } from 'node:fs'
 
 import type { Agent } from '../../agents/classify.ts'
+import type { Again } from '../../agents/holds.ts'
 import { type DraftSpec, slug } from '../../agents/launch.ts'
 import { errorMessage, logger } from '../../core/log.ts'
 import { tilde } from '../../core/paths.ts'
+import { brief } from '../../core/plain.ts'
+import { t } from '../../core/text.ts'
 import { row } from '../../settings/catalog.ts'
 import { find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -49,7 +52,7 @@ export type DraftWorld = {
   store: DraftStore
   now: () => number
   agents: () => Agent[] | null
-  start: (spec: DraftSpec) => Promise<{ err: string; name: string; jobId: string }>
+  start: (spec: DraftSpec, again: Again, title: string) => Promise<{ err: string; name: string; jobId: string }>
   stop: (jobId: string) => Promise<{ ok: boolean; err: string }>
   hasSession: (session: string, cwd: string) => boolean
   writer: () => TicketWriter | null
@@ -122,6 +125,8 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
 
 export type DraftsService = ReturnType<typeof draftsService>
 
+const titleOf = (d: Draft): string => current(d)?.title || brief(d.ask, 60)
+
 export function draftsService(w: DraftWorld) {
   const filing = new Set<string>()
   const starting = new Set<string>()
@@ -164,7 +169,7 @@ export function draftsService(w: DraftWorld) {
     }
   }
 
-  async function resumeWriter(d: Draft, spec: DraftSpec): Promise<WriterLink | null> {
+  async function resumeWriter(d: Draft, spec: DraftSpec, again: Again): Promise<WriterLink | null> {
     const live = liveWriter(d)
     const session = d.writer?.session ?? live?.id
     const cwd = d.writer?.cwd ?? spec.cwd
@@ -174,7 +179,7 @@ export function draftsService(w: DraftWorld) {
       if (!stopped.ok) log.warn('draft writer not stopped', { id: d.id, job: live.jobId, err: stopped.err })
     }
     const at = w.now()
-    const { err, name, jobId } = await w.start({ ...spec, cwd, resume: session })
+    const { err, name, jobId } = await w.start({ ...spec, cwd, resume: session }, again, titleOf(d))
     if (!err) return { name, at, session, cwd, ...(jobId ? { jobId } : {}) }
     log.warn('draft writer not resumed', { id: d.id, session, err })
     return null
@@ -201,11 +206,17 @@ export function draftsService(w: DraftWorld) {
       images: d.images.map((path, i) => ({ n: i + 1, path })),
       name: `draft-${slug(current(d)?.title || d.ask)}`.slice(0, 60),
     }
-    const resumed = revise ? await resumeWriter(d, spec) : null
+    const again: Again = async () => {
+      if (!w.store.get(d.id)) w.store.put(d)
+      const r = await startWriter(need(d.id), revise)
+      if (!r.ok && !revise) w.store.remove(d.id)
+      return r.ok ? { isOk: true, message: t('tickets.notes.writing', { title: titleOf(d) }) } : { isOk: false, message: r.err }
+    }
+    const resumed = revise ? await resumeWriter(d, spec, again) : null
     let link = resumed
     if (!link) {
       const at = w.now()
-      const { err, name, jobId } = await w.start(spec)
+      const { err, name, jobId } = await w.start(spec, again, titleOf(d))
       if (err) {
         log.error('draft writer not started', { id: d.id, revise, err })
         return { ok: false, why: 'failed', err }

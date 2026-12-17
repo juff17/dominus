@@ -1,0 +1,116 @@
+import { createHash } from 'node:crypto'
+
+import { type Logger, errorMessage, logger } from '../core/log.ts'
+import { tilde } from '../core/paths.ts'
+import { t } from '../core/text.ts'
+import { type Brings, bringsOf, isTrusted, isUntrusted, trustFolder, trustRoot } from './trust.ts'
+
+export type AgainResult = { isOk: boolean; message: string }
+export type Again = () => Promise<AgainResult>
+export type Refused = { key: string; title: string; cwd: string; isAuto: boolean; again: Again }
+export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; starts: { title: string; isAuto: boolean; at: number }[] }
+
+type Held = Refused & { root: string; at: number; isDismissed: boolean }
+
+export type HoldsWorld = {
+  now: () => number
+  isTrusted: (dir: string) => boolean
+  trust: (dir: string) => void
+  log: Pick<Logger, 'info' | 'error'>
+}
+
+export type Holds = {
+  hold: (r: Refused) => string
+  waiting: (key: string) => string | null
+  drop: (key: string) => void
+  list: () => UntrustedRepo[]
+  trust: (id: string) => Promise<AgainResult | null>
+  trustFolder: (dir: string) => void
+  startRest: (dir: string) => Promise<AgainResult | null>
+  dismiss: (id: string) => boolean
+  onChange: (f: () => void) => void
+}
+
+const idOf = (root: string): string => createHash('sha1').update(root).digest('hex').slice(0, 12)
+
+export function createHolds(w: HoldsWorld): Holds {
+  const held = new Map<string, Held>()
+  const brings = new Map<string, Brings[]>()
+  const watchers: (() => void)[] = []
+  const changed = (): void => {
+    for (const f of watchers) f()
+  }
+  const shown = (): Held[] => [...held.values()].filter(h => !h.isDismissed)
+  const said = (h: Pick<Held, 'root' | 'title'>): string => t('agents.trust.held', { folder: tilde(h.root), title: h.title })
+
+  function forget(root: string): Held[] {
+    const gone = [...held.values()].filter(h => h.root === root)
+    for (const h of gone) held.delete(h.key)
+    brings.delete(root)
+    if (gone.length) changed()
+    return gone.filter(h => !h.isDismissed)
+  }
+
+  async function startAll(root: string): Promise<AgainResult | null> {
+    const results: AgainResult[] = []
+    for (const h of forget(root)) {
+      const r = await h.again().catch((err: unknown): AgainResult => ({ isOk: false, message: errorMessage(err) }))
+      w.log.info('held start ran', { id: h.key, path: root, ok: r.isOk, ...(r.isOk ? {} : { err: r.message }) })
+      results.push({ isOk: r.isOk, message: r.message })
+    }
+    if (results.length < 2) return results[0] ?? null
+    const failed = results.filter(r => !r.isOk)
+    if (failed.length) return { isOk: false, message: failed.map(r => r.message).join('; ') }
+    return { isOk: true, message: t('agents.trust.started', { n: results.length, folder: tilde(root) }) }
+  }
+
+  return {
+    hold: r => {
+      const had = held.get(r.key)
+      const root = trustRoot(r.cwd)
+      held.set(r.key, { ...r, root, at: had?.at ?? w.now(), isDismissed: r.isAuto && (had?.isDismissed ?? false) })
+      brings.set(root, bringsOf(root))
+      changed()
+      return said({ root, title: r.title })
+    },
+    waiting: key => {
+      const h = held.get(key)
+      return h && !w.isTrusted(h.cwd) ? said(h) : null
+    },
+    drop: key => {
+      if (held.delete(key)) changed()
+    },
+    list: () => {
+      const byRoot = Map.groupBy(
+        shown().sort((a, b) => a.at - b.at),
+        h => h.root,
+      )
+      return [...byRoot].map(([root, starts]) => ({ id: idOf(root), folder: root, brings: brings.get(root) ?? [], starts: starts.map(({ title, isAuto, at }) => ({ title, isAuto, at })) }))
+    },
+    trust: async id => {
+      const root = shown().find(h => idOf(h.root) === id)?.root
+      if (!root) return null
+      w.trust(root)
+      return startAll(root)
+    },
+    trustFolder: dir => w.trust(dir),
+    startRest: dir => startAll(trustRoot(dir)),
+    dismiss: id => {
+      const mine = shown().filter(h => idOf(h.root) === id)
+      for (const h of mine) {
+        if (h.isAuto) h.isDismissed = true
+        else held.delete(h.key)
+      }
+      if (mine.length) changed()
+      return mine.length > 0
+    },
+    onChange: f => void watchers.push(f),
+  }
+}
+
+export const heldStarts = createHolds({ now: Date.now, isTrusted: dir => isTrusted(dir), trust: dir => trustFolder(dir), log: logger('trust') })
+
+export function holdRestart(a: { title: string; cwd: string; jobId: string | null }, err: string, isAuto: boolean, again: Again, on: Holds = heldStarts): string | null {
+  if (!isUntrusted(err)) return null
+  return on.hold({ key: `restart\n${a.jobId}`, title: a.title, cwd: a.cwd, isAuto, again })
+}

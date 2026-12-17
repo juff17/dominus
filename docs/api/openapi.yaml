@@ -372,6 +372,34 @@ paths:
         '404': { $ref: '#/components/responses/Problem' }
         '409': { $ref: '#/components/responses/Problem' }
 
+  /v1/untrusted/{repoId}/trust:
+    post:
+      operationId: trustRepo
+      x-scope: spawn
+      summary: Trust a repo for Claude Code and start every agent that waits for it
+      description: Only a repo in the snapshot's untrusted list can be trusted this way. It writes Claude Code's own record of trusted folders.
+      tags: [Agents]
+      parameters: [{ in: path, name: repoId, required: true, schema: { type: string } }, { $ref: '#/components/parameters/Wait' }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200': { $ref: '#/components/responses/Result' }
+        '202': { $ref: '#/components/responses/Accepted' }
+
+  /v1/untrusted/{repoId}/dismiss:
+    post:
+      operationId: dismissUntrustedRepo
+      x-scope: spawn
+      summary: Drop the agents that wait for a repo to be trusted
+      description: The repo stays untrusted. An automatic start of the same agent doesn't ask again until dominusd restarts; one you start does.
+      tags: [Agents]
+      parameters: [{ in: path, name: repoId, required: true, schema: { type: string } }]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '204': { description: Dropped }
+        '404': { $ref: '#/components/responses/Problem' }
+
   /v1/agents/{agentId}/restart:
     post:
       operationId: restartAgent
@@ -715,11 +743,20 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [path, exists, isGitRepo]
+                required: [path, exists, isGitRepo, untrusted]
                 properties:
                   path: { type: string }
                   exists: { type: boolean }
                   isGitRepo: { type: boolean, description: Whether it or a folder above it holds .git }
+                  untrusted:
+                    oneOf:
+                      - type: 'null'
+                      - type: object
+                        required: [folder, brings]
+                        properties:
+                          folder: { type: string, description: 'The folder to trust: the main repo for a worktree or a subfolder' }
+                          brings: { $ref: '#/components/schemas/Brings' }
+                    description: Set when Claude Code would refuse to start here until you trust it
 
   /v1/repos:
     get:
@@ -2776,7 +2813,7 @@ components:
 
     Snapshot:
       type: object
-      required: [at, agents, counts, proposals, handed, notes, stale, revs]
+      required: [at, agents, counts, proposals, handed, notes, untrusted, stale, revs]
       properties:
         at: { type: number }
         agents: { type: array, items: { $ref: '#/components/schemas/Agent' } }
@@ -2798,6 +2835,10 @@ components:
           items: { $ref: '#/components/schemas/ProposalSummary' }
           description: Approved and handed back to their sessions, which do them now; not counted
         notes: { type: array, items: { $ref: '#/components/schemas/Note' } }
+        untrusted:
+          type: array
+          items: { $ref: '#/components/schemas/UntrustedRepo' }
+          description: Repos Claude Code doesn't trust yet, with the agents of any kind that wait to start there. Empty for a caller-bound token
         stale: { type: string, description: Why the agents may be out of date; empty when they aren't }
         revs:
           type: object
@@ -3417,6 +3458,34 @@ components:
         n: { type: integer, minimum: 1, description: 'The [Image #n] the text names' }
         path: { type: string }
 
+    Brings:
+      type: array
+      description: What a repo's own settings would run or allow, with the file each comes from
+      items:
+        type: object
+        required: [what, file]
+        properties:
+          what: { type: string, description: 2 hooks }
+          file: { type: string, description: .claude/settings.json }
+
+    UntrustedRepo:
+      type: object
+      required: [id, folder, brings, starts]
+      properties:
+        id: { type: string }
+        folder: { type: string }
+        brings: { $ref: '#/components/schemas/Brings' }
+        starts:
+          type: array
+          description: The agents that wait, oldest first
+          items:
+            type: object
+            required: [title, isAuto, at]
+            properties:
+              title: { type: string }
+              isAuto: { type: boolean, description: Whether a rule or Dominus started it rather than you }
+              at: { type: number }
+
     NewAgent:
       type: object
       required: [folder, prompt]
@@ -3429,6 +3498,7 @@ components:
         effort: { type: string, enum: [default, low, medium, high, xhigh, max] }
         isSandboxed: { type: boolean }
         inWorktree: { type: boolean }
+        trustFolder: { type: boolean, description: "Trust the folder's repo for Claude Code first, then also start the agents that wait for it" }
         images: { type: array, items: { $ref: '#/components/schemas/Image' } }
 
     PastAgent:

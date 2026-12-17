@@ -3,6 +3,7 @@ import { laneOrder } from '../../../../backend/agents/order.ts'
 import { ownBranch } from '../../../../backend/agents/place.ts'
 import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
+import { TrustCard } from './trust.tsx'
 import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
 
 export const nameOf = (a: Agent): string => {
@@ -49,6 +50,8 @@ export function Board() {
   const watchers = snapshot.agents.filter(a => a.isWatcher || a.monitors.length)
   const by = (l: Lane): Agent[] => snapshot.agents.filter(a => a.lane === l && match(a)).sort(laneOrder(l))
   const needs = by('needs')
+  const untrusted = (snapshot.untrusted ?? []).filter(r => !ql || [r.folder, ...r.starts.map(s => s.title)].some(s => s.toLowerCase().includes(ql)))
+  const needCount = needs.length + untrusted.length
   const working = by('working')
   const tip = hover ? working.find(a => a.id === hover.a.id) : undefined
   const done = by('done')
@@ -73,7 +76,7 @@ export function Board() {
           {tasks} tasks · {monitors.length} monitors
         </span>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-          {chip('needs', needs.length, 'need you')}
+          {chip('needs', needCount, 'need you')}
           {chip('working', working.length, 'working')}
           {chip('done', done.length, 'done')}
           {chip('idle', idle.length, 'idle')}
@@ -83,11 +86,18 @@ export function Board() {
         <Seg label="View" value={view} options={['Lanes', 'List'] as const} onChange={setView} />
       </header>
 
+      {view === 'List' && !hidden.has('needs') && untrusted.length > 0 && (
+        <div class="trust-row">
+          {untrusted.map(r => (
+            <TrustCard key={r.id} r={r} />
+          ))}
+        </div>
+      )}
       {view === 'List' ? (
         <AgentList agents={LANES.filter(l => !hidden.has(l)).flatMap(by)} empty={hidden.size === LANES.length ? ALL_HIDDEN : ql ? `No agent matches “${q}”.` : 'No agents.'} />
       ) : hidden.size === LANES.length ? (
         <Empty>{ALL_HIDDEN}</Empty>
-      ) : ql && ![needs, working, done, idle].some(l => l.length) ? (
+      ) : ql && ![needs, untrusted, working, done, idle].some(l => l.length) ? (
         <Empty>No agent matches “{q}”.</Empty>
       ) : (
         <div class="lanes">
@@ -96,7 +106,7 @@ export function Board() {
               <h2 style={{ color: 'var(--peach)' }}>
                 <span>▲ Needs you</span>
                 <span class="pill" style={{ background: STATE.needs.wash }}>
-                  {needs.length}
+                  {needCount}
                 </span>
                 <span class="grow" />
                 <span class="sub" style={{ fontWeight: 400, fontSize: 12 }}>
@@ -123,7 +133,10 @@ export function Board() {
                   </div>
                 </button>
               ))}
-              {!needs.length && <Empty>Nothing needs you.</Empty>}
+              {untrusted.map(r => (
+                <TrustCard key={r.id} r={r} />
+              ))}
+              {!needCount && <Empty>Nothing needs you.</Empty>}
             </section>
           )}
 

@@ -739,6 +739,19 @@
       "worktreeFailed": "Couldn't make a worktree for the agent in {path}: {err}",
       "packagesMissing": "A sandboxed agent can't start: the sandbox needs {packages}, which aren't installed. Run ~/.local/share/dominus/current/install.sh in a terminal to install them (sudo), or turn off Run in the sandbox.",
       "apparmorMissing": "A sandboxed agent can't start: Ubuntu's AppArmor would stop every command it runs. Run ~/.local/share/dominus/current/install.sh in a terminal once (sudo) to give the sandbox its own AppArmor profile, or turn on Settings › General › Allow local sockets."
+    },
+    "trust": {
+      "held": "Claude doesn't trust {folder} yet. Trust it on the Board to start {title}",
+      "started": "Started {n} agents in {folder}",
+      "notSaved": "Couldn't trust {folder}: {err}",
+      "gone": "Nothing is waiting for that repo any more",
+      "brings": {
+        "hooks": { "one": "{n} hook", "other": "{n} hooks" },
+        "mcpServers": { "one": "{n} MCP server", "other": "{n} MCP servers" },
+        "helpers": { "one": "{n} helper command", "other": "{n} helper commands" },
+        "env": { "one": "{n} environment variable", "other": "{n} environment variables" },
+        "allows": { "one": "{n} allowed action", "other": "{n} allowed actions" }
+      }
     }
   },
   "hub": {
@@ -892,7 +905,10 @@
       "watchedAlready": "A babysitter already watches that PR: open it in Running",
       "noCheckout": "no clone of {repo} on this machine",
       "notResumed": "Couldn't restart it after the computer restarted: {err}",
-      "notRearmed": "It restarted with the computer but isn't watching. Open its session to see why."
+      "notRearmed": "It restarted with the computer but isn't watching. Open its session to see why.",
+      "resumed": "Watching again: {title}",
+      "watchTitle": "Watch {what}",
+      "logsTitle": "Watch logs on {env}"
     },
     "reviewAgents": {
       "started": "Review agent started; its comments wait in Approvals",
@@ -949,8 +965,8 @@
       "waiting": "Jira asked us to wait: {secs} s more",
       "noMe": "Couldn't ask Jira who you are: {err}",
       "starting": "Starting a {role} on {key}…",
+      "writing": "Writing a ticket draft: {title}",
       "startFailed": "{key}: the agent didn't start: {err}",
-      "untrusted": "{key}: Claude Code doesn't trust {dir} yet. Run claude there once and accept, then start it again",
       "noBranch": "{key}: a sandboxed {role} can't start in Dominus itself, and Dominus has no branch for {key} to start it in. Start a worker on it first",
       "started": "✻ Started a {role} on {key} · it’s in Dominus as a background agent",
       "moved": "Moved {key} to {column}",

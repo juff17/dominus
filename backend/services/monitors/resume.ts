@@ -13,7 +13,7 @@ export const REARM_MS = 10 * 60_000
 export const RETRY_MS = 60_000
 export const MOST_TRIES = 3
 
-type Watching = { jobId: string; cwd: string; title: string; monitors: string[]; isWaiting?: true }
+export type Watching = { jobId: string; cwd: string; title: string; monitors: string[]; isWaiting?: true }
 type Saved = { login: string; sessions: Record<string, Watching> }
 type Watched = Pick<Agent, 'id' | 'jobId' | 'cwd' | 'title' | 'monitors' | 'stopped'>
 

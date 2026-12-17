@@ -376,7 +376,7 @@ test("an agent on a ticket with an earlier branch in its repo starts in that bra
   }
 })
 
-test('an agent refused for an untrusted folder says how to trust it', async t => {
+test('an agent refused for an untrusted folder says where to trust it', async t => {
   const dir = mkdtempSync(join(tmpdir(), 'tickets-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
   const { w } = fakeWorld(dir)
@@ -395,7 +395,7 @@ test('an agent refused for an untrusted folder says how to trust it', async t =>
   await fx.refresh()
   const r = await fx.start(BOARD.unassigned[0], 'work', true)
   assert.equal(r.tone, 'bad')
-  assert.equal(r.message, "ENG-1: Claude Code doesn't trust /work yet. Run claude there once and accept, then start it again")
+  assert.match(r.message, /^Claude doesn't trust .+ yet\. Trust it on the Board to start ENG-1 worker: /)
 })
 
 test('the Atlassian MCP counts as set up under its own name or as the Atlassian plugin', async t => {

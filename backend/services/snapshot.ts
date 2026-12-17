@@ -1,6 +1,7 @@
 import type { Agent } from '../agents/classify.ts'
 import { type Lane, counts, laneOf, monitorsOf, watches, where } from '../agents/board.ts'
 import { type Proposal, editable, onApprovals, runningNow, waitsOnYou } from '../agents/proposals.ts'
+import { type UntrustedRepo, heldStarts } from '../agents/holds.ts'
 import type { AgentdState } from '../agents/tick.ts'
 import { t } from '../core/text.ts'
 import type { AgentPr } from './monitors/agent-prs.ts'
@@ -70,6 +71,7 @@ export type Snapshot = {
   proposals: ProposalSummary[]
   handed: ProposalSummary[]
   notes: ApiNote[]
+  untrusted: UntrustedRepo[]
   stale: string
   revs: Record<string, string>
 }
@@ -117,6 +119,7 @@ export function buildSnapshot(
     proposals: props,
     handed: all.filter(p => !waitsOnYou(p)),
     notes,
+    untrusted: heldStarts.list(),
     stale: staleness(steppedAt),
     revs: revs(),
   }

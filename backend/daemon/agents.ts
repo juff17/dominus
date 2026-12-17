@@ -3,6 +3,8 @@ import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import type { Agent } from '../agents/classify.ts'
 import { markStopped } from '../agents/client.ts'
+import { heldStarts } from '../agents/holds.ts'
+import { untrustedOf } from '../agents/trust.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
 import { type Image, imageList } from '../core/images.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
@@ -53,6 +55,8 @@ function withTreeCleanup(ctx: Context, svc: AgentServices): AgentServices {
     },
   }
 }
+
+const trusts = (o: Record<string, unknown>): boolean => bool(o, 'trustFolder') ?? false
 
 function need(ctx: Context, id: string): Agent {
   const a = ctx.agent(id)
@@ -119,11 +123,15 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
 
   return [
     route('POST', '/v1/agents', 'spawn', async req => {
-      const spec = taskSpec(await req.body())
+      const asked = await req.body()
+      const spec = taskSpec(asked)
+      const isTrusting = trusts(objectBody(asked))
       const plan = launch(spec)
       remember(store.recents, spec.cwd, ctx.agents(), homedir())
-      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd }, async () => {
+      return ctx.act(req, 'start agent', { name: plan.name, cwd: spec.cwd, ...(isTrusting ? { trusted: true } : {}) }, async () => {
+        if (isTrusting) heldStarts.trustFolder(spec.cwd)
         const r = await svc.start(spec)
+        if (isTrusting) await heldStarts.startRest(spec.cwd)
         return { ...body(r), name: plan.name, ...(r.data?.jobId ? { jobId: r.data.jobId } : {}) }
       })
     }),
@@ -219,7 +227,16 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       const path = req.query.get('path') ?? ''
       const dir = expandHome(path)
       const exists = path !== '' && (statSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false)
-      return ok({ path, exists, isGitRepo: exists && repoRoot(dir) !== null })
+      return ok({ path, exists, isGitRepo: exists && repoRoot(dir) !== null, untrusted: exists ? untrustedOf(dir) : null })
+    }),
+
+    route('POST', '/v1/untrusted/{repoId}/trust', 'spawn', req =>
+      ctx.act(req, 'trust repo', { id: req.params.repoId }, async () => (await heldStarts.trust(req.params.repoId)) ?? { isOk: false, message: t('agents.trust.gone') }),
+    ),
+
+    route('POST', '/v1/untrusted/{repoId}/dismiss', 'spawn', req => {
+      if (!heldStarts.dismiss(req.params.repoId)) throw notFound(t('agents.trust.gone'))
+      return none()
     }),
   ]
 }

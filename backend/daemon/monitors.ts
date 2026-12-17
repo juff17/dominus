@@ -32,7 +32,8 @@ import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
-import { loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
+import type { AgainResult } from '../agents/holds.ts'
+import { type Watching, loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
 import { startInBackground } from '../services/launch.ts'
 import { servicesOf } from './agents.ts'
 
@@ -89,16 +90,21 @@ export function openMonitors(ctx: Context): Monitors {
 
 function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
   const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
+  const resume = async (id: string, s: Watching): Promise<string> => {
+    const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
+    const again = async (): Promise<AgainResult> => {
+      const err = await resume(id, s)
+      return { isOk: !err, message: err || t('monitors.notes.resumed', { title: s.title }) }
+    }
+    return (await startInBackground({ spawn, claude: claudeBin(), log }, plan, s.cwd, { id, kind: 'monitor', title: s.title, isAuto: true, again, fields: { resumed: true } })).err
+  }
   const resumer = monitorResumer({
     agents: () => ctx.state()?.agents ?? null,
     login: loginId(join(RUN, 'login')),
     isOn: () => settings()['hub.restartStopped'],
     claim: jobId => void claimRestart(restartedDir(RUN), jobId),
     wasCutShort: (id, cwd) => wasCutShort(Object.values(transcripts.read({ sessionId: id, cwd }).monitors)),
-    resume: async (id, s) => {
-      const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
-      return (await startInBackground({ spawn, claude: claudeBin(), log }, plan, s.cwd, { id, kind: 'monitor', fields: { resumed: true } })).err
-    },
+    resume,
     note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
     file: join(monitorsDir(), 'running.json'),
     now: Date.now,
