@@ -1079,6 +1079,7 @@
       "pushes": "Agent pushes",
       "cleanup": "Cleanup",
       "tickets": "Tickets",
+      "ticketComments": "Comments",
       "drafts": "Drafts",
       "closing": "When a session closes"
     },
@@ -1227,6 +1228,10 @@
         "column-test": {
           "name": "Start the tester",
           "about": "When you move a ticket to a column that is on. Moves made in Jira start nothing."
+        },
+        "comment": {
+          "name": "Post ticket comments",
+          "about": "When an agent has a comment ready for a ticket, like the tester’s results and screenshots."
         },
         "filed": {
           "name": "Close the draft’s session",

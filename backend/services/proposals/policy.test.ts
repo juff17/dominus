@@ -21,9 +21,9 @@ test('the starting rules ask for everything, except a flaky job in a watched pip
   assert.equal(policy({ kind: 'retry', pr: { ...gh, isPipeline: true } }), 'auto')
 })
 
-test('a deployment, a ticket, a comment and a notice ask whatever the rules say', () => {
+test('a deployment, a PR comment and a notice ask whatever the rules say', () => {
   const loose = rulesWith(Object.fromEntries(rulesWith().filter(r => r.gate && r.event !== 'deploy').map(r => [r.id, { gate: 'auto' as const }])))
-  for (const kind of ['deploy', 'comment', 'general', 'jira', 'notice', 'something-new']) assert.equal(policy({ kind }, loose), 'ask', kind)
+  for (const kind of ['deploy', 'comment', 'general', 'notice', 'something-new']) assert.equal(policy({ kind }, loose), 'ask', kind)
   assert.equal(policy({ kind: 'manual', pr: { ...gl, isPipeline: true } }, loose), 'ask')
   assert.deepEqual(decide({ kind: 'deploy', pr: gh }, loose).rules, [])
 })
@@ -134,6 +134,12 @@ test('pushing and opening can differ for one repo', () => {
   const other = { ...gh, project: 'acme/docs' }
   assert.deepEqual([policy({ kind: 'push' }, rules), policy({ kind: 'push', pr: other }, rules)], ['auto', 'ask'])
   assert.deepEqual([policy({ kind: 'open' }, rules), policy({ kind: 'open', pr: other }, rules)], ['ask', 'agent'])
+})
+
+test('a Jira comment follows its own rule, whoever proposes it', () => {
+  const pr = { forge: 'jira', repo: 'ENG-412' }
+  for (const gate of ['ask', 'agent', 'auto'] as const) assert.equal(policy({ kind: 'jira', pr }, rulesWith({ 'jira-comment-rest-post': { gate } })), gate)
+  assert.equal(policy({ kind: 'jira', pr }, rulesWith().filter(r => r.id !== 'jira-comment-rest-post')), 'ask')
 })
 
 test('deleting a worktree with unsaved work follows the Sessions rule, and asks while it is off', () => {

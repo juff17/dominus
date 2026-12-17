@@ -126,8 +126,8 @@ test('the list says On or Off, or the answer for everyone else, and counts the r
 
 test('a tab counts the rules that are on', () => {
   const jira = apps[0]
-  assert.equal(onCount(view(), jira), 0)
-  assert.equal(onCount(change(view(), 'jira', topic('jira', 'column-work'), '1', { answer: 'on' }), jira), 1)
+  assert.equal(onCount(view(), jira), 1)
+  assert.equal(onCount(change(view(), 'jira', topic('jira', 'column-work'), '1', { answer: 'on' }), jira), 2)
 })
 
 test('the search offers known people and repos that aren’t listed yet, and names a host only when there are two', () => {

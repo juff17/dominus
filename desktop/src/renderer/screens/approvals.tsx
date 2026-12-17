@@ -182,7 +182,7 @@ type PrRef = { forge?: string }
 const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
 const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
 
-const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move' }
+const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move', jira: 'Jira comment' }
 
 const drafts = new Map<string, string>()
 const marks = new Map<string, { head: string; viewed: Set<string> }>()

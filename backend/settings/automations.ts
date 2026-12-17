@@ -100,6 +100,7 @@ const forge = (app: ForgeApp): Def[] => [
 const DEFS: Record<App, Def[]> = {
   jira: [
     { id: 'column', group: 'tickets', pick: 'columns', acts: ['work', 'review', 'test'], opts: { review: FIXES, test: FIXES }, field: 'may' },
+    { id: 'comment', group: 'ticketComments', acts: ['post'], sends: ['post'], isFirst: true, rest: 'post' },
     { id: 'filed', group: 'drafts', which: ['draft'], acts: ['close'], seeds: [{ which: 'draft', act: 'close', isOn: false }] },
   ],
   github: forge('github'),

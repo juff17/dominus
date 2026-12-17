@@ -69,6 +69,7 @@ test('approve always changes the rules that decided, and no other', () => {
   assert.deepEqual(always({ rebase: 'clean', fresh: 0 }), ['github-behind-clean-rebase'])
   assert.deepEqual(always({ rebase: 'conflict', fresh: 0 }), ['github-behind-conflict-rebase'])
   assert.deepEqual(always({ rebase: 'clean', fresh: 1, isWatched: true, reason: 'ci' }), ['github-behind-clean-rebase', 'github-fails-monitored-fix'])
+  assert.deepEqual(always({ kind: 'jira', pr: { forge: 'jira' } }), ['jira-comment-rest-post'])
   const named = rulesWith({}, [aRule('github', 'comment', '@alice', 'fix')])
   assert.deepEqual(always({ isWatched: true, reason: 'review', authors: ['alice'] }, named), ['github-comment-@alice-fix'])
   assert.deepEqual(always({ kind: 'reply', thread: { author: 'zoe' }, pr: { forge: 'gitlab' } }), ['gitlab-answer-rest-reply'])
@@ -81,7 +82,7 @@ test('a review push that names no comments has no Always once people have rules 
 })
 
 test('what no rule can loosen has no Always', () => {
-  for (const kind of ['deploy', 'comment', 'jira', 'notice']) assert.equal(canAlways({ ...push, kind }, rulesWith()), false, kind)
+  for (const kind of ['deploy', 'comment', 'notice']) assert.equal(canAlways({ ...push, kind }, rulesWith()), false, kind)
   assert.equal(canAlways({ ...push, rebase: 'clean', fresh: 0 }, rulesWith({ 'github-behind-clean-rebase': { isOn: false } })), false)
   assert.equal(canAlways({ ...push, status: 'failed' }, rulesWith()), false)
   assert.equal(canAlways(push, rulesWith()), true)
