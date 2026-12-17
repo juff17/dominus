@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto'
 import type { LogLine } from '../../core/logline.ts'
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -20,7 +19,8 @@ export function zone(now = new Date()): string {
 const FENCE = 'dominus-logs'
 const FENCED = /dominus-logs/gi
 export const unfenced = (text: string): string => text.replace(FENCED, 'dominus_logs')
-export function fenced(body: string, id = randomBytes(2).toString('hex')): string {
+const freshId = (): string => [...crypto.getRandomValues(new Uint8Array(4))].map(b => b.toString(16).padStart(2, '0')).join('')
+export function fenced(body: string, id = freshId()): string {
   return `<${FENCE} id="${id}">\n${body}\n</${FENCE} id="${id}">`
 }
 

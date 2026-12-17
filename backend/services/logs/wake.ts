@@ -4,7 +4,7 @@ import { parsePlace } from './place.ts'
 import { SlowRegex, filterLines } from './search.ts'
 import { when } from './say.ts'
 import type { StreamEvent } from './stream.ts'
-import type { Status } from './types.ts'
+import type { Status, Tone } from './types.ts'
 
 export type WakeRule = { on: 'lines'; level?: Level; query?: string } | { on: 'pods' } | { on: 'digest'; everyMins: number; fields?: string[] } | { on: 'daily'; at: string }
 const RULE_KINDS = ['lines', 'pods', 'digest', 'daily'] as const
@@ -33,6 +33,23 @@ type Hush = { count: number; until: number; step: number; last: number; line: Lo
 type Tally = { from: number; levels: Record<Level, number>; texts: Map<string, { text: string; n: number }>; fields: Map<string, number[]> }
 type Compiled = { rule: Extract<WakeRule, { on: 'lines' }>; query: Query; levels: readonly Level[] | null; isOff: boolean }
 
+type Mark = { seen: number; tone: Tone; isStalled: boolean }
+export type Marks = { places: Record<string, Mark>; digests: Record<string, number>; step: number }
+export type Ending = 'replaced' | 'ended'
+type Taker = { wake: (events: WakeEvent[]) => void; end: (why: Ending) => void }
+type Open = { close: () => void; tally: Tally; status: Status | null; mark: Mark | null; problem: string | null; from: number; seen: number; isCaughtUp: boolean }
+
+const BACKLOG_FULL = 1000
+const DAY = 24 * 60 * MIN
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const TONES: readonly Tone[] = ['ok', 'warn', 'bad', 'off']
+export function readMarks(v: unknown): Marks | null {
+  if (!isRecord(v) || !isRecord(v.places)) return null
+  const places = Object.entries(v.places).flatMap(([place, m]): [string, Mark][] => (isRecord(m) && typeof m.seen === 'number' ? [[place, { seen: m.seen, tone: TONES.find(t => t === m.tone) ?? 'ok', isStalled: m.isStalled === true }]] : []))
+  const digests = Object.entries(isRecord(v.digests) ? v.digests : {}).filter((e): e is [string, number] => typeof e[1] === 'number')
+  return { places: Object.fromEntries(places), digests: Object.fromEntries(digests), step: typeof v.step === 'number' ? v.step : 0 }
+}
+
 const freshTally = (from: number): Tally => ({ from, levels: { error: 0, warn: 0, info: 0, debug: 0 }, texts: new Map(), fields: new Map() })
 const percentile = (sorted: readonly number[], p: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0
 const round = (n: number): number => (Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 100) / 100)
@@ -51,31 +68,34 @@ function sayTally(t: Tally, now: number): string {
 export class Watch {
   private queue: WakeEvent[] = []
   private readonly hushed = new Map<string, Hush>()
-  private readonly open = new Map<string, { close: () => void; tally: Tally; status: Status | null; problem: string | null }>()
+  private readonly open = new Map<string, Open>()
   private compiled: Compiled[] = []
   private rules: readonly WakeRule[] = []
   private digestAt = new Map<number, number>()
-  private taker: ((events: WakeEvent[]) => void) | null = null
+  private taker: Taker | null = null
   private gathering: NodeJS.Timeout | null = null
   private dropped = 0
   private lastStep: number
-  seenTo: number
+  private readonly from: number
+  private readonly was: Marks | null
   private readonly hub: LogHub
   private readonly now: () => number
   private readonly timing: () => Timing
 
-  constructor(hub: LogHub, o: { from: number; now: () => number; timing: () => Timing }) {
+  constructor(hub: LogHub, o: { from: number; marks?: Marks | null; now: () => number; timing: () => Timing }) {
     this.hub = hub
     this.now = o.now
     this.timing = o.timing
-    this.seenTo = o.from
-    this.lastStep = o.now()
+    this.from = o.from
+    this.was = o.marks ?? null
+    this.lastStep = this.was ? Math.max(this.was.step, o.now() - DAY) : o.now()
   }
 
   set(reads: readonly string[], rules: readonly WakeRule[]): void {
     this.rules = rules
     this.compiled = rules.flatMap((rule): Compiled[] => (rule.on === 'lines' ? [{ rule, query: parseQuery(rule.query ?? ''), levels: rule.level ? LEVELS.slice(0, LEVELS.indexOf(rule.level) + 1) : null, isOff: false }] : []))
-    this.digestAt = new Map(rules.flatMap((r): [number, number][] => (r.on === 'digest' ? [[r.everyMins, this.now() + r.everyMins * MIN]] : [])))
+    const had = this.digestAt
+    this.digestAt = new Map(rules.flatMap((r): [number, number][] => (r.on === 'digest' ? [[r.everyMins, had.get(r.everyMins) ?? this.was?.digests[r.everyMins] ?? this.now() + r.everyMins * MIN]] : [])))
     for (const [place, o] of [...this.open]) {
       if (reads.includes(place)) continue
       o.close()
@@ -83,43 +103,68 @@ export class Watch {
     }
     for (const place of reads) {
       if (this.open.has(place)) continue
-      const entry = { close: () => {}, tally: freshTally(this.now()), status: null as Status | null, problem: null as string | null }
+      const mark = this.hasOpened ? null : (this.was?.places[place] ?? null)
+      const from = mark?.seen ?? (this.hasOpened ? this.now() : this.from) - 1
+      const entry: Open = { close: () => {}, tally: freshTally(this.now()), status: null, mark, problem: null, from, seen: from, isCaughtUp: !mark }
       this.open.set(place, entry)
       const { stream, close } = this.hub.open(parsePlace(place), e => this.hear(place, e))
       entry.close = close
-      entry.status = stream.status
       entry.problem = stream.problem
+      if (stream.status) this.hear(place, { type: 'status', status: stream.status })
       if (stream.lines.length) this.hear(place, { type: 'lines', lines: stream.lines })
     }
+    this.hasOpened ||= this.open.size > 0
   }
+  private hasOpened = false
 
   problems(): { place: string; problem: string }[] {
     return [...this.open].flatMap(([place, o]) => (o.problem ? [{ place, problem: o.problem }] : []))
+  }
+
+  marks(): Marks {
+    const places = Object.fromEntries(
+      [...this.open].map(([place, o]): [string, Mark] => {
+        const held = this.queue.flatMap(e => (e.place === place && e.line ? [e.line.at - 1] : []))
+        return [place, { seen: Math.min(o.seen, ...held), tone: o.status?.tone ?? o.mark?.tone ?? 'ok', isStalled: o.status ? o.status.rollout?.state === 'stalled' : (o.mark?.isStalled ?? false) }]
+      }),
+    )
+    return { places, digests: Object.fromEntries(this.digestAt), step: this.lastStep }
   }
 
   private hear(place: string, e: StreamEvent): void {
     const entry = this.open.get(place)
     if (!entry) return
     if (e.type === 'problem') entry.problem = e.problem
-    else if (e.type === 'status') this.hearStatus(place, entry.status, e.status)
-    else this.hearLines(place, entry.tally, e.lines)
-    if (e.type === 'status') entry.status = e.status
+    else if (e.type === 'lines') this.hearLines(place, entry, e.lines)
+    else {
+      this.hearStatus(place, entry, e.status)
+      entry.status = e.status
+    }
   }
 
   private get isOnPods(): boolean {
     return this.rules.some(r => r.on === 'pods')
   }
 
-  private hearStatus(place: string, was: Status | null, now: Status): void {
+  private hearStatus(place: string, entry: Open, now: Status): void {
     if (!this.isOnPods) return
+    const old = entry.status
+    const was = old ? { tone: old.tone, isStalled: old.rollout?.state === 'stalled' } : entry.mark
     const say = (text: string) => this.add({ kind: 'pods', at: this.now(), place, text, line: null, count: 1, isSoft: false })
-    if (now.rollout?.state === 'stalled' && was?.rollout?.state !== 'stalled') say(`${now.say}: ${now.notReady.map(p => `${p.pod} (${p.say})`).join(', ') || 'no new pod became ready'}`)
-    if (now.tone === 'bad' && was && was.tone !== 'bad') say(`${now.say}: ${now.notReady.map(p => `${p.pod} (${p.say})`).join(', ')}`)
-    if (was?.rollout && !now.rollout) this.add({ kind: 'pods', at: this.now(), place, text: `Rollout of ${now.version || 'the new version'} finished: ${now.say}`, line: null, count: 1, isSoft: was.rollout.state !== 'stalled' })
+    const pods = now.notReady.map(p => `${p.pod} (${p.say})`).join(', ')
+    if (now.rollout?.state === 'stalled' && !was?.isStalled) say(`${now.say}: ${pods || 'no new pod became ready'}`)
+    if (now.tone === 'bad' && was && was.tone !== 'bad') say(pods ? `${now.say}: ${pods}` : now.say)
+    if (old?.rollout && !now.rollout) this.add({ kind: 'pods', at: this.now(), place, text: `Rollout of ${now.version || 'the new version'} finished: ${now.say}`, line: null, count: 1, isSoft: old.rollout.state !== 'stalled' })
   }
 
-  private hearLines(place: string, tally: Tally, all: readonly LogLine[]): void {
-    const lines = all.filter(l => l.at > this.seenTo - 5 * MIN && l.at >= this.startedFor(place))
+  private hearLines(place: string, entry: Open, all: readonly LogLine[]): void {
+    const { tally } = entry
+    const lines = all.filter(l => l.at > entry.from)
+    if (!entry.isCaughtUp) {
+      entry.isCaughtUp = true
+      const first = all[0]
+      if (first && first.at > entry.from && all.length >= BACKLOG_FULL) this.add({ kind: 'note', at: this.now(), place, text: `Lines of ${place} between ${when(entry.from, this.now())} and ${when(first.at, this.now())} came while Dominus was not running and were not checked: search_logs finds them.`, line: null, count: 1, isSoft: true })
+    }
     const fields = this.rules.flatMap(r => (r.on === 'digest' ? (r.fields ?? []) : [])).slice(0, MOST_FIELDS)
     const hasDigest = this.digestAt.size > 0
     for (const l of lines) {
@@ -142,16 +187,7 @@ export class Watch {
       }
     }
     for (const l of heads) if (hits.has(l.ref)) this.match(place, l)
-    const newest = lines.at(-1)?.at
-    if (newest && newest > this.seenTo) this.seenTo = newest
-  }
-
-  private readonly startedAt = new Map<string, number>()
-  private startedFor(place: string): number {
-    const at = this.startedAt.get(place)
-    if (at !== undefined) return at
-    this.startedAt.set(place, this.seenTo)
-    return this.seenTo
+    for (const l of lines) if (l.at > entry.seen) entry.seen = l.at
   }
 
   private count(t: Tally, l: LogLine, fields: readonly string[]): void {
@@ -231,14 +267,16 @@ export class Watch {
     }
     if (cut > 0) sent.push({ kind: 'note', at: now, place: '', text: `${cut} more lines matched and were left out: search_logs finds them. Make the rules narrower.`, line: null, count: cut, isSoft: true })
     this.taker = null
-    take(sent)
+    take.wake(sent)
   }
 
-  take(taker: (events: WakeEvent[]) => void): () => void {
-    this.taker = taker
+  take(wake: Taker['wake'], end: Taker['end'] = () => {}): () => void {
+    const mine: Taker = { wake, end }
+    this.taker?.end('replaced')
+    this.taker = mine
     this.offer()
     return () => {
-      if (this.taker === taker) this.taker = null
+      if (this.taker === mine) this.taker = null
     }
   }
 
@@ -252,7 +290,7 @@ export class Watch {
       if (now < at) continue
       this.digestAt.set(every, now + every * MIN)
       for (const [place, o] of this.open) {
-        this.add({ kind: 'digest', at: now, place, text: sayTally(o.tally, now), line: null, count: 1, isSoft: false })
+        this.add({ kind: 'digest', at: now, place, text: `${o.problem ? `This can’t be read right now: ${o.problem}\n` : ''}${sayTally(o.tally, now)}`, line: null, count: 1, isSoft: false })
         o.tally = freshTally(now)
       }
     }
@@ -266,12 +304,14 @@ export class Watch {
     this.lastStep = now
   }
 
-  close(): void {
+  close(why: Ending | null = null): void {
+    const taker = this.taker
+    this.taker = null
+    if (why) taker?.end(why)
     for (const o of this.open.values()) o.close()
     this.open.clear()
     if (this.gathering) clearTimeout(this.gathering)
     this.gathering = null
-    this.taker = null
   }
 }
 

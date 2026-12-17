@@ -4,7 +4,7 @@ import type { Level, LogLine } from '../../core/logline.ts'
 import type { LogHub } from './hub.ts'
 import type { Listener } from './stream.ts'
 import type { Status } from './types.ts'
-import { RuleError, Watch, type WakeEvent, type WakeRule, readRules, sayRule } from './wake.ts'
+import { type Marks, RuleError, Watch, type WakeEvent, type WakeRule, readRules, sayRule } from './wake.ts'
 
 const PLACE = 'prod-eu/ns/api'
 const START = Date.parse('2026-12-16T12:00:00')
@@ -12,14 +12,15 @@ const MIN = 60_000
 const live: Watch[] = []
 afterEach(() => live.splice(0).forEach(w => w.close()))
 
-function setup(rules: WakeRule[], o: { flood?: number } = {}) {
-  let now = START
-  let listener: Listener = () => {}
+function setup(rules: WakeRule[], o: { flood?: number; places?: string[]; marks?: Marks; now?: number } = {}) {
+  let now = o.now ?? START
+  const listeners: Listener[] = []
   let n = 0
-  const hub = { open: (_p: unknown, l: Listener) => ((listener = l), { stream: { lines: [], status: null, problem: null }, close: () => {} }) } as unknown as LogHub
-  const watch = new Watch(hub, { from: START, now: () => now, timing: () => ({ gather: 0, hush: 120_000, flood: o.flood ?? 25 }) })
+  const hub = { open: (_p: unknown, l: Listener) => (listeners.push(l), { stream: { lines: [], status: null, problem: null }, close: () => {} }) } as unknown as LogHub
+  const watch = new Watch(hub, { from: START, marks: o.marks ?? null, now: () => now, timing: () => ({ gather: 0, hush: 120_000, flood: o.flood ?? 25 }) })
   live.push(watch)
-  watch.set([PLACE], rules)
+  watch.set(o.places ?? [PLACE], rules)
+  const listener: Listener = e => listeners[0]?.(e)
   const line = (text: string, level: Level = 'info', more: Partial<LogLine> = {}): LogLine => ({ ref: `L${++n}`, at: now, place: PLACE, pod: 'api-1', short: 'a', container: 'api', level, text, kind: 'line', head: null, ...more })
   const got: WakeEvent[][] = []
   const of = (i: number): WakeEvent[] => got[i] ?? []
@@ -31,6 +32,7 @@ function setup(rules: WakeRule[], o: { flood?: number } = {}) {
     wait,
     line,
     say: (...lines: LogLine[]) => listener({ type: 'lines', lines }),
+    sayAt: (i: number, ...lines: LogLine[]) => listeners[i]?.({ type: 'lines', lines }),
     status: (s: Partial<Status>) => listener({ type: 'status', status: { say: '', tone: 'ok', rollout: null, notReady: [], version: 'v2', ...s } as Status }),
     pass: (ms: number) => {
       now += ms
@@ -154,4 +156,68 @@ test('rules are read strictly and said in words', () => {
   assert.deepEqual(readRules([{ on: 'digest' }, { on: 'lines', level: 'error', query: ' x ' }]), [{ on: 'digest', everyMins: 15 }, { on: 'lines', level: 'error', query: 'x' }])
   assert.deepEqual(readRules([{ on: 'lines', level: 'error', query: 'refund' }, { on: 'digest', everyMins: 30, fields: ['ms'] }, { on: 'daily', at: '02:05' }]).map(sayRule), ['errors matching refund', 'a digest every 30 minutes, with ms', 'every day at 02:05'])
   for (const bad of [null, [], [{}], [{ on: 'lines', level: 'loud' }], [{ on: 'digest', everyMins: 1 }], [{ on: 'digest', fields: ['a', 'b', 'c', 'd'] }], Array(11).fill({ on: 'pods' })]) assert.throws(() => readRules(bad), RuleError)
+})
+
+const B = 'prod-eu/ns/pay'
+const ERRORS: WakeRule[] = [{ on: 'lines', level: 'error' }]
+
+test('each place keeps its own mark: what one says late is not lost because another went on', async () => {
+  const s = setup(ERRORS, { places: [PLACE, B] })
+  s.wait()
+  s.pass(60 * MIN)
+  s.sayAt(0, s.line('fine'))
+  s.sayAt(1, s.line('payments down during the gap', 'error', { at: START + 5 * MIN, place: B }))
+  await s.settle()
+  assert.deepEqual(s.of(0).map(e => e.text), ['payments down during the gap'])
+})
+
+test('after a restart it goes on from what it delivered, with nothing lost and nothing said twice', async () => {
+  const a = setup(ERRORS, { places: [PLACE, B] })
+  a.wait()
+  const told = a.line('told', 'error')
+  a.say(told)
+  await a.settle()
+  a.pass(MIN)
+  const held = a.line('nobody was waiting', 'error')
+  a.say(held)
+  a.pass(MIN)
+  a.say(a.line('fine'))
+  const b = setup(ERRORS, { places: [PLACE, B], marks: a.watch.marks(), now: START + 10 * MIN })
+  b.wait()
+  b.sayAt(1, b.line('b is fine', 'info', { place: B }))
+  b.say(told, held, b.line('while away', 'error', { at: START + 5 * MIN }))
+  await b.settle()
+  assert.deepEqual(b.of(0).map(e => e.text), ['nobody was waiting', 'while away'])
+})
+
+test('after a restart: a service that went bad, a digest and a time of day that passed are all told', async () => {
+  const rules: WakeRule[] = [{ on: 'pods' }, { on: 'digest', everyMins: 15 }, { on: 'daily', at: '12:05' }]
+  const a = setup(rules)
+  a.status({ say: '3 ready' })
+  a.pass(MIN)
+  const b = setup(rules, { marks: a.watch.marks(), now: START + 20 * MIN })
+  b.wait()
+  b.status({ say: '3 of 3 not ready', tone: 'bad' })
+  b.pass(1)
+  await b.settle()
+  assert.deepEqual(b.of(0).map(e => e.kind), ['pods', 'digest', 'daily'])
+})
+
+test('a service that goes fully down wakes it', async () => {
+  const s = setup([{ on: 'pods' }])
+  s.wait()
+  s.status({ say: '3 ready' })
+  s.status({ say: '3 of 3 not ready', tone: 'bad' })
+  await s.settle()
+  assert.deepEqual(s.of(0).map(e => e.text), ['3 of 3 not ready'])
+})
+
+test('a second wait ends the first one and says why', async () => {
+  const s = setup(ERRORS)
+  const ended: string[] = []
+  s.watch.take(() => assert.fail('the first is gone'), why => ended.push(why))
+  s.wait()
+  s.say(s.line('boom', 'error'))
+  await s.settle()
+  assert.deepEqual([ended, s.got.length], [['replaced'], 1])
 })

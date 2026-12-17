@@ -11,6 +11,7 @@ export type Unit = {
   containers: number
   ready: boolean
   isStarted: boolean
+  isRunning: boolean
   group: string
   groupName: string
   tone: Tone

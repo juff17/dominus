@@ -207,6 +207,7 @@ export function eventStream(res: ServerResponse, onClose: () => void): Stream {
   res.write(': dominusd\n\n')
   const beat = setInterval(() => res.write(': beat\n\n'), 15_000)
   beat.unref()
+  let first = 0
   let closed = false
   const close = () => {
     if (closed) return
@@ -218,13 +219,15 @@ export function eventStream(res: ServerResponse, onClose: () => void): Stream {
   return {
     send: (event, data) => {
       if (closed) return
-      if (res.writableLength > MAX_BUFFERED) {
+      if (res.writableLength > MAX_BUFFERED + first) {
         log.warn('stream dropped', { err: 'client not reading', bytes: res.writableLength })
         res.destroy()
         close()
         return
       }
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
+      const text = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`
+      first ||= Buffer.byteLength(text)
+      res.write(text)
     },
     close: () => {
       res.end()

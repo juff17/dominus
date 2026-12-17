@@ -4932,7 +4932,7 @@ components:
 
     LogDetails:
       type: object
-      required: [status, groups, events]
+      required: [status, groups, events, eventsProblem]
       properties:
         status: { $ref: '#/components/schemas/LogStatus' }
         groups:
@@ -4947,6 +4947,7 @@ components:
               count: { type: integer }
               pods: { type: array, items: { type: object, required: [pod, short, say, age], properties: { pod: { type: string }, short: { type: string }, say: { type: string }, age: { type: string } } } }
         events: { type: array, items: { type: object, required: [at, about, text, tone], properties: { at: { type: integer }, about: { type: string }, text: { type: string }, tone: { type: string } } } }
+        eventsProblem: { type: [string, 'null'], description: Why the Kubernetes events could not be read }
 
     LogChoices:
       type: object

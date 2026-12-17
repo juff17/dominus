@@ -1,12 +1,12 @@
 import { runInNewContext } from 'node:vm'
 import { type Level, type LogLine, type Query, LEVELS, hasRegex, matches, normalize } from '../../core/logline.ts'
 import { containers, dockerLogs, found, inPlace, originOf } from './docker.ts'
-import { type LogsAsk, allowed, chooseFollowed, kubeLogsAll, kubeLogsPod, onePod, pods, shortPod, splitPrefix, workload } from './kube.ts'
+import { type LogsAsk, allowed, chooseFollowed, kubeLogsAll, kubeLogsPod, onePod, pods, readError, shortPod, splitPrefix, workload } from './kube.ts'
 import { type Place, nameOf, placeText } from './place.ts'
 import { readStamp, splitStamp } from './stamp.ts'
 import { Lines } from './stream.ts'
 import type { Origin } from './types.ts'
-import { LogProblem, type LogWorld, lastLine } from './world.ts'
+import { LogProblem, type LogWorld, finished, lastLine } from './world.ts'
 
 const MOST_BYTES = 20 << 20
 const REGEX_MS = 400
@@ -23,6 +23,7 @@ export type Found = {
   reach: number | null
   searched: { n: number; of: number }
   isCut: boolean
+  isOut: boolean
   why: string | null
 }
 
@@ -60,7 +61,7 @@ export function groupLines(lines: readonly LogLine[]): LineGroup[] {
   return [...by.values()].sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || b.count - a.count).slice(0, MOST_GROUPS)
 }
 
-type Job = { cmd: string[]; read: (line: string) => { from: Origin; stamp: string; text: string } | null }
+type Job = { n: number; cmd: string[]; read: (line: string) => { from: Origin; stamp: string; text: string } | null }
 type Plan = { jobs: Job[]; n: number; of: number; heads: string[][] }
 
 const since = (from: number | null): { since?: string } => (from ? { since: new Date(from).toISOString() } : {})
@@ -72,6 +73,7 @@ async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'pr
     if (ask.previous) throw new LogProblem('Docker keeps one log for a container, the runs before its last restart included')
     return {
       jobs: here.map(c => ({
+        n: 1,
         cmd: dockerLogs(c.id, since(ask.from)),
         read: line => {
           const s = splitStamp(line)
@@ -98,70 +100,98 @@ async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'pr
   const count = (list: typeof units) => list.reduce((n, u) => n + u.containers, 0)
   const o: LogsAsk = { ...since(ask.from), previous: ask.previous }
   const isWhole = !podName && f && count(units) === count(chosen)
-  const jobs = isWhole ? [kubeLogsAll(w, context, namespace, f.selector, o)] : chosen.map(u => kubeLogsPod(w, context, namespace, u.pod, container ?? null, o))
+  const jobs = isWhole ? [{ n: count(chosen), cmd: kubeLogsAll(w, context, namespace, f.selector, o) }] : chosen.map(u => ({ n: container ? 1 : u.containers, cmd: kubeLogsPod(w, context, namespace, u.pod, container ?? null, o) }))
   const oldest = [...chosen].sort((a, b) => b.ageS - a.ageS).slice(0, 2)
-  return { jobs: jobs.map(cmd => ({ cmd, read })), n: count(chosen), of: count(units), heads: oldest.map(u => kubeLogsPod(w, context, namespace, u.pod, container ?? null, {})) }
+  return { jobs: jobs.map(j => ({ ...j, read })), n: count(chosen), of: count(units), heads: oldest.map(u => kubeLogsPod(w, context, namespace, u.pod, container ?? null, {})) }
 }
 
 type Budget = { bytes: number; until: number; isOut: boolean }
+type Outcome = { errors: string[]; isDone: boolean }
 
-async function readJob(job: Job, w: LogWorld, budget: Budget, onLine: (from: Origin, stamp: string, text: string) => void): Promise<string> {
+async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null, onLine: (from: Origin, stamp: string, text: string) => void): Promise<Outcome> {
+  const errors: string[] = []
   let said = ''
-  let n = 0
-  const proc = w.start(job.cmd, line => {
-    if (budget.isOut) return
-    budget.bytes -= line.length + 1
-    if (budget.bytes < 0) {
-      budget.isOut = true
-      proc.proc.kill('SIGTERM')
-      return
-    }
-    const r = job.read(line)
-    if (r) {
-      n++
-      onLine(r.from, r.stamp, r.text)
-    } else if (line.trim()) said = line
-  })
-  const left = Math.max(1, budget.until - performance.now())
-  const timer = setTimeout(() => {
+  const stop = () => {
     budget.isOut = true
     proc.proc.kill('SIGTERM')
-  }, left)
-  await proc.exited
-  await proc.ended
+  }
+  const proc = w.start(
+    job.cmd,
+    line => {
+      if (budget.isOut) return
+      const r = job.read(line)
+      if (r && to !== null && (readStamp(r.stamp)?.ms ?? 0) > to) return
+      budget.bytes -= line.length + 1
+      if (budget.bytes < 0) return stop()
+      if (r) return onLine(r.from, r.stamp, r.text)
+      if (!line.trim()) return
+      said = line
+      const error = readError(line)
+      if (error) errors.push(error)
+    },
+    'newline',
+  )
+  const timer = setTimeout(stop, Math.max(1, budget.until - performance.now()))
+  const code = await finished(proc)
   clearTimeout(timer)
-  return n ? '' : said
+  if (!budget.isOut && code && !errors.length) errors.push(lastLine(said).replace(/^error(?: from \w+)?(?: \(\w+\))?: /i, '') || `${job.cmd[0]} stopped early, exit ${code}`)
+  return { errors, isDone: !budget.isOut }
 }
 
 const AT_ONCE = 5
+type Read = { lines: LogLine[]; n: number; of: number; isCut: boolean; isOut: boolean; why: string | null }
 
-async function readAll(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'previous'>): Promise<{ lines: LogLine[]; plan: Plan; isCut: boolean; why: string | null }> {
+async function readAll(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'to' | 'previous'>, until = performance.now() + w.timing.search): Promise<Read> {
   const p = await plan(place, w, ask)
   const reader = new Lines()
   const raws: { order: bigint; line: LogLine }[] = []
-  const budget: Budget = { bytes: MOST_BYTES, until: performance.now() + w.timing.search, isOut: false }
-  let said = ''
+  const budget: Budget = { bytes: MOST_BYTES, until, isOut: false }
+  const errors: string[] = []
+  let n = 0
   const queue = [...p.jobs]
   const work = async () => {
     for (let job = queue.shift(); job && !budget.isOut; job = queue.shift()) {
-      said =
-        (await readJob(job, w, budget, (from, stamp, text) => {
-          const raw = reader.read(from, stamp, text)
-          if (raw) raws.push(raw)
-        })) || said
+      const got = await readJob(job, w, budget, ask.to, (from, stamp, text) => {
+        const raw = reader.read(from, stamp, text)
+        if (raw) raws.push(raw)
+      })
+      errors.push(...got.errors)
+      if (got.isDone) n += Math.max(0, job.n - got.errors.length)
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, work))
-  if (!raws.length && said && !budget.isOut) throw new LogProblem(ask.previous && /previous terminated container/.test(said) ? 'There is no earlier run to read: kubectl keeps only the one before the last restart' : lastLine(said).replace(/^error: /i, ''))
+  const first = errors[0]
+  if (!raws.length && first && !budget.isOut) throw new LogProblem(ask.previous && /previous terminated container/.test(first) ? 'There is no earlier run to read: kubectl keeps only the one before the last restart' : first)
   raws.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
-  const why = budget.isOut ? (budget.bytes < 0 ? 'It stopped at 20 MB' : `It stopped after ${Math.round(w.timing.search / 1000)} seconds`) : null
-  return { lines: raws.map(r => r.line), plan: p, isCut: budget.isOut, why }
+  const lines = raws.map(r => r.line)
+  const last = lines.at(-1)
+  const limit = budget.bytes < 0 ? 'at 20 MB' : `after ${Math.round(w.timing.search / 1000)} seconds`
+  const why = [
+    budget.isOut ? `It stopped ${limit}${last ? `, so lines after ${new Date(last.at).toISOString()} were not all read` : ''}` : '',
+    first ? `${errors.length === 1 ? 'One container' : `${errors.length} containers`} could not be read: ${first}` : '',
+  ].filter(Boolean)
+  return { lines, n, of: p.of, isCut: budget.isOut || errors.length > 0, isOut: budget.isOut, why: why.length ? why.join('. ') : null }
+}
+
+const NEWEST = [3 * 60_000, HOUR / 4, HOUR, 6 * HOUR, 24 * HOUR]
+async function readNewest(place: Place, w: LogWorld, ask: SearchAsk): Promise<Read> {
+  const whole = await readAll(place, w, ask)
+  if (ask.from !== null || ask.previous || !whole.isOut) return whole
+  const until = performance.now() + w.timing.search
+  let best: Read | null = null
+  for (const back of NEWEST) {
+    const from = (ask.to ?? w.now()) - back
+    const r = await readAll(place, w, { from, to: ask.to, previous: false }, until)
+    if (r.isOut) break
+    if (r.lines.length) best = { ...r, isCut: true, why: [`There is more than it can read at once, so it read only from ${new Date(from).toISOString()}. Give from and to for older lines`, r.why ?? ''].filter(Boolean).join('. ') }
+  }
+  return best ?? whole
 }
 
 const within = (l: LogLine, from: number | null, to: number | null): boolean => (from === null || l.at >= from) && (to === null || l.at <= to)
 
 export async function search(place: Place, w: LogWorld, ask: SearchAsk): Promise<Found> {
-  const got = await readAll(place, w, ask)
+  const got = await readNewest(place, w, ask)
   const inRange = got.lines.filter(l => within(l, ask.from, ask.to))
   const hits = filterLines(inRange, ask.query, ask.levels)
   return {
@@ -170,17 +200,37 @@ export async function search(place: Place, w: LogWorld, ask: SearchAsk): Promise
     groups: groupLines(hits),
     lines: hits.slice(-ask.limit),
     reach: got.lines[0]?.at ?? null,
-    searched: { n: got.plan.n, of: got.plan.of },
+    searched: { n: got.n, of: got.of },
     isCut: got.isCut,
+    isOut: got.isOut,
     why: got.why,
   }
 }
 
-const BACK = [HOUR / 4, HOUR, 6 * HOUR, 24 * HOUR, null]
+const BACK = [HOUR / 4, HOUR, 6 * HOUR, 24 * HOUR, 30 * 24 * HOUR]
+const NARROWED = 6
+
 export async function earlier(place: Place, w: LogWorld, before: number, limit: number, query: Query, levels: readonly Level[] | null): Promise<Found> {
-  for (const [i, back] of BACK.entries()) {
-    const r = await search(place, w, { query, levels, from: back === null ? null : before - back, to: before - 1, previous: false, limit })
-    if (r.total >= limit || i === BACK.length - 1 || r.isCut) return r
+  const look = (back: number | null) => search(place, w, { query, levels, from: back === null ? 0 : before - back, to: before - 1, previous: false, limit })
+  let known: { back: number; found: Found } | null = null
+  for (const back of [...BACK, null]) {
+    const found = await look(back)
+    if (!found.isOut) {
+      if (found.total >= limit || back === null) return found
+      known = { back, found }
+      continue
+    }
+    if (known?.found.total) return { ...known.found, isCut: true }
+    let low = known?.back ?? 0
+    let high = back ?? 365 * 24 * HOUR
+    for (let i = 0; i < NARROWED; i++) {
+      const middle = (low + high) / 2
+      const narrow = await look(middle)
+      if (narrow.isOut) high = middle
+      else if (narrow.total) return { ...narrow, isCut: true }
+      else low = middle
+    }
+    throw new LogProblem('There are too many lines here to load at once: pick a time range instead')
   }
   throw new LogProblem('Nothing earlier')
 }
@@ -192,12 +242,16 @@ export async function reach(place: Place, w: LogWorld): Promise<number | null> {
       cmd =>
         new Promise<number | null>(resolve => {
           let at: number | null = null
-          const proc = w.start(cmd, line => {
-            if (at !== null) return
-            const s = splitStamp(splitPrefix(line)?.rest ?? line)
-            at = s ? (readStamp(s.stamp)?.ms ?? null) : null
-            if (at !== null) proc.proc.kill('SIGTERM')
-          })
+          const proc = w.start(
+            cmd,
+            line => {
+              if (at !== null) return
+              const s = splitStamp(splitPrefix(line)?.rest ?? line)
+              at = s ? (readStamp(s.stamp)?.ms ?? null) : null
+              if (at !== null) proc.proc.kill('SIGTERM')
+            },
+            'newline',
+          )
           const timer = setTimeout(() => proc.proc.kill('SIGTERM'), w.timing.search)
           void proc.exited.then(() => {
             clearTimeout(timer)

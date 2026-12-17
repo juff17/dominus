@@ -185,36 +185,48 @@ export class Filter {
   }
 }
 
+const LONGEST_LINE = 1 << 20
+
 export class Lines {
   private buf = ''
+  private isAfterCr = false
   private readonly decoder = new TextDecoder('utf-8')
   private readonly onLine: (line: string) => void
-  constructor(onLine: (line: string) => void) {
+  private readonly breaks: 'any' | 'newline'
+  constructor(onLine: (line: string) => void, breaks: 'any' | 'newline' = 'any') {
     this.onLine = onLine
+    this.breaks = breaks
   }
   push(chunk: Uint8Array): void {
-    this.buf += this.decoder.decode(chunk, { stream: true })
-    this.drain(false)
+    this.take(this.decoder.decode(chunk, { stream: true }))
   }
   end(): void {
-    this.buf += this.decoder.decode()
-    this.drain(true)
+    this.take(this.decoder.decode())
+    if (this.buf) this.give()
   }
-  private drain(final: boolean): void {
-    for (;;) {
-      const i = this.buf.search(/[\r\n]/)
-      if (i < 0) break
-      if (this.buf[i] === '\r' && i === this.buf.length - 1 && !final) break
-      const skip = this.buf[i] === '\r' && this.buf[i + 1] === '\n' ? 2 : 1
-      const line = this.buf.slice(0, i)
-      this.buf = this.buf.slice(i + skip)
-      this.onLine(line)
+  private keep(text: string): void {
+    if (this.buf.length < LONGEST_LINE) this.buf += text.slice(0, LONGEST_LINE - this.buf.length)
+  }
+  private give(): void {
+    const line = this.buf
+    this.buf = ''
+    this.onLine(this.breaks === 'any' ? line : line.replace(/\r$/, '').replaceAll('\r', ' '))
+  }
+  private take(text: string): void {
+    if (!text) return
+    let from = this.isAfterCr && text[0] === '\n' ? 1 : 0
+    this.isAfterCr = false
+    const ends = this.breaks === 'any' ? /[\r\n]/g : /\n/g
+    ends.lastIndex = from
+    for (let m = ends.exec(text); m; m = ends.exec(text)) {
+      this.keep(text.slice(from, m.index))
+      this.give()
+      from = m.index + 1
+      if (m[0] !== '\r') continue
+      if (from === text.length) this.isAfterCr = true
+      else if (text[from] === '\n') ends.lastIndex = ++from
     }
-    if (final && this.buf) {
-      const line = this.buf
-      this.buf = ''
-      this.onLine(line)
-    }
+    this.keep(text.slice(from))
   }
 }
 
@@ -231,7 +243,7 @@ let stopsChildren = false
 
 export type Streaming = { proc: ChildProcess; exited: Promise<number | null>; ended: Promise<void>; code: () => number | null; done: () => boolean }
 
-export function startStream(cmd: readonly string[], onLine: (line: string) => void): Streaming {
+export function startStream(cmd: readonly string[], onLine: (line: string) => void, breaks: 'any' | 'newline' = 'any'): Streaming {
   const prog = cmd[0] ?? ''
   if (prog.includes('/') ? !existsSync(prog) : !onPath(prog)) throw new NotInstalled(prog)
   if (!stopsChildren) {
@@ -242,7 +254,7 @@ export function startStream(cmd: readonly string[], onLine: (line: string) => vo
   }
   const proc = spawn('sh', ['-c', 'exec "$@" 2>&1', 'sh', ...cmd], { stdio: ['ignore', 'pipe', 'ignore'] })
   children.add(proc)
-  const lines = new Lines(onLine)
+  const lines = new Lines(onLine, breaks)
   let code: number | null = null
   let done = false
   const exited = new Promise<number | null>(resolve => {

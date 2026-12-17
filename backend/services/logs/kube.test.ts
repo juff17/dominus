@@ -60,7 +60,7 @@ test('the bar says what is wrong in a few words, or how many are ready', () => {
 })
 
 test('a big service: pods in trouble are followed first, then the newest, up to 50 containers', () => {
-  const unit = (pod: string, o: Partial<Unit>): Unit => ({ pod, short: pod, containers: 1, ready: true, isStarted: true, group: 'ready', groupName: 'Ready', tone: 'ok', say: '', restarts: 0, ageS: 0, hash: '', ...o })
+  const unit = (pod: string, o: Partial<Unit>): Unit => ({ pod, short: pod, containers: 1, ready: true, isStarted: true, isRunning: true, group: 'ready', groupName: 'Ready', tone: 'ok', say: '', restarts: 0, ageS: 0, hash: '', ...o })
   const units = [...Array.from({ length: 5000 }, (_, i) => unit(`ok${i}`, { ageS: i + 10 })), unit('sick', { tone: 'bad', ageS: 99_999 }), unit('waiting', { isStarted: false, tone: 'warn' })]
   const got = chooseFollowed(units).map(u => u.pod)
   assert.equal(got.length, 50)

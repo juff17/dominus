@@ -71,6 +71,7 @@ export function unitOf(c: Container, all: readonly Container[], restarts = 0): U
     containers: 1,
     ready: c.state === 'running' && !isSick,
     isStarted: c.state === 'running',
+    isRunning: c.state === 'running',
     group: isSick ? 'unhealthy' : group,
     groupName: isSick ? 'Unhealthy' : groupName,
     tone: toneOf(c),
@@ -115,6 +116,7 @@ export async function inspect(w: Pick<LogWorld, 'run'>, ids: readonly string[]):
   const out = new Map<string, Inspected>()
   if (!ids.length) return out
   const r = await w.run(['docker', 'inspect', '--type', 'container', '-f', INSPECT, ...ids], { timeout: RUN_MS })
+  if (!r.ok && !r.out.trim() && !/no such/i.test(r.err)) throw new LogProblem(`Docker: ${lastLine(r.err) || 'it can’t be reached'}`)
   for (const l of r.out.split('\n').filter(Boolean)) {
     const [id = '', status = '', startedAt = '', exit = '0', oom = '', restarts = '0'] = l.split('|')
     out.set(id, { status, startedAt, exit: Number(exit) || 0, oom: oom === 'true', restarts: Number(restarts) || 0 })

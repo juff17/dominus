@@ -42,6 +42,7 @@ export function fakeLogs(root = mkdtempSync(join(tmpdir(), 'dominus-logs-'))) {
     podLog: (where, pod, container, at, text) => append(join(dir, where, pod, `${container}.log`), at, text),
     dockerLog: (name, at, text) => append(join(dir, 'docker', `${name}.log`), at, text),
     calls: () => (existsSync(calls) ? readFileSync(calls, 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)) : []),
+    pids: () => (existsSync(join(dir, 'pids')) ? readFileSync(join(dir, 'pids'), 'utf8').split('\n').filter(Boolean).map(Number) : []),
     cleanup: () => rmSync(root, { recursive: true, force: true }),
   }
 }

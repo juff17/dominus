@@ -70,7 +70,7 @@ test('from nothing to a live log: a context, a namespace, a service, and new lin
   await button(/^photocraft/).click()
   await button(/^upscale-worker deployment/).click()
   await line('heartbeat ok').first().waitFor()
-  assert.match(await button(/^Pods/).innerText(), /Rollout stalled 5m/)
+  assert.match(await button(/^Pods/).innerText(), /Rollout stalled \d+m/)
   box.podLog(PHOTO, PODS.k2x, 'worker', Date.now(), 'brand new line')
   await line('brand new line').waitFor()
   assert.equal(await page.locator('.vlist').evaluate(el => el.scrollHeight - el.clientHeight - el.scrollTop < 2), true, 'it stays at the newest line')

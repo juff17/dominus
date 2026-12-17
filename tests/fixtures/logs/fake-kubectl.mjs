@@ -23,6 +23,8 @@ const die = (msg, code = 1) => {
   process.stderr.write(`${msg}\n`)
   process.exit(code)
 }
+const KNOWN = ['kubeconfig', 'context', 'namespace', 'request-timeout', 'no-headers', 'ignore-not-found', 'selector', 'label-columns', 'sort-by', 'field-selector', 'all-containers', 'container', 'max-log-requests', 'timestamps', 'prefix', 'ignore-errors', 'follow', 'previous', 'since-time', 'tail', 'output']
+for (const f of Object.keys(flags)) if (!KNOWN.includes(f)) die(`error: unknown flag: --${f}`)
 const say = s => print(s.endsWith('\n') || !s ? s : `${s}\n`)
 
 const age = ms => {
@@ -89,6 +91,7 @@ const objectOf = w => {
 
 const KINDS = { deployment: 'Deployment', deployments: 'Deployment', statefulset: 'StatefulSet', statefulsets: 'StatefulSet', daemonset: 'DaemonSet', daemonsets: 'DaemonSet', cronjob: 'CronJob', cronjobs: 'CronJob', job: 'Job', jobs: 'Job' }
 const NONE = '<none>'
+const iso = at => (at ? new Date(at).toISOString() : null)
 
 if (words[0] === 'get') {
   const [, what, name] = words
@@ -103,12 +106,15 @@ if (words[0] === 'get') {
   } else if (what === 'pod') {
     const p = here().flatMap(podsOf).find(x => x.name === name)
     if (!p) flags['ignore-not-found'] ? process.exit(0) : die(`Error from server (NotFound): pods "${name}" not found`)
+    if (c.slowPod) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, c.slowPod)
     if (String(flags.output).includes('lastState')) say(p.containers.map((n, i) => `${n}|${p.restarts}|${i ? '' : (p.last?.reason ?? '')}|${i ? '' : (p.last?.exit ?? '')}|${i || !p.last ? '' : new Date(p.last.at).toISOString()}`).join('\n'))
     else say([...(p.init ?? []).map(n => `${n}\tinit`), ...p.containers.map(n => `${n}\t`)].join('\n'))
   } else if (what === 'events') {
     const about = /involvedObject\.name=(.*)$/.exec(flags['field-selector'] ?? '')?.[1]
     const list = (c.events ?? []).filter(e => e.about === about)
-    say(list.length ? table(list.map(e => [new Date(e.at).toISOString(), NONE, new Date(e.at).toISOString(), e.type, e.reason, e.n ?? 1, e.text])) : '')
+    if (c.noEvents?.includes(context)) die('Error from server (Forbidden): events is forbidden: User "dev" cannot list resource "events" in API group ""')
+    if (flags.output !== 'json') die('error: events are asked for as json')
+    say(JSON.stringify({ kind: 'List', items: list.map(e => ({ type: e.type, reason: e.reason, message: e.text, count: e.isScheduler ? null : (e.n ?? 1), lastTimestamp: e.isScheduler ? null : iso(e.at), eventTime: e.isScheduler ? iso(e.at) : null, metadata: { creationTimestamp: iso(e.at) } })) }))
   } else if (what === 'jobs' && String(flags.output).startsWith('custom-columns')) {
     const rows = here().filter(w => w.kind === 'CronJob').flatMap(w => (w.jobs ?? []).map(j => [j, w.name]))
     say(rows.length ? table(rows) : '')
@@ -138,22 +144,31 @@ const from = flags['since-time'] ? Date.parse(flags['since-time']) : 0
 const tail = Number(flags.tail ?? (flags.selector ? 10 : -1))
 const fileOf = t => join(DIR, context, namespace, t.p.name, `${t.container}${flags.previous ? '.prev' : ''}.log`)
 const live = []
+appendFileSync(join(DIR, 'pids'), `${process.pid}\n`)
+const refuse = msg => {
+  if (flags['ignore-errors']) print(`error: ${msg}\n`)
+  else die(`Error from server: ${msg}`)
+}
 for (const t of targets) {
-  if (/ContainerCreating|Pending/.test(t.p.status)) {
-    process.stderr.write(`Error from server (BadRequest): container "${t.container}" in pod "${t.p.name}" is waiting to start: ContainerCreating\n`)
+  if (c.noLogs?.includes(context)) {
+    refuse(`pods "${t.p.name}" is forbidden: User "dev" cannot get resource "pods/log" in API group "" in the namespace "${namespace}"`)
+    continue
+  }
+  if (/ContainerCreating|Pending|ImagePull|ErrImage|CreateContainer/.test(t.p.status)) {
+    refuse(`container "${t.container}" in pod "${t.p.name}" is waiting to start: ${t.p.status}`)
     continue
   }
   const file = fileOf(t)
   if (flags.previous && !existsSync(file)) {
-    process.stderr.write(`Error from server (BadRequest): previous terminated container "${t.container}" in pod "${t.p.name}" not found\n`)
+    refuse(`previous terminated container "${t.container}" in pod "${t.p.name}" not found`)
     continue
   }
   const text = existsSync(file) ? readFileSync(file, 'utf8') : ''
   const kept = text.split('\n').filter(l => l && (!from || Date.parse(l.slice(0, l.indexOf(' '))) >= Math.floor(from / 1000) * 1000))
   for (const l of tail >= 0 ? kept.slice(-tail || kept.length) : kept) print(`[pod/${t.p.name}/${t.container}] ${l}\n`)
-  live.push({ ...t, file, at: text.length, restarts: t.p.restarts })
+  if (t.p.status === 'Running' && !t.p.init?.includes(t.container)) live.push({ ...t, file, at: text.length, restarts: t.p.restarts })
 }
-if (!flags.follow) process.exit(0)
+if (!flags.follow || !live.length) process.exit(0)
 setInterval(() => {
   const now = new Map(here().flatMap(w => (w.many ? [] : podsOf(w))).map(p => [p.name, p]))
   for (const t of [...live]) {
@@ -164,7 +179,7 @@ setInterval(() => {
       t.at = end
     }
     const p = now.get(t.p.name)
-    if (!cluster().workloads?.[`${context}/${namespace}`]?.some(w => w.many) && (!p || p.restarts !== t.restarts)) live.splice(live.indexOf(t), 1)
+    if (!cluster().workloads?.[`${context}/${namespace}`]?.some(w => w.many) && (!p || p.restarts !== t.restarts || p.made !== t.p.made || p.status !== 'Running')) live.splice(live.indexOf(t), 1)
   }
   if (!live.length) process.exit(0)
 }, 60)

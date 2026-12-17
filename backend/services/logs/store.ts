@@ -16,6 +16,7 @@ export type Collection<T extends { id: string }> = {
   keep: (want: (item: T) => boolean) => void
   next: () => number
   version: () => number
+  isBroken: boolean
 }
 
 export function collection<T extends { id: string }>(file: string, parse: (v: Record<string, unknown>) => T | null, log: Pick<Logger, 'warn' | 'error'>): Collection<T> {
@@ -56,6 +57,7 @@ export function collection<T extends { id: string }>(file: string, parse: (v: Re
     },
     next: () => ++n,
     version: () => version,
+    isBroken: !read.found && !read.missing,
   }
 }
 

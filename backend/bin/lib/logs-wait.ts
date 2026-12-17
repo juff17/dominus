@@ -25,6 +25,8 @@ export function wakeText(list: readonly WakeEvent[], now = Date.now()): string {
 
 const ENDED = 'This watch was stopped in Dominus. Do not start the waiting command again. End your turn.'
 
+const REPLACED = 'Another waiting command for this watch is running, so this one ended. Leave the other one running and end your turn.'
+
 export function waitFor(id: string, print: (text: string) => void, o: { socketPath?: string; headers?: () => Record<string, string> } = {}): Promise<number> {
   const headers = o.headers ?? (() => ({ ...authHeader(file('mcpToken')), 'dominus-caller': String(callerPid()) }))
   let refused = 0
@@ -41,11 +43,22 @@ export function waitFor(id: string, print: (text: string) => void, o: { socketPa
         done(wakeText(list))
         return
       }
+      if (e.type === 'ended') {
+        const { why } = e.data as { why: string }
+        log.info('log watcher wait ended', { id, reason: why })
+        done(why === 'replaced' ? REPLACED : ENDED)
+        return
+      }
       if (e.type !== 'connection') return
       const { isUp, status = 0 } = e.data as { isUp: boolean; status?: number }
       if (isUp) refused = 0
-      else if (status === 410 || status === 404) done(ENDED)
-      else if (status === 403 && ++refused >= REFUSED_MOST) done('Dominus doesn’t know this session as the watcher, so nothing is being watched. End your turn.')
+      else if (status === 410 || status === 404) {
+        log.info('log watcher wait refused', { id, status })
+        done(ENDED)
+      } else if (status === 403 && ++refused >= REFUSED_MOST) {
+        log.error('log watcher not known', { id, status })
+        done('Dominus doesn’t know this session as the watcher, so nothing is being watched. End your turn.')
+      }
     }
     const stop = events(hear, o.socketPath ?? file('api'), { path: `/v1/watchers/${encodeURIComponent(id)}/feed`, headers })
   })

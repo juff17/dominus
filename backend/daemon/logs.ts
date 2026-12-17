@@ -1,13 +1,11 @@
 import { randomInt } from 'node:crypto'
-import { spawn } from 'node:child_process'
 import { basename, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
-import { RUN, bin, claudeBin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
+import { RUN, bin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
-import { t } from '../core/text.ts'
 import type { AgentServices } from '../services/agents.ts'
 import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService, typedOf } from '../services/logs/chat.ts'
 import type { Pane } from '../services/logs/context.ts'
@@ -15,9 +13,9 @@ import { type LogHub, logHub } from '../services/logs/hub.ts'
 import { type ReportBook, reportBook } from '../services/logs/reports.ts'
 import { centerDir } from '../services/logs/store.ts'
 import { type WatcherService, watcherService } from '../services/logs/watchers.ts'
+import { filterLines } from '../services/logs/search.ts'
 import { TIMING } from '../services/logs/world.ts'
 import { loginId } from '../services/monitors/resume.ts'
-import { startInBackground } from '../services/launch.ts'
 import { dropNote, writeNote } from '../services/notes.ts'
 import type { Result } from '../services/result.ts'
 import { startStream } from '../services/watchers/logs.ts'
@@ -52,10 +50,10 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const hub = logHub({ run, start: startStream, now: Date.now, log, kubeconfig: () => expandHome(settings()['monitors.logs.kubeconfig']), contexts: () => settings()['logs.contexts'], timing }, codeFolder)
   const chats = chatService({
     hub,
-    agents: () => ctx.agents(),
+    agents: () => ctx.state()?.agents ?? null,
     start: async env => {
       const v = settings()
-      return started(await svc.start({ kind: 'logs', role: 'chat', cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')) }))
+      return started(await svc.start({ kind: 'logs', role: 'chat', cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }))
     },
     restart: async a => ({ ...actionBody(await svc.restart(a)), jobId: a.jobId ?? '' }),
     turnsOf: a => [...transcriptPage(a, null, TURNS_READ).turns].reverse(),
@@ -77,21 +75,26 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const loginFile = join(centerDir(), 'login')
   const login = loginId(join(RUN, 'login'))
   const isNewLogin = readTextFile(loginFile)?.trim() !== login
-  const resume = async (x: { id: string; name: string; cwd: string; session: string; jobId: string }, prompt: string): Promise<string> =>
-    (await startInBackground({ spawn: (cmd, args, opts) => spawn(cmd, args, opts), claude: claudeBin(), log }, { cwd: x.cwd, name: x.name, argv: ['claude', '--bg', '--resume', x.session || x.jobId, prompt] }, x.cwd, { id: x.id, kind: 'agent', title: x.name, isAuto: true, again: async () => {
-      const err = await resume(x, prompt)
-      return { isOk: !err, message: err || t('monitors.notes.resumed', { title: x.name }) }
-    }, fields: { resumed: true } })).err
+  const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, resume?: string): Promise<ActionResult> => {
+    const v = settings()
+    return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: `watch ${x.name}`.slice(0, 60), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }))
+  }
   const watchers = watcherService({
     hub,
     reports,
     agents: () => ctx.state()?.agents ?? null,
-    start: async (x, prompt) => {
-      const v = settings()
-      return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: `watch ${x.name}`.slice(0, 60), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id) }))
+    start: (x, prompt) => begin(x, prompt),
+    resume: async (x, prompt) => begin(x, prompt, x.session || x.jobId),
+    close: async a => actionBody(await svc.close(a, '')),
+    note: (x, title, message) => {
+      const { file } = writeNote(title, message, { session: x.session, pane: '', pid: process.pid })
+      ctx.publish()
+      return file
     },
-    resume: (x, prompt) => resume(x, prompt),
-    close: a => svc.close(a, ''),
+    dropNote: id => {
+      dropNote(id)
+      ctx.publish()
+    },
     command: waitCommand,
     folder: () => defaultFolder(),
     limit: () => settings()['logs.maxWatchers'],
@@ -236,7 +239,9 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       if (selection) {
         const s = chats.selection(selection)
         if (!s) throw notFound('Those lines are no longer saved')
-        return ok({ places: [...new Set(s.lines.map(x => x.place))], problems: [], total: s.lines.length, groups: [], lines: s.lines.slice(0, limit), reach: null, searched: { n: 0, of: 0 }, isCut: s.lines.length > limit, why: null })
+        const hits = await reading(async () => filterLines(s.lines, query, levels))
+        const isCut = hits.length > limit
+        return ok({ places: [...new Set(s.lines.map(x => x.place))], problems: [], total: hits.length, groups: [], lines: hits.slice(0, limit), reach: null, searched: { n: 0, of: 0 }, isCut, why: isCut ? `These are the first ${limit} of ${hits.length} picked lines. Give text or level to see others` : null })
       }
       const around = q.get('around')
       if (around) {
@@ -292,7 +297,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
     route('GET', '/v1/logs/context', 'read', async req => {
       const id = req.caller ? chats.chatOfAgent(req.caller) : chatIdOf(req.query.get('chatId') ?? '')
       if (!id) throw notYours()
-      const refs = (req.query.get('refs') ?? '').split(',').filter(r => /^k\d+$/.test(r)).slice(0, 5)
+      const refs = (req.query.get('refs') ?? '').split(',').filter(r => /^k\d+$/.test(r))
       return ok({ block: await chats.context(id, refs, req.query.get('whole') === 'true') })
     }),
 

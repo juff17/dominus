@@ -111,3 +111,14 @@ test('a model, mode or effort picked in Dominus goes as a flag; Default leaves t
   assert.equal(s.effortLevel, file.effortLevel)
   assert.equal(s.permissions.defaultMode, file.permissions.defaultMode)
 })
+
+test('a logs watcher that is resumed keeps every read-only flag it started with', () => {
+  const spec = { kind: 'logs', role: 'watcher', cwd: '/code', name: 'watch x', model: 'haiku', effort: 'low', prompt: 'go on', command: 'wait w1', gate: "/a b/gate's" } as const
+  const first = launch(spec).argv
+  const again = launch({ ...spec, resume: 'session-1' }).argv
+  assert.deepEqual(again.filter((a, i) => a !== '--resume' && again[i - 1] !== '--resume'), first)
+  assert.equal(again[again.indexOf('--resume') + 1], 'session-1')
+  assert.deepEqual([first.includes('dontAsk'), first.includes('--tools=Read,Grep,Glob,Bash')], [true, true])
+  const s = JSON.parse(first[first.indexOf('--settings') + 1] ?? '')
+  assert.equal(s.hooks.PreToolUse[0].hooks[0].command, "'/a b/gate'\\''s' watcher 'wait w1' || exit 2")
+})

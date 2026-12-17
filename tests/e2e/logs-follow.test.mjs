@@ -1,0 +1,273 @@
+import assert from 'node:assert/strict'
+import { afterEach, beforeEach, test } from 'node:test'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { parseQuery } from '../../backend/core/logline.ts'
+import { logger } from '../../backend/core/log.ts'
+import { run } from '../../backend/core/proc.ts'
+import { logHub } from '../../backend/services/logs/hub.ts'
+import { forgetContexts } from '../../backend/services/logs/kube.ts'
+import { parsePlace } from '../../backend/services/logs/place.ts'
+import { TIMING } from '../../backend/services/logs/world.ts'
+import { startStream } from '../../backend/services/watchers/logs.ts'
+import { MIN, composeStack, fakeLogs, photocraft } from '../fixtures/logs/box.mjs'
+
+const path = process.env.PATH
+const NS = 'prod-eu/photocraft'
+const WORKER = `${NS}/upscale-worker`
+const POD = 'web-7b9d4c5f6-aaaaa'
+let box
+let hub
+/** @type {string[]} */
+let only = []
+let kubeconfig = ''
+let shift = 0
+
+async function until(what, fn, ms = 8000) {
+  const end = Date.now() + ms
+  for (;;) {
+    const v = await fn()
+    if (v) return v
+    if (Date.now() > end) assert.fail(`timed out waiting for ${what}`)
+    await sleep(20)
+  }
+}
+const isAlive = pid => {
+  try {
+    process.kill(pid, 0)
+    return true
+  } catch {
+    return false
+  }
+}
+const logCalls = () => box.calls().filter(c => c.includes('logs'))
+const ask = (q, o = {}) => ({ query: parseQuery(q), levels: null, from: null, to: null, previous: false, limit: 50, ...o })
+
+function watch(place) {
+  const seen = { lines: /** @type {any[]} */ ([]), problems: /** @type {any[]} */ ([]) }
+  const o = hub.open(parsePlace(place), e => {
+    if (e.type === 'lines') seen.lines.push(...e.lines)
+    else if (e.type === 'problem') seen.problems.push(e.problem)
+  })
+  return { ...o, seen, has: text => seen.lines.some(l => l.text.includes(text)) }
+}
+const serve = (...pods) =>
+  box.cluster(c => {
+    c.workloads[NS] = [{ kind: 'Deployment', name: 'web', image: 'web:1', replicas: pods.length, pods: pods.map(p => ({ ready: [1, 1], status: 'Running', restarts: 0, made: Date.now() - 30 * MIN, hash: '7b9d4c5f6', containers: ['web'], ...p })) }]
+  })
+
+beforeEach(() => {
+  box = fakeLogs()
+  only = []
+  kubeconfig = ''
+  shift = 0
+  forgetContexts()
+  Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
+  const timing = { ...TIMING, poll: 250, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
+  hub = logHub({ run, start: startStream, now: () => Date.now() + shift, log: logger('logs'), kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
+  box.cluster(() => photocraft())
+  box.docker(d => ({ ...d, containers: composeStack() }))
+})
+afterEach(async () => {
+  hub.close()
+  await sleep(50)
+  process.env.PATH = path
+  box.cleanup()
+})
+
+test('pods with init containers are followed, however many that makes', async () => {
+  serve(...Array.from({ length: 31 }, (_, i) => ({ name: `web-7b9d4c5f6-${i.toString(36).padStart(5, '0')}`, init: ['setup'] })))
+  box.podLog(NS, 'web-7b9d4c5f6-00000', 'web', Date.now(), 'hello from the first')
+  const s = watch(`${NS}/web`)
+  await until('its line', () => s.has('hello from the first'))
+  assert.equal(s.stream.problem, null)
+})
+
+test('logs that cannot be read are a problem, not an empty stream, and the problem clears', async () => {
+  serve({ name: POD })
+  box.cluster(c => void (c.noLogs = ['prod-eu']))
+  box.podLog(NS, POD, 'web', Date.now(), 'hidden for now')
+  const s = watch(`${NS}/web`)
+  await until('the problem', () => /cannot get resource "pods\/log"/.test(s.stream.problem ?? ''))
+  await sleep(1500)
+  assert.match(s.stream.problem, /forbidden/, 'a working pod list does not clear it')
+  assert.ok(logCalls().length < 8, `it backs off: ${logCalls().length} reads`)
+  box.cluster(c => void (c.noLogs = []))
+  await until('its line', () => s.has('hidden for now'))
+  await until('it to clear', () => s.stream.problem === null)
+})
+
+test('a Docker log driver that cannot be read is a problem too', async () => {
+  box.docker(d => void (d.containers[0].noread = true))
+  const s = watch('local/photocraft/api')
+  await until('the problem', () => /does not support reading/.test(s.stream.problem ?? ''))
+  await sleep(600)
+  assert.match(s.stream.problem, /does not support reading/)
+})
+
+test('a pod deleted and made again under the same name is followed', async () => {
+  box.cluster(c => {
+    c.workloads[NS] = [{ kind: 'StatefulSet', name: 'web', replicas: 2, pods: ['web-0', 'web-1'].map(name => ({ name, ready: [1, 1], status: 'Running', restarts: 0, made: Date.now() - 30 * MIN, containers: ['web'] })) }]
+  })
+  const s = watch(`${NS}/web`)
+  box.podLog(NS, 'web-1', 'web', Date.now(), 'first life')
+  await until('the first pod', () => s.has('first life'))
+  box.cluster(c => void (c.workloads[NS][0].pods[1].made = Date.now()))
+  await sleep(200)
+  box.podLog(NS, 'web-1', 'web', Date.now(), 'second life')
+  await until('the new pod', () => s.has('second life'))
+  assert.equal(s.seen.lines.filter(l => l.text === 'first life').length, 1)
+  assert.ok(s.has('web-1 was replaced') || s.has('1 was replaced'))
+})
+
+test('a pod that could not pull its image is followed once it runs', async () => {
+  serve({ name: POD }, { name: 'web-7b9d4c5f6-bbbbb', status: 'ImagePullBackOff', ready: [0, 1] })
+  const s = watch(`${NS}/web`)
+  box.podLog(NS, POD, 'web', Date.now(), 'the one that runs')
+  await until('the running pod', () => s.has('the one that runs'))
+  box.cluster(c => void Object.assign(c.workloads[NS][0].pods[1], { status: 'Running', ready: [1, 1] }))
+  box.podLog(NS, 'web-7b9d4c5f6-bbbbb', 'web', Date.now(), 'pulled at last')
+  await until('the pulled pod', () => s.has('pulled at last'))
+  assert.equal(s.stream.problem, null, 'waiting to start is not a problem')
+})
+
+test('a crashed pod is read once, not over and over', async () => {
+  serve({ name: POD, status: 'CrashLoopBackOff', ready: [0, 1], restarts: 4 })
+  box.podLog(NS, POD, 'web', Date.now(), 'why it crashed')
+  const s = watch(`${NS}/web`)
+  await until('its last words', () => s.has('why it crashed'))
+  await sleep(1500)
+  assert.equal(logCalls().length, 1)
+})
+
+test('after the cluster was away nothing comes twice, and what was missed arrives', async () => {
+  serve({ name: POD })
+  const now = Date.now()
+  for (let i = 0; i < 60; i++) box.podLog(NS, POD, 'web', now - 20 * MIN + i * 15_000, `before ${i}`)
+  const s = watch(`${NS}/web`)
+  await until('the first lines', () => s.has('before 59'))
+  box.cluster(c => void c.down.push('prod-eu'))
+  await until('the problem', () => s.stream.problem)
+  for (const pid of box.pids()) process.kill(pid, 'SIGTERM')
+  box.podLog(NS, POD, 'web', Date.now(), 'said while away')
+  shift = 15 * MIN
+  await sleep(700)
+  box.cluster(c => void (c.down = []))
+  await until('what was missed', () => s.has('said while away'))
+  await sleep(400)
+  const texts = s.stream.lines.map(l => l.text)
+  assert.equal(new Set(texts).size, texts.length)
+  const since = logCalls().at(-1).find(a => a.startsWith('--since-time='))
+  assert.ok(Date.parse(since.slice(13)) > now - 30_000 - 6 * MIN, `it asks from the newest line it had: ${since}`)
+})
+
+test('closing a stream stops its process, in the middle of a restart too', async () => {
+  serve({ name: POD })
+  const s = watch(`${NS}/web`)
+  const d = watch('local/photocraft/api')
+  await until('both processes', () => box.pids().length >= 2)
+  box.cluster(c => {
+    c.slowPod = 900
+    Object.assign(c.workloads[NS][0].pods[0], { restarts: 1, last: { reason: 'Error', exit: 1, at: Date.now() } })
+  })
+  await until('it to ask why', () => box.calls().some(c => c.some(a => a.includes('lastState'))))
+  s.close()
+  d.close()
+  await until('every process to end', () => !hub.opened().length && box.pids().every(pid => !isAlive(pid)))
+  await sleep(1300)
+  assert.ok(box.pids().every(pid => !isAlive(pid)), 'none is started after the close')
+})
+
+test('a context that stops being allowed is dropped from an open stream', async () => {
+  const s = watch(WORKER)
+  await until('a process', () => box.pids().length)
+  only = ['stage-eu']
+  await until('the problem', () => /isn’t one of the kubectl contexts/.test(s.stream.problem ?? ''))
+  await until('its process to end', () => box.pids().every(pid => !isAlive(pid)))
+  forgetContexts()
+  const before = box.calls().length
+  const again = watch(`${NS}/photocraft-api`)
+  await until('the refusal', () => /isn’t one of the kubectl contexts/.test(again.stream.problem ?? ''))
+  assert.ok(!box.calls().slice(before).some(c => c.includes('--context=prod-eu')))
+})
+
+test('the kubeconfig from Settings goes with every command, and an expired login says so', async () => {
+  kubeconfig = '/tmp/other-config'
+  box.cluster(c => void (c.locked = ['stage-eu']))
+  const s = watch(WORKER)
+  await until('a process', () => box.pids().length)
+  assert.ok(box.calls().every(c => c.includes('--kubeconfig=/tmp/other-config')))
+  assert.match((await hub.choices(parsePlace('stage-eu'))).problem, /Log in to stage-eu again/)
+  s.close()
+})
+
+test('Docker: a container that starts and crashes between two looks is read in full', async () => {
+  box.docker(d => void Object.assign(d.containers[1], { state: 'exited', exit: 0, says: 'Exited (0) 1 hour ago' }))
+  const s = watch('local/photocraft/worker')
+  await s.stream.settled()
+  await sleep(300)
+  box.dockerLog('photocraft-worker-1', Date.now(), 'Traceback: no database')
+  box.docker(d => void Object.assign(d.containers[1], { startedAt: new Date().toISOString(), exit: 1, says: 'Exited (1) 1 second ago' }))
+  await until('its last words', () => s.has('Traceback: no database'))
+  await until('the event', () => s.has('worker started and stopped again, exit 1'))
+})
+
+test('Docker: a container made again is read from its first line', async () => {
+  const s = watch('local/photocraft/worker')
+  await s.stream.settled()
+  await sleep(300)
+  const at = Date.now()
+  for (let i = 0; i < 2500; i++) box.dockerLog('photocraft-worker-1', at + i / 10, `start ${i}`)
+  box.docker(d => void Object.assign(d.containers[1], { id: 'b3'.padEnd(12, '0'), startedAt: new Date(at).toISOString() }))
+  await until('its last line', () => s.has('start 2499'))
+  assert.equal(new Set(s.seen.lines.filter(l => l.text.startsWith('start ')).map(l => l.text)).size, 2500)
+})
+
+test('text after a bare carriage return is kept', async () => {
+  const s = watch('local/photocraft/worker')
+  await s.stream.settled()
+  box.dockerLog('photocraft-worker-1', Date.now(), 'pulling 10%\rpulling 50%\rERROR disk full')
+  const l = await until('the line', () => s.seen.lines.find(x => x.text.includes('pulling')))
+  assert.deepEqual([l.text, l.level], ['pulling 10% pulling 50% ERROR disk full', 'error'])
+})
+
+test('search: more than it can read keeps the newest lines, and says what it left out', async () => {
+  const now = Date.now()
+  const big = 'x'.repeat(60_000)
+  for (let i = 0; i < 400; i++) box.dockerLog('photocraft-worker-1', now - 600 * MIN + i * MIN, `old ${i} ${big}`)
+  box.dockerLog('photocraft-worker-1', now - 1000, 'level=error msg="the newest line"')
+  const place = parsePlace('local/photocraft/worker')
+  const r = await hub.search(place, ask('newest'))
+  assert.equal(r.total, 1)
+  assert.deepEqual([r.isCut, /read only from/.test(r.why)], [true, true])
+  const before = await hub.earlier(place, now - 590 * MIN, 5, { query: parseQuery('old'), levels: null })
+  assert.ok(before.lines.length >= 5)
+})
+
+test('search: a container that could not be read is told, beside the lines of the others', async () => {
+  box.docker(d => void (d.containers[0].noread = true))
+  box.dockerLog('photocraft-worker-1', Date.now(), 'all is well')
+  const r = await hub.search(parsePlace('local/photocraft'), ask(''))
+  assert.deepEqual([r.total, r.searched.n, r.searched.of, r.isCut], [1, 2, 3, true])
+  assert.match(r.why, /One container could not be read: .*does not support reading/)
+})
+
+test('search: a cron job’s last run', async () => {
+  box.podLog(NS, 'nightly-cleanup-1-x1x1x', 'cleanup', Date.now(), 'removed 40 files')
+  assert.equal((await hub.search(parsePlace(`${NS}/cronjob:nightly-cleanup`), ask('removed'))).total, 1)
+})
+
+test('Kubernetes events: the scheduler’s have a time, a long one stays whole, and a refusal is told', async () => {
+  const at = Date.now() - MIN
+  box.cluster(c => {
+    c.events.push({ about: 'upscale-worker', at, type: 'Warning', reason: 'FailedScheduling', isScheduler: true, text: '0/3 nodes are available' })
+    c.events.push({ about: 'upscale-worker', at: at - 1000, type: 'Warning', reason: 'Unhealthy', text: 'Readiness probe failed:\nconnection refused' })
+  })
+  const o = { pods: false, events: true, find: '' }
+  const { events, eventsProblem } = await hub.details(parsePlace(WORKER), o)
+  assert.equal(events[0].text, 'FailedScheduling: 0/3 nodes are available')
+  assert.equal(events[0].at, at)
+  assert.ok(events.some(e => e.text === 'Unhealthy: Readiness probe failed: connection refused'))
+  assert.equal(eventsProblem, null)
+  box.cluster(c => void (c.noEvents = ['prod-eu']))
+  assert.match((await hub.details(parsePlace(WORKER), o)).eventsProblem, /cannot list resource "events"/)
+})

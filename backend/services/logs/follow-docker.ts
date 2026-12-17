@@ -4,50 +4,95 @@ import { type Container, type Inspected, containers, dockerLogs, dockerStatus, f
 import type { Place } from './place.ts'
 import { splitStamp } from './stamp.ts'
 import type { Sink, Status } from './types.ts'
-import { type LogWorld, pause } from './world.ts'
+import { type LogWorld, finished, pause } from './world.ts'
 
 const MOST = 50
 const POLL_PART = 0.5
+const BACK_MS = 1000
+type Reading = { proc: Streaming; error: string; lines: number; at: number; isDropped: boolean }
 
-
-const endedText = (short: string, was: Inspected | undefined, now: Inspected): string | null => {
+function changeOf(short: string, was: Inspected | undefined, now: Inspected): { text: string; isBad: boolean } | null {
+  const isNewRun = was !== undefined && was.startedAt !== now.startedAt
   const how = `exit ${now.exit}${now.oom ? ', out of memory' : ''}`
-  if (now.status === 'running') return was && was.startedAt !== now.startedAt ? `${short} restarted${was.status === 'running' ? `, ${how}` : ''}` : null
-  return was?.status === 'running' ? `${short} stopped, ${how}` : null
+  if (now.status === 'running') {
+    if (!isNewRun) return null
+    const isByItself = now.restarts > was.restarts
+    return { text: isByItself ? `${short} stopped and was restarted by Docker, ${now.restarts} time${now.restarts === 1 ? '' : 's'} so far` : `${short} was restarted`, isBad: isByItself }
+  }
+  if (was?.status === 'running') return { text: `${short} stopped, ${how}`, isBad: true }
+  return isNewRun ? { text: `${short} started and stopped again, ${how}`, isBad: true } : null
 }
 
 export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal: AbortSignal, tailOf: (n: number) => number, onRestart: () => void): Promise<void> {
-  const live = new Map<string, Streaming>()
-  const last = new Map<string, string>()
+  const live = new Map<string, Reading>()
+  const heard = new Map<string, string>()
   let states = new Map<string, Inspected>()
   let restarted: Status['restarted'] = null
   let isFirst = true
   let wait = w.timing.retry
 
+  const openedRun = new Map<string, string>()
+  let lookedAt = 0
+  let rest = w.timing.retry
+  let openAt = 0
+  let refused: string | null = null
+
+  const drop = (id: string) => {
+    const entry = live.get(id)
+    if (!entry) return
+    entry.isDropped = true
+    entry.proc.proc.kill('SIGTERM')
+    live.delete(id)
+  }
   const stop = () => {
-    for (const l of live.values()) l.proc.kill('SIGTERM')
-    live.clear()
+    for (const id of [...live.keys()]) drop(id)
   }
   signal.addEventListener('abort', stop)
 
-  const open = (c: Container, all: readonly Container[], n: number) => {
+  const open = (c: Container, all: readonly Container[], n: number, state: Inspected) => {
     const from = originOf(c, all)
-    const since = last.get(c.id)
-    if (since) onRestart()
-    const proc = w.start(dockerLogs(c.id, { follow: true, ...(since ? { since } : { tail: tailOf(n) }) }), line => {
-      const s = splitStamp(line)
-      if (!s) return
-      last.set(c.id, s.stamp)
-      sink.line(from, s.stamp, s.text)
-    })
-    live.set(c.id, proc)
-    void proc.exited.then(() => {
-      if (live.get(c.id) === proc) live.delete(c.id)
+    const last = heard.get(c.id)
+    if (last) onRestart()
+    const missed = new Date(Math.min(lookedAt, Date.parse(state.startedAt) || lookedAt) - BACK_MS).toISOString()
+    const range = last ? { since: last } : isFirst ? { tail: tailOf(n) } : { since: missed }
+    const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), isDropped: false }
+    entry.proc = w.start(
+      dockerLogs(c.id, { follow: true, ...range }),
+      line => {
+        if (entry.isDropped) return
+        const s = splitStamp(line)
+        if (!s) {
+          if (line.trim()) entry.error = line.trim()
+          return
+        }
+        entry.lines++
+        heard.set(c.id, s.stamp)
+        if (refused !== null) {
+          refused = null
+          sink.problem(null)
+        }
+        sink.line(from, s.stamp, s.text)
+      },
+      'newline',
+    )
+    live.set(c.id, entry)
+    openedRun.set(c.id, state.startedAt)
+    void finished(entry.proc, signal).then(code => {
+      if (live.get(c.id) !== entry) return
+      live.delete(c.id)
+      rest = w.now() - entry.at >= w.timing.poll ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
+      openAt = w.now() + rest
+      if (!code) return
+      w.log.warn('log stream ended', { path: from.place, exit: code, err: entry.error, lines: entry.lines })
+      if (entry.lines || /no such container/i.test(entry.error)) return
+      refused = `Docker: ${entry.error.replace(/^Error response from daemon: /, '') || `docker logs failed, exit ${code}`}`
+      sink.problem(refused)
     })
   }
 
   while (!signal.aborted) {
     try {
+      const askedAt = w.now()
       const all = await containers(w)
       const here = found(inPlace(all, place), place)
       const now = await inspect(w, here.map(c => c.id))
@@ -55,25 +100,28 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
       for (const c of here) {
         const state = now.get(c.id)
         if (!state) continue
-        const text = isFirst ? null : endedText(originOf(c, all).short, states.get(c.id), state)
-        if (!text) continue
+        const change = isFirst ? null : changeOf(originOf(c, all).short, states.get(c.id), state)
+        if (!change) continue
         const { key: _, ...from } = originOf(c, all)
-        sink.event(from, text, w.now(), state.status !== 'running' || state.exit !== 0)
+        sink.event(from, change.text, w.now(), change.isBad)
         if (state.status === 'running') restarted = { pod: c.name, short: from.short, at: Date.parse(state.startedAt) || w.now() }
       }
       states = now
       for (const id of [...live.keys()]) {
-        if (here.some(c => c.id === id)) continue
-        live.get(id)?.proc.kill('SIGTERM')
-        live.delete(id)
+        if (!here.some(c => c.id === id)) drop(id)
       }
       const follow = here.slice(0, MOST)
       for (const c of follow) {
-        if (!live.has(c.id) && (c.state === 'running' || isFirst)) open(c, all, follow.length)
+        const state = now.get(c.id)
+        if (!state || live.has(c.id)) continue
+        const isNewRun = openedRun.get(c.id) !== state.startedAt && Date.parse(state.startedAt) > 0
+        if (isFirst || isNewRun || (state.status === 'running' && w.now() >= openAt)) open(c, all, follow.length, state)
       }
       const status = dockerStatus(place, here, all, w.now(), restarted)
       sink.status(here.length > MOST ? { ...status, following: { n: MOST, of: here.length } } : status)
-      sink.problem(null)
+      if ([...live.values()].some(l => !l.error && w.now() - l.at > w.timing.poll)) refused = null
+      sink.problem(refused)
+      lookedAt = askedAt
       isFirst = false
       wait = w.timing.retry
       await pause(w.timing.poll * POLL_PART, signal)

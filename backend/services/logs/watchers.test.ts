@@ -7,6 +7,7 @@ import type { Agent } from '../../agents/classify.ts'
 import { logger } from '../../core/log.ts'
 import type { LogHub } from './hub.ts'
 import { reportBook } from './reports.ts'
+import type { Listener } from './stream.ts'
 import { type WatcherWorld, watcherService } from './watchers.ts'
 
 const dirs: string[] = []
@@ -16,7 +17,14 @@ const fresh = () => {
   dirs.push(d)
   return d
 }
-const hub = { open: () => ({ stream: { lines: [], status: null, problem: null }, close: () => {} }), details: async () => ({}) } as unknown as LogHub
+let listeners: Listener[] = []
+const hub = {
+  open: (_p: unknown, l: Listener) => {
+    listeners.push(l)
+    return { stream: { lines: [], status: null, problem: null }, close: () => void (listeners = listeners.filter(x => x !== l)) }
+  },
+  details: async () => ({}),
+} as unknown as LogHub
 const log = logger('logs')
 const agent = (o: Partial<Agent>): Agent => ({ id: 's1', jobId: 'job-1', state: 'idle', stopped: false, ...o }) as Agent
 
@@ -24,13 +32,16 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
   const at = { now: 1_000_000 }
   const calls: unknown[][] = []
   const state = { agents: [agent({})] as Agent[] | null }
+  const notes: string[] = []
   const w = watcherService({
     hub,
     reports: reportBook({ now: () => at.now, log, dir, note: () => 'n1', dropNote: id => void calls.push(['drop', id]) }),
     agents: () => state.agents,
     start: async () => ({ isOk: true, message: '', jobId: 'job-1' }),
-    resume: async (x, prompt) => (calls.push(['resume', x.session || x.jobId, prompt]), ''),
-    close: async a => void calls.push(['close', a.id]),
+    resume: async (x, prompt) => (calls.push(['resume', x.session || x.jobId, prompt]), { isOk: true, message: '', jobId: 'job-1' }),
+    close: async a => (calls.push(['close', a.id]), { isOk: true, message: '' }),
+    note: (_x, title, message) => `n${notes.push(`${title}: ${message}`)}`,
+    dropNote: id => void calls.push(['dropNote', id]),
     command: id => `wait ${id}`,
     folder: () => '/code',
     limit: () => 10,
@@ -44,7 +55,7 @@ function setup(dir = fresh(), o: Partial<WatcherWorld> = {}) {
     dir,
     ...o,
   })
-  return { w, at, calls, state, dir }
+  return { w, at, calls, state, dir, notes }
 }
 const ask = { prompt: 'Tell me if payments break', place: 'prod-eu/ns/api', until: null, lines: [] }
 
@@ -79,6 +90,8 @@ test('a session Claude Code closed for being idle is resumed, three times an hou
   const s = setup()
   await s.w.start(ask)
   s.at.now += 200_000
+  s.state.agents = [agent({})]
+  await s.w.step()
   s.state.agents = [agent({ stopped: true })]
   for (let i = 0; i < 12; i++) {
     await s.w.step()
@@ -94,6 +107,7 @@ test('gone from Claude Code’s list is stopped; failed is failed; not listed ye
     const s = setup()
     await s.w.start(ask)
     s.at.now += 200_000
+    await s.w.step()
     s.state.agents = agents as Agent[] | null
     await s.w.step()
     s.at.now += 30_000
@@ -126,4 +140,116 @@ test('a broken file is kept beside the new one, never written over', () => {
   setup(dir)
   assert.equal(readFileSync(join(dir, 'watchers.json.broken'), 'utf8'), '{ broken')
   assert.ok(readdirSync(dir).includes('watchers.json'))
+})
+
+const nap = (ms: number) => new Promise(r => setTimeout(r, ms))
+
+test('an agent that is not waiting is stopped, started again and told so, and never called quiet', async () => {
+  const s = setup()
+  const { watcher } = await s.w.start(ask)
+  assert.ok(watcher)
+  s.at.now += 100_000
+  await s.w.step()
+  assert.equal(s.w.views()[0]?.say, 'Not watching yet')
+  const off = s.w.take(watcher, () => {}, () => {})
+  for (let i = 0; i < 5; i++) {
+    s.at.now += 60_000
+    await s.w.step()
+  }
+  assert.deepEqual([s.w.views()[0]?.say, s.calls], ['All quiet', []])
+  off()
+  await s.w.step()
+  s.at.now += 61_000
+  await s.w.step()
+  assert.deepEqual(s.calls.map(c => c.slice(0, 2)), [['close', 's1'], ['resume', 's1']])
+  assert.match(String(s.calls[1]?.[2]), /without the waiting command running.*: wait wabcde$/)
+  s.w.close()
+})
+
+test('a watcher that ends by itself leaves a note with the real reason; one the user stops does not', async () => {
+  const s = setup(undefined, { resume: async () => ({ isOk: false, message: 'Not logged in' }) })
+  await s.w.start(ask)
+  s.at.now += 200_000
+  await s.w.step()
+  s.state.agents = [agent({ stopped: true })]
+  for (let i = 0; i < 12; i++) {
+    await s.w.step()
+    s.at.now += 30_000
+  }
+  assert.equal(s.w.views()[0]?.say, 'Its session could not be resumed: Not logged in')
+  assert.deepEqual([s.notes.length, /stopped watching: .*Not logged in/.test(s.notes[0] ?? '')], [1, true])
+  const t = setup()
+  await t.w.start(ask)
+  t.w.closed('s1', 'job-1')
+  assert.deepEqual([t.w.views()[0]?.state, t.notes], ['stopped', []])
+})
+
+test('a place it can’t read is told to the user after a while, and taken back when it can', async () => {
+  const s = setup()
+  await s.w.start(ask)
+  await s.w.step()
+  for (const l of listeners) l({ type: 'problem', problem: 'Log in to prod-eu again' })
+  await s.w.step()
+  assert.match(s.w.views()[0]?.say ?? '', /^Can’t read /)
+  assert.deepEqual(s.notes, [])
+  s.at.now += 181_000
+  await s.w.step()
+  await s.w.step()
+  assert.equal(s.notes.length, 1)
+  assert.match(s.notes[0] ?? '', /can’t read .*: Log in to prod-eu again/)
+  for (const l of listeners) l({ type: 'problem', problem: null })
+  await s.w.step()
+  assert.deepEqual(s.calls.filter(c => c[0] === 'dropNote'), [['dropNote', 'n1']])
+  s.w.close()
+})
+
+test('a change made while another watcher is being resumed is kept', async () => {
+  let n = 0
+  let go = () => {}
+  const s = setup(undefined, {
+    random: () => `abcd${++n}`,
+    start: async () => ({ isOk: true, message: '', jobId: `job-${n}` }),
+    resume: () => new Promise(r => (go = () => r({ isOk: true, message: '', jobId: 'job-1' }))),
+  })
+  await s.w.start(ask)
+  const b = (await s.w.start({ ...ask, prompt: 'Second' })).watcher
+  assert.ok(b)
+  s.state.agents = [agent({}), agent({ id: 's2', jobId: 'job-2' })]
+  s.at.now += 100_000
+  const b1 = s.w.get(b.id)
+  assert.ok(b1)
+  s.w.take(b1, () => {}, () => {})
+  s.state.agents = [agent({ stopped: true }), agent({ id: 's2', jobId: 'job-2' })]
+  await s.w.step()
+  s.at.now += 130_000
+  const stepping = s.w.step()
+  await nap(5)
+  await s.w.update(b1, { name: 'Payments' })
+  go()
+  await stepping
+  assert.equal(s.w.get(b.id)?.name, 'Payments')
+  s.w.close()
+})
+
+test('its end waits for an agent in the middle of a turn, and is not waited on again', async () => {
+  const s = setup()
+  const { watcher } = await s.w.start({ ...ask, until: s.at.now + 60_000 })
+  assert.ok(watcher)
+  const ended: string[] = []
+  s.w.take(watcher, () => {}, why => ended.push(why))
+  s.state.agents = [agent({ state: 'working' })]
+  s.at.now += 61_000
+  await s.w.step()
+  assert.deepEqual([s.w.views()[0]?.state, ended, s.calls, s.w.isOver(watcher)], ['running', ['ended'], [], true])
+  s.state.agents = [agent({})]
+  await s.w.step()
+  assert.deepEqual([s.w.views()[0]?.state, s.calls, s.notes], ['stopped', [['close', 's1']], []])
+})
+
+test('picked lines are kept only as far as they are shown', async () => {
+  const s = setup()
+  const l = { ref: 'L1', at: 1, place: 'p', pod: 'p', short: 'p', container: 'c', level: 'info' as const, text: 'x', kind: 'line' as const, head: null }
+  const r = await s.w.start({ ...ask, lines: Array.from({ length: 2000 }, () => l) })
+  assert.equal(r.watcher?.lines.length, 40)
+  s.w.close()
 })

@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto'
+
 const STAMPED = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d) ?/
 
 export type Stamp = { ms: number; nanos: number; order: bigint }
@@ -18,6 +20,7 @@ export function readStamp(stamp: string): Stamp | null {
 
 const WINDOW_MS = 120_000
 const MOST_KEPT = 60_000
+const LONG_KEY = 60
 const LOOSE_NS = 1_000_000_000n
 
 export class Cursor {
@@ -34,7 +37,7 @@ export class Cursor {
   }
 
   take(s: Stamp, text: string): number | null {
-    const key = `${s.order} ${text}`
+    const key = `${s.order} ${text.length > LONG_KEY ? createHash('sha1').update(text).digest('base64') : text}`
     if (this.replayTo !== null) {
       if (s.order > this.replayTo + LOOSE_NS) this.replayTo = null
       else {

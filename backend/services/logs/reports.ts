@@ -86,11 +86,18 @@ export function reportBook(o: { now: () => number; log: Logger; dir?: string; no
     if (same && same.state !== 'open') throw new ReportError('sameAs', `${same.id} is no longer open: send this without sameAs`)
     const old = n.replaces ? saved.get(n.replaces) : undefined
     if (n.replaces && (!old || old.watcherId !== n.watcherId)) throw new ReportError('replaces', 'replaces names one of your own reports')
-    const made = saved.put({ ...n, id: `r${saved.next()}`, sameAs: same ? rootOf(same.id) : (old?.sameAs ?? null), state: 'open', isSeen: false, note: '', at: o.now() })
-    if (old && old.state === 'open') close(old, 'replaced')
+    const kept = old?.sameAs ? saved.get(rootOf(old.sameAs)) : undefined
+    const made = saved.put({ ...n, id: `r${saved.next()}`, sameAs: same ? rootOf(same.id) : kept?.state === 'open' ? kept.id : null, state: 'open', isSeen: false, note: '', at: o.now() })
+    if (old && old.state === 'open') {
+      for (const r of saved.all()) if (r.state === 'open' && r.sameAs === old.id && r.id !== made.id) saved.put({ ...r, sameAs: made.id })
+      close(old, 'replaced')
+    }
     const now = o.now()
-    saved.keep(r => r.state === 'open' || now - r.at < KEPT_MS)
-    return made.kind === 'needs_you' && !made.sameAs ? saved.put({ ...made, note: o.note(made) }) : made
+    saved.keep(r => (r.state === 'open' && r.kind === 'needs_you') || now - r.at < KEPT_MS)
+    if (made.kind !== 'needs_you') return made
+    const root = rootOf(made.id)
+    const isTold = saved.all().some(r => r.state === 'open' && r.note !== '' && rootOf(r.id) === root)
+    return isTold ? made : saved.put({ ...made, note: o.note(made) })
   }
 
   return {

@@ -75,7 +75,7 @@ test('a deployment: every pod’s lines merged by time, traces folded, the stall
     assert.equal(new Set(lines.map(l => l.ref)).size, lines.length)
     assert.match(head.ref, /^L[0-9a-z]{8}$/)
     assert.equal(hub.find(head.ref).text, head.text)
-    assert.deepEqual([s.seen.status.say, s.seen.status.tone, s.seen.status.version, s.seen.status.code], ['Rollout stalled 5m', 'warn', '8d41e07', '/home/me/projects'])
+    assert.deepEqual([s.seen.status.say.replace(/ \d+m$/, ''), s.seen.status.tone, s.seen.status.version, s.seen.status.code], ['Rollout stalled', 'warn', '8d41e07', '/home/me/projects'])
     assert.deepEqual(s.seen.status.notReady.map(p => [p.short, p.say]), [['tq7zz', 'CrashLoopBackOff, 2 restarts']])
     const logs = box.calls().filter(c => c.includes('logs'))
     assert.equal(logs.length, 1, 'one process follows all the pods')
@@ -102,6 +102,7 @@ test('two readers share one stream, which closes once nobody reads it', async ()
 
 test('pods roll: no line is lost or repeated, and the change shows in the log', async () => {
   const s = watch('prod-eu/photocraft/upscale-worker')
+  let writing
   try {
     await s.stream.settled()
     let n = 0
@@ -111,7 +112,7 @@ test('pods roll: no line is lost or repeated, and the change shows in the log', 
       sent.push(text)
       box.podLog(WORKER, pod, 'worker', Date.now(), text)
     }
-    const writing = setInterval(() => {
+    writing = setInterval(() => {
       send(P.k2x)
       send(P.p8m)
     }, 15)
@@ -141,6 +142,7 @@ test('pods roll: no line is lost or repeated, and the change shows in the log', 
     assert.ok(events.includes('hn4cc is gone'), events.join(' | '))
     assert.equal(s.stream.status.restarted.short, 'k2xaa')
   } finally {
+    clearInterval(writing)
     s.close()
   }
 })
@@ -173,9 +175,10 @@ test('Docker: a project’s services merged, a restart told, and nothing repeate
     box.dockerLog('photocraft-worker-1', Date.now(), 'last words')
     await until('its last line', () => s.seen.lines.some(l => l.text === 'last words'))
     box.docker(d => {
-      Object.assign(d.containers[1], { startedAt: new Date().toISOString(), exit: 1 })
+      Object.assign(d.containers[1], { startedAt: new Date().toISOString(), restarts: 1 })
     })
-    await until('the restart', () => s.seen.lines.some(l => l.kind === 'event' && l.text === 'worker restarted, exit 1'))
+    const told = await until('the restart', () => s.seen.lines.find(l => l.kind === 'event' && /^worker stopped and was restarted by Docker/.test(l.text)))
+    assert.equal(told.level, 'warn', 'a crash wakes a watcher')
     box.dockerLog('photocraft-worker-1', Date.now(), 'back again')
     await until('the line after it', () => s.seen.lines.some(l => l.text === 'back again'))
     assert.equal(s.seen.lines.filter(l => l.text === 'last words').length, 1)
@@ -248,9 +251,9 @@ test('search: a time range, the run before a restart, and what it says when ther
   await assert.rejects(hub.search(pod, ask('', { previous: true })), /There is no earlier run/)
   box.podLog(WORKER, P.tq7, 'worker.prev', Date.now() - 5 * MIN, 'worker killed signal=9')
   assert.equal((await hub.search(pod, ask('', { previous: true }))).lines[0].text, 'worker killed signal=9')
-  const now = Date.now()
-  const r = await hub.search(pod, ask('tick', { from: now - 4 * MIN, to: now - 2.6 * MIN }))
-  assert.ok(r.total > 0 && r.total < 40, String(r.total))
+  const all = (await hub.search(pod, ask('tick'))).lines
+  const [from, to] = [all[10].at, all[19].at]
+  assert.deepEqual((await hub.search(pod, ask('tick', { from, to }))).lines.map(l => l.at), all.slice(10, 20).map(l => l.at))
   await assert.rejects(hub.search(parsePlace('local/photocraft/api'), ask('', { previous: true })), /Docker keeps one log/)
 })
 
@@ -268,7 +271,9 @@ test('earlier lines come from before the first one on screen', async () => {
   const r = await hub.earlier(place, cut, 30, { query: parseQuery('tick'), levels: null })
   assert.equal(r.lines.length, 30)
   assert.ok(r.lines.every(l => l.at < cut))
-  assert.ok(await hub.reach(place))
+  box.podLog(WORKER, P.tq7, 'worker', Date.now() - 130 * MIN, 'tick long ago')
+  const old = await hub.earlier(place, all.lines[0].at, 30, { query: parseQuery('tick'), levels: null })
+  assert.deepEqual(old.lines.map(l => l.text), ['tick long ago'], 'it looks further back until it finds some')
 })
 
 test('what cannot be read says why, and comes back by itself', async () => {

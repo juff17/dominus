@@ -12,6 +12,7 @@ const SLACK = 500
 const LONGEST = 8192
 const FIRST_LINES = 2000
 const MOST_FOLDED = 200
+const MOST_CURSORS = 300
 const REF_CHARS = 8
 const ESCAPES = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g
@@ -41,7 +42,13 @@ export class Lines {
     const at = readStamp(stamp)
     if (!at) return null
     const cursor = this.cursors.get(from.key) ?? new Cursor()
+    this.cursors.delete(from.key)
     this.cursors.set(from.key, cursor)
+    for (const key of this.cursors.keys()) {
+      if (this.cursors.size <= MOST_CURSORS) break
+      this.cursors.delete(key)
+      this.heads.delete(key)
+    }
     const n = cursor.take(at, raw)
     if (n === null) return null
     const text = cleanText(raw)
@@ -79,7 +86,10 @@ export class Stream {
   private readonly openedAt: number
   private events = 0
 
-  constructor(place: Place, w: LogWorld, code: () => string | null) {
+  private readonly onTrim: (lines: readonly LogLine[]) => void
+
+  constructor(place: Place, w: LogWorld, code: () => string | null, onTrim: (lines: readonly LogLine[]) => void = () => {}) {
+    this.onTrim = onTrim
     this.place = textOf(place)
     this.w = w
     this.openedAt = w.now()
@@ -139,11 +149,18 @@ export class Stream {
     this.pending = []
     if (!batch.length) return
     batch.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
-    const lines = batch.slice(-KEPT).map(r => r.line)
-    for (const l of lines) this.refs.set(l.ref, l)
+    const lines: LogLine[] = []
+    for (const { line } of batch.slice(-KEPT)) {
+      if (this.refs.has(line.ref)) continue
+      this.refs.set(line.ref, line)
+      lines.push(line)
+    }
+    if (!lines.length) return
     this.lines = this.lines.concat(lines)
     if (this.lines.length > KEPT + SLACK) {
-      for (const l of this.lines.slice(0, this.lines.length - KEPT)) this.refs.delete(l.ref)
+      const old = this.lines.slice(0, -KEPT)
+      for (const l of old) this.refs.delete(l.ref)
+      this.onTrim(old)
       this.lines = this.lines.slice(-KEPT)
     }
     this.emit({ type: 'lines', lines })

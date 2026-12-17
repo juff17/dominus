@@ -1,78 +1,116 @@
 import { errorMessage } from '../../core/log.ts'
 import type { Streaming } from '../watchers/logs.ts'
-import { type Found, type LogsAsk, allowed, chooseFollowed, kubeLogsAll, kubeLogsPod, kubeStatus, lastEnd, onePod, pods, shortPod, splitPrefix, workload } from './kube.ts'
+import { type Found, type LogsAsk, allowed, chooseFollowed, isChosen, kubeLogsAll, kubeLogsPod, kubeStatus, lastEnd, onePod, pods, readError, shortPod, splitPrefix, workload } from './kube.ts'
 import { type Place, nameOf, placeText } from './place.ts'
 import { readStamp, splitStamp } from './stamp.ts'
 import type { Origin, Sink, Status, Unit } from './types.ts'
-import { type LogWorld, lastLine, pause } from './world.ts'
+import { LogProblem, type LogWorld, finished, pause } from './world.ts'
 
 const ALL = '*'
 const SMALL = 50
 const BACK_MS = 10_000
 const MOST_ASKED = 3
+const SLACK_MS = 50
 
-const printOf = (u: Unit): string => `${u.restarts}/${u.isStarted ? 1 : 0}`
+const printOf = (u: Unit): string => `${u.restarts}/${u.isStarted ? 1 : 0}/${u.isRunning ? 1 : 0}`
+type Reading = { proc: Streaming; error: string; lines: number; at: number; isDropped: boolean }
 const containersOf = (units: readonly Unit[]): number => units.reduce((n, u) => n + u.containers, 0)
 
 export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: AbortSignal, tailOf: (n: number) => number, onRestart: () => void, code: () => string | null): Promise<void> {
   const [context = '', namespace = '', seg = '', podName, container] = place.path
   const name = nameOf(seg)
-  const live = new Map<string, { proc: Streaming; said: string; lines: number }>()
+  const live = new Map<string, Reading>()
   let units: Unit[] = []
   let prints = new Map<string, string>()
+  const replaced = new Set<string>()
   let followed = new Set<string>()
   let found = null as Found | null
   let listedAt = 0
+  let listedBefore = 0
   let newest = 0
   let progress = { ready: 0, at: 0 }
   let restarted: Status['restarted'] = null
   let wait = w.timing.retry
+  let rest = w.timing.retry
+  let openAt = 0
+  let refused: string | null = null
   let wake: (() => void) | null = null
 
+  const drop = (key: string) => {
+    const entry = live.get(key)
+    if (!entry) return
+    entry.isDropped = true
+    entry.proc.proc.kill('SIGTERM')
+    live.delete(key)
+  }
   const stop = () => {
-    for (const l of live.values()) l.proc.proc.kill('SIGTERM')
-    live.clear()
+    for (const key of [...live.keys()]) drop(key)
   }
   signal.addEventListener('abort', stop)
 
   const originOf = (pod: string, c: string): Origin => ({ key: `${pod}/${c}`, place: placeText([context, namespace, seg, pod, c]), pod, short: shortPod(pod, name), container: c })
 
-  const open = (key: string, ask: (o: LogsAsk) => string[], n: number, gapMs: number) => {
-    const back: LogsAsk = newest ? { since: new Date(newest - BACK_MS - gapMs).toISOString() } : { tail: tailOf(n) }
-    const entry = { proc: undefined as unknown as Streaming, said: '', lines: 0 }
-    entry.proc = w.start(ask({ follow: true, ...back }), raw => {
-      const p = splitPrefix(raw)
-      const s = p ? splitStamp(p.rest) : null
-      if (!p || !s) {
-        if (raw.trim()) entry.said = raw
-        return
-      }
-      entry.lines++
-      const at = readStamp(s.stamp)?.ms ?? 0
-      if (at > newest) newest = at
-      sink.line(originOf(p.pod, p.container), s.stamp, s.text)
-    })
-    live.set(key, entry)
-    void entry.proc.exited.then(() => {
-      if (live.get(key) !== entry) return
-      live.delete(key)
-      if (!entry.lines && entry.said) w.log.debug('log stream said', { path: placeText(place.path), err: lastLine(entry.said) })
-      wake?.()
-    })
+  const isRead = (): void => {
+    if (refused === null) return
+    refused = null
+    sink.problem(null)
   }
 
-  const drop = (key: string) => {
-    live.get(key)?.proc.proc.kill('SIGTERM')
-    live.delete(key)
+  const open = (key: string, ask: (o: LogsAsk) => string[], n: number) => {
+    if (signal.aborted) return
+    const back: LogsAsk = newest ? { since: new Date(Math.min(newest, listedBefore || newest) - BACK_MS).toISOString() } : { tail: tailOf(n) }
+    const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), isDropped: false }
+    entry.proc = w.start(
+      ask({ follow: true, ...back }),
+      raw => {
+        if (entry.isDropped) return
+        const p = splitPrefix(raw)
+        const s = p ? splitStamp(p.rest) : null
+        if (!p || !s) {
+          const error = p ? null : readError(raw)
+          if (error) entry.error = error
+          return
+        }
+        entry.lines++
+        isRead()
+        const at = readStamp(s.stamp)?.ms ?? 0
+        if (at > newest) newest = at
+        sink.line(originOf(p.pod, p.container), s.stamp, s.text)
+      },
+      'newline',
+    )
+    live.set(key, entry)
+    void finished(entry.proc, signal).then(() => {
+      if (live.get(key) !== entry) return
+      live.delete(key)
+      const lasted = w.now() - entry.at
+      rest = lasted >= w.timing.poll ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
+      openAt = w.now() + rest
+      if (entry.error) w.log.warn('log stream ended', { path: placeText(place.path), err: entry.error, ms: lasted, lines: entry.lines })
+      if (entry.error && !entry.lines) {
+        refused = entry.error
+        sink.problem(refused)
+      }
+      wake?.()
+    })
   }
 
   const list = async (): Promise<Unit[]> => (podName ? [await onePod(w, context, namespace, podName, seg)] : pods(w, context, namespace, found as Found))
 
   const tell = async (next: readonly Unit[]) => {
     const was = new Map(units.map(u => [u.pod, u]))
-    const again = next.filter(u => (was.get(u.pod)?.restarts ?? u.restarts) < u.restarts)
+    for (const u of next) {
+      const old = was.get(u.pod)
+      if (!old || u.ageS >= old.ageS) continue
+      replaced.add(u.pod)
+      sink.event({ place: placeText([...place.path.slice(0, 3), u.pod]), pod: u.pod, short: u.short, container: '' }, `${u.short} was replaced by a new pod of the same name`, w.now(), false)
+    }
+    const again = next.filter(u => !replaced.has(u.pod) && (was.get(u.pod)?.restarts ?? u.restarts) < u.restarts)
     for (const [i, u] of again.entries()) {
-      const end = i < MOST_ASKED ? await lastEnd(w, context, namespace, u.pod).catch(() => null) : null
+      const end = i < MOST_ASKED ? await lastEnd(w, context, namespace, u.pod).catch((err: unknown) => {
+        w.log.debug('why a pod restarted not read', { path: placeText(place.path), err: errorMessage(err) })
+        return null
+      }) : null
       const why = end ? `: ${end.reason || 'ended'}, exit ${end.exit}` : ''
       const at = end?.at || w.now()
       sink.event({ place: placeText([...place.path.slice(0, 3), u.pod]), pod: u.pod, short: u.short, container: end?.container ?? '' }, `${u.short} restarted${u.restarts > 1 ? ` for the ${ordinal(u.restarts)} time` : ''}${why}`, at, true)
@@ -85,28 +123,33 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     for (const u of units) if (!now.has(u.pod)) sink.event({ place: placeText([...place.path.slice(0, 3), u.pod]), pod: u.pod, short: u.short, container: '' }, `${u.short} is gone`, w.now(), false)
   }
 
-  const reconcile = (gapMs: number) => {
+  const reconcile = () => {
     const choice = podName ? units.filter(u => u.isStarted) : chooseFollowed(units, followed)
     const next = new Set(choice.map(u => u.pod))
-    const changed = choice.filter(u => prints.get(u.pod) !== printOf(u)).map(u => u.pod)
+    const changed = choice.filter(u => prints.get(u.pod) !== printOf(u) || replaced.has(u.pod)).map(u => u.pod)
+    const isRested = w.now() >= openAt - SLACK_MS
     const left = [...followed].filter(p => !next.has(p))
     const isWhole = !podName && containersOf(units) <= SMALL
     if (isWhole) {
       for (const key of [...live.keys()]) if (key !== ALL) drop(key)
-      const hasMore = choice.some(u => u.group !== 'finished')
-      if (changed.length || left.length || (!live.has(ALL) && hasMore)) {
-        if (live.has(ALL) || newest) onRestart()
+      const whole = live.get(ALL)
+      const isBroken = whole !== undefined && whole.error !== '' && w.now() - whole.at >= rest
+      if (isBroken) rest = Math.min(rest * 2, w.timing.retryMost)
+      const hasMore = choice.some(u => u.isRunning)
+      if (changed.length || left.length || isBroken || (!whole && hasMore && isRested)) {
         drop(ALL)
-        if (choice.length) open(ALL, o => kubeLogsAll(w, context, namespace, (found as Found).selector, o), containersOf(choice), gapMs)
+        if (newest) onRestart()
+        if (choice.length) open(ALL, o => kubeLogsAll(w, context, namespace, (found as Found).selector, o), containersOf(choice))
       }
     } else {
       drop(ALL)
       for (const p of left) drop(p)
       for (const p of changed) if (live.has(p)) drop(p)
-      const missing = choice.filter(u => !live.has(u.pod) && (u.group !== 'finished' || changed.includes(u.pod)))
+      const missing = choice.filter(u => !live.has(u.pod) && ((u.isRunning && isRested) || changed.includes(u.pod)))
       if (missing.length && newest) onRestart()
-      for (const u of missing) open(u.pod, o => kubeLogsPod(w, context, namespace, u.pod, container ?? null, o), containersOf(choice), gapMs)
+      for (const u of missing) open(u.pod, o => kubeLogsPod(w, context, namespace, u.pod, container ?? null, o), containersOf(choice))
     }
+    replaced.clear()
     prints = new Map(units.map(u => [u.pod, printOf(u)]))
     followed = next
   }
@@ -130,6 +173,10 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
   while (!signal.aborted) {
     try {
       if (!listedAt) await allowed(w, context)
+      if (!isChosen(w, context)) {
+        stop()
+        throw new LogProblem(`${context} isn’t one of the kubectl contexts Dominus may read`)
+      }
       const was: string | undefined = found?.print
       found = podName ? null : await workload(w, context, namespace, seg)
       if (signal.aborted) return
@@ -138,20 +185,22 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
         const next = await list()
         if (signal.aborted) return
         if (listedAt) await tell(next)
-        const gap = listedAt ? w.now() - listedAt : 0
+        if (signal.aborted) return
         units = next
+        listedBefore = listedAt
         listedAt = w.now()
-        reconcile(gap)
+        reconcile()
       }
       report()
-      sink.problem(null)
+      if ([...live.values()].some(l => !l.error && w.now() - l.at > w.timing.poll)) refused = null
+      sink.problem(refused)
       wait = w.timing.retry
       const woken = new Promise<void>(resolve => {
         wake = resolve
       })
       const nap = new AbortController()
       const both = AbortSignal.any([signal, nap.signal])
-      await Promise.race([pause(w.timing.poll, both), woken.then(() => pause(w.timing.retry, both))])
+      await Promise.race([pause(w.timing.poll, both), woken.then(() => pause(rest, both))])
       nap.abort()
       wake = null
     } catch (err) {

@@ -1,3 +1,4 @@
+import { errorMessage } from '../../core/log.ts'
 import type { LogLine } from '../../core/logline.ts'
 import { type Container, containers, dockerStatus, found, inPlace, shortOf, toneOf, unitOf, upCount } from './docker.ts'
 import { MOST_FOLLOWED, ageText, allowed, clusterEvents, contexts, kubeStatus, namespaces, onePod, podContainers, pods, workload, workloadSegment, workloads } from './kube.ts'
@@ -7,12 +8,12 @@ import { type Listener, Stream } from './stream.ts'
 import type { Choice, Choices, ClusterEvent, Status, Tone, Unit, UnitGroup } from './types.ts'
 import { LogProblem, type LogWorld } from './world.ts'
 
-const MOST_FOUND = 20_000
+const MOST_FOUND = 30_000
 const REACH_MS = 5 * 60_000
 const PODS_SHOWN = 20
 const TROUBLED_ASKED = 3
 
-export type Details = { status: Status; groups: UnitGroup[]; events: ClusterEvent[] }
+export type Details = { status: Status; groups: UnitGroup[]; events: ClusterEvent[]; eventsProblem: string | null }
 export type LogHub = {
   open: (place: Place, listener: Listener) => { stream: Stream; close: () => void }
   streamOf: (place: Place) => Stream | undefined
@@ -74,7 +75,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     const key = textOf(place)
     let entry = streams.get(key)
     if (!entry) {
-      entry = { stream: new Stream(place, w, kubeFolder), leave: null }
+      entry = { stream: new Stream(place, w, kubeFolder, remember), leave: null }
       streams.set(key, entry)
     }
     if (entry.leave) clearTimeout(entry.leave)
@@ -191,7 +192,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     if (place.source === 'docker') {
       const all = await containers(w)
       const here = found(inPlace(all, place), place)
-      return { status: live ?? dockerStatus(place, here, all, now, null), groups: o.pods ? groupUnits(here.map(c => unitOf(c, all)), o.find) : [], events: [] }
+      return { status: live ?? dockerStatus(place, here, all, now, null), groups: o.pods ? groupUnits(here.map(c => unitOf(c, all)), o.find) : [], events: [], eventsProblem: null }
     }
     const [context = '', namespace = '', seg = '', podName] = place.path
     await allowed(w, context)
@@ -200,9 +201,18 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     const of = units.reduce((n, u) => n + u.containers, 0)
     const status = live ?? kubeStatus(place, f, units, { now, progressAt: f?.progressAt || now, stalledMs: w.timing.stalled, following: of > MOST_FOLLOWED ? { n: MOST_FOLLOWED, of } : null, restarted: null, code: kubeFolder() })
     const troubled = units.filter(u => u.tone === 'bad' || u.tone === 'warn').slice(0, TROUBLED_ASKED)
-    const events = o.events ? await clusterEvents(w, context, namespace, [...(f ? [f.name] : []), ...troubled.map(u => u.pod), ...(podName && !troubled.length ? [podName] : [])]).catch(() => []) : []
+    let events: ClusterEvent[] = []
+    let eventsProblem: string | null = null
+    if (o.events) {
+      try {
+        events = await clusterEvents(w, context, namespace, [...(f ? [f.name] : []), ...troubled.map(u => u.pod), ...(podName && !troubled.length ? [podName] : [])])
+      } catch (err) {
+        eventsProblem = errorMessage(err)
+        w.log.warn('cluster events not read', { path: textOf(place), err: eventsProblem })
+      }
+    }
     const newest = f?.rollout ? ([...units].sort((a, b) => a.ageS - b.ageS)[0]?.hash ?? '') : ''
-    return { status, groups: o.pods ? groupUnits(units, o.find, newest) : [], events: events.slice(0, 20) }
+    return { status, groups: o.pods ? groupUnits(units, o.find, newest) : [], events: events.slice(0, 20), eventsProblem }
   }
 
   const keep = async (work: Promise<Found>): Promise<Found> => {
@@ -224,7 +234,11 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
       const key = textOf(place)
       const had = reaches.get(key)
       if (had && w.now() - had.at < REACH_MS) return had.value
-      const value = reach(place, w).catch(() => null)
+      const value = reach(place, w).catch((err: unknown) => {
+        w.log.warn('how far logs go back not read', { path: key, err: errorMessage(err) })
+        reaches.delete(key)
+        return null
+      })
       reaches.set(key, { at: w.now(), value })
       return value
     },

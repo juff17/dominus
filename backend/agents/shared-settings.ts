@@ -55,7 +55,16 @@ export type LogsRole = keyof typeof LOGS_TOOLS
 const READERS = ['Read', 'Grep', 'Glob']
 export const logsBuiltIns = (role: LogsRole): string => [...READERS, ...(role === 'watcher' ? ['Bash'] : [])].join(',')
 
-export function logsSettings(role: LogsRole, o: { command?: string; hook?: string }): string {
+const SEARCH_FOR_TOOLS = 'ToolSearch'
+export function isLogsTool(role: LogsRole, command: string, tool: string, input: unknown): boolean {
+  if (READERS.includes(tool) || tool === SEARCH_FOR_TOOLS) return true
+  if (tool === 'Bash') return role === 'watcher' && command !== '' && typeof input === 'object' && input !== null && 'command' in input && input.command === command
+  return (LOGS_TOOLS[role] as readonly string[]).some(t => tool === `${MCP}${t}`)
+}
+export const isLogsRole = (v: string | undefined): v is LogsRole => v !== undefined && v in LOGS_TOOLS
+const quoted = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
+
+export function logsSettings(role: LogsRole, o: { gate: string; command?: string; hook?: string }): string {
   const s = sharedSettings()
   const hook = o.hook ? [{ hooks: [{ type: 'command', command: o.hook, timeout: 5 }] }] : []
   return JSON.stringify({
@@ -66,6 +75,9 @@ export function logsSettings(role: LogsRole, o: { command?: string; hook?: strin
       allow: [...READERS, ...LOGS_TOOLS[role].map(t => `${MCP}${t}`), ...(o.command ? [`Bash(${o.command})`] : [])],
       deny: union(s.permissions?.deny, [...READ_ONLY_DENY], ['Bash(kubectl *)', 'Bash(docker *)']),
     },
-    ...(o.hook ? { hooks: { UserPromptSubmit: hook, SessionStart: hook.map(h => ({ matcher: 'compact', ...h })) } } : {}),
+    hooks: {
+      PreToolUse: [{ hooks: [{ type: 'command', command: `${quoted(o.gate)} ${role} ${quoted(o.command ?? '')} || exit 2`, timeout: 10 }] }],
+      ...(o.hook ? { UserPromptSubmit: hook, SessionStart: hook.map(h => ({ matcher: 'compact|clear', ...h })) } : {}),
+    },
   })
 }

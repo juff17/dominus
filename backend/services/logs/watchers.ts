@@ -10,7 +10,7 @@ import { PlaceError, isReadable, parsePlace, sayPath, textOf } from './place.ts'
 import type { Report, ReportBook } from './reports.ts'
 import { fenced, lineText, when, zone } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
-import { MOST_READS, RuleError, type Timing, Watch, type WakeEvent, type WakeRule, readRules } from './wake.ts'
+import { type Ending, MOST_READS, type Marks, RuleError, type Timing, Watch, type WakeEvent, type WakeRule, readMarks, readRules } from './wake.ts'
 
 export type WatcherState = 'running' | 'stopped' | 'failed'
 export type Watcher = {
@@ -32,7 +32,7 @@ export type Watcher = {
   endedAt: number | null
   state: WatcherState
   why: string
-  seenTo: number
+  marks: Marks | null
   resumes: number[]
 }
 
@@ -42,21 +42,32 @@ const STARTING_MS = 90_000
 const GONE_MS = 20_000
 const RESUMES_MS = 3600_000
 const MOST_RESUMES = 3
+const UNMET_GONE_MS = 120_000
+const UNWAITED_MS = 60_000
+const BLIND_MS = 3 * 60_000
+const PICKED_MOST = 40
 const SEEN_EVERY_MS = 30_000
 const NAME_WORDS = 5
 
 const STATES: readonly WatcherState[] = ['running', 'stopped', 'failed']
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
-const rulesOf = (v: unknown): WakeRule[] => {
+const rulesOf = (id: string, v: unknown, log: Pick<Logger, 'warn'>): WakeRule[] => {
   try {
     return readRules(v)
-  } catch {
+  } catch (err) {
+    log.warn('saved wake rules unreadable', { id, err: errorMessage(err) })
     return DEFAULT_RULES
   }
 }
+const readsOf = (id: string, v: unknown, log: Pick<Logger, 'warn'>): string[] => {
+  const all = strings(v)
+  const kept = all.filter(canRead)
+  if (kept.length < all.length) log.warn('saved places unreadable', { id, paths: all.filter(p => !canRead(p)) })
+  return kept
+}
 const DEFAULT_RULES: WakeRule[] = [{ on: 'lines', level: 'error' }]
 
-const watcherOf = (v: Record<string, unknown>): Watcher | null =>
+const watcherOf = (log: Pick<Logger, 'warn'>) => (v: Record<string, unknown>): Watcher | null =>
   /^w[a-z0-9]{4,12}$/.test(str(v.id))
     ? {
         id: str(v.id),
@@ -66,8 +77,8 @@ const watcherOf = (v: Record<string, unknown>): Watcher | null =>
         prompt: str(v.prompt),
         place: str(v.place),
         name: str(v.name),
-        reads: strings(v.reads).filter(canRead),
-        wakeOn: rulesOf(v.wakeOn),
+        reads: readsOf(str(v.id), v.reads, log),
+        wakeOn: rulesOf(str(v.id), v.wakeOn, log),
         quietAbout: str(v.quietAbout),
         doing: str(v.doing),
         doingAt: num(v.doingAt),
@@ -77,7 +88,7 @@ const watcherOf = (v: Record<string, unknown>): Watcher | null =>
         endedAt: num(v.endedAt) || null,
         state: STATES.find(s => s === v.state) ?? 'stopped',
         why: str(v.why),
-        seenTo: num(v.seenTo),
+        marks: readMarks(v.marks),
         resumes: Array.isArray(v.resumes) ? v.resumes.map(num).filter(Boolean) : [],
       }
     : null
@@ -96,8 +107,10 @@ export type WatcherWorld = {
   reports: ReportBook
   agents: () => readonly Agent[] | null
   start: (w: Pick<Watcher, 'id' | 'name' | 'cwd'>, prompt: string) => Promise<Started>
-  resume: (w: Watcher, prompt: string) => Promise<string>
-  close: (a: Agent) => Promise<unknown>
+  resume: (w: Watcher, prompt: string) => Promise<Started>
+  close: (a: Agent) => Promise<{ isOk: boolean; message: string }>
+  note: (w: Watcher, title: string, message: string) => string
+  dropNote: (id: string) => void
   command: (id: string) => string
   folder: () => string
   limit: () => number
@@ -113,7 +126,7 @@ export type WatcherWorld = {
 
 export class LimitReached extends Error {}
 export type Mood = 'needs' | 'know' | 'busy' | 'calm' | 'off' | 'failed'
-export type WatcherView = Omit<Watcher, 'lines' | 'seenTo' | 'resumes' | 'session' | 'cwd' | 'doingAt'> & {
+export type WatcherView = Omit<Watcher, 'lines' | 'marks' | 'resumes' | 'session' | 'cwd' | 'doingAt'> & {
   agentId: string | null
   mood: Mood
   say: string
@@ -131,11 +144,14 @@ const firstWords = (text: string): string => {
 export type WatcherService = ReturnType<typeof watcherService>
 
 export function watcherService(w: WatcherWorld) {
-  const saved: Collection<Watcher> = collection(join(w.dir ?? centerDir(), 'watchers.json'), watcherOf, w.log)
+  const saved: Collection<Watcher> = collection(join(w.dir ?? centerDir(), 'watchers.json'), watcherOf(w.log), w.log)
   const watches = new Map<string, Watch>()
   const goneSince = new Map<string, number>()
   const waiting = new Set<string>()
   const busy = new Set<string>()
+  const met = new Set<string>()
+  const unwaitedSince = new Map<string, number>()
+  const blind = new Map<string, { since: number; note: string }>()
   let savedSeenAt = w.now()
 
   const agentOf = (x: Watcher): Agent | undefined => w.agents()?.find(a => (x.session !== '' && a.id === x.session) || (x.jobId !== '' && a.jobId === x.jobId))
@@ -144,19 +160,28 @@ export function watcherService(w: WatcherWorld) {
   function watch(x: Watcher): Watch {
     let live = watches.get(x.id)
     if (!live) {
-      live = new Watch(w.hub, { from: x.seenTo || x.startedAt, now: w.now, timing: w.timing })
+      live = new Watch(w.hub, { from: x.startedAt, marks: x.marks, now: w.now, timing: w.timing })
       watches.set(x.id, live)
       live.set(x.reads, x.wakeOn)
     }
     return live
   }
 
-  function end(x: Watcher, state: WatcherState, why: string): Watcher {
-    watches.get(x.id)?.close()
+  function see(id: string): void {
+    const had = blind.get(id)
+    if (had?.note) w.dropNote(had.note)
+    blind.delete(id)
+  }
+
+  function end(x: Watcher, state: WatcherState, why: string, isAsked = false): Watcher {
+    watches.get(x.id)?.close('ended')
     watches.delete(x.id)
     goneSince.delete(x.id)
+    unwaitedSince.delete(x.id)
     waiting.delete(x.id)
-    w.log.info('log watcher ended', { id: x.id, state, reason: why })
+    see(x.id)
+    w.log[state === 'failed' ? 'error' : 'info']('log watcher ended', { id: x.id, state, reason: why })
+    if (!isAsked) w.note(x, `${x.name} stopped watching`, `${why}. Start it again from Logs, Watchers.`)
     return saved.put({ ...x, state, why, doing: '', endedAt: w.now() })
   }
 
@@ -177,17 +202,17 @@ export function watcherService(w: WatcherWorld) {
       quietAbout: '',
       doing: '',
       doingAt: 0,
-      lines: [...o.lines],
+      lines: o.lines.slice(0, PICKED_MOST),
       until: o.until,
       startedAt: now,
       endedAt: null,
       state: 'running',
       why: '',
-      seenTo: now,
+      marks: null,
       resumes: [],
     }
     saved.put(x)
-    const facts = { id, prompt: o.prompt, place: o.place, until: o.until ? when(o.until, now) : '', command: w.command(id), zone: zone(new Date(now)), picked: o.lines.length ? fenced(o.lines.slice(0, 40).map(l => lineText(l, 400, now)).join('\n')) : '' }
+    const facts = { id, prompt: o.prompt, place: o.place, until: o.until ? when(o.until, now) : '', command: w.command(id), zone: zone(new Date(now)), picked: o.lines.length ? fenced([...o.lines.slice(0, PICKED_MOST).map(l => lineText(l, 400, now)), ...(o.lines.length > PICKED_MOST ? [`(${o.lines.length - PICKED_MOST} more picked lines left out)`] : [])].join('\n')) : '' }
     const result = await w.start(x, watcherPrompt(facts))
     const after = saved.get(id)
     if (!result.isOk || !after) {
@@ -250,11 +275,24 @@ export function watcherService(w: WatcherWorld) {
     return next
   }
 
+  const isWaited = (x: Watcher): boolean => watches.get(x.id)?.isWaited ?? false
+  const problemsOf = (x: Watcher) => watches.get(x.id)?.problems() ?? []
+  function sayOf(x: Watcher, a: Agent | undefined, mood: Mood, hasNeed: boolean): string {
+    if (x.state !== 'running') return x.why || SAY[mood]
+    const [problem] = problemsOf(x)
+    if (mood === 'needs' && !hasNeed) return a?.state === 'needs' ? 'Its session is waiting for you' : problem ? `Can’t read ${sayPath(parsePlace(problem.place).path)}` : SAY.needs
+    if (mood !== 'busy') return SAY[mood]
+    if (x.doing) return x.doing
+    if (!x.session && w.now() - x.startedAt < STARTING_MS) return 'Starting'
+    return a?.state === 'working' ? SAY.busy : 'Not watching yet'
+  }
+
   const moodOf = (x: Watcher, a: Agent | undefined, open: readonly Report[]): Mood => {
     if (x.state === 'failed') return 'failed'
     if (x.state === 'stopped') return 'off'
     if (open.some(r => r.kind === 'needs_you')) return 'needs'
-    if (x.doing || a?.state === 'working' || !x.jobId) return 'busy'
+    if (a?.state === 'needs' || problemsOf(x).length) return 'needs'
+    if (x.doing || a?.state === 'working' || !x.jobId || !isWaited(x)) return 'busy'
     if (open.some(r => r.kind === 'worth_knowing' && !r.isSeen)) return 'know'
     return 'calm'
   }
@@ -263,78 +301,124 @@ export function watcherService(w: WatcherWorld) {
   function view(x: Watcher): WatcherView {
     const a = agentOf(x)
     const mine = w.reports.of(x.id)
-    const mood = moodOf(x, a, mine.filter(r => r.state === 'open'))
-    const { lines: _l, seenTo: _s, resumes: _r, session: _i, cwd: _c, doingAt: _d, ...shown } = x
-    const isNew = x.state === 'running' && w.now() - x.startedAt < STARTING_MS && !x.session
-    return { ...shown, agentId: a?.id ?? null, mood, say: x.why && x.state !== 'running' ? x.why : mood === 'busy' ? x.doing || (isNew ? 'Starting' : SAY.busy) : SAY[mood], problems: watches.get(x.id)?.problems() ?? [], newest: mine.at(-1)?.id ?? null }
+    const open = mine.filter(r => r.state === 'open')
+    const mood = moodOf(x, a, open)
+    const { lines: _l, marks: _s, resumes: _r, session: _i, cwd: _c, doingAt: _d, ...shown } = x
+    return { ...shown, agentId: a?.id ?? null, mood, say: sayOf(x, a, mood, open.some(r => r.kind === 'needs_you')), problems: problemsOf(x), newest: mine.at(-1)?.id ?? null }
   }
 
-  async function resumeOne(x: Watcher, why: string): Promise<void> {
-    if (busy.has(x.id)) return
-    busy.add(x.id)
+  async function resumeOne(id: string, why: string): Promise<void> {
+    const x = saved.get(id)
+    if (!x || x.state !== 'running' || busy.has(id)) return
+    busy.add(id)
     try {
       const now = w.now()
       const recent = x.resumes.filter(at => now - at < RESUMES_MS)
       if (recent.length >= MOST_RESUMES) {
-        end(x, 'failed', 'Its session kept ending')
+        end(x, 'failed', x.why || 'Its session kept ending')
         return
       }
-      const err = await w.resume(x, watcherAgain(why, w.command(x.id)))
-      const after = saved.get(x.id)
-      if (!after) return
-      saved.put({ ...after, resumes: [...recent, now] })
-      waiting.delete(x.id)
-      goneSince.delete(x.id)
-      if (err) w.log.warn('log watcher not resumed', { id: x.id, job: x.jobId, err })
-      else w.log.info('log watcher resumed', { id: x.id, job: x.jobId })
+      const r = await w.resume(x, watcherAgain(why, w.command(id)))
+      waiting.delete(id)
+      goneSince.delete(id)
+      unwaitedSince.delete(id)
+      const after = saved.get(id)
+      if (after?.state !== 'running') {
+        const a = agentOf({ ...x, jobId: r.jobId || x.jobId })
+        if (a && !a.stopped) await shut(x, a)
+        return
+      }
+      saved.put({ ...after, jobId: r.jobId || after.jobId, resumes: [...recent, now], why: r.isOk ? '' : `Its session could not be resumed: ${r.message}` })
+      if (r.isOk) w.log.info('log watcher resumed', { id, job: r.jobId, reason: why })
+      else w.log.warn('log watcher not resumed', { id, job: x.jobId, err: r.message })
     } finally {
-      busy.delete(x.id)
+      busy.delete(id)
+    }
+  }
+
+  async function shut(x: Watcher, a: Agent): Promise<boolean> {
+    const r = await w.close(a)
+    if (!r.isOk) w.log.warn('log watcher not closed', { id: x.id, agent: a.id, err: r.message })
+    return r.isOk
+  }
+
+  function lookForBlind(x: Watcher, live: Watch): void {
+    const [problem] = live.problems()
+    if (!problem) {
+      see(x.id)
+      return
+    }
+    const had = blind.get(x.id) ?? { since: w.now(), note: '' }
+    blind.set(x.id, had)
+    if (had.note || w.now() - had.since < BLIND_MS) return
+    const note = w.note(x, `${x.name} can’t read ${sayPath(parsePlace(problem.place).path)}`, problem.problem)
+    blind.set(x.id, { ...had, note })
+    w.log.warn('log watcher can not read', { id: x.id, path: problem.place, err: problem.problem })
+  }
+
+  async function stepOne(id: string, agents: readonly Agent[] | null): Promise<void> {
+    const x = saved.get(id)
+    if (!x || x.state !== 'running' || busy.has(id)) return
+    const now = w.now()
+    if (!x.jobId) {
+      if (now - x.startedAt > STARTING_MS) end(x, 'failed', 'It didn’t start')
+      return
+    }
+    const a = agentOf(x)
+    const isLive = a !== undefined && !a.stopped
+    if (x.until && now >= x.until) {
+      watches.get(id)?.close('ended')
+      if (!agents || (isLive && a.state === 'working')) return
+      if (isLive && !(await shut(x, a))) return
+      const after = saved.get(id)
+      if (after?.state === 'running') end(after, 'stopped', 'It ran until you said', true)
+      return
+    }
+    const live = watch(x)
+    live.step()
+    lookForBlind(x, live)
+    if (!agents) return
+    if (isLive) {
+      met.add(id)
+      goneSince.delete(id)
+      const isDoneDoing = x.doing !== '' && a.state !== 'working' && now - x.doingAt > 3000
+      if (x.session !== a.id || isDoneDoing) saved.put({ ...x, session: a.id, ...(isDoneDoing ? { doing: '' } : {}) })
+      if (live.isWaited || a.state === 'working' || a.state === 'needs') {
+        unwaitedSince.delete(id)
+        return
+      }
+      const since = unwaitedSince.get(id) ?? now
+      unwaitedSince.set(id, since)
+      if (now - since < UNWAITED_MS || now - x.startedAt < STARTING_MS) return
+      w.log.warn('log watcher is not waiting', { id, agent: a.id })
+      if (await shut(x, a)) await resumeOne(id, 'Your turn ended without the waiting command running, so nothing was being watched.')
+      return
+    }
+    if (waiting.has(id)) return resumeOne(id, 'The computer restarted.')
+    const since = goneSince.get(id) ?? now
+    goneSince.set(id, since)
+    if (now - since < (a || met.has(id) ? GONE_MS : UNMET_GONE_MS) || now - x.startedAt < STARTING_MS) return
+    if (!a) end(x, 'stopped', 'Its session is gone')
+    else if (a.failed) end(x, 'failed', 'Its session failed')
+    else await resumeOne(id, 'Claude Code closed this session while it was idle.')
+  }
+
+  function keepMarks(): void {
+    savedSeenAt = w.now()
+    for (const [id, live] of watches) {
+      const x = saved.get(id)
+      if (!x || x.state !== 'running') continue
+      const marks = live.marks()
+      if (JSON.stringify({ ...marks, step: 0 }) !== JSON.stringify({ ...x.marks, step: 0 }) || marks.step - (x.marks?.step ?? 0) > 10 * SEEN_EVERY_MS) saved.put({ ...x, marks })
     }
   }
 
   async function step(): Promise<void> {
-    const agents = w.agents()
-    const now = w.now()
-    for (const x of running()) {
-      if (!x.jobId) {
-        if (now - x.startedAt > STARTING_MS) end(x, 'failed', 'It didn’t start')
-        continue
-      }
-      const live = watch(x)
-      live.step()
-      if (!agents) continue
-      const a = agentOf(x)
-      const isLive = a && !a.stopped
-      if (x.until && now >= x.until) {
-        end(x, 'stopped', 'It ran until you said')
-        if (isLive) await w.close(a).catch((err: unknown) => w.log.warn('log watcher not closed', { id: x.id, err: errorMessage(err) }))
-        continue
-      }
-      if (isLive) {
-        goneSince.delete(x.id)
-        if (x.session !== a.id) saved.put({ ...x, session: a.id })
-        if (x.doing && a.state !== 'working' && now - x.doingAt > 3000) saved.put({ ...(saved.get(x.id) ?? x), doing: '' })
-        continue
-      }
-      if (waiting.has(x.id)) {
-        await resumeOne(x, 'The computer restarted.')
-        continue
-      }
-      const since = goneSince.get(x.id) ?? now
-      goneSince.set(x.id, since)
-      if (now - since < GONE_MS || now - x.startedAt < STARTING_MS) continue
-      if (!a) end(x, 'stopped', 'Its session was stopped')
-      else if (a.failed) end(x, 'failed', 'Its session failed')
-      else await resumeOne(x, 'Claude Code closed this session while it was idle.')
-    }
-    if (now - savedSeenAt < SEEN_EVERY_MS) return
-    savedSeenAt = now
-    for (const [id, live] of watches) {
-      const x = saved.get(id)
-      if (x && live.seenTo > x.seenTo) saved.put({ ...x, seenTo: live.seenTo })
-    }
+    for (const { id } of running()) await stepOne(id, w.agents())
+    if (w.now() - savedSeenAt >= SEEN_EVERY_MS) keepMarks()
   }
 
+  if (saved.isBroken) w.note({ session: '' } as Watcher, 'Your log watchers could not be loaded', 'Their saved file is broken, so none of them is watching. The old file is kept beside it, ending in .broken.')
   for (const x of running()) {
     if (!w.isNewLogin) continue
     if (!w.resumesAfterRestart()) {
@@ -358,13 +442,19 @@ export function watcherService(w: WatcherWorld) {
     views: (): WatcherView[] => saved.all().map(view),
     view,
     limit: () => w.limit(),
-    take: (x: Watcher, taker: (events: WakeEvent[]) => void): (() => void) => watch(x).take(taker),
+    take: (x: Watcher, wake: (events: WakeEvent[]) => void, ended: (why: Ending) => void): (() => void) =>
+      watch(x).take(events => {
+        wake(events)
+        keepMarks()
+      }, ended),
+    isOver: (x: Watcher): boolean => x.state !== 'running' || (x.until !== null && w.now() >= x.until),
     closed: (agentId: string, jobId: string | null): void => {
       const x = running().find(y => y.session === agentId || (jobId !== null && y.jobId === jobId))
-      if (x) end(x, 'stopped', 'You stopped it')
+      if (x) end(x, 'stopped', 'You stopped it', true)
     },
     version: (): unknown => [saved.version(), running().map(x => [x.id, view(x).mood, view(x).say, view(x).problems])],
     close: () => {
+      keepMarks()
       for (const live of watches.values()) live.close()
       watches.clear()
     },

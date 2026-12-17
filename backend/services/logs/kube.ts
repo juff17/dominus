@@ -44,12 +44,14 @@ export const forgetContexts = (): void => {
   listed = null
 }
 
+export const isChosen = (w: Pick<LogWorld, 'contexts'>, context: string): boolean => !w.contexts().length || w.contexts().includes(context)
+
 export async function allowed(w: World, context: string): Promise<void> {
   if (!(await contexts(w)).includes(context)) throw new LogProblem(`${context} isn’t one of the kubectl contexts Dominus may read`)
 }
 
-const NONE = '<none>'
-const cells = (line: string): string[] => line.trim().split(/\s{2,}/).map(c => (c === NONE ? '' : c))
+const NONE = /^<(none|nil)>$/
+const cells = (line: string): string[] => line.trim().split(/\s{2,}/).map(c => (NONE.test(c) ? '' : c))
 
 export async function namespaces(w: World, context: string): Promise<string[]> {
   const out = await get(w, context, null, ['namespaces', '--no-headers', '-o', 'custom-columns=NAME:.metadata.name'])
@@ -58,7 +60,7 @@ export async function namespaces(w: World, context: string): Promise<string[]> {
 
 export type Workload = { kind: Kind; name: string; meta: string; tone: Tone }
 const KIND_OF: Record<string, Kind> = { Deployment: 'deployment', StatefulSet: 'statefulset', DaemonSet: 'daemonset', CronJob: 'cronjob', Job: 'job' }
-const COLUMNS = ['KIND:.kind', 'NAME:.metadata.name', 'WANT:.spec.replicas', 'READY:.status.readyReplicas', 'DESIRED:.status.desiredNumberScheduled', 'HAVE:.status.numberReady', 'LAST:.status.lastScheduleTime', 'OWNER:.metadata.ownerReferences[0].kind', 'DONE:.status.succeeded'].join(',')
+const COLUMNS = ['KIND:.kind', 'NAME:.metadata.name', 'WANT:.spec.replicas', 'READY:.status.readyReplicas', 'DESIRED:.status.desiredNumberScheduled', 'HAVE:.status.numberReady', 'LAST:.status.lastScheduleTime', 'OWNER:.metadata.ownerReferences[0].kind', 'DONE:.status.succeeded', 'ACTIVE:.status.active', 'FAILED:.status.failed'].join(',')
 
 export async function workloads(w: World, context: string, namespace: string): Promise<Workload[]> {
   const out = await get(w, context, namespace, ['deployments,statefulsets,daemonsets,cronjobs,jobs', '--no-headers', '-o', `custom-columns=${COLUMNS}`], true)
@@ -66,11 +68,11 @@ export async function workloads(w: World, context: string, namespace: string): P
     .split('\n')
     .filter(l => l.trim())
     .flatMap((l): Workload[] => {
-      const [k = '', name = '', want = '', ready = '', desired = '', have = '', last = '', owner = '', done = ''] = cells(l)
+      const [k = '', name = '', want = '', ready = '', desired = '', have = '', last = '', owner = '', done = '', active = '', failed = ''] = cells(l)
       const kind = KIND_OF[k]
       if (!kind || !name || (kind === 'job' && owner === 'CronJob')) return []
       if (kind === 'cronjob') return [{ kind, name, meta: last ? `ran ${last.slice(11, 16)}` : 'not run yet', tone: 'off' }]
-      if (kind === 'job') return [{ kind, name, meta: done ? 'finished' : 'running', tone: done ? 'off' : 'ok' }]
+      if (kind === 'job') return [{ kind, name, ...(done ? { meta: 'finished', tone: 'off' as const } : failed && !active ? { meta: 'failed', tone: 'bad' as const } : { meta: 'running', tone: 'ok' as const }) }]
       const n = Number(kind === 'daemonset' ? desired : want) || 0
       const up = Number(kind === 'daemonset' ? have : ready) || 0
       return [{ kind, name, meta: `${up}/${n}`, tone: n === 0 ? 'off' : up >= n ? 'ok' : up ? 'warn' : 'bad' }]
@@ -81,6 +83,7 @@ export async function workloads(w: World, context: string, namespace: string): P
 export type Found = { kind: Kind; name: string; selector: string; want: number; ready: number; version: string; rollout: Omit<Rollout, 'state' | 'progressAt'> | null; progressAt: number; print: string; isPastDeadline: boolean }
 
 const NAME_OF: Record<string, Kind> = KIND_OF
+const MOST_STREAMS = 1000
 const imageTag = (image: string): string => {
   const at = image.indexOf('@')
   const plain = at < 0 ? image : image.slice(0, at)
@@ -198,7 +201,8 @@ export function readPods(out: string, name: string): Unit[] {
       short: shortPod(pod, name),
       containers: of || 1,
       ready: isRunning && up >= of,
-      isStarted: !/^(pending|starting)$/.test(group),
+      isStarted: up > 0 || (!/^(pending|starting|image)$/.test(group) && !/^CreateContainer/.test(status)),
+      isRunning,
       group,
       groupName,
       tone,
@@ -242,14 +246,16 @@ export async function lastEnd(w: World, context: string, namespace: string, pod:
   return all.filter(e => e.at).sort((a, b) => b.at - a.at)[0] ?? null
 }
 
-const EVENT_COLUMNS = 'custom-columns=LAST:.lastTimestamp,TIME:.eventTime,MADE:.metadata.creationTimestamp,TYPE:.type,REASON:.reason,N:.count,TEXT:.message'
+const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 export async function clusterEvents(w: World, context: string, namespace: string, about: readonly string[]): Promise<ClusterEvent[]> {
   const lists = await Promise.all(
     about.map(async name => {
-      const out = await get(w, context, namespace, ['events', `--field-selector=involvedObject.name=${name}`, '--no-headers', '-o', EVENT_COLUMNS], true)
-      return out.split('\n').filter(l => l.trim()).map((l): ClusterEvent => {
-        const [last = '', time = '', made = '', type = '', reason = '', n = '', ...text] = cells(l)
-        return { at: Date.parse(last || time || made) || 0, about: name, text: `${reason}: ${text.join('  ')}${Number(n) > 1 ? ` (${n} times)` : ''}`.slice(0, 400), tone: type === 'Warning' ? 'warn' : 'ok' }
+      const out = await get(w, context, namespace, ['events', `--field-selector=involvedObject.name=${name}`, '-o', 'json'])
+      return records(rec(out.trim() ? JSON.parse(out) : null).items).map((e): ClusterEvent => {
+        const series = rec(e.series)
+        const n = num(series.count) || num(e.count)
+        const at = timeOf(series.lastObservedTime) || timeOf(e.lastTimestamp) || timeOf(e.eventTime) || timeOf(rec(e.metadata).creationTimestamp)
+        return { at, about: name, text: `${str(e.reason)}: ${oneLine(str(e.message))}${n > 1 ? ` (${n} times)` : ''}`.slice(0, 400), tone: e.type === 'Warning' ? 'warn' : 'ok' }
       })
     }),
   )
@@ -276,9 +282,12 @@ const COMMON = ['--timestamps', '--prefix', '--ignore-errors=true']
 export type LogsAsk = { follow?: boolean; since?: string; tail?: number; previous?: boolean }
 const range = (o: LogsAsk): string[] => [...(o.follow ? ['--follow'] : []), ...(o.previous ? ['--previous'] : []), ...(o.since ? [`--since-time=${o.since}`] : []), `--tail=${o.tail ?? -1}`]
 export const kubeLogsAll = (w: Pick<LogWorld, 'kubeconfig'>, context: string, namespace: string, selector: string, o: LogsAsk): string[] =>
-  kubectl(w, context, namespace, 'logs', `--selector=${selector}`, '--all-containers=true', `--max-log-requests=${MOST_FOLLOWED + 10}`, ...COMMON, ...range(o))
+  kubectl(w, context, namespace, 'logs', `--selector=${selector}`, '--all-containers=true', `--max-log-requests=${MOST_STREAMS}`, ...COMMON, ...range(o))
 export const kubeLogsPod = (w: Pick<LogWorld, 'kubeconfig'>, context: string, namespace: string, pod: string, container: string | null, o: LogsAsk): string[] =>
-  kubectl(w, context, namespace, 'logs', pod, ...(container ? [`--container=${container}`] : ['--all-containers=true']), `--max-log-requests=${MOST_FOLLOWED + 10}`, ...COMMON, ...range(o))
+  kubectl(w, context, namespace, 'logs', pod, ...(container ? [`--container=${container}`] : ['--all-containers=true']), `--max-log-requests=${MOST_STREAMS}`, ...COMMON, ...range(o))
+
+const UNREADY = /is waiting to start|PodInitializing|has not been created|pods "[^"]*" not found/i
+export const readError = (line: string): string | null => (/^error\b/i.test(line.trim()) && !UNREADY.test(line) ? line.trim().replace(/^error(?: from server)?(?: \(\w+\))?: /i, '') : null)
 
 export function splitPrefix(line: string): { pod: string; container: string; rest: string } | null {
   const m = /^\[pod\/([^/\]]+)\/([^\]]+)\] ?/.exec(line)

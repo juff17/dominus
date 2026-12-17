@@ -19,22 +19,23 @@ const OPS = {
 
 const PLACE = 'where the logs are, as a path such as prod-eu/photocraft/upscale-worker (context, namespace, workload, then a pod and a container) or local/photocraft/api (Docker: project, service)'
 const ASKED_MOST = 50
+const PICKED_MOST = 200
 const LINE_MOST = 600
 const ANSWER_MOST = 24_000
 
 type Searched = { places: string[]; problems: { place: string; problem: string }[]; total: number; groups: LineGroup[]; lines: LogLine[]; reach: number | null; searched: { n: number; of: number }; isCut: boolean; why: string | null }
 
-function searchText(r: Searched, now: number): string {
+function searchText(r: Searched, now: number, isPicked: boolean): string {
   const head = [
     `${r.total} line${r.total === 1 ? '' : 's'} in ${r.places.join(', ')}${r.searched.of > r.searched.n ? ` (searched ${r.searched.n} of ${r.searched.of} containers: name a pod to search it)` : ''}. Times are ${zone(new Date(now))}.`,
     ...(r.reach ? [`The logs go back to ${when(r.reach, now)}.`] : []),
-    ...(r.isCut ? [`${r.why}, so this is not everything: narrow the time range or the place.`] : []),
+    ...(r.isCut ? [`This is not everything. ${r.why ?? 'Narrow the time range or the place'}.`] : []),
     ...r.problems.map(p => `Not read: ${p.place}: ${p.problem}`),
   ]
   if (!r.lines.length) return [...head, 'Nothing matched.'].join('\n')
   const groups = r.groups.length > 1 || (r.groups[0]?.count ?? 0) > 1 ? ['By message:', ...r.groups.map(g => `  ${g.count}× ${g.level.toUpperCase()} ${cut(unfenced(g.text), 200)} (${when(g.firstAt, now)} to ${when(g.lastAt, now)}, ${g.ref})`), ''] : []
   const room = Math.max(120, Math.min(LINE_MOST, Math.floor(ANSWER_MOST / r.lines.length)))
-  const lines = [r.total > r.lines.length ? `The newest ${r.lines.length}:` : 'Lines:', ...r.lines.map(l => `${l.head ? '    ' : ''}${lineText(l, room, now)}`)]
+  const lines = [r.total > r.lines.length ? `The ${isPicked ? 'first' : 'newest'} ${r.lines.length}:` : 'Lines:', ...r.lines.map(l => `${l.head ? '    ' : ''}${lineText(l, room, now)}`)]
   return [...head, fenced([...groups, ...lines].join('\n'))].join('\n')
 }
 
@@ -51,6 +52,7 @@ function statusReply(r: { inside: Choices | null; details: Details | null; reach
     ...(s.following ? [`Dominus follows ${s.following.n} of its ${s.following.of} containers, the ones with problems first.`] : []),
     ...d.groups.flatMap(g => [`${g.name}: ${g.count}`, ...(g.tone === 'ok' && g.count > 5 ? g.pods.slice(0, 5) : g.pods).map(p => `  ${p.pod}${p.say ? `: ${p.say}` : ''}, ${p.age} old`), ...(g.count > g.pods.length ? [`  and ${g.count - g.pods.length} more`] : [])]),
     ...(d.events.length ? [fenced(['Kubernetes events, newest first:', ...d.events.map(e => `  ${when(e.at, now)} ${e.about}: ${unfenced(e.text)}`)].join('\n'))] : []),
+    ...(d.eventsProblem ? [`Kubernetes events could not be read: ${d.eventsProblem}`] : []),
     ...(r.reach ? [`The logs go back to ${when(r.reach, now)}. Times are ${zone(new Date(now))}.`] : []),
   ].join('\n')
 }
@@ -83,14 +85,16 @@ export const LOG_TOOLS: readonly Tool[] = [
       from: prop('From when: 14:40, 2026-12-16T14:40:00Z, or 15m for 15 minutes ago'),
       to: prop('Until when, in the same forms'),
       around: prop('A line’s ref such as L9f3k2ab4: gives the lines around it in its pod, instead of from and to'),
-      selection: prop('A selection’s ref such as k3: gives every line the user picked'),
+      selection: prop(`A selection’s ref such as k3: gives the lines the user picked, ${PICKED_MOST} at a time. Narrow them with text or level`),
       previous: { type: 'boolean', description: 'Read the run before the container’s last restart (Kubernetes only)' },
       limit: { type: 'integer', minimum: 1, maximum: ASKED_MOST, description: `How many lines, ${ASKED_MOST} at most` },
     }),
     OPS.searchLogs,
     async (a, cx) => {
-      const q = query({ ...a, q: a.text, limit: Math.min(ASKED_MOST, Number(a.limit ?? ASKED_MOST) || ASKED_MOST) }, ['place', 'q', 'level', 'from', 'to', 'around', 'selection', 'previous', 'limit'])
-      return tell<Searched>(await cx.api.call('GET', `${OPS.searchLogs.path}?${q}`), OPS.searchLogs, r => searchText(r, cx.now()))
+      const isPicked = Boolean(a.selection)
+      const most = isPicked ? PICKED_MOST : ASKED_MOST
+      const q = query({ ...a, q: a.text, limit: Math.min(most, Number(a.limit ?? most) || most) }, ['place', 'q', 'level', 'from', 'to', 'around', 'selection', 'previous', 'limit'])
+      return tell<Searched>(await cx.api.call('GET', `${OPS.searchLogs.path}?${q}`), OPS.searchLogs, r => searchText(r, cx.now(), isPicked))
     },
   ),
   tool(

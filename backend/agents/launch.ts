@@ -42,7 +42,7 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 're
 
 export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
-type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: 'logs'; role: LogsRole; name: string; command?: string; hook?: string }
+type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: 'logs'; role: LogsRole; name: string; gate: string; command?: string; hook?: string; resume?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 export type LaunchSpec = AgentSpec | LogsSpec
 
@@ -201,7 +201,7 @@ function job(spec: AgentSpec): { prompt: string; name: string } {
 function logsPlan(spec: LogsSpec): LaunchPlan {
   const rules = spec.role === 'chat' ? [LOGS_CHAT, instructions('logs')] : [LOGS_WATCHER]
   const opts = [...chosen({ ...spec, mode: 'dontAsk' }), `--tools=${logsBuiltIns(spec.role)}`, APPEND_SYSTEM, rules.filter(Boolean).join('\n\n'), '--settings', logsSettings(spec.role, spec)]
-  return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name }
+  return { cwd: spec.cwd, argv: ['claude', '--bg', '--name', spec.name, ...(spec.resume ? ['--resume', spec.resume] : []), ...opts, ...(spec.prompt ? [spec.prompt] : [])], name: spec.name }
 }
 
 export function launch(spec: LaunchSpec): LaunchPlan {

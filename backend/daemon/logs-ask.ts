@@ -68,7 +68,7 @@ export async function reading<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-export type Merged = Omit<Found, 'place'> & { places: string[]; problems: { place: string; problem: string }[] }
+export type Merged = Omit<Found, 'place' | 'isOut'> & { places: string[]; problems: { place: string; problem: string }[] }
 
 export async function searchAll(places: readonly Place[], one: (p: Place) => Promise<Found>, limit: number): Promise<Merged> {
   const problems: Merged['problems'] = []
@@ -96,13 +96,13 @@ export async function searchAll(places: readonly Place[], one: (p: Place) => Pro
     reach: reaches.length ? Math.max(...reaches) : null,
     searched: { n: found.reduce((n, f) => n + f.searched.n, 0), of: found.reduce((n, f) => n + f.searched.of, 0) },
     isCut: found.some(f => f.isCut),
-    why: found.find(f => f.why)?.why ?? null,
+    why: found.flatMap(f => f.why ?? []).join('. ') || null,
   }
 }
 
 const NEAR_MS = 2 * 60_000
 export function aroundAsk(line: LogLine, query: Query, levels: SearchAsk['levels']): SearchAsk {
-  return { query, levels, from: line.at - NEAR_MS, to: line.at + NEAR_MS, previous: false, limit: LIMIT_MOST }
+  return { query, levels, from: line.at - NEAR_MS, to: line.at + NEAR_MS, previous: false, limit: Number.MAX_SAFE_INTEGER }
 }
 export function nearest(found: Merged, line: LogLine, limit: number): Merged {
   const at = found.lines.findIndex(l => l.ref === line.ref)

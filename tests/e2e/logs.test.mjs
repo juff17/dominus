@@ -103,7 +103,7 @@ test('a stream: what is in memory first, then new lines and status, and it holds
     const line = await until('the new line', () => s.events.flatMap(e => (e.event === 'lines' ? e.data.lines : [])).find(l => l.text === 'a new line just now'))
     assert.equal(line.short, 'k2xaa')
     const status = await until('the status', () => s.events.find(e => e.event === 'status')?.data.status ?? open.data.status)
-    assert.equal(status.say, 'Rollout stalled 5m')
+    assert.match(status.say, /^Rollout stalled \d+m$/)
     const again = listen(`/v1/logs/stream?place=${q(WORKER)}`)
     const full = await until('the second reader', () => again.events.find(e => e.event === 'open'))
     assert.ok(full.data.lines.length > 20, 'it starts with what is already in memory')
@@ -154,6 +154,7 @@ test('the chat: one read-only session for each environment, started once', async
   assert.deepEqual(s.permissions.allow, ['Read', 'Grep', 'Glob', 'mcp__plugin_dominus_dominus__search_logs', 'mcp__plugin_dominus_dominus__service_status', 'mcp__plugin_dominus_dominus__answer_comment'])
   assert.ok(s.permissions.deny.includes('Read(**/.env)'))
   assert.match(s.hooks.UserPromptSubmit[0].hooks[0].command, /dominus-logs-context$/)
+  assert.match(s.hooks.PreToolUse[0].hooks[0].command, /dominus-logs-gate' chat '' \|\| exit 2$/)
   chat = await agentOf(a.body.jobId)
   assert.deepEqual((await get('/v1/logs/chats')).body.chats, [{ id: 'prod-eu', agentId: chat.agent.id, jobId: a.body.jobId, state: 'running' }])
 })
@@ -166,7 +167,7 @@ test('the context block: what is on screen, the picked lines, one line when noth
   assert.equal((await view([pane(WORKER)])).status, 204)
   const ctx = async (qs = '', headers) => (await call('GET', `/v1/logs/context?${qs}`, undefined, headers)).body.block
   const first = await ctx('', chat.headers)
-  assert.match(first, /^<dominus-logs id="[0-9a-f]{4}">\nPlace: prod-eu\/photocraft\/upscale-worker \(deployment, all pods\)\nReads: kubernetes, live, filter none\nStatus: rolling out 8d41e07, 3 of 3 pods replaced, 3 ready, no progress for 5m\nNot ready: upscale-worker-7b9d4c5f6-tq7zz \(CrashLoopBackOff, 2 restarts\)\n/)
+  assert.match(first, /^<dominus-logs id="[0-9a-f]{8}">\nPlace: prod-eu\/photocraft\/upscale-worker \(deployment, all pods\)\nReads: kubernetes, live, filter none\nStatus: rolling out 8d41e07, 3 of 3 pods replaced, 3 ready, no progress for \d+m\nNot ready: upscale-worker-7b9d4c5f6-tq7zz \(CrashLoopBackOff, 2 restarts\)\n/)
   assert.match(first, /\nHistory: back to /)
   assert.match(first, /\nSecond stream: none\nCode: \S+projects \(the user's general code folder: find this service's repo in it\)\n/)
   assert.match(await ctx('', chat.headers), /\nSame view as before\.\n/)
@@ -268,6 +269,10 @@ test('a watcher starts read-only, with its prompt, where it starts and the comma
   assert.deepEqual(s.permissions.allow.filter(a => a.startsWith('Bash')), [`Bash(${command})`])
   assert.ok(s.permissions.deny.includes('Bash(kubectl *)') && s.permissions.deny.includes('Edit'))
   watcher = { id: r.body.name, ...(await agentOf(r.body.jobId)) }
+  const gate = s.hooks.PreToolUse[0].hooks[0].command
+  const asked = (tool_name, tool_input = {}) => spawnSync('sh', ['-c', gate], { input: JSON.stringify({ tool_name, tool_input }), env: { ...process.env, ...w.env } }).status
+  assert.deepEqual([asked('Bash', { command }), asked('Read'), asked('mcp__plugin_dominus_dominus__report')], [0, 0, 0])
+  assert.deepEqual([asked('Bash', { command: 'touch x' }), asked('Bash', { command: `${command}; touch x` }), asked('Edit'), asked('mcp__plugin_dominus_dominus__propose_push'), asked('mcp__tracker__createIssue')], [2, 2, 2, 2, 2])
   const x = (await get('/v1/watchers')).body.watchers.find(v => v.id === watcher.id)
   assert.deepEqual([x.name, x.reads, x.wakeSays, x.state], ['Tell me if this rollout', [WORKER], ['errors'], 'running'])
   assert.equal((await start({ prompt: '' })).status, 422)
@@ -287,6 +292,15 @@ test('update_watch: sets what it reads and what wakes it, and refuses what canâ€
   for (const bad of [{ name: 'x'.repeat(41) }, { doing: 'x'.repeat(81) }, { wakeOn: [] }, { wakeOn: [{ on: 'lines' }] }, { wakeOn: [{ on: 'daily', at: '25:00' }] }, { wakeOn: [{ on: 'lines', query: '/(/' }] }, {}]) assert.equal((await mine(bad)).status, 422, JSON.stringify(bad))
   assert.equal((await patch(`/v1/watchers/${watcher.id}`, { name: 'x' }, chat.headers)).status, 403)
   assert.deepEqual((await get('/v1/watchers')).body.watchers.find(v => v.id === watcher.id).reads, [WORKER, API])
+})
+
+test('a second waiting command ends the first, which is told to leave the other running', async () => {
+  const first = wait()
+  await until('its wait to connect', async () => (await d.get('/v1/health')).body.streams >= 1)
+  const second = listen(`/v1/watchers/${watcher.id}/feed`, watcher.headers)
+  await first.ended
+  assert.match(first.out(), /^Another waiting command for this watch is running/)
+  second.stop()
 })
 
 const wait = () => {
@@ -394,9 +408,9 @@ test('a limit on how many run, from Settings', async () => {
 test('stopping its agent ends the watcher: its wait says so, and its reports stay', async () => {
   const left = wait()
   await until('its wait to connect', async () => (await d.get('/v1/health')).body.streams >= 1)
-  box.podLog(PHOTO, PODS.tq7, 'worker', Date.now(), 'kernel panic in tiler')
+  box.podLog(PHOTO, PODS.k2x, 'worker', Date.now(), 'kernel panic in tiler')
   await left.ended
-  assert.match(left.out(), /^<dominus-logs id="\w+">\n\[match\] prod-eu\/photocraft\/upscale-worker L\w{8} \d\d:\d\d:\d\d\.\d{3} tq7zz\/worker ERROR kernel panic in tiler\n/)
+  assert.match(left.out(), /^<dominus-logs id="\w+">\n\[match\] prod-eu\/photocraft\/upscale-worker L\w{8} \d\d:\d\d:\d\d\.\d{3} k2xaa\/worker ERROR kernel panic in tiler\n/)
   const res = await d.call('POST', `/v1/agents/${watcher.agent.id}/close`, {})
   assert.equal(res.status, 200, JSON.stringify(res.body))
   const x = await until('it to stop', async () => (await get('/v1/watchers')).body.watchers.find(v => v.id === watcher.id && v.state === 'stopped'))

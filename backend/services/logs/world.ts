@@ -2,7 +2,7 @@ import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import type { Streaming } from '../watchers/logs.ts'
 
-type StartStream = (cmd: readonly string[], onLine: (line: string) => void) => Streaming
+type StartStream = (cmd: readonly string[], onLine: (line: string) => void, breaks: 'newline') => Streaming
 
 export type LogWorld = {
   run: Runner
@@ -47,6 +47,14 @@ export function pause(ms: number, signal: AbortSignal): Promise<void> {
     const timer = setTimeout(done, ms)
     signal.addEventListener('abort', done)
   })
+}
+
+const DRAIN_MS = 500
+export async function finished(s: Streaming, signal: AbortSignal = new AbortController().signal): Promise<number | null> {
+  const code = await s.exited
+  await Promise.race([s.ended, pause(DRAIN_MS, signal)])
+  if (s.proc.stdout && !s.proc.stdout.readableEnded) s.proc.stdout.destroy()
+  return code
 }
 
 export const lastLine = (text: string): string => text.trim().split(/\r?\n/).at(-1)?.trim() ?? ''

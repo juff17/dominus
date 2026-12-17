@@ -46,7 +46,8 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
     route('GET', '/v1/watchers', 'read', () => {
       const views = watchers.views()
       const kept = new Set(views.map(x => x.id))
-      const shown = reports.all().filter(r => r.state === 'open' || kept.has(r.watcherId)).slice(-MOST_REPORTS)
+      const closed = reports.all().filter(r => r.state !== 'open' && kept.has(r.watcherId)).slice(-MOST_REPORTS)
+      const shown = reports.all().filter(r => r.state === 'open' || closed.includes(r))
       return ok({ watchers: views.map(watcherView), reports: shown.map(reportView), limit: l.watchers.limit() })
     }),
 
@@ -95,15 +96,22 @@ export function watcherRoutes(ctx: Context, l: Logs): Route[] {
 
     route('GET', '/v1/watchers/{watcherId}/feed', 'read', req => {
       const x = need(req)
-      if (x.state !== 'running') throw new Problem(410, 'stopped', `This watcher has stopped: ${x.why || 'it ended'}`)
+      if (watchers.isOver(x)) throw new Problem(410, 'stopped', `This watcher has stopped: ${x.why || 'it ended'}`)
       return {
         status: 200,
         stream: to => {
           const release = ctx.hold(to)
-          const off = watchers.take(x, events => {
-            to.send('wake', { events })
-            to.close()
-          })
+          const off = watchers.take(
+            x,
+            events => {
+              to.send('wake', { events })
+              to.close()
+            },
+            why => {
+              to.send('ended', { why })
+              to.close()
+            },
+          )
           return () => {
             off()
             release()
