@@ -27,5 +27,6 @@ export function callerSnapshot(s: Snapshot, caller: Pick<Agent, 'id'>, agents: r
     proposals: s.proposals.filter(p => p.agentId === caller.id),
     handed: s.handed.filter(p => p.agentId === caller.id),
     notes: s.notes.filter(n => ownsNote(caller, n, agents)),
+    untrusted: [],
   }
 }

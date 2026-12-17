@@ -65,7 +65,7 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
-    start: spec => startInBackground({ spawn, claude: claudeBin(), log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: 'agent', fields: { model: spec.model, effort: spec.effort } }),
+    start: (spec, again, title) => startInBackground({ spawn, claude: claudeBin(), log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: 'agent', title, again, fields: { model: spec.model, effort: spec.effort } }),
     stop: jobId => run([claudeBin(), 'stop', jobId], { timeout: STOP_MS }),
     hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
     writer: () => k.svc.writer(),

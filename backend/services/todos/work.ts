@@ -100,7 +100,15 @@ export function todoServices(w: TodoWorld): TodoServices {
       spec = { ...spec, cwd: made.path, worktree: false, hub: [...(spec.hub ?? []), MADE_WORKTREE] }
       plan = launch(spec)
     }
-    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, { id: item.id, kind: 'agent' })
+    const r = await startInBackground({ spawn: w.spawn as unknown as BgSpawn, claude: w.claude(), log, sandboxHost: w.sandboxHost, home: w.home }, plan, spec.cwd, {
+      id: item.id,
+      kind: 'agent',
+      title: item.title,
+      again: async () => {
+        const one = await handOffOne(item, at, how)
+        return one.error === undefined ? handoffResult([item], [], one.storeError) : bad(one.error)
+      },
+    })
     if (r.refused) return { error: r.refused }
     if (!r.ran) return { error: t('todo.handOff.noClaude', { err: r.err }) }
     if (r.err) return { error: t('todo.handOff.bgFailed', { out: clean(r.out).trim().slice(0, 120) }) }

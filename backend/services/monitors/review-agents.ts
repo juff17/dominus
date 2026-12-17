@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 
+import type { Again, AgainResult } from '../../agents/holds.ts'
 import { ROLES, Role, type TicketSpec, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
@@ -83,7 +84,7 @@ export function testSpec(pr: Pr, clone: string, worktree: string, sha: string, v
 
 export type ReviewAgentsWorld = {
   run: Runner
-  start: (spec: TicketSpec, id: string) => Promise<{ err: string; jobId: string }>
+  start: (spec: TicketSpec, id: string, again: Again) => Promise<{ err: string; jobId: string }>
   settings: () => Settings
   file: string
   now: () => number
@@ -131,7 +132,8 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     return { worktree, sha }
   }
 
-  async function startOne({ pr, role }: Due, clone: string): Promise<void> {
+  async function startOne(due: Due, clone: string): Promise<void> {
+    const { pr, role } = due
     const key = keyOf(pr.url, role)
     const began = w.now()
     w.log.debug('review agent starting', { id: pr.url, role, cwd: clone })
@@ -140,7 +142,7 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
     try {
       const { worktree, sha } = await inTurn(clone, () => prepare(clone, pr, role))
       const specOf = role === Role.Test ? testSpec : reviewSpec
-      const r = await w.start(specOf(pr, clone, worktree, sha, w.settings()), pr.url)
+      const r = await w.start(specOf(pr, clone, worktree, sha, w.settings()), pr.url, () => startAgain(due, clone))
       err = r.err
       job = r.jobId
     } catch (e) {
@@ -159,6 +161,19 @@ export function reviewAgents(w: ReviewAgentsWorld): ReviewAgents {
       true,
     )
     w.log.info('review agent started', { id: pr.url, role, job, ms: at - began })
+  }
+
+  async function startAgain(due: Due, clone: string): Promise<AgainResult> {
+    const key = keyOf(due.pr.url, due.role)
+    if (starting.has(key)) return { isOk: true, message: t(`${WORDS[due.role]}.started`) }
+    starting.add(key)
+    try {
+      await startOne(due, clone)
+    } finally {
+      starting.delete(key)
+    }
+    const why = missed.get(key)
+    return why ? { isOk: false, message: why.note } : { isOk: true, message: t(`${WORDS[due.role]}.started`) }
   }
 
   async function check(hosts: readonly HostResult[], checkouts: ReadonlyMap<string, string>): Promise<void> {

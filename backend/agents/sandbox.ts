@@ -110,7 +110,7 @@ const commonDirOf = (gitDir: string): string => {
   }
 }
 
-function mainCheckoutOf(cwd: string): string | null {
+export function mainCheckoutOf(cwd: string): string | null {
   for (let d = resolve(cwd); d !== dirname(d); d = dirname(d)) {
     const dotGit = join(d, '.git')
     if (isDir(dotGit)) return d

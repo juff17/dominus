@@ -15,6 +15,7 @@ import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
 import { savedRecents } from '../../settings/prefs.ts'
 import { defaultFolder, load as loadSettings } from '../../settings/settings.ts'
+import type { Again } from '../../agents/holds.ts'
 import { startInBackground } from '../launch.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
 import { type AttachOptions, type Attached, BRIEF_LABEL, attachLine, attachedFile, monitorsDir, readAttached, recordAttached } from './attach.ts'
@@ -226,11 +227,14 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
 
   const reviews = reviewAgents({
     run: w.run,
-    start: async (spec, id) => {
+    start: async (spec, id, again) => {
       if (!w.plugin()) return { err: pluginMissing(), jobId: '' }
       const r = await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, {
         id,
         kind: 'agent',
+        title: spec.name,
+        isAuto: true,
+        again,
         fields: { skill: spec.role, model: spec.model, effort: spec.effort, readOnly: !!spec.readOnly },
       })
       return { err: r.err, jobId: r.jobId }
@@ -241,12 +245,12 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     log,
   })
 
-  async function spawnMonitor(spec: MonitorSpec, id: string, fields: Fields = {}): Promise<string> {
+  async function spawnMonitor(spec: MonitorSpec, id: string, o: { title: string; isAuto?: boolean; again: Again; fields?: Fields }): Promise<string> {
     if (!w.plugin()) {
       log.error('monitor not started', { id, skill: spec.skill, err: 'plugin missing' })
       return pluginMissing()
     }
-    const what = { id, kind: 'monitor' as const, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...fields } }
+    const what = { id, kind: 'monitor' as const, title: o.title, isAuto: o.isAuto, again: o.again, fields: { skill: spec.skill, model: spec.model, effort: spec.effort, ...o.fields } }
     return (await startInBackground({ spawn: w.spawn, claude: w.claude(), log, now: w.now }, launch(spec), spec.cwd, what)).err
   }
 
@@ -281,7 +285,12 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
         typed: { label: BRIEF_LABEL, text: o.brief },
       },
       pr.url,
-      { until: o.until, ...(auto ? { auto: true } : {}) },
+      {
+        title: t('monitors.notes.watchTitle', { what: refLabel(pr.forge, pr.repo, pr.number) }),
+        isAuto: auto,
+        again: () => startPrs([pr], o, images, auto),
+        fields: { until: o.until, ...(auto ? { auto: true } : {}) },
+      },
     )
   }
 
@@ -315,8 +324,8 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     }
   }
 
-  async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = []): Promise<Result> {
-    const { started, failed, busy } = await launchPrs(all, o, images, false)
+  async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = [], auto = false): Promise<Result> {
+    const { started, failed, busy } = await launchPrs(all, o, images, auto)
     if (busy === all.length) return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: all.length }) }
     const refs = started.map(p => `${p.forge === 'gh' ? '#' : '!'}${p.number}`).join(', ')
     const said = started.length ? t('monitors.notes.started', { n: started.length, refs }) : ''
@@ -401,6 +410,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           mode: 'auto',
         },
         target,
+        { title: t('monitors.notes.watchTitle', { what: label }), isAuto: o.auto, again: () => watchPipe(target, o) },
       )
       return err ? bad(t('monitors.pipes.notes.watchFailed', { target: label, err })) : ok(t('monitors.pipes.notes.watching', { target: label }))
     })
@@ -432,7 +442,11 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
           mode: v['newAgent.logs.mode'],
         },
         spec.env,
-        { path: spec.folder, source: spec.source, level: spec.level, for: spec.for },
+        {
+          title: t('monitors.notes.logsTitle', { env: spec.env }),
+          again: () => startLogs(spec),
+          fields: { path: spec.folder, source: spec.source, level: spec.level, for: spec.for },
+        },
       )
       return err ? bad(t('monitors.logs.notes.startFailed', { env: spec.env, err })) : ok(t('monitors.logs.notes.started', { env: spec.env }))
     })

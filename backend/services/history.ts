@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Past } from '../agents/history.ts'
-import { type BgSpawn, type TaskSpec, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
+import { type BgSpawn, type TaskSpec, type LaunchPlan, type TicketSession, launch, ticketSessionOf } from '../agents/launch.ts'
 import { sandboxed } from '../agents/sandbox-policy.ts'
 import { headOf } from '../agents/stopped.ts'
 import { findTranscript } from '../agents/tail.ts'
@@ -89,8 +89,11 @@ export async function reopen(w: ReopenWorld, p: Past, where: Where): Promise<Res
     cwd = made.path
   }
   const spec = reopenSpec(p, cwd, w.values?.() ?? settings(), ticketOf(w, p))
-  const plan = launch(spec)
-  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: 'agent', fields: { reopen: where } })
+  return startReopened(w, p, where, launch(spec), cwd)
+}
+
+async function startReopened(w: ReopenWorld, p: Past, where: Where, plan: LaunchPlan, cwd: string): Promise<Result<{ jobId: string }>> {
+  const r = await startInBackground({ spawn: w.spawn, claude: w.claude, log: w.log, now: w.now, home: w.home, sandboxHost: w.sandboxHost }, plan, cwd, { id: p.id, kind: 'agent', title: p.title, again: () => startReopened(w, p, where, plan, cwd), fields: { reopen: where } })
   const data = { jobId: r.jobId }
   if (r.refused) return { ...bad(r.refused), data }
   if (!r.ran || r.err) return { ...bad(t('desktop.history.reopenFailed', { title: p.title, err: brief(r.err || clean(r.out).trim()) })), data }

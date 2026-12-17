@@ -26,7 +26,8 @@ import { jiraWriter } from './jira-writer.ts'
 import { moveRefused, roleSettings, roleSkill } from './roles.ts'
 import { type ContextChip, contextChips, contextLine } from './context.ts'
 import { type Result, bad, ok, warn } from '../result.ts'
-import { startInBackground } from '../launch.ts'
+import type { Again } from '../../agents/holds.ts'
+import { type BgStarted, startInBackground } from '../launch.ts'
 import { updateStateFile, writeStateFile } from '../../core/state-file.ts'
 import { isCheckout } from '../../agents/sandbox.ts'
 import { sandboxHostRefusal } from '../../agents/sandbox-host.ts'
@@ -379,8 +380,8 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     return bad(moveRefused(key, to.name, r), r.refused ?? r.why)
   }
 
-  function spawnBg(spec: TicketSpec, key: string): Promise<{ err: string; name: string; jobId: string }> {
-    const what = { id: key, kind: 'agent' as const, fields: { model: spec.model, effort: spec.effort } }
+  function spawnBg(spec: TicketSpec, key: string, title: string, isAuto: boolean, again: Again): Promise<BgStarted> {
+    const what = { id: key, kind: 'agent' as const, title, isAuto, again, fields: { model: spec.model, effort: spec.effort } }
     return startInBackground({ spawn: io.spawn, claude: io.claude(), log, now: io.now, home: io.home, sandboxHost: io.sandboxHost }, launch(spec), spec.cwd, what)
   }
 
@@ -416,7 +417,7 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     log.info('rule fired', { id: key, role: rule.role, column: rule.column })
     let r: Result
     try {
-      r = await start(ticket, rule.role, rule.isFix)
+      r = await start(ticket, rule.role, rule.isFix, '', '', true)
     } catch (err) {
       r = bad(t('tickets.notes.startFailed', { key, err: errorMessage(err) }))
     }
@@ -425,16 +426,16 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
     log.error('rule start failed', { id: key, role: rule.role, column: rule.column, err: r.message })
   }
 
-  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = ''): Promise<Result> {
+  function start(ticket: Ticket, role: Role, fix: boolean, context = '', environmentId = '', isAuto = false): Promise<Result> {
     const id = `${ticket.key}:${role}`
     const under = starting.get(id)
     if (under) return Promise.resolve({ ...warn(t('tickets.notes.starting', { key: ticket.key, role: t(`tickets.roles.${role}`) }), true), code: 'starting' })
-    const p = work.track(startOnce(ticket, role, fix, context, environmentId)).finally(() => starting.delete(id))
+    const p = work.track(startOnce(ticket, role, fix, context, environmentId, isAuto)).finally(() => starting.delete(id))
     starting.set(id, p)
     return p
   }
 
-  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string): Promise<Result> {
+  async function startOnce(ticket: Ticket, role: Role, fix: boolean, context: string, environmentId: string, isAuto: boolean): Promise<Result> {
     if (!io.plugin()) return bad(pluginMissing())
     const picked = environmentId ? pickEnvironment(ticket.key, role, environmentId, io.settings(), io) : null
     if (picked && 'isOk' in picked) return picked
@@ -496,11 +497,10 @@ export function ticketsService(s: TicketsModel, io: World): TicketsService {
       env: picked?.env(),
       name: `${ticket.key}-${role === Role.Work ? '' : `${role}-`}${slug(ticket.title)}`.slice(0, 60),
     }
-    const { err, name, jobId } = await spawnBg(spec, ticket.key)
+    const { err, name, jobId, refused } = await spawnBg(spec, ticket.key, `${ticket.key} ${t(`tickets.roles.${role}`)}: ${ticket.title}`, isAuto, () => start(ticket, role, fix, context, environmentId, isAuto))
     if (err) {
       picked?.failed()
-      const untrusted = /Workspace not trusted/i.test(err)
-      return bad(untrusted ? t('tickets.notes.untrusted', { key: ticket.key, dir: tilde(cwd) }) : t('tickets.notes.startFailed', { key: ticket.key, err }))
+      return bad(refused ?? t('tickets.notes.startFailed', { key: ticket.key, err }))
     }
     picked?.started(jobId)
     s.links[ticket.key] = { ...s.links[ticket.key], [role]: { ...s.links[ticket.key]?.[role], name, at: io.now(), jobId: jobId || undefined } }

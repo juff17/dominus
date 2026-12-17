@@ -61,6 +61,8 @@ export type ProposalSummary = {
   work: Work
 }
 export type Note = { file: string; title: string; message: string; detail?: string; url?: string; session: string; at: number; agentId: string | null }
+export type Brings = { what: string; file: string }
+export type UntrustedRepo = { id: string; folder: string; brings: Brings[]; starts: { title: string; isAuto: boolean; at: number }[] }
 export type Snapshot = {
   at: number
   agents: Agent[]
@@ -68,6 +70,7 @@ export type Snapshot = {
   proposals: ProposalSummary[]
   handed?: ProposalSummary[]
   notes: Note[]
+  untrusted?: UntrustedRepo[]
   stale: string
   revs?: Record<string, string>
 }

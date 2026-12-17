@@ -197,9 +197,9 @@ test('notes sent while a writer starts join it instead of starting another, and 
   tick(6000)
   const { start } = w
   let go = () => {}
-  w.start = async spec => {
+  w.start = async (spec, again, title) => {
     await new Promise<void>(r => (go = r))
-    return start(spec)
+    return start(spec, again, title)
   }
   const first = svc.note(id, { text: 'one' })
   await new Promise(r => setImmediate(r))

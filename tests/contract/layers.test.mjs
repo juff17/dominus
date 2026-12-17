@@ -37,6 +37,11 @@ test('imports point down the layers', () => {
   assert.deepEqual(bad, [])
 })
 
+test('every background agent starts through services/launch.ts, where an untrusted repo is held for the user', () => {
+  const users = modules.filter(f => /\bstartBg\b/.test(readFileSync(join(CONF, f), 'utf8')))
+  assert.deepEqual(users.sort(), ['agents/launch.ts', 'services/launch.ts'])
+})
+
 test('the MCP server imports no dominusd code', () => {
   const bad = []
   for (const file of modules.filter(f => f.startsWith('mcp/'))) {

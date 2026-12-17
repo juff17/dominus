@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { type Brings, act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
 import { autoFocus, ICON, Icon, Pick, Scrim, Switch, Thumbs, usePasted } from '../ui.tsx'
+import { TrustNotice } from './trust.tsx'
 import { sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
 import { EFFORTS, fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
@@ -69,9 +70,10 @@ export function NewAgent() {
     const t = setTimeout(() => setChecked(where.trim()), 250)
     return () => clearTimeout(t)
   }, [where])
-  const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
+  const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean; untrusted?: { folder: string; brings: Brings[] } | null }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
   const notRepo = sandboxSetBy === 'each' && check.data?.path === where.trim() && check.data.exists && !check.data.isGitRepo
   const inSandbox = sandbox && !notRepo
+  const untrusted = check.data?.path === where.trim() ? check.data.untrusted : null
   const start = async () => {
     if (!prompt.trim() || !where || !settings.data || sending.current) return
     sending.current = true
@@ -84,6 +86,7 @@ export function NewAgent() {
       effort,
       isSandboxed: inSandbox,
       inWorktree: branch === 'worktree',
+      ...(untrusted ? { trustFolder: true } : {}),
       images: images.map(({ path }, i) => ({ n: i + 1, path })),
     }
     const before = new Set(snapshot?.agents.map(a => a.id))
@@ -161,6 +164,7 @@ export function NewAgent() {
                   })}
                 </div>
               )}
+              {untrusted && <TrustNotice folder={home(untrusted.folder)} brings={untrusted.brings} />}
             </div>
             <span class="lbl">Branch</span>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
@@ -198,7 +202,7 @@ export function NewAgent() {
             Cancel
           </button>
           <button type="button" class="b b-fill b-big" disabled={busy || !prompt.trim() || !where || !settings.data} onClick={() => void start()}>
-            {busy ? 'Starting…' : 'Start agent'}
+            {busy ? 'Starting…' : untrusted ? 'Trust and start' : 'Start agent'}
           </button>
         </footer>
       </div>

@@ -30,6 +30,24 @@ function session(id, job, cwd, name, prompt) {
   const entries = [...(name ? [{ type: 'agent-name', agentName: name }] : []), { type: 'user', timestamp: new Date().toISOString(), message: { role: 'user', content: prompt } }]
   writeFileSync(join(dir, id + '.jsonl'), entries.map(e => JSON.stringify(e) + '\\n').join(''))
 }
+const trusted = root => {
+  try {
+    return JSON.parse(readFileSync(join(claude, '.claude.json'), 'utf8')).projects?.[root]?.hasTrustDialogAccepted === true
+  } catch {
+    return false
+  }
+}
+const needsTrust = () => {
+  try {
+    return JSON.parse(readFileSync(join(W, 'needs-trust.json'), 'utf8')).some(root => (process.cwd() + '/').startsWith(root + '/') && !trusted(root))
+  } catch {
+    return false
+  }
+}
+if (args[0] === '--bg' && needsTrust()) {
+  process.stderr.write('Workspace not trusted. Run \\x60claude\\x60 in ' + process.cwd() + ' once and accept the trust prompt, then retry.\\n')
+  process.exit(1)
+}
 if (args[0] === 'agents') {
   process.stdout.write(JSON.stringify(jobs()))
 } else if (args[0] === 'respawn') {

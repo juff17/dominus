@@ -20,6 +20,7 @@ export const ICON = {
   folder: 'M3 6h7l2 2h9v11H3z',
   copy: 'M9 9h11v11H9zM15 9V4H4v11h5',
   image: 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6',
+  shield: 'M12 3l8 3v6c0 4.5-3.2 7.8-8 9-4.8-1.2-8-4.5-8-9V6z',
   lock: 'M5 11h14v9H5zM8 11V8a4 4 0 0 1 8 0v3',
   note: 'M4 5h16v11H10l-4 3.5V16H4zM8 9h8M8 12.5h5',
   terminal: 'M4 6l6 6-6 6M12 18h8',

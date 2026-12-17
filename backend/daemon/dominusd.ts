@@ -4,6 +4,7 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer, r
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { claim, holds, release } from '../agents/lifetime.ts'
+import { heldStarts } from '../agents/holds.ts'
 import { createAgentd } from '../agents/tick.ts'
 import { moveOld } from '../agents/marks.ts'
 import { buildVersion, onNewBuild } from '../core/build.ts'
@@ -279,7 +280,9 @@ async function main(): Promise<void> {
       return
     }
     retireAgentd()
-    ctx = createContext(log)
+    const made = createContext(log)
+    ctx = made
+    heldStarts.onChange(() => made.publish())
     tok = tokens()
     past = openHistory(ctx)
     diagrams = openDiagrams(ctx, past)

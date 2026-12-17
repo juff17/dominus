@@ -80,6 +80,8 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `plugins/dominus/lib/ts/ticket-guard.ts`: a ticket session is known by `DOMINUS_TICKET_ROLE` in the settings env the hub launches it with, and, for a session resumed without it, by a Dominus skill name or the hub's facts in its first message (`Ticket:` with `Role:`, or with the `From the hub:` line older sessions have), so it covers any skill. The hub moves the ticket itself, so every move is denied. executeWrite and executeDestructive are unwrapped, because they can run the move, edit and comment tools by name. Arguments passed as a JSON string are parsed first.
 - `backend/bin/dominus-claude-start`: the SessionStart hook prints nothing, because Claude Code adds what it prints to the session's context. The saved claude path stays the unresolved link, because an update removes the versioned target.
 
+- `backend/agents/trust.ts`, `backend/daemon/agents.ts`: only a click trusts a repo, never an agent or a rule, because trusting lets the repo's hooks and MCP servers run. The routes need the `spawn` scope, which the MCP server's token doesn't have.
+
 ## stdout as a protocol
 
 - `backend/mcp/server.ts`, `backend/bin/dominus-mcp`: stdout is JSON-RPC only, each reply whole on its own line. Logs go to mcp.log. dominus-mcp execs the server so Claude Code stays its parent.
@@ -125,6 +127,10 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/daemon/diagrams.ts`: with diagrams.removeOnClose on, a closed session's diagrams are hidden at once but deleted only after 10 minutes off the board, because jobs are listed late after a start and a scan can miss one.
 - `desktop/src/renderer/drawing.ts`: a diagram is copied through a data: URL, because Chromium taints a canvas drawn from a blob: SVG that holds a foreignObject, as Mermaid's labels do. It gets the app's background, because its text is light and the PNG on disk is transparent.
 - `desktop/src/main/main.ts`: the clipboard and the folder go through Electron (the file manager's D-Bus service, else xdg-open), so no distro needs xclip, wl-clipboard or a given file manager.
+
+- `backend/agents/trust.ts`: Claude Code checks trust on the main repo folder, which covers its subfolders and worktrees. A trusted parent doesn't cover a repo inside it, and a trusted worktree doesn't cover its repo, so Dominus always records the main folder.
+- `backend/agents/trust.ts`: `.claude.json` is changed only under Claude Code's own lock, the `.claude.json.lock` folder, which counts as stale after 10 s. Without it a running session could lose its own write.
+- `backend/services/launch.ts`: every background agent starts here, and each caller passes `again`, which does the whole start over with its bookkeeping. That is what lets an agent of any kind wait for its repo to be trusted.
 
 ## Forges and other tools
 
