@@ -10,3 +10,9 @@ export function settled(route: Route, found: 'yes' | 'no' | 'loading'): Partial<
 }
 
 export const inListOrder = <T extends { state: S; lane: S | null }, S extends string>(agents: readonly T[], groups: readonly S[]): T[] => groups.flatMap(g => agents.filter(a => (a.lane ?? a.state) === g))
+
+export function nextAfter<T extends { id: string }>(before: readonly T[], closed: string, now: readonly T[]): T | undefined {
+  const at = before.findIndex(x => x.id === closed)
+  const order = at < 0 ? before : [...before.slice(at + 1), ...before.slice(0, at)]
+  return order.map(o => now.find(x => x.id === o.id)).find(x => x !== undefined)
+}

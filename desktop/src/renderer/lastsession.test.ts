@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { backTo, inListOrder, sessionLeft, settled } from './lastsession.ts'
+import { backTo, inListOrder, nextAfter, sessionLeft, settled } from './lastsession.ts'
 
 test('going back to Sessions opens the session that was open when it was left', () => {
   const last = sessionLeft({ screen: 'session', agentId: 'b' }, undefined)
@@ -36,4 +36,20 @@ test('the first session is the top of the list, not the first the hub reports', 
     inListOrder<(typeof agents)[number], 'needs' | 'working' | 'done' | 'idle'>(agents, ['needs', 'working', 'done', 'idle']).map(a => a.id),
     ['watcher', 'work', 'work2', 'idle'],
   )
+})
+
+test('closing a session opens the one after it, and closing the last opens the top of the list', () => {
+  const [a, b, c] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  const list = [a, b, c]
+  assert.equal(nextAfter(list, 'a', [b, c]), b)
+  assert.equal(nextAfter(list, 'b', [a, c]), c)
+  assert.equal(nextAfter(list, 'c', [a, b]), a)
+})
+
+test('the session opened after a close is one still in the list, as it is now', () => {
+  const [a, b, c] = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  const now = { id: 'c' }
+  assert.equal(nextAfter([a, b, c], 'a', [now]), now)
+  assert.equal(nextAfter([a], 'a', [a]), undefined)
+  assert.equal(nextAfter([b, c], 'a', [b, c]), b)
 })

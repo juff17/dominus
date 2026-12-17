@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, type State, act, ago, ask, call, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
+import { type Agent, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
 import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
@@ -8,7 +8,7 @@ import { type Diagram, SessionDiagrams } from './diagrams.tsx'
 import { MonitorGroup } from './monitorgroup.tsx'
 import { PastGroup, PastView, usePast, usePastAgent } from './past.tsx'
 import { groupMax } from '../fold.ts'
-import { inListOrder, settled } from '../lastsession.ts'
+import { inListOrder, nextAfter, settled } from '../lastsession.ts'
 import { SideGroup } from '../sidegroup.tsx'
 import { OpenList, OpenRow } from './openlist.tsx'
 import { type TicketOf, useTicketsOf } from './worklinks.ts'
@@ -26,8 +26,8 @@ const busy = (a: Agent) => a.state === 'working' || a.state === 'needs'
 const canStop = (a: Agent) => !busy(a) && Boolean(a.pane || a.jobId)
 
 const stopping = new Set<string>()
-async function stopAgent(a: Agent, askFirst: boolean): Promise<void> {
-  if (stopping.has(a.id)) return
+async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
+  if (stopping.has(a.id)) return false
   stopping.add(a.id)
   try {
     const how = a.pane && a.jobId ? 'tab+job' : a.pane ? 'tab' : 'job'
@@ -35,9 +35,9 @@ async function stopAgent(a: Agent, askFirst: boolean): Promise<void> {
     const also = live === 0 ? '' : live === 1 ? ' and its monitor' : ` and its ${live} monitors`
     if (how !== 'job' || askFirst) {
       const text = a.jobId ? `Stop background agent ${nameOf(a)}${also}? Its conversation is kept.` : `Close the tab of ${nameOf(a)}${also}?`
-      if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return
+      if (!(await ask(text, a.jobId ? 'Stop' : 'Close', true, how === 'job' ? 'hub.askStopAgent' : undefined))) return false
     }
-    await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })
+    return (await act('POST', `/v1/agents/${enc(a.id)}/close`, { how })).isOk
   } finally {
     stopping.delete(a.id)
   }
@@ -53,6 +53,19 @@ export function Session() {
     (snapshot?.agents ?? []).filter(a => a.lane !== null || a.id === route.agentId),
     ORDER,
   )
+  const ql = q.toLowerCase()
+  const matching = agents.filter(x => !ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql))
+  const listed = useRef({ agents, matching })
+  listed.current = { agents, matching }
+  const stop = async (x: Agent) => {
+    const before = listed.current
+    if (!(await stopAgent(x, askFirst))) return
+    const { route: at } = currentNav()
+    if (at.screen !== 'session' || at.agentId !== x.id) return
+    const now = listed.current.agents
+    const next = nextAfter(before.matching, x.id, now) ?? nextAfter(before.agents, x.id, now)
+    if (next) void openAgent(next)
+  }
   const a = usePinned(agents, 'agentId')
   const last = useRef<Agent | null>(null)
   if (a) last.current = a
@@ -68,7 +81,6 @@ export function Session() {
   }, [route, found])
   const lastPast = useRef<string | null>(null)
   if (!snapshot) return <Empty>Connecting to dominusd…</Empty>
-  const ql = q.toLowerCase()
   const live = new Set(snapshot.agents.map(x => x.id))
   const pastShown = ended.past
   if (pastShown) lastPast.current = pastShown.id
@@ -77,15 +89,15 @@ export function Session() {
       <aside class="side" aria-label="Agents" style={{ width: 250, padding: '14px 10px' }}>
         <Search label="Find an agent" value={q} onInput={setQ} />
         {GROUPS.map(([state, name]) => {
-          const rows = agents.filter(x => (x.lane ?? x.state) === state && (!ql || `${x.title} ${x.repo} ${x.branch ?? ''} ${x.prompt}`.toLowerCase().includes(ql)))
+          const rows = matching.filter(x => (x.lane ?? x.state) === state)
           if (!rows.length) return null
-          return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} askFirst={askFirst} max={max} />
+          return <AgentGroup key={state} state={state} name={name} rows={rows} selected={a?.id} isSearching={Boolean(ql)} stop={stop} max={max} />
         })}
         <MonitorGroup ql={ql} max={max} />
         <PastGroup past={past} live={live} selected={route.agentId} />
       </aside>
       {shown ? (
-        <Agentview key={shown.id} a={shown} tab={route.tab} askFirst={askFirst} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
+        <Agentview key={shown.id} a={shown} tab={route.tab} stop={stop} ended={!a} onShell={open => setShellOf(open ? shown.id : null)} />
       ) : pastShown ? (
         <PastView key={pastShown.id} p={pastShown} />
       ) : (
@@ -95,7 +107,7 @@ export function Session() {
   )
 }
 
-function AgentGroup({ state, name, rows, selected, isSearching, askFirst, max }: { state: State; name: string; rows: Agent[]; selected?: string; isSearching: boolean; askFirst: boolean; max: number }) {
+function AgentGroup({ state, name, rows, selected, isSearching, stop, max }: { state: State; name: string; rows: Agent[]; selected?: string; isSearching: boolean; stop: (a: Agent) => Promise<void>; max: number }) {
   const s = STATE[state]
   return (
     <SideGroup id={state} name={name} color={s.color} rows={rows} selected={selected} isSearching={isSearching} first={max}>
@@ -116,7 +128,7 @@ function AgentGroup({ state, name, rows, selected, isSearching, askFirst, max }:
             </span>
           </button>
           {canStop(r) && (
-            <button type="button" class="icon-btn row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stopAgent(r, askFirst)}>
+            <button type="button" class="icon-btn row-x" aria-label={`${r.jobId ? 'Stop' : 'Close'} ${nameOf(r)}`} title={r.jobId ? 'Stop' : 'Close tab'} onClick={() => void stop(r)}>
               <Icon d={ICON.close} size={13} width={2} />
             </button>
           )}
@@ -134,7 +146,7 @@ function noteBlockOf(a: Agent): string {
   return ''
 }
 
-function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Agent; tab?: string; askFirst: boolean; ended?: boolean; onShell: (open: boolean) => void }) {
+function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; tab?: string; stop: (a: Agent) => Promise<void>; ended?: boolean; onShell: (open: boolean) => void }) {
   const [tab, setTab] = useState(first === 'shell' || first === 'changes' || first === 'diagrams' ? first : 'terminal')
   useEffect(() => {
     onShell(tab === 'shell')
@@ -187,7 +199,7 @@ function Agentview({ a, tab: first, askFirst, ended = false, onShell }: { a: Age
             </button>
           ) : (
             canStop(a) && (
-              <button type="button" class="b b-danger" onClick={() => void stopAgent(a, askFirst)}>
+              <button type="button" class="b b-danger" onClick={() => void stop(a)}>
                 <Icon d={a.jobId ? ICON.stop : ICON.close} size={16} width={2.4} />
                 {a.jobId ? 'Stop agent' : 'Close tab'}
               </button>
