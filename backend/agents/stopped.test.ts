@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { jobTitle, readHead } from './stopped.ts'
+import { type Job, jobPlacer, jobTitle, readHead } from './stopped.ts'
 
 type Cleanup = { after: (fn: () => void) => void }
 
@@ -45,4 +45,25 @@ test('a rename late in a long transcript wins', t => {
 test('a broken line is skipped, and the branch stays the one it started on', t => {
   const h = head(t, [user('go', 'first'), ai('Fix session titles'), user('more', 'second')], '{"type":"user",\n')
   assert.deepEqual([title(h), h.branch], ['Fix session titles', 'first'])
+})
+
+test('a job is placed in the worktree its job file names, and read again only once that file changes', t => {
+  const root = mkdtempSync(join(tmpdir(), 'placer-test-'))
+  t.after(() => rmSync(root, { recursive: true, force: true }))
+  const file = join(root, 'jobs', 'j1', 'state.json')
+  mkdirSync(join(root, 'jobs', 'j1'), { recursive: true })
+  const job = (id: string): Job => ({ id, sessionId: `s-${id}`, name: '', nameSource: '', cwd: '/p', branch: '', startedAt: 0, live: false, state: 'done' })
+  const place = jobPlacer(root)
+  const where = () => place([job('j1'), job('none')]).map(j => [j.cwd, j.branch])
+  writeFileSync(file, JSON.stringify({ cwd: '/p' }))
+  utimesSync(file, 1, 1)
+  assert.deepEqual(where(), [['/p', ''], ['/p', '']])
+  writeFileSync(file, JSON.stringify({ cwd: '/p', worktreePath: '/p/r/.claude/worktrees/w', worktreeBranch: 'worktree-w' }))
+  utimesSync(file, 1, 1)
+  assert.deepEqual(where(), [['/p', ''], ['/p', '']], 'an unchanged file time is not read again')
+  utimesSync(file, 2, 2)
+  assert.deepEqual(where(), [['/p/r/.claude/worktrees/w', 'worktree-w'], ['/p', '']])
+  writeFileSync(file, '{not json')
+  utimesSync(file, 3, 3)
+  assert.deepEqual(where(), [['/p', ''], ['/p', '']])
 })
