@@ -199,7 +199,7 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
         name: 'Story',
         fields: [
           { id: 'customfield_10001', name: 'Team', required: false, multi: false, options: [], kind: 'team' },
-          { id: 'customfield_10050', name: 'Sprint Team', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'ownTeam' },
+          { id: 'customfield_10050', name: 'Potato Squad', required: true, multi: false, options: [{ id: '1', name: 'Payments' }, { id: '2', name: 'Growth' }], kind: 'choice' },
           { id: 'customfield_10060', name: 'Areas', required: false, multi: true, options: [{ id: '9', name: 'UI' }], kind: 'choice' },
         ],
       },
@@ -215,6 +215,40 @@ test('a draft fills team fields by id: its own pick, else the default in Setting
   }
   assert.deepEqual(customOf(), { customfield_10001: 'team-a', customfield_10050: { id: '1' } })
   assert.deepEqual(customOf({ customfield_10001: 'none', customfield_10050: '2', customfield_10060: '9' }), { customfield_10050: { id: '2' }, customfield_10060: [{ id: '9' }] })
-  assert.equal(customOf({ customfield_10050: 'none' }), 'set Sprint Team first')
-  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Sprint Team first')
+  assert.equal(customOf({ customfield_10050: 'none' }), 'set Potato Squad first')
+  assert.equal(ticketOf(draft(), { ...fields, defaults: {} }), 'set Potato Squad first')
+})
+
+test('a bug is filed with its own Potato Squad option and the sprint in the create call', () => {
+  const own = (id: string) => ({ id: 'customfield_10050', name: 'Potato Squad', required: true, multi: false, options: [{ id, name: 'Payments' }], kind: 'choice' as const })
+  const fields: TicketFields = {
+    ...FIELDS,
+    types: [
+      { id: '10012', name: 'Story', fields: [own('1')] },
+      { id: '10013', name: 'Bug', fields: [own('11')], sprint: { id: 'customfield_10020', required: true } },
+    ],
+    defaults: { customfield_10050: '1' },
+  }
+  const filed = (f: { custom?: Record<string, string>; sprint?: string }) =>
+    ticketOf(saveByAgent(newDraft({ provider: 'jira', board: { id: '3', name: 'b', project: '' }, ask: 'x', repo: '', skill: '', images: [] }, 0, 'dabcdef124'), { title: 'T', body: 'b', version: 0, fields: { type: 'Bug', ...f } }, 0), fields)
+  for (const f of [{}, { custom: { customfield_10050: '1' } }, { custom: { customfield_10050: '11' } }]) {
+    const t = filed(f)
+    assert.ok(typeof t !== 'string', String(t))
+    assert.deepEqual([t.custom, t.sprint, t.sprintField], [{ customfield_10050: { id: '11' } }, '7', 'customfield_10020'])
+  }
+  assert.equal(filed({ sprint: 'backlog' }), 'set Sprint first')
+})
+
+test('a refusal keeps the fields Jira named on the draft, with their names in the message', async () => {
+  const { svc, w } = world({ file: () => ({ ok: false, why: 'failed', err: 'HTTP 400: Specify a valid value', fields: ['customfield_9'] }) })
+  const writer = w.writer()
+  assert.ok(writer)
+  const potato = { id: 'customfield_9', name: 'Potato', required: false, multi: false, options: [], kind: 'text' as const, isExtra: true }
+  w.writer = () => ({ ...writer, fields: async () => ({ ok: true, value: { ...FIELDS, types: [{ id: '10012', name: 'Story', fields: [potato] }] } }) })
+  const made = await svc.create({ ask: 'x' })
+  assert.ok(made.ok)
+  svc.saveFromAgent(made.value.id, null, { title: 'T', body: 'b', version: 0, fields: { type: 'Story' } })
+  await svc.file(made.value.id, 1)
+  const { refused } = svc.get(made.value.id)
+  assert.deepEqual([refused?.err, refused?.fields], ['Potato: HTTP 400: Specify a valid value', ['customfield_9']])
 })

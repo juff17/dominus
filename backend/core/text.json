@@ -553,9 +553,9 @@
         "sub": "Jira's Team field, for a board several teams share. The board shows only this team's tickets, and a new ticket goes to it unless its draft says otherwise. Lists the teams on the project's tickets.",
         "empty": "Every team"
       },
-      "jira.sprintTeam": {
-        "label": "Sprint team",
-        "sub": "For a project with a team field of its own, such as Sprint Team. A new ticket gets this value unless its draft says otherwise. It doesn't filter the board.",
+      "jira.fieldDefaults": {
+        "label": "Field defaults",
+        "sub": "The value a new ticket gets for a list field in your project, such as a team or a severity, unless its draft says otherwise. Fields Jira requires are listed. Add any other one below them.",
         "empty": "None"
       },
       "jira.cloudId": {

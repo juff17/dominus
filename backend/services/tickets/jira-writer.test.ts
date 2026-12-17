@@ -2,11 +2,11 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
 import type { FetchLike, JiraConfig } from './jira.ts'
-import { fieldSpecs, issueBody, jiraWriter, missingRequired } from './jira-writer.ts'
+import { fieldSpecs, issueBody, jiraWriter, missingRequired, sprintField } from './jira-writer.ts'
 import type { NewTicket } from './tracker.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} }
-const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '', sprintTeam: '' }
+const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net', email: 'me@acme.test', token: 't', kind: 'classic', cloudId: '', boardId: '3', teamId: '', fieldDefaults: [] }
 const BASE = 'https://acme.atlassian.net'
 
 type Call = { url: string; method: string; body: string }
@@ -83,6 +83,27 @@ test('filing makes the ticket, adds it to the sprint and attaches each image', a
   assert.deepEqual(JSON.parse(calls[1].body), { issues: ['TB-71'] })
 })
 
+const SPRINT_FIELD = { fieldId: 'customfield_10020', name: 'Sprint', required: true, schema: { type: 'array', items: 'json', custom: 'com.pyxis.greenhopper.jira:gh-sprint' } }
+
+test('a required Sprint is filled by the draft’s sprint, not listed as a field Dominus can’t set', () => {
+  const sprint = sprintField([{ fieldId: 'summary' }, SPRINT_FIELD])
+  assert.deepEqual(sprint, { id: 'customfield_10020', required: true })
+  assert.deepEqual(fieldSpecs([SPRINT_FIELD]), [])
+  assert.equal(sprintField([{ fieldId: 'summary' }]), undefined)
+  const type = { id: '10013', name: 'Bug', fields: [], sprint }
+  assert.deepEqual(missingRequired(TICKET, type), [])
+  assert.deepEqual(missingRequired({ ...TICKET, sprint: undefined }, type), ['Sprint'])
+})
+
+test('a type with Sprint on its create screen gets it in the create call, as a number', async () => {
+  const { fetch, calls } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'TB-73' } } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file({ ...TICKET, images: [], sprintField: 'customfield_10020' })
+  assert.ok(r.ok)
+  assert.deepEqual(r.value.warnings, [])
+  assert.equal(calls.length, 1)
+  assert.equal(JSON.parse(calls[0].body).fields.customfield_10020, 7)
+})
+
 test('a ticket made but not added to the sprint is still filed, with a warning', async () => {
   const { fetch } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'TB-72' } }, 'sprint/7/issue': { status: 400, json: { errorMessages: ['Sprint is closed'] } } })
   const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file({ ...TICKET, images: [] })
@@ -113,4 +134,38 @@ test('an image that can’t be read stops the filing before Jira is called', asy
   assert.ok(!r.ok)
   assert.match(r.err, /No such screenshot/)
   assert.equal(calls.length, 0)
+})
+
+const PERSON = { ...TICKET, images: [], sprint: undefined, people: [{ id: 'customfield_5', name: 'Reviewer', who: 'ana@acme.test', multi: false }] }
+const MADE = { 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 201, json: { key: 'TB-74' } } }
+const ana = { accountId: 'a1', displayName: 'Ana', emailAddress: 'ana@acme.test' }
+const file = (fetch: FetchLike, t: NewTicket) => jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet, read: () => new Uint8Array() }).file(t)
+
+test('a person is found in Jira by email or name before the ticket is made', async () => {
+  const { fetch, calls } = jira({ 'GET https://acme.atlassian.net/rest/api/3/user/search?': { json: [ana, { accountId: 'a2', displayName: 'Ana Two' }] }, ...MADE })
+  assert.ok((await file(fetch, PERSON)).ok)
+  assert.deepEqual(JSON.parse(calls[1].body).fields.customfield_5, { accountId: 'a1' })
+})
+
+test('a person Jira can’t tell apart stops the filing and names the field', async () => {
+  const { fetch, calls } = jira({ 'GET https://acme.atlassian.net/rest/api/3/user/search?': { json: [{ accountId: 'a2', displayName: 'Ana Two' }, { accountId: 'a3', displayName: 'Ana Three' }] }, ...MADE })
+  const r = await file(fetch, { ...PERSON, people: [{ ...PERSON.people[0], who: 'Ana' }] })
+  assert.deepEqual([r.ok, !r.ok && r.err, !r.ok && r.fields, calls.length], [false, 'Reviewer: 2 people match Ana: use their email', ['customfield_5'], 1])
+})
+
+test('a refusal carries the ids of the fields Jira names', async () => {
+  const { fetch } = jira({ 'POST https://acme.atlassian.net/rest/api/2/issue': { status: 400, json: { errorMessages: [], errors: { customfield_9: 'Specify a valid value' } } } })
+  const r = await file(fetch, { ...TICKET, images: [] })
+  assert.deepEqual(!r.ok && r.fields, ['customfield_9'])
+})
+
+test('every page of a type’s fields is read', async () => {
+  const many = Array.from({ length: 100 }, (_, i) => ({ fieldId: `customfield_${i + 100}`, name: `F${i}`, required: false, schema: { type: 'string' } }))
+  const last = { fieldId: 'customfield_9', name: 'Potato', required: true, schema: { type: 'string' } }
+  const { fetch } = jira({ 'issuetypes/10012?maxResults=100&startAt=100': { json: { total: 101, fields: [last] } }, ...META, 'createmeta/TB/issuetypes/10012': { json: { total: 101, fields: many } } })
+  const r = await jiraWriter({ config: CONFIG, fetch, base: async () => BASE, log: quiet }).fields()
+  assert.ok(r.ok)
+  const fields = r.value.types[0].fields
+  assert.equal(fields.length, 101)
+  assert.deepEqual([fields[0].isExtra, fields.at(-1)], [true, { id: 'customfield_9', name: 'Potato', required: true, multi: false, options: [], kind: 'text' }])
 })

@@ -6,7 +6,7 @@ import { factLines, handoffFacts, scoutText, startedColumn } from './tracker.ts'
 
 const quiet = { debug: () => {}, info: () => {}, warn: () => {} }
 
-const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net/', email: 'me@acme.test', token: 'secret-token', kind: 'scoped', cloudId: '', boardId: '42', teamId: '', sprintTeam: '' }
+const CONFIG: JiraConfig = { site: 'https://acme.atlassian.net/', email: 'me@acme.test', token: 'secret-token', kind: 'scoped', cloudId: '', boardId: '42', teamId: '', fieldDefaults: [] }
 
 const BOARD_CONFIG = {
   name: 'Payments',

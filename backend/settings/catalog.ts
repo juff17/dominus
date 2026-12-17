@@ -21,7 +21,7 @@ const REF = /^(default branch|[\w./*+-]+)$/
 const ENV = /^[\w.-]+$/
 const DIGITS = /^\d{1,12}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const SPRINT_TEAM = /^customfield_\d{1,12}=[\w-]{1,64}$/
+const FIELD_DEFAULT = /^(customfield_\d{1,12}|[a-zA-Z]{1,60})=[\w-]{1,64}(\/[\w-]{1,64})?$/
 const CLOUD_ID = /^[\w-]{8,64}$/
 
 const DEFINED = [
@@ -83,7 +83,7 @@ const DEFINED = [
     textRow('jira.board', { item: DIGITS, hidden: true }),
     textRow('jira.boardName', { max: 200, hidden: true }),
     textRow('jira.teamId', { item: UUID }),
-    textRow('jira.sprintTeam', { item: SPRINT_TEAM }),
+    list('jira.fieldDefaults', [], { item: FIELD_DEFAULT, max: 40 }),
     textRow('jira.cloudId', { item: CLOUD_ID }),
     bool('tickets.showDone', false),
   ]),

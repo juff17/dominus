@@ -1,26 +1,10 @@
 import { list, text as str } from '../../core/coerce.ts'
 import { rec } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
-import type { FieldSpec, IssueType, TeamChoice } from './tracker.ts'
+import type { TeamChoice } from './tracker.ts'
 
 const ROUNDS = 20
 const PAGE = 100
-const TEAM_TYPE = 'com.atlassian.teams:rm-teams-custom-field-team'
-
-export function customKind(id: string, name: string, schema: unknown, options: number): FieldSpec['kind'] {
-  const s = rec(schema)
-  if (str(s.type) === 'team' || str(s.custom) === TEAM_TYPE) return 'team'
-  if (!id.startsWith('customfield_') || !options) return undefined
-  return /\bteam\b/i.test(name) ? 'ownTeam' : 'choice'
-}
-
-export function teamDefaults(types: readonly IssueType[], teamId: string, sprintTeam: string): Record<string, string> {
-  const all = types.flatMap(t => t.fields)
-  const team = all.find(f => f.kind === 'team')
-  const [field, value] = sprintTeam.split('=')
-  const own = all.find(f => f.kind === 'ownTeam' && f.id === field && f.options.some(o => o.id === value))
-  return { ...(team && teamId ? { [team.id]: teamId } : {}), ...(own && value ? { [own.id]: value } : {}) }
-}
 
 type TeamQuery = {
   get: (path: string) => Promise<unknown>

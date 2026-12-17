@@ -10,7 +10,7 @@ export type JiraConfig = JiraLogin & {
   cloudId: string
   boardId: string
   teamId: string
-  sprintTeam: string
+  fieldDefaults: string[]
 }
 
 export type FetchLike = (
@@ -32,17 +32,19 @@ export class JiraFailed extends Error {
   readonly why: Why
   readonly status?: number
   readonly retryAfter?: number
-  constructor(why: Why, message: string, status?: number, retryAfter?: number) {
+  readonly fields?: string[]
+  constructor(why: Why, message: string, status?: number, retryAfter?: number, fields?: string[]) {
     super(message)
     this.why = why
     this.status = status
     this.retryAfter = retryAfter
+    this.fields = fields
   }
 }
 
 export const fail = (e: unknown): Failure =>
   e instanceof JiraFailed
-    ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter }
+    ? { ok: false, why: e.why, err: e.message, status: e.status, retryAfter: e.retryAfter, ...(e.fields?.length ? { fields: e.fields } : {}) }
     : { ok: false, why: 'failed', err: errorMessage(e) }
 
 const basic = (c: JiraLogin): string => `Basic ${Buffer.from(`${c.email}:${c.token}`).toString('base64')}`
@@ -55,14 +57,16 @@ function whyNoAnswer(e: unknown, ms: number): string {
   return errorMessage(cause ?? e)
 }
 
-export function jiraSays(text: string): string {
-  let v: unknown
+function errorBody(text: string): Record<string, unknown> {
   try {
-    v = JSON.parse(text)
+    return rec(JSON.parse(text))
   } catch {
-    return ''
+    return {}
   }
-  const r = rec(v)
+}
+
+export function jiraSays(text: string): string {
+  const r = errorBody(text)
   const said = [...list(r.errorMessages).map(str), ...Object.values(rec(r.errors)).map(str)].filter(Boolean)
   return said.join('; ').replace(/\s+/g, ' ').trim().slice(0, 200)
 }
@@ -82,8 +86,11 @@ export async function jiraCall(fetch: FetchLike, c: JiraLogin, url: string, { me
       const after = Number(r.headers?.get('Retry-After'))
       throw new JiraFailed('limited', 'HTTP 429', 429, Number.isFinite(after) && after > 0 ? after : 30)
     }
-    if (!r.ok) throw new JiraFailed('failed', `HTTP ${r.status} on ${path}${await said()}`, r.status)
     text = await r.text()
+    if (!r.ok) {
+      const why = jiraSays(text)
+      throw new JiraFailed('failed', `HTTP ${r.status} on ${path}${why ? `: ${why}` : ''}`, r.status, undefined, Object.keys(rec(errorBody(text).errors)))
+    }
   } catch (e) {
     if (e instanceof JiraFailed) throw e
     throw new JiraFailed('failed', `Jira didn't answer on ${path}: ${whyNoAnswer(e, timeoutMs)}`)
@@ -474,6 +481,6 @@ export function configOf(env: Record<string, string>, v: Settings): JiraConfig {
     cloudId: v['jira.cloudId'],
     boardId: v['jira.board'],
     teamId: v['jira.teamId'],
-    sprintTeam: v['jira.sprintTeam'],
+    fieldDefaults: v['jira.fieldDefaults'],
   }
 }

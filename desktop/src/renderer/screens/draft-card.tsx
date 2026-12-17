@@ -6,7 +6,8 @@ import { Shots } from './shots.tsx'
 import { type Draft, type Fields, type FieldSpec, type TicketFields, STATE, WRITER, titleOf } from './draft-model.ts'
 import { Markdown, diffClass } from './draft-markdown.tsx'
 import { Notes } from './draft-notes.tsx'
-import { ChoicePick } from './choicepick.tsx'
+import { CustomPick } from './choicepick.tsx'
+import { splitFields } from './choices.ts'
 import { historyOf, madeBy, nextMajor, nextMinor, threadsOf } from './draft-threads.ts'
 import { diffMarkdown } from '../markdowndiff.ts'
 
@@ -22,6 +23,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const [shown, setShown] = useState<number | null>(null)
   const [diffed, setDiffed] = useState<number | null>(null)
   const [flashed, setFlashed] = useState('')
+  const [isMore, setMore] = useState(false)
   const pane = useRef<HTMLDivElement>(null)
   const [note, setNote] = useState('')
   const [busy, once] = useOnce()
@@ -38,7 +40,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   useEffect(() => {
     if (d.isUnseen) void call('POST', `/v1/tickets/drafts/${enc(d.id)}/seen`)
   }, [d.id, d.version])
-  const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields').data
+  const fields = useApi<TicketFields>(isFiled ? null : '/v1/tickets/fields?all=true').data
   const version = d.versions.find(v => v.n === shown) ?? d.versions.find(v => v.n === d.version)
   const viewing = version && version.n !== d.version ? version.n : null
   const versionPath = (n: number) => `/v1/tickets/drafts/${enc(d.id)}/versions/${n}`
@@ -91,6 +93,7 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
   const whyOf = (v: Draft['versions'][number]) => (v.by === 'you' ? 'your edit' : v.why || madeBy(threads, v.n)?.text || 'the agent')
   const cause = version ? madeBy(threads, version.n) : undefined
   const type = fields?.types.find(t => t.id === d.fields.type) ?? fields?.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
+  const { main, extra } = splitFields(type?.fields ?? [], d, fields?.defaults ?? {})
   const writer = d.writer.agentId ? snapshot?.agents.find(a => a.id === d.writer.agentId) : undefined
   const setField = (f: Fields) => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: d.version, fields: f }))
   const save = () => void once(() => act('PUT', `/v1/tickets/drafts/${enc(d.id)}`, { version: base, title, body }))
@@ -340,11 +343,16 @@ export function DraftCard({ d, close }: { d: Draft; close: () => void }) {
                       <option value="backlog">Backlog</option>
                     </select>
                   </Row>
-                  {(type?.fields ?? []).map(f => (
+                  {[...main, ...(isMore ? extra : [])].map(f => (
                     <Row key={f.id} name={f.name}>
-                      {f.kind ? <ChoicePick f={f} fields={fields} value={d.fields.custom?.[f.id] ?? ''} busy={busy} onChange={v => setField({ custom: { [f.id]: v } })} /> : <FieldPick f={f} d={d} busy={busy} set={setField} />}
+                      {f.kind ? <CustomPick f={f} fields={fields} value={d.fields.custom?.[f.id] ?? ''} busy={busy} isRefused={d.state === 'refused' && !!d.refused?.fields?.includes(f.id)} onChange={v => setField({ custom: { [f.id]: v } })} /> : <FieldPick f={f} d={d} busy={busy} set={setField} />}
                     </Row>
                   ))}
+                  {extra.length > 0 && (
+                    <button type="button" class="link" aria-expanded={isMore} onClick={() => setMore(m => !m)} style={{ gridColumn: '1 / -1', justifySelf: 'start', fontSize: 12 }}>
+                      {isMore ? 'Fewer fields' : `More fields (${extra.length})`}
+                    </button>
+                  )}
                 </>
               )}
             </div>

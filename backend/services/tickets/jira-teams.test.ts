@@ -1,8 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { customKind, readTeams, teamDefaults } from './jira-teams.ts'
-import type { IssueType } from './tracker.ts'
+import { readTeams } from './jira-teams.ts'
 
 const quiet = { debug: () => {} }
 const FIELD = 'customfield_10001'
@@ -34,29 +33,4 @@ test('the team in Settings gets its name even when no ticket in the project has 
   const { get, asked } = site([{ issues: [], isLast: true }, { issues: [issue(C, 'Platform')], isLast: true }])
   assert.deepEqual(await readTeams({ get, project: 'TB', field: FIELD, chosen: C, log: quiet }), [{ id: C, name: 'Platform' }])
   assert.equal(asked[1].get('jql'), `"Team[Team]" = ${C}`)
-})
-
-test('a custom field is Jira’s Team, the project’s own team field, or another choice', () => {
-  assert.equal(customKind(FIELD, 'Team', { type: 'team' }, 0), 'team')
-  assert.equal(customKind(FIELD, 'Team', { type: 'any', custom: 'com.atlassian.teams:rm-teams-custom-field-team' }, 0), 'team')
-  assert.equal(customKind('customfield_2', 'Sprint Team', { type: 'option' }, 3), 'ownTeam')
-  assert.equal(customKind('customfield_2', 'Steam pressure', { type: 'option' }, 3), 'choice')
-  assert.equal(customKind('customfield_2', 'Sprint Team', { type: 'string' }, 0), undefined)
-  assert.equal(customKind('priority', 'Priority', { type: 'priority' }, 5), undefined)
-})
-
-test('defaults are keyed by field, and a Sprint Team value Jira no longer has is dropped', () => {
-  const types: IssueType[] = [
-    {
-      id: '1',
-      name: 'Story',
-      fields: [
-        { id: FIELD, name: 'Team', required: false, multi: false, options: [], kind: 'team' },
-        { id: 'customfield_2', name: 'Sprint Team', required: true, multi: false, options: [{ id: '7', name: 'Payments' }], kind: 'ownTeam' },
-      ],
-    },
-  ]
-  assert.deepEqual(teamDefaults(types, A, 'customfield_2=7'), { [FIELD]: A, customfield_2: '7' })
-  assert.deepEqual(teamDefaults(types, '', 'customfield_2=8'), {})
-  assert.deepEqual(teamDefaults([], A, 'customfield_2=7'), {})
 })

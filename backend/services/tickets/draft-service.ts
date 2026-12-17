@@ -32,8 +32,10 @@ import {
   startFiling,
   withWriter,
 } from './drafts.ts'
-import { customValue, missingRequired } from './jira-writer.ts'
-import type { NewTicket, Result, Sprint, TicketFields, TicketWriter } from './tracker.ts'
+import { fieldValue, refusedFields } from './field-values.ts'
+import { missingRequired } from './jira-writer.ts'
+import { optionFor } from './options.ts'
+import type { FieldSpec, IssueType, NewTicket, Result, Sprint, TicketFields, TicketWriter } from './tracker.ts'
 
 const log = logger('drafts')
 
@@ -70,18 +72,34 @@ const PLACEHOLDER = /\[Image #(\d+)\]/g
 
 export const withPictures = (body: string, images: readonly string[]): string => body.replace(PLACEHOLDER, (all, n: string) => (images[Number(n) - 1] ? `![](${images[Number(n) - 1]})` : all))
 
+const typeOf = (d: Draft, fields: TicketFields): IssueType | undefined => fields.types.find(t => t.id === d.fields.type) ?? fields.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
+
+function chosenValue(d: Draft, fields: TicketFields, f: FieldSpec): string {
+  const pick = d.fields.custom?.[f.id]?.trim()
+  const value = optionFor(fields.types, f, pick || fields.defaults[f.id] || '') || pick || ''
+  const isPick = f.kind === 'team' || f.kind === 'choice'
+  return isPick && value === 'none' ? '' : value
+}
+
 export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
   const v = current(d)
   if (!v) return 'the draft has no version yet'
-  const type = fields.types.find(t => t.id === d.fields.type) ?? fields.types.find(t => t.name.toLowerCase() === (d.fields.type ?? '').toLowerCase())
+  const type = typeOf(d, fields)
   if (!type) return d.fields.type ? `the board's project has no issue type ${d.fields.type}` : 'pick a type'
   const sprint = d.fields.sprint === 'backlog' ? undefined : d.fields.sprint || fields.sprints.find(s => s.state === 'active')?.id
-  const custom = Object.fromEntries(
-    type.fields.flatMap(f => {
-      const value = d.fields.custom?.[f.id] || fields.defaults[f.id]
-      return f.kind && value && value !== 'none' ? [[f.id, customValue(f, value)]] : []
-    }),
-  )
+  const custom: Record<string, unknown> = {}
+  const people: NonNullable<NewTicket['people']> = []
+  for (const f of type.fields) {
+    const value = f.kind ? chosenValue(d, fields, f) : ''
+    if (!value) continue
+    if (f.kind === 'person') {
+      people.push({ id: f.id, name: f.name, who: value, multi: f.multi })
+      continue
+    }
+    const r = fieldValue(f, value)
+    if ('err' in r) return r.err
+    custom[f.id] = r.value
+  }
   const t: NewTicket = {
     project: fields.project,
     type: type.id,
@@ -90,8 +108,9 @@ export function ticketOf(d: Draft, fields: TicketFields): NewTicket | string {
     ...(d.fields.priority ? { priority: d.fields.priority } : {}),
     ...(d.fields.components?.length ? { components: d.fields.components } : {}),
     ...(d.fields.labels?.length ? { labels: d.fields.labels } : {}),
-    ...(sprint ? { sprint } : {}),
+    ...(sprint ? { sprint, ...(type.sprint ? { sprintField: type.sprint.id } : {}) } : {}),
     ...(Object.keys(custom).length ? { custom } : {}),
+    ...(people.length ? { people } : {}),
     images: d.images,
   }
   const gone = missingRequired(t, type)
@@ -217,13 +236,17 @@ export function draftsService(w: DraftWorld) {
       }
       const t = ticketOf(d, f.value)
       if (typeof t === 'string') {
+        log.warn('draft not ready to file', { id, project: f.value.project, type: d.fields.type ?? '', err: t })
         w.store.put(filedRefused(d, t, w.now()))
         return { ok: false, why: 'failed', err: t }
       }
       const r = await writer.file(t)
       if (!r.ok) {
-        w.store.put(filedRefused(d, r.err, w.now()))
-        return r
+        const named = refusedFields(typeOf(d, f.value)?.fields ?? [], r.err, r.fields ?? [])
+        const unsaid = named.filter(x => !r.err.toLowerCase().includes(x.name.toLowerCase())).map(x => x.name)
+        const err = unsaid.length ? `${unsaid.join(', ')}: ${r.err}` : r.err
+        w.store.put(filedRefused(d, err, w.now(), named.map(x => x.id)))
+        return { ...r, err }
       }
       const done = filedOk({ ...d, board: { ...d.board, project: t.project } }, { key: r.value.key, url: r.value.url, at: w.now(), attached: r.value.attached }, !!find(w.settings().automations, 'jira', 'filed', 'draft'))
       w.store.put(done)
