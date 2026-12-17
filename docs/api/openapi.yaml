@@ -1738,7 +1738,7 @@ paths:
       operationId: getTicketDraft
       x-scope: read
       summary: One draft whole, with its notes
-      description: A writer reads only its own draft, and reading it says it is listening for notes.
+      description: A writer reads only its own draft.
       tags: [Tickets]
       parameters:
         - { in: path, name: draftId, required: true, schema: { type: string } }
@@ -1896,7 +1896,7 @@ paths:
       operationId: noteTicketDraft
       x-scope: act
       summary: Ask the writer to change something
-      description: The writer gets it if it is listening; if its session has ended a new writer starts on the draft.
+      description: Resumes the writer's session with the note, or starts a new writer if it can't be resumed. A note sent while the writer works is answered in that turn, or wakes it once the turn ends.
       tags: [Tickets]
       parameters:
         - { in: path, name: draftId, required: true, schema: { type: string } }

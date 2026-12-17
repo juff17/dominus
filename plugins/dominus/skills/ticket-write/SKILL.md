@@ -55,15 +55,21 @@ MCP server or CLI: only the user files it, from the desktop app.
    `answering` with the ids of the notes it answers and `reply` saying what
    changed. A refusal for a stale version means the user changed the draft:
    read it again, keep their changes, and save on top.
-6. **Wait for notes.** Call `wait_for_draft_note` with the id, again and
-   again. When it brings notes, read the draft again, revise it, save it with
-   `answering`, and wait again. A note with `replyTo` is the user's reply in a
-   thread, to an earlier note or to your message on a version: read the whole
-   thread, and change only what the reply asks. If it needs no change, save the
-   same title and body with your answer in `reply`. The user can go back to an
-   earlier version and send a note from there: the title and body you read are
-   then that version, so revise them as they are and bring nothing back from
-   later versions. Stop when it says the draft is filed or gone.
+6. **End your turn.** The answer to the save has `openNotes`: above 0, the
+   user sent a note while you worked, so read the draft again and answer it.
+   At 0 you're done: say so in a line and stop. Never wait, poll or schedule
+   a check for notes. Dominus resumes this session with a `revise` prompt when
+   the user sends one, even days later.
+
+On `revise`, read the draft again, since the user may have changed it, and
+answer every open note with one save. Read the fields or the code again only
+for what the notes need. A note with `replyTo` is the user's reply in a
+thread, to an earlier note or to your message on a version: read the whole
+thread, and change only what the reply asks. If it needs no change, save the
+same title and body with your answer in `reply`. The user can go back to an
+earlier version and send a note from there: the title and body you read are
+then that version, so revise them as they are and bring nothing back from
+later versions. Stop when the draft is filed or gone.
 
 The body is Markdown and is filed as Jira shows it: headings, bold, italics,
 bullet and numbered lists, tables, inline code, code blocks and links. Keep to
