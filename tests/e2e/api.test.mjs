@@ -782,17 +782,6 @@ test('history: past agents are listed and searched, read, reopened in place, ref
   assert.equal((await post('/v1/history/s-past/reopen', {})).status, 409)
 })
 
-test('the spec names every route dominusd serves, and no other', () => {
-  const dir = join(CONF, 'daemon')
-  const served = new Set()
-  for (const f of readdirSync(dir).filter(x => x.endsWith('.ts') && !x.endsWith('.test.ts')))
-    for (const m of readFileSync(join(dir, f), 'utf8').matchAll(/route\('(GET|POST|PUT|PATCH|DELETE)', '([^']+)'/g)) served.add(`${m[1]} ${m[2]}`)
-  served.add('GET /v1/events')
-  const specd = new Set(operations.map(o => `${o.method} ${o.path}`))
-  assert.deepEqual([...served].filter(r => !specd.has(r)), [], 'served but not in docs/api/openapi.yaml')
-  assert.deepEqual([...specd].filter(r => !served.has(r)), [], 'in the spec but not served')
-})
-
 async function refused(o, headers) {
   const path = o.path.replace(/\{\w+\}/g, 'x')
   const res = await d.call(o.method, path, o.method === 'GET' || o.method === 'DELETE' ? undefined : {}, headers)

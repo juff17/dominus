@@ -6,4 +6,4 @@ desktop/src/renderer/screens/approvals.tsx 673
 desktop/src/renderer/screens/monitors.tsx 691
 desktop/tests/app.test.mjs 854
 plugins/dominus/lib/ts/approval-guard.ts 896
-tests/e2e/api.test.mjs 905
+tests/e2e/api.test.mjs 900
