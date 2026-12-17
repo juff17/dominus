@@ -20,6 +20,7 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
   const [text, setText] = useState<string | null>(null)
   const [at, setAt] = useState<number | null>(null)
   const isGuess = useRef(false)
+  const opened = useRef<string | null>(null)
   const latest = useRef(value)
   if (text === null) latest.current = value
   const isOpen = text !== null && !disabled
@@ -44,6 +45,7 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
   }, [at])
 
   const show = (next: string) => {
+    opened.current ??= value
     isGuess.current = false
     setText(next)
     setAt(null)
@@ -51,16 +53,19 @@ export function FolderField({ label, value, onChange, onDone, disabled, placehol
     onChange?.(latest.current)
   }
   const open = () => {
-    if (isOpen) return
+    if (opened.current !== null) return
+    opened.current = value
     isGuess.current = Boolean(value)
     setText(value ? under(bare(value), '') : '')
     setAt(null)
   }
   const close = () => {
-    if (!isOpen) return
+    if (opened.current === null) return
+    const isChanged = latest.current !== opened.current
+    opened.current = null
     setText(null)
     setAt(null)
-    onDone?.(latest.current)
+    if (isChanged) onDone?.(latest.current)
   }
   const goIn = (path: string) => show(under(path, ''))
   const use = (path: string) => {
