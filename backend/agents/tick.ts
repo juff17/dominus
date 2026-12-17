@@ -8,7 +8,7 @@ import { load as settings } from '../settings/settings.ts'
 import { type Agent, type Alive, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
-import { launchPrompt, sessions } from './sessions.ts'
+import { isHeadless, launchPrompt, sessions } from './sessions.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
 import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
@@ -256,6 +256,7 @@ export function createAgentd({
     const stoppedMonitors = stoppedTasks(STOPPED)
     const byFiles = Boolean(checker) && settings()['hub.doneUntil'] === 'reviewed'
     const agents = pairs.flatMap(p => {
+      if (isHeadless(p.session)) return []
       try {
         return [agentOf(p, listed.panes, seen, stoppedMonitors, at, byFiles)]
       } catch (err) {
