@@ -8,7 +8,7 @@ import { load as settings } from '../settings/settings.ts'
 import { type Agent, type Alive, type Paired, type ReviewChecker, classify, pairParked } from './classify.ts'
 import { goneMarks, pruneStopRequests, review, reviews, stoppedTasks } from './marks.ts'
 import { aliveIn, scanProcs as scanAllProcs } from '../core/procfs.ts'
-import { sessions } from './sessions.ts'
+import { launchPrompt, sessions } from './sessions.ts'
 import { PANE_FORMAT, type Pane, paneOf, parsePanes, tabMarkArgs } from './panes.ts'
 import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
@@ -156,6 +156,7 @@ export function createAgentd({
 
   function agentOf({ session: s, viewer }: Paired, panes: Map<string, Pane>, seen: Map<string, number>, stopped: Map<string, Set<string>>, at: number, byFiles: boolean): Agent {
     const t = transcripts.read(s)
+    const launched = t.startPrompt ? '' : launchPrompt(claudeDir, s.jobId)
     const subs = s.status === 'waiting' ? transcripts.subagents(s) : []
     const pane = paneOf(viewer ?? s, panes)
     if (pane?.looked) {
@@ -163,7 +164,7 @@ export function createAgentd({
       seen.set(s.sessionId, at)
     }
     const files = byFiles ? (checker?.get(s.sessionId) ?? null) : null
-    return classify({ session: s, t, subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
+    return classify({ session: s, t, launched, subs, pane, reviewedAt: seen.get(s.sessionId) ?? 0, review: files, alive, stopped: stopped.get(s.sessionId), now: at })
   }
 
   function refreshStopped(live: Set<string>, at: number): void {

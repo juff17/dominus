@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { chmodSync, existsSync, mkdirSync, readdirSync, utimesSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdirSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
@@ -112,6 +112,34 @@ test('tick classifies every live session, on the sockets it was given', async ()
     tmux.calls.map(c => c.slice(0, 4)),
     [['tmux', '-L', 'tabs-sock', 'list-panes']],
   )
+})
+
+test('a monitor just started stays out of Working before its transcript exists, and shows when it needs you', async t => {
+  const file = (dir: string, name: string) => join(box.claude, dir, name)
+  const job = file('jobs', 'newmon')
+  const path = file('sessions', 'newmon.json')
+  const write = (status: string) => writeFileSync(path, JSON.stringify({ sessionId: 'newmon', pid: process.pid, cwd: box.root, kind: 'bg', jobId: 'newmon', status, startedAt: BASE }))
+  t.after(() => {
+    rmSync(job, { recursive: true, force: true })
+    rmSync(path, { force: true })
+  })
+  write('busy')
+  const { d } = agentd()
+  const placed = async () => {
+    const l = lanes(await d.tick())
+    return (['needs', 'working', 'done', 'idle'] as const).filter(lane => l[lane].some(a => a.id === 'newmon'))
+  }
+  assert.deepEqual(await placed(), ['working'], 'a session with no job record is any agent')
+  mkdirSync(job, { recursive: true })
+  writeFileSync(join(job, 'state.json'), JSON.stringify({ intent: '/dominus:pipeline-watch https://github.com/o/r/actions/runs/1\nUntil: finished' }))
+  assert.deepEqual(await placed(), [])
+  const agent = (await d.tick()).find(a => a.id === 'newmon')
+  assert.deepEqual([agent?.watcher, agent?.prompt], [true, '/dominus:pipeline-watch https://github.com/o/r/actions/runs/1'])
+  write('waiting')
+  assert.deepEqual(await placed(), ['needs'])
+  write('busy')
+  writeFileSync(join(job, 'state.json'), JSON.stringify({ intent: 'Fix the build' }))
+  assert.deepEqual(await placed(), ['working'], 'a task still shows at once')
 })
 
 test('a transcript that can\u2019t be opened leaves its session as it was read, and the others classified', async t => {
