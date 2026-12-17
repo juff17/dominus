@@ -9,7 +9,7 @@ import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { type ForgeId, keepsData } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
-import { claudeBin, expandHome } from '../../core/paths.ts'
+import { claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
 import type { Settings } from '../../settings/catalog.ts'
@@ -25,12 +25,10 @@ import { configuredHosts, inUse, pipeQueries, readCache, writeCache } from './ca
 import { findCheckouts, repoKey } from './checkout.ts'
 import { type ForgeClient, type HostResult, type Pr, forgeClient } from './forge.ts'
 import type { Watching } from './watching.ts'
-import { type LogsSpec, WATCH_FOR_LABEL, logsLines, logsName } from './logs.ts'
 import { MOST_STARTS, type ReviewState, reviewAgents, reviewAgentsFile } from './review-agents.ts'
 import { type Gate, type Pipe, type PipeHost, type PipelinesClient, gateKey, gateSig, keptDismissed, keptSkips, parsePipeTarget, pipelinesClient, targetLabel } from './pipelines.ts'
 import { attachDefaults } from './options.ts'
 import { type RunRow, refLabel, runRows, sameUrl } from './rows.ts'
-import { type Blocked, blockedSources, kubeconfigs } from './sources.ts'
 
 const log = logger('monitors')
 
@@ -39,7 +37,6 @@ export const AUTO_LINE = 'Started: automatically, on a pipeline you triggered'
 export type MonitorsWorld = {
   forge: ForgeClient
   pipelines: PipelinesClient
-  sources: (folder: string) => Blocked
   spawn: BgSpawn
   settings: () => Settings
   claude: () => string
@@ -56,13 +53,6 @@ export type MonitorsWorld = {
 export const monitorsWorld = (runner: Runner = run): MonitorsWorld => ({
   forge: forgeClient({ run: runner, log }),
   pipelines: pipelinesClient({ run: runner, log }),
-  sources: folder =>
-    blockedSources({
-      path: process.env.PATH,
-      kubeconfigs: kubeconfigs(loadSettings()['monitors.logs.kubeconfig'], process.env.KUBECONFIG, homedir()),
-      claudeJson: join(process.env.CLAUDE_CONFIG_DIR || homedir(), '.claude.json'),
-      folder,
-    }),
   spawn,
   settings: loadSettings,
   claude: () => claudeBin(),
@@ -97,10 +87,8 @@ export type Monitors = {
   startPrs: (prs: readonly Pr[], o: AttachOptions, images?: readonly Image[]) => Promise<Result>
   watchPipe: (target: string, o?: { auto?: boolean }) => Promise<Result>
   runGate: (pipe: Pipe, gate: Gate) => Promise<Result>
-  startLogs: (spec: LogsSpec) => Promise<Result>
   skipGate: (pipe: Pipe, gate: Gate) => void
   dismiss: (pipeKey: string, on: boolean) => void
-  sources: (folder: string) => Blocked
   reviewStates: () => Map<string, ReviewState>
 }
 
@@ -426,33 +414,6 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     return bad(t('monitors.pipes.notes.failed', { ...words, err: r.err }))
   }
 
-  const startLogs = (spec: LogsSpec): Promise<Result> =>
-    once(`logs:${logsName(spec.env)}`, async () => {
-      const v = w.settings()
-      const err = await spawnMonitor(
-        {
-          kind: 'monitor',
-          skill: 'logs',
-          target: '',
-          lines: logsLines({ ...spec, kubeconfig: expandHome(v['monitors.logs.kubeconfig'] ?? '') }),
-          ...(spec.images?.length ? { images: spec.images } : {}),
-          typed: { label: WATCH_FOR_LABEL, text: spec.watchFor },
-          name: logsName(spec.env),
-          cwd: spec.folder,
-          model: spec.model,
-          effort: spec.effort,
-          mode: v['newAgent.logs.mode'],
-        },
-        spec.env,
-        {
-          title: t('monitors.notes.logsTitle', { env: spec.env }),
-          again: () => startLogs(spec),
-          fields: { path: spec.folder, source: spec.source, level: spec.level, for: spec.for },
-        },
-      )
-      return err ? bad(t('monitors.logs.notes.startFailed', { env: spec.env, err })) : ok(t('monitors.logs.notes.started', { env: spec.env }))
-    })
-
   return {
     data: d,
     running,
@@ -470,7 +431,6 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
     startPrs,
     watchPipe,
     runGate,
-    startLogs,
     skipGate: (pipe, gate) => {
       d.pipes.skipped[gateKey(pipe, gate)] = gateSig(gate)
       save()
@@ -480,7 +440,6 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
       else d.pipes.dismissed.delete(key)
       save()
     },
-    sources: folder => w.sources(folder),
     reviewStates: () => reviews.states(),
   }
 }

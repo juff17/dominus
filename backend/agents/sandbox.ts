@@ -41,6 +41,7 @@ const MADE: Record<string, string | null> = {
   '~/.local/state/agent-hub/settings.json': '{}\n',
   '~/.local/state/agent-hub/api-tokens.json': '{ "tokens": [] }\n',
   '~/.local/state/agent-hub/monitors': null,
+  '~/.local/state/agent-hub/log-center': null,
   '~/.local/state/agent-hub/tickets': null,
   '~/.local/state/agent-hub/reviewed': null,
   '~/.local/state/agent-hub/viewed': null,

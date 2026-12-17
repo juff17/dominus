@@ -179,6 +179,7 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
       if (how && q.how !== how) throw conflict('changed', t('desktop.api.closeChanged'))
       const r = await svc.close(a, place, { whileBusy: true })
       if (r.code === 'cannot-close') throw conflict('cannot-close', r.message || t('desktop.api.cannotClose'))
+      if (r.isOk) ctx.agentClosed(a)
       return ok(body(r))
     }),
 

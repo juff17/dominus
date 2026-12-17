@@ -21,6 +21,7 @@ export type Reply =
   | { status: number; json: unknown; headers?: Record<string, string>; outcome?: Promise<{ isOk: boolean }> }
   | { status: number; empty: true }
   | { status: number; bytes: Buffer; type: string }
+  | { status: 200; stream: (to: Stream) => () => void }
 export type Handler = (req: Request) => Promise<Reply> | Reply
 export type Route = { method: string; path: string; pattern: RegExp; keys: string[]; scope: RouteScope; handler: Handler }
 
@@ -122,6 +123,12 @@ export function requestOf(req: IncomingMessage, params: Params, url: URL, scopes
 }
 
 export function send(res: ServerResponse, reply: Reply): void {
+  if ('stream' in reply) {
+    let off = () => {}
+    const to = eventStream(res, () => off())
+    off = reply.stream(to)
+    return
+  }
   if ('empty' in reply) {
     res.writeHead(reply.status)
     res.end()

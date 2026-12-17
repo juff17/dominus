@@ -2,4 +2,7 @@
 source "$(dirname "$(readlink -f "$0")")/dominus-lib.sh"
 
 find_node || exit 127
+if [[ ${1:-} == hub ]]; then
+  exec "$NODE" "$DOMINUS_BACKEND/bin/lib/logs-wait.ts" "${@:2}"
+fi
 exec "$NODE" "$DOMINUS_BACKEND/services/watchers/logs.ts" "$@"

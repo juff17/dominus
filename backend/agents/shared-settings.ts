@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { CONF, currentLink, installRoot } from '../core/paths.ts'
 import sharedFile from './claude-settings.json' with { type: 'json' }
-import { withReadOnly, withoutWrites } from './read-only.ts'
+import { READ_ONLY_DENY, withReadOnly, withoutWrites } from './read-only.ts'
 import { sandboxRules } from './sandbox.ts'
 
 type Permissions = { defaultMode?: string; allow?: string[]; ask?: string[]; deny?: string[] }
@@ -44,4 +44,28 @@ export function agentSettings(sandbox: boolean, localSockets: boolean, readOnly?
 export function writerSettings(env?: Record<string, string>): string {
   const s = withoutWrites(sharedSettings())
   return JSON.stringify(env ? { ...s, env: { ...s.env, ...env } } : s)
+}
+
+const MCP = 'mcp__plugin_dominus_dominus__'
+export const LOGS_TOOLS = {
+  chat: ['search_logs', 'service_status', 'answer_comment'],
+  watcher: ['search_logs', 'service_status', 'update_watch', 'report', 'list_reports'],
+} as const
+export type LogsRole = keyof typeof LOGS_TOOLS
+const READERS = ['Read', 'Grep', 'Glob']
+export const logsBuiltIns = (role: LogsRole): string => [...READERS, ...(role === 'watcher' ? ['Bash'] : [])].join(',')
+
+export function logsSettings(role: LogsRole, o: { command?: string; hook?: string }): string {
+  const s = sharedSettings()
+  const hook = o.hook ? [{ hooks: [{ type: 'command', command: o.hook, timeout: 5 }] }] : []
+  return JSON.stringify({
+    ...s,
+    enabledPlugins: { 'dominus@dominus': true },
+    permissions: {
+      defaultMode: 'dontAsk',
+      allow: [...READERS, ...LOGS_TOOLS[role].map(t => `${MCP}${t}`), ...(o.command ? [`Bash(${o.command})`] : [])],
+      deny: union(s.permissions?.deny, [...READ_ONLY_DENY], ['Bash(kubectl *)', 'Bash(docker *)']),
+    },
+    ...(o.hook ? { hooks: { UserPromptSubmit: hook, SessionStart: hook.map(h => ({ matcher: 'compact', ...h })) } } : {}),
+  })
 }

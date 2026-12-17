@@ -3,6 +3,7 @@ import type { ApiReply } from '../core/api.ts'
 import { type Api, Unreachable } from './client.ts'
 import { DRAFT_TOOLS } from './draft-tools.ts'
 import { FLAG_TOOLS } from './flag-tools.ts'
+import { LOG_TOOLS } from './log-tools.ts'
 import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
 import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
@@ -228,6 +229,7 @@ export const TOOLS: readonly Tool[] = [
   apiTool('list_prs', "The user's open PRs across their forges, with their pipelines.", obj({}), OPS.listPrs),
   apiTool('list_pipelines', 'The pipelines Dominus follows, their stages and gates.', obj({}), OPS.listPipelines),
   apiTool('list_tickets', "The tickets on the user's board.", obj({}), OPS.getTickets),
+  ...LOG_TOOLS,
   ...DRAFT_TOOLS,
   ...FLAG_TOOLS,
   apiTool('list_todos', "The user's todo list, across every repo.", obj({ includeDone: { type: 'boolean', description: 'Also the finished ones (default true)' } }), OPS.listTodos, a => ({

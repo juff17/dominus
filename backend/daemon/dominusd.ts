@@ -35,6 +35,8 @@ import { followTicketPrs, openTickets, ticketRoutes } from './tickets.ts'
 import { draftRoutes, openDrafts } from './drafts.ts'
 import { todoRoutes } from './todos.ts'
 import { noteRoutes } from './notes.ts'
+import { logRoutes, openLogs } from './logs.ts'
+import { watcherRoutes } from './watchers.ts'
 import { environmentRoutes, sweepTestRuns } from './environments.ts'
 import { historyRoutes, openHistory, reopenWorld } from './history.ts'
 import type { History } from '../agents/history.ts'
@@ -58,6 +60,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
   const logins = openLogins(ctx)
   const agents = servicesOf(ctx)
   const approved = openApprovalHistory(ctx)
+  const logs = openLogs(ctx, agents)
   return [
     route('POST', '/v1/tokens', 'admin', async req => {
       const o = objectBody(await req.body())
@@ -98,6 +101,8 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...mediaRoutes(ctx),
     ...diagramRoutes(ctx, diagrams),
     ...noteRoutes(ctx),
+    ...logRoutes(ctx, logs),
+    ...watcherRoutes(ctx, logs),
     ...historyRoutes(ctx, past, { approved, links: () => tickets.m.links, hosts: () => monitors.data.hosts, ticketUrl: tickets.svc.url }),
   ]
 }
@@ -177,6 +182,10 @@ export function handler(ctx: Context, table: Route[], touch: () => void, tok: To
       const call = { who: `${req.headers.authorization ?? ''}${caller ? `\n${caller.id}` : ''}`, method, path: `${url.pathname}${url.search}`, body: request.raw }
       const reply = await once(req.headers['idempotency-key'], call, async () => r.handler(request))
       status = reply.status
+      if ('stream' in reply) {
+        res.off('close', settled)
+        settled()
+      }
       send(res, reply)
     } catch (err) {
       const p = err instanceof Problem ? err : null

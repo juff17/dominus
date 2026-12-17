@@ -86,3 +86,37 @@ export function composeStack(folder = '/srv/photocraft') {
   const c = (id, service, o = {}) => ({ id: id.padEnd(12, '0'), name: `photocraft-${service}-1`, state: 'running', says: 'Up 2 hours', image: `photocraft-${service}:dev`, project: 'photocraft', service, folder, n: '1', startedAt: '2026-12-16T10:00:00Z', ...o })
   return [c('a1', 'api'), c('b2', 'worker'), c('c3', 'postgres', { image: 'postgres:18', says: 'Up 2 hours (healthy)' }), { id: 'd40000000000', name: 'scratch-db', state: 'exited', says: 'Exited (0) 3 days ago', image: 'postgres:15', startedAt: '2026-12-13T10:00:00Z' }]
 }
+
+export function withLogs(w, { pace = '0.05', now = Date.now(), isQuiet = false } = {}) {
+  const box = fakeLogs(w.root)
+  Object.assign(w.env, box.env, { PATH: `${box.bin}:${w.env.PATH}`, DOMINUS_LOGS_PACE: pace })
+  box.cluster(() => photocraft(now))
+  box.docker(d => ({ ...d, containers: composeStack(join(w.root, 'projects', 'web')) }))
+  if (!isQuiet) fill(box, now)
+  return box
+}
+
+export const PODS = { k2x: 'upscale-worker-7b9d4c5f6-k2xaa', p8m: 'upscale-worker-7b9d4c5f6-p8mbb', tq7: 'upscale-worker-7b9d4c5f6-tq7zz', hn4: 'upscale-worker-3f2c1ab9d-hn4cc' }
+export const PHOTO = 'prod-eu/photocraft'
+
+export function fill(box, now) {
+  const at = s => now - 60_000 + s * 1000
+  const say = (pod, s, text) => box.podLog(PHOTO, PODS[pod], 'worker', at(s), text)
+  for (let i = 0; i < 12; i++) {
+    say('k2x', i * 4, `upscale tile grid=2x2 job.scale=2 mem_mb=${270 + i}`)
+    say('hn4', i * 4 + 1, `heartbeat ok queue_depth=${14 - i}`)
+  }
+  say('p8m', 2, 's3 slow bucket=renders ms=2911 level=warn')
+  say('tq7', 20, '{"level":"info","msg":"job picked up","job":{"id":"7c1e9a2","scale":4,"source":{"bucket":"renders","region":"eu-west-1"}},"attempt":2}')
+  say('tq7', 26, 'level=warn msg="memory high" mem_mb=497 limit_mb=512')
+  say('tq7', 27, 'level=error msg="worker killed" signal=9 reason=OOMKilled')
+  say('p8m', 33, 'TimeoutError: S3 GetObject exceeded 10s bucket=renders key=c30e9fd')
+  for (let i = 1; i <= 6; i++) say('p8m', 33 + i / 1000, `    at step${i} (worker/tiles.py:${50 + i})`)
+  say('p8m', 34, 'level=warn msg="job retry scheduled" id=2f90d18 attempt=2 delay=15s')
+  for (const pod of ['aaaaa', 'bbbbb'])
+    for (let i = 0; i < 8; i++) box.podLog(PHOTO, `photocraft-api-5f6d7-${pod}`, 'api', at(i * 5 + 0.5), i === 5 ? 'worker lost job=7c1e9a2 pod=tq7zz status=502' : `GET /v1/renders/${i} status=200 ms=${10 + i}`)
+  box.dockerLog('photocraft-api-1', at(3), '{"level":"info","msg":"POST /v1/render","http":{"request":{"path":"/v1/render","headers":{"host":"localhost"}},"status":202},"tenant":4410}')
+  box.dockerLog('photocraft-api-1', at(9), '{"level":"error","msg":"HTTP 502 from worker","http":{"status":502},"tenant":4410}')
+  box.dockerLog('photocraft-worker-1', at(8), 'ConnectionResetError: model server closed the socket')
+  box.dockerLog('photocraft-worker-1', at(12), 'heartbeat ok queue_depth=0')
+}

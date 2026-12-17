@@ -1,4 +1,5 @@
 import { skillAt } from '../core/hub-skills.ts'
+import { WATCHER_HEAD } from '../core/prompts/logs.ts'
 import { t } from '../core/text.ts'
 import type { Agent, AgentState, Monitor, MonitorState } from './classify.ts'
 import { laneOrder } from './order.ts'
@@ -11,7 +12,7 @@ export type Counts = Record<Lane, number> & { watching: number; monitors: number
 type Placed = Pick<Agent, 'state' | 'since' | 'monitors' | 'watcher' | 'draftWriter' | 'prompt'>
 
 const WATCHER = new RegExp(skillAt('pr-babysit|log-watcher'))
-export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim())
+export const startedToWatch = (prompt: string | undefined): boolean => WATCHER.test((prompt ?? '').trim()) || (prompt ?? '').startsWith(`${WATCHER_HEAD} w`)
 const WATCH_KINDS = new Set(['pr-babysit', 'log-watcher'])
 export const watches = (a: Placed): boolean => Boolean(a.watcher) || startedToWatch(a.prompt) || a.monitors.some(m => m.state !== 'ended' && WATCH_KINDS.has(m.kind))
 

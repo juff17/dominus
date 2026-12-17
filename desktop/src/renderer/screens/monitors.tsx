@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
-import { D, type ProposalSummary, act, ago, currentNav, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
-import { FolderField } from './folderfield.tsx'
+import { useEffect, useRef, useState } from 'preact/hooks'
+import { D, type ProposalSummary, act, ago, enc, go, home, opened, pin, useApi, useIdempotencyKey, useLive, useNav, useOnce } from '../api.ts'
 import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
-import { Empty, Pick, Search, Seg, Thumbs, useEscape, usePasted } from '../ui.tsx'
+import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
 
 export const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
@@ -23,7 +22,6 @@ const TABS = [
   ['running', 'Running'],
   ['prs', 'PRs'],
   ['pipelines', 'Pipelines'],
-  ['logs', '+ Log watcher'],
 ] as const
 
 export function Monitors() {
@@ -50,11 +48,13 @@ export function Monitors() {
       <header class="head">
         <h1>Monitors</h1>
         {tab === 'pipelines' ? gates > 0 && <span style={{ color: 'var(--peach)' }}>⏸ {gates} waiting for you</span> : toApprove > 0 && <span style={{ color: 'var(--peach)' }}>▲ {toApprove} to approve</span>}
-        {tab === 'logs' && <span class="sub">New log watcher</span>}
         <span class="grow" />
         <span class="sub" style={{ fontSize: 12 }}>
           {isRefreshing ? 'fetching…' : fetched ? `fetched ${ago(fetched)} ago` : ''}
         </span>
+        <button type="button" class="b b-line" onClick={() => void go({ screen: 'logs', tab: 'watchers' })}>
+          Log watchers
+        </button>
         <button type="button" class="b b-line" onClick={() => void refresh()}>
           Refresh
         </button>
@@ -69,7 +69,6 @@ export function Monitors() {
       {tab === 'running' && <RunningView list={running.data?.monitors ?? []} sel={route.id} />}
       {tab === 'prs' && <PrsView data={prs.data} />}
       {tab === 'pipelines' && <PipelinesView data={pipes.data} />}
-      {tab === 'logs' && <LogsView />}
     </main>
   )
 }
@@ -81,7 +80,7 @@ function RunningView({ list, sel }: { list: Running[]; sel?: string }) {
   useEffect(() => {
     if (!sel && first) pin({ id: first.key })
   }, [sel, first?.key])
-  if (!list.length) return <Empty>No monitors running. Attach one to a PR, watch a pipeline, or start a log watcher.</Empty>
+  if (!list.length) return <Empty>No monitors running. Attach one to a PR, or watch a pipeline.</Empty>
   const groups = [
     ['needs', '▲ NEEDS YOU', 'var(--peach)'],
     ['watching', '◉ WATCHING', 'var(--rose)'],
@@ -571,133 +570,5 @@ function PipelinesView({ data }: { data: PipeList | null }) {
         </button>
       </footer>
     </>
-  )
-}
-
-type Sources = { folder: string; sources: { id: 'docker' | 'kubernetes' | 'elastic'; isAvailable: boolean; blockedBy: string | null }[]; envs: string[]; levels: string[]; fors: string[]; models: string[]; efforts: string[]; defaults: { level: string; for: string; model: string; effort: string } }
-const SOURCE_NAME = { docker: 'Docker', kubernetes: 'Kubernetes', elastic: 'Elastic' }
-const fitsEnv = (env: string, source: string) => !env || (env === 'local' ? source === 'docker' : source !== 'docker')
-
-function LogsView() {
-  const { snapshot } = useLive()
-  const [busy, once] = useOnce()
-  const keyOf = useIdempotencyKey()
-  const folders = useApi<{ folders: { path: string }[] }>('/v1/folders?limit=8')
-  const [folder, setFolder] = useState('')
-  useEffect(() => {
-    if (!folder) setFolder(snapshot?.agents.find(a => !a.isWatcher)?.cwd ?? folders.data?.folders[0]?.path ?? '')
-  }, [folders.data, snapshot])
-  const src = useApi<Sources>(folder ? `/v1/logs/sources?folder=${enc(folder)}` : null)
-  const [env, setEnv] = useState('')
-  const [source, setSource] = useState<Sources['sources'][number]['id'] | ''>('')
-  const [watchFor, setWatchFor] = useState('')
-  const { images, paste, remove } = usePasted('agent')
-  const [level, setLevel] = useState('')
-  const [forTime, setFor] = useState('')
-  const [model, setModel] = useState('')
-  const [effort, setEffort] = useState('')
-  const d = src.data
-  useEffect(() => {
-    if (!d) return
-    setLevel(l => l || d.defaults.level)
-    setFor(f => f || d.defaults.for)
-    setModel(m => m || d.defaults.model)
-    setEffort(e => e || d.defaults.effort)
-    setSource(s => (s && d.sources.find(x => x.id === s)?.isAvailable && fitsEnv(env, s) ? s : (d.sources.find(x => x.isAvailable && fitsEnv(env, x.id))?.id ?? '')))
-  }, [d])
-  const preview = useMemo(() => ['/log-watcher watch', `Environment: ${env || '—'}`, `Source: ${source ? SOURCE_NAME[source] : '—'}`, `Folder: ${home(folder)}`, `Level: ${level}`, `For: ${forTime}`, '', 'Watch for:', watchFor || '—'].join('\n'), [env, source, folder, level, forTime, watchFor])
-  if (!d) return <Empty>Reading where logs can come from…</Empty>
-  const pickEnv = (e: string) => {
-    setEnv(e)
-    if (!source || !fitsEnv(e, source)) setSource(d.sources.find(x => x.isAvailable && fitsEnv(e, x.id))?.id ?? '')
-  }
-  const start = async () => {
-    const start = { env, source, folder, level, for: forTime, watchFor, model, effort, images: images.map(({ path }, i) => ({ n: i + 1, path })) }
-    const res = await once(() => act('POST', '/v1/monitors/logs', start, keyOf(start)))
-    if (res?.isOk && currentNav().route.screen === 'monitors' && currentNav().route.tab === 'logs') go({ screen: 'monitors', tab: 'running' })
-  }
-  return (
-    <div style={{ flex: 1, minHeight: 0, display: 'flex', gap: 16, overflow: 'auto' }}>
-      <form aria-label="New log watcher" onSubmit={e => e.preventDefault()} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 18 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span class="lbl">Folder</span>
-          <FolderField label="Folder" value={home(folder)} onDone={setFolder} />
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span class="lbl">Environment</span>
-          <div role="radiogroup" aria-label="Environment" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-            {d.envs.map(e => {
-              const on = e === env
-              return (
-                // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-                <button type="button" key={e} role="radio" aria-checked={on} onClick={() => pickEnv(e)} class="mono" style={{ height: 28, padding: '0 12px', borderRadius: 999, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface1)'}`, background: on ? 'rgba(95, 204, 169, 0.14)' : 'transparent', color: on ? 'var(--patina)' : 'var(--text)', fontSize: 12 }}>
-                  {e}
-                </button>
-              )
-            })}
-          </div>
-          <span class="sub" style={{ fontSize: 12 }}>
-            From Settings › Logs › Environments.
-          </span>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span class="lbl">Source</span>
-          <div role="radiogroup" aria-label="Source" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            {d.sources.map(s => {
-              const on = s.id === source
-              const fits = fitsEnv(env, s.id)
-              return (
-                // biome-ignore lint/a11y/useSemanticElements: a segmented control: buttons with role radio, as WAI-ARIA describes, styled as one bar
-                <button type="button" key={s.id} role="radio" aria-checked={on} disabled={!s.isAvailable || !fits} onClick={() => setSource(s.id)} style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2, padding: '10px 14px', borderRadius: 10, minWidth: 180, border: `1px solid ${on ? 'var(--patina)' : 'var(--surface0)'}`, background: on ? 'rgba(95, 204, 169, 0.10)' : 'var(--mantle)', textAlign: 'left' }}>
-                  <b>{SOURCE_NAME[s.id]}</b>
-                  <span class="sub" style={{ fontSize: 11.5 }}>
-                    {!s.isAvailable ? `no ${s.blockedBy}` : fits ? 'available' : env === 'local' ? 'not for local' : 'local only'}
-                  </span>
-                </button>
-              )
-            })}
-          </div>
-          <span class="sub" style={{ fontSize: 12 }}>
-            Only files are read to decide this. Nothing reaches a cluster or Elastic until it starts.
-          </span>
-        </div>
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          <span class="lbl">
-            Watch for <span class="muted">· required</span>
-          </span>
-          <textarea
-            class="textarea"
-            rows={4}
-            aria-label="Watch for"
-            value={watchFor}
-            onInput={e => setWatchFor((e.target as HTMLTextAreaElement).value)}
-            onPaste={e => void paste(e)}
-          />
-          <Thumbs images={images} remove={remove} />
-        </label>
-        <div style={{ display: 'grid', gridTemplateColumns: '70px 1fr', gap: '12px 14px', alignItems: 'center' }}>
-          <span class="lbl">Level</span>
-          <Pick label="Level" value={level} options={d.levels} names={{ error: 'errors only', warn: 'warn and up', info: 'info and up' }} onChange={setLevel} />
-          <span class="lbl">For</span>
-          <Pick label="For" value={forTime} options={d.fors} onChange={setFor} />
-          <span class="lbl">Model</span>
-          <Pick menu label="Model" value={model} options={d?.models ?? [model]} onChange={m => (setModel(m), setEffort(e => fitEffort(m, e)))} />
-          <span class="lbl">Effort</span>
-          <Pick menu label="Effort" value={effort} options={modelEfforts(d?.efforts ?? [effort], model)} onChange={setEffort} />
-        </div>
-      </form>
-      <aside aria-label="What starts" style={{ width: 340, flexShrink: 0, display: 'flex', flexDirection: 'column', gap: 10, padding: 16, borderRadius: 12, background: 'var(--mantle)', alignSelf: 'flex-start' }}>
-        <h2 style={{ fontSize: 15 }}>What starts</h2>
-        <span class="sub" style={{ fontSize: 12 }}>
-          A background log-watcher, read-only, in this folder.
-        </span>
-        <pre class="mono" style={{ margin: 0, padding: 12, borderRadius: 8, background: 'var(--crust)', fontSize: 11.5, lineHeight: '17px', whiteSpace: 'pre-wrap', color: 'var(--subtext0)' }}>
-          {preview}
-        </pre>
-        <button type="button" class="b b-fill b-big" disabled={busy || !env || !source || !watchFor.trim()} onClick={() => void start()}>
-          Start watching
-        </button>
-      </aside>
-    </div>
   )
 }

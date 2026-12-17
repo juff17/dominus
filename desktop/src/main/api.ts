@@ -11,4 +11,4 @@ const START_MS = 8000
 export const call = (method: string, path: string, body?: unknown, raw?: { bytes: Uint8Array; type: string }, key?: string): Promise<Reply> =>
   apiCall(method, path, body, socketPath(), { raw, timeoutMs: waits(path) ? WAIT_MS : 60_000, ...(key ? { key } : {}) })
 
-export const follow = (onEvent: (e: ApiEvent) => void): (() => void) => events(onEvent, socketPath(), s => ensureApi(s, START_MS, dominusd()))
+export const follow = (onEvent: (e: ApiEvent) => void, path?: string): (() => void) => events(onEvent, socketPath(), { ...(path ? { path } : {}), ensure: s => ensureApi(s, START_MS, dominusd()) })

@@ -12,6 +12,7 @@
         "backend/services/watchers/{logs,watch}.ts",
         "backend/bin/lib/todo-cli.ts",
         "backend/bin/lib/env-cli.ts",
+        "backend/bin/lib/{logs-context,logs-wait}.ts",
         "install/walkthrough/main.ts",
         "theme/build.mjs",
         "plugins/dominus/hooks/*.ts",

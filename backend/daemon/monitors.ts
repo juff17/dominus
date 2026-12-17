@@ -1,5 +1,4 @@
 import { spawn } from 'node:child_process'
-import { statSync } from 'node:fs'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
 import { file } from '../core/contract.ts'
@@ -19,13 +18,11 @@ import { inUse } from '../services/monitors/cache.ts'
 import { readProposals } from '../agents/proposals.ts'
 import type { Image } from '../core/images.ts'
 import { imageList } from '../core/images.ts'
-import { expandHome } from '../core/paths.ts'
 import { t } from '../core/text.ts'
 import { type AttachOptions, UNTILS } from '../services/monitors/attach.ts'
 import { type Monitors, monitors, monitorsWorld } from '../services/monitors/model.ts'
-import { attachDefaults, effortChoices, logsDefaults } from '../services/monitors/options.ts'
+import { attachDefaults, effortChoices } from '../services/monitors/options.ts'
 import { MODEL_IDS } from '../settings/models.ts'
-import { row } from '../settings/catalog.ts'
 import { writeNote } from '../services/notes.ts'
 import { closable } from '../services/agents.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
@@ -39,12 +36,9 @@ import { startInBackground } from '../services/launch.ts'
 import { servicesOf } from './agents.ts'
 
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
-const choicesOf = (key: 'monitors.logs.level' | 'monitors.logs.for'): string[] => row(key).choices.map(c => c.value)
-const ENV_NAME = /^[\w.-]+$/
 import { type Gate, type Pipe, gateKey, gateSig, keepMsOf, parsePipeTarget, pipeKey, shownGates, shownPipe } from '../services/monitors/pipelines.ts'
 import { repoKey } from '../services/monitors/checkout.ts'
 import { roleCounts, sameUrl } from '../services/monitors/rows.ts'
-import { LOCAL, SOURCES, type Source } from '../services/monitors/sources.ts'
 import { stopMonitor, stopMonitorCheck } from '../services/monitors/stop.ts'
 import { load as settings, settingsFile } from '../settings/settings.ts'
 import { type Context, actionBody } from './context.ts'
@@ -287,7 +281,6 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
   const watched = agentsPart(ctx, a => [a.id, a.title, a.state, a.stopped ?? false, a.monitors.map(x => [x.key, x.state, x.event?.at ?? 0, x.ended?.at ?? 0])])
   const proposals = () => filesVersion(file('approvals'), name => name.endsWith('.json'))
   ctx.resource('/v1/monitors', () => [watched(), proposals(), fileVersion(attachedFile()), m.data.hosts.map(h => [h.at, h.ok])])
-  ctx.resource('/v1/logs/sources', () => fileVersion(settingsFile()))
   ctx.resource('/v1/prs', () => [m.data.refreshing, m.data.hosts.map(h => [h.at, h.ok]), m.data.checkouts.size, [...m.data.autoWaits], watched(), proposals(), fileVersion(settingsFile()), [...m.reviewStates()].map(([url, r]) => `${r.state} ${url}`)])
   ctx.resource('/v1/pipelines', () => {
     const p = m.data.pipes
@@ -374,51 +367,5 @@ export function monitorRoutes(ctx: Context, m: Monitors): Route[] {
       m.dismiss(req.params.pipelineKey, false)
       return none()
     }),
-
-    route('GET', '/v1/logs/sources', 'read', req => {
-      const folder = expandHome(req.query.get('folder') ?? '')
-      const blocked: Record<string, string> = { ...m.sources(folder) }
-      const o = logsDefaults(settings())
-      return ok({
-        folder,
-        sources: SOURCES.map(id => ({ id, isAvailable: !(id in blocked), blockedBy: blocked[id] ?? null })),
-        envs: o.envs,
-        levels: o.levels,
-        fors: o.fors,
-        models: [...o.models],
-        efforts: o.efforts,
-        defaults: { level: o.level, for: o.for, model: o.model, effort: o.effort },
-      })
-    }),
-
-    route('POST', '/v1/monitors/logs', 'spawn', async req => {
-      const o = objectBody(await req.body())
-      const d = logsDefaults(settings())
-      const env = str(o, 'env', { required: true }) ?? ''
-      if (!ENV_NAME.test(env)) throw invalid('env', 'env is one word: letters, digits, dots, dashes')
-      const source = oneOf(o, 'source', SOURCES, true) as Source
-      if ((env === LOCAL) !== (source === 'docker')) throw invalid('source', `${source} can't read the ${env} environment`)
-      const spec = {
-        env,
-        source,
-        folder: expandHome(str(o, 'folder', { required: true }) ?? ''),
-        level: picked(o, 'level', choicesOf('monitors.logs.level')) ?? d.level,
-        for: picked(o, 'for', choicesOf('monitors.logs.for')) ?? d.for,
-        watchFor: str(o, 'watchFor', { empty: true }) ?? '',
-        model: picked(o, 'model', MODEL_IDS) ?? d.model,
-        effort: picked(o, 'effort', effortChoices()) ?? d.effort,
-        images: images(o),
-      }
-      if (!isFolder(spec.folder)) throw invalid('folder', t('newAgent.noFolder', { path: spec.folder }))
-      return ctx.act(req, 'start log watcher', { env: spec.env, source: spec.source }, async () => actionBody(await m.startLogs(spec)))
-    }),
   ]
-}
-
-function isFolder(path: string): boolean {
-  try {
-    return statSync(path).isDirectory()
-  } catch {
-    return false
-  }
 }

@@ -1,0 +1,157 @@
+import assert from 'node:assert/strict'
+import { afterEach, test } from 'node:test'
+import type { Level, LogLine } from '../../core/logline.ts'
+import type { LogHub } from './hub.ts'
+import type { Listener } from './stream.ts'
+import type { Status } from './types.ts'
+import { RuleError, Watch, type WakeEvent, type WakeRule, readRules, sayRule } from './wake.ts'
+
+const PLACE = 'prod-eu/ns/api'
+const START = Date.parse('2026-12-16T12:00:00')
+const MIN = 60_000
+const live: Watch[] = []
+afterEach(() => live.splice(0).forEach(w => w.close()))
+
+function setup(rules: WakeRule[], o: { flood?: number } = {}) {
+  let now = START
+  let listener: Listener = () => {}
+  let n = 0
+  const hub = { open: (_p: unknown, l: Listener) => ((listener = l), { stream: { lines: [], status: null, problem: null }, close: () => {} }) } as unknown as LogHub
+  const watch = new Watch(hub, { from: START, now: () => now, timing: () => ({ gather: 0, hush: 120_000, flood: o.flood ?? 25 }) })
+  live.push(watch)
+  watch.set([PLACE], rules)
+  const line = (text: string, level: Level = 'info', more: Partial<LogLine> = {}): LogLine => ({ ref: `L${++n}`, at: now, place: PLACE, pod: 'api-1', short: 'a', container: 'api', level, text, kind: 'line', head: null, ...more })
+  const got: WakeEvent[][] = []
+  const of = (i: number): WakeEvent[] => got[i] ?? []
+  const wait = () => watch.take(e => got.push(e))
+  return {
+    watch,
+    got,
+    of,
+    wait,
+    line,
+    say: (...lines: LogLine[]) => listener({ type: 'lines', lines }),
+    status: (s: Partial<Status>) => listener({ type: 'status', status: { say: '', tone: 'ok', rollout: null, notReady: [], version: 'v2', ...s } as Status }),
+    pass: (ms: number) => {
+      now += ms
+      watch.step()
+    },
+    settle: () => new Promise(r => setTimeout(r, 8)),
+  }
+}
+
+test('what it matches: a level and worse, a query, and only the first line of a trace', async () => {
+  const s = setup([{ on: 'lines', level: 'warn' }, { on: 'lines', query: 'refund -test' }])
+  s.wait()
+  s.say(s.line('all fine'), s.line('refund test'), s.line('refund for 4410'), s.line('slow', 'warn'), s.line('boom', 'error'), s.line('  at x', 'error', { head: 'L5' }))
+  await s.settle()
+  assert.deepEqual(s.of(0).map(e => e.text), ['refund for 4410', 'slow', 'boom'])
+})
+
+test('lines from before it started never wake it', async () => {
+  const s = setup([{ on: 'lines', level: 'error' }])
+  s.wait()
+  s.say(s.line('old', 'error', { at: START - 5000 }))
+  await s.settle()
+  assert.deepEqual(s.got, [])
+})
+
+test('the same message wakes it again only after longer and longer gaps, with how many came', async () => {
+  const s = setup([{ on: 'lines', level: 'error' }])
+  const wakes: number[] = []
+  for (let min = 0; min < 180; min++) {
+    if (!s.watch.isWaited) s.wait()
+    s.say(s.line(`timeout after ${min} ms`, 'error'))
+    await s.settle()
+    if (s.got.length > wakes.length) wakes.push(min)
+    s.pass(MIN)
+  }
+  assert.deepEqual(wakes, [0, 2, 10, 42, 102, 162])
+  assert.ok((s.of(2)[0]?.count ?? 0) > 1)
+})
+
+test('quiet logs for a day wake nobody', async () => {
+  const s = setup([{ on: 'lines', level: 'error' }, { on: 'pods' }])
+  s.wait()
+  for (let i = 0; i < 1440; i++) {
+    s.say(s.line(`heartbeat ok n=${i}`))
+    s.pass(MIN)
+  }
+  await s.settle()
+  assert.deepEqual(s.got, [])
+})
+
+test('pods: a restart and a stalled rollout wake it, a rollout that goes well does not', async () => {
+  const s = setup([{ on: 'pods' }])
+  const rollout = { state: 'running' as const, version: 'v2', updated: 1, ready: 1, want: 3, startedAt: null, progressAt: START }
+  s.wait()
+  s.status({ rollout })
+  s.status({ say: '3 ready' })
+  await s.settle()
+  assert.deepEqual(s.got, [])
+  s.status({ rollout })
+  s.status({ say: 'Rollout stalled 3m', rollout: { ...rollout, state: 'stalled' }, notReady: [{ pod: 'api-2', short: 'b', say: 'CrashLoopBackOff' }] })
+  await s.settle()
+  assert.match(s.of(0).map(e => e.text).join('\n') ?? '', /Rollout stalled 3m: api-2 \(CrashLoopBackOff\)/)
+  s.wait()
+  s.say(s.line('b restarted: OOMKilled, exit 137', 'warn', { kind: 'event' }))
+  await s.settle()
+  assert.equal(s.of(1)[0]?.kind, 'pods')
+})
+
+test('a digest: rates, the most common messages and the spread of number fields, then a fresh count', async () => {
+  const s = setup([{ on: 'digest', everyMins: 15, fields: ['ms'] }])
+  s.wait()
+  for (let i = 1; i <= 100; i++) s.say(s.line(`GET /x ms=${i}`))
+  s.say(s.line('boom', 'error'))
+  await s.settle()
+  assert.deepEqual(s.got, [])
+  s.pass(15 * MIN)
+  await s.settle()
+  const text = s.of(0)[0]?.text ?? ''
+  assert.match(text, /6\.73 lines a minute, 0\.07 errors a minute/)
+  assert.match(text, /ms: middle 51, 95th percentile 96, 100 values/)
+  assert.match(text, /100× GET \/x ms=1/)
+  s.wait()
+  s.pass(15 * MIN)
+  await s.settle()
+  assert.match(s.of(1)[0]?.text ?? '', /0 lines a minute.*\nNo lines at all/)
+})
+
+test('a time each day wakes it once, when the clock passes it', async () => {
+  const s = setup([{ on: 'daily', at: '12:05' }])
+  s.wait()
+  s.pass(4 * MIN)
+  s.pass(2 * MIN)
+  s.pass(MIN)
+  await s.settle()
+  assert.deepEqual(s.got.map(g => g.map(e => e.text)), [['It is 12:05']])
+})
+
+test('a flood is cut, and it is told how much was left out', async () => {
+  const s = setup([{ on: 'lines', level: 'error' }], { flood: 5 })
+  s.wait()
+  const words = 'alpha bravo charlie delta echo foxtrot golf hotel india'.split(' ')
+  s.say(...words.map(x => s.line(`${x} failed`, 'error')))
+  await s.settle()
+  assert.equal(s.of(0).filter(e => e.kind === 'line').length, 5)
+  assert.match(s.of(0).at(-1)?.text ?? '', /^4 more lines matched/)
+})
+
+test('a regex that hangs is switched off and told, and the other rules go on', async () => {
+  const s = setup([{ on: 'lines', query: '/^(a+)+$/' }, { on: 'lines', level: 'error' }])
+  s.wait()
+  s.say(s.line(`${'a'.repeat(40)}!`), s.line('boom', 'error'))
+  await s.settle()
+  assert.deepEqual(s.of(0).map(e => e.kind), ['note', 'line'])
+  s.wait()
+  const started = performance.now()
+  s.say(s.line(`${'a'.repeat(40)}!`))
+  assert.ok(performance.now() - started < 200)
+})
+
+test('rules are read strictly and said in words', () => {
+  assert.deepEqual(readRules([{ on: 'digest' }, { on: 'lines', level: 'error', query: ' x ' }]), [{ on: 'digest', everyMins: 15 }, { on: 'lines', level: 'error', query: 'x' }])
+  assert.deepEqual(readRules([{ on: 'lines', level: 'error', query: 'refund' }, { on: 'digest', everyMins: 30, fields: ['ms'] }, { on: 'daily', at: '02:05' }]).map(sayRule), ['errors matching refund', 'a digest every 30 minutes, with ms', 'every day at 02:05'])
+  for (const bad of [null, [], [{}], [{ on: 'lines', level: 'loud' }], [{ on: 'digest', everyMins: 1 }], [{ on: 'digest', fields: ['a', 'b', 'c', 'd'] }], Array(11).fill({ on: 'pods' })]) assert.throws(() => readRules(bad), RuleError)
+})
