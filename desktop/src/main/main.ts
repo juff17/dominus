@@ -1,7 +1,7 @@
-import { mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs'
 import { dirname, isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { BrowserWindow, app, clipboard, ipcMain, shell } from 'electron'
+import { BrowserWindow, ClipboardItem, app, clipboard, ipcMain, shell } from 'electron'
 import { file } from '../../../backend/core/contract.ts'
 import { errCode, errorMessage, logger } from '../../../backend/core/log.ts'
 import { type Backend, type Target, backendOf, defaultAppName, editorTarget, folderTarget, openOrFocus, pageTarget } from '../../../backend/core/windows.ts'
@@ -163,6 +163,16 @@ ipcMain.handle('open:path', async (_e, path: unknown) => {
   if (why) log.warn('folder not opened', { path, err: why })
   return why
 })
+ipcMain.handle('open:reveal', async (_e, path: unknown) => {
+  if (!isPath(path)) return 'not a path'
+  if (!existsSync(path)) {
+    log.warn('file not shown in its folder', { path, err: 'missing' })
+    return 'That file is gone.'
+  }
+  shell.showItemInFolder(path)
+  log.info('file shown in its folder', { path })
+  return shown(folderTarget(dirname(path), await defaultAppName('inode/directory')), async () => '')
+})
 async function openUrl(url: string): Promise<string> {
   return shown(pageTarget(url, await defaultAppName('x-scheme-handler/https')), async () => {
     try {
@@ -206,6 +216,19 @@ ipcMain.handle('app:restart', () => runCli(['restart']))
 
 ipcMain.on('clipboard:write', (_e, text: unknown) => {
   if (typeof text === 'string' && text.length <= 1_000_000) clipboard.writeText(text)
+})
+
+const MAX_IMAGE_BYTES = 64 * 1024 * 1024
+ipcMain.handle('clipboard:image', async (_e, png: unknown) => {
+  if (!(png instanceof Uint8Array) || png.length > MAX_IMAGE_BYTES) return 'not a picture'
+  try {
+    await clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })])
+    log.info('picture copied', { bytes: png.length })
+    return ''
+  } catch (err) {
+    log.warn('picture not copied', { err: errorMessage(err) })
+    return errorMessage(err)
+  }
 })
 
 const first = app.requestSingleInstanceLock()

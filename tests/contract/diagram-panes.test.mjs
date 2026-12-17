@@ -37,6 +37,11 @@ test('the mod writes pane files in the folder dominusd reads', () => {
   assert.equal(MOD.panes, READER.panes)
 })
 
+test('dominusd knows the files the mod leaves when a session ends', () => {
+  const [ended] = match(read('plugins', 'diagram-pane', 'hooks', 'pane.tsx'), /const endedFile = [^=]+=> `\$\{panes\}\/(ended-)\$\{name\}\.json`/, 'the mod’s ended file')
+  assert.match(read('backend', 'services', 'diagrams.ts'), new RegExp(`isEndedFile = .*\\^${ended}`))
+})
+
 test('the mod and dominusd name a tmux pane’s file and a job’s file alike', () => {
   assert.equal(MOD.tmux, READER.tmux)
   assert.equal(MOD.job, READER.job)

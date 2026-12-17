@@ -289,6 +289,28 @@ test('when the session exits its pane file goes', async ($, on) => {
   expect(ran).toContainEqual(['rm', '-rf', PANE_FILE, PANE_FILE.replace(/\.json$/, '.closed')])
 })
 
+const ENDED_FILE = `${CACHE}/panes/ended-sess-1.json`
+
+for (const reason of ['prompt_input_exit', 'clear'])
+  test(`a session that ends with ${reason} leaves its diagrams for dominusd to keep`, async ($, on) => {
+    const { written } = fakeRenders(on, { tmux: true })
+
+    await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+    await show($, 'Loop')
+    await $.session.end({ reason } as never)
+    const state = JSON.parse(written[ENDED_FILE]!)
+    expect(state.session).toBe('sess-1')
+    expect(state.diagrams.map((d: { title: string }) => d.title)).toEqual(['Loop'])
+  })
+
+test('a session that drew nothing leaves nothing to keep', async ($, on) => {
+  const { written } = fakeRenders(on, { tmux: true })
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.session.end({ reason: 'prompt_input_exit' } as never)
+  expect(written[ENDED_FILE]).toBeUndefined()
+})
+
 test('after a /clear the pane file names no session: the next one takes it, and removes it at exit', async ($, on) => {
   const { ran, written, setSession } = fakeRenders(on, { tmux: true })
 
@@ -349,13 +371,14 @@ test('a job keeps its file when its session ends', async ($, on) => {
   expect(ran).not.toContainEqual(['rm', '-f', JOB_FILE])
 })
 
-test('a job drops the files of jobs that are gone, and no tab files', async ($, on) => {
+test('a job hands over the files of jobs that are gone, and no tab files', async ($, on) => {
   const listed = ['job-ab12cd34.json', 'job-old.json', 'ghostty-5.json']
   const { ran } = fakeRenders(on, { job: true, listed, jobs: ['ab12cd34'] })
 
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  expect(ran.filter(argv => argv[0] === 'mv' && argv[2]?.includes('/job-'))).toEqual([['mv', '-fT', `${CACHE}/panes/job-old.json`, `${CACHE}/panes/ended-job-old.json`]])
   const removed = ran.filter(argv => argv[0] === 'rm' && argv[2] !== SCRATCH).map(argv => argv[2])
-  expect(removed).toEqual(['/home/test/.cache/claude-diagram-pane/panes/job-old.json'])
+  expect(removed).toEqual([`${CACHE}/panes/job-old.closed`])
 })
 
 test('boxes are drawn without the neo look’s light drop shadow', async ($, on) => {

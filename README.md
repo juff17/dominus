@@ -347,6 +347,8 @@ copy one into your own plugin or `~/.claude/skills/` and change it there.
     SVG as is.
   - With no Electron, the plugin says it can't draw and gives the agent the source to show in a
     fence.
+  - dominusd keeps a copy of each one in `~/.local/state/agent-hub/diagrams/<session>/`, so it
+    outlives its session. Settings › Agents can remove them when the session closes instead.
 
 ### What's on disk
 

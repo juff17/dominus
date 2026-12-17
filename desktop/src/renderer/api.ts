@@ -280,7 +280,7 @@ function covers(key: string, path: string): boolean {
   return p.length >= k.length && k.every((seg, i) => (seg === '*' ? p[i] !== '' : seg === p[i]))
 }
 
-export function revOf(path: string | null, revs: Record<string, string> | undefined): string {
+function revOf(path: string | null, revs: Record<string, string> | undefined): string {
   if (!path || !revs) return ''
   const bare = path.split('?')[0]
   return Object.entries(revs)

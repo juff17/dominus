@@ -21,6 +21,7 @@ import { BOUND_ROUTES, MINTABLE, type Scope, type Tokens, isScope, tokens } from
 import { CALLER_HEADER, callerOf, callerSnapshot } from './caller.ts'
 import { type Once, idempotency } from './idempotency.ts'
 import { type Reply, type Route, Problem, eventStream, invalid, matchRoute, none, objectBody, ok, problemReply, requestOf, route, send, str, strings } from './http.ts'
+import { type Diagrams, diagramRoutes, openDiagrams } from './diagrams.ts'
 import { mediaRoutes, sweepPasted } from './media.ts'
 import { loginRoutes, openLogins } from './logins.ts'
 import { monitorRoutes, openMonitors } from './monitors.ts'
@@ -45,7 +46,7 @@ const START_LOCK_MS = 8000
 
 const log = logger('dominusd')
 
-export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx)): Route[] {
+export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ctx), diagrams: Diagrams = openDiagrams(ctx, past)): Route[] {
   const monitors = openMonitors(ctx)
   const tickets = openTickets(ctx)
   const drafts = openDrafts(ctx, tickets)
@@ -92,6 +93,7 @@ export function routes(ctx: Context, tok: Tokens, past: History = openHistory(ct
     ...settingsRoutes(ctx),
     ...automationRoutes(ctx, { hosts: () => monitors.data.hosts, clones: () => monitors.data.checkouts, board: () => tickets.m.board }),
     ...mediaRoutes(ctx),
+    ...diagramRoutes(ctx, diagrams),
     ...noteRoutes(ctx),
     ...historyRoutes(ctx, past, { approved, links: () => tickets.m.links, hosts: () => monitors.data.hosts, ticketUrl: tickets.svc.url }),
   ]
@@ -259,6 +261,7 @@ async function main(): Promise<void> {
   let ctx: Context
   let tok: Tokens
   let past: History
+  let diagrams: Diagrams
   const requests = inflight()
   let server: Server
   let lastUsed = Date.now()
@@ -279,7 +282,8 @@ async function main(): Promise<void> {
     ctx = createContext(log)
     tok = tokens()
     past = openHistory(ctx)
-    server = createServer(handler(ctx, routes(ctx, tok, past), touch, tok, idempotency(), requests))
+    diagrams = openDiagrams(ctx, past)
+    server = createServer(handler(ctx, routes(ctx, tok, past, diagrams), touch, tok, idempotency(), requests))
     await listen(server, sock)
   } finally {
     starting()
@@ -291,7 +295,10 @@ async function main(): Promise<void> {
   }
   const agentd = createAgentd({ review: reviewChecker({ dir: VIEWED }), onState: state => ctx.setState(state), onStep: at => ctx.stepped(at), onJobs: jobs => past.record(jobs) })
   const ticks = ticker(stepper(agentd))
-  const publish = setInterval(() => ctx.publish(), PUBLISH_MS)
+  const publish = setInterval(() => {
+    diagrams.sync()
+    ctx.publish()
+  }, PUBLISH_MS)
   log.info('started', { pid: process.pid, path: sock, stay })
 
   let stopping = false

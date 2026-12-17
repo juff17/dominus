@@ -564,11 +564,34 @@ paths:
               schema: { $ref: '#/components/schemas/TranscriptPage' }
         '404': { $ref: '#/components/responses/Problem' }
 
+  /v1/diagrams:
+    get:
+      operationId: listDiagrams
+      x-scope: read
+      summary: Every diagram agents drew, by session, those of closed sessions too
+      description: |
+        Open sessions come first, in the Board's order, then closed ones, the
+        last drawn first. With Settings' diagrams.removeOnClose on, closed
+        sessions are left out.
+      tags: [Media]
+      responses:
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '200':
+          description: The sessions that hold a diagram
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [sessions]
+                properties:
+                  sessions: { type: array, items: { $ref: '#/components/schemas/DiagramSession' } }
+
   /v1/agents/{agentId}/diagrams:
     get:
       operationId: listAgentDiagrams
       x-scope: read
-      summary: The diagrams the agent drew in the diagram pane
+      summary: The diagrams the agent drew, also after its session closed
       tags: [Media]
       parameters: [{ $ref: '#/components/parameters/AgentId' }]
       responses:
@@ -589,8 +612,8 @@ paths:
     delete:
       operationId: closeDiagram
       x-scope: act
-      summary: Close a diagram, as the desktop app's Diagrams does
-      description: It leaves the agent's list everywhere (the app, the pane); its picture stays on disk.
+      summary: Remove a diagram for good, as the desktop app's Diagrams does
+      description: Dominus deletes its copy and never lists the diagram again, even when its session is reopened.
       tags: [Media]
       parameters:
         - { $ref: '#/components/parameters/AgentId' }
@@ -598,7 +621,7 @@ paths:
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
         '403': { $ref: '#/components/responses/Forbidden' }
-        '204': { description: Closed }
+        '204': { description: Removed }
         '404': { $ref: '#/components/responses/Problem' }
 
   /v1/agents/{agentId}/diagrams/{diagramId}/source:
@@ -2782,7 +2805,7 @@ components:
           description: |
             A version of each resource a client fetches apart from the snapshot
             (todos, repos, settings, PRs, pipelines, monitors, tickets,
-            proposals, an agent's diagrams), keyed by its path, where * stands for one path
+            proposals, diagrams), keyed by its path, where * stands for one path
             segment. When a resource's version changes, whoever changed it, a
             client holding it (or anything under its path) fetches it again.
 
@@ -3450,6 +3473,17 @@ components:
         width: { type: number }
         height: { type: number }
         kind: { type: string, enum: [mermaid, svg], description: "What the source is; missing when the pane that drew it predates sources" }
+        path: { type: string, description: The picture's file; empty when it's gone }
+
+    DiagramSession:
+      type: object
+      required: [id, title, isOpen, isInHistory, diagrams]
+      properties:
+        id: { type: string, description: The session's agent id }
+        title: { type: string }
+        isOpen: { type: boolean, description: False once the session closed }
+        isInHistory: { type: boolean, description: Whether a closed session is still in History }
+        diagrams: { type: array, items: { $ref: '#/components/schemas/Diagram' } }
 
     PrMonitorRequest:
       type: object

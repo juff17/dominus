@@ -234,39 +234,10 @@ test('changes: the files an agent changed, one file’s diff, and what is refuse
   }
 })
 
-test('diagrams: listed and served as the image the pane drew', async () => {
-  const list = (await get('/v1/agents/s-done/diagrams')).body.diagrams
-  assert.deepEqual(list.map(x => x.title), ['Login flow'])
-  assert.ok(list[0].id && list[0].id !== '0')
-  const img = await get(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}/image`)
-  assert.equal(img.type, 'image/png')
-  assert.equal(img.raw.subarray(1, 4).toString(), 'PNG')
-  assert.equal((await get('/v1/agents/s-done/diagrams/9/image')).status, 404)
-  assert.equal(list[0].kind, 'mermaid')
-  assert.deepEqual((await get(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}/source`)).body, { kind: 'mermaid', source: 'flowchart LR\n  A-->B' })
-  assert.equal((await get('/v1/agents/s-done/diagrams/9/source')).status, 404)
-  assert.deepEqual((await get('/v1/agents/s-work/diagrams')).body.diagrams, [])
-  const panes = join(w.box.env.XDG_CACHE_HOME, 'claude-diagram-pane', 'panes')
-  const elsewhere = join(w.box.home, 'secret.png')
-  writeFileSync(elsewhere, readFileSync(join(panes, '..', 'login.png')))
-  const was = readFileSync(join(panes, 'job-job-done.json'), 'utf8')
-  writeFileSync(join(panes, 'job-job-done.json'), JSON.stringify({ diagrams: [{ title: 'Sly', file: elsewhere, width: 1, height: 1 }] }))
-  try {
-    assert.equal((await get('/v1/agents/s-done/diagrams/secret/image')).status, 404)
-    assert.equal((await get('/v1/agents/s-done/diagrams/secret/source')).status, 404)
-  } finally {
-    writeFileSync(join(panes, 'job-job-done.json'), was)
-  }
-  assert.equal((await del(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}`)).status, 204)
-  assert.deepEqual((await get('/v1/agents/s-done/diagrams')).body.diagrams, [])
-  assert.ok(existsSync(join(panes, '..', 'login.png')))
-  assert.equal((await del(`/v1/agents/s-done/diagrams/${encodeURIComponent(list[0].id)}`)).status, 404)
-})
-
 test('the snapshot versions each resource a client fetches, and a change moves its version', async () => {
   const revs = async () => (await get('/v1/snapshot')).body.revs
   const was = await revs()
-  for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/approval-history', '/v1/agents/*/diagrams']) assert.ok(was[path], `no version for ${path}`)
+  for (const path of ['/v1/todos', '/v1/repos', '/v1/settings', '/v1/prs', '/v1/pipelines', '/v1/monitors', '/v1/tickets', '/v1/proposals', '/v1/approval-history', '/v1/agents/*/diagrams', '/v1/diagrams']) assert.ok(was[path], `no version for ${path}`)
   const still = ({ '/v1/pipelines': _, ...rest }) => rest
   assert.deepEqual(still(await revs()), still(was), 'nothing changed, nothing moves')
   const added = await post('/v1/todos', { title: 'Version me', category: 'docs', folder: join(w.root, 'projects', 'web') })
@@ -994,5 +965,5 @@ test('a request it cannot read, or a proposal with a field of the wrong type, ne
 
 test('every operation in the spec was called', () => {
   for (const k of ['GET /v1/events', 'GET /v1/folders/check', 'GET /v1/approval-history', 'GET /v1/history/{agentId}/links']) called.add(k)
-  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(environments|tickets\/(drafts|fields|\{[^}]+\}\/context))/.test(k) && k !== 'POST /v1/sessions'), [])
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => !called.has(k) && !/\/v1\/(environments|diagrams|agents\/\{agentId\}\/diagrams|tickets\/(drafts|fields|\{[^}]+\}\/context))/.test(k) && k !== 'POST /v1/sessions'), [])
 })

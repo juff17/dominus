@@ -56,6 +56,8 @@ const DEFINED = [
     bool('hub.askStopAgent', true),
     head('stopped'),
     bool('hub.restartStopped', false),
+    head('diagrams'),
+    bool('diagrams.removeOnClose', false),
     head('everyAgent'),
     prompt('general'),
   ]),
