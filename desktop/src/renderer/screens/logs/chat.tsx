@@ -83,7 +83,7 @@ const MIN_H = 140
 const DEFAULT_H = 260
 const heightOf = (key: string): number => Number(localStorage.getItem(`dominus.logs.${key}.height`)) || DEFAULT_H
 
-export function Drawer({ name, isOpen, onToggle, last, children, id, dot }: { name: string; isOpen: boolean; onToggle: () => void; last: string; children: preact.ComponentChildren; id: string; dot?: string }) {
+function Drawer({ name, isOpen, onToggle, last, children, id, dot }: { name: string; isOpen: boolean; onToggle: () => void; last: string; children: preact.ComponentChildren; id: string; dot?: string }) {
   const [height, setHeight] = useState(() => heightOf(id))
   const me = useRef<HTMLElement>(null)
   const size = (h: number) => {
@@ -120,10 +120,8 @@ export function Drawer({ name, isOpen, onToggle, last, children, id, dot }: { na
         <Icon d={ICON.up} size={13} width={2.2} />
       </button>
       <section ref={me} class="log-chat" aria-label={name} hidden={!isOpen} style={{ height }}>
-        {/* biome-ignore lint/a11y/useSemanticElements: a splitter: WAI-ARIA's separator role with a value */}
-        <div
+        <hr
           class="log-grip"
-          role="separator"
           aria-orientation="horizontal"
           aria-label="Resize the chat"
           aria-valuenow={height}

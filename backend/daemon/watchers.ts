@@ -10,8 +10,8 @@ import { placeOf } from './logs-ask.ts'
 const ME = 'me'
 const MOST_REPORTS = 200
 
-export const watcherView = (x: WatcherView) => ({ ...x, wakeSays: x.wakeOn.map(sayRule) })
-export const reportView = ({ note: _, ...r }: Report) => r
+const watcherView = (x: WatcherView) => ({ ...x, wakeSays: x.wakeOn.map(sayRule) })
+const reportView = ({ note: _, ...r }: Report) => r
 
 function atMost(o: Record<string, unknown>, key: string, most: number, required = false): string | undefined {
   const v = str(o, key, { required })?.trim()

@@ -42,7 +42,7 @@ export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 're
 
 export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
 export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
-export type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: 'logs'; role: LogsRole; name: string; command?: string; hook?: string }
+type LogsSpec = Pick<SpecBase, 'cwd' | 'model' | 'effort' | 'prompt'> & { kind: 'logs'; role: LogsRole; name: string; command?: string; hook?: string }
 type AgentSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 export type LaunchSpec = AgentSpec | LogsSpec
 

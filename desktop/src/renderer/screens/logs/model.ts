@@ -207,7 +207,6 @@ export const nameOf = (seg: string): string => (seg === '_other' ? 'other contai
 export const isLocal = (path: readonly string[]): boolean => path[0] === 'local'
 export const serviceDepth = (path: readonly string[]): number => (isLocal(path) ? 2 : 3)
 export const isReadable = (path: readonly string[]): boolean => path.length >= serviceDepth(path)
-export const podsDepth = 3
 export const serviceName = (path: readonly string[]): string => nameOf(path[Math.min(path.length, 3) - 1] ?? '')
 
 const PODS = ['#86afe2', '#bb9ee2', '#e6d27c', '#8fd3ea', '#eaa6d0', '#9fd68a', '#d9a679', '#8aa59d']

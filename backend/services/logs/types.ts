@@ -1,5 +1,3 @@
-import type { LogLine } from '../../core/logline.ts'
-
 export type Tone = 'ok' | 'warn' | 'bad' | 'off'
 
 export type Choice = { id: string; path: string; name: string; sub: string; meta: string; tone: Tone; isOpenable: boolean; isReadable: boolean }
@@ -49,5 +47,3 @@ export type Sink = {
   status: (s: Status) => void
   problem: (why: string | null) => void
 }
-
-export type { LogLine }

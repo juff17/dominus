@@ -7,7 +7,7 @@ import { Cursor, readStamp } from './stamp.ts'
 import type { Origin, Sink, Status } from './types.ts'
 import type { LogWorld } from './world.ts'
 
-export const KEPT = 5000
+const KEPT = 5000
 const SLACK = 500
 const LONGEST = 8192
 const FIRST_LINES = 2000
@@ -16,12 +16,12 @@ const REF_CHARS = 8
 const ESCAPES = /\x1b\[[0-9;?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 const CONTROLS = /[\x00-\x08\x0b-\x1f\x7f-\x9f]/g
 
-export const cleanText = (raw: string): string => {
+const cleanText = (raw: string): string => {
   const s = raw.replace(ESCAPES, '').replace(CONTROLS, '').trimEnd()
   return s.length > LONGEST ? `${s.slice(0, LONGEST)}… (${s.length - LONGEST} more characters)` : s
 }
 
-export const refOf = (place: string, stamp: string, text: string, n: number): string => {
+const refOf = (place: string, stamp: string, text: string, n: number): string => {
   const hash = createHash('sha1').update(`${place}\n${stamp}\n${text}\n${n}`).digest()
   return `L${(hash.readBigUInt64BE(0) % 36n ** BigInt(REF_CHARS)).toString(36).padStart(REF_CHARS, '0')}`
 }

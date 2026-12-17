@@ -1,7 +1,7 @@
 export const LOCAL = 'local'
 export const LOOSE = '_other'
 
-export type SourceId = 'docker' | 'kubernetes'
+type SourceId = 'docker' | 'kubernetes'
 export type Place = { source: SourceId; path: readonly string[] }
 
 export class PlaceError extends Error {
@@ -13,13 +13,13 @@ export class PlaceError extends Error {
 
 const KINDS = { deployment: 'deployment', statefulset: 'statefulset', daemonset: 'daemonset', cronjob: 'cronjob', job: 'job' } as const
 export type Kind = keyof typeof KINDS
-export const isKind = (s: string): s is Kind => Object.hasOwn(KINDS, s)
+const isKind = (s: string): s is Kind => Object.hasOwn(KINDS, s)
 
 const LEVEL_NAMES: Record<SourceId, readonly string[]> = {
   docker: ['Where', 'Project', 'Service', 'Container'],
   kubernetes: ['Where', 'Namespace', 'Workload', 'Pod', 'Container'],
 }
-export const SERVICE_DEPTH: Record<SourceId, number> = { docker: 2, kubernetes: 3 }
+const SERVICE_DEPTH: Record<SourceId, number> = { docker: 2, kubernetes: 3 }
 
 const CONTEXT = /^[^\s-][^\s\p{Cc}]{0,252}$/u
 const KUBE_NAME = /^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?$/

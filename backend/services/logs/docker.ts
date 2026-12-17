@@ -56,7 +56,7 @@ const GROUPS: Record<string, [string, string]> = {
 
 const AGE = /(\d+|an?|less than a) (second|minute|hour|day|week|month|year)/i
 const SECONDS: Record<string, number> = { second: 1, minute: 60, hour: 3600, day: 86_400, week: 604_800, month: 2_592_000, year: 31_536_000 }
-export function ageOf(says: string): number {
+function ageOf(says: string): number {
   const m = AGE.exec(says)
   if (!m) return 0
   return (/^\d+$/.test(m[1] ?? '') ? Number(m[1]) : 1) * (SECONDS[(m[2] ?? '').toLowerCase()] ?? 1)

@@ -128,7 +128,7 @@ const waitCommand = (id: string): string => `${stable(bin('dominus-watch-logs'))
 
 export const notYours = (): Problem => new Problem(403, 'forbidden', 'Only a logs chat or a log watcher can do this')
 
-export function agentPlaces(l: Logs, a: Agent): string[] {
+function agentPlaces(l: Logs, a: Agent): string[] {
   const chat = l.chats.chatOfAgent(a)
   if (chat) return l.chats.placesOnScreen(chat)
   const x = l.watchers.ofAgent(a)

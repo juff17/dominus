@@ -66,7 +66,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
     live.delete(key)
   }
 
-  const list = async (): Promise<Unit[]> => (podName ? [await onePod(w, context, namespace, podName, name)] : pods(w, context, namespace, found as Found))
+  const list = async (): Promise<Unit[]> => (podName ? [await onePod(w, context, namespace, podName, seg)] : pods(w, context, namespace, found as Found))
 
   const tell = async (next: readonly Unit[]) => {
     const was = new Map(units.map(u => [u.pod, u]))

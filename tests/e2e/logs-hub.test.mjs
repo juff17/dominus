@@ -235,6 +235,9 @@ test('search: grouped by message, newest lines kept, with how far back it looked
   await s.stream.settled()
   assert.equal(s.stream.lines.find(l => l.text.startsWith('TimeoutError')).ref, err.lines[0].ref)
   s.close()
+  const short = await hub.search(parsePlace('prod-eu/photocraft/upscale-worker/p8mbb'), ask('timeouterror'))
+  assert.equal(short.total, 1, 'a pod goes by its short name too')
+  await assert.rejects(hub.search(parsePlace('prod-eu/photocraft/upscale-worker/nope1'), ask('')), /no pod nope1/)
   const field = await hub.search(parsePlace('local/photocraft/api'), ask('job.scale>=4'))
   assert.equal(field.total, 1)
   assert.equal((await hub.search(place, ask('', { levels: ['error'] }))).lines[0].level, 'error')
@@ -242,7 +245,7 @@ test('search: grouped by message, newest lines kept, with how far back it looked
 
 test('search: a time range, the run before a restart, and what it says when there is none', async () => {
   const pod = parsePlace(`prod-eu/photocraft/upscale-worker/${P.tq7}`)
-  await assert.rejects(hub.search(pod, ask('', { previous: true })), /no earlier run/)
+  await assert.rejects(hub.search(pod, ask('', { previous: true })), /There is no earlier run/)
   box.podLog(WORKER, P.tq7, 'worker.prev', Date.now() - 5 * MIN, 'worker killed signal=9')
   assert.equal((await hub.search(pod, ask('', { previous: true }))).lines[0].text, 'worker killed signal=9')
   const now = Date.now()

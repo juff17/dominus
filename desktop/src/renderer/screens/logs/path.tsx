@@ -11,7 +11,7 @@ type Level = { name: string; title: string; parent: readonly string[]; isSet: bo
 const LEVELS = { docker: ['Where', 'Project', 'Service', 'Container'], kube: ['Where', 'Namespace', 'Workload', 'Pod', 'Container'] }
 const ANY: Record<string, string> = { Service: 'all services', Container: 'all containers', Pod: 'all pods' }
 
-export function levelsOf(path: readonly string[], hasBelow: boolean): Level[] {
+function levelsOf(path: readonly string[], hasBelow: boolean): Level[] {
   const names = isLocal(path) ? LEVELS.docker : LEVELS.kube
   const set = path.map((seg, i): Level => ({ name: nameOf(seg), title: names[i] ?? '', parent: path.slice(0, i), isSet: true }))
   const next = names[path.length]
@@ -70,7 +70,7 @@ export function Path({ path, status, onPick, open, onOpen }: { path: readonly st
                 onOpen={o => onOpen(o ? -1 : null)}
                 button={({ isOpen, toggle }) => (
                   <>
-                    <button type="button" class="log-seg" aria-label={`Levels in between: ${between.map(x => x.name).join(', ')}`} aria-expanded={isOpen} onClick={toggle}>
+                    <button type="button" class="log-seg rest" aria-label={`Levels in between: ${between.map(x => x.name).join(', ')}`} aria-expanded={isOpen} onClick={toggle}>
                       …
                     </button>
                     <span class="log-slash">/</span>

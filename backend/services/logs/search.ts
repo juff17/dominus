@@ -45,11 +45,6 @@ export function filterLines(lines: readonly LogLine[], query: Query, levels: rea
   }
 }
 
-export function withFolded(all: readonly LogLine[], hits: readonly LogLine[]): LogLine[] {
-  const heads = new Set(hits.map(l => l.head ?? l.ref))
-  return all.filter(l => heads.has(l.head ?? l.ref))
-}
-
 export function groupLines(lines: readonly LogLine[]): LineGroup[] {
   const by = new Map<string, LineGroup>()
   for (const l of lines) {
@@ -92,7 +87,7 @@ async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'pr
   await allowed(w, context)
   const name = nameOf(seg)
   const f = podName ? null : await workload(w, context, namespace, seg)
-  const units = f ? await pods(w, context, namespace, f) : [await onePod(w, context, namespace, podName ?? '', name)]
+  const units = f ? await pods(w, context, namespace, f) : [await onePod(w, context, namespace, podName ?? '', seg)]
   const chosen = chooseFollowed(units)
   if (!chosen.length) throw new LogProblem(units.length ? 'None of its pods has started yet' : 'It has no pods right now')
   const read: Job['read'] = line => {
@@ -157,7 +152,7 @@ async function readAll(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 
     }
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, work))
-  if (!raws.length && said && !budget.isOut) throw new LogProblem(ask.previous && /previous terminated container/.test(said) ? 'No container here has restarted, so there is no earlier run' : lastLine(said).replace(/^error: /i, ''))
+  if (!raws.length && said && !budget.isOut) throw new LogProblem(ask.previous && /previous terminated container/.test(said) ? 'There is no earlier run to read: kubectl keeps only the one before the last restart' : lastLine(said).replace(/^error: /i, ''))
   raws.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
   const why = budget.isOut ? (budget.bytes < 0 ? 'It stopped at 20 MB' : `It stopped after ${Math.round(w.timing.search / 1000)} seconds`) : null
   return { lines: raws.map(r => r.line), plan: p, isCut: budget.isOut, why }

@@ -38,7 +38,7 @@ The command costs nothing while it waits. Don't read its output until you are to
 
 Call list_reports before you report. If an open report has the same cause, use sameAs. If things changed, replace your own earlier report.
 
-In a report, the title says what happened, in plain words. why gives the cause and who it affects. next is one suggestion, or nothing. Cite the lines that prove it by ref. Never report what you only suspect without saying so.
+In a report, the title says what happened, in plain words. why gives the cause and who it affects, in two short sentences. next is one suggestion, or nothing. Cite the lines that prove it by ref. Never report what you only suspect without saying so.
 
 The user may write to you here to change what you watch. Change it with update_watch, and answer in one sentence.
 

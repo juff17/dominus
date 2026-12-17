@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact'
-import { useLayoutEffect, useRef, useState } from 'preact/hooks'
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks'
 
 const OVERSCAN = 400
 const NEAR = 24
@@ -122,6 +122,27 @@ export function VirtualList<T extends { key: string }>({ rows, estimate, childre
     }
   })
 
+  useEffect(() => {
+    const el = box.current
+    if (!el) return
+    const textOf = (e: MouseEvent) => {
+      const t = e.target as HTMLElement
+      return t.closest('button') ? null : t.closest('.log-text')
+    }
+    const down = (e: MouseEvent) => e.shiftKey && textOf(e) && e.preventDefault()
+    const click = (e: MouseEvent) => {
+      const text = textOf(e)
+      if (!text || (!e.shiftKey && window.getSelection()?.toString())) return
+      text.parentElement?.querySelector('.log-add')?.dispatchEvent(new MouseEvent('click', { shiftKey: e.shiftKey }))
+    }
+    el.addEventListener('mousedown', down)
+    el.addEventListener('click', click)
+    return () => {
+      el.removeEventListener('mousedown', down)
+      el.removeEventListener('click', click)
+    }
+  }, [])
+
   const onScroll = () => {
     const el = box.current
     if (!el) return
@@ -132,8 +153,7 @@ export function VirtualList<T extends { key: string }>({ rows, estimate, childre
   }
 
   return (
-    // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrolling log needs focus to scroll with the keyboard
-    <div ref={box} class="vlist" role="log" aria-live="off" aria-label={label} tabIndex={0} onScroll={onScroll}>
+    <div ref={box} class="vlist" role="log" aria-live="off" aria-label={label} onScroll={onScroll}>
       <div style={{ position: 'relative', height: total }}>
         {head && <div style={{ height: HEAD, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{head}</div>}
         <div ref={inner} style={{ position: 'absolute', top: 0, left: 0, right: 0, transform: `translateY(${offsets[first] ?? 0}px)` }}>

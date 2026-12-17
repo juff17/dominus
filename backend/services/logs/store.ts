@@ -59,7 +59,7 @@ export function collection<T extends { id: string }>(file: string, parse: (v: Re
   }
 }
 
-export function lineOf(v: unknown): LogLine | null {
+function lineOf(v: unknown): LogLine | null {
   if (!isRecord(v) || typeof v.ref !== 'string' || typeof v.text !== 'string') return null
   return {
     ref: v.ref,

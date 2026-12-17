@@ -13,7 +13,7 @@ export const MOST_FOLLOWED = 50
 
 const config = (w: Pick<LogWorld, 'kubeconfig'>): string[] => (w.kubeconfig() ? [`--kubeconfig=${w.kubeconfig()}`] : [])
 
-export const kubectl = (w: Pick<LogWorld, 'kubeconfig'>, context: string, namespace: string | null, ...rest: string[]): string[] => ['kubectl', ...config(w), `--context=${context}`, ...(namespace ? [`--namespace=${namespace}`] : []), ...rest]
+const kubectl = (w: Pick<LogWorld, 'kubeconfig'>, context: string, namespace: string | null, ...rest: string[]): string[] => ['kubectl', ...config(w), `--context=${context}`, ...(namespace ? [`--namespace=${namespace}`] : []), ...rest]
 
 function failure(err: string, code: string | undefined, context: string): LogProblem {
   const said = lastLine(err).replace(/^error: /i, '')
@@ -215,11 +215,14 @@ export async function pods(w: World, context: string, namespace: string, f: Pick
   return readPods(out, f.name)
 }
 
-export async function onePod(w: World, context: string, namespace: string, pod: string, workloadName: string): Promise<Unit> {
+export async function onePod(w: World, context: string, namespace: string, pod: string, seg: string): Promise<Unit> {
   const out = await get(w, context, namespace, ['pods', pod, '--ignore-not-found'])
-  const [unit] = readPods(out, workloadName)
-  if (!unit) throw new LogProblem(`${context} has no pod ${pod} in ${namespace}`)
-  return unit
+  const [unit] = readPods(out, nameOf(seg))
+  if (unit) return unit
+  const siblings = await pods(w, context, namespace, await workload(w, context, namespace, seg)).catch(() => [])
+  const named = siblings.filter(u => u.short === pod)
+  if (named.length === 1 && named[0]) return named[0]
+  throw new LogProblem(`${context} has no pod ${pod} in ${namespace}`)
 }
 
 const CONTAINERS = '{range .spec.initContainers[*]}{.name}{"\\tinit\\n"}{end}{range .spec.containers[*]}{.name}{"\\t\\n"}{end}'
@@ -318,4 +321,3 @@ export function kubeStatus(place: Place, f: Found | null, units: readonly Unit[]
 }
 
 export const workloadSegment = (x: Pick<Workload, 'kind' | 'name'>): string => kindSegment(x.kind, x.name)
-export { nameOf }

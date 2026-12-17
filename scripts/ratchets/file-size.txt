@@ -1,9 +1,9 @@
 backend/services/proposals/babysit.ts 534
 backend/services/tickets/service.ts 506
-backend/services/watchers/logs.ts 718
+backend/services/watchers/logs.ts 705
 backend/services/watchers/pr.ts 705
 desktop/src/renderer/screens/approvals.tsx 632
-desktop/src/renderer/screens/monitors.tsx 691
-desktop/tests/app.test.mjs 852
+desktop/src/renderer/screens/monitors.tsx 564
+desktop/tests/app.test.mjs 840
 plugins/dominus/lib/ts/approval-guard.ts 896
-tests/e2e/api.test.mjs 900
+tests/e2e/api.test.mjs 888

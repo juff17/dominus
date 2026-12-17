@@ -2,7 +2,7 @@ import type { Logger } from '../../core/log.ts'
 import type { Runner } from '../../core/proc.ts'
 import type { Streaming } from '../watchers/logs.ts'
 
-export type StartStream = (cmd: readonly string[], onLine: (line: string) => void) => Streaming
+type StartStream = (cmd: readonly string[], onLine: (line: string) => void) => Streaming
 
 export type LogWorld = {
   run: Runner

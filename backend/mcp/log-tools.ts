@@ -24,7 +24,7 @@ const ANSWER_MOST = 24_000
 
 type Searched = { places: string[]; problems: { place: string; problem: string }[]; total: number; groups: LineGroup[]; lines: LogLine[]; reach: number | null; searched: { n: number; of: number }; isCut: boolean; why: string | null }
 
-export function searchText(r: Searched, now: number): string {
+function searchText(r: Searched, now: number): string {
   const head = [
     `${r.total} line${r.total === 1 ? '' : 's'} in ${r.places.join(', ')}${r.searched.of > r.searched.n ? ` (searched ${r.searched.n} of ${r.searched.of} containers: name a pod to search it)` : ''}. Times are ${zone(new Date(now))}.`,
     ...(r.reach ? [`The logs go back to ${when(r.reach, now)}.`] : []),
@@ -38,7 +38,7 @@ export function searchText(r: Searched, now: number): string {
   return [...head, fenced([...groups, ...lines].join('\n'))].join('\n')
 }
 
-export function statusReply(r: { inside: Choices | null; details: Details | null; reach: number | null }, now: number): string {
+function statusReply(r: { inside: Choices | null; details: Details | null; reach: number | null }, now: number): string {
   if (r.inside) {
     const list = r.inside.choices.map(c => `  ${c.path}${c.sub ? ` (${c.sub})` : ''}${c.meta ? `: ${c.meta}` : ''}`)
     return [r.inside.path ? `Inside ${r.inside.path}:` : 'Places to read logs from:', ...(list.length ? list : ['  nothing']), ...(r.inside.problem ? [`Problem: ${r.inside.problem}`] : [])].join('\n')
@@ -55,7 +55,7 @@ export function statusReply(r: { inside: Choices | null; details: Details | null
   ].join('\n')
 }
 
-export function reportsText(list: readonly Report[], now: number): string {
+function reportsText(list: readonly Report[], now: number): string {
   if (!list.length) return 'No open reports.'
   return list.map(r => `${r.id} ${when(r.at, now)} ${r.kind} by ${r.watcher}: ${r.title}${r.services.length ? ` (${r.services.join(', ')})` : ''}${r.sameAs ? ` same as ${r.sameAs}` : ''}`).join('\n')
 }
@@ -150,7 +150,7 @@ export const LOG_TOOLS: readonly Tool[] = [
       {
         kind: prop('needs_you: the user should act. worth_knowing: it can wait. all_fine: only if the user asked to be told', { enum: ['needs_you', 'worth_knowing', 'all_fine'] }),
         title: prop('What happened, 80 characters at most', { maxLength: 80 }),
-        why: prop('The cause and who it affects, 400 characters at most', { maxLength: 400 }),
+        why: prop('The cause and who it affects, in two short sentences: 400 characters at most', { maxLength: 400 }),
         next: prop('One suggestion, 160 characters at most', { maxLength: 160 }),
         lines: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The refs of the lines that prove it, such as L9f3k2ab4. Leave it out only when no log line shows it' },
         services: { type: 'array', items: { type: 'string' }, maxItems: 10, description: 'The places it is about; left out, what you read' },

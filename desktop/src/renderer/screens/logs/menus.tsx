@@ -189,15 +189,14 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
   }
   return (
     <div class="log-fields">
-      {/* biome-ignore lint/a11y/useSemanticElements: four toggles read as one group */}
-      <div role="group" aria-label="Levels" class="log-levels">
+      <fieldset aria-label="Levels" class="log-levels">
         {NAMES.map(([id, name, color]) => (
           <button type="button" key={id} aria-pressed={!off.has(id)} onClick={() => onOff(id)}>
             <span class="dot7" style={{ background: color }} />
             {name}
           </button>
         ))}
-      </div>
+      </fieldset>
       <span class="log-cap">Fields in these logs</span>
       <div class="log-list">
         {tree.map(n => node(n, 0))}
@@ -210,7 +209,7 @@ function Fields({ lines, off, onOff, onPick }: { lines: readonly LogLine[]; off:
 const MIN = 60_000
 const local = (ms: number): string => new Date(ms - new Date(ms).getTimezoneOffset() * MIN).toISOString().slice(0, 16)
 
-export const sayTime = (t: PaneTime): string => (t.mode === 'live' ? 'Live' : t.mode === 'previous' ? 'Before the restart' : `${moment(t.from)} to ${t.to ? moment(t.to) : 'now'}`)
+const sayTime = (t: PaneTime): string => (t.mode === 'live' ? 'Live' : t.mode === 'previous' ? 'Before the restart' : `${moment(t.from)} to ${t.to ? moment(t.to) : 'now'}`)
 
 export function Time({ time, onTime, path, status, isOpen, onOpen, onPick }: { time: PaneTime; onTime: (t: PaneTime) => void; path: readonly string[]; status: Status | null; isOpen: boolean; onOpen: (o: boolean) => void; onPick: (path: string[]) => void }) {
   const isLive = time.mode === 'live'
@@ -313,7 +312,7 @@ const UNTIL: readonly [string, string, number][] = [
   ['24h', 'For a day', 1440],
 ]
 
-export type StartWatch = { prompt: string; place: string; selection?: string; until: number | null }
+type StartWatch = { prompt: string; place: string; selection?: string; until: number | null }
 export function WatchForm({ place, from, selection, label, onStarted, isBig = false }: { place: string; from: string; selection?: string; label?: string; onStarted: (id: string) => void; isBig?: boolean }) {
   const [text, setText] = useState(selection ? 'Tell me if this happens again.' : '')
   const [until, setUntil] = useState('stop')

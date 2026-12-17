@@ -18,8 +18,8 @@ const ASK_MS = 700
 
 type SavedChat = { id: string; jobId: string; session: string; startedAt: number }
 export type Selection = { id: string; at: number; lines: LogLine[] }
-export type Said = { by: 'user' | 'agent'; text: string; at: number; via: 'tool' | 'chat' | null }
-export type CommentState = 'waiting' | 'answered' | 'resolved'
+type Said = { by: 'user' | 'agent'; text: string; at: number; via: 'tool' | 'chat' | null }
+type CommentState = 'waiting' | 'answered' | 'resolved'
 export type Comment = { id: string; chatId: string; selection: string; lines: LogLine[]; thread: Said[]; state: CommentState; at: number }
 export type Chat = { id: string; agentId: string | null; jobId: string; state: 'none' | 'running' | 'stopped' }
 export type Turn = { role: 'user' | 'assistant' | 'tool'; text: string; at: number }

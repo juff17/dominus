@@ -1,7 +1,7 @@
 import type { LogLine } from '../../core/logline.ts'
 import { type Container, containers, dockerStatus, found, inPlace, shortOf, toneOf, unitOf, upCount } from './docker.ts'
 import { MOST_FOLLOWED, ageText, allowed, clusterEvents, contexts, kubeStatus, namespaces, onePod, podContainers, pods, workload, workloadSegment, workloads } from './kube.ts'
-import { LOCAL, type Place, PlaceError, childOf, envOf, hasBelow, isReadable, levelOf, nameOf, parsePlace, placeText, sayPath, serviceOf, textOf } from './place.ts'
+import { LOCAL, type Place, PlaceError, childOf, hasBelow, isReadable, levelOf, nameOf, sayPath, textOf } from './place.ts'
 import { type Found, type SearchAsk, earlier, reach, search } from './search.ts'
 import { type Listener, Stream } from './stream.ts'
 import type { Choice, Choices, ClusterEvent, Status, Tone, Unit, UnitGroup } from './types.ts'
@@ -30,7 +30,7 @@ export type LogHub = {
 
 const TONE_RANK: Record<Tone, number> = { bad: 0, warn: 1, ok: 2, off: 3 }
 
-export function groupUnits(units: readonly Unit[], find = '', newest = ''): UnitGroup[] {
+function groupUnits(units: readonly Unit[], find = '', newest = ''): UnitGroup[] {
   const q = find.trim().toLowerCase()
   const by = new Map<string, Unit[]>()
   for (const u of units) if (!q || u.pod.toLowerCase().includes(q)) by.set(u.group, [...(by.get(u.group) ?? []), u])
@@ -196,7 +196,7 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     const [context = '', namespace = '', seg = '', podName] = place.path
     await allowed(w, context)
     const f = podName ? null : await workload(w, context, namespace, seg)
-    const units = f ? await pods(w, context, namespace, f) : [await onePod(w, context, namespace, podName ?? '', nameOf(seg))]
+    const units = f ? await pods(w, context, namespace, f) : [await onePod(w, context, namespace, podName ?? '', seg)]
     const of = units.reduce((n, u) => n + u.containers, 0)
     const status = live ?? kubeStatus(place, f, units, { now, progressAt: f?.progressAt || now, stalledMs: w.timing.stalled, following: of > MOST_FOLLOWED ? { n: MOST_FOLLOWED, of } : null, restarted: null, code: kubeFolder() })
     const troubled = units.filter(u => u.tone === 'bad' || u.tone === 'warn').slice(0, TROUBLED_ASKED)
@@ -239,5 +239,3 @@ export function logHub(w: LogWorld, kubeFolder: () => string | null): LogHub {
     },
   }
 }
-
-export { envOf, parsePlace, placeText, serviceOf }

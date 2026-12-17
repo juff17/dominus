@@ -4,7 +4,7 @@ import { ICON, Icon, autoFocus } from '../../ui.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import type { Query } from '../../../../../backend/core/logline.ts'
 
-export type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
+type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean }
 const DOT: Record<Level, string> = { error: 'var(--red)', warn: 'var(--peach)', info: 'var(--surface2)', debug: 'var(--surface1)' }
 const INK: Record<Level, string> = { error: '#f8b3c0', warn: 'var(--text)', info: 'var(--text)', debug: 'var(--overlay2)' }
 const TONE = { key: '#7d958e', value: '#a9c6e8' } as const
@@ -32,8 +32,6 @@ export type LineActions = {
   isSeveral: boolean
 }
 
-const isSelectingText = (): boolean => (window.getSelection()?.toString().length ?? 0) > 0
-
 export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a: LineActions; isHalf?: boolean }) {
   const l = row.line
   if (row.kind === 'event')
@@ -56,19 +54,14 @@ export function LogRow({ row, a, isHalf = false }: { row: LineRow | EventRow; a:
         {row.isMore ? '' : l.short}
       </span>
       <span class="log-dot" title={l.level} style={{ background: row.isMore ? 'transparent' : DOT[l.level] }} />
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button at the start of the line does the same from the keyboard */}
-      {/* biome-ignore lint/a11y/noStaticElementInteractions: a larger target for that button */}
-      <span class="log-text" onMouseDown={e => e.shiftKey && e.preventDefault()} onClick={e => (e.shiftKey || !isSelectingText()) && a.pick(l, e.shiftKey)}>
+      <span class="log-text">
         <Text line={l} query={a.query} />
         {row.more > 0 && (
           <button
             type="button"
             class="log-more"
             aria-expanded={row.isOpen}
-            onClick={e => {
-              e.stopPropagation()
-              a.toggle(l.ref)
-            }}
+            onClick={() => a.toggle(l.ref)}
           >
             {row.isOpen ? '▾' : '▸'} {row.more} more line{row.more === 1 ? '' : 's'}
           </button>

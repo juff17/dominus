@@ -47,7 +47,7 @@ export function writerSettings(env?: Record<string, string>): string {
 }
 
 const MCP = 'mcp__plugin_dominus_dominus__'
-export const LOGS_TOOLS = {
+const LOGS_TOOLS = {
   chat: ['search_logs', 'service_status', 'answer_comment'],
   watcher: ['search_logs', 'service_status', 'update_watch', 'report', 'list_reports'],
 } as const

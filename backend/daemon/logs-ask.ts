@@ -5,7 +5,7 @@ import { type Found, type SearchAsk, groupLines } from '../services/logs/search.
 import { LogProblem } from '../services/logs/world.ts'
 import { Problem, invalid } from './http.ts'
 
-export const LIMIT_MOST = 5000
+const LIMIT_MOST = 5000
 const QUERY_MOST = 500
 
 export function placeOf(text: string, field = 'place'): Place {

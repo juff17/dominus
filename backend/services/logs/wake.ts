@@ -7,8 +7,8 @@ import type { StreamEvent } from './stream.ts'
 import type { Status } from './types.ts'
 
 export type WakeRule = { on: 'lines'; level?: Level; query?: string } | { on: 'pods' } | { on: 'digest'; everyMins: number; fields?: string[] } | { on: 'daily'; at: string }
-export const RULE_KINDS = ['lines', 'pods', 'digest', 'daily'] as const
-export const MOST_RULES = 10
+const RULE_KINDS = ['lines', 'pods', 'digest', 'daily'] as const
+const MOST_RULES = 10
 export const MOST_READS = 12
 
 export type WakeEvent = { kind: 'line' | 'repeat' | 'pods' | 'digest' | 'daily' | 'note'; at: number; place: string; text: string; line: LogLine | null; count: number; isSoft: boolean }
@@ -37,7 +37,7 @@ const freshTally = (from: number): Tally => ({ from, levels: { error: 0, warn: 0
 const percentile = (sorted: readonly number[], p: number): number => sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] ?? 0
 const round = (n: number): number => (Math.abs(n) >= 100 ? Math.round(n) : Math.round(n * 100) / 100)
 
-export function sayTally(t: Tally, now: number): string {
+function sayTally(t: Tally, now: number): string {
   const mins = Math.max(1 / 60, (now - t.from) / MIN)
   const total = LEVELS.reduce((n, l) => n + t.levels[l], 0)
   const top = [...t.texts.values()].sort((a, b) => b.n - a.n).slice(0, 5)

@@ -10,7 +10,7 @@ const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
 export type PaneTime = { mode: 'live' } | { mode: 'range'; from: number; to: number | null } | { mode: 'previous' }
-export type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; version: number }
+type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; version: number }
 type Found = { lines: LogLine[]; total: number; isCut: boolean; why: string | null; reach: number | null }
 const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, version: 0 }
 

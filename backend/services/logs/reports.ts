@@ -5,7 +5,7 @@ import type { LogLine } from '../../core/logline.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
 
 export const KINDS = ['needs_you', 'worth_knowing', 'all_fine'] as const
-export type ReportKind = (typeof KINDS)[number]
+type ReportKind = (typeof KINDS)[number]
 export type ReportState = 'open' | 'done' | 'replaced'
 export type Report = {
   id: string

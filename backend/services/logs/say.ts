@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto'
 import type { LogLine } from '../../core/logline.ts'
 
 const two = (n: number): string => String(n).padStart(2, '0')
-export const clock = (ms: number, withMs = false): string => {
+const clock = (ms: number, withMs = false): string => {
   const d = new Date(ms)
   return `${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}${withMs ? `.${String(d.getMilliseconds()).padStart(3, '0')}` : ''}`
 }
