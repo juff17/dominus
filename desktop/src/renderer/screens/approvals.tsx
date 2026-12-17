@@ -4,6 +4,7 @@ import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
 import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
+import { ProposalBody } from './approval-body.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
@@ -439,12 +440,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
-          {p.body !== null && !p.comment && (
-            <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              <span class="lbl">{p.isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
-              <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
-            </label>
-          )}
+          {p.body !== null && !p.comment && <ProposalBody isDescription={!!p.open} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
           {p.kind === 'jira' && p.images.length > 0 && <Shots paths={p.images} src={n => `/v1/proposals/${enc(id)}/images/${n}`} label="Screenshots it will attach" />}
           {p.context && <Context text={p.context} pr={p.pr} sha={p.comment?.sha} />}
           {p.notice && (
