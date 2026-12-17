@@ -38,6 +38,8 @@ Dominus's MCP tools, named `mcp__plugin_dominus_dominus__<tool>`, do the rest:
   and runs exactly as proposed once approved (step 6).
 - `list_my_proposals`, `get_proposal` and `withdraw_proposal`: read and
   withdraw this session's own proposals.
+- `list_my_notes` and `dismiss_note`: read and dismiss this session's own
+  notes.
 
 The watcher and the proposals share this session's id by themselves.
 
@@ -256,7 +258,11 @@ proposed, don't notify at all.
    `<one line: what needs them>`, where `<ref>` is `#<number>` on GitHub and
    `!<number>` on GitLab. Give `url` the PR link, or the failed job's,
    and `detail` one more line the user would want when they open it.
-2. In the chat, write the briefing for that event using
+2. Dismiss the notes this event makes out of date with `dismiss_note` (their
+   ids are in `list_my_notes`): a failure note once the job passes or a new
+   head replaces it, and every note about the PR once it merges or closes.
+   Do this even when the event needs no new note.
+3. In the chat, write the briefing for that event using
    [references/briefing.md](references/briefing.md).
 
 Everything else (comments you decided not to

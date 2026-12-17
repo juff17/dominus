@@ -3,6 +3,7 @@ import type { ApiReply } from '../core/api.ts'
 import { type Api, Unreachable } from './client.ts'
 import { DRAFT_TOOLS } from './draft-tools.ts'
 import { type Args, type Op, POLL_MS, type Schema, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, problemText, prop, reply, some } from './tool-kit.ts'
+import type { Note } from '../services/notes.ts'
 import { LinkError, MarkerError, changeMarkers, fullLink, shortLink, timeRange } from './logs.ts'
 
 
@@ -33,6 +34,7 @@ export function argsProblem(schema: Record<string, unknown>, args: Args): string
 
 
 const OPS = {
+  getSnapshot: { id: 'getSnapshot', method: 'GET', path: '/v1/snapshot' },
   listAgents: { id: 'listAgents', method: 'GET', path: '/v1/agents' },
   listMonitors: { id: 'listMonitors', method: 'GET', path: '/v1/monitors' },
   listPrs: { id: 'listPrs', method: 'GET', path: '/v1/prs' },
@@ -90,6 +92,13 @@ async function waitFor(args: Args, cx: ToolContext): Promise<ToolResult> {
     if (cx.now() + POLL_MS > end) return { text: `Still ${p.isRunning ? 'being approved' : 'waiting for the user'} after ${Math.round(most / 1000)} s:\n${pretty(r.body)}` }
     await cx.sleep(POLL_MS)
   }
+}
+
+async function listNotes(_args: Args, cx: ToolContext): Promise<ToolResult> {
+  const r = await cx.api.call(OPS.getSnapshot.method, OPS.getSnapshot.path)
+  if (r.status !== 200) return reply(r, OPS.getSnapshot)
+  const { notes } = r.body as { notes: Note[] }
+  return { text: pretty({ notes: notes.map(n => ({ id: n.file, ...some(n, ['title', 'message', 'detail', 'url', 'at']) })) }) }
 }
 
 const ID_RE = new RegExp(String(ID.pattern))
@@ -361,7 +370,7 @@ export const TOOLS: readonly Tool[] = [
   {
     name: 'withdraw_proposal',
     description:
-      'Withdraw your proposals, waiting or failed, so the user no longer sees them; or take a hand-back once you have done it. Every id given, in one call. Nothing is sent. Says for each id whether it was withdrawn, and why not.',
+      'Withdraw your proposals, waiting or failed, so the user no longer sees them, as soon as they are out of date: the PR merged or closed, the job passed, the work changed or the user no longer wants it. Or take a hand-back once you have done it. Every id given, in one call. Nothing is sent. Says for each id whether it was withdrawn, and why not.',
     inputSchema: obj({ ids: IDS('The proposals to withdraw, as list_my_proposals or the propose tool gave their ids') }, ['ids']),
     isReadOnly: false,
     op: OPS.withdrawProposal,
@@ -390,7 +399,23 @@ export const TOOLS: readonly Tool[] = [
     OPS.createNote,
     a => ({ body: some(a, ['title', 'message', 'detail', 'url']) }),
   ),
-  apiTool('dismiss_note', 'Dismiss one of your own notes.', obj({ id: ID }, ['id']), OPS.dismissNote, a => ({ path: `/v1/notes/${enc(String(a.id))}` })),
+  {
+    name: 'list_my_notes',
+    description: "The notes in the desktop app's Approvals for this session: the ones you added, and the ones a watcher or Dominus left for it.",
+    inputSchema: obj({}),
+    isReadOnly: true,
+    op: OPS.getSnapshot,
+    run: listNotes,
+  },
+  {
+    name: 'dismiss_note',
+    description:
+      "Dismiss this session's notes, so the user no longer sees them, as soon as they are out of date: what they asked for is done, or no longer matters. Every id given, in one call. Says for each id whether it was dismissed, and why not.",
+    inputSchema: obj({ ids: IDS('The notes to dismiss, as list_my_notes or add_note gave their ids') }, ['ids']),
+    isReadOnly: false,
+    op: OPS.dismissNote,
+    run: (args, cx) => eachId(args, cx, { what: 'note', op: OPS.dismissNote, path: id => `/v1/notes/${id}`, did: 'dismissed', didNot: 'not dismissed', listedBy: 'list_my_notes' }),
+  },
 
   {
     name: 'add_todo',

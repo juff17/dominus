@@ -30,7 +30,8 @@ event and remembers what it reported per session, so re-arming it never
 repeats an event. When a manual job or deployment starts waiting, when the
 pipeline finishes, and when an `Until: fails` watch hits its failure, it
 also puts a note in the desktop app's Approvals itself. You never add a
-note here.
+note here, but do dismiss one that's out of date, such as a manual job's once
+the job has run: `list_my_notes` gives the ids, `dismiss_note` takes them.
 
 ## Hard rules
 

@@ -12,7 +12,7 @@ export const SERVER = { name: 'dominus', version: '1.0.0' }
 export const PROTOCOLS = ['2025-06-18', '2025-03-26', '2024-11-05']
 
 const INSTRUCTIONS =
-  "Dominus is the user's agent hub. Through these tools you read its state, propose actions that go out under the user's name (they wait for the user in the desktop app's Approvals), leave notes for the user and manage the user's todos. You see and change only your own proposals and notes. You can approve nothing yourself, except your own proposals of a kind the user set to agent."
+  "Dominus is the user's agent hub. Through these tools you read its state, propose actions that go out under the user's name (they wait for the user in the desktop app's Approvals), leave notes for the user and manage the user's todos. You see and change only your own proposals and notes. Clear them once they are out of date, so the user doesn't have to: before you end a turn in which something you proposed or noted was settled, replaced or stopped mattering, check list_my_proposals and list_my_notes, then use withdraw_proposal and dismiss_note. Leave the ones that still need the user. You can approve nothing yourself, except your own proposals of a kind the user set to agent."
 
 type Id = string | number | null
 type Message = { jsonrpc?: unknown; id?: unknown; method?: unknown; params?: unknown }
