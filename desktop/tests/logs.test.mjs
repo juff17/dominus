@@ -249,11 +249,11 @@ test('two streams side by side: pick the second, lines share a clock, lines from
 let chat
 test('Ask puts the picked lines at the prompt and does not send them', async () => {
   await open(WORKER)
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await line('job retry').locator('.log-text').click({ modifiers: ['Shift'] })
   assert.ok(Number(/^\d+/.exec(await toolbar().innerText())?.[0]) >= 8, 'a range, with the trace folded under its first line')
   await button('Clear selection').click()
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   assert.match(await toolbar().innerText(), /^7 lines/)
   await toolbar().getByRole('button', { name: 'Ask' }).click()
   const term = page.locator('.log-chat .xterm-rows')
@@ -264,7 +264,7 @@ test('Ask puts the picked lines at the prompt and does not send them', async () 
 })
 
 test('a comment: a box under the line, sent to the chat, answered in place, then resolved', async () => {
-  await line('TimeoutError').locator('.log-text').click()
+  await line('TimeoutError').locator('.log-text').click({ position: { x: 20, y: 10 } })
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   const text = page.getByRole('textbox', { name: 'Comment on these lines' })
   await text.fill('Is this part of the rollout?')

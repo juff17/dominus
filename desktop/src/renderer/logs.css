@@ -15,7 +15,7 @@
 .log-btn.watch { color: var(--rose); font-weight: 600; }
 .log-btn.small { height: 24px; padding: 0 10px; font-size: 12px; }
 
-.log-path { flex: 0 1 auto; min-width: 130px; max-width: 46%; }
+.log-path { flex: 0 1 auto; min-width: 244px; max-width: 46%; }
 .log-cellhead .log-path { max-width: none; }
 .log-segs { display: flex; align-items: center; min-width: 0; }
 .log-path-line { height: 0; overflow: hidden; visibility: hidden; display: flex; align-items: center; gap: 1px; }
