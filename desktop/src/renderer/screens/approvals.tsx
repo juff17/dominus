@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { inlineRows, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath, statusOf, treeOf, useColors } from '../diffview.tsx'
-import { Empty, ICON, Icon, NOTE } from '../ui.tsx'
+import { diffMarkdown } from '../markdowndiff.ts'
+import { Empty, ICON, Icon, NOTE, Seg } from '../ui.tsx'
 import { codeUrl, pieces } from '../refs.ts'
+import { Markdown } from './draft-markdown.tsx'
 import { Shots } from './shots.tsx'
 import { groupWork, orderOf } from '../worknames.ts'
 import { NOTE_ID, NoteDetail } from './notedetail.tsx'
@@ -439,7 +441,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
-          {p.body !== null && !p.comment && (
+          {p.open && p.body !== null && <Description body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
+          {p.body !== null && !p.comment && !p.open && (
             <label style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               <span class="lbl">{p.isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
               <textarea class="textarea" aria-label="Body" rows={6} readOnly={!p.isEditable} value={body ?? ''} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} />
@@ -541,6 +544,24 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
           )}
         </div>
       </div>
+    </section>
+  )
+}
+
+function Description({ body, isEditable, setBody }: { body: string; isEditable: boolean; setBody: (text: string) => void }) {
+  const [view, setView] = useState<'preview' | 'markdown'>('preview')
+  const shown = useMemo(() => diffMarkdown(body, body).blocks, [body])
+  return (
+    <section aria-label="Description" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <span class="lbl grow">{isEditable ? 'What it will post · edit it first if you like' : 'What it will post'}</span>
+        <Seg label="View" value={view} options={['preview', 'markdown'] as const} names={{ preview: 'Preview', markdown: 'Markdown' }} onChange={setView} />
+      </div>
+      {view === 'markdown' ? (
+        <textarea class="textarea mono" aria-label="Body" rows={14} readOnly={!isEditable} value={body} onInput={e => setBody((e.target as HTMLTextAreaElement).value)} style={{ fontSize: 12.5 }} />
+      ) : (
+        <div style={{ padding: '12px 14px', borderRadius: 10, background: 'var(--mantle)', border: '1px solid var(--surface0)', overflowWrap: 'anywhere' }}>{body.trim() ? <Markdown blocks={shown} label="PR description" /> : <span class="sub">No description.</span>}</div>
+      )}
     </section>
   )
 }
