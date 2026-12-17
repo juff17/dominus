@@ -142,6 +142,30 @@ test('a monitor just started stays out of Working before its transcript exists, 
   assert.deepEqual(await placed(), ['working'], 'a task still shows at once')
 })
 
+test('a claude -p run is no agent, and its proposals stay while it runs', async t => {
+  const path = join(box.claude, 'sessions', 'headless.json')
+  const write = (more: Record<string, unknown>) => writeFileSync(path, JSON.stringify({ sessionId: 'headless', pid: process.pid, cwd: box.root, kind: 'interactive', status: 'busy', startedAt: BASE, ...more }))
+  t.after(() => rmSync(path, { force: true }))
+  const dismissed: string[] = []
+  const { d, run, tick } = agentd({ dismissed })
+  mkdirSync(join(run, 'approvals'))
+  writeFileSync(join(run, 'approvals', 'p-headless.json'), JSON.stringify({ id: 'p-headless', kind: 'retry', status: 'pending', claude_session: 'headless' }))
+  const isListed = async () => (await d.tick()).some(a => a.id === 'headless')
+  write({ entrypoint: 'sdk-cli' })
+  assert.equal(await isListed(), false)
+  await d.jobsListed()
+  tick(11_000)
+  await d.tick()
+  tick(61_000)
+  await d.tick()
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(dismissed, [])
+  write({ entrypoint: 'cli' })
+  assert.equal(await isListed(), true)
+  write({ entrypoint: 'sdk-cli', kind: 'bg', jobId: 'headless' })
+  assert.equal(await isListed(), true, 'a background agent always shows')
+})
+
 test('a transcript that can\u2019t be opened leaves its session as it was read, and the others classified', async t => {
   const projects = join(box.claude, 'projects')
   const busy = readdirSync(projects, { recursive: true, encoding: 'utf8' }).find(f => f.endsWith('busy.jsonl'))

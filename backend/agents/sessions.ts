@@ -11,6 +11,7 @@ export type Session = {
   pid: number
   cwd: string
   kind?: string
+  entrypoint?: string
   status?: string
   statusUpdatedAt?: number
   startedAt?: number
@@ -33,6 +34,7 @@ function toSession(v: unknown): Session | null {
     pid,
     cwd: str(v.cwd),
     kind: maybeStr(v.kind),
+    entrypoint: maybeStr(v.entrypoint),
     status: maybeStr(v.status),
     statusUpdatedAt: maybeNum(v.statusUpdatedAt),
     startedAt: maybeNum(v.startedAt),
@@ -45,6 +47,8 @@ function toSession(v: unknown): Session | null {
     tmux: maybeStr(v.tmux),
   }
 }
+
+export const isHeadless = (s: Session): boolean => s.entrypoint === 'sdk-cli' && !s.jobId
 
 export function launchPrompt(claudeDir: string, jobId: string | undefined): string {
   if (!jobId) return ''
