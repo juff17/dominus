@@ -13,7 +13,6 @@ import {
   FLOOD_WINDOW,
   Filter,
   type FilterArgs,
-  Lines,
   type Limits,
   type Pod,
   Replays,
@@ -40,6 +39,7 @@ import {
 import { normalize } from '../../core/logline.ts'
 import { ShapeError } from './reply.ts'
 import { Exit } from './shared.ts'
+import { Lines } from './lines.ts'
 
 process.env.AGENT_HUB_SETTINGS = join(tmpdir(), 'dominus-no-such-dir', 'settings.json')
 

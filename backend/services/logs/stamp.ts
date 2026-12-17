@@ -39,6 +39,7 @@ export class Cursor {
   take(s: Stamp, text: string): number | null {
     const key = `${s.order} ${text.length > LONG_KEY ? createHash('sha1').update(text).digest('base64') : text}`
     if (this.replayTo !== null) {
+      if (s.ms < Number(this.newest / 1_000_000n) - WINDOW_MS) return null
       if (s.order > this.replayTo + LOOSE_NS) this.replayTo = null
       else {
         const n = (this.replayed.get(key) ?? 0) + 1

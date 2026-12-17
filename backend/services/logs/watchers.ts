@@ -45,6 +45,7 @@ const MOST_RESUMES = 3
 const UNMET_GONE_MS = 120_000
 const UNWAITED_MS = 60_000
 const BLIND_MS = 3 * 60_000
+const CLOSING_MS = 10 * 60_000
 const PICKED_MOST = 40
 const SEEN_EVERY_MS = 30_000
 const NAME_WORDS = 5
@@ -271,8 +272,10 @@ export function watcherService(w: WatcherWorld) {
       ...(p.quietAbout !== undefined ? { quietAbout: p.quietAbout } : {}),
       ...(p.doing !== undefined ? { doing: p.doing, doingAt: w.now() } : {}),
     })
-    if (next.state === 'running' && (reads || p.wakeOn)) watch(next).set(next.reads, next.wakeOn)
-    return next
+    if (next.state !== 'running' || !(reads || p.wakeOn)) return next
+    const live = watch(next)
+    live.set(next.reads, next.wakeOn)
+    return saved.put({ ...next, marks: live.marks() })
   }
 
   const isWaited = (x: Watcher): boolean => watches.get(x.id)?.isWaited ?? false
@@ -366,10 +369,11 @@ export function watcherService(w: WatcherWorld) {
     }
     const a = agentOf(x)
     const isLive = a !== undefined && !a.stopped
+    const isFresh = now - Math.max(x.startedAt, ...x.resumes) < STARTING_MS
     if (x.until && now >= x.until) {
       watches.get(id)?.close('ended')
       if (!agents || (isLive && a.state === 'working')) return
-      if (isLive && !(await shut(x, a))) return
+      if (isLive && !(await shut(x, a)) && a.state !== 'needs' && now - x.until < CLOSING_MS) return
       const after = saved.get(id)
       if (after?.state === 'running') end(after, 'stopped', 'It ran until you said', true)
       return
@@ -389,7 +393,7 @@ export function watcherService(w: WatcherWorld) {
       }
       const since = unwaitedSince.get(id) ?? now
       unwaitedSince.set(id, since)
-      if (now - since < UNWAITED_MS || now - x.startedAt < STARTING_MS) return
+      if (now - since < UNWAITED_MS || isFresh) return
       w.log.warn('log watcher is not waiting', { id, agent: a.id })
       if (await shut(x, a)) await resumeOne(id, 'Your turn ended without the waiting command running, so nothing was being watched.')
       return
@@ -397,7 +401,7 @@ export function watcherService(w: WatcherWorld) {
     if (waiting.has(id)) return resumeOne(id, 'The computer restarted.')
     const since = goneSince.get(id) ?? now
     goneSince.set(id, since)
-    if (now - since < (a || met.has(id) ? GONE_MS : UNMET_GONE_MS) || now - x.startedAt < STARTING_MS) return
+    if (now - since < (a || met.has(id) ? GONE_MS : UNMET_GONE_MS) || isFresh) return
     if (!a) end(x, 'stopped', 'Its session is gone')
     else if (a.failed) end(x, 'failed', 'Its session failed')
     else await resumeOne(id, 'Claude Code closed this session while it was idle.')

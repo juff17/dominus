@@ -13,7 +13,7 @@ const MOST_ASKED = 3
 const SLACK_MS = 50
 
 const printOf = (u: Unit): string => `${u.restarts}/${u.isStarted ? 1 : 0}/${u.isRunning ? 1 : 0}`
-type Reading = { proc: Streaming; error: string; lines: number; at: number; isDropped: boolean }
+type Reading = { proc: Streaming; error: string; lines: number; at: number; from: number; isDropped: boolean }
 const containersOf = (units: readonly Unit[]): number => units.reduce((n, u) => n + u.containers, 0)
 
 export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: AbortSignal, tailOf: (n: number) => number, onRestart: () => void, code: () => string | null): Promise<void> {
@@ -34,6 +34,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
   let rest = w.timing.retry
   let openAt = 0
   let refused: string | null = null
+  let unsure: number | null = null
   let wake: (() => void) | null = null
 
   const drop = (key: string) => {
@@ -58,8 +59,9 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
 
   const open = (key: string, ask: (o: LogsAsk) => string[], n: number) => {
     if (signal.aborted) return
-    const back: LogsAsk = newest ? { since: new Date(Math.min(newest, listedBefore || newest) - BACK_MS).toISOString() } : { tail: tailOf(n) }
-    const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), isDropped: false }
+    const from = newest ? Math.min(newest, listedBefore || newest, unsure ?? newest) : w.now()
+    const back: LogsAsk = newest ? { since: new Date(from - BACK_MS).toISOString() } : { tail: tailOf(n) }
+    const entry: Reading = { proc: undefined as unknown as Streaming, error: '', lines: 0, at: w.now(), from, isDropped: false }
     entry.proc = w.start(
       ask({ follow: true, ...back }),
       raw => {
@@ -68,7 +70,10 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
         const s = p ? splitStamp(p.rest) : null
         if (!p || !s) {
           const error = p ? null : readError(raw)
-          if (error) entry.error = error
+          if (error) {
+            entry.error = error
+            unsure = Math.min(unsure ?? entry.from, entry.from)
+          }
           return
         }
         entry.lines++
@@ -84,7 +89,7 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
       if (live.get(key) !== entry) return
       live.delete(key)
       const lasted = w.now() - entry.at
-      rest = lasted >= w.timing.poll ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
+      rest = lasted >= w.timing.poll && (entry.lines > 0 || !entry.error) ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
       openAt = w.now() + rest
       if (entry.error) w.log.warn('log stream ended', { path: placeText(place.path), err: entry.error, ms: lasted, lines: entry.lines })
       if (entry.error && !entry.lines) {
@@ -192,7 +197,9 @@ export async function followKube(place: Place, sink: Sink, w: LogWorld, signal: 
         reconcile()
       }
       report()
-      if ([...live.values()].some(l => !l.error && w.now() - l.at > w.timing.poll)) refused = null
+      const isSteady = live.size > 0 && [...live.values()].every(l => !l.error && w.now() - l.at > w.timing.steady)
+      if (isSteady) unsure = null
+      if (isSteady || !units.some(u => u.isRunning)) refused = null
       sink.problem(refused)
       wait = w.timing.retry
       const woken = new Promise<void>(resolve => {

@@ -33,7 +33,7 @@ async function until(what, fn, ms = 8000) {
 before(() => {
   box = fakeLogs()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, list: 800, retry: 60, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 } }
+  const world = { run, start: startStream, now: Date.now, log: logger('logs'), kubeconfig: () => '', contexts: () => only, timing: { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 } }
   hub = logHub(world, () => '/home/me/projects')
   const now = Date.now()
   box.cluster(() => photocraft(now))
@@ -271,8 +271,10 @@ test('earlier lines come from before the first one on screen', async () => {
   const r = await hub.earlier(place, cut, 30, { query: parseQuery('tick'), levels: null })
   assert.equal(r.lines.length, 30)
   assert.ok(r.lines.every(l => l.at < cut))
-  box.podLog(WORKER, P.tq7, 'worker', Date.now() - 130 * MIN, 'tick long ago')
-  const old = await hub.earlier(place, all.lines[0].at, 30, { query: parseQuery('tick'), levels: null })
+  const say = (ago, text) => box.podLog(WORKER, 'photocraft-api-5f6d7-aaaaa', 'api', Date.now() - ago * MIN, text)
+  say(130, 'tick long ago')
+  say(1, 'tick now')
+  const old = await hub.earlier(parsePlace('prod-eu/photocraft/photocraft-api'), Date.now() - 2 * MIN, 30, { query: parseQuery('tick'), levels: null })
   assert.deepEqual(old.lines.map(l => l.text), ['tick long ago'], 'it looks further back until it finds some')
 })
 

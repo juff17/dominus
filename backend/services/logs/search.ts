@@ -61,12 +61,13 @@ export function groupLines(lines: readonly LogLine[]): LineGroup[] {
   return [...by.values()].sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level) || b.count - a.count).slice(0, MOST_GROUPS)
 }
 
+const MOST_SPLIT = 10
 type Job = { n: number; cmd: string[]; read: (line: string) => { from: Origin; stamp: string; text: string } | null }
 type Plan = { jobs: Job[]; n: number; of: number; heads: string[][] }
 
 const since = (from: number | null): { since?: string } => (from ? { since: new Date(from).toISOString() } : {})
 
-async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'previous'>): Promise<Plan> {
+async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'to' | 'previous'>): Promise<Plan> {
   if (place.source === 'docker') {
     const all = await containers(w)
     const here = found(inPlace(all, place), place)
@@ -99,18 +100,22 @@ async function plan(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 'pr
   }
   const count = (list: typeof units) => list.reduce((n, u) => n + u.containers, 0)
   const o: LogsAsk = { ...since(ask.from), previous: ask.previous }
-  const isWhole = !podName && f && count(units) === count(chosen)
+  const isSplit = ask.to !== null && chosen.length <= MOST_SPLIT
+  const isWhole = !podName && f && !isSplit && count(units) === count(chosen)
   const jobs = isWhole ? [{ n: count(chosen), cmd: kubeLogsAll(w, context, namespace, f.selector, o) }] : chosen.map(u => ({ n: container ? 1 : u.containers, cmd: kubeLogsPod(w, context, namespace, u.pod, container ?? null, o) }))
   const oldest = [...chosen].sort((a, b) => b.ageS - a.ageS).slice(0, 2)
   return { jobs: jobs.map(j => ({ ...j, read })), n: count(chosen), of: count(units), heads: oldest.map(u => kubeLogsPod(w, context, namespace, u.pod, container ?? null, {})) }
 }
 
+const SLACK_MS = 2000
 type Budget = { bytes: number; until: number; isOut: boolean }
 type Outcome = { errors: string[]; isDone: boolean }
 
 async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null, onLine: (from: Origin, stamp: string, text: string) => void): Promise<Outcome> {
   const errors: string[] = []
   let said = ''
+  const past = new Set<string>()
+  let isPast = false
   const stop = () => {
     budget.isOut = true
     proc.proc.kill('SIGTERM')
@@ -118,9 +123,15 @@ async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null,
   const proc = w.start(
     job.cmd,
     line => {
-      if (budget.isOut) return
+      if (budget.isOut || isPast) return
       const r = job.read(line)
-      if (r && to !== null && (readStamp(r.stamp)?.ms ?? 0) > to) return
+      if (r && to !== null && (readStamp(r.stamp)?.ms ?? 0) > to + SLACK_MS) {
+        past.add(r.from.key)
+        if (past.size < job.n) return
+        isPast = true
+        proc.proc.kill('SIGTERM')
+        return
+      }
       budget.bytes -= line.length + 1
       if (budget.bytes < 0) return stop()
       if (r) return onLine(r.from, r.stamp, r.text)
@@ -134,7 +145,7 @@ async function readJob(job: Job, w: LogWorld, budget: Budget, to: number | null,
   const timer = setTimeout(stop, Math.max(1, budget.until - performance.now()))
   const code = await finished(proc)
   clearTimeout(timer)
-  if (!budget.isOut && code && !errors.length) errors.push(lastLine(said).replace(/^error(?: from \w+)?(?: \(\w+\))?: /i, '') || `${job.cmd[0]} stopped early, exit ${code}`)
+  if (!budget.isOut && !isPast && code && !errors.length) errors.push(lastLine(said).replace(/^error(?: from \w+)?(?: \(\w+\))?: /i, '') || `${job.cmd[0]} stopped early, exit ${code}`)
   return { errors, isDone: !budget.isOut }
 }
 
@@ -161,7 +172,7 @@ async function readAll(place: Place, w: LogWorld, ask: Pick<SearchAsk, 'from' | 
   }
   await Promise.all(Array.from({ length: Math.min(AT_ONCE, queue.length) }, work))
   const first = errors[0]
-  if (!raws.length && first && !budget.isOut) throw new LogProblem(ask.previous && /previous terminated container/.test(first) ? 'There is no earlier run to read: kubectl keeps only the one before the last restart' : first)
+  if (!raws.length && !n && first && !budget.isOut) throw new LogProblem(ask.previous && /previous terminated container/.test(first) ? 'There is no earlier run to read: kubectl keeps only the one before the last restart' : first)
   raws.sort((a, b) => (a.order < b.order ? -1 : a.order > b.order ? 1 : 0))
   const lines = raws.map(r => r.line)
   const last = lines.at(-1)
@@ -236,7 +247,7 @@ export async function earlier(place: Place, w: LogWorld, before: number, limit: 
 }
 
 export async function reach(place: Place, w: LogWorld): Promise<number | null> {
-  const p = await plan(place, w, { from: null, previous: false })
+  const p = await plan(place, w, { from: null, to: null, previous: false })
   const firsts = await Promise.all(
     p.heads.map(
       cmd =>

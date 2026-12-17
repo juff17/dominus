@@ -151,6 +151,11 @@ const refuse = msg => {
   else die(`Error from server: ${msg}`)
 }
 for (const t of targets) {
+  if (c.lostPods?.includes(t.p.name)) {
+    if (c.slowLoss) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, c.slowLoss)
+    refuse('Get "https://10.0.0.9:10250/containerLogs": dial tcp 10.0.0.9:10250: i/o timeout')
+    continue
+  }
   if (c.noLogs?.includes(context)) {
     refuse(`pods "${t.p.name}" is forbidden: User "dev" cannot get resource "pods/log" in API group "" in the namespace "${namespace}"`)
     continue

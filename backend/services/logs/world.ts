@@ -14,10 +14,11 @@ export type LogWorld = {
   timing: LogTiming
 }
 
-export type LogTiming = { poll: number; list: number; stalled: number; retry: number; retryMost: number; settle: number; settleMost: number; flush: number; linger: number; search: number }
+export type LogTiming = { poll: number; steady: number; list: number; stalled: number; retry: number; retryMost: number; settle: number; settleMost: number; flush: number; linger: number; search: number }
 
 export const TIMING: LogTiming = {
   poll: 10_000,
+  steady: 90_000,
   list: 60_000,
   stalled: 3 * 60_000,
   retry: 2000,

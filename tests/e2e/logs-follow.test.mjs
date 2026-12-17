@@ -62,7 +62,7 @@ beforeEach(() => {
   shift = 0
   forgetContexts()
   Object.assign(process.env, box.env, { PATH: `${box.bin}:${path}` })
-  const timing = { ...TIMING, poll: 250, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
+  const timing = { ...TIMING, poll: 250, steady: 900, list: 800, retry: 60, retryMost: 400, settle: 120, settleMost: 3000, flush: 30, linger: 200, search: 8000 }
   hub = logHub({ run, start: startStream, now: () => Date.now() + shift, log: logger('logs'), kubeconfig: () => kubeconfig, contexts: () => only, timing }, () => null)
   box.cluster(() => photocraft())
   box.docker(d => ({ ...d, containers: composeStack() }))
@@ -270,4 +270,59 @@ test('Kubernetes events: the scheduler’s have a time, a long one stays whole, 
   assert.equal(eventsProblem, null)
   box.cluster(c => void (c.noEvents = ['prod-eu']))
   assert.match((await hub.details(parsePlace(WORKER), o)).eventsProblem, /cannot list resource "events"/)
+})
+
+const B = 'web-7b9d4c5f6-bbbbb'
+test('a pod that can’t be read for a while gives all it said once it can, while the others go on', async () => {
+  serve({ name: POD }, { name: B })
+  const s = watch(`${NS}/web`)
+  box.podLog(NS, POD, 'web', Date.now(), 'a first')
+  box.podLog(NS, B, 'web', Date.now(), 'b first')
+  await until('both', () => s.has('a first') && s.has('b first'))
+  const away = Date.now()
+  box.cluster(c => void (c.lostPods = [POD]))
+  for (const pid of box.pids()) process.kill(pid, 'SIGTERM')
+  box.podLog(NS, POD, 'web', away + 1, 'a during')
+  for (let i = 0; i < 12; i++) {
+    shift += 30_000
+    box.podLog(NS, B, 'web', Date.now() + shift, `b ${i}`)
+    await sleep(150)
+  }
+  await until('b to go on', () => s.has('b 11'))
+  assert.ok(!s.has('a during'))
+  box.cluster(c => void (c.lostPods = []))
+  await until('what a said', () => s.has('a during'), 10_000)
+  const texts = s.stream.lines.filter(l => l.kind === 'line').map(l => l.text)
+  assert.equal(new Set(texts).size, texts.length)
+})
+
+test('a read that fails slowly stays a problem all the while', async () => {
+  serve({ name: POD })
+  box.cluster(c => Object.assign(c, { lostPods: [POD], slowLoss: 600 }))
+  const s = watch(`${NS}/web`)
+  await until('the problem', () => /i\/o timeout/.test(s.stream.problem ?? ''))
+  await sleep(2500)
+  assert.deepEqual(s.seen.problems.filter(p => p === null), [])
+  box.cluster(c => void (c.workloads[NS][0].pods = []))
+  await until('it to clear with nothing left to read', () => s.stream.problem === null)
+})
+
+test('search: one pod that can’t be read does not hide that the others were quiet, nor their older lines', async () => {
+  serve({ name: POD }, { name: B })
+  box.cluster(c => void (c.lostPods = [POD]))
+  for (let i = 0; i < 10; i++) box.podLog(NS, B, 'web', Date.now() - 130 * MIN + i, `old ${i}`)
+  const place = parsePlace(`${NS}/web`)
+  const r = await hub.search(place, ask('', { from: Date.now() - 15 * MIN }))
+  assert.deepEqual([r.total, r.isCut, /One container could not be read/.test(r.why)], [0, true, true])
+  assert.equal((await hub.earlier(place, Date.now(), 5, { query: parseQuery(''), levels: null })).lines.length, 5)
+})
+
+test('search: lines after the range are not read to the end', async () => {
+  serve({ name: POD })
+  const now = Date.now()
+  for (let i = 0; i < 20; i++) box.podLog(NS, POD, 'web', now - 60 * MIN + i, `wanted ${i}`)
+  box.podLog(NS, POD, 'web', now - 30 * MIN, 'x'.repeat(21 << 20))
+  box.podLog(NS, POD, 'web', now, 'the end')
+  const r = await hub.search(parsePlace(`${NS}/web`), ask('', { from: now - 70 * MIN, to: now - 50 * MIN }))
+  assert.deepEqual([r.total, r.isCut, r.why], [20, false, null])
 })

@@ -80,7 +80,7 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
     void finished(entry.proc, signal).then(code => {
       if (live.get(c.id) !== entry) return
       live.delete(c.id)
-      rest = w.now() - entry.at >= w.timing.poll ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
+      rest = w.now() - entry.at >= w.timing.poll && (entry.lines > 0 || !code) ? w.timing.retry : Math.min(rest * 2, w.timing.retryMost)
       openAt = w.now() + rest
       if (!code) return
       w.log.warn('log stream ended', { path: from.place, exit: code, err: entry.error, lines: entry.lines })
@@ -119,7 +119,7 @@ export async function followDocker(place: Place, sink: Sink, w: LogWorld, signal
       }
       const status = dockerStatus(place, here, all, w.now(), restarted)
       sink.status(here.length > MOST ? { ...status, following: { n: MOST, of: here.length } } : status)
-      if ([...live.values()].some(l => !l.error && w.now() - l.at > w.timing.poll)) refused = null
+      if (!live.size ? !here.some(c => c.state === 'running') : [...live.values()].every(l => !l.error && w.now() - l.at > w.timing.steady)) refused = null
       sink.problem(refused)
       lookedAt = askedAt
       isFirst = false

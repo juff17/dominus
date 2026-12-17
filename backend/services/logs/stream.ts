@@ -76,6 +76,7 @@ export class Stream {
   status: Status | null = null
   problem: string | null = null
   isSettled = false
+  tail = 0
   private readonly refs = new Map<string, LogLine>()
   private readonly listeners = new Set<Listener>()
   private readonly reader = new Lines()
@@ -110,7 +111,10 @@ export class Stream {
         this.settle()
       },
     }
-    const tailOf = (n: number): number => Math.min(1000, Math.max(20, Math.ceil(FIRST_LINES / Math.max(1, n))))
+    const tailOf = (n: number): number => {
+      this.tail = Math.min(1000, Math.max(20, Math.ceil(FIRST_LINES / Math.max(1, n))))
+      return this.tail
+    }
     const started = performance.now()
     w.log.info('log stream opened', { path: this.place })
     const run = place.source === 'docker' ? followDocker(place, sink, w, this.ctl.signal, tailOf, () => this.reader.rewind()) : followKube(place, sink, w, this.ctl.signal, tailOf, () => this.reader.rewind(), code)

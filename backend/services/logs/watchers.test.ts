@@ -93,7 +93,7 @@ test('a session Claude Code closed for being idle is resumed, three times an hou
   s.state.agents = [agent({})]
   await s.w.step()
   s.state.agents = [agent({ stopped: true })]
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     await s.w.step()
     s.at.now += 30_000
   }
@@ -172,7 +172,7 @@ test('a watcher that ends by itself leaves a note with the real reason; one the 
   s.at.now += 200_000
   await s.w.step()
   s.state.agents = [agent({ stopped: true })]
-  for (let i = 0; i < 12; i++) {
+  for (let i = 0; i < 18; i++) {
     await s.w.step()
     s.at.now += 30_000
   }
@@ -252,4 +252,27 @@ test('picked lines are kept only as far as they are shown', async () => {
   const r = await s.w.start({ ...ask, lines: Array.from({ length: 2000 }, () => l) })
   assert.equal(r.watcher?.lines.length, 40)
   s.w.close()
+})
+
+test('a session that is slow to show after a resume is not resumed again', async () => {
+  const s = setup()
+  await s.w.start(ask)
+  s.at.now += 200_000
+  await s.w.step()
+  s.state.agents = [agent({ stopped: true })]
+  for (let i = 0; i < 5; i++) {
+    await s.w.step()
+    s.at.now += 21_000
+  }
+  assert.equal(s.calls.filter(c => c[0] === 'resume').length, 1)
+  s.w.close()
+})
+
+test('its end comes even when its session can’t be closed', async () => {
+  const s = setup(undefined, { close: async () => ({ isOk: false, message: 'it is asking something' }) })
+  await s.w.start({ ...ask, until: s.at.now + 60_000 })
+  s.state.agents = [agent({ state: 'needs' })]
+  s.at.now += 61_000
+  await s.w.step()
+  assert.equal(s.w.views()[0]?.state, 'stopped')
 })

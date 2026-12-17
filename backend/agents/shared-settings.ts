@@ -61,7 +61,7 @@ export function isLogsTool(role: LogsRole, command: string, tool: string, input:
   if (tool === 'Bash') return role === 'watcher' && command !== '' && typeof input === 'object' && input !== null && 'command' in input && input.command === command
   return (LOGS_TOOLS[role] as readonly string[]).some(t => tool === `${MCP}${t}`)
 }
-export const isLogsRole = (v: string | undefined): v is LogsRole => v !== undefined && v in LOGS_TOOLS
+export const isLogsRole = (v: string | undefined): v is LogsRole => v !== undefined && Object.hasOwn(LOGS_TOOLS, v)
 const quoted = (s: string): string => `'${s.replaceAll("'", `'\\''`)}'`
 
 export function logsSettings(role: LogsRole, o: { gate: string; command?: string; hook?: string }): string {

@@ -92,7 +92,7 @@ export function Live() {
       say({ isOk: false, message: 'That line is no longer in the logs' })
     }, 300)
     return () => clearTimeout(t)
-  }, [s.target, targetKey, a.isLoading, a.problem, a.version, s.time])
+  }, [s.target, targetKey, a.isLoading, a.problem, s.query, s.off, s.time])
 
   const panes = [first, ...(s.isSplit ? [second] : [])].filter(isReadable).map(placeOf)
   const viewKey = JSON.stringify({ panes, q: error ? '' : s.query, off: s.off, time: s.time })

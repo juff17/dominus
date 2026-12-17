@@ -12,11 +12,11 @@ const MIN = 60_000
 const live: Watch[] = []
 afterEach(() => live.splice(0).forEach(w => w.close()))
 
-function setup(rules: WakeRule[], o: { flood?: number; places?: string[]; marks?: Marks; now?: number } = {}) {
+function setup(rules: WakeRule[], o: { flood?: number; places?: string[]; marks?: Marks; now?: number; tail?: number } = {}) {
   let now = o.now ?? START
   const listeners: Listener[] = []
   let n = 0
-  const hub = { open: (_p: unknown, l: Listener) => (listeners.push(l), { stream: { lines: [], status: null, problem: null }, close: () => {} }) } as unknown as LogHub
+  const hub = { open: (_p: unknown, l: Listener) => (listeners.push(l), { stream: { lines: [], status: null, problem: null, tail: o.tail ?? 1000 }, close: () => {} }) } as unknown as LogHub
   const watch = new Watch(hub, { from: START, marks: o.marks ?? null, now: () => now, timing: () => ({ gather: 0, hush: 120_000, flood: o.flood ?? 25 }) })
   live.push(watch)
   watch.set(o.places ?? [PLACE], rules)
@@ -198,6 +198,7 @@ test('after a restart: a service that went bad, a digest and a time of day that 
   const b = setup(rules, { marks: a.watch.marks(), now: START + 20 * MIN })
   b.wait()
   b.status({ say: '3 of 3 not ready', tone: 'bad' })
+  b.say(b.line('fine'))
   b.pass(1)
   await b.settle()
   assert.deepEqual(b.of(0).map(e => e.kind), ['pods', 'digest', 'daily'])
@@ -220,4 +221,46 @@ test('a second wait ends the first one and says why', async () => {
   s.say(s.line('boom', 'error'))
   await s.settle()
   assert.deepEqual([ended, s.got.length], [['replaced'], 1])
+})
+
+test('what is queued when dominusd stops is told after it starts: a service gone bad, a digest, a time of day', async () => {
+  const rules: WakeRule[] = [{ on: 'pods' }, { on: 'digest', everyMins: 15 }, { on: 'daily', at: '12:05' }]
+  const a = setup(rules)
+  a.status({ say: '3 ready' })
+  a.status({ say: '3 of 3 not ready', tone: 'bad' })
+  a.pass(16 * MIN)
+  const b = setup(rules, { marks: a.watch.marks(), now: START + 17 * MIN })
+  b.wait()
+  b.status({ say: '3 of 3 not ready', tone: 'bad' })
+  b.say(b.line('fine'))
+  b.pass(1)
+  await b.settle()
+  assert.deepEqual(b.of(0).map(e => e.kind), ['pods', 'digest', 'daily'])
+})
+
+test('the first digest after a stop covers the time it was down, once the lines of it are in', async () => {
+  const rules: WakeRule[] = [{ on: 'digest', everyMins: 15 }]
+  const a = setup(rules)
+  a.say(a.line('x'))
+  const b = setup(rules, { marks: a.watch.marks(), now: START + 40 * MIN })
+  b.wait()
+  b.pass(2000)
+  await b.settle()
+  assert.deepEqual(b.got, [], 'it waits for the lines')
+  b.say(...Array.from({ length: 400 }, (_, i) => b.line('GET /x', 'info', { at: START + 1 + i * 6000 })))
+  b.pass(1)
+  await b.settle()
+  assert.match(b.of(0)[0]?.text ?? '', /: (9\.9\d|10) lines a minute/)
+})
+
+test('lines that fell out of reach while it was down are told, container by container', async () => {
+  const a = setup(ERRORS)
+  a.say(a.line('x'))
+  const b = setup(ERRORS, { marks: a.watch.marks(), now: START + 60 * MIN, tail: 10 })
+  b.wait()
+  const quiet = [b.line('quiet', 'info', { at: START - MIN, pod: 'api-2' })]
+  const noisy = Array.from({ length: 10 }, (_, i) => b.line(`n ${i}`, i === 9 ? 'error' : 'info', { at: START + 50 * MIN + i }))
+  b.say(...quiet, ...noisy)
+  await b.settle()
+  assert.ok(b.of(0).some(e => /were not checked/.test(e.text)))
 })
