@@ -1,6 +1,6 @@
 export type App = 'jira' | 'github' | 'gitlab' | 'sessions'
 export type ForgeApp = 'github' | 'gitlab'
-export type Gate = 'ask' | 'agent' | 'auto'
+type Gate = 'ask' | 'agent' | 'auto'
 export type Answer = 'off' | 'on' | Gate
 export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; gate?: Gate; isOn: boolean; board?: string }
 type Choice = { value: string; label: string }
@@ -19,7 +19,7 @@ export type Topic = {
   fields: Field[]
   answers: { value: Exclude<Answer, 'on'>; label: string; about: string }[]
 }
-export type Person = { name: string; isBot: boolean }
+type Person = { name: string; isBot: boolean }
 export type AppView = { id: App; name: string; where: string[]; groups: { name: string; topics: Topic[] }[] }
 export type View = {
   apps: AppView[]
@@ -36,7 +36,7 @@ type Summary = { answer: Answer; label: string; more: number }
 export const newer = (read: View, put: View | null): View => (put && put.savedAt > read.savedAt ? put : read)
 export const isForge = (app: App): app is ForgeApp => app === 'github' || app === 'gitlab'
 
-export const eventRules = (v: View, app: App, event: string): Rule[] => v.rules.filter(r => r.app === app && r.event === event && (event !== 'column' || r.board === v.board?.id))
+const eventRules = (v: View, app: App, event: string): Rule[] => v.rules.filter(r => r.app === app && r.event === event && (event !== 'column' || r.board === v.board?.id))
 
 function topicRules(v: View, app: App, o: Topic): Rule[] {
   const all = eventRules(v, app, o.event)
@@ -50,7 +50,7 @@ function fieldValue(f: Field, r: Rule | null): string {
   return now !== undefined && f.options.some(x => x.value === now) ? now : f.start
 }
 
-export function repoName(repo: string, all: readonly string[]): string {
+function repoName(repo: string, all: readonly string[]): string {
   const hosts = new Set([...all, repo].map(r => r.split('/')[0]))
   return hosts.size > 1 ? repo : repo.split('/').slice(1).join('/')
 }
