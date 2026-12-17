@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/ho
 import { type Agent, D, ago, call, currentNav, enc, home, messageOf, opened, say, useApi } from '../api.ts'
 import { type InlineRow, type Line, type SplitRow, changeStarts, inlineRows, marksOf, noteLine, noteText, parseHunks, splitRows } from '../diffrows.ts'
 import { AllViewed, DiffRows, DirRow, FileRow, type Layout, LayoutSeg, SPLIT_MIN, saveLayout, savedLayout, splitPath as split, statusOf, treeOf, useColors } from '../diffview.tsx'
-import { Empty, autoFocus } from '../ui.tsx'
+import { Chevron, Empty, autoFocus } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
 export type ChangeFile = { path: string; old?: string; status: string; untracked?: boolean; add?: number; del?: number; binary?: boolean; viewed?: boolean }
@@ -264,7 +264,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
   return (
     <div class="cd" hidden={!isShown} data-testid="changes">
       <div class="cd-bar">
-        <button ref={toggle} type="button" class="b" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)} style={{ maxWidth: '100%', borderColor: picker ? 'var(--patina)' : undefined }}>
+        <button ref={toggle} type="button" class="b" aria-haspopup="menu" aria-expanded={picker} onClick={() => setPicker(p => !p)} style={{ maxWidth: '100%' }}>
           <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" style={{ fill: 'none', stroke: 'var(--patina)', strokeWidth: 2, strokeLinecap: 'round' }}>
             <circle cx="6" cy="6" r="2.5" />
             <circle cx="6" cy="18" r="2.5" />
@@ -275,7 +275,7 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           <b class="ellipsis" style={{ fontWeight: 600 }}>
             {label}
           </b>{' '}
-          <span class="sub">▾</span>
+          <Chevron />
         </button>
         <span class="sub" style={{ fontSize: 12 }}>
           {files(c.files.length)} · <b class="mono" style={{ color: 'var(--green)' }}>+{add}</b> <b class="mono" style={{ color: 'var(--red)' }}>−{del}</b>
@@ -290,19 +290,16 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
           ↓
         </button>
         {picker && (
-          <div ref={menu} class="cd-menu" role="menu" aria-label="Compare against">
-            <span class="cap">COMPARE AGAINST</span>
+          <div ref={menu} class="menu cd-menu" role="menu" aria-label="Compare against">
+            <span class="cap">Compare against</span>
             {[
               { key: 'work', label: 'Uncommitted changes', sub: 'the working tree against HEAD', n: c.counts.work },
               ...(c.counts.branch !== null && c.main ? [{ key: 'branch', label: `${c.branch ?? 'HEAD'} against ${c.main}`, sub: `everything since it left ${c.main}, committed or not`, n: c.counts.branch }] : []),
             ].map(o => (
-              <button type="button" key={o.key} class="cd-opt" role="menuitemradio" aria-checked={base === o.key} onClick={() => pick(o.key)}>
-                <span class="tick">{base === o.key ? '✓' : ''}</span>
-                <span style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 1 }}>
+              <button type="button" key={o.key} class="menu-opt" role="menuitemradio" aria-checked={base === o.key} onClick={() => pick(o.key)}>
+                <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
                   <span style={{ fontWeight: 600 }}>{o.label}</span>
-                  <span class="sub" style={{ fontSize: 11.5 }}>
-                    {o.sub}
-                  </span>
+                  <span class="sub ellipsis">{o.sub}</span>
                 </span>
                 <span class="mono sub" style={{ fontSize: 11 }}>
                   {files(o.n)}
@@ -312,23 +309,20 @@ export function ChangesTab({ a, list, view, setView, tick, reload, isShown, type
             {c.commits.length > 0 && (
               <>
                 <span class="rule" />
-                <span class="cap">{c.main ? 'ONE COMMIT ON THIS BRANCH' : 'ONE COMMIT'}</span>
+                <span class="cap">{c.main ? 'One commit on this branch' : 'One commit'}</span>
                 {c.commits.map(x => (
-                  <button type="button" key={x.sha} class="cd-opt" role="menuitemradio" aria-checked={base === x.sha} onClick={() => pick(x.sha)} style={{ alignItems: 'center', padding: '7px 10px' }}>
-                    <span class="tick">{base === x.sha ? '✓' : ''}</span>
+                  <button type="button" key={x.sha} class="menu-opt" role="menuitemradio" aria-checked={base === x.sha} onClick={() => pick(x.sha)}>
                     <span class="mono" style={{ fontSize: 11.5, color: 'var(--yellow)' }}>
                       {x.sha}
                     </span>
                     <span class="ellipsis grow">{x.subject}</span>
-                    <span class="sub" style={{ fontSize: 11.5 }}>
-                      {ago(x.at)}
-                    </span>
+                    <span class="sub">{ago(x.at)}</span>
                   </button>
                 ))}
               </>
             )}
             <span class="rule" />
-            <label class="cd-check" style={{ padding: '6px 10px', fontSize: 12.5, color: 'var(--text)' }}>
+            <label class="cd-check" style={{ minHeight: 32, gap: 9, padding: '0 10px', fontSize: 12.5, color: 'var(--text)' }}>
               <input type="checkbox" checked={view.space} onChange={e => setView({ ...view, space: (e.target as HTMLInputElement).checked })} />
               Ignore whitespace
             </label>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { ask, call, enc, go, guardLeaving, messageOf, say, useApi, useSetting } from '../api.ts'
-import { Switch, autoFocus } from '../ui.tsx'
+import { Chevron, Switch, autoFocus } from '../ui.tsx'
 import { type Draft, type DraftVariable, type Environment, type Environments, addressOf, blankVariable, bodyOf, draftOf, flipped, isChanged, keptIn, matching, renamed, secretsOf } from './environment-model.ts'
 
 const PATH = '/v1/environments'
@@ -268,14 +268,14 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
         <span class="ellipsis" style={{ maxWidth: picked ? 42 : undefined }}>
           {picked?.name ?? 'Test on'}
         </span>
-        ▾
+        <Chevron />
       </button>
       {isOpen && (
         <div
           ref={box}
           role="dialog"
           aria-label="Pick an environment"
-          class="env-menu"
+          class="menu env-menu"
           onKeyDown={e => {
             if (e.key !== 'Escape') return
             e.stopPropagation()
@@ -287,7 +287,7 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
             <input
               aria-label="Find an environment"
               placeholder="Find an environment"
-              class="field"
+              class="menu-find"
               ref={autoFocus}
               value={q}
               onInput={e => setQ(text(e))}
@@ -311,7 +311,8 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
               </span>
             )}
           </div>
-          <button type="button" class="link env-menu-edit" onClick={editEnvironments}>
+          <span class="rule" />
+          <button type="button" class="menu-opt" style={{ color: 'var(--patina)' }} onClick={editEnvironments}>
             {list.length ? 'Edit environments' : 'Add an environment'}
           </button>
         </div>
@@ -322,14 +323,11 @@ export function EnvironmentMenu({ list, isAllowed, value, set }: { list: readonl
 
 function Option({ name, address, isOn, pick }: { name: string; address: string; isOn: boolean; pick: () => void }) {
   return (
-    <button type="button" class="env-opt" aria-pressed={isOn} title={address ? `${name} · ${address}` : name} onClick={pick}>
-      <span style={{ width: 12, flexShrink: 0, color: 'var(--patina)' }}>{isOn ? '✓' : ''}</span>
+    <button type="button" class="menu-opt" aria-pressed={isOn} title={address ? `${name} · ${address}` : name} onClick={pick}>
       <span class="ellipsis" style={{ width: 88, flexShrink: 0 }}>
         {name}
       </span>
-      <span class="mono sub ellipsis" style={{ fontSize: 11 }}>
-        {address}
-      </span>
+      <span class="mono sub ellipsis">{address}</span>
     </button>
   )
 }

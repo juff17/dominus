@@ -78,7 +78,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
     else setSaid(reply.body)
   }
   return (
-    <div class="auto-menu" role="dialog" aria-label={isPeople ? 'Add a person' : 'Add a repo'}>
+    <div class="menu auto-menu" role="dialog" aria-label={isPeople ? 'Add a person' : 'Add a repo'}>
       <form
         onSubmit={e => {
           e.preventDefault()
@@ -87,6 +87,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
       >
         <input
           ref={autoFocus}
+          class="menu-find"
           aria-label={isPeople ? 'Search people' : 'Search repos'}
           placeholder={isPeople ? 'Search, or type a username' : 'Search your repos'}
           value={typed}
@@ -98,7 +99,7 @@ function AddMenu({ v, app, o, rows, add }: Props) {
         />
       </form>
       {found.map(x => (
-        <button type="button" key={x.which} class="auto-opt" onClick={() => take(x.which)}>
+        <button type="button" key={x.which} class="menu-opt" onClick={() => take(x.which)}>
           <span class="grow ellipsis">{x.name}</span>
           {x.note && <span class="sub">{x.note}</span>}
         </button>
