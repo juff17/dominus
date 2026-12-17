@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 
-import { history, howOf, matches, ticketOf } from './history.ts'
+import { history, howOf, kindOf, matches, pastPage, ticketOf } from './history.ts'
 import type { Job } from './stopped.ts'
 
 const log = { warn: () => {}, info: () => {} }
@@ -117,4 +117,36 @@ test('search matches the title, repo, worktree, branch or ticket', () => {
   const p = { title: 'Retry payouts', repo: 'payments', worktree: 'TB-61-retry', branch: 'TB-61-retry', ticket: 'TB-61' }
   for (const q of ['retry', 'payments', 'tb-61', 'retry payouts payments', '']) assert.ok(matches(p as never, q), q)
   assert.ok(!matches(p as never, 'jstack'))
+})
+
+test('a session started on a watch skill is a monitor, one on a draft writer is a drafter, the rest are agents', () => {
+  assert.equal(kindOf('/dominus:pr-babysit https://github.com/a/b/pull/1'), 'monitor')
+  assert.equal(kindOf('/pipeline-watch github.com/a/b@main'), 'monitor')
+  assert.equal(kindOf('/dominus:log-watcher payments'), 'monitor')
+  assert.equal(kindOf('/dominus:ticket-write write draft dk3j9x2a'), 'drafter')
+  assert.equal(kindOf('/dominus:ticket-write revise draft dk3j9x2a\nnotes'), 'drafter')
+  assert.equal(kindOf('/dominus:ticket-work https://x.atlassian.net/browse/TB-61'), 'agent')
+  assert.equal(kindOf('watch the pr-babysit skill for bugs'), 'agent')
+  assert.equal(kindOf(''), 'agent')
+})
+
+test('past agents carry the kind their start prompt names', t => {
+  const w = world(t)
+  utimesSync(w.transcript('m', '/r/payments', '/dominus:pr-babysit https://github.com/a/b/pull/1'), 3000, 3000)
+  utimesSync(w.transcript('d', '/r/payments', '/dominus:ticket-write write draft dk3j9x2a'), 2000, 2000)
+  utimesSync(w.transcript('a', '/r/payments', 'Fix the payouts retry'), 1000, 1000)
+  w.h.record([job('m', 'done'), job('d', 'done'), job('a', 'done')])
+  assert.deepEqual(w.h.list(new Set()).map(p => [p.id, p.kind]), [['m', 'monitor'], ['d', 'drafter'], ['a', 'agent']])
+})
+
+test('a history page leaves out monitors and drafters unless asked, and counts them either way', () => {
+  const at = (id: string, kind: 'agent' | 'monitor' | 'drafter') => ({ id, kind }) as Parameters<typeof pastPage>[0][number]
+  const found = [at('m', 'monitor'), at('a', 'agent'), at('d', 'drafter'), at('b', 'agent')]
+  const page = (hasHelpers: boolean, limit = 10) => {
+    const p = pastPage(found, { hasHelpers, limit })
+    return [p.agents.map(x => x.id), p.total, p.helpers]
+  }
+  assert.deepEqual(page(false), [['a', 'b'], 2, 2])
+  assert.deepEqual(page(true), [['m', 'a', 'd', 'b'], 4, 2])
+  assert.deepEqual(page(true, 2), [['m', 'a'], 4, 2])
 })

@@ -756,6 +756,11 @@ test('history: past agents are listed and searched, read, reopened in place, ref
   assert.deepEqual([byId['s-past'].how, byId['s-past'].ticket, byId['s-past'].hasFolder], ['finished', 'TB-61', true])
   assert.deepEqual([byId['s-lost'].how, byId['s-lost'].worktree, byId['s-lost'].hasFolder], ['closed', 'TB-62-lost', false])
   assert.ok(!byId['s-done'], 'a live agent is not in History')
+  assert.ok(!byId['s-watched'], 'a past monitor is left out by default')
+  assert.ok(listed.helpers >= 1, 'a past monitor is counted')
+  const helpers = (await get('/v1/history?helpers=1')).body.agents.find(p => p.id === 's-watched')
+  assert.equal(helpers?.kind, 'monitor')
+  assert.equal((await get('/v1/history?ids=s-watched')).body.agents[0]?.kind, 'monitor')
   for (const [query, id] of [['q=tb-62', 's-lost'], ['ids=s-past,s-done,nobody', 's-past']]) assert.deepEqual((await get(`/v1/history?${query}`)).body.agents.map(p => p.id), [id])
 
   const page = (await get('/v1/history/s-past/transcript')).body

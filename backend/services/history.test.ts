@@ -13,7 +13,7 @@ const log = { info: () => {}, warn: () => {}, error: () => {} }
 const slug = (p: string) => p.replace(/[^a-zA-Z0-9]/g, '-')
 const VALUES = { 'newAgent.task.model': 'opus', 'newAgent.task.mode': 'auto', 'newAgent.task.effort': 'high', 'sandbox.mode': 'off' }
 
-const past = (p: Partial<Past>): Past => ({ id: 'sess-1', jobId: 'job-1', title: 'Retry payouts', repo: 'payments', worktree: '', branch: '', ticket: '', cwd: '/r/payments', prompt: '', startedAt: 1, endedAt: 2, how: 'finished', hasFolder: true, ...p })
+const past = (p: Partial<Past>): Past => ({ id: 'sess-1', jobId: 'job-1', title: 'Retry payouts', repo: 'payments', worktree: '', branch: '', ticket: '', cwd: '/r/payments', prompt: '', startedAt: 1, endedAt: 2, how: 'finished', kind: 'agent', hasFolder: true, ...p })
 
 type Spawned = { cmd: string; args: string[]; cwd: string }
 function spawner(out = 'backgrounded · job-9\n') {

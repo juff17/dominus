@@ -287,6 +287,8 @@ export async function world({ pushesTo = '' } = {}) {
   box.write(join(projects, slug(web), 's-stopped.jsonl'), `${JSON.stringify(user(min(300), 'Run the nightly checks'))}\n`)
   jobs.push({ kind: 'background', id: 'job-past', sessionId: 's-past', name: 'login-retry', nameSource: 'peer', cwd: api, startedAt: min(500), state: 'done' })
   box.write(join(projects, slug(api), 's-past.jsonl'), `${[user(min(500), 'Retry the login on a 502\nTicket: TB-61 (jira)'), assistant(min(480), text('Done: it retries twice.'))].map(e => JSON.stringify(e)).join('\n')}\n`)
+  jobs.push({ kind: 'background', id: 'job-watched', sessionId: 's-watched', name: 'babysit-76', nameSource: 'peer', cwd: api, startedAt: min(600), state: 'done' })
+  box.write(join(projects, slug(api), 's-watched.jsonl'), `${JSON.stringify(user(min(600), '/dominus:pr-babysit https://github.com/jl/gad/pull/76'))}\n`)
   const lost = join(root, 'projects', 'web', '.claude', 'worktrees', 'TB-62-lost')
   jobs.push({ kind: 'background', id: 'job-lost', sessionId: 's-lost', name: 'lost-worktree', nameSource: 'peer', cwd: lost, startedAt: min(700), state: 'stopped' })
   box.write(join(projects, slug(lost), 's-lost.jsonl'), `${JSON.stringify(user(min(700), 'Tidy the web build'))}\n`)

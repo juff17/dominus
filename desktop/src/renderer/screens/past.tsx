@@ -16,13 +16,21 @@ export const HOW: Record<PastAgent['how'], { glyph: string; color: string; wash:
 
 const NEWEST = 5
 
-type PastPage = { agents: PastAgent[]; total: number }
+type PastPage = { agents: PastAgent[]; total: number; helpers: number }
+
+const HELPERS = 'dominus.sessions.past.helpers'
+const KIND: Record<PastAgent['kind'], string> = { agent: '', monitor: 'monitor', drafter: 'drafter' }
 
 const pastMatches = (p: PastAgent, ql: string): boolean => !ql || `${p.title} ${p.repo} ${p.worktree} ${p.branch} ${p.ticket}`.toLowerCase().includes(ql)
 
 export function usePast(q: string) {
   const ql = q.trim().toLowerCase()
-  return { ql, ...usePaged<PastPage>('/v1/history', useDebounced(ql), p => p.agents) }
+  const [isHelpers, setHelpers] = useState(() => localStorage.getItem(HELPERS) === 'on')
+  const showHelpers = (on: boolean) => {
+    localStorage.setItem(HELPERS, on ? 'on' : 'off')
+    setHelpers(on)
+  }
+  return { ql, isHelpers, showHelpers, ...usePaged<PastPage>(isHelpers ? '/v1/history?helpers=1' : '/v1/history', useDebounced(ql), p => p.agents) }
 }
 
 export function usePastAgent(id: string | undefined, listed: readonly PastAgent[]): { past: PastAgent | undefined; isLoading: boolean } {
@@ -31,13 +39,18 @@ export function usePastAgent(id: string | undefined, listed: readonly PastAgent[
   return { past: data ? data.agents[0] : listed.find(p => p.id === id), isLoading }
 }
 
-export function PastGroup({ past: { ql, page, q, older }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
-  if (!page || (!ql && !q && !page.total)) return null
+export function PastGroup({ past: { ql, page, q, older, isHelpers, showHelpers }, live, selected }: { past: ReturnType<typeof usePast>; live: ReadonlySet<string>; selected?: string }) {
+  if (!page || (!ql && !q && !page.total && !page.helpers)) return null
   const rows = page.agents.filter(p => !live.has(p.id) && pastMatches(p, ql))
   const isFound = q === ql
   const total = isFound ? page.total : rows.length
+  const helpers = page.helpers > 0 && (
+    <button type="button" class="link more-btn" aria-expanded={isHelpers} onClick={() => showHelpers(!isHelpers)}>
+      {isHelpers ? 'Hide monitors and drafters' : `Show ${countOf(page.helpers)} monitors and drafters`}
+    </button>
+  )
   return (
-    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={isFound ? 'No past agent matches.' : 'Searching…'}>
+    <SideGroup id="past" name="PAST" color="var(--subtext0)" rows={rows} count={countOf(total)} total={total} older={older && isFound && <ShowOlder older={older} />} foot={helpers} selected={selected} isSearching={Boolean(ql)} isShutAtFirst isTail first={NEWEST} more="older" empty={!isFound ? 'Searching…' : ql ? 'No past agent matches.' : 'No past agents.'}>
       {p => <PastRow key={p.id} p={p} isSelected={p.id === selected} />}
     </SideGroup>
   )
@@ -45,7 +58,7 @@ export function PastGroup({ past: { ql, page, q, older }, live, selected }: { pa
 
 function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
   const h = HOW[p.how]
-  const where = p.worktree ? `${p.repo} ⑂ ${p.worktree}` : p.repo
+  const where = [KIND[p.kind], p.ticket, p.worktree ? `${p.repo} ⑂ ${p.worktree}` : p.repo].filter(Boolean).join(' · ')
   return (
     <button type="button" class={`link row ${isSelected ? 'sel' : ''}`} data-past={p.id} aria-current={isSelected ? 'page' : undefined} onClick={() => void go({ screen: 'session', agentId: p.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: 1, padding: '6px 8px', borderRadius: 8 }}>
       <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
@@ -60,7 +73,7 @@ function PastRow({ p, isSelected }: { p: PastAgent; isSelected: boolean }) {
         </span>
       </span>
       <span class="mono ellipsis sub" style={{ paddingLeft: 17, fontSize: 11 }}>
-        {p.ticket ? `${p.ticket} · ${where}` : where}
+        {where}
       </span>
     </button>
   )
