@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status } from '../../../../../backend/services/logs/types.ts'
-import { D, call, messageOf } from '../../api.ts'
+import { D, call, messageOf, say } from '../../api.ts'
 import { type LogLine, isReadable, merged, placeOf } from './model.ts'
 
 const KEPT = 5000
@@ -10,9 +10,9 @@ const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
 export type PaneTime = { mode: 'live' } | { mode: 'range'; from: number; to: number | null } | { mode: 'previous' }
-type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; version: number }
+type Loaded = { lines: LogLine[]; status: Status | null; problem: string | null; isLoading: boolean; isCut: string | null; hasAll: boolean; isRefused: boolean; version: number }
 type Found = { lines: LogLine[]; total: number; isCut: boolean; why: string | null; reach: number | null }
-const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, version: 0 }
+const EMPTY: Loaded = { lines: [], status: null, problem: null, isLoading: false, isCut: null, hasAll: false, isRefused: false, version: 0 }
 
 export type Stream = Loaded & { loadEarlier: () => Promise<void>; isEarlier: boolean }
 
@@ -25,9 +25,22 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
   paused.current = isPaused
   const [isEarlier, setEarlier] = useState(false)
   const bump = () => tick(n => n + 1)
+  const turn = useRef(0)
+  const extra = useRef(0)
+  const most = () => (paused.current ? KEPT_PAUSED + extra.current : KEPT)
+  const withLines = (lines: readonly LogLine[]): Pick<Loaded, 'lines' | 'hasAll'> => {
+    const had = live.current
+    if (!paused.current) extra.current = 0
+    const all = merged(had.lines, lines, most())
+    const oldest = had.lines[0]
+    return { lines: all, hasAll: had.hasAll && (!oldest || (all[0]?.at ?? 0) <= oldest.at) }
+  }
 
   useEffect(() => {
     live.current = { ...EMPTY, isLoading: place !== '' }
+    turn.current++
+    extra.current = 0
+    setEarlier(false)
     bump()
     if (!place) return
     const id = `l${PAGE}-${++next}`
@@ -35,15 +48,20 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
       live.current = { ...live.current, ...o, version: live.current.version + 1 }
       bump()
     }
-    const most = () => (paused.current ? KEPT_PAUSED : KEPT)
     const off = D().logs.onEvent((from, e) => {
       if (from !== id) return
-      const d = e.data as { lines?: LogLine[]; status?: Status; problem?: string | null; isSettled?: boolean; isUp?: boolean }
-      if (e.type === 'open') set({ lines: merged(live.current.lines, d.lines ?? [], most()), status: d.status ?? live.current.status, problem: d.problem ?? null, isLoading: !d.isSettled })
+      const d = e.data as { lines?: LogLine[]; status?: Status; problem?: string | null; isSettled?: boolean; isUp?: boolean; err?: string }
+      if (e.type === 'open') set({ ...withLines(d.lines ?? []), status: d.status ?? live.current.status, problem: d.problem ?? null, isLoading: !d.isSettled })
       else if (e.type === 'settled') set({ isLoading: false })
-      else if (e.type === 'lines') set({ lines: merged(live.current.lines, d.lines ?? [], most()) })
+      else if (e.type === 'lines') set(withLines(d.lines ?? []))
       else if (e.type === 'status') set({ status: d.status ?? null })
       else if (e.type === 'problem') set({ problem: d.problem ?? null, isLoading: false })
+      else if (e.type === 'connection' && !d.isUp) {
+        const code = Number((e.data as { status?: number }).status ?? 0)
+        const isRefused = code >= 400 && code < 500
+        set({ problem: isRefused ? (d.err ?? 'Dominus refused this place') : 'Lost the connection to Dominus', isLoading: false, isRefused })
+        if (isRefused) D().logs.close(id)
+      }
     })
     D().logs.open(id, place)
     return () => {
@@ -74,13 +92,13 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     const first = live.current.lines[0]
     if (isEarlier || !first || time.mode !== 'live') return
     setEarlier(true)
+    const mine = turn.current
     const r = await call<Found>('GET', `/v1/logs/search?${new URLSearchParams({ place, before: String(first.at), limit: String(EARLIER) })}`)
+    if (mine !== turn.current) return
     setEarlier(false)
-    if (r.status !== 200) {
-      live.current = { ...live.current, problem: messageOf(r).message }
-      return bump()
-    }
-    live.current = { ...live.current, lines: merged(live.current.lines, r.body.lines, KEPT_PAUSED), hasAll: r.body.lines.length < EARLIER && !r.body.isCut, version: live.current.version + 1 }
+    if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })
+    extra.current += r.body.lines.length
+    live.current = { ...live.current, lines: merged(live.current.lines, r.body.lines, KEPT_PAUSED + extra.current), hasAll: r.body.lines.length < EARLIER && !r.body.isCut, version: live.current.version + 1 }
     bump()
   }
 

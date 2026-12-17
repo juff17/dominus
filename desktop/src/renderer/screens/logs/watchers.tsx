@@ -6,7 +6,7 @@ import { WatcherChat } from './chat.tsx'
 import { WatchForm } from './menus.tsx'
 import { clock, moment, nameOf, pathOf } from './model.ts'
 import { type Card, type Mood, type Report, type Watcher, cardsOf, handoff, headline, useWatchers } from './reports.ts'
-import { showLine } from './state.ts'
+import { setLive, showLine } from './state.ts'
 import { Tabs } from './tabs.tsx'
 
 const MOOD: Record<Mood, string> = { needs: 'var(--peach)', know: 'var(--blue)', busy: 'var(--patina)', calm: 'var(--green)', off: 'var(--overlay0)', failed: 'var(--red)' }
@@ -146,6 +146,7 @@ function Actions({ r, others, isOwn }: { r: Report; others: readonly Report[]; i
           class="log-act"
           onClick={() => {
             if (line) showLine(line, place)
+            else setLive({ paths: [place], isSplit: false, time: { mode: 'live' }, target: null })
             void go({ screen: 'logs', tab: 'live' })
           }}
         >

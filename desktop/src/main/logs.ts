@@ -6,7 +6,10 @@ const streams = new Map<string, () => void>()
 
 export function open(id: string, place: string, onEvent: (e: ApiEvent) => void): void {
   close(id)
-  if (streams.size >= MOST || place.length > 1000) return
+  if (streams.size >= MOST || place.length > 1000) {
+    onEvent({ type: 'connection', data: { isUp: false, status: 429, err: 'Too many logs are open at once. Close one first' } })
+    return
+  }
   streams.set(id, follow(onEvent, `/v1/logs/stream?place=${encodeURIComponent(place)}`))
 }
 

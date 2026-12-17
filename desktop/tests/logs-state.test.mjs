@@ -1,0 +1,193 @@
+import assert from 'node:assert/strict'
+import { after, before, beforeEach, test } from 'node:test'
+import { asAgent } from '../../tests/fixtures/logs/agent.mjs'
+import { withLogs } from '../../tests/fixtures/logs/box.mjs'
+import { launch, until } from './harness.mjs'
+
+let t
+let d
+let page
+let box
+const procs = []
+const WORKER = 'prod-eu/photocraft/upscale-worker'
+const BUSY = 'stage-eu/photocraft/upscale-worker'
+
+const line = text => page.locator('.log-line').filter({ hasText: text })
+const pops = () => page.locator('.log-pop')
+const button = (name, inside = page) => inside.getByRole('button', { name, exact: typeof name === 'string' })
+const toolbar = () => page.getByRole('toolbar', { name: 'Selected lines' })
+const typed = async () => (await page.locator('.log-chat .xterm-rows').innerText().catch(() => '')).replace(/\u00a0/g, ' ')
+const flood = (n, text) => {
+  for (let i = 0; i < n; i++) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', Date.now(), `${text} ${i}`)
+}
+async function show(place) {
+  await page.evaluate(path => localStorage.setItem('dominus.logs.live', JSON.stringify({ paths: [path], isSplit: false })), place.split('/'))
+  await page.reload()
+  await page.getByTestId('titlebar').waitFor()
+  await t.nav('logs')
+}
+async function open(place) {
+  await show(place)
+  await page.locator('.log-line').first().waitFor()
+}
+async function moveTo(...path) {
+  await button(/^Where/).click()
+  await pops().getByRole('textbox').fill(path.join('/'))
+  await page.keyboard.press('Enter')
+}
+
+before(async () => {
+  t = await launch({ prepare: w => void (box = withLogs(w, { pace: '0.1' })) })
+  ;({ page, d } = t)
+  page.setDefaultTimeout(8000)
+  flood(3, 'stage line')
+})
+after(async () => {
+  for (const p of procs) p.kill('SIGKILL')
+  await t?.close()
+})
+beforeEach(async () => {
+  for (let i = 0; i < 3 && (await pops().count()); i++) await page.keyboard.press('Escape')
+})
+
+test('earlier lines that arrive after a change of service stay out of the new one', async () => {
+  for (let i = 0; i < 40; i++) box.podLog('stage-eu/photocraft', 'upscale-worker-aa11-zzzzz', 'worker', Date.now() - 600_000 + i, `long ago ${i}`)
+  flood(1100, 'filler')
+  await open(BUSY)
+  await line('filler 1099').waitFor()
+  await page.locator('.vlist').evaluate(el => el.scrollTo(0, 0))
+  box.cluster(c => void (c.slowReads = 1500))
+  await button('Load earlier lines').click()
+  await moveTo('prod-eu', 'photocraft', 'photocraft-api')
+  await line('GET /v1/renders').first().waitFor()
+  box.cluster(c => void (c.slowReads = 0))
+  await page.waitForTimeout(2500)
+  await page.locator('.vlist').evaluate(el => el.scrollTo(0, 0))
+  assert.deepEqual([await line('long ago').count(), await line('stage line').count()], [0, 0])
+})
+
+test('a place that is refused says so, and does not read for ever', async () => {
+  await open(WORKER)
+  await moveTo('prod-eu', 'Photo_Craft', 'x')
+  await page.getByRole('alert').waitFor()
+  assert.equal(await page.getByText('Reading the logs…').count(), 0)
+})
+
+test('a comment being written keeps its words and its place while lines stream past', async () => {
+  await open(BUSY)
+  await page.locator('.log-line').last().locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Comment' }).click()
+  const text = page.getByRole('textbox', { name: 'Comment on these lines' })
+  await text.fill('half a thought')
+  flood(400, 'passing')
+  await page.waitForTimeout(1500)
+  assert.equal(await text.inputValue(), 'half a thought')
+  await button('Follow new lines').click()
+  await line('passing 399').waitFor()
+  await button('Cancel').click({ timeout: 500 }).catch(() => {})
+})
+
+test('a comment that its filter hides does not take the toolbar away', async () => {
+  await open(WORKER)
+  await line('TimeoutError').locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Comment' }).click()
+  await page.getByRole('textbox', { name: 'Comment on these lines' }).waitFor()
+  await page.getByRole('textbox', { name: 'Filter these logs' }).fill('heartbeat')
+  await line('heartbeat').first().locator('.log-text').click()
+  await toolbar().waitFor()
+})
+
+test('downloaded lines hold their stack traces', async () => {
+  await open(WORKER)
+  await page.evaluate(() => {
+    const make = URL.createObjectURL
+    URL.createObjectURL = blob => {
+      void blob.text().then(x => (window.saved = x))
+      return make(new Blob([]))
+    }
+    HTMLAnchorElement.prototype.click = () => {}
+  })
+  await button('More').click()
+  await button('Download these lines', pops()).click()
+  const text = await until('the file', () => page.evaluate(() => window.saved))
+  assert.match(text, /TimeoutError/)
+  assert.match(text, /at step3/)
+})
+
+test('picked lines go to the chat of the environment they are from, wherever the user is by then', async () => {
+  await open(WORKER)
+  await line('TimeoutError').locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Ask' }).click()
+  await moveTo('stage-eu', 'photocraft', 'upscale-worker')
+  await line('passing').first().waitFor()
+  await until('the prod chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === 'prod-eu' && c.agentId), 20000)
+  if (await button('Start the chat').count()) await button('Start the chat').click()
+  await until('the stage chat', async () => (await d.get('/v1/logs/chats')).body.chats.some(c => c.id === 'stage-eu' && c.agentId), 20000)
+  await page.waitForTimeout(3000)
+  assert.doesNotMatch(await typed(), /#k\d+/, 'nothing of prod in the stage chat')
+  await moveTo('prod-eu', 'photocraft', 'upscale-worker')
+  await until('them in the prod chat', async () => /\[7 lines · p8mbb .* #k\d+\]/.test(await typed()), 20000)
+})
+
+let chat
+test('a comment sent while leaving the screen is still sent', async () => {
+  chat = await asAgent(t.w, d, (await d.get('/v1/logs/chats')).body.chats.find(c => c.id === 'prod-eu').jobId)
+  procs.push(chat.proc)
+  await open(WORKER)
+  await line('worker killed').locator('.log-text').click()
+  await toolbar().getByRole('button', { name: 'Comment' }).click()
+  await page.getByRole('textbox', { name: 'Comment on these lines' }).fill('Was this the limit?')
+  await page.keyboard.press('Enter')
+  await t.nav('board')
+  await until('it to be saved', async () => (await d.get('/v1/logs/comments')).body.comments.length === 1)
+  await t.nav('logs')
+  await until('it in the chat', async () => /\[comment c\d+ .*Was this the limit\?/s.test(await typed()), 20000)
+})
+
+test('Enter twice sends a reply once', async () => {
+  const { id } = (await d.get('/v1/logs/comments')).body.comments[0]
+  await d.call('PATCH', `/v1/logs/comments/${id}`, { answer: 'Yes.' }, chat.headers)
+  const card = page.locator(`[data-comment=${id}]`).first()
+  await card.getByRole('button', { name: 'Reply' }).click()
+  const box_ = card.getByRole('textbox', { name: 'Reply' })
+  await box_.fill('thanks')
+  await box_.evaluate(el => {
+    for (let i = 0; i < 2; i++) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))
+  })
+  await card.getByText('thanks').waitFor()
+  await page.waitForTimeout(500)
+  const thread = (await d.get('/v1/logs/comments')).body.comments[0].thread.map(s => s.text)
+  assert.deepEqual(thread, ['Was this the limit?', 'Yes.', 'thanks'])
+})
+
+let watcher
+test('starting a watcher does not pull the user back from another screen', async () => {
+  await t.nav('logs')
+  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  await page.getByPlaceholder('What should I watch?').fill('Tell me if payments break')
+  await button('Start').click()
+  await t.nav('board')
+  const found = await until('the watcher', async () => (await d.get('/v1/watchers')).body.watchers[0]?.jobId && (await d.get('/v1/watchers')).body.watchers[0], 20000)
+  await page.waitForTimeout(2500)
+  assert.equal(await page.locator('[data-screen=board]').getAttribute('aria-current'), 'page')
+  watcher = await asAgent(t.w, d, found.jobId)
+  procs.push(watcher.proc)
+})
+
+test('Open in Logs reaches a line inside a folded trace, and the right service when a report has no line', async () => {
+  const report = body => d.call('POST', '/v1/reports', { kind: 'needs_you', why: 'because', ...body }, watcher.headers)
+  await d.call('PATCH', '/v1/watchers/me', { reads: [WORKER] }, watcher.headers)
+  const { lines } = (await d.get(`/v1/logs/search?place=${encodeURIComponent(WORKER)}&q=step3`)).body
+  assert.equal((await report({ title: 'Deep in a trace', lines: [lines[0].ref] })).status, 201)
+  assert.equal((await report({ title: 'No line for this', services: ['prod-eu/photocraft/photocraft-api'] })).status, 201)
+  await t.nav('logs')
+  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await page.getByRole('article', { name: 'Deep in a trace' }).getByRole('button', { name: 'Open in Logs' }).click()
+  await line('TimeoutError').waitFor()
+  await until('it in sight', () => line('TimeoutError').evaluate(el => el.getBoundingClientRect().top > 80 && el.getBoundingClientRect().bottom < innerHeight))
+  await page.getByRole('button', { name: /^Watchers/ }).first().click()
+  if (await button(/^Overview/).count()) await button(/^Overview/).click()
+  await page.getByRole('article', { name: 'No line for this' }).getByRole('button', { name: 'Open in Logs' }).click()
+  await line('GET /v1/renders').first().waitFor()
+})

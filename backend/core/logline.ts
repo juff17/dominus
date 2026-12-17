@@ -125,11 +125,15 @@ type Op = (typeof OPS)[number]
 export type Term = { not: boolean } & ({ kind: 'text'; text: string } | { kind: 'regex'; re: RegExp } | { kind: 'field'; path: string; op: Op; value: string; raw: string })
 export type Query = { terms: Term[] }
 
-const TOKEN = /-?"(?:[^"\\]|\\.)*"|-?\/(?:[^/\\]|\\.)+\/[imsu]{0,4}(?=\s|$)|\S+/g
+const TOKEN = /-?[A-Za-z_@][\w.@/-]*(?:[:<>=!]{1,3})"(?:[^"\\]|\\.)*"|-?"(?:[^"\\]|\\.)*"|-?\/(?:[^/\\]|\\.)+\/[imsu]{0,4}(?=\s|$)|\S+/g
 const REGEX = /^\/((?:[^/\\]|\\.)+)\/([imsu]{0,4})$/
-const FIELD = /^([A-Za-z_@][\w.@-]*)(?::(>=|<=|!=|>|<|=)?|(>=|<=|!=|>|<|=))(.+)$/
+const FIELD = /^([A-Za-z_@][\w.@/-]*)(?::(>=|<=|!=|>|<|=)?|(>=|<=|!=|>|<|=))(.+)$/
 
 export class QueryError extends Error {}
+
+const unquoted = (v: string): string => (/^"[\s\S]*"$/.test(v) && v.length > 1 ? v.slice(1, -1).replace(/\\(.)/g, '$1') : v)
+const NESTED = /\((?:[^()\\]|\\.)*(?:[+*]|\{\d+,\d*\})(?:[^()\\]|\\.)*\)(?:[+*]|\{\d+,\d*\})/
+export const isSlowRegex = (q: Query): boolean => q.terms.some(t => t.kind === 'regex' && NESTED.test(t.re.source))
 
 function termOf(token: string): Term {
   const not = token.length > 1 && token.startsWith('-')
@@ -144,7 +148,7 @@ function termOf(token: string): Term {
     }
   }
   const f = FIELD.exec(body)
-  if (f && !(f[4] ?? '').startsWith('//')) return { not, kind: 'field', path: f[1] ?? '', op: (f[2] ?? f[3] ?? '=') as Op, value: (f[4] ?? '').replace(/^"(.*)"$/, '$1'), raw: body.toLowerCase() }
+  if (f && !(f[4] ?? '').startsWith('//')) return { not, kind: 'field', path: f[1] ?? '', op: (f[2] ?? f[3] ?? '=') as Op, value: unquoted(f[4] ?? ''), raw: body.toLowerCase() }
   return { not, kind: 'text', text: body.toLowerCase() }
 }
 

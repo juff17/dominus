@@ -10,37 +10,46 @@ export type ChatHandle = { name: string; state: Chat['state']; agent: Agent | un
 
 const LIST_MS = 60_000
 
+const queues = new Map<string, readonly Waiting[]>()
+const queueListeners = new Set<() => void>()
+const queueOf = (env: string): readonly Waiting[] => queues.get(env) ?? []
+function setQueue(env: string, change: (q: readonly Waiting[]) => readonly Waiting[]): void {
+  queues.set(env, change(queueOf(env)))
+  for (const l of queueListeners) l()
+}
+
 export function useChat(env: string): ChatHandle {
   const { data, reload } = useApi<{ chats: Chat[] }>('/v1/logs/chats')
   const { snapshot } = useLive()
-  const [isStarting, setStarting] = useState(false)
-  const [queue, setQueue] = useState<Waiting[]>([])
-  const typer = useRef<Typer | null>(null)
+  const [startingEnv, setStarting] = useState('')
+  const typer = useRef<{ env: string; type: Typer } | null>(null)
   const [ready, setReady] = useState(0)
   const busy = useRef(false)
   const chat = data?.chats.find(c => c.id === env)
   const agent = snapshot?.agents.find(a => a.id === chat?.agentId || (chat?.jobId && a.jobId === chat.jobId))
   const state = agent ? (agent.isStopped ? 'stopped' : 'running') : (chat?.state ?? 'none')
+  const isStarting = startingEnv === env
+  const queue = queueOf(env)
 
   useEffect(() => {
-    typer.current = null
-    setQueue([])
-    setStarting(false)
-  }, [env])
+    const l = () => setReady(n => n + 1)
+    queueListeners.add(l)
+    return () => void queueListeners.delete(l)
+  }, [])
   useEffect(() => {
     if (!isStarting) return
-    if (agent && !agent.isStopped) return setStarting(false)
-    const t = setTimeout(() => setStarting(false), LIST_MS)
+    if (agent && !agent.isStopped) return setStarting('')
+    const t = setTimeout(() => setStarting(''), LIST_MS)
     return () => clearTimeout(t)
   }, [isStarting, agent?.id, agent?.isStopped])
 
   const open = async (): Promise<boolean> => {
     if (state === 'running' || isStarting) return true
-    setStarting(true)
+    setStarting(env)
     const r = await call('POST', '/v1/logs/chats?wait=true', { chatId: env })
     const res = messageOf(r)
     if (!res.isOk) {
-      setStarting(false)
+      setStarting(was => (was === env ? '' : was))
       say(res)
       return false
     }
@@ -50,30 +59,32 @@ export function useChat(env: string): ChatHandle {
 
   useEffect(() => {
     const next = queue[0]
-    const type = typer.current
-    if (!next || !type || busy.current) return
+    const at = typer.current
+    if (!next || at?.env !== env || busy.current) return
     busy.current = true
-    void type(next.text, { isSent: next.isSent })
-      .then(() => setQueue(q => q.slice(1)))
+    void at
+      .type(next.text, { isSent: next.isSent })
+      .then(() => setQueue(env, q => q.filter(x => x !== next)))
       .catch(() => {
-        typer.current = null
+        if (typer.current === at) typer.current = null
       })
       .finally(() => {
         busy.current = false
         setReady(n => n + 1)
       })
-  }, [queue, ready])
+  }, [queue, ready, env])
 
   return {
     name: `${env} logs`,
     state,
     agent,
     isStarting,
-    queued: new Set(queue.map(q => q.text)),
+    queued: new Set(state === 'running' || isStarting ? queue.map(q => q.text) : []),
     open,
-    type: (text, isSent) => setQueue(q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }])),
+    type: (text, isSent) => setQueue(env, q => (q.some(x => x.text === text) ? q : [...q, { text, isSent }])),
     onTyper: t => {
-      typer.current = t
+      if (t) typer.current = { env, type: t }
+      else if (typer.current?.env === env) typer.current = null
       if (t) setReady(n => n + 1)
     },
   }

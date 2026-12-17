@@ -143,6 +143,7 @@ if (targets.length > Number(flags['max-log-requests'] ?? 5)) die(`error: you are
 const from = flags['since-time'] ? Date.parse(flags['since-time']) : 0
 const tail = Number(flags.tail ?? (flags.selector ? 10 : -1))
 const fileOf = t => join(DIR, context, namespace, t.p.name, `${t.container}${flags.previous ? '.prev' : ''}.log`)
+if (c.slowReads && !flags.follow) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, c.slowReads)
 const live = []
 appendFileSync(join(DIR, 'pids'), `${process.pid}\n`)
 const refuse = msg => {

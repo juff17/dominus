@@ -1,4 +1,4 @@
-import { type FieldValue, type Level, type LogLine, type Query, QueryError, fieldsOf, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
+import { type FieldValue, type Level, type LogLine, type Query, QueryError, fieldsOf, isSlowRegex, jsonOf, matches, parseQuery } from '../../../../../backend/core/logline.ts'
 
 export type { Level, LogLine }
 export type LineRow = { key: string; kind: 'line'; line: LogLine; folded: readonly string[]; more: number; isOpen: boolean; isMore: boolean }
@@ -11,7 +11,9 @@ export type PairRow = { key: string; kind: 'pair'; at: number; isFirst: boolean;
 
 export function readQuery(text: string): { query: Query; error: string } {
   try {
-    return { query: parseQuery(text), error: '' }
+    const query = parseQuery(text)
+    if (isSlowRegex(query)) return { query: parseQuery(''), error: 'A repeat inside a repeat, such as (a+)+, can take forever. Write it without one' }
+    return { query, error: '' }
   } catch (err) {
     if (!(err instanceof QueryError)) throw err
     return { query: parseQuery(''), error: err.message.replace(/^Invalid regular expression: /, '') }
@@ -97,7 +99,16 @@ const SAID = new Set(['level', 'severity', 'lvl', 'time', 'ts', 'timestamp', '@t
 
 const said = (v: FieldValue): string => (typeof v === 'string' && /[\s"]/.test(v) ? JSON.stringify(v) : String(v))
 
+const parted = new WeakMap<LogLine, Part[]>()
 export function partsOf(line: LogLine): Part[] {
+  const had = parted.get(line)
+  if (had) return had
+  const parts = readParts(line)
+  parted.set(line, parts)
+  return parts
+}
+
+function readParts(line: LogLine): Part[] {
   const json = jsonOf(line.text)
   const fields = fieldsOf(line)
   const key = MESSAGE.find(k => typeof fields[k] === 'string')
@@ -185,7 +196,7 @@ export const sayField = (n: FieldNode): string => {
 export const termFor = (path: string, value: string): string => `${path}:${/[\s"]/.test(value) ? JSON.stringify(value) : value}`
 export function withTerm(text: string, term: string): string {
   const words = text.trim()
-  return words.split(/\s+/).includes(term) ? words : [words, term].filter(Boolean).join(' ')
+  return ` ${words} `.includes(` ${term} `) ? words : [words, term].filter(Boolean).join(' ')
 }
 
 const two = (n: number): string => String(n).padStart(2, '0')
@@ -201,7 +212,14 @@ export function moment(ms: number, now = Date.now()): string {
   return now - ms < 6 * 86_400_000 && now > ms ? `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${hm}` : `${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })} ${hm}`
 }
 
-export const pathOf = (place: string): string[] => (place ? place.split('/').map(decodeURIComponent) : [])
+const decoded = (seg: string): string => {
+  try {
+    return decodeURIComponent(seg)
+  } catch {
+    return seg
+  }
+}
+export const pathOf = (place: string): string[] => place.split('/').filter(Boolean).map(decoded)
 export const placeOf = (path: readonly string[]): string => path.map(s => s.replace(/[%/\s]/g, c => encodeURIComponent(c))).join('/')
 export const nameOf = (seg: string): string => (seg === '_other' ? 'other containers' : seg.replace(/^(statefulset|daemonset|cronjob|job|deployment):/, ''))
 export const isLocal = (path: readonly string[]): boolean => path[0] === 'local'

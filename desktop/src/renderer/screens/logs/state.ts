@@ -3,10 +3,10 @@ import type { Level, LogLine } from './model.ts'
 import type { PaneTime } from './stream.ts'
 
 export type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean; hasEvents: boolean }
-export type LiveState = { paths: string[][]; isSplit: boolean; query: string; off: Level[]; time: PaneTime; looks: Looks; isChatOpen: boolean; target: string | null }
+export type LiveState = { paths: string[][]; isSplit: boolean; query: string; off: Level[]; time: PaneTime; looks: Looks; isChatOpen: boolean; target: string | null; targetAt: number }
 
 const KEY = 'dominus.logs.live'
-const FRESH: LiveState = { paths: [[]], isSplit: false, query: '', off: [], time: { mode: 'live' }, looks: { isWrapped: true, hasMs: false, hasColor: true, hasEvents: true }, isChatOpen: false, target: null }
+const FRESH: LiveState = { paths: [[]], isSplit: false, query: '', off: [], time: { mode: 'live' }, looks: { isWrapped: true, hasMs: false, hasColor: true, hasEvents: true }, isChatOpen: false, target: null, targetAt: 0 }
 
 const isPath = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string')
 function saved(): LiveState {
@@ -47,7 +47,8 @@ export function useLiveState(): LiveState {
 
 const AROUND_MS = 2 * 60_000
 const SOON_MS = 10 * 60_000
+export const around = (at: number): PaneTime => ({ mode: 'range', from: at - AROUND_MS, to: at + AROUND_MS })
 export function showLine(line: LogLine, path: string[]): void {
   const isRecent = Date.now() - line.at < SOON_MS
-  setLive({ paths: [path], isSplit: false, query: '', off: [], time: isRecent ? { mode: 'live' } : { mode: 'range', from: line.at - AROUND_MS, to: line.at + AROUND_MS }, target: line.ref })
+  setLive({ paths: [path], isSplit: false, query: '', off: [], time: isRecent ? { mode: 'live' } : around(line.at), target: line.ref, targetAt: line.at })
 }

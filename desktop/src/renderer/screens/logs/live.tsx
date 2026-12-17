@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import type { Status } from '../../../../../backend/services/logs/types.ts'
-import { D, call, go, messageOf, say, useApi } from '../../api.ts'
+import { D, call, go, messageOf, say, useApi, useLive } from '../../api.ts'
 import { ICON, Icon } from '../../ui.tsx'
 import { LogsChat, useChat } from './chat.tsx'
 import { type Comment, CommentCard, CommentDraft, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
@@ -9,13 +9,14 @@ import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, ty
 import { ChoiceList, Path, TONE } from './path.tsx'
 import { Pop } from './pop.tsx'
 import { useWatchers } from './reports.ts'
-import { type Looks, setLive, useLiveState } from './state.ts'
+import { type Looks, around, setLive, useLiveState } from './state.ts'
 import { type Stream, useStream } from './stream.ts'
 import { Tabs } from './tabs.tsx'
 import { VirtualList } from './virtual.tsx'
 
 type Menu = '' | 'older' | 'path0' | 'path1' | 'pods' | 'filter' | 'time' | 'watch' | 'more'
 const MOST_PICKED = 2000
+const VIEW_RETRY_MS = 3000
 
 const sayMore = (looks: Looks): [keyof Looks, string][] => [
   ['isWrapped', 'Wrap long lines'],
@@ -42,7 +43,9 @@ export function Live() {
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
   const lastPick = useRef<string | null>(null)
-  const [draft, setDraft] = useState<{ selection: string; at: string } | null>(null)
+  const [draft, setDraft] = useState<{ selection: string; at: string; text: string } | null>(null)
+  const [replies, setReplies] = useState<Readonly<Record<string, string | null>>>({})
+  const { isUp } = useLive()
   const [watchLines, setWatchLines] = useState<{ selection: string; label: string } | null>(null)
   const [isBusy, setBusy] = useState(false)
   const first = s.paths[0] ?? []
@@ -68,6 +71,8 @@ export function Live() {
     const off = notesOff([...aRows, ...bRows], notes)
     return notes.filter(c => c.chatId === env && off.has(c.id))
   }, [aRows, bRows, comments, env])
+  const isDraftShown = draft !== null && [...aRows, ...(s.isSplit ? bRows : [])].some(r => refsIn(r).includes(draft.at))
+  const targetKey = useMemo(() => (s.target ? ([...aRows, ...bRows].find(r => refsIn(r).includes(s.target ?? ''))?.key ?? null) : null), [aRows, bRows, s.target])
   const placeKey = `${s.paths.map(placeOf).join('|')}|${s.isSplit}`
 
   useEffect(() => {
@@ -79,15 +84,35 @@ export function Live() {
     if (s.time.mode === 'live' && s.target === null) setFollowing(true)
   }, [JSON.stringify(s.time)])
 
+  useEffect(() => {
+    if (!s.target || targetKey || a.isLoading || a.problem || s.query || s.off.length) return
+    const t = setTimeout(() => {
+      if (s.time.mode === 'live') return setLive({ time: around(s.targetAt) })
+      setLive({ target: null })
+      say({ isOk: false, message: 'That line is no longer in the logs' })
+    }, 300)
+    return () => clearTimeout(t)
+  }, [s.target, targetKey, a.isLoading, a.problem, a.version, s.time])
+
   const panes = [first, ...(s.isSplit ? [second] : [])].filter(isReadable).map(placeOf)
   const viewKey = JSON.stringify({ panes, q: error ? '' : s.query, off: s.off, time: s.time })
   useEffect(() => {
     if (!panes.length) return
     const on = (['error', 'warn', 'info', 'debug'] as const).filter(l => !s.off.includes(l))
     const body = { panes: panes.map(place => ({ place, query: error ? '' : s.query, levels: s.off.length ? on : null, time: s.time })) }
-    const t = setTimeout(() => void call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, body), 250)
-    return () => clearTimeout(t)
-  }, [viewKey, env])
+    if (!isUp) return
+    let isGone = false
+    let t: ReturnType<typeof setTimeout>
+    const send = async () => {
+      const r = await call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, body)
+      if (!isGone && r.status >= 400) t = setTimeout(() => void send(), VIEW_RETRY_MS)
+    }
+    t = setTimeout(() => void send(), 250)
+    return () => {
+      isGone = true
+      clearTimeout(t)
+    }
+  }, [viewKey, env, isUp])
 
   const all = s.isSplit ? [...a.lines, ...b.lines] : a.lines
   const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === 'line' ? [r.line] : []))
@@ -110,6 +135,7 @@ export function Live() {
 
   const select = async (): Promise<{ id: string; label: string } | null> => {
     const refs = pickedLines.map(l => l.ref).slice(0, MOST_PICKED)
+    if (pickedLines.length > MOST_PICKED) say({ isOk: true, message: `Only the first ${MOST_PICKED.toLocaleString('en-US')} of these ${pickedLines.length.toLocaleString('en-US')} lines are used` })
     setBusy(true)
     const r = await call<{ id: string; label: string }>('POST', '/v1/logs/selections', { refs })
     setBusy(false)
@@ -130,7 +156,9 @@ export function Live() {
   const onComment = async () => {
     const at = pickedLines.at(-1)?.ref
     const sel = await select()
-    if (sel && at) setDraft({ selection: sel.id, at })
+    if (!sel || !at) return
+    setFollowing(false)
+    setDraft({ selection: sel.id, at, text: '' })
   }
   const onWatch = async () => {
     const sel = await select()
@@ -168,15 +196,16 @@ export function Live() {
     },
     isSeveral: first.length < 4,
   }
-  const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
+  const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} reply={replies[c.id] ?? null} setReply={text => setReplies(r => ({ ...r, [c.id]: text }))} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
   const note = (row: Row | PairRow) => {
-    if (row.kind === 'draft') return <CommentDraft onSend={sendComment} onCancel={() => setDraft(null)} />
+    if (row.kind === 'draft') return <CommentDraft text={draft?.text ?? ''} setText={text => setDraft(d => d && { ...d, text })} onSend={sendComment} onCancel={() => setDraft(null)} />
     const c = row.kind === 'note' ? comments.find(x => x.id === row.id) : undefined
     return c ? card(c) : null
   }
   const setPath = (i: number) => (path: string[]) => setLive({ paths: s.paths.map((p, k) => (k === i ? path : p)), target: null, ...(s.time.mode === 'previous' ? { time: { mode: 'live' } } : {}) })
   const unsplit = (keep: number) => setLive({ isSplit: false, paths: [s.paths[keep] ?? []] })
-  const onFollow = (on: boolean) => {
+  const onFollow = (on: boolean, isAsked = false) => {
+    if (on && isDraftShown && !isAsked) return
     setFollowing(on)
     if (on && s.target) setLive({ target: null })
   }
@@ -198,7 +227,7 @@ export function Live() {
   )
   const isEmpty = (rows: readonly unknown[], st: Stream) => !rows.length && !st.isLoading && !st.problem
   const listKey = `${s.looks.isWrapped}${s.looks.hasMs}`
-  const hasToolbar = pickedLines.length > 0 && !draft
+  const hasToolbar = pickedLines.length > 0 && !isDraftShown
 
   return (
     <>
@@ -270,7 +299,7 @@ export function Live() {
                 class="log-row"
                 disabled={!rowLines.length}
                 onClick={() => {
-                  download(rowLines, panes.map(p => p.replace(/\//g, '-')).join('-and-'))
+                  download(whole(new Set(rowLines.map(l => l.ref))), panes.map(p => p.replace(/\//g, '-')).join('-and-'))
                   setMenu('')
                 }}
               >
@@ -305,15 +334,16 @@ export function Live() {
         )}
         <Problem stream={a} name={s.isSplit ? nameOf(first[2] ?? first[1] ?? '') : ''} />
         {s.isSplit && <Problem stream={b} name={nameOf(second[2] ?? second[1] ?? '')} />}
-        {a.isCut && <div class="log-said">{a.isCut}</div>}
+        <Cut stream={a} name={s.isSplit ? nameOf(first[2] ?? first[1] ?? '') : ''} />
+        {s.isSplit && <Cut stream={b} name={nameOf(second[2] ?? second[1] ?? '')} />}
         <section class="log-lines" aria-label={s.isSplit ? 'Two streams on one clock' : 'Log lines'}>
           {!isReadable(first) ? (
             <Start onPick={setPath(0)} path={first} />
           ) : s.isSplit && !isReadable(second) ? (
             <div class="log-choose">
               <div class="log-half">
-                <VirtualList rows={aRows} estimate={() => 20} label="Left stream" isFollowing={isFollowing} onFollow={onFollow} layoutKey={listKey}>
-                  {r => <LogRow row={r} a={actions} isHalf />}
+                <VirtualList<Row> rows={withNotes(aRows, refsIn, notes, draft?.at ?? null) as Row[]} estimate={r => (r.kind === 'note' || r.kind === 'draft' ? 90 : 20)} label="Left stream" isFollowing={isFollowing} onFollow={onFollow} layoutKey={listKey}>
+                  {r => (r.kind === 'line' || r.kind === 'event' ? <LogRow row={r as LineRow | EventRow} a={actions} isHalf /> : note(r))}
                 </VirtualList>
               </div>
               <div class="log-second">
@@ -332,7 +362,7 @@ export function Live() {
               isFollowing={isFollowing}
               onFollow={onFollow}
               layoutKey={listKey}
-              target={s.target}
+              target={targetKey}
               foot={hasToolbar ? 56 : 0}
             >
               {r => (r.kind === 'pair' ? <Pair row={r} a={actions} /> : note(r))}
@@ -345,7 +375,7 @@ export function Live() {
               isFollowing={isFollowing}
               onFollow={onFollow}
               layoutKey={listKey}
-              target={s.target}
+              target={targetKey}
               foot={hasToolbar ? 56 : 0}
               head={s.time.mode === 'live' && a.lines.length > 0 ? <Earlier stream={a} /> : undefined}
             >
@@ -375,8 +405,8 @@ export function Live() {
             </div>
           )}
           {(a.isLoading || b.isLoading) && !all.length && <div class="log-none">Reading the logs…</div>}
-          {!isFollowing && s.time.mode === 'live' && isReadable(first) && !picked.size && (
-            <button type="button" class="log-follow" onClick={() => onFollow(true)}>
+          {!isFollowing && s.time.mode === 'live' && isReadable(first) && !hasToolbar && (
+            <button type="button" class="log-follow" onClick={() => onFollow(true, true)}>
               <Icon d={ICON.down} size={12} width={2.4} />
               Follow new lines
             </button>
@@ -398,13 +428,23 @@ function Earlier({ stream }: { stream: Stream }) {
   )
 }
 
+function Cut({ stream, name }: { stream: Stream; name: string }) {
+  if (!stream.isCut) return null
+  return (
+    <div class="log-said">
+      {name ? `${name}: ` : ''}
+      {stream.isCut}
+    </div>
+  )
+}
+
 function Problem({ stream, name }: { stream: Stream; name: string }) {
   if (!stream.problem) return null
   return (
     <div class="log-said bad" role="alert">
       {name ? `${name}: ` : ''}
       {stream.problem}
-      {stream.lines.length ? '. Trying again.' : ''}
+      {stream.isRefused ? '' : stream.lines.length ? '. Trying again.' : ''}
     </div>
   )
 }

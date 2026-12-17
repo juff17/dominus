@@ -111,6 +111,7 @@ export function Term({ argv, cwd, onExit, onTyper, isShown = true, keepsTyping =
     ro.observe(el)
     if (shown.current && !document.querySelector('.scrim') && !(keepsTyping && isTyping())) term.focus()
     return () => {
+      ended = true
       live.current = null
       onTyper?.(null)
       ro.disconnect()

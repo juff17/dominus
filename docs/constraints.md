@@ -74,6 +74,13 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `backend/bin/lib/logs-context.ts`: the hook always exits 0, and prints nothing when a background task wakes the session. Claude Code runs UserPromptSubmit then too.
 - `backend/bin/lib/logs-wait.ts`: a watcher waits with a background Bash command and not the Monitor tool, because a Monitor ends after 30 minutes and arming it again costs a turn. The command ends when it has something to say, which is what wakes the agent.
 - `backend/daemon/http.ts`, `backend/daemon/dominusd.ts`: a reply that streams leaves the in-flight count at once, or a restart for new code would wait for it forever. It still counts as an open stream, so a waiting watcher keeps dominusd up.
+- `backend/services/logs/follow-kube.ts`: the pods table is all it polls, so a pod made again under the same name shows only as an age that went down. READY leaves init containers out but `kubectl logs --all-containers` opens them, so `--max-log-requests` is far above what is followed. With `--ignore-errors` kubectl prints `error: …` among the lines and still exits 0.
+- `backend/services/logs/follow-kube.ts`, `backend/services/logs/follow-docker.ts`: what a killed process still had in its pipe is thrown away, because the next one reads it again. Letting it in ends the replay early and doubles everything after it. A problem clears only when a line arrives or the process stays up, never because the pod list could be read.
+- `backend/services/logs/follow-docker.ts`: a running container always reports exit 0, so a crash that Docker restarted is told by its restart count.
+- `backend/services/logs/wake.ts`: each place has its own mark of how far it was read, and an event nobody has taken holds the mark back. One mark for all loses what a slow place says late.
+- `backend/services/logs/watchers.ts`: a live session is not a watching one. An idle agent with no waiting command is stopped and resumed, and every end the user didn't ask for leaves a note. It is stopped first, because `--resume` on a running session starts a copy.
+- `backend/bin/dominus-logs-gate`: a PreToolUse hook refuses every tool not on the logs agent's list, because allow rules in the user's or a project's settings are merged with ours. It fails closed. A resume passes every launch flag again, because Claude Code doesn't keep them.
+- `desktop/src/renderer/screens/logs/chat.tsx`: text for a chat waits in a queue for its own environment, outside the screen, because starting a chat takes seconds and the user may be elsewhere by then.
 
 ## Approvals
 

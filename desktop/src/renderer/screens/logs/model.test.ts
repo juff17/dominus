@@ -80,3 +80,25 @@ test('a moment names its day only when it is not today', () => {
   assert.equal(moment(new Date(2026, 11, 14, 9, 5).getTime(), now), 'Mon 09:05')
   assert.equal(moment(new Date(2026, 10, 2, 9, 5).getTime(), now), '2 Nov 09:05')
 })
+
+test('a value picked from the fields finds the line it came from, whatever is in it', () => {
+  const values = ['two words', 'say "hi"', 'plain', 'a:b=c']
+  for (const value of values) {
+    const line = { ref: 'L1', at: 0, place: 'p', pod: 'p', short: 'p', container: 'c', level: 'info' as const, text: JSON.stringify({ msg: 'x', 'app.kubernetes.io/name': value, a: { b: value } }), kind: 'line' as const, head: null }
+    for (const path of ['a.b', 'app.kubernetes.io/name']) {
+      const { query, error } = readQuery(termFor(path, value))
+      assert.equal(error, '')
+      assert.deepEqual([query.terms.length, lineRows([line], { query, off: new Set(), open: new Set(), hasEvents: true }).length], [1, 1], termFor(path, value))
+    }
+  }
+})
+
+test('a regex that could hang the window is refused with a reason', () => {
+  for (const q of ['/(a+)+$/', '/(x*)*y/', '/(\\d{1,9}){2,}/']) assert.match(readQuery(q).error, /repeat inside a repeat/)
+  for (const q of ['/(foo|bar)+/', '/a+b*/', '/\\(a+\\)+/']) assert.equal(readQuery(q).error, '', q)
+})
+
+test('a path that can’t be decoded, or ends in a slash, is still a path', () => {
+  assert.deepEqual(pathOf('50%/x'), ['50%', 'x'])
+  assert.deepEqual(pathOf('local/'), ['local'])
+})

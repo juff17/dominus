@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { act, messageOf, call, say } from '../../api.ts'
+import { act, messageOf, call, say, useOnce } from '../../api.ts'
 import { ICON, Icon, autoFocus } from '../../ui.tsx'
 import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, clock, marksOf, moment, partsOf, podColor } from './model.ts'
 import type { Query } from '../../../../../backend/core/logline.ts'
@@ -114,8 +114,7 @@ export function Toolbar({ n, onAsk, onComment, onWatch, onCopy, onClear, busy }:
 type Said = { by: 'user' | 'agent'; text: string; at: number; via: 'tool' | 'chat' | null }
 export type Comment = { id: string; chatId: string; refs: string[]; lines: LogLine[]; thread: Said[]; state: 'waiting' | 'answered' | 'resolved'; typed: string | null; at: number }
 
-export function CommentDraft({ onSend, onCancel }: { onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
-  const [text, setText] = useState('')
+export function CommentDraft({ text, setText, onSend, onCancel }: { text: string; setText: (text: string) => void; onSend: (text: string) => Promise<boolean>; onCancel: () => void }) {
   const [busy, setBusy] = useState(false)
   const send = async () => {
     if (!text.trim() || busy) return
@@ -162,10 +161,11 @@ export function CommentDraft({ onSend, onCancel }: { onSend: (text: string) => P
 
 const SLOW_MS = 30_000
 
-export function CommentCard({ c, hasQuote, chatState, isQueued, onTyped, onRestart }: { c: Comment; hasQuote: boolean; chatState: 'none' | 'running' | 'stopped'; isQueued: boolean; onTyped: (text: string) => void; onRestart: () => void }) {
-  const [reply, setReply] = useState<string | null>(null)
+export function CommentCard({ c, reply, setReply, hasQuote, chatState, isQueued, onTyped, onRestart }: { c: Comment; reply: string | null; setReply: (text: string | null) => void; hasQuote: boolean; chatState: 'none' | 'running' | 'stopped'; isQueued: boolean; onTyped: (text: string) => void; onRestart: () => void }) {
+  const [busy, once] = useOnce()
+  const [sentAt, setSentAt] = useState(0)
   const [, tick] = useState(0)
-  const asked = c.thread.at(-1)?.at ?? c.at
+  const asked = Math.max(sentAt, c.thread.at(-1)?.at ?? c.at)
   const isSlow = Date.now() - asked > SLOW_MS
   useEffect(() => {
     if (c.state !== 'waiting' || isSlow) return
@@ -173,14 +173,15 @@ export function CommentCard({ c, hasQuote, chatState, isQueued, onTyped, onResta
     return () => clearTimeout(t)
   }, [c.state, isSlow, asked])
   const input = useRef<HTMLTextAreaElement>(null)
-  const send = async () => {
-    const text = reply?.trim()
-    if (!text) return
-    const r = await call<{ typed: string | null }>('PATCH', `/v1/logs/comments/${c.id}`, { reply: text })
-    if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })
-    setReply(null)
-    if (r.body.typed) onTyped(r.body.typed)
-  }
+  const send = () =>
+    once(async () => {
+      const text = reply?.trim()
+      if (!text) return
+      const r = await call<{ typed: string | null }>('PATCH', `/v1/logs/comments/${c.id}`, { reply: text })
+      if (r.status !== 200) return say({ isOk: false, message: messageOf(r).message })
+      setReply(null)
+      if (r.body.typed) onTyped(r.body.typed)
+    })
   return (
     <article class="log-note" aria-label={`Comment ${c.id}`} data-comment={c.id}>
       {hasQuote && (
@@ -210,7 +211,14 @@ export function CommentCard({ c, hasQuote, chatState, isQueued, onTyped, onResta
             <>
               <span>{isSlow ? 'No answer yet.' : 'Waiting for an answer…'}</span>
               {isSlow && c.typed && (
-                <button type="button" class="quiet-link link" onClick={() => onTyped(c.typed ?? '')}>
+                <button
+                  type="button"
+                  class="quiet-link link"
+                  onClick={() => {
+                    setSentAt(Date.now())
+                    onTyped(c.typed ?? '')
+                  }}
+                >
                   Send it again
                 </button>
               )}
@@ -241,7 +249,7 @@ export function CommentCard({ c, hasQuote, chatState, isQueued, onTyped, onResta
           }}
         >
           <textarea ref={input} rows={1} aria-label="Reply" placeholder="Reply" value={reply} onInput={e => setReply((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), void send())} />
-          <button type="submit" class="b b-fill" disabled={!reply.trim()}>
+          <button type="submit" class="b b-fill" disabled={busy || !reply.trim()}>
             Send
           </button>
         </form>

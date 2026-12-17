@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks'
 import type { Status, UnitGroup } from '../../../../../backend/services/logs/types.ts'
-import { act, call, enc, messageOf, useOnce, useIdempotencyKey } from '../../api.ts'
+import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
 import { ICON, Icon, Search, autoFocus } from '../../ui.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { TONE } from './path.tsx'
@@ -43,8 +43,12 @@ function PodList({ path, status, onPick }: { path: readonly string[]; status: St
   const [open, setOpen] = useState<string | null>(null)
   useEffect(() => {
     let isGone = false
+    let isReading = false
     const read = async () => {
+      if (isReading) return
+      isReading = true
       const r = await call<Details>('GET', `/v1/logs/status?${new URLSearchParams({ place: placeOf(service), pods: 'true', ...(find ? { find } : {}) })}`)
+      isReading = false
       if (isGone) return
       if (r.status === 200) setGroups(r.body.details?.groups ?? [])
       setWhy(r.status === 200 ? '' : messageOf(r).message)
@@ -323,7 +327,7 @@ export function WatchForm({ place, from, selection, label, onStarted, isBig = fa
       const mins = UNTIL.find(u => u[0] === until)?.[2] ?? 0
       const body: StartWatch = { prompt: text.trim(), place, ...(selection ? { selection } : {}), until: mins ? Math.floor(Date.now() / MIN) * MIN + mins * MIN : null }
       const r = await act('POST', '/v1/watchers', body, keyOf(body))
-      if (r.isOk) onStarted(String((r.body as { name?: string }).name ?? ''))
+      if (r.isOk && currentNav().route.screen === 'logs') onStarted(String((r.body as { name?: string }).name ?? ''))
     })
   return (
     <form

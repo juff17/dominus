@@ -3019,8 +3019,9 @@ paths:
       description: |
         Read by `dominus-watch-logs hub`, which a watcher runs in the background. A
         `text/event-stream` with one `wake` event, `{events}`, once a rule matches;
-        then it ends. What matched while nobody waited comes at once. `410` once the
-        watcher has stopped.
+        then it ends. What matched while nobody waited comes at once. An `ended` event,
+        `{why}`, comes instead when a second wait replaces this one (`replaced`) or the
+        watcher stops (`ended`). `410` once the watcher has stopped.
       tags: [Logs]
       parameters:
         - { in: path, name: watcherId, required: true, schema: { type: string }, description: "The watcher's id, or `me` from its own agent" }

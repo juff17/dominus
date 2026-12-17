@@ -128,7 +128,8 @@ export function ChoiceList({ parent, current, pick, any, title }: { parent: read
   const typed = find.trim().includes('/') ? pathOf(find.trim().replace(/\s*\/\s*/g, '/')) : /^[a-z0-9][\w.-]*$/.test(q) && parent.length === 1 && !isLocal(parent) && !list.length ? [...parent, q] : null
   const submit = () => {
     const only = list[0]
-    if (typed) pick(typed, true)
+    if (only && q && list.length === 1) pick(pathOf(only.path), only.isOpenable)
+    else if (typed) pick(typed, true)
     else if (only && q) pick(pathOf(only.path), only.isOpenable)
     else if (!data) setEntered(true)
   }
