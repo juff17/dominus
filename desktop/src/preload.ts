@@ -42,6 +42,7 @@ const dominus = {
   },
   clipboard: {
     write: (text: string) => ipcRenderer.send('clipboard:write', text),
+    image: (png: Uint8Array): Promise<string> => ipcRenderer.invoke('clipboard:image', png),
   },
   app: {
     notices: (): Promise<Notices> => ipcRenderer.invoke('app:notices'),
@@ -57,6 +58,7 @@ const dominus = {
   },
   open: {
     path: (p: string): Promise<string> => ipcRenderer.invoke('open:path', p),
+    reveal: (p: string): Promise<string> => ipcRenderer.invoke('open:reveal', p),
     url: (u: string): Promise<string> => ipcRenderer.invoke('open:url', u),
     editor: (p: string): Promise<string> => ipcRenderer.invoke('open:editor', p),
     file: (p: string, line: number): Promise<string> => ipcRenderer.invoke('open:file', p, line),

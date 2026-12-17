@@ -15,6 +15,8 @@ export const paneFile = (panes: string, socket: string, pane: string): string =>
 
 export const jobFile = (panes: string, job: string): string => `${panes}/job-${job}.json`
 
+export const isEndedFile = (name: string): boolean => /^ended-.+\.json$/.test(name)
+
 const isDiagram = (d: unknown): d is Diagram =>
   typeof d === 'object' &&
   d !== null &&

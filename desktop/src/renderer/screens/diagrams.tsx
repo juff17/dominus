@@ -1,61 +1,52 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
-import { type Agent, act, call, enc, go, messageOf, openAgent, revOf, useLive, useNav } from '../api.ts'
-import { type Kind, drawSource } from '../drawing.ts'
+import { type Agent, D, act, call, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, useOnce } from '../api.ts'
+import { type Kind, drawSource, pngOf } from '../drawing.ts'
 import { Empty, ICON, Icon } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 
-export type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind }
-type ByAgent = { agent: Agent; diagrams: Diagram[] }
+export type Diagram = { id: string; title: string; width?: number; height?: number; kind?: Kind; path?: string }
+type DrawnIn = { id: string; title: string; isOpen: boolean; isInHistory: boolean; diagrams: Diagram[] }
+type Group = DrawnIn & { name: string; agent?: Agent }
+type Item = { group: Group; d: Diagram }
+
+const pathOf = (session: string, d: Diagram): string => `/v1/agents/${enc(session)}/diagrams/${enc(d.id)}`
+const show = (x: Item) => go({ screen: 'diagrams', agentId: x.group.id, id: x.d.id })
 
 export function Diagrams() {
   const { snapshot } = useLive()
   const { route } = useNav()
-  const [all, setAll] = useState<ByAgent[] | null>(null)
-  const [failed, setFailed] = useState('')
-  const ids = `${(snapshot?.agents ?? []).map(a => a.id).join(',')}|${revOf('/v1/agents/any/diagrams', snapshot?.revs)}`
-  useEffect(() => {
-    if (!snapshot) return
-    let gone = false
-    void Promise.all(
-      snapshot.agents.map(async agent => {
-        const r = await call<{ diagrams: Diagram[] }>('GET', `/v1/agents/${enc(agent.id)}/diagrams`)
-        if (r.status !== 200 && r.status !== 404) return { agent, diagrams: [], err: messageOf(r).message || 'dominusd isn’t answering' }
-        return { agent, diagrams: r.status === 200 ? r.body.diagrams : [], err: '' }
-      }),
-    ).then(list => {
-      if (gone) return
-      setFailed(list.find(x => x.err)?.err ?? '')
-      setAll(list.filter(x => x.diagrams.length))
-    })
-    return () => {
-      gone = true
-    }
-  }, [ids])
-  if (!all) return <Empty>Reading diagrams…</Empty>
-  if (failed && !all.length) return <Empty>{`Couldn’t read the diagrams: ${failed}`}</Empty>
-  const flat = all.flatMap(g => g.diagrams.map(d => ({ agent: g.agent, d })))
-  const inAgent = route.agentId ? flat.filter(x => x.agent.id === route.agentId) : flat
-  const cur = flat.find(x => x.d.id === route.id && (!route.agentId || x.agent.id === route.agentId)) ?? inAgent[inAgent.length - 1] ?? flat[0]
+  const { data, error } = useApi<{ sessions: DrawnIn[] }>('/v1/diagrams')
+  if (!data) return <Empty>{error ? `Couldn’t read the diagrams: ${error}` : 'Reading diagrams…'}</Empty>
+  const all = data.sessions.map((s): Group => {
+    const agent = snapshot?.agents.find(a => a.id === s.id)
+    return { ...s, agent, name: agent ? nameOf(agent) : s.title }
+  })
+  const flat = all.flatMap(group => group.diagrams.map((d): Item => ({ group, d })))
+  const inSession = route.agentId ? flat.filter(x => x.group.id === route.agentId) : flat
+  const cur = flat.find(x => x.d.id === route.id && (!route.agentId || x.group.id === route.agentId)) ?? inSession[inSession.length - 1] ?? flat[0]
   const i = cur ? flat.indexOf(cur) : -1
   return (
     <div class="page">
       <aside class="side" aria-label="Diagrams" style={{ width: 280, padding: '18px 12px' }}>
         <h1 style={{ margin: '0 6px 4px' }}>Diagrams</h1>
         {all.map(g => (
-          <div key={g.agent.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-            <span class="sub" style={{ padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
-              {nameOf(g.agent).toUpperCase()}
+          <div key={g.id} data-session={g.id} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <span class="sub" style={{ display: 'flex', gap: 8, padding: '8px 8px 4px', fontSize: 11, fontWeight: 600, letterSpacing: '.06em' }}>
+              <span class="ellipsis grow" title={g.name}>
+                {g.name.toUpperCase()}
+              </span>
+              {!g.isOpen && <span style={{ flexShrink: 0, fontWeight: 400, letterSpacing: 0 }}>Closed</span>}
             </span>
             {g.diagrams.map(d => {
-              const on = cur?.d.id === d.id && cur.agent.id === g.agent.id
+              const on = cur?.d.id === d.id && cur.group.id === g.id
               return (
                 <div key={d.id} class="x-row has-x">
-                  <button type="button" class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => go({ screen: 'diagrams', agentId: g.agent.id, id: d.id })} style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '7px 30px 7px 10px', borderRadius: 8 }}>
+                  <button type="button" class={`link row ${on ? 'sel' : ''}`} data-diagram={d.id} aria-current={on ? 'page' : undefined} onClick={() => show({ group: g, d })} style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '7px 30px 7px 10px', borderRadius: 8 }}>
                     <span class="ellipsis" style={{ maxWidth: '100%', fontWeight: 600 }}>
                       {d.title}
                     </span>
                   </button>
-                  <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove from the list (the picture is kept)" onClick={() => void act('DELETE', `/v1/agents/${enc(g.agent.id)}/diagrams/${enc(d.id)}`)}>
+                  <button type="button" class="icon-btn row-x" aria-label={`Remove ${d.title}`} title="Remove this diagram for good" onClick={() => void act('DELETE', pathOf(g.id, d))}>
                     <Icon d={ICON.close} size={13} width={2} />
                   </button>
                 </div>
@@ -65,36 +56,64 @@ export function Diagrams() {
         ))}
         {!all.length && <Empty>No agent has drawn a diagram yet.</Empty>}
       </aside>
-      {cur ? <Viewer key={`${cur.agent.id}/${cur.d.id}`} agent={cur.agent} d={cur.d} prev={flat[i - 1]} next={flat[i + 1]} n={i + 1} of={flat.length} /> : <Empty>Diagrams agents draw show here.</Empty>}
+      {cur ? <Viewer key={`${cur.group.id}/${cur.d.id}`} group={cur.group} d={cur.d} prev={flat[i - 1]} next={flat[i + 1]} n={i + 1} of={flat.length} /> : <Empty>Diagrams agents draw show here.</Empty>}
     </div>
   )
 }
 
-function Viewer({ agent, d, prev, next, n, of }: { agent: Agent; d: Diagram; prev?: { agent: Agent; d: Diagram }; next?: { agent: Agent; d: Diagram }; n: number; of: number }) {
+function Viewer({ group, d, prev, next, n, of }: { group: Group; d: Diagram; prev?: Item; next?: Item; n: number; of: number }) {
   const [zoom, setZoom] = useState<Zoom>('fit')
+  const { agent } = group
   return (
     <section aria-label={d.title} style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <header class="head" style={{ gap: 8, padding: '18px 22px 12px', borderBottom: '1px solid #1d2120' }}>
         <span style={{ display: 'flex', flexDirection: 'column' }}>
           <h2 style={{ fontSize: 17 }}>{d.title}</h2>
           <span class="sub" style={{ fontSize: 12 }}>
-            {nameOf(agent)} · {n} of {of}
+            {group.name} · {n} of {of}
           </span>
         </span>
-        <button type="button" class="b b-line" aria-label="Previous diagram" disabled={!prev} onClick={() => prev && go({ screen: 'diagrams', agentId: prev.agent.id, id: prev.d.id })}>
+        <button type="button" class="b b-line" aria-label="Previous diagram" disabled={!prev} onClick={() => prev && show(prev)}>
           ←
         </button>
-        <button type="button" class="b b-line" aria-label="Next diagram" disabled={!next} onClick={() => next && go({ screen: 'diagrams', agentId: next.agent.id, id: next.d.id })}>
+        <button type="button" class="b b-line" aria-label="Next diagram" disabled={!next} onClick={() => next && show(next)}>
           →
         </button>
         <span class="grow" />
         <ZoomControls zoom={zoom} setZoom={setZoom} />
-        <button type="button" class="b b-line" onClick={() => openAgent(agent)}>
-          Go to session
-        </button>
+        <PictureActions session={group.id} d={d} />
+        {(agent || group.isInHistory) && (
+          <button type="button" class="b b-line" onClick={() => void (agent ? openAgent(agent) : go({ screen: 'session', agentId: group.id }))}>
+            Go to session
+          </button>
+        )}
       </header>
-      <Canvas agent={agent} d={d} zoom={zoom} pad={22} />
+      <Canvas session={group.id} d={d} zoom={zoom} pad={22} />
     </section>
+  )
+}
+
+function PictureActions({ session, d }: { session: string; d: Diagram }) {
+  const [isCopying, once] = useOnce()
+  const copy = () =>
+    once(async () => {
+      try {
+        const why = await D().clipboard.image(await pngOf((await pictureOf(session, d)).blob))
+        say(why ? { isOk: false, message: `Couldn’t copy the diagram: ${why}` } : { isOk: true, message: 'Copied the diagram' })
+      } catch (err) {
+        say({ isOk: false, message: `Couldn’t copy the diagram: ${err instanceof Error ? err.message : String(err)}` })
+      }
+    })
+  const { path } = d
+  return (
+    <>
+      <button type="button" class="b b-line" aria-label="Copy image" title="Copy image" disabled={isCopying} onClick={() => void copy()}>
+        <Icon d={ICON.copy} size={14} width={2} />
+      </button>
+      <button type="button" class="b b-line" aria-label="Open folder" title={path ? 'Open the folder this diagram is in' : 'The image is gone'} disabled={!path} onClick={() => path && void D().open.reveal(path).then(opened)}>
+        <Icon d={ICON.folder} size={14} width={2} />
+      </button>
+    </>
   )
 }
 
@@ -136,11 +155,12 @@ export function SessionDiagrams({ agent, list }: { agent: Agent; list: Diagram[]
           ))}
         </div>
         <ZoomControls zoom={zoom} setZoom={setZoom} />
+        <PictureActions session={agent.id} d={d} />
         <button type="button" class="b b-line" title="Open it in Diagrams" onClick={() => go({ screen: 'diagrams', agentId: agent.id, id: d.id })}>
           Full view
         </button>
       </header>
-      <Canvas key={d.id} agent={agent} d={d} zoom={zoom} pad={14} />
+      <Canvas key={d.id} session={agent.id} d={d} zoom={zoom} pad={14} />
     </section>
   )
 }
@@ -168,44 +188,46 @@ function ZoomControls({ zoom, setZoom }: { zoom: Zoom; setZoom: (z: Zoom | ((z: 
   )
 }
 
-function Canvas({ agent, d, zoom, pad }: { agent: Agent; d: Diagram; zoom: Zoom; pad: number }) {
+async function pictureOf(session: string, d: Diagram): Promise<{ blob: Blob; width?: number }> {
+  const base = pathOf(session, d)
+  let drawErr = ''
+  if (d.kind) {
+    const src = await call<{ kind: Kind; source: string }>('GET', `${base}/source`)
+    if (src.status === 200) {
+      try {
+        const picture = await drawSource(src.body.kind, src.body.source)
+        return { blob: new Blob([picture.svg], { type: 'image/svg+xml' }), width: picture.width }
+      } catch (err) {
+        drawErr = `Couldn’t draw it: ${err instanceof Error ? err.message : String(err)}`
+      }
+    }
+  }
+  const r = await call<Uint8Array>('GET', `${base}/image`)
+  if (r.status === 200 && r.body instanceof Uint8Array) return { blob: new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }) }
+  throw new Error(drawErr || (r.status === 404 ? 'The image is gone.' : messageOf(r).message || 'The image couldn’t be read.'))
+}
+
+function Canvas({ session, d, zoom, pad }: { session: string; d: Diagram; zoom: Zoom; pad: number }) {
   const [url, setUrl] = useState<string | null>(null)
   const [width, setWidth] = useState(d.width ?? 800)
   const [why, setWhy] = useState('')
   useEffect(() => {
     let made = ''
     let gone = false
-    const show = (blob: Blob) => {
-      made = URL.createObjectURL(blob)
-      setUrl(made)
-    }
-    const base = `/v1/agents/${enc(agent.id)}/diagrams/${enc(d.id)}`
-    void (async () => {
-      let drawErr = ''
-      if (d.kind) {
-        const src = await call<{ kind: Kind; source: string }>('GET', `${base}/source`)
+    pictureOf(session, d).then(
+      picture => {
         if (gone) return
-        if (src.status === 200) {
-          try {
-            const picture = await drawSource(src.body.kind, src.body.source)
-            if (gone) return
-            setWidth(picture.width)
-            return show(new Blob([picture.svg], { type: 'image/svg+xml' }))
-          } catch (err) {
-            drawErr = `Couldn’t draw it: ${err instanceof Error ? err.message : String(err)}`
-          }
-        }
-      }
-      const r = await call<Uint8Array>('GET', `${base}/image`)
-      if (gone) return
-      if (r.status === 200 && r.body instanceof Uint8Array) return show(new Blob([r.body as Uint8Array<ArrayBuffer>], { type: r.type || 'image/png' }))
-      setWhy(drawErr || (r.status === 404 ? 'The image is gone.' : messageOf(r).message || 'The image couldn’t be read.'))
-    })()
+        if (picture.width) setWidth(picture.width)
+        made = URL.createObjectURL(picture.blob)
+        setUrl(made)
+      },
+      (err: unknown) => !gone && setWhy(err instanceof Error ? err.message : String(err)),
+    )
     return () => {
       gone = true
       if (made) URL.revokeObjectURL(made)
     }
-  }, [agent.id, d.id, d.kind])
+  }, [session, d.id, d.kind])
   return (
     <div style={{ flex: 1, minHeight: 0, overflow: 'auto', padding: pad, display: 'flex', alignItems: zoom === 'fit' ? 'center' : 'flex-start', justifyContent: zoom === 'fit' ? 'center' : 'flex-start', background: 'var(--crust)' }}>
       {why && <span class="sub">{why}</span>}

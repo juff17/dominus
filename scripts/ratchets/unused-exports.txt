@@ -33,7 +33,7 @@ backend/mcp/logs.ts 2
 backend/release/layout.ts 2
 backend/services/agents.ts 8
 backend/services/changes.ts 1
-backend/services/diagrams.ts 4
+backend/services/diagrams.ts 3
 backend/services/diff.ts 1
 backend/services/logins.ts 3
 backend/services/monitors/attach.ts 1

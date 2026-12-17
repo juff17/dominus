@@ -100,6 +100,7 @@
           "lanes": "Lanes",
           "stopping": "Stopping",
           "stopped": "Stopped agents",
+          "diagrams": "Diagrams",
           "everyAgent": "Every agent"
         }
       },
@@ -396,6 +397,10 @@
       "hub.restartStopped": {
         "label": "Restart stopped agents",
         "sub": "Background agents and monitors left with no process, as after a reboot: once each per login"
+      },
+      "diagrams.removeOnClose": {
+        "label": "Remove diagrams when their session closes",
+        "sub": "A diagram you remove yourself never comes back, whichever you pick\n**On**: a closed session's diagrams are deleted within minutes, those of sessions already closed too\n**Off**: they stay in Diagrams until you remove them"
       },
       "hub.endedFor": {
         "label": "Ended monitors leave after",
@@ -971,6 +976,7 @@
       "badValue": "Not a value for {key}.",
       "cannotClose": "That agent can't be closed.",
       "diagramGone": "That diagram is gone.",
+      "closedSession": "Closed session",
       "gateGone": "That manual job is gone.",
       "jiraFailed": "Couldn't reach Jira.",
       "monitorGone": "That monitor isn't running any more.",

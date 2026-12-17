@@ -1,0 +1,145 @@
+import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, test } from 'node:test'
+import type { Agent } from '../agents/classify.ts'
+import { logger } from '../core/log.ts'
+import { diagramStore } from '../services/diagram-store.ts'
+import type { Context } from './context.ts'
+import { CLOSED_FOR_MS, diagramRoutes, openDiagrams } from './diagrams.ts'
+import type { Request } from './http.ts'
+
+let root: string
+let panes: string
+const cacheWas = process.env.XDG_CACHE_HOME
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'diagrams-'))
+  process.env.XDG_CACHE_HOME = root
+  panes = join(root, 'claude-diagram-pane', 'panes')
+  mkdirSync(panes, { recursive: true })
+})
+afterEach(() => {
+  if (cacheWas === undefined) delete process.env.XDG_CACHE_HOME
+  else process.env.XDG_CACHE_HOME = cacheWas
+  rmSync(root, { recursive: true, force: true })
+})
+
+const draw = (name: string, session: string | undefined, ...ids: string[]) => {
+  const diagrams = ids.map(id => {
+    const file = join(panes, '..', `${id}.png`)
+    writeFileSync(file, 'png')
+    return { id, title: id, file, width: 1, height: 1 }
+  })
+  writeFileSync(join(panes, name), JSON.stringify({ ...(session ? { session } : {}), diagrams, closes: 1 }))
+}
+
+function world(removes = false) {
+  const log = logger('test')
+  const w = { agents: [] as Agent[], removes, now: 0 }
+  let state = { at: 0, agents: w.agents, tabServer: null }
+  const store = diagramStore({ dir: join(root, 'kept'), log })
+  const ctx = { log, agents: () => w.agents, agent: (id: string) => w.agents.find(a => a.id === id), state: () => state as never }
+  const diagrams = openDiagrams(ctx, { find: () => undefined, version: () => '' }, { store, removesOnClose: () => w.removes, now: () => w.now })
+  const board = (...agents: Partial<Agent>[]) => {
+    w.agents = agents as Agent[]
+    state = { at: 0, agents: w.agents, tabServer: null }
+  }
+  const table = diagramRoutes({ ...ctx, resource: () => {} } as unknown as Context, diagrams)
+  const call = async (method: string, path: string, params: Record<string, string> = {}) => {
+    const r = table.find(x => x.method === method && x.path === path)
+    assert.ok(r, `${method} ${path}`)
+    return (await r.handler({ params } as unknown as Request)) as unknown as { status: number; json: { sessions: { id: string; isOpen: boolean; diagrams: { id: string; path: string }[] }[] } }
+  }
+  const listed = async () => (await call('GET', '/v1/diagrams')).json.sessions.map(x => [x.id, x.isOpen, x.diagrams.map(d => d.id)])
+  const kept = (id: string) => store.session(id)?.diagrams.map(d => d.id) ?? []
+  return { w, store, diagrams, board, kept, call, listed }
+}
+
+test('diagrams are kept for a session that was already gone, and its ended file goes', () => {
+  const { diagrams, kept } = world()
+  draw('ended-s1.json', 's1', 'a', 'b')
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['a', 'b'])
+  assert.ok(!existsSync(join(panes, 'ended-s1.json')))
+})
+
+test('a file that names no session waits for the agent it belongs to', () => {
+  const { diagrams, board, kept, store } = world()
+  draw('job-j1.json', undefined, 'a')
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), [])
+  board({ id: 's1', jobId: 'j1', title: 'Fix login', pane: null })
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['a'])
+  board({ id: 's1', jobId: 'j1', title: 'Fix the login', pane: null })
+  diagrams.sync()
+  assert.equal(store.session('s1')?.title, 'Fix the login')
+})
+
+test('a picture outside the mod’s folder is never copied', () => {
+  const { diagrams, kept } = world()
+  const secret = join(root, 'secret.png')
+  writeFileSync(secret, 'x')
+  writeFileSync(join(panes, 'job-j1.json'), JSON.stringify({ session: 's1', diagrams: [{ title: 'Sly', file: secret, width: 1, height: 1 }] }))
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), [])
+})
+
+test('with the setting on, a closed session’s diagrams go after a while and stay gone, an open one’s stay', () => {
+  const { w, diagrams, board, kept } = world(true)
+  board({ id: 's2', jobId: 'j2', title: 'Open', pane: null })
+  draw('job-j1.json', 's1', 'a')
+  draw('job-j2.json', 's2', 'b')
+  diagrams.sync()
+  w.now = CLOSED_FOR_MS - 1
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), ['a'])
+  w.now = CLOSED_FOR_MS
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), [])
+  assert.deepEqual(kept('s2'), ['b'])
+  draw('job-j1.json', 's1', 'a')
+  diagrams.sync()
+  assert.deepEqual(kept('s1'), [])
+})
+
+const ONE = '/v1/agents/{agentId}/diagrams/{diagramId}'
+
+test('open sessions are listed first, then closed ones, the last drawn first', async () => {
+  const { w, diagrams, board, listed } = world()
+  board({ id: 's3', jobId: 'j3', title: 'Open', pane: null })
+  draw('ended-s1.json', 's1', '1700000000000-a')
+  draw('ended-s2.json', 's2', '1800000000000-b')
+  draw('job-j3.json', 's3', '1600000000000-c')
+  diagrams.sync()
+  assert.deepEqual(await listed(), [['s3', true, ['1600000000000-c']], ['s2', false, ['1800000000000-b']], ['s1', false, ['1700000000000-a']]])
+  w.removes = true
+  assert.deepEqual(await listed(), [['s3', true, ['1600000000000-c']]])
+})
+
+test('a diagram shows before it is kept, once, and one removed stays out though the mod lists it again', async () => {
+  const { diagrams, board, call, listed } = world()
+  board({ id: 's1', jobId: 'j1', title: 'Open', pane: null })
+  draw('job-j1.json', 's1', 'a', 'b')
+  assert.deepEqual(await listed(), [['s1', true, ['a', 'b']]])
+  diagrams.sync()
+  assert.deepEqual(await listed(), [['s1', true, ['a', 'b']]])
+  assert.equal((await call('DELETE', ONE, { agentId: 's1', diagramId: 'a' })).status, 204)
+  assert.deepEqual(await listed(), [['s1', true, ['b']]])
+  rmSync(join(panes, 'job-j1.closed'), { recursive: true })
+  draw('job-j1.json', 's1', 'a', 'b')
+  diagrams.sync()
+  assert.deepEqual(await listed(), [['s1', true, ['b']]])
+})
+
+test('a closed session’s diagram is served from the kept copy and can be removed', async () => {
+  const { diagrams, call, listed } = world()
+  draw('ended-s1.json', 's1', 'a')
+  diagrams.sync()
+  rmSync(join(panes, '..', 'a.png'))
+  assert.equal((await call('GET', `${ONE}/image`, { agentId: 's1', diagramId: 'a' })).status, 200)
+  assert.equal((await call('DELETE', ONE, { agentId: 's1', diagramId: 'a' })).status, 204)
+  assert.deepEqual(await listed(), [])
+  await assert.rejects(call('GET', `${ONE}/image`, { agentId: 's1', diagramId: 'a' }))
+})

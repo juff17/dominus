@@ -85,3 +85,38 @@ export function sized(svg: string): Picture {
   tag = tag.replace(/^<svg\b/, `<svg width="${width}" height="${height}"`)
   return { svg: svg.replace(root, tag), width, height }
 }
+
+const BACKDROP = '#0a0b0b'
+const MARGIN = 24
+const MAX_SIDE = 4096
+const SHARP = 2
+
+const scaleFor = (width: number, height: number): number => Math.min(SHARP, MAX_SIDE / Math.max(width, height))
+
+const dataUrl = (blob: Blob): Promise<string> =>
+  new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error ?? new Error('The picture couldn’t be read.'))
+    reader.readAsDataURL(blob)
+  })
+
+export async function pngOf(picture: Blob): Promise<Uint8Array> {
+  const image = new Image()
+  image.src = await dataUrl(picture)
+  await image.decode()
+  const width = image.naturalWidth + MARGIN * 2
+  const height = image.naturalHeight + MARGIN * 2
+  const scale = scaleFor(width, height)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(width * scale)
+  canvas.height = Math.round(height * scale)
+  const pen = canvas.getContext('2d')
+  if (!pen) throw new Error('This window can’t draw pictures.')
+  pen.fillStyle = BACKDROP
+  pen.fillRect(0, 0, canvas.width, canvas.height)
+  pen.drawImage(image, MARGIN * scale, MARGIN * scale, image.naturalWidth * scale, image.naturalHeight * scale)
+  const png = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'))
+  if (!png) throw new Error('The picture couldn’t be drawn.')
+  return new Uint8Array(await png.arrayBuffer())
+}

@@ -115,13 +115,31 @@ async function fileOwner($: EngineInterface, file: string): Promise<{ session: s
 async function publish($: EngineInterface, cleared = false): Promise<boolean> {
   const file = await paneFile($)
   if (!file) return false
-  const list = (await read($, diagrams)).map(({ id, title, file, width, height, mermaid, svg }) => ({ id, title, file, width, height, kind: svg ? 'svg' : 'mermaid', source: svg || mermaid }))
+  const list = await listed($)
   const session = cleared ? '' : await $.session.id()
   if (!cleared && !list.length) {
     const owner = await fileOwner($, file)
     if (owner.session && owner.session !== session && owner.tabs) return false
   }
-  const state = { session, diagrams: list, current: await read($, current), closes: 1 }
+  return writePane($, file, { session, diagrams: list, current: await read($, current), closes: 1 })
+}
+
+async function listed($: EngineInterface) {
+  return (await read($, diagrams)).map(({ id, title, file, width, height, mermaid, svg }) => ({ id, title, file, width, height, kind: svg ? 'svg' : 'mermaid', source: svg || mermaid }))
+}
+
+const endedFile = (panes: string, name: string) => `${panes}/ended-${name}.json`
+
+async function handOver($: EngineInterface): Promise<boolean> {
+  const list = await listed($)
+  if (!list.length) return true
+  const session = await $.session.id()
+  return writePane($, endedFile(`${await cacheDir($)}/panes`, session), { session, diagrams: list, current: await read($, current), closes: 1 })
+}
+
+type PaneState = { session: string; diagrams: Awaited<ReturnType<typeof listed>>; current: number; closes: 1 }
+
+async function writePane($: EngineInterface, file: string, state: PaneState): Promise<boolean> {
   const tmp = await scratch($)
   if (!tmp) {
     log($, 'warn', 'pane file not written', { path: file, err: "couldn't make a folder to write in" })
@@ -226,11 +244,12 @@ export async function endSession($: EngineInterface, reason: string) {
   const file = await paneFile($)
   if (!file) return
   if (reason === 'clear' || reason === 'resume') {
+    await handOver($)
     await update($, diagrams, () => [])
     await update($, current, () => 0)
     await publish($, true)
   } else if (!(await jobId($)) && [await $.session.id(), ''].includes((await fileOwner($, file)).session)) {
-    await $.process.run(['rm', '-rf', file, closesDir(file)])
+    if (await handOver($)) await $.process.run(['rm', '-rf', file, closesDir(file)])
   }
 }
 
@@ -241,7 +260,10 @@ async function pruneJobFiles($: EngineInterface) {
   const panes = `${await cacheDir($)}/panes`
   for (const { name } of await $.fs.list(panes)) {
     const job = name.match(/^job-(.+)\.json$/)?.[1]
-    if (job && !(await $.fs.exists(`${jobs}/${job}`))) await $.process.run(['rm', '-rf', `${panes}/${name}`, closesDir(`${panes}/${name}`)])
+    if (!job || (await $.fs.exists(`${jobs}/${job}`))) continue
+    const why = await keep($, `${panes}/${name}`, endedFile(panes, `job-${job}`))
+    if (why) log($, 'warn', 'job file not handed over', { path: `${panes}/${name}`, err: why })
+    else await $.process.run(['rm', '-rf', closesDir(`${panes}/${name}`)])
   }
 }
 
