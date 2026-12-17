@@ -107,7 +107,7 @@ export type WatcherWorld = {
   hub: LogHub
   reports: ReportBook
   agents: () => readonly Agent[] | null
-  start: (w: Pick<Watcher, 'id' | 'name' | 'cwd'>, prompt: string) => Promise<Started>
+  start: (w: Pick<Watcher, 'id' | 'name' | 'cwd'>, prompt: string, again: () => Promise<Started>) => Promise<Started>
   resume: (w: Watcher, prompt: string) => Promise<Started>
   close: (a: Agent) => Promise<{ isOk: boolean; message: string }>
   note: (w: Watcher, title: string, message: string) => string
@@ -187,6 +187,14 @@ export function watcherService(w: WatcherWorld) {
   }
 
   async function start(o: { prompt: string; place: string; until: number | null; lines: readonly LogLine[] }): Promise<{ result: Started; watcher: Watcher | null }> {
+    const again = async (): Promise<Started> => {
+      try {
+        return (await start(o)).result
+      } catch (err) {
+        if (err instanceof LimitReached) return { isOk: false, message: err.message }
+        throw err
+      }
+    }
     if (running().length >= w.limit()) throw new LimitReached(`${w.limit()} watchers are running, the most Settings allows: stop one, or raise the limit`)
     const now = w.now()
     const id = `w${w.random()}`
@@ -214,7 +222,7 @@ export function watcherService(w: WatcherWorld) {
     }
     saved.put(x)
     const facts = { id, prompt: o.prompt, place: o.place, until: o.until ? when(o.until, now) : '', command: w.command(id), zone: zone(new Date(now)), picked: o.lines.length ? fenced([...o.lines.slice(0, PICKED_MOST).map(l => lineText(l, 400, now)), ...(o.lines.length > PICKED_MOST ? [`(${o.lines.length - PICKED_MOST} more picked lines left out)`] : [])].join('\n')) : '' }
-    const result = await w.start(x, watcherPrompt(facts))
+    const result = await w.start(x, watcherPrompt(facts), again)
     const after = saved.get(id)
     if (!result.isOk || !after) {
       saved.keep(y => y.id !== id)

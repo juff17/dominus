@@ -34,7 +34,7 @@ type Started = { isOk: boolean; message: string; jobId?: string }
 export type ChatWorld = {
   hub: LogHub
   agents: () => readonly Agent[] | null
-  start: (env: string) => Promise<Started>
+  start: (env: string, again: () => Promise<Started>) => Promise<Started>
   restart: (a: Agent) => Promise<Started>
   turnsOf: (a: Agent) => readonly Turn[]
   now: () => number
@@ -94,7 +94,7 @@ export function chatService(w: ChatWorld) {
       if (now.state === 'running') return { isOk: true, message: '', jobId: now.jobId }
       const a = agentOf(chats.get(id))
       if (a?.stopped) return w.restart(a)
-      const r = await w.start(id)
+      const r = await w.start(id, () => open(id))
       if (r.isOk && r.jobId) {
         chats.put({ id, jobId: r.jobId, session: '', startedAt: w.now() })
         told.delete(id)

@@ -276,3 +276,20 @@ test('its end comes even when its session can’t be closed', async () => {
   await s.w.step()
   assert.equal(s.w.views()[0]?.state, 'stopped')
 })
+
+test('a start that waits for the user to trust the repo makes the whole watcher when it runs', async () => {
+  let isTrusted = false
+  let trust = async () => ({ isOk: false, message: '' })
+  const s = setup(undefined, {
+    start: async (_x, _prompt, again) => {
+      trust = again
+      return isTrusted ? { isOk: true, message: '', jobId: 'job-1' } : { isOk: false, message: 'Trust it on the Board' }
+    },
+  })
+  assert.equal((await s.w.start(ask)).watcher, null)
+  assert.deepEqual(s.w.views(), [])
+  isTrusted = true
+  assert.equal((await trust()).isOk, true)
+  assert.deepEqual(s.w.views().map(x => [x.state, x.jobId, x.prompt]), [['running', 'job-1', ask.prompt]])
+  s.w.close()
+})

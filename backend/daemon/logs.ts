@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto'
 import { basename, join } from 'node:path'
 import type { Agent } from '../agents/classify.ts'
+import type { AgainResult } from '../agents/holds.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
 import { readTextFile, writeAtomic } from '../core/json.ts'
 import { errorMessage, logger } from '../core/log.ts'
@@ -51,9 +52,9 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const chats = chatService({
     hub,
     agents: () => ctx.state()?.agents ?? null,
-    start: async env => {
+    start: async (env, again) => {
       const v = settings()
-      return started(await svc.start({ kind: 'logs', role: 'chat', cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }))
+      return started(await svc.start({ kind: 'logs', role: 'chat', cwd: defaultFolder(), name: `${env} logs`.slice(0, 60), model: v['newAgent.task.model'], effort: v['newAgent.task.effort'], hook: stable(bin('dominus-logs-context')), gate: stable(bin('dominus-logs-gate')) }, again))
     },
     restart: async a => ({ ...actionBody(await svc.restart(a)), jobId: a.jobId ?? '' }),
     turnsOf: a => [...transcriptPage(a, null, TURNS_READ).turns].reverse(),
@@ -75,16 +76,19 @@ export function openLogs(ctx: Context, svc: AgentServices): Logs {
   const loginFile = join(centerDir(), 'login')
   const login = loginId(join(RUN, 'login'))
   const isNewLogin = readTextFile(loginFile)?.trim() !== login
-  const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, resume?: string): Promise<ActionResult> => {
+  const begin = async (x: { id: string; name: string; cwd: string }, prompt: string, again: () => Promise<AgainResult>, resume?: string): Promise<ActionResult> => {
     const v = settings()
-    return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: `watch ${x.name}`.slice(0, 60), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }))
+    return started(await svc.start({ kind: 'logs', role: 'watcher', cwd: x.cwd, name: `watch ${x.name}`.slice(0, 60), model: picked(v['newAgent.logs.model'], 'haiku'), effort: picked(v['newAgent.logs.effort'], 'low'), prompt, command: waitCommand(x.id), gate: stable(bin('dominus-logs-gate')), ...(resume ? { resume } : {}) }, again))
   }
   const watchers = watcherService({
     hub,
     reports,
     agents: () => ctx.state()?.agents ?? null,
-    start: (x, prompt) => begin(x, prompt),
-    resume: async (x, prompt) => begin(x, prompt, x.session || x.jobId),
+    start: begin,
+    resume: (x, prompt) => {
+      const go = (): Promise<ActionResult> => begin(x, prompt, async () => (watchers.get(x.id)?.state === 'running' ? go() : { isOk: false, message: `${x.name} has ended: start it again from Logs` }), x.session || x.jobId)
+      return go()
+    },
     close: async a => actionBody(await svc.close(a, '')),
     note: (x, title, message) => {
       const { file } = writeNote(title, message, { session: x.session, pane: '', pid: process.pid })
