@@ -5,6 +5,7 @@ import { useRef, useState } from 'preact/hooks'
 import type { ComponentChildren } from 'preact'
 import { ICON, Icon, NOTE } from '../ui.tsx'
 import { useUnseenDrafts } from './drafts.tsx'
+import { useWatching } from './logs/reports.ts'
 
 const GEAR_PATH = artPath(GEAR)
 
@@ -27,9 +28,11 @@ export function Nav() {
   const needs = (c?.needs ?? 0) + (snapshot?.untrusted?.length ?? 0)
   const todoOpen = useTodoCount()
   const draftsReady = useUnseenDrafts()
+  const watching = useWatching()
   const badges: Partial<Record<Screen, Badge[]>> = {
     board: count(needs ? `▲ ${needs}` : '', 'peach'),
     session: count(snapshot?.agents.filter(a => a.lane !== null).length),
+    logs: watching.needs ? count(`▲ ${watching.needs}`, 'peach') : count(watching.running ? `◉ ${watching.running}` : '', 'rose'),
     monitors: count(c?.watching ? `◉ ${c.watching}` : '', 'rose'),
     approvals: [...count(c?.proposals, 'peach'), ...(c?.notes ? [{ text: <NoteCount n={c.notes} />, tone: 'note' as const, label: `${c.notes} ${c.notes === 1 ? 'note' : 'notes'} from your agents` }] : [])],
     tickets: count(draftsReady, 'note'),

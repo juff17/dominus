@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { spawn, spawnSync } from 'node:child_process'
+import { spawnSync } from 'node:child_process'
 import { readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { request } from 'node:http'
 import { join } from 'node:path'
@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { waitFor } from '../../backend/bin/lib/logs-wait.ts'
 import { BIN } from '../harness.mjs'
+import { asAgent } from '../fixtures/logs/agent.mjs'
 import { PHOTO, PODS, withLogs } from '../fixtures/logs/box.mjs'
 import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
@@ -67,16 +68,10 @@ function listen(path, headers = {}) {
   return got
 }
 
-async function asAgent(jobId, status = 'idle') {
-  const proc = spawn('sleep', ['86400'], { stdio: 'ignore' })
-  procs.push(proc)
-  const agent = await until(`the agent of ${jobId}`, async () => (await d.get('/v1/agents')).body.agents.find(a => a.jobId === jobId))
-  const file = join(w.box.claude, 'sessions', `${agent.id}.json`)
-  const set = s => writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, 'utf8')), pid: proc.pid, status: s, statusUpdatedAt: Date.now() }))
-  set(status)
-  await until('its own pid', async () => (await d.get('/v1/agents')).body.agents.find(a => a.id === agent.id)?.pid === proc.pid)
-  const token = readFileSync(join(w.env.XDG_RUNTIME_DIR, 'agent-hub', 'mcp.token'), 'utf8').trim()
-  return { agent, proc, set, headers: { authorization: `Bearer ${token}`, 'dominus-caller': String(proc.pid) } }
+async function agentOf(jobId) {
+  const a = await asAgent(w, d, jobId)
+  procs.push(a.proc)
+  return a
 }
 
 before(async () => {
@@ -159,7 +154,7 @@ test('the chat: one read-only session for each environment, started once', async
   assert.deepEqual(s.permissions.allow, ['Read', 'Grep', 'Glob', 'mcp__plugin_dominus_dominus__search_logs', 'mcp__plugin_dominus_dominus__service_status', 'mcp__plugin_dominus_dominus__answer_comment'])
   assert.ok(s.permissions.deny.includes('Read(**/.env)'))
   assert.match(s.hooks.UserPromptSubmit[0].hooks[0].command, /dominus-logs-context$/)
-  chat = await asAgent(a.body.jobId)
+  chat = await agentOf(a.body.jobId)
   assert.deepEqual((await get('/v1/logs/chats')).body.chats, [{ id: 'prod-eu', agentId: chat.agent.id, jobId: a.body.jobId, state: 'running' }])
 })
 
@@ -201,6 +196,7 @@ test('the context block: a planted fence cannot close it, and a big selection st
   assert.ok(block.length < 10_000, String(block.length))
   assert.equal(block.match(/<\/dominus-logs/g).length, 1)
   assert.match(block, /\(40 more lines between these: search_logs with selection k\d+ gives them all\)/)
+  assert.ok((await get(`/v1/logs/search?around=${big.id}&limit=3`)).body.lines.some(l => l.ref === all[0]), 'a selection stands for its first line')
   const some = (await post('/v1/logs/selections', { refs: all.slice(0, 40) })).body
   const whole = (await call('GET', `/v1/logs/context?refs=${some.id}`, undefined, chat.headers)).body.block
   assert.ok(whole.length < 10_000, String(whole.length))
@@ -271,7 +267,7 @@ test('a watcher starts read-only, with its prompt, where it starts and the comma
   const command = /The waiting command: (.+)/.exec(prompt)?.[1]
   assert.deepEqual(s.permissions.allow.filter(a => a.startsWith('Bash')), [`Bash(${command})`])
   assert.ok(s.permissions.deny.includes('Bash(kubectl *)') && s.permissions.deny.includes('Edit'))
-  watcher = { id: r.body.name, ...(await asAgent(r.body.jobId)) }
+  watcher = { id: r.body.name, ...(await agentOf(r.body.jobId)) }
   const x = (await get('/v1/watchers')).body.watchers.find(v => v.id === watcher.id)
   assert.deepEqual([x.name, x.reads, x.wakeSays, x.state], ['Tell me if this rollout', [WORKER], ['errors'], 'running'])
   assert.equal((await start({ prompt: '' })).status, 422)
@@ -355,7 +351,7 @@ test('a report: limits are refused, refs become their lines, and needs_you leave
 let second
 test('two watchers on one cause make one card, and Done closes both', async () => {
   const r = await start({ prompt: 'Let me know if customers are getting errors' })
-  second = { id: r.body.name, ...(await asAgent(r.body.jobId)) }
+  second = { id: r.body.name, ...(await agentOf(r.body.jobId)) }
   assert.equal((await call('GET', '/v1/reports', undefined, second.headers)).body.reports[0].id, watcher.report)
   assert.equal((await call('GET', `/v1/reports?service=${q('photocraft-api')}`, undefined, second.headers)).body.reports.length, 1)
   const same = await report({ kind: 'worth_knowing', title: '3 customers got a 502', sameAs: watcher.report, services: ['photocraft-api'] }, second.headers)

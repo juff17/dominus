@@ -31,7 +31,7 @@ const THEME = {
 const PAGE = Math.random().toString(36).slice(2, 8)
 let next = 0
 
-export type Typer = (text: string) => Promise<void>
+export type Typer = (text: string, o?: { isSent?: boolean }) => Promise<void>
 
 const isTyping = (): boolean => {
   const el = document.activeElement
@@ -94,11 +94,12 @@ export function Term({ argv, cwd, onExit, onTyper, isShown = true, keepsTyping =
       term.write(`\r\n\x1b[2m[ended${code ? ` with ${code}` : ''}]\x1b[0m\r\n`)
       onExit?.(code)
     })
-    const type: Typer = async text => {
+    const type: Typer = async (text, { isSent = true } = {}) => {
       while (!ended && Date.now() - born < START_MS && (!drew || Date.now() - drew < SETTLE_MS)) await new Promise(r => setTimeout(r, 100))
       if (ended) throw new Error('its terminal ended')
       term.paste(text)
-      D().pty.write(id, '\r')
+      if (isSent) D().pty.write(id, '\r')
+      else term.focus()
     }
     onTyper?.(type)
     const input = term.onData(d => D().pty.write(id, d))

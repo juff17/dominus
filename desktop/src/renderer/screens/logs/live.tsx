@@ -1,0 +1,426 @@
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import type { Status } from '../../../../../backend/services/logs/types.ts'
+import { D, call, go, messageOf, say, useApi } from '../../api.ts'
+import { ICON, Icon } from '../../ui.tsx'
+import { LogsChat, useChat } from './chat.tsx'
+import { type Comment, CommentCard, CommentDraft, type LineActions, LogRow, Pair, Toolbar } from './lines.tsx'
+import { Filter, Pods, Time, WatchForm } from './menus.tsx'
+import { type EventRow, type Level, type LineRow, type LogLine, type PairRow, type Row, isReadable, lineRows, nameOf, notesOff, pairRows, placeOf, plainText, readQuery, refsIn, withNotes } from './model.ts'
+import { ChoiceList, Path, TONE } from './path.tsx'
+import { Pop } from './pop.tsx'
+import { useWatchers } from './reports.ts'
+import { type Looks, setLive, useLiveState } from './state.ts'
+import { type Stream, useStream } from './stream.ts'
+import { Tabs } from './tabs.tsx'
+import { VirtualList } from './virtual.tsx'
+
+type Menu = '' | 'older' | 'path0' | 'path1' | 'pods' | 'filter' | 'time' | 'watch' | 'more'
+const MOST_PICKED = 2000
+
+const sayMore = (looks: Looks): [keyof Looks, string][] => [
+  ['isWrapped', 'Wrap long lines'],
+  ['hasMs', 'Show milliseconds'],
+  ['hasColor', 'Color by pod'],
+  ...(looks ? ([['hasEvents', 'Show restarts in the log']] as [keyof Looks, string][]) : []),
+]
+
+function download(lines: readonly LogLine[], name: string): void {
+  const url = URL.createObjectURL(new Blob([`${plainText(lines)}\n`], { type: 'text/plain' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `${name.replace(/[^\w.-]+/g, '-')}-${new Date().toISOString().slice(0, 19).replace(/:/g, '')}.log`
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+}
+
+export function Live() {
+  const s = useLiveState()
+  const [menu, setMenu] = useState<Menu>('')
+  const [level, setLevel] = useState<number | null>(null)
+  const openIf = (m: Menu) => (o: boolean) => setMenu(was => (o ? m : was === m ? '' : was))
+  const [isFollowing, setFollowing] = useState(true)
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set())
+  const lastPick = useRef<string | null>(null)
+  const [draft, setDraft] = useState<{ selection: string; at: string } | null>(null)
+  const [watchLines, setWatchLines] = useState<{ selection: string; label: string } | null>(null)
+  const [isBusy, setBusy] = useState(false)
+  const first = s.paths[0] ?? []
+  const second = s.isSplit ? (s.paths[1] ?? []) : []
+  const a = useStream(first, s.time, !isFollowing)
+  const b = useStream(second, s.time, !isFollowing)
+  const env = first[0] ?? 'local'
+  const chat = useChat(env)
+  const comments = useApi<{ comments: Comment[] }>('/v1/logs/comments').data?.comments ?? []
+  const watchers = useWatchers().data
+  const found = useMemo(() => {
+    const out = new Map<string, { id: string; watcher: string; watcherId: string }>()
+    for (const r of watchers?.reports ?? []) if (r.state !== 'replaced') for (const l of r.lines) out.set(l.ref, { id: r.id, watcher: r.watcher, watcherId: r.watcherId })
+    return out
+  }, [watchers])
+  const { query, error } = useMemo(() => readQuery(s.query), [s.query])
+  const shape = { query, off: new Set(s.off), open, hasEvents: s.looks.hasEvents }
+  const aRows = useMemo(() => lineRows(a.lines, shape), [a.lines, query, s.off, open, s.looks.hasEvents])
+  const bRows = useMemo(() => lineRows(b.lines, shape), [b.lines, query, s.off, open, s.looks.hasEvents])
+  const pairs = useMemo(() => (s.isSplit ? pairRows(aRows, bRows) : []), [aRows, bRows, s.isSplit])
+  const notes = comments.filter(c => c.state !== 'resolved')
+  const older = useMemo(() => {
+    const off = notesOff([...aRows, ...bRows], notes)
+    return notes.filter(c => c.chatId === env && off.has(c.id))
+  }, [aRows, bRows, comments, env])
+  const placeKey = `${s.paths.map(placeOf).join('|')}|${s.isSplit}`
+
+  useEffect(() => {
+    setPicked(new Set())
+    setDraft(null)
+    setFollowing(s.target === null)
+  }, [placeKey])
+  useEffect(() => {
+    if (s.time.mode === 'live' && s.target === null) setFollowing(true)
+  }, [JSON.stringify(s.time)])
+
+  const panes = [first, ...(s.isSplit ? [second] : [])].filter(isReadable).map(placeOf)
+  const viewKey = JSON.stringify({ panes, q: error ? '' : s.query, off: s.off, time: s.time })
+  useEffect(() => {
+    if (!panes.length) return
+    const on = (['error', 'warn', 'info', 'debug'] as const).filter(l => !s.off.includes(l))
+    const body = { panes: panes.map(place => ({ place, query: error ? '' : s.query, levels: s.off.length ? on : null, time: s.time })) }
+    const t = setTimeout(() => void call('PUT', `/v1/logs/chats/${encodeURIComponent(env)}/view`, body), 250)
+    return () => clearTimeout(t)
+  }, [viewKey, env])
+
+  const all = s.isSplit ? [...a.lines, ...b.lines] : a.lines
+  const rowLines = (s.isSplit ? pairs.flatMap(p => [p.left, p.right]) : aRows).flatMap(r => (r?.kind === 'line' ? [r.line] : []))
+  const whole = (refs: ReadonlySet<string>): LogLine[] => all.filter(l => refs.has(l.ref) || (l.head !== null && refs.has(l.head)))
+  const pickedLines = picked.size ? whole(picked) : []
+
+  const pick = (line: LogLine, isRange: boolean) => {
+    const from = lastPick.current
+    lastPick.current = line.ref
+    if (isRange && from && from !== line.ref) {
+      const i = rowLines.findIndex(l => l.ref === from)
+      const j = rowLines.findIndex(l => l.ref === line.ref)
+      if (i >= 0 && j >= 0) {
+        setPicked(p => new Set([...p, ...rowLines.slice(Math.min(i, j), Math.max(i, j) + 1).map(l => l.ref)]))
+        return
+      }
+    }
+    setPicked(p => (p.has(line.ref) ? new Set([...p].filter(r => r !== line.ref)) : new Set([...p, line.ref])))
+  }
+
+  const select = async (): Promise<{ id: string; label: string } | null> => {
+    const refs = pickedLines.map(l => l.ref).slice(0, MOST_PICKED)
+    setBusy(true)
+    const r = await call<{ id: string; label: string }>('POST', '/v1/logs/selections', { refs })
+    setBusy(false)
+    if (r.status === 201) return r.body
+    say({ isOk: false, message: messageOf(r).message })
+    return null
+  }
+  const tell = async (text: string, isSent: boolean) => {
+    setLive({ isChatOpen: true })
+    if (await chat.open()) chat.type(text, isSent)
+  }
+  const onAsk = async () => {
+    const sel = await select()
+    if (!sel) return
+    setPicked(new Set())
+    await tell(`[${sel.label}] `, false)
+  }
+  const onComment = async () => {
+    const at = pickedLines.at(-1)?.ref
+    const sel = await select()
+    if (sel && at) setDraft({ selection: sel.id, at })
+  }
+  const onWatch = async () => {
+    const sel = await select()
+    if (!sel) return
+    setWatchLines({ selection: sel.id, label: sel.label })
+    setMenu('watch')
+  }
+  const onCopy = () => {
+    D().clipboard.write(plainText(pickedLines))
+    say({ isOk: true, message: `Copied ${pickedLines.length.toLocaleString('en-US')} line${pickedLines.length === 1 ? '' : 's'}` })
+  }
+  const sendComment = async (text: string): Promise<boolean> => {
+    if (!draft) return false
+    const r = await call<{ typed: string }>('POST', '/v1/logs/comments', { chatId: env, selection: draft.selection, text })
+    if (r.status !== 201) {
+      say({ isOk: false, message: messageOf(r).message })
+      return false
+    }
+    setDraft(null)
+    setPicked(new Set())
+    void tell(r.body.typed, true)
+    return true
+  }
+
+  const actions: LineActions = {
+    query,
+    looks: s.looks,
+    isPicked: ref => picked.has(ref),
+    pick,
+    toggle: ref => setOpen(o => (o.has(ref) ? new Set([...o].filter(r => r !== ref)) : new Set([...o, ref]))),
+    reportOf: ref => found.get(ref),
+    openReport: id => {
+      const r = watchers?.reports.find(x => x.id === id)
+      if (r) void go({ screen: 'logs', tab: 'watchers', id: r.watcherId })
+    },
+    isSeveral: first.length < 4,
+  }
+  const card = (c: Comment, hasQuote = false) => <CommentCard key={c.id} c={c} hasQuote={hasQuote} chatState={chat.state} isQueued={c.typed !== null && chat.queued.has(c.typed)} onTyped={t => void tell(t, true)} onRestart={() => void chat.open()} />
+  const note = (row: Row | PairRow) => {
+    if (row.kind === 'draft') return <CommentDraft onSend={sendComment} onCancel={() => setDraft(null)} />
+    const c = row.kind === 'note' ? comments.find(x => x.id === row.id) : undefined
+    return c ? card(c) : null
+  }
+  const setPath = (i: number) => (path: string[]) => setLive({ paths: s.paths.map((p, k) => (k === i ? path : p)), target: null, ...(s.time.mode === 'previous' ? { time: { mode: 'live' } } : {}) })
+  const unsplit = (keep: number) => setLive({ isSplit: false, paths: [s.paths[keep] ?? []] })
+  const onFollow = (on: boolean) => {
+    setFollowing(on)
+    if (on && s.target) setLive({ target: null })
+  }
+
+  const watchFrom = isReadable(first) ? `Starts from ${nameOf(first[2] ?? first[1] ?? '')} in ${first[0]}. It can read other services too.` : 'It finds the services to read itself.'
+  const filter = <Filter text={s.query} error={error} onText={q => setLive({ query: q })} off={shape.off} onOff={(l: Level) => setLive({ off: s.off.includes(l) ? s.off.filter(x => x !== l) : [...s.off, l] })} lines={() => all} isOpen={menu === 'filter'} onOpen={openIf('filter')} />
+  const time = <Time time={s.time} onTime={t => setLive({ time: t, target: null })} path={first} status={a.status} isOpen={menu === 'time'} onOpen={openIf('time')} onPick={setPath(0)} />
+  const path = (i: 0 | 1, st: Status | null) => (
+    <Path
+      path={s.paths[i] ?? []}
+      status={st}
+      onPick={setPath(i)}
+      open={menu === `path${i}` ? level : null}
+      onOpen={l => {
+        setLevel(l)
+        setMenu(l === null ? '' : `path${i}`)
+      }}
+    />
+  )
+  const isEmpty = (rows: readonly unknown[], st: Stream) => !rows.length && !st.isLoading && !st.problem
+  const listKey = `${s.looks.isWrapped}${s.looks.hasMs}`
+  const hasToolbar = pickedLines.length > 0 && !draft
+
+  return (
+    <>
+      <header class="log-head">
+        <Tabs at="live" />
+        {!s.isSplit && path(0, a.status)}
+        {!s.isSplit && <Pods path={first} status={a.status} isOpen={menu === 'pods'} onOpen={openIf('pods')} onPick={p => (setPath(0)(p), setMenu(''))} />}
+        {filter}
+        {time}
+        {!s.isSplit && (
+          <button type="button" class="log-btn icon" aria-label="Open a second stream beside this one" title="Split" disabled={!isReadable(first)} onClick={() => setLive({ isSplit: true, paths: [first, []] })}>
+            <Icon d={ICON.split} size={15} />
+          </button>
+        )}
+        <Pop
+          label="Start a watcher"
+          width={480}
+          align="right"
+          isOpen={menu === 'watch'}
+          onOpen={o => {
+            if (!o) setWatchLines(null)
+            openIf('watch')(o)
+          }}
+          button={({ isOpen, toggle }) => (
+            <button type="button" class="log-btn watch" aria-expanded={isOpen} onClick={toggle} aria-label="Watch">
+              <Icon d={ICON.eye} size={15} />
+              <span class="wide-only">Watch</span>
+            </button>
+          )}
+        >
+          {() => (
+            <WatchForm
+              key={watchLines?.selection ?? ''}
+              place={isReadable(first) ? placeOf(first) : ''}
+              from={watchFrom}
+              selection={watchLines?.selection}
+              label={watchLines?.label}
+              onStarted={id => {
+                setMenu('')
+                setWatchLines(null)
+                void go({ screen: 'logs', tab: 'watchers', id })
+              }}
+            />
+          )}
+        </Pop>
+        <Pop
+          label="More"
+          width={230}
+          align="right"
+          isOpen={menu === 'more'}
+          onOpen={openIf('more')}
+          button={({ isOpen, toggle }) => (
+            <button type="button" class="log-btn icon" aria-label="More" title="More" aria-expanded={isOpen} onClick={toggle}>
+              <Icon d={ICON.more} size={16} width={3} />
+            </button>
+          )}
+        >
+          {() => (
+            <>
+              {sayMore(s.looks).map(([key, name]) => (
+                <button type="button" key={key} class="log-row" role="menuitemcheckbox" aria-checked={s.looks[key]} onClick={() => setLive({ looks: { ...s.looks, [key]: !s.looks[key] } })}>
+                  <span style={{ width: 14, color: 'var(--patina)' }}>{s.looks[key] ? '✓' : ''}</span>
+                  <span class="grow">{name}</span>
+                </button>
+              ))}
+              <span class="rule" />
+              <button
+                type="button"
+                class="log-row"
+                disabled={!rowLines.length}
+                onClick={() => {
+                  download(rowLines, panes.map(p => p.replace(/\//g, '-')).join('-and-'))
+                  setMenu('')
+                }}
+              >
+                <span style={{ width: 14 }} />
+                <span class="grow">Download these lines</span>
+              </button>
+            </>
+          )}
+        </Pop>
+      </header>
+      <div class="log-body">
+        {s.isSplit && (
+          <div class="log-splithead">
+            {([0, 1] as const).map(i => {
+              const st = i ? b : a
+              return (
+                <div key={i} class="log-cellhead" style={{ gridColumn: i ? 3 : 1 }}>
+                  {path(i, st.status)}
+                  {st.status && (
+                    <span class="ellipsis small" style={{ color: st.status.tone === 'ok' || st.status.tone === 'off' ? 'var(--subtext0)' : TONE[st.status.tone] }}>
+                      {st.status.say}
+                    </span>
+                  )}
+                  <span class="grow" />
+                  <button type="button" class="icon-btn" aria-label={`Close the ${i ? 'right' : 'left'} stream`} title="Close" onClick={() => unsplit(i ? 0 : 1)}>
+                    <Icon d={ICON.close} size={11} width={2.2} />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        )}
+        <Problem stream={a} name={s.isSplit ? nameOf(first[2] ?? first[1] ?? '') : ''} />
+        {s.isSplit && <Problem stream={b} name={nameOf(second[2] ?? second[1] ?? '')} />}
+        {a.isCut && <div class="log-said">{a.isCut}</div>}
+        <section class="log-lines" aria-label={s.isSplit ? 'Two streams on one clock' : 'Log lines'}>
+          {!isReadable(first) ? (
+            <Start onPick={setPath(0)} path={first} />
+          ) : s.isSplit && !isReadable(second) ? (
+            <div class="log-choose">
+              <div class="log-half">
+                <VirtualList rows={aRows} estimate={() => 20} label="Left stream" isFollowing={isFollowing} onFollow={onFollow} layoutKey={listKey}>
+                  {r => <LogRow row={r} a={actions} isHalf />}
+                </VirtualList>
+              </div>
+              <div class="log-second">
+                <h2>Choose the second stream</h2>
+                <ChoiceList key={placeOf(second)} parent={second.length ? second : first.slice(0, -1).slice(0, 2)} title="service" pick={p => setPath(1)(p)} />
+                <button type="button" class="quiet-link link small" onClick={() => setPath(1)(second.length > 1 ? second.slice(0, -1) : [])}>
+                  Look somewhere else
+                </button>
+              </div>
+            </div>
+          ) : s.isSplit ? (
+            <VirtualList<PairRow>
+              rows={withNotes(pairs, p => [...refsIn(p.left), ...refsIn(p.right)], notes, draft?.at ?? null) as PairRow[]}
+              estimate={r => (r.kind === 'pair' ? 20 : 90)}
+              label="Both streams by time"
+              isFollowing={isFollowing}
+              onFollow={onFollow}
+              layoutKey={listKey}
+              target={s.target}
+              foot={hasToolbar ? 56 : 0}
+            >
+              {r => (r.kind === 'pair' ? <Pair row={r} a={actions} /> : note(r))}
+            </VirtualList>
+          ) : (
+            <VirtualList<Row>
+              rows={withNotes(aRows, refsIn, notes, draft?.at ?? null) as Row[]}
+              estimate={r => (r.kind === 'note' || r.kind === 'draft' ? 90 : 20)}
+              label="Live log"
+              isFollowing={isFollowing}
+              onFollow={onFollow}
+              layoutKey={listKey}
+              target={s.target}
+              foot={hasToolbar ? 56 : 0}
+              head={s.time.mode === 'live' && a.lines.length > 0 ? <Earlier stream={a} /> : undefined}
+            >
+              {r => (r.kind === 'line' || r.kind === 'event' ? <LogRow row={r as LineRow | EventRow} a={actions} /> : note(r))}
+            </VirtualList>
+          )}
+          {isReadable(first) && (!s.isSplit || isReadable(second)) && (s.isSplit ? isEmpty(pairs, a) && !b.isLoading : isEmpty(aRows, a)) && (
+            <div class="log-none">{all.length ? 'No line matches this filter.' : s.time.mode === 'live' ? 'No lines yet. New ones show here as they come.' : 'No lines in this time.'}</div>
+          )}
+          {older.length > 0 && !a.isLoading && (
+            <div class="log-older">
+              <Pop
+                label="Comments on lines that aren’t shown"
+                width={560}
+                align="right"
+                isOpen={menu === 'older'}
+                onOpen={openIf('older')}
+                button={({ isOpen, toggle }) => (
+                  <button type="button" aria-expanded={isOpen} onClick={toggle}>
+                    <Icon d={ICON.note} size={13} width={2} />
+                    {older.length} comment{older.length === 1 ? '' : 's'} on other lines
+                  </button>
+                )}
+              >
+                {() => older.map(c => card(c, true))}
+              </Pop>
+            </div>
+          )}
+          {(a.isLoading || b.isLoading) && !all.length && <div class="log-none">Reading the logs…</div>}
+          {!isFollowing && s.time.mode === 'live' && isReadable(first) && !picked.size && (
+            <button type="button" class="log-follow" onClick={() => onFollow(true)}>
+              <Icon d={ICON.down} size={12} width={2.4} />
+              Follow new lines
+            </button>
+          )}
+          {hasToolbar && <Toolbar n={pickedLines.length} busy={isBusy} onAsk={() => void onAsk()} onComment={() => void onComment()} onWatch={() => void onWatch()} onCopy={onCopy} onClear={() => setPicked(new Set())} />}
+        </section>
+        {first.length > 0 && <LogsChat chat={chat} isOpen={s.isChatOpen} onToggle={() => setLive({ isChatOpen: !s.isChatOpen })} />}
+      </div>
+    </>
+  )
+}
+
+function Earlier({ stream }: { stream: Stream }) {
+  if (stream.hasAll) return <span class="sub small">The logs start here</span>
+  return (
+    <button type="button" class="log-btn small" disabled={stream.isEarlier} onClick={() => void stream.loadEarlier()}>
+      {stream.isEarlier ? 'Reading earlier lines…' : 'Load earlier lines'}
+    </button>
+  )
+}
+
+function Problem({ stream, name }: { stream: Stream; name: string }) {
+  if (!stream.problem) return null
+  return (
+    <div class="log-said bad" role="alert">
+      {name ? `${name}: ` : ''}
+      {stream.problem}
+      {stream.lines.length ? '. Trying again.' : ''}
+    </div>
+  )
+}
+
+function Start({ onPick, path }: { onPick: (path: string[]) => void; path: string[] }) {
+  return (
+    <div class="log-start">
+      <div class="log-second">
+        <h2>{path.length ? `In ${path.map(nameOf).join(' / ')}` : 'Where are the logs?'}</h2>
+        <ChoiceList key={placeOf(path)} parent={path} title={path.length ? 'service' : 'place'} pick={onPick} />
+        {path.length > 0 && (
+          <button type="button" class="quiet-link link small" onClick={() => onPick(path.slice(0, -1))}>
+            Back
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}

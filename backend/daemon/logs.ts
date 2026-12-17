@@ -8,7 +8,7 @@ import { errorMessage, logger } from '../core/log.ts'
 import { RUN, bin, claudeBin, currentLink, expandHome, installRoot, isRunnable } from '../core/paths.ts'
 import { run } from '../core/proc.ts'
 import type { AgentServices } from '../services/agents.ts'
-import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService } from '../services/logs/chat.ts'
+import { ANSWER_MOST, COMMENT_MOST, ChatError, type ChatService, type Comment, chatService, typedOf } from '../services/logs/chat.ts'
 import type { Pane } from '../services/logs/context.ts'
 import { type LogHub, logHub } from '../services/logs/hub.ts'
 import { type ReportBook, reportBook } from '../services/logs/reports.ts'
@@ -149,7 +149,7 @@ const chatIdOf = (text: string): string => {
   return envOf(p)
 }
 
-const commentView = (c: Comment) => ({ ...c, refs: c.lines.map(x => x.ref) })
+const commentView = (c: Comment) => ({ ...c, refs: c.lines.map(x => x.ref), typed: c.state === 'waiting' ? typedOf(c) : null })
 
 function panesOf(v: unknown): Pane[] {
   if (!Array.isArray(v) || v.length > 2) throw invalid('panes', 'panes lists what is on screen, two at most')
@@ -234,7 +234,7 @@ export function logRoutes(ctx: Context, l: Logs): Route[] {
       }
       const around = q.get('around')
       if (around) {
-        const line = hub.find(around)
+        const line = hub.find(around) ?? chats.selection(around.replace(/^#/, ''))?.lines[0]
         if (!line) throw notFound(`${around} is no longer in memory: search for its text instead`)
         const asked = q.getAll('place').filter(Boolean)
         const places = asked.length ? asked.map(p => placeOf(p)) : [podPlace(line)]

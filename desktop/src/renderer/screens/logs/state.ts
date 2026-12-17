@@ -1,0 +1,53 @@
+import { useEffect, useState } from 'preact/hooks'
+import type { Level, LogLine } from './model.ts'
+import type { PaneTime } from './stream.ts'
+
+export type Looks = { isWrapped: boolean; hasMs: boolean; hasColor: boolean; hasEvents: boolean }
+export type LiveState = { paths: string[][]; isSplit: boolean; query: string; off: Level[]; time: PaneTime; looks: Looks; isChatOpen: boolean; target: string | null }
+
+const KEY = 'dominus.logs.live'
+const FRESH: LiveState = { paths: [[]], isSplit: false, query: '', off: [], time: { mode: 'live' }, looks: { isWrapped: true, hasMs: false, hasColor: true, hasEvents: true }, isChatOpen: false, target: null }
+
+const isPath = (v: unknown): v is string[] => Array.isArray(v) && v.every(x => typeof x === 'string')
+function saved(): LiveState {
+  try {
+    const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<LiveState>
+    const paths = Array.isArray(v.paths) && v.paths.length && v.paths.length <= 2 && v.paths.every(isPath) ? v.paths : FRESH.paths
+    return { ...FRESH, paths, isSplit: v.isSplit === true && paths.length === 2, looks: { ...FRESH.looks, ...v.looks }, isChatOpen: v.isChatOpen === true }
+  } catch {
+    return FRESH
+  }
+}
+
+let state: LiveState | null = null
+const listeners = new Set<() => void>()
+const now = (): LiveState => {
+  state ??= saved()
+  return state
+}
+
+export function setLive(o: Partial<LiveState>): void {
+  state = { ...now(), ...o }
+  const { paths, isSplit, looks, isChatOpen } = state
+  localStorage.setItem(KEY, JSON.stringify({ paths, isSplit, looks, isChatOpen }))
+  for (const l of listeners) l()
+}
+
+export function useLiveState(): LiveState {
+  const [, tick] = useState(0)
+  useEffect(() => {
+    const l = () => tick(n => n + 1)
+    listeners.add(l)
+    return () => {
+      listeners.delete(l)
+    }
+  }, [])
+  return now()
+}
+
+const AROUND_MS = 2 * 60_000
+const SOON_MS = 10 * 60_000
+export function showLine(line: LogLine, path: string[]): void {
+  const isRecent = Date.now() - line.at < SOON_MS
+  setLive({ paths: [path], isSplit: false, query: '', off: [], time: isRecent ? { mode: 'live' } : { mode: 'range', from: line.at - AROUND_MS, to: line.at + AROUND_MS }, target: line.ref })
+}

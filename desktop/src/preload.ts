@@ -29,6 +29,15 @@ const dominus = {
       return () => ipcRenderer.off('pty:exit', fn)
     },
   },
+  logs: {
+    open: (id: string, place: string) => ipcRenderer.send('logs:open', id, place),
+    close: (id: string) => ipcRenderer.send('logs:close', id),
+    onEvent: (cb: (id: string, e: Event) => void): (() => void) => {
+      const fn = (_: unknown, id: string, e: Event) => cb(id, e)
+      ipcRenderer.on('logs:event', fn)
+      return () => ipcRenderer.off('logs:event', fn)
+    },
+  },
   win: {
     minimize: () => ipcRenderer.send('win:minimize'),
     maximize: () => ipcRenderer.send('win:maximize'),

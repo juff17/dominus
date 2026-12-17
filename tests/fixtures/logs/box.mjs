@@ -120,3 +120,19 @@ export function fill(box, now) {
   box.dockerLog('photocraft-worker-1', at(8), 'ConnectionResetError: model server closed the socket')
   box.dockerLog('photocraft-worker-1', at(12), 'heartbeat ok queue_depth=0')
 }
+
+export const LONG_CONTEXT = 'arn:aws:eks:eu-west-1:123456789012:cluster/photocraft-production-european-customers'
+export const LONG_WORK = 'nightly-payments-ledger-reconciliation-retry-worker-for-late-exports'
+export function addLong(box, now = Date.now()) {
+  const pod = `${LONG_WORK.slice(0, 50)}-6c9f8d7b5c-zz9zz`
+  box.cluster(c => {
+    c.contexts.push(LONG_CONTEXT)
+    c.namespaces[LONG_CONTEXT] = ['payments-ledger-and-reconciliation-services']
+    c.workloads[`${LONG_CONTEXT}/payments-ledger-and-reconciliation-services`] = [{ kind: 'Deployment', name: LONG_WORK, image: 'registry.example.com/a/b/c:2026-12-16-release-candidate-with-a-long-tag', replicas: 1, pods: [{ name: pod, ready: [1, 1], status: 'Running', restarts: 0, made: now - 60_000, hash: '6c9f8d7b5c', containers: ['reconciliation-retry-worker'] }] }]
+  })
+  const where = `${LONG_CONTEXT}/payments-ledger-and-reconciliation-services`
+  box.podLog(where, pod, 'reconciliation-retry-worker', now - 9000, `one word ${'x'.repeat(3000)} end`)
+  box.podLog(where, pod, 'reconciliation-retry-worker', now - 8000, `${'many short words that wrap '.repeat(40)}end`)
+  box.podLog(where, pod, 'reconciliation-retry-worker', now - 7000, JSON.stringify({ level: 'error', msg: 'nested', a: { very: { deeply: { nested: { field: { name: 'that keeps going', url: `https://example.com/${'path/'.repeat(60)}` } } } } } }))
+  return `${LONG_CONTEXT.replace('/', '%2F')}/payments-ledger-and-reconciliation-services/${LONG_WORK}`
+}

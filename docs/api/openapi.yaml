@@ -4996,8 +4996,9 @@ components:
 
     LogComment:
       type: object
-      required: [id, chatId, selection, lines, refs, thread, state, at]
+      required: [id, chatId, selection, lines, refs, typed, thread, state, at]
       properties:
+        typed: { type: [string, 'null'], description: 'While it waits: what to type into the chat' }
         id: { type: string, example: c7 }
         chatId: { type: string }
         selection: { type: string }

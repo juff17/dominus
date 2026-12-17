@@ -23,10 +23,10 @@ const GROUPS: [State, string][] = [
 
 const ORDER = GROUPS.map(([state]) => state)
 
-const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
+export const canStop = (a: Agent) => Boolean(a.pane || a.jobId)
 
 const stopping = new Set<string>()
-async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
+export async function stopAgent(a: Agent, askFirst: boolean): Promise<boolean> {
   if (stopping.has(a.id)) return false
   stopping.add(a.id)
   try {
@@ -241,7 +241,7 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
   )
 }
 
-function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void }) {
+export function AgentTerminal({ a, isShown = true, onTyper }: { a: Agent; isShown?: boolean; onTyper?: (t: Typer | null) => void }) {
   const { isUp } = useLive()
   const [argv, setArgv] = useState<{ argv: string[]; cwd: string } | null>(null)
   const [why, setWhy] = useState('')

@@ -45,6 +45,8 @@ const STATES: readonly CommentState[] = ['waiting', 'answered', 'resolved']
 const commentOf = (v: Record<string, unknown>): Comment | null =>
   /^c\d+$/.test(str(v.id)) ? { id: str(v.id), chatId: str(v.chatId), selection: str(v.selection), lines: linesOf(v.lines), thread: records(v.thread).map(saidOf), state: STATES.find(s => s === v.state) ?? 'waiting', at: num(v.at) } : null
 
+export const typedOf = (c: Comment): string => `[comment ${c.id} · ${pickedLabel(c.lines, c.selection)}] ${(c.thread.findLast(s => s.by === 'user')?.text ?? '').replace(/\s*\n\s*/g, ' ').trim()}`
+
 export type ChatService = ReturnType<typeof chatService>
 
 export function chatService(w: ChatWorld) {
@@ -126,15 +128,13 @@ export function chatService(w: ChatWorld) {
     return contextBlock({ view: text, isSame, picked, missing: refs.filter((_, i) => !found[i]), now })
   }
 
-  const typedText = (c: Comment, text: string): string => `[comment ${c.id} · ${pickedLabel(c.lines, c.selection)}] ${text.replace(/\s*\n\s*/g, ' ').trim()}`
-
   function comment(chatId: string, selectionId: string, text: string): { comment: Comment; typed: string } {
     const s = selections.get(selectionId)
     if (!s) throw new ChatError('Those lines are no longer saved: pick them again')
     const now = w.now()
     const c = comments.put({ id: `c${comments.next()}`, chatId, selection: s.id, lines: s.lines, thread: [{ by: 'user', text, at: now, via: null }], state: 'waiting', at: now })
     comments.keep(x => now - (x.thread.at(-1)?.at ?? x.at) < KEPT_MS)
-    return { comment: c, typed: typedText(c, text) }
+    return { comment: c, typed: typedOf(c) }
   }
 
   function need(id: string): Comment {
@@ -146,7 +146,7 @@ export function chatService(w: ChatWorld) {
   function reply(id: string, text: string): { comment: Comment; typed: string } {
     const was = need(id)
     const c = comments.put({ ...was, state: 'waiting', thread: [...was.thread, { by: 'user', text, at: w.now(), via: null }] })
-    return { comment: c, typed: typedText(c, text) }
+    return { comment: c, typed: typedOf(c) }
   }
 
   const resolve = (id: string): Comment => comments.put({ ...need(id), state: 'resolved' })

@@ -52,7 +52,8 @@ export function Palette() {
       'ACTIONS',
       [
         { id: 'new-agent', glyph: '+', color: 'var(--patina)', text: q.trim() ? `New agent: ${q.trim()}` : 'New agent', sub: '', run: () => openDialog('newAgent', { prompt: q.trim() }) },
-        { id: 'logs', glyph: '◉', color: 'var(--rose)', text: 'Watch logs', sub: 'Monitors › Log watcher', run: () => go({ screen: 'monitors', tab: 'logs' }) },
+        { id: 'logs', glyph: '≡', color: 'var(--rose)', text: 'Logs', sub: 'Stream a service', run: () => go({ screen: 'logs', tab: 'live' }) },
+        { id: 'watchers', glyph: '◉', color: 'var(--rose)', text: 'Log watchers', sub: 'Logs › Watchers', run: () => go({ screen: 'logs', tab: 'watchers' }) },
         { id: 'pipelines', glyph: '⏸', color: 'var(--peach)', text: 'Pipelines', sub: 'Monitors › Pipelines', run: () => go({ screen: 'monitors', tab: 'pipelines' }) },
         { id: 'approvals', glyph: '↑', color: 'var(--peach)', text: 'Approvals', sub: `${snapshot?.counts.proposals ?? 0} waiting`, run: () => go({ screen: 'approvals' }) },
         { id: 'automations', glyph: '↯', color: 'var(--patina)', text: 'Automations', sub: 'What happens on its own', run: () => go({ screen: 'automations' }) },
