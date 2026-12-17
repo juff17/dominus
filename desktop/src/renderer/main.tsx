@@ -1,7 +1,8 @@
 import { render } from 'preact'
 import 'preact/compat'
 import { useEffect, useState } from 'preact/hooks'
-import { currentNav, D, holdToast, openDialog, opened, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
+import { pageOf } from '../../../backend/settings/pages.ts'
+import { currentNav, D, holdToast, openDialog, opened, pin, startLive, useFailures, useLive, useNav, useQuestion, useSetting, useToast } from './api.ts'
 import { schemeOf } from './codecolors.ts'
 import { showCodeColors } from './codethemes.ts'
 import { Approvals } from './screens/approvals-screen.tsx'
@@ -139,5 +140,6 @@ function App() {
   )
 }
 
+pin({ screen: pageOf(location.hash.slice(1)) })
 startLive()
 render(<App />, document.getElementById('app') as HTMLElement)
