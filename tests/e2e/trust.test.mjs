@@ -2,15 +2,18 @@ import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { after, before, test } from 'node:test'
-import { check } from './openapi.mjs'
+import { check, operationOf, operations } from './openapi.mjs'
 import { world } from './world.mjs'
 
 let w
 let d
 let config
+const called = new Set()
 
 async function call(method, path, body) {
   const res = await d.call(method, path, body)
+  const o = operationOf(method, path)
+  if (o) called.add(`${o.method} ${o.path}`)
   assert.deepEqual(check(method, path, res), [], `${method} ${path} answered ${res.status}: ${JSON.stringify(res.body).slice(0, 300)}`)
   return res
 }
@@ -72,4 +75,8 @@ test('Dismiss drops the start and leaves the repo untrusted', async () => {
   assert.deepEqual(await untrusted(), [])
   assert.ok(!isTrusted(dir))
   assert.equal((await call('POST', `/v1/untrusted/${held.id}/dismiss`)).status, 404)
+})
+
+test('every untrusted operation in the spec was called', () => {
+  assert.deepEqual(operations.map(o => `${o.method} ${o.path}`).filter(k => /\/v1\/untrusted/.test(k) && !called.has(k)), [])
 })
