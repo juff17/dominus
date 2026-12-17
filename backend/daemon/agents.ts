@@ -8,6 +8,7 @@ import { untrustedOf } from '../agents/trust.ts'
 import { type TaskSpec, launch } from '../agents/launch.ts'
 import { type Image, imageList } from '../core/images.ts'
 import { mergeLine } from '../core/prompts/merge.ts'
+import { foldersIn } from '../core/folders.ts'
 import { CLAUDE_DIR, TABS_SOCKET, bin, claudeBin, expandHome } from '../core/paths.ts'
 import { type Runner, run as runProc, runSync } from '../core/proc.ts'
 import { type CloseWorld, cleanSessionTree } from '../services/close-cleanup.ts'
@@ -237,6 +238,11 @@ export function agentRoutes(ctx: Context, svc: AgentServices = servicesOf(ctx)):
     route('POST', '/v1/untrusted/{repoId}/dismiss', 'spawn', req => {
       if (!heldStarts.dismiss(req.params.repoId)) throw notFound(t('agents.trust.gone'))
       return none()
+    }),
+
+    route('GET', '/v1/folders/inside', 'read', req => {
+      const path = req.query.get('path') ?? ''
+      return ok({ path, ...foldersIn(expandHome(path)) })
     }),
   ]
 }

@@ -172,6 +172,7 @@ Sandboxed agents can write the cache and state folders, and dominusd runs outsid
 - `desktop/src/renderer/api.ts`: an unanswered start is resent with the same Idempotency-Key and body. The app never calls native confirm().
 - `desktop/src/renderer/ui.tsx`: clipboard images are read before the first await, and the scrim listens for keys in a layout effect.
 - `desktop/src/renderer/ui.tsx`: Escape inside an open dropdown only closes its list. The list is part of the page, so the dialog around it hears the key too and has to ignore it.
+- `desktop/src/renderer/screens/folderfield.tsx`: the list is a popover, or the dialog around it clips it. Tab goes into a folder only while one is highlighted, or a keyboard user could never leave the field. A press on the list never takes focus, because losing focus closes it.
 - `desktop/src/renderer/toasts.ts`: setTimeout is called bare, not as `timers.set()`, or Electron throws "Illegal invocation".
 - `desktop/src/renderer/screens/approvals.tsx`: each push file's diff is fetched on its own, because the whole diff is cut at 1 MB. A new head resets the seen files.
 - `desktop/src/renderer/screens/settings.tsx`: a number field never sends NaN.

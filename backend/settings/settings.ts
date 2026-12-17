@@ -33,7 +33,7 @@ export function valid<R extends Setting | SettingRow>(r: R, v: unknown): v is R[
     case 'order':
       return Array.isArray(v) && v.length === r.choices.length && r.choices.every(c => v.includes(c.value))
     case 'file':
-      return v === '' || (isText(v, 500) && /^(\/|~\/)/.test(v))
+      return v === '' || (r.dir && v === '~') || (isText(v, 500) && /^(\/|~\/)/.test(v))
     case 'hosts':
       return validHosts(v)
     case 'list':

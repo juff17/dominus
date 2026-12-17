@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Brings, act, currentNav, home, openDialog, openWhenListed, useApi, useIdempotencyKey, useLive, useNav } from '../api.ts'
+import { FolderField } from './folderfield.tsx'
 import { autoFocus, ICON, Icon, Pick, Scrim, Switch, Thumbs, usePasted } from '../ui.tsx'
 import { TrustNotice } from './trust.tsx'
 import { sandboxMode, sandboxed } from '../../../../backend/agents/sandbox-policy.ts'
@@ -71,6 +72,7 @@ export function NewAgent() {
     return () => clearTimeout(t)
   }, [where])
   const check = useApi<{ path: string; exists: boolean; isGitRepo: boolean; untrusted?: { folder: string; brings: Brings[] } | null }>(checked ? `/v1/folders/check?path=${encodeURIComponent(checked)}` : null)
+  const isMissing = runsIn === 'select' && check.data?.path === where.trim() && !check.data.exists
   const notRepo = sandboxSetBy === 'each' && check.data?.path === where.trim() && check.data.exists && !check.data.isGitRepo
   const inSandbox = sandbox && !notRepo
   const untrusted = check.data?.path === where.trim() ? check.data.untrusted : null
@@ -145,10 +147,12 @@ export function NewAgent() {
               Folder
             </span>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 0 }}>
-              <div class="field" style={{ height: 34, borderColor: 'var(--surface1)', opacity: runsIn === 'default' ? 0.6 : 1 }}>
-                <Icon d={ICON.folder} size={15} color="var(--overlay2)" />
-                <input aria-label="Folder" class="mono" disabled={runsIn === 'default'} value={runsIn === 'default' ? defaultFolder : folder} onInput={e => setFolder((e.target as HTMLInputElement).value)} style={{ fontSize: 12.5 }} />
-              </div>
+              <FolderField label="Folder" disabled={runsIn === 'default'} value={where} onChange={setFolder} />
+              {isMissing && (
+                <span role="alert" style={{ color: 'var(--red)', fontSize: 12 }}>
+                  This folder doesn’t exist.
+                </span>
+              )}
               {runsIn === 'select' && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   <span class="sub" style={{ fontSize: 11.5, alignSelf: 'center' }}>

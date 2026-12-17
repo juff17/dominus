@@ -319,7 +319,7 @@ test('New agent starts a background agent with what the form says', async () => 
   await dialog.getByRole('combobox', { name: 'Effort' }).selectOption('high')
   await shot('new-agent')
   const before = w.calls('claude-calls').length
-  await dialog.getByRole('button', { name: 'Start agent' }).click()
+  await dialog.getByRole('button', { name: /^(Start agent|Trust and start)$/ }).click()
   const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.ok(bg.args.includes('plan'), bg.args.join(' '))
   assert.ok(bg.args.includes('sonnet'), bg.args.join(' '))
@@ -363,7 +363,7 @@ test('a pasted screenshot shows as a thumbnail, not text in the task: a click op
   await dialog.getByRole('button', { name: 'Open Image #2' }).waitFor()
   assert.equal(await task.inputValue(), 'Fix this')
   const before = w.calls('claude-calls').length
-  await dialog.getByRole('button', { name: 'Start agent' }).click()
+  await dialog.getByRole('button', { name: /^(Start agent|Trust and start)$/ }).click()
   const bg = await until('claude --bg', async () => w.calls('claude-calls').slice(before).find(c => c.args[0] === '--bg'))
   assert.match(bg.args.at(-1), /\[Image #1\] is \/\S+\.png\b/)
   assert.match(bg.args.at(-1), /^Fix this\n\nThe prompt has images attached/)
