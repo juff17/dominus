@@ -1,4 +1,3 @@
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { logger, warnOnce } from '../core/log.ts'
 import { CLAUDE_DIR, RUN, STATE, TABS_SOCKET, claudeBin } from '../core/paths.ts'
@@ -15,7 +14,7 @@ import { transcriptReader } from './tail.ts'
 import { type Dismiss, orphanSweeper } from './orphans.ts'
 import { watches } from './board.ts'
 import { type Job, allJobs, isFinished, shown, stoppedAgent, stoppedJobs } from './stopped.ts'
-import { respawnOnce } from './respawn.ts'
+import { claimRestart, respawnOnce, restartedDir } from './respawn.ts'
 
 export const TICK_MS = 1000
 const PROC_SCAN_MS = 5000
@@ -106,7 +105,7 @@ export function createAgentd({
   const VIEWED = join(state, 'viewed')
   const STOPPED = join(run, 'stopped')
   const STOP_REQUESTS = join(run, contract.files.stopRequests.path)
-  const RESTARTED = join(run, 'restarted')
+  const RESTARTED = restartedDir(run)
   const orphans = orphanSweeper({ dir: join(run, 'approvals'), sessionsDir: SESSIONS, dismiss })
   const transcripts = transcriptReader(join(claudeDir, 'projects'))
   const servers = tmuxOf({ log, run: runner, socket: tabsSocket })
@@ -213,13 +212,10 @@ export function createAgentd({
 
   function restartStopped(agents: Agent[]): void {
     for (const a of agents.filter(x => !watches(x))) {
-      const mark = join(RESTARTED, a.jobId!)
-      if (existsSync(mark)) continue
       try {
-        mkdirSync(RESTARTED, { recursive: true })
-        writeFileSync(mark, '')
+        if (!claimRestart(RESTARTED, a.jobId!)) continue
       } catch (err) {
-        warnOnce(log, 'restart not marked', err, { path: mark })
+        warnOnce(log, 'restart not marked', err, { path: join(RESTARTED, a.jobId!) })
         continue
       }
       const started = now()

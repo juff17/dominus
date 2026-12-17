@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { statSync } from 'node:fs'
 import { monitorsOf } from '../agents/board.ts'
 import { markStopped } from '../agents/client.ts'
@@ -9,6 +10,9 @@ import { fileVersion, filesVersion } from '../core/versions.ts'
 import { join } from 'node:path'
 import { jsonCall } from '../core/forge.ts'
 import { run, runSync } from '../core/proc.ts'
+import { CLAUDE_DIR, RUN, claudeBin } from '../core/paths.ts'
+import { claimRestart, restartedDir } from '../agents/respawn.ts'
+import { transcriptReader } from '../agents/tail.ts'
 import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
@@ -28,6 +32,8 @@ import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
+import { loginId, monitorResumer, resumeArgv, wasCutShort } from '../services/monitors/resume.ts'
+import { startInBackground } from '../services/launch.ts'
 import { servicesOf } from './agents.ts'
 
 const picked = <T extends string>(o: Record<string, unknown>, key: string, values: readonly T[]): T | undefined => (str(o, key) ? oneOf(o, key, values) : undefined)
@@ -65,6 +71,7 @@ export function openMonitors(ctx: Context): Monitors {
     void m.refreshForge(forge).catch(err => log.warn('prs not read after open', { id: p.id, forge, err: errorMessage(err) }))
   })
   watchMerges(ctx, m, log)
+  resumeMonitors(ctx, log)
   autoWatcher({
     settings,
     hosts: () => m.data.hosts,
@@ -78,6 +85,26 @@ export function openMonitors(ctx: Context): Monitors {
     log,
   }).start()
   return m
+}
+
+function resumeMonitors(ctx: Context, log: ReturnType<typeof logger>): void {
+  const transcripts = transcriptReader(join(CLAUDE_DIR, 'projects'))
+  const resumer = monitorResumer({
+    agents: () => ctx.state()?.agents ?? null,
+    login: loginId(join(RUN, 'login')),
+    isOn: () => settings()['hub.restartStopped'],
+    claim: jobId => void claimRestart(restartedDir(RUN), jobId),
+    wasCutShort: (id, cwd) => wasCutShort(Object.values(transcripts.read({ sessionId: id, cwd }).monitors)),
+    resume: async (id, s) => {
+      const plan = { cwd: s.cwd, name: s.title, argv: resumeArgv(id, s.monitors) }
+      return (await startInBackground({ spawn, claude: claudeBin(), log }, plan, s.cwd, { id, kind: 'monitor', fields: { resumed: true } })).err
+    },
+    note: (title, message, session) => void writeNote(title, message, { session, pane: '', pid: process.pid }),
+    file: join(monitorsDir(), 'running.json'),
+    now: Date.now,
+    log,
+  })
+  setInterval(() => void resumer.step().catch(err => log.error('monitors not resumed', { err: errorMessage(err) })), POLL_TICK_MS).unref()
 }
 
 const GIT_MS = 30_000

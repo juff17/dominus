@@ -395,7 +395,7 @@
       },
       "hub.restartStopped": {
         "label": "Restart stopped agents",
-        "sub": "Background agents left with no process, as after a reboot: once each per login"
+        "sub": "Background agents and monitors left with no process, as after a reboot: once each per login"
       },
       "hub.endedFor": {
         "label": "Ended monitors leave after",
@@ -880,7 +880,9 @@
       },
       "startFailed": "Couldn't start {what}",
       "watchedAlready": "A babysitter already watches that PR: open it in Running",
-      "noCheckout": "no clone of {repo} on this machine"
+      "noCheckout": "no clone of {repo} on this machine",
+      "notResumed": "Couldn't restart it after the computer restarted: {err}",
+      "notRearmed": "It restarted with the computer but isn't watching. Open its session to see why."
     },
     "reviewAgents": {
       "started": "Review agent started; its comments wait in Approvals",
