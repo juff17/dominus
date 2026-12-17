@@ -266,6 +266,7 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, r
     status === 'waiting' ? waiting(session, t, subs, stateSince) : status === 'busy' ? working(session, t, stateSince) : resting(t, reviewedAt, stateSince, review)
   const monitors = sessionMonitors(t, { session, status, state: act.state, reviewedAt, alive, stopped, now })
   const bg = session.kind === 'bg' || session.kind === 'background'
+  const watcher = startedToWatch(t.startPrompt?.text)
   return {
     id: session.sessionId,
     pid: session.pid,
@@ -281,13 +282,13 @@ export function classify({ session, t, subs = [], pane = null, reviewedAt = 0, r
     cmd: act.cmd,
     since: act.since,
     stateSince,
-    prompt: promptLine(t.prompt?.text),
+    prompt: promptLine((watcher ? t.startPrompt : t.prompt)?.text),
     ctx: t.ctx,
     model: t.model,
     jobId: session.jobId ?? null,
     pane,
     monitor: monitors.some(m => m.state !== 'ended'),
-    watcher: startedToWatch(t.startPrompt?.text),
+    watcher,
     monitors,
     ...(act.state === 'done' && review?.left ? { toReview: review.left } : {}),
   }

@@ -425,6 +425,12 @@ test('a stopped monitor leaves at once: by the hub, or by TaskStop', () => {
   assert.equal(a.monitors.length, 0)
 })
 
+test('a watcher keeps the prompt that names what it watches, whatever it is told later', () => {
+  const said = [user(1, '/dominus:pipeline-watch gh ci@main'), user(5, 'The computer restarted, arm it again')]
+  assert.equal(classify({ session: session('idle'), t: feed(said) }).prompt, '/dominus:pipeline-watch gh ci@main')
+  assert.equal(classify({ session: session('idle'), t: feed([user(1, 'Fix the login'), user(5, 'Now the logout')]) }).prompt, 'Now the logout')
+})
+
 test('a monitor armed before its session\'s process started ended with the last one', () => {
   const resumed = session('idle', { startedAt: at(20), statusUpdatedAt: at(20) })
   let a = classify({ session: resumed, t: feed(babysit), alive: () => true, now: at(30) })

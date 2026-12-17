@@ -380,7 +380,7 @@ test('a job list that lands once agentd is stopping restarts nothing', async () 
   setRestart(false)
 })
 
-test('with Restart stopped agents on, each stopped task agent is restarted once per login, and no monitor', async () => {
+test('with Restart stopped agents on, each stopped task agent is restarted once per login, and a monitor is left to the monitor resumer', async () => {
   setRestart(true)
   const { d, run, restarted, tick } = agentd({ jobs: [...JOBS, MONITOR_JOB] })
   await d.tick()

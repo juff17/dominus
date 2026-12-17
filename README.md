@@ -55,7 +55,7 @@ The installer brings everything else:
    any command. Asked only with the desktop app.
 3. **Terminal** that Show in opens agents in: Ghostty, the terminal you're installing from, or any
    other. Asked only with the desktop app.
-4. **Restart stopped background agents after a reboot?**
+4. **Restart stopped background agents and monitors after a reboot?**
 5. **Default folder** where a new agent starts when nothing names one.
 6. **GitHub, GitLab or both:** what Monitors read and your approvals go out to. The review checks
    the `gh` or `glab` login only for what you pick, and Settings › GitHub and Settings › GitLab can

@@ -73,8 +73,8 @@ export async function runPages(ask: Prompts, screen: Screen, now: Current, check
     }
   }
 
-  screen.page(++n, of, ['Background agents left with no process, as after a reboot: restarted once each per login.'])
-  const restartStopped = await ask.confirm({ message: 'Restart stopped background agents after a reboot?', default: now.restartStopped })
+  screen.page(++n, of, ['Background agents and monitors left with no process, as after a reboot: restarted once each per login.'])
+  const restartStopped = await ask.confirm({ message: 'Restart stopped background agents and monitors after a reboot?', default: now.restartStopped })
 
   screen.page(++n, of, ['Where an agent starts when nothing names a folder: New agent, Logs, a todo with no repo.'])
   const folderOk = (v: string): true | string => {
