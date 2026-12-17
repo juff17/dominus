@@ -38,7 +38,7 @@ test('initialize answers the protocol asked for when it knows it, else its newes
   assert.deepEqual((await handle(rpc('ping'), cx(api)))?.result, {})
 })
 
-test("tools/list is the allowlist: the spec's 35 tools, each with an object schema", async () => {
+test("tools/list is the allowlist: the spec's 36 tools, each with an object schema", async () => {
   const r = (await handle(rpc('tools/list'), cx(fakeApi())))?.result as { tools: { name: string; inputSchema: { type: string }; annotations: { readOnlyHint: boolean } }[] }
   // prettier-ignore
   const spec = [
@@ -46,7 +46,7 @@ test("tools/list is the allowlist: the spec's 35 tools, each with an object sche
     'get_ticket_draft', 'save_ticket_draft', 'ticket_fields',
     'propose_reply', 'propose_push', 'propose_open', 'propose_retry', 'propose_manual', 'propose_deploy', 'propose_move', 'propose_comment', 'propose_general_comment', 'propose_jira', 'propose_notice',
     'list_my_proposals', 'get_proposal', 'wait_for_proposal', 'withdraw_proposal', 'approve_my_proposal',
-    'add_note', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
+    'add_note', 'list_my_notes', 'dismiss_note', 'add_todo', 'edit_todo', 'finish_todo', 'refresh_prs', 'log_change_markers', 'kibana_discover_link',
   ]
   assert.deepEqual(r.tools.map(t => t.name).sort(), [...spec].sort())
   assert.equal(r.tools.length, TOOLS.length)
@@ -119,7 +119,7 @@ test("dominusd's problems come back as tool errors in words; a route it lacks ye
 
 test('paths name the thing acted on, escaped; finish_todo marks a list of one done; refresh and self-approve wait for the result', async () => {
   const api = fakeApi()
-  await callTool(api, 'dismiss_note', { id: '17-42' })
+  await callTool(api, 'dismiss_note', { ids: ['17-42'] })
   await callTool(api, 'finish_todo', { ids: ['a1'] })
   await callTool(api, 'list_todos', { includeDone: false })
   await callTool(api, 'refresh_prs', {})
@@ -264,6 +264,18 @@ test('withdraw_proposal with one id is one withdraw, a hand-back too; with none 
   assert.equal((await callTool(api, 'withdraw_proposal', { ids: ['9-gone'] })).isError, true)
   assert.equal((await callTool(api, 'withdraw_proposal', { ids: [] })).isError, true)
   assert.match((await callTool(api, 'withdraw_proposal', { id: '5-push-handed' })).content[0].text, /ids is required/)
+})
+
+test("list_my_notes gives the notes of the caller's snapshot by the ids dismiss_note takes, and nothing else of it", async () => {
+  const api = fakeApi({
+    'GET /v1/snapshot': { status: 200, body: { agents: [{ id: 's-a' }], notes: [{ file: '17-42', title: 'acme/api !412', message: 'Pipeline failed', url: 'https://ci.example/7', at: 5, session: 's-a', pane: '%4', agentId: 's-a' }] } },
+    'DELETE /v1/notes/17-42': { status: 204, body: null },
+  })
+  const r = await callTool(api, 'list_my_notes', {})
+  assert.deepEqual(JSON.parse(r.content[0].text), { notes: [{ id: '17-42', title: 'acme/api !412', message: 'Pipeline failed', url: 'https://ci.example/7', at: 5 }] })
+  const gone = await callTool(api, 'dismiss_note', { ids: ['17-42', 'a/b'] })
+  assert.deepEqual([gone.isError, gone.content[0].text], [false, '17-42: dismissed\na/b: not dismissed: not a note id; use the id list_my_notes gives'])
+  assert.equal((await callTool(fakeApi(), 'list_my_notes', {})).isError, true)
 })
 
 test('add_todo adds each todo through the one add route and answers its id and repo in order, not the records', async () => {
