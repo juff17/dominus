@@ -292,13 +292,15 @@ function ImageView({ image, close }: { image: Pasted; close: () => void }) {
   )
 }
 
+const isListOpen = (e: KeyboardEvent): boolean => Boolean((e.target as HTMLElement | null)?.closest('select:open'))
+
 export function Scrim({ close, style }: { close: () => void; style?: Record<string, string> }) {
   const me = useRef<HTMLButtonElement>(null)
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const scrims = document.querySelectorAll('.scrim')
       if (scrims[scrims.length - 1] !== me.current) return
-      if (e.key === 'Escape') close()
+      if (e.key === 'Escape' && !isListOpen(e)) close()
       if (e.key !== 'Tab') return
       const dialogs = document.querySelectorAll<HTMLElement>('[role=dialog], [role=alertdialog]')
       const dialog = dialogs[dialogs.length - 1]
@@ -347,7 +349,7 @@ export function AskDialog({ q }: { q: Question }) {
 export function useEscape(close: () => void): void {
   useLayoutEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || document.querySelector('.scrim') || (e.target as HTMLElement | null)?.closest('.xterm')) return
+      if (e.key !== 'Escape' || isListOpen(e) || document.querySelector('.scrim') || (e.target as HTMLElement | null)?.closest('.xterm')) return
       close()
     }
     window.addEventListener('keydown', onKey)

@@ -36,29 +36,21 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
     <button
       type="button"
       key={a.label}
-      class="cd-opt"
+      class="menu-opt"
       role="menuitem"
       disabled={a.disabled}
       onClick={() => {
         setOpen(false)
         a.onClick()
       }}
-      style={{ alignItems: 'center', color: a.isDanger ? 'var(--red)' : undefined }}
+      style={{ color: a.isDanger ? 'var(--red)' : undefined }}
     >
       <Icon d={a.icon} size={14} width={2} color={a.isDanger ? 'var(--red)' : 'var(--subtext0)'} />
-      <span class="grow" style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <span class="grow" style={{ display: 'flex', flexDirection: 'column' }}>
         <span class="ellipsis">{a.label}</span>
-        {a.sub && (
-          <span class="sub ellipsis" style={{ fontSize: 11.5 }}>
-            {a.sub}
-          </span>
-        )}
+        {a.sub && <span class="sub ellipsis">{a.sub}</span>}
       </span>
-      {a.end && (
-        <span class="sub" style={{ fontSize: 12 }}>
-          {a.end}
-        </span>
-      )}
+      {a.end && <span class="sub">{a.end}</span>}
     </button>
   )
   return (
@@ -67,7 +59,7 @@ export function MoreActions({ links, last }: { links: MoreAction[]; last?: MoreA
         <Icon d={ICON.more} size={14} width={4} />
       </button>
       {isOpen && (
-        <div class="cd-menu" role="menu" aria-label="More actions">
+        <div class="menu more-menu" role="menu" aria-label="More actions">
           {links.map(item)}
           {last && links.length > 0 && <span class="rule" />}
           {last && item(last)}

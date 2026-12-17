@@ -35,7 +35,7 @@ export type Typer = (text: string) => Promise<void>
 
 const isTyping = (): boolean => {
   const el = document.activeElement
-  return !!el?.matches('input, textarea, select') && !el.closest('.xterm')
+  return !!el?.matches('input, textarea, select, option') && !el.closest('.xterm')
 }
 
 const SETTLE_MS = 400
