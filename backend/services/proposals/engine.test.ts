@@ -72,7 +72,7 @@ test('off is refused, deploy and what the kind says must ask always ask, auto ap
   const { w, done } = world(kind, () => rulesWith({ 'github-answer-rest-reply': { act: 'leave', gate: undefined }, 'github-flaky-pr-retry': { gate: 'auto' } }))
   try {
     const e = engine(w)
-    await assert.rejects(e.propose({ kind: 'reply' }, who), (err: { status: number; type: string; message: string }) => err.status === 422 && err.type === 'kind-off' && /Automations › GitHub › Review comment needs an answer/.test(err.message))
+    await assert.rejects(e.propose({ kind: 'reply' }, who), (err: { status: number; type: string; message: string }) => err.status === 422 && err.type === 'kind-off' && /Automations › GitHub › Reply to comments/.test(err.message))
     assert.equal((await e.propose({ kind: 'deploy' }, who)).policy, 'ask')
     assert.equal((await e.propose({ kind: 'retry', thing: 2, body: 'briefed' }, who)).policy, 'ask')
     const auto = await e.propose({ kind: 'retry', thing: 3 }, who)

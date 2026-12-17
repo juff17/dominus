@@ -356,7 +356,7 @@ describe('the watch loop', () => {
   })
 
   test('comment rules join the settings line, in order', async () => {
-    writeFileSync(b.settings, saved({ 'github-comment-rest-fix': { act: 'askFirst' } }, [aRule('github', 'comment', '@renovate[bot]', 'ignore'), aRule('github', 'comment', '@alice', 'fix'), aRule('github', 'comment', '@off', 'reply', { isOn: false }), aRule('github', 'answer', '@alice', 'leave'), aRule('gitlab', 'comment', '@gitlab-only', 'ignore')]))
+    writeFileSync(b.settings, saved({ 'github-comment-rest-fix': { act: 'askFirst' } }, [aRule('github', 'comment', '@renovate[bot]', 'ignore'), aRule('github', 'comment', '@alice', 'fix'), aRule('github', 'answer', '@alice', 'leave'), aRule('gitlab', 'comment', '@gitlab-only', 'ignore')]))
     const [, lines] = await watch(stand([snap({ state: 'merged' })]), '--session', 's1')
     assert.equal(
       lines[1],

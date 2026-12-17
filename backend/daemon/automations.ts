@@ -3,7 +3,7 @@ import { run } from '../core/proc.ts'
 import { type ForgeId, jsonCall } from '../core/forge.ts'
 import { t } from '../core/text.ts'
 import { fileVersion } from '../core/versions.ts'
-import { APPS, type Event, EVENTS, type ForgeApp, type Person, type Rule, appName, appOf, eventOf, eventView, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
+import { APPS, type Event, type ForgeApp, type Person, type Rule, appName, appOf, eventOf, groupsOf, personOf, placeOf, putEvent, ruleOf } from '../settings/automations.ts'
 import { load, set, settingsFile } from '../settings/settings.ts'
 import { forgeCall } from '../services/monitors/autowatch.ts'
 import { configuredHosts } from '../services/monitors/cache.ts'
@@ -44,7 +44,7 @@ export function automationsView(src: Sources) {
       id: app,
       name: appName(app),
       where: isForge(app) ? hosts.filter(h => appOf(h.forge) === app).map(h => h.host) : app === 'jira' && v['jira.boardName'] ? [v['jira.boardName']] : [],
-      events: EVENTS.filter(e => e.app === app).map(eventView),
+      groups: groupsOf(app),
     })),
     rules: v.automations,
     savedAt: statSync(settingsFile(), { throwIfNoEntry: false })?.mtimeMs ?? 0,

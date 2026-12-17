@@ -1,113 +1,130 @@
 export type App = 'jira' | 'github' | 'gitlab' | 'sessions'
 export type ForgeApp = 'github' | 'gitlab'
 export type Gate = 'ask' | 'agent' | 'auto'
+export type Answer = 'off' | 'on' | Gate
 export type Rule = { id: string; app: App; event: string; which: string; act: string; opt?: string; gate?: Gate; isOn: boolean; board?: string }
-export type Choice = { value: string; label: string }
-type Act = Choice & { opts: Choice[]; sends: boolean }
-export type Event = {
+type Choice = { value: string; label: string }
+export type Field = { id: string; name: string; of: 'act' | 'opt'; start: string; options: Choice[] }
+export type Topic = {
   id: string
+  event: string
   name: string
-  hint: string
+  about: string
   pick: 'fixed' | 'people' | 'repos' | 'columns'
-  which: (Choice & { act?: string })[]
-  rest: { alone: string; others: string } | null
-  isFirst: boolean
-  acts: Act[]
-  sendsFor: string | null
-  gates: { value: Gate; label: string }[]
+  which: string
+  act: string
+  off: string | null
+  first: Choice | null
+  last: { value: string; alone: string; others: string } | null
+  fields: Field[]
+  answers: { value: Exclude<Answer, 'on'>; label: string; about: string }[]
 }
 export type Person = { name: string; isBot: boolean }
+export type AppView = { id: App; name: string; where: string[]; groups: { name: string; topics: Topic[] }[] }
 export type View = {
-  apps: { id: App; name: string; where: string[]; events: Event[] }[]
+  apps: AppView[]
   rules: Rule[]
   savedAt: number
   board: { id: string; name: string; columns: { id: string; name: string }[] } | null
   people: Record<ForgeApp, Person[]>
   repos: Record<ForgeApp, string[]>
 }
-export type Show = 'all' | 'asks' | 'auto'
-export type Draft = { which: string; act: string; opt?: string; gate?: Gate }
+export type Row = { which: string; name: string; rule: Rule | null; answer: Answer; values: string[]; isAdded: boolean }
+export type Change = { answer: Answer } | { field: Field; value: string }
+type Summary = { answer: Answer; label: string; more: number }
 
-export const REST = 'rest'
 export const newer = (read: View, put: View | null): View => (put && put.savedAt > read.savedAt ? put : read)
 export const isForge = (app: App): app is ForgeApp => app === 'github' || app === 'gitlab'
 
-export const asks = (r: Rule): boolean => r.isOn && r.gate === 'ask'
-export const goesOut = (r: Rule): boolean => r.isOn && (r.gate === 'auto' || r.gate === 'agent')
-export const fits = (r: Rule, show: Show): boolean => show === 'all' || (show === 'asks' ? asks(r) : goesOut(r))
+export const eventRules = (v: View, app: App, event: string): Rule[] => v.rules.filter(r => r.app === app && r.event === event && (event !== 'column' || r.board === v.board?.id))
 
-const isHere = (v: View, r: Rule): boolean => r.app !== 'jira' || r.event !== 'column' || r.board === v.board?.id
-export const shownRules = (v: View): Rule[] => v.rules.filter(r => isHere(v, r))
-export const rulesOf = (v: View, app: App, e: Event): Rule[] => shownRules(v).filter(r => r.app === app && r.event === e.id)
-
-const actOf = (e: Event, act: string): Act | undefined => e.acts.find(a => a.value === act)
-export const actsFor = (e: Event, which: string): Act[] => {
-  const only = e.which.find(w => w.value === which)?.act
-  return only ? e.acts.filter(a => a.value === only) : e.acts
-}
-const sends = (e: Event, which: string, act: string): boolean => !!actOf(e, act)?.sends && (!e.sendsFor || e.sendsFor === which)
-
-export function fill(e: Event, d: Draft): Draft {
-  const acts = actsFor(e, d.which)
-  const act = acts.some(a => a.value === d.act) ? d.act : (acts[0]?.value ?? '')
-  const opts = actOf(e, act)?.opts ?? []
-  return {
-    which: d.which,
-    act,
-    ...(opts.length ? { opt: opts.some(o => o.value === d.opt) ? d.opt : opts[0].value } : {}),
-    ...(sends(e, d.which, act) ? { gate: d.gate ?? e.gates[0].value } : {}),
-  }
+function topicRules(v: View, app: App, o: Topic): Rule[] {
+  const all = eventRules(v, app, o.event)
+  return o.off !== null || o.last?.value === 'rest' ? all : all.filter(r => r.act === o.act && (!o.which || r.which === o.which))
 }
 
-export const changed = (e: Event, r: Rule, edit: Partial<Draft>): Rule => ({ id: r.id, app: r.app, event: r.event, ...fill(e, { ...r, ...edit }), isOn: r.isOn, ...(r.board ? { board: r.board } : {}) })
+const answerOf = (o: Topic, r: Rule | null): Answer => (!r?.isOn || r.act === o.off ? 'off' : (r.gate ?? 'on'))
 
-export const isTaken = (e: Event, mine: readonly Rule[], d: Draft, except = ''): boolean =>
-  mine.some(r => r.id !== except && r.which.toLowerCase() === d.which.toLowerCase() && (e.isFirst || r.act === d.act))
+function fieldValue(f: Field, r: Rule | null): string {
+  const now = f.of === 'act' ? r?.act : r?.opt
+  return now !== undefined && f.options.some(x => x.value === now) ? now : f.start
+}
 
-const repoName = (repo: string, all: readonly string[]): string => {
-  const hosts = new Set(all.map(r => r.split('/')[0]))
+export function repoName(repo: string, all: readonly string[]): string {
+  const hosts = new Set([...all, repo].map(r => r.split('/')[0]))
   return hosts.size > 1 ? repo : repo.split('/').slice(1).join('/')
 }
 
-export function whichLabel(v: View, app: App, e: Event, which: string, others = false): string {
-  if (which === REST) return (others ? e.rest?.others : e.rest?.alone) ?? ''
-  const fixed = e.which.find(w => w.value === which)
-  if (fixed) return fixed.label
-  if (e.pick === 'people') return `by ${which.slice(1)}`
-  if (e.pick === 'repos') return `in ${repoName(which, isForge(app) ? [...v.repos[app], which] : [which])}`
-  return v.board?.columns.find(c => c.id === which)?.name ?? `a column no longer on the board (${which})`
+function rowName(v: View, app: App, o: Topic, which: string): string {
+  if (o.pick === 'people') return which.replace(/^@/, '')
+  if (o.pick === 'repos') return repoName(which, isForge(app) ? v.repos[app] : [])
+  return `A column no longer on the board (${which})`
 }
 
-export function whichChoices(v: View, app: App, e: Event): Choice[] {
-  const label = (value: string): Choice => ({ value, label: whichLabel(v, app, e, value) })
-  if (e.pick === 'columns') return v.board?.columns.map(c => label(c.id)) ?? []
-  if (e.pick === 'repos') return isForge(app) ? v.repos[app].map(label) : []
-  if (e.pick === 'fixed') return e.which
-  const used = new Map<string, string>()
-  for (const r of v.rules) if (r.app === app && r.which.startsWith('@') && !used.has(r.which.toLowerCase())) used.set(r.which.toLowerCase(), r.which)
-  return [...e.which, ...[...used.values()].map(label)]
+export function rowsOf(v: View, app: App, o: Topic): Row[] {
+  const mine = topicRules(v, app, o)
+  const row = (which: string, name: string, isAdded = false): Row => {
+    const rule = mine.find(r => r.which === which) ?? null
+    return { which, name, rule, answer: answerOf(o, rule), values: o.fields.map(f => fieldValue(f, rule)), isAdded }
+  }
+  if (o.pick === 'fixed') return [row(o.which, '')]
+  const listed = o.pick === 'columns' ? (v.board?.columns ?? []) : [o.first, o.last].flatMap(x => (x ? [{ id: x.value, name: '' }] : []))
+  const added = mine.filter(r => !listed.some(x => x.id === r.which)).map(r => row(r.which, rowName(v, app, o, r.which), true))
+  if (o.pick === 'columns') return [...listed.map(c => row(c.id, c.name)), ...added]
+  const first = o.first ? [row(o.first.value, o.first.label)] : []
+  const last = o.last ? [row(o.last.value, added.length ? o.last.others : o.last.alone)] : []
+  return [...first, ...added, ...last]
 }
 
-export function canAdd(v: View, app: App, e: Event): boolean {
-  if (e.pick === 'people') return true
-  const mine = rulesOf(v, app, e)
-  return whichChoices(v, app, e).some(w => actsFor(e, w.value).some(a => !isTaken(e, mine, { which: w.value, act: a.value })))
+function edited(o: Topic, r: Rule, change: Change): Rule {
+  if ('field' in change) return { ...r, [change.field.of]: change.value }
+  if (change.answer === 'off') {
+    if (o.off === null) return { ...r, isOn: false }
+    const { gate: _gate, ...rest } = r
+    return { ...rest, act: o.off }
+  }
+  const act = r.act === o.off ? o.act : r.act
+  return { ...r, act, isOn: true, ...(change.answer === 'on' ? {} : { gate: change.answer }) }
 }
 
-export function firstDraft(v: View, app: App, e: Event): Draft {
-  const mine = rulesOf(v, app, e)
-  const open = whichChoices(v, app, e).flatMap(w => actsFor(e, w.value).map(a => ({ which: w.value, act: a.value }))).filter(d => !isTaken(e, mine, d))
-  const isOneWhich = new Set(open.map(d => d.which)).size === 1
-  return fill(e, isOneWhich && e.pick !== 'people' ? open[0] : { which: '', act: e.acts[0].value })
+function blank(v: View, app: App, o: Topic, which: string, id: string): Rule {
+  const opt = o.fields.find(f => f.of === 'opt')?.start
+  const gate = o.answers.find(a => a.value !== 'off')?.value as Gate | undefined
+  return { id, app, event: o.event, which, act: o.act, ...(opt ? { opt } : {}), ...(gate ? { gate } : {}), isOn: true, ...(o.pick === 'columns' && v.board ? { board: v.board.id } : {}) }
 }
 
-export const ruleFrom = (v: View, app: App, e: Event, d: Draft, id: string): Rule => ({ id, app, event: e.id, ...fill(e, d), isOn: true, ...(e.pick === 'columns' && v.board ? { board: v.board.id } : {}) })
+function withRule(v: View, app: App, o: Topic, r: Rule): Rule[] {
+  const all = eventRules(v, app, o.event)
+  if (all.some(x => x.id === r.id)) return all.map(x => (x.id === r.id ? r : x))
+  const isLast = (x: Rule): boolean => x.which === o.last?.value
+  return isLast(r) ? [...all, r] : [...all.filter(x => !isLast(x)), r, ...all.filter(isLast)]
+}
 
-export const withNew = (mine: readonly Rule[], r: Rule): Rule[] => [...mine.filter(x => x.which !== REST), r, ...mine.filter(x => x.which === REST)]
+export const changedRules = (v: View, app: App, o: Topic, row: Row, change: Change, id: string): Rule[] => withRule(v, app, o, edited(o, row.rule ?? blank(v, app, o, row.which, id), change))
 
-export function suggestions(people: readonly Person[], typed: string, listed: readonly Choice[], most = 5): Person[] {
+export function addedRules(v: View, app: App, o: Topic, which: string, id: string): Rule[] {
+  const last = o.answers.length ? topicRules(v, app, o).find(r => r.which === o.last?.value) : undefined
+  return withRule(v, app, o, last ? { ...last, id, which } : blank(v, app, o, which, id))
+}
+
+export const withoutRow = (v: View, app: App, o: Topic, row: Row): Rule[] => eventRules(v, app, o.event).filter(r => r.id !== row.rule?.id)
+
+export const isListed = (rows: readonly Row[], which: string): boolean => rows.some(r => r.which.toLowerCase() === which.toLowerCase())
+
+export const answerLabel = (o: Topic, a: Answer): string => o.answers.find(x => x.value === a)?.label ?? (a === 'off' ? 'Off' : 'On')
+
+export function summaryOf(o: Topic, rows: readonly Row[]): Summary {
+  const on = rows.filter(r => r.answer !== 'off')
+  const last = rows.at(-1)
+  const answer = (o.answers.length && last?.answer !== 'off' ? last?.answer : on[0]?.answer) ?? 'off'
+  const more = answer === 'off' ? 0 : (o.answers.length ? rows.length : on.length) - 1
+  return { answer, label: answerLabel(o, answer), more }
+}
+
+export const onCount = (v: View, app: AppView): number => app.groups.flatMap(g => g.topics).filter(o => rowsOf(v, app.id, o).some(r => r.answer !== 'off')).length
+
+export function matches(v: View, app: ForgeApp, o: Topic, rows: readonly Row[], typed: string, most = 6): { which: string; name: string; note: string }[] {
   const q = typed.trim().replace(/^@/, '').toLowerCase()
-  if (!q) return []
-  const had = new Set(listed.map(c => c.value.toLowerCase()))
-  return people.filter(p => p.name.toLowerCase().includes(q) && !had.has(`@${p.name.toLowerCase()}`)).slice(0, most)
+  const all = o.pick === 'people' ? v.people[app].map(p => ({ which: `@${p.name}`, name: p.name, note: p.isBot ? 'Bot' : '' })) : v.repos[app].map(r => ({ which: r, name: repoName(r, v.repos[app]), note: '' }))
+  return all.filter(x => x.name.toLowerCase().includes(q) && !isListed(rows, x.which)).slice(0, most)
 }

@@ -24,11 +24,14 @@ export type Person = { readonly app: ForgeApp; readonly name: string; readonly i
 type Seed = Partial<Rule> & { which: string; act: string }
 type Def = {
   id: string
+  group: string
   pick?: Picks
   which?: readonly string[]
   acts: readonly string[]
   pairs?: Readonly<Record<string, string>>
   opts?: Readonly<Record<string, readonly string[]>>
+  field?: 'age' | 'may' | 'how'
+  off?: string
   sends?: readonly string[]
   sendsFor?: string
   gates?: readonly Gate[]
@@ -47,12 +50,13 @@ const DAYS = ['7', '1', '14', '30']
 const FIXES = ['report', 'fix']
 
 const forge = (app: ForgeApp): Def[] => [
-  { id: 'opened', pick: 'people', which: [ME, ANYONE], acts: ['monitor', 'review'], opts: { monitor: DAYS, review: DAYS }, seeds: [{ which: ME, act: 'monitor', isOn: false }] },
-  { id: 'asked', which: [ME], acts: ['review', 'test'], seeds: [{ which: ME, act: 'review', isOn: false }] },
-  { id: 'comment', pick: 'people', acts: ['fix', 'askFirst', 'reply', 'ignore'], sends: ['fix', 'askFirst', 'reply'], isFirst: true, rest: 'fix' },
-  { id: 'answer', pick: 'people', acts: ['reply', 'leave'], sends: ['reply'], isFirst: true, rest: 'reply' },
+  { id: 'opened', group: 'new', pick: 'people', which: [ME, ANYONE], acts: ['monitor', 'review'], opts: { monitor: DAYS, review: DAYS }, field: 'age', seeds: [{ which: ME, act: 'monitor', isOn: false }] },
+  { id: 'asked', group: 'new', which: [ME], acts: ['review', 'test'], seeds: [{ which: ME, act: 'review', isOn: false }] },
+  { id: 'comment', group: 'comments', pick: 'people', acts: ['fix', 'askFirst', 'reply', 'ignore'], field: 'how', off: 'ignore', sends: ['fix', 'askFirst', 'reply'], isFirst: true, rest: 'fix' },
+  { id: 'answer', group: 'comments', pick: 'people', acts: ['reply', 'leave'], off: 'leave', sends: ['reply'], isFirst: true, rest: 'reply' },
   {
     id: 'behind',
+    group: 'current',
     which: ['clean', 'conflict'],
     acts: ['rebase'],
     sends: ['rebase'],
@@ -61,11 +65,12 @@ const forge = (app: ForgeApp): Def[] => [
       { which: 'conflict', act: 'rebase' },
     ],
   },
-  { id: 'pushed', which: ['local'], acts: ['move'], sends: ['move'], seeds: [{ which: 'local', act: 'move' }] },
-  { id: 'run', which: [ME], acts: ['watch'], seeds: [{ which: ME, act: 'watch' }] },
-  { id: 'fails', which: ['monitored'], acts: ['fix'], sends: ['fix'], seeds: [{ which: 'monitored', act: 'fix' }] },
+  { id: 'pushed', group: 'current', which: ['local'], acts: ['move'], sends: ['move'], seeds: [{ which: 'local', act: 'move' }] },
+  { id: 'run', group: 'runs', which: [ME], acts: ['watch'], seeds: [{ which: ME, act: 'watch' }] },
+  { id: 'fails', group: 'runs', which: ['monitored'], acts: ['fix'], sends: ['fix'], seeds: [{ which: 'monitored', act: 'fix' }] },
   {
     id: 'flaky',
+    group: 'runs',
     which: ['pr', 'pipeline'],
     acts: ['retry'],
     sends: ['retry'],
@@ -74,12 +79,13 @@ const forge = (app: ForgeApp): Def[] => [
       { which: 'pipeline', act: 'retry', gate: 'auto' },
     ],
   },
-  ...(app === 'gitlab' ? [{ id: 'manual', which: ['pr'], acts: ['run'], sends: ['run'], seeds: [{ which: 'pr', act: 'run' }] }] : []),
-  { id: 'deploy', acts: ['approve'], sends: ['approve'], gates: ['ask'], isFirst: true, rest: 'approve' },
-  { id: 'open', pick: 'repos', acts: ['open'], sends: ['open'], isFirst: true, rest: 'open' },
-  { id: 'byhand', pick: 'repos', acts: ['push'], sends: ['push'], isFirst: true, rest: 'push' },
+  ...(app === 'gitlab' ? [{ id: 'manual', group: 'runs', which: ['pr'], acts: ['run'], sends: ['run'], seeds: [{ which: 'pr', act: 'run' }] }] : []),
+  { id: 'deploy', group: 'runs', acts: ['approve'], sends: ['approve'], gates: ['ask'], isFirst: true, rest: 'approve' },
+  { id: 'open', group: 'pushes', pick: 'repos', acts: ['open'], sends: ['open'], isFirst: true, rest: 'open' },
+  { id: 'byhand', group: 'pushes', pick: 'repos', acts: ['push'], sends: ['push'], isFirst: true, rest: 'push' },
   {
     id: 'merged',
+    group: 'cleanup',
     which: ['session', 'monitor'],
     acts: ['close', 'clean'],
     pairs: { session: 'close', monitor: 'clean' },
@@ -88,19 +94,20 @@ const forge = (app: ForgeApp): Def[] => [
       { which: 'monitor', act: 'clean', isOn: false },
     ],
   },
-  { id: 'closed', which: ['session'], acts: ['close'] },
+  { id: 'closed', group: 'cleanup', which: ['session'], acts: ['close'] },
 ]
 
 const DEFS: Record<App, Def[]> = {
   jira: [
-    { id: 'column', pick: 'columns', acts: ['work', 'review', 'test'], opts: { review: FIXES, test: FIXES } },
-    { id: 'filed', which: ['draft'], acts: ['close'], seeds: [{ which: 'draft', act: 'close', isOn: false }] },
+    { id: 'column', group: 'tickets', pick: 'columns', acts: ['work', 'review', 'test'], opts: { review: FIXES, test: FIXES }, field: 'may' },
+    { id: 'filed', group: 'drafts', which: ['draft'], acts: ['close'], seeds: [{ which: 'draft', act: 'close', isOn: false }] },
   ],
   github: forge('github'),
   gitlab: forge('gitlab'),
   sessions: [
     {
       id: 'ends',
+      group: 'closing',
       which: ['saved', 'unsaved'],
       acts: ['remove'],
       sends: ['remove'],
@@ -160,7 +167,7 @@ export function ruleOf(v: unknown): Rule | null {
   const { id, which, act, opt, gate, isOn, board } = v
   const e = eventOf(v.app, v.event)
   if (!e || typeof id !== 'string' || !ID.test(id) || typeof isOn !== 'boolean' || typeof act !== 'string' || typeof which !== 'string') return null
-  if (!isWhich(e, which, board) || !e.acts.includes(act) || (e.pairs && e.pairs[which] !== act) || (which === REST && !isOn)) return null
+  if (!isWhich(e, which, board) || !e.acts.includes(act) || (e.pairs && e.pairs[which] !== act) || (e.isFirst && !isOn)) return null
   const opts = e.opts?.[act]
   const gates = gatesFor(e, which, act)
   if (opts ? !opts.includes(opt as string) : opt !== undefined) return null
@@ -207,26 +214,79 @@ export const byRepo = (rules: readonly Rule[], app: ForgeApp, event: string, rep
 
 export const appOf = (f: 'gh' | 'gl'): ForgeApp => (f === 'gh' ? 'github' : 'gitlab')
 
-const wordsFor = (app: App): Vars => ({ Run: app === 'gitlab' ? 'Pipeline' : 'Run' })
-const eventText = (e: Event, path: string): string => t(`automations.events.${e.app === 'gitlab' || e.app === 'github' ? 'forge' : e.app}.${e.id}.${path}`, wordsFor(e.app))
+const TEXT_OF: Record<App, string> = { jira: 'jira', github: 'forge', gitlab: 'forge', sessions: 'sessions' }
+const wordsFor = (app: App): Vars => (app === 'gitlab' ? { Runs: 'Pipelines', runs: 'pipelines', run: 'pipeline' } : { Runs: 'Runs', runs: 'runs', run: 'run' })
+
+type Topic = { id: string; e: Event; which: string; act: string }
+
+function topicsOf(e: Event): Topic[] {
+  if (e.isFirst) return [{ id: e.id, e, which: e.pick === 'fixed' ? REST : '', act: e.rest ?? e.acts[0] }]
+  const whiches = e.pick === 'fixed' ? e.which : ['']
+  const all = whiches.flatMap(which => (e.pairs ? [e.pairs[which]] : e.acts).map(act => ({ which, act })))
+  return all.map(o => ({ ...o, e, id: all.length === 1 ? e.id : `${e.id}-${whiches.length > 1 ? o.which : o.act}` }))
+}
+
+const topicText = (o: Topic, path: 'name' | 'about'): string => t(`automations.topics.${TEXT_OF[o.e.app]}.${o.id}.${path}`, wordsFor(o.e.app))
+const groupName = (e: Event): string => t(`automations.groups.${e.group}`, wordsFor(e.app))
 export const appName = (app: App): string => t(`automations.apps.${app}`)
-export const placeOf = (e: Pick<Rule, 'app' | 'event'>): string => {
-  const known = eventOf(e.app, e.event)
-  return [t('automations.name'), appName(e.app), known ? eventText(known, 'name') : e.event].join(' › ')
+
+export type Place = Pick<Rule, 'app' | 'event'> & Partial<Pick<Rule, 'which' | 'act'>>
+export function placeOf(p: Place): string {
+  const e = eventOf(p.app, p.event)
+  const fits = e ? topicsOf(e).filter(o => e.isFirst || ((!o.which || p.which === undefined || o.which === p.which) && (p.act === undefined || o.act === p.act))) : []
+  const what = fits.length === 1 ? topicText(fits[0], 'name') : e ? groupName(e) : p.event
+  return [t('automations.name'), appName(p.app), what].join(' › ')
 }
 export const ruleName = (r: Rule): string => (r.which.startsWith('@') || r.which.includes('/') ? `${placeOf(r)} (${r.which.replace(/^@/, '')})` : placeOf(r))
 
-const optLabel = (e: Event, value: string): string => (e.id === 'opened' ? t('automations.age', { n: Number(value) }) : t(`automations.fixes.${value}`))
+type Field = { id: string; name: string; of: 'act' | 'opt'; start: string; options: { value: string; label: string }[] }
 
-export const eventView = (e: Event) => ({
-  id: e.id,
-  name: eventText(e, 'name'),
-  hint: eventText(e, 'hint'),
-  pick: e.pick,
-  which: e.which.map(value => ({ value, label: eventText(e, `which.${value}`), ...(e.pairs ? { act: e.pairs[value] } : {}) })),
-  rest: e.rest ? { alone: eventText(e, 'rest'), others: eventText(e, 'others') } : null,
-  isFirst: !!e.isFirst,
-  acts: e.acts.map(value => ({ value, label: eventText(e, `acts.${value}`), opts: (e.opts?.[value] ?? []).map(v => ({ value: v, label: optLabel(e, v) })), sends: !!e.sends?.includes(value) })),
-  sendsFor: e.sendsFor ?? null,
-  gates: e.gates.map(value => ({ value, label: t(`automations.gates.${e.gates.length === 1 ? 'locked' : value}`) })),
-})
+function fieldsOf({ e, act }: Topic): Field[] {
+  if (!e.field) return []
+  const of = e.isFirst ? 'act' : 'opt'
+  const values = e.isFirst ? e.acts.filter(a => a !== e.off) : (e.opts?.[act] ?? [])
+  if (!values.length) return []
+  const label = (v: string): string => (e.field === 'age' ? t('automations.age', { n: Number(v) }) : t(`automations.fields.${e.field}.${v}`))
+  const sorted = e.field === 'age' ? [...values].sort((a, b) => Number(a) - Number(b)) : values
+  return [{ id: e.field, name: t(`automations.fields.${e.field}.name`), of, start: values[0], options: sorted.map(value => ({ value, label: label(value) })) }]
+}
+
+function answersOf({ e, which, act }: Topic) {
+  const gates = gatesFor(e, which, act)
+  if (!gates.length) return []
+  const canBeOff = e.off !== undefined || !e.isFirst
+  const values: readonly ('off' | Gate)[] = canBeOff ? ['off', ...gates] : gates
+  return values.map(value => ({ value, label: t(`automations.gates.${gates.length === 1 ? 'locked' : value}.name`), about: t(`automations.gates.${value}.about`) }))
+}
+
+function topicView(o: Topic) {
+  const { e } = o
+  const kind = e.pick === 'people' || e.pick === 'repos' ? e.pick : null
+  const last = e.which.includes(ANYONE) ? ANYONE : REST
+  return {
+    id: o.id,
+    event: e.id,
+    name: topicText(o, 'name'),
+    about: topicText(o, 'about'),
+    pick: e.pick,
+    which: o.which,
+    act: o.act,
+    off: e.off ?? null,
+    first: e.pick === 'people' && e.which.includes(ME) ? { value: ME, label: t('automations.me') } : null,
+    last: kind ? { value: last, alone: t(`automations.${kind}.${last === ANYONE ? 'others' : 'alone'}`), others: t(`automations.${kind}.others`) } : null,
+    fields: fieldsOf(o),
+    answers: answersOf(o),
+  }
+}
+
+export function groupsOf(app: App) {
+  const out: { name: string; topics: ReturnType<typeof topicView>[] }[] = []
+  for (const e of EVENTS.filter(x => x.app === app)) {
+    const name = groupName(e)
+    const topics = topicsOf(e).map(topicView)
+    const had = out.find(g => g.name === name)
+    if (had) had.topics.push(...topics)
+    else out.push({ name, topics })
+  }
+  return out
+}

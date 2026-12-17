@@ -2150,7 +2150,7 @@ paths:
     get:
       operationId: getAutomations
       x-scope: read
-      summary: Every event Dominus can act on, your rules for them, and what a rule can name
+      summary: Everything Dominus can do on its own, your rules for it, and what a rule can name
       tags: [Automations]
       responses:
         '401': { $ref: '#/components/responses/Unauthorized' }
@@ -3260,7 +3260,7 @@ components:
                       text: { type: string }
                       at: { type: boolean, description: The comment's own line }
             context: { type: [string, 'null'], description: "A comment's reason, for you only: never posted" }
-            alwaysPlaces: { type: array, items: { type: string }, description: 'The rules Approve always sets to automatic, as Automations › GitHub › Review comment posted (alice); empty when it has no always' }
+            alwaysPlaces: { type: array, items: { type: string }, description: 'The rules Approve always sets to automatic, as Automations › GitHub › Fix review comments (alice); empty when it has no always' }
             push:
               type: ['object', 'null']
               required: [branch, lease, head, commits]
@@ -4065,7 +4065,7 @@ components:
         act: { type: string, example: fix }
         opt: { type: string, description: The action's option, when it has any }
         gate: { type: string, enum: [ask, agent, auto], description: 'Before it goes out: ask you, let the agent decide, or go at once. Only on an action that sends something' }
-        isOn: { type: boolean }
+        isOn: { type: boolean, description: 'Always true on an event with a last row (`rest`), where off is an action' }
         board: { type: string, description: A Jira column's board }
 
     Automations:
@@ -4076,41 +4076,55 @@ components:
           type: array
           items:
             type: object
-            required: [id, name, where, events]
+            required: [id, name, where, groups]
             properties:
               id: { $ref: '#/components/schemas/AutomationApp' }
               name: { type: string }
               where: { type: array, items: { type: string }, description: The hosts it reads or the Jira board; empty when there is none }
-              events:
+              groups:
                 type: array
                 items:
                   type: object
-                  required: [id, name, hint, pick, which, rest, isFirst, acts, sendsFor, gates]
+                  required: [name, topics]
                   properties:
-                    id: { type: string }
                     name: { type: string }
-                    hint: { type: string }
-                    pick: { type: string, enum: [fixed, people, repos, columns], description: What a rule names besides `which` }
-                    which: { type: array, items: { type: object, required: [value, label], properties: { value: { type: string }, label: { type: string }, act: { type: string, description: The one action that goes with it } } } }
-                    rest: { type: [object, 'null'], required: [alone, others], properties: { alone: { type: string }, others: { type: string } }, description: "The last row's words, alone and after other rules" }
-                    isFirst: { type: boolean, description: 'Only the first rule that matches counts; otherwise all do' }
-                    acts:
-                      type: array
-                      items:
-                        type: object
-                        required: [value, label, opts, sends]
-                        properties:
-                          value: { type: string }
-                          label: { type: string }
-                          opts: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
-                          sends: { type: boolean, description: It sends something out, so its rules have a gate }
-                    sendsFor: { type: [string, 'null'], description: The one `which` whose rules have a gate, when not all do }
-                    gates: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
+                    topics: { type: array, items: { $ref: '#/components/schemas/AutomationTopic' } }
         rules: { type: array, items: { $ref: '#/components/schemas/AutomationRule' } }
         savedAt: { type: number, description: 'When the settings file last changed, in ms: of two answers, the later one holds' }
         board: { type: [object, 'null'], required: [id, name, columns], properties: { id: { type: string }, name: { type: string }, columns: { type: array, items: { type: object, required: [id, name], properties: { id: { type: string }, name: { type: string } } } } } }
         people: { $ref: '#/components/schemas/AutomationPeople' }
         repos: { type: object, required: [github, gitlab], properties: { github: { type: array, items: { type: string } }, gitlab: { type: array, items: { type: string } } }, description: 'The repos you have PRs or clones in, as host/owner/repo' }
+
+    AutomationTopic:
+      type: object
+      description: "One thing Dominus can do on its own, as the Automations screen lists it. Its rules are those of `event` with this `act` and `which`, or all of the event's when `off` is set or `last` is `rest`"
+      required: [id, event, name, about, pick, which, act, off, first, last, fields, answers]
+      properties:
+        id: { type: string, example: opened-monitor }
+        event: { type: string }
+        name: { type: string }
+        about: { type: string }
+        pick: { type: string, enum: [fixed, people, repos, columns], description: What has settings of its own }
+        which: { type: string, description: 'The one `which` its rule has when `pick` is `fixed`, else empty' }
+        act: { type: string, description: "The action a rule gets when it's turned on" }
+        off: { type: [string, 'null'], description: "The action that means off, where a rule can't just be switched off" }
+        first: { type: [object, 'null'], required: [value, label], properties: { value: { type: string }, label: { type: string } }, description: "The row that's always first" }
+        last: { type: [object, 'null'], required: [value, alone, others], properties: { value: { type: string }, alone: { type: string }, others: { type: string } }, description: "The row that's always last, for everyone or every repo without a rule of its own, with its name alone and after others" }
+        fields:
+          type: array
+          items:
+            type: object
+            required: [id, name, of, start, options]
+            properties:
+              id: { type: string }
+              name: { type: string }
+              of: { type: string, enum: [act, opt], description: The part of the rule that holds it }
+              start: { type: string, description: What a new rule has }
+              options: { type: array, items: { $ref: '#/components/schemas/AutomationChoice' } }
+        answers:
+          type: array
+          description: "What can be said before it goes out: off, or the rule's gate. Empty when it's only on or off"
+          items: { type: object, required: [value, label, about], properties: { value: { type: string, enum: ['off', ask, agent, auto] }, label: { type: string }, about: { type: string } } }
 
     AutomationChoice: { type: object, required: [value, label], properties: { value: { type: string }, label: { type: string } } }
 
