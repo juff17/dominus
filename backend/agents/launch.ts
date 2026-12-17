@@ -39,7 +39,7 @@ export const ROLE_SKILL: Record<Role, string> = { work: 'ticket-work', review: '
 export const ROLE_PROMPT: Record<Role, PromptId> = { work: 'ticket', review: 'review', test: 'test' }
 
 export type TicketSpec = SpecBase & { kind: 'ticket'; key?: string; url: string; lines: string[]; role?: Role; skill?: string; fix?: boolean; hub?: string[]; env?: Record<string, string> }
-export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; sandbox?: never; localSockets?: never; readOnly?: never }
+export type DraftSpec = SpecBase & { kind: 'draft'; id: string; lines: string[]; skill?: string; revise?: boolean; resume?: string; sandbox?: never; localSockets?: never; readOnly?: never }
 export type LaunchSpec = TaskSpec | MonitorSpec | TicketSpec | DraftSpec
 
 const DRAFT_SKILL = 'ticket-write'
@@ -184,7 +184,8 @@ export function launch(spec: LaunchSpec): LaunchPlan {
   const sandbox = sandboxed(spec)
   const refused = sandbox ? sandboxRefusal(spec.cwd) : null
   const named = spec.kind === 'task' ? [] : ['--name', name]
-  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
+  const resumed = spec.kind === 'draft' && spec.resume ? ['--resume', spec.resume] : []
+  return { cwd: spec.cwd, argv: ['claude', '--bg', ...named, ...resumed, ...opts, prompt], name, sandboxed: sandbox, ...(sandbox ? { localSockets: socketsOf(spec) } : {}), ...(refused ? { refused } : {}) }
 }
 
 function promptless(spec: TaskSpec, args: string[], name: string): LaunchPlan {

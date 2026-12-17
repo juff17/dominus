@@ -1,4 +1,4 @@
-import { type Args, POLL_MS, type Tool, type ToolContext, type ToolResult, WAIT_MOST_S, apiTool, enc, obj, pretty, prop, reply, some } from './tool-kit.ts'
+import { type Tool, apiTool, enc, obj, prop, some } from './tool-kit.ts'
 
 const OPS = {
   getTicketFields: { id: 'getTicketFields', method: 'GET', path: '/v1/tickets/fields' },
@@ -10,26 +10,6 @@ const DRAFT = prop('The draft id, as your prompt gives it', { pattern: '^d[a-z0-
 
 const REPLIES = 'A note with replyTo carries on the thread of that note, or of your message on that version (v2 is version 2): read the whole thread and change only what the reply asks. If it needs no change, save the same title and body with your answer in reply, and no new version is made. The user can go back to an earlier version and send a note from there: the title and body you read are then that version, so revise them as they are and bring nothing back from later versions.'
 
-type DraftSeen = { state?: string; notes?: { answered?: unknown }[] }
-
-async function waitForNote(args: Args, cx: ToolContext): Promise<ToolResult> {
-  const id = String(args.id)
-  const most = Math.min(WAIT_MOST_S, Math.max(1, Number(args.timeoutSeconds ?? WAIT_MOST_S))) * 1000
-  const end = cx.now() + most
-  const path = `/v1/tickets/drafts/${enc(id)}`
-  for (;;) {
-    const r = await cx.api.call('GET', path)
-    if (r.status === 404) return { text: `Draft ${id} is gone: the user discarded it. Stop.` }
-    if (r.status !== 200) return reply(r, OPS.getTicketDraft)
-    const d = r.body as DraftSeen
-    if (d.state === 'filed') return { text: `Draft ${id} is filed, so your work on it is done. Stop.` }
-    const open = (d.notes ?? []).filter(n => !n.answered).length
-    if (open) return { text: `${open} open note${open === 1 ? '' : 's'} from the user. Revise the draft, save it with answering, then wait again. ${REPLIES}\n${pretty(r.body)}` }
-    if (cx.now() + POLL_MS > end) return { text: `No note after ${Math.round(most / 1000)} s. Wait again unless the draft is filed or gone.` }
-    await cx.sleep(POLL_MS)
-  }
-}
-
 export const DRAFT_TOOLS: readonly Tool[] = [
   apiTool(
     'get_ticket_draft',
@@ -40,7 +20,7 @@ export const DRAFT_TOOLS: readonly Tool[] = [
   ),
   apiTool(
     'save_ticket_draft',
-    "Save the next version of your ticket draft, for the user to review in Tickets › Drafts. version is the one you read: if the user changed it since, this is refused, so read it again and keep their changes. It never files the ticket: only the user does.",
+    "Save the next version of your ticket draft, for the user to review in Tickets › Drafts. version is the one you read: if the user changed it since, this is refused, so read it again and keep their changes. The answer's openNotes counts the user's notes still to answer: above 0, read the draft again and answer them, and at 0 end your turn, as Dominus resumes your session when a note comes. It never files the ticket: only the user does.",
     obj(
       {
         id: DRAFT,
@@ -79,12 +59,4 @@ export const DRAFT_TOOLS: readonly Tool[] = [
       return { path: `/v1/tickets/fields${query ? `?${query}` : ''}` }
     },
   ),
-  {
-    name: 'wait_for_draft_note',
-    description: `Wait for the user's next note on your ticket draft, up to ${WAIT_MOST_S} s. Says when one comes (with the draft whole), or when the draft is filed or discarded and you should stop.`,
-    inputSchema: obj({ id: DRAFT, timeoutSeconds: { type: 'integer', minimum: 1, maximum: WAIT_MOST_S, description: `How long to wait at most (default ${WAIT_MOST_S})` } }, ['id']),
-    isReadOnly: true,
-    op: OPS.getTicketDraft,
-    run: waitForNote,
-  },
 ]

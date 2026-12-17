@@ -3,9 +3,11 @@ import { join } from 'node:path'
 
 import { launch } from '../agents/launch.ts'
 import { sandboxHostRefusal } from '../agents/sandbox-host.ts'
+import { findTranscript } from '../agents/tail.ts'
 import { imagesDir } from '../core/images.ts'
 import { errorMessage } from '../core/log.ts'
-import { claudeBin, expandHome } from '../core/paths.ts'
+import { CLAUDE_DIR, claudeBin, expandHome } from '../core/paths.ts'
+import { run } from '../core/proc.ts'
 import { installedSkills } from '../core/skills.ts'
 import { closable } from '../services/agents.ts'
 import { writeNote } from '../services/notes.ts'
@@ -23,6 +25,8 @@ import { Problem, type Route, conflict, invalid, none, notFound, objectBody, ok,
 import type { Tickets } from './tickets.ts'
 
 const CLOSE_TICK_MS = 2000
+const NOTES_TICK_MS = 2000
+const STOP_MS = 20_000
 
 const agentsOf = (ctx: Context) => (ctx.state() ? ctx.agents() : null)
 
@@ -40,14 +44,30 @@ function watchFiled(ctx: Context, store: DraftStore): void {
   }, CLOSE_TICK_MS).unref()
 }
 
+function watchNotes(ctx: Context, drafts: DraftsService): void {
+  let busy = false
+  setInterval(() => {
+    if (busy) return
+    busy = true
+    drafts
+      .wakeWriters()
+      .catch(err => ctx.log.error('draft writers not woken', { err: errorMessage(err) }))
+      .finally(() => {
+        busy = false
+      })
+  }, NOTES_TICK_MS).unref()
+}
+
 export function openDrafts(ctx: Context, k: Tickets): DraftsService {
   const store = draftStore(join(ticketsDir(), 'drafts'))
   watchFiled(ctx, store)
-  return draftsService({
+  const drafts = draftsService({
     store,
     now: Date.now,
     agents: () => agentsOf(ctx),
     start: spec => startInBackground({ spawn, claude: claudeBin(), log: ctx.log, sandboxHost: sockets => sandboxHostRefusal(sockets) }, launch(spec), spec.cwd, { id: spec.id, kind: 'agent', fields: { model: spec.model, effort: spec.effort } }),
+    stop: jobId => run([claudeBin(), 'stop', jobId], { timeout: STOP_MS }),
+    hasSession: (session, cwd) => findTranscript(join(CLAUDE_DIR, 'projects'), { sessionId: session, cwd }) !== null,
     writer: () => k.svc.writer(),
     board: () => (k.m.board ? { id: k.m.board.id, name: k.m.board.name, sprint: k.m.board.sprint } : null),
     provider: 'jira',
@@ -58,6 +78,8 @@ export function openDrafts(ctx: Context, k: Tickets): DraftsService {
     },
     installed: skill => installedSkills().some(s => s.id === skill),
   })
+  watchNotes(ctx, drafts)
+  return drafts
 }
 
 const REFUSED: Record<string, number> = { 'not-found': 404, 'not-yours': 403, stale: 409, filed: 409, filing: 409, writing: 409, invalid: 422 }
@@ -149,10 +171,7 @@ export function draftRoutes(ctx: Context, d: DraftsService): Route[] {
     route('GET', '/v1/tickets/drafts/{draftId}', 'read', req => {
       const id = draftId(req.params.draftId)
       try {
-        if (req.caller) {
-          if (!d.owns(id, req.caller)) throw notFound(`no draft ${id} of yours`)
-          d.listen(id)
-        }
+        if (req.caller && !d.owns(id, req.caller)) throw notFound(`no draft ${id} of yours`)
         return ok(d.view(d.get(id)))
       } catch (err) {
         return problemOf(err)

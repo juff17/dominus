@@ -18,6 +18,8 @@ export type DraftNote = { id: string; at: number; text: string; quote?: string; 
 
 export type DraftFields = { type?: string; priority?: string; components?: string[]; labels?: string[]; sprint?: string; custom?: Record<string, string> }
 
+export type WriterLink = Link & { session?: string; cwd?: string }
+
 export type Filed = { key: string; url: string; at: number; attached: number }
 
 export type Draft = {
@@ -34,7 +36,7 @@ export type Draft = {
   versions: Version[]
   fields: DraftFields
   notes: DraftNote[]
-  writer: Link | null
+  writer: WriterLink | null
   writers: number
   earlier: Link[]
   closing: Link[]
@@ -249,7 +251,10 @@ export const filedOk = (d: Draft, f: Filed, closes = false): Draft => ({ ...unre
 
 export const filedRefused = (d: Draft, err: string, now: number, fields: string[] = []): Draft => ({ ...d, state: 'refused', refused: { at: now, err: err.slice(0, 2000), ...(fields.length ? { fields } : {}) }, updatedAt: now })
 
-export const withWriter = (d: Draft, w: Link): Draft => ({ ...d, writer: w, writers: d.writers + 1, earlier: d.writer ? [...d.earlier, d.writer] : d.earlier })
+export function withWriter(d: Draft, w: WriterLink): Draft {
+  const was = [...d.earlier, ...(d.writer ? [d.writer] : [])]
+  return { ...d, writer: w, writers: d.writers + 1, earlier: was.filter(l => !w.jobId || l.jobId !== w.jobId) }
+}
 
 export const seen = (d: Draft): Draft => ({ ...d, seenVersion: current(d)?.n ?? 0 })
 
@@ -267,6 +272,12 @@ const noteOf = (v: unknown): DraftNote | null => {
 const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
 const linkOf = (v: unknown): Link | null => (isRecord(v) && typeof v.name === 'string' ? { name: v.name, at: num(v.at), ...(typeof v.jobId === 'string' ? { jobId: v.jobId } : {}) } : null)
+
+const writerLinkOf = (v: unknown): WriterLink | null => {
+  const link = linkOf(v)
+  if (!link || !isRecord(v)) return null
+  return { ...link, ...(str(v.session) ? { session: str(v.session) } : {}), ...(str(v.cwd) ? { cwd: str(v.cwd) } : {}) }
+}
 
 const linksOf = (v: unknown): Link[] => records(v).map(linkOf).filter((x): x is Link => !!x)
 
@@ -297,7 +308,7 @@ export function draftOf(v: unknown): Draft | null {
       ...(isRecord(f.custom) ? { custom: Object.fromEntries(Object.entries(f.custom).filter((x): x is [string, string] => typeof x[1] === 'string')) } : {}),
     },
     notes: records(v.notes).map(noteOf).filter((x): x is DraftNote => !!x),
-    writer: linkOf(v.writer),
+    writer: writerLinkOf(v.writer),
     writers: num(v.writers),
     earlier: linksOf(v.earlier),
     closing: linksOf(v.closing),

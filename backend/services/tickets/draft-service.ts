@@ -7,7 +7,7 @@ import { tilde } from '../../core/paths.ts'
 import { row } from '../../settings/catalog.ts'
 import { find } from '../../settings/automations.ts'
 import type { Settings } from '../../settings/catalog.ts'
-import { type Link, isLinked } from './board.ts'
+import { isLinked } from './board.ts'
 import {
   type AgentSave,
   type Draft,
@@ -16,6 +16,7 @@ import {
   type DraftStore,
   type NewNote,
   type UserEdit,
+  type WriterLink,
   addNote,
   current,
   currentLabel,
@@ -49,6 +50,8 @@ export type DraftWorld = {
   now: () => number
   agents: () => Agent[] | null
   start: (spec: DraftSpec) => Promise<{ err: string; name: string; jobId: string }>
+  stop: (jobId: string) => Promise<{ ok: boolean; err: string }>
+  hasSession: (session: string, cwd: string) => boolean
   writer: () => TicketWriter | null
   board: () => DraftBoard | null
   provider: string
@@ -59,7 +62,7 @@ export type DraftWorld = {
 
 export type WriterView = { state: 'starting' | 'working' | 'waiting' | 'needs' | 'ended' | 'none'; agentId: string | null; name: string }
 
-const LISTEN_MS = 20_000
+const SETTLE_MS = 5000
 
 export type Create = { ask: string; skill?: string; repo?: string; images?: string[]; sprint?: string }
 
@@ -121,8 +124,8 @@ export type DraftsService = ReturnType<typeof draftsService>
 
 export function draftsService(w: DraftWorld) {
   const filing = new Set<string>()
-  const listening = new Map<string, number>()
-  const hears = (id: string): boolean => w.now() - (listening.get(id) ?? 0) < LISTEN_MS
+  const starting = new Set<string>()
+  const triedAt = new Map<string, number>()
 
   const need = (id: string): Draft => {
     const d = w.store.get(id)
@@ -130,21 +133,54 @@ export function draftsService(w: DraftWorld) {
     return d
   }
 
+  const liveWriter = (d: Draft): Agent | undefined => w.agents()?.find(x => d.writer && isLinked(x, d.writer) && !x.stopped)
+  const isResting = (a: Agent): boolean => a.state === 'done' || a.state === 'idle'
+
   function writerOf(d: Draft): WriterView {
     if (!d.writer) return { state: 'none', agentId: null, name: '' }
+    const { name, at, session } = d.writer
     const listed = w.agents()
-    const a = listed?.find(x => d.writer && isLinked(x, d.writer) && !x.stopped)
-    if (a) return { state: a.state === 'needs' ? 'needs' : a.state === 'working' && !hears(d.id) ? 'working' : hears(d.id) ? 'waiting' : 'ended', agentId: a.id, name: d.writer.name }
-    if (!listed || w.now() - d.writer.at < STARTING_MS) return { state: 'starting', agentId: null, name: d.writer.name }
-    return { state: 'ended', agentId: null, name: d.writer.name }
+    const a = liveWriter(d)
+    const agentId = a?.id ?? null
+    const isNew = !listed || w.now() - at < STARTING_MS
+    if (starting.has(d.id) || (isNew && (!a || (isResting(a) && a.since < at)))) return { state: 'starting', agentId, name }
+    if (a && !isResting(a)) return { state: a.state === 'needs' ? 'needs' : 'working', agentId, name }
+    if (a && w.now() - a.since < SETTLE_MS) return { state: 'working', agentId, name }
+    return { state: session && !openNotes(d).length ? 'waiting' : 'ended', agentId, name }
   }
 
   const isAlive = (d: Draft): boolean => {
     const s = writerOf(d).state
-    return s === 'working' || s === 'waiting' || s === 'needs' || s === 'starting'
+    return s === 'working' || s === 'needs' || s === 'starting'
   }
 
   async function startWriter(d: Draft, revise: boolean): Promise<Result<Draft>> {
+    starting.add(d.id)
+    triedAt.set(d.id, w.now())
+    try {
+      return await launchWriter(d, revise)
+    } finally {
+      starting.delete(d.id)
+    }
+  }
+
+  async function resumeWriter(d: Draft, spec: DraftSpec): Promise<WriterLink | null> {
+    const live = liveWriter(d)
+    const session = d.writer?.session ?? live?.id
+    const cwd = d.writer?.cwd ?? spec.cwd
+    if (!session || !isDir(cwd) || !w.hasSession(session, cwd)) return null
+    if (live?.jobId) {
+      const stopped = await w.stop(live.jobId)
+      if (!stopped.ok) log.warn('draft writer not stopped', { id: d.id, job: live.jobId, err: stopped.err })
+    }
+    const at = w.now()
+    const { err, name, jobId } = await w.start({ ...spec, cwd, resume: session })
+    if (!err) return { name, at, session, cwd, ...(jobId ? { jobId } : {}) }
+    log.warn('draft writer not resumed', { id: d.id, session, err })
+    return null
+  }
+
+  async function launchWriter(d: Draft, revise: boolean): Promise<Result<Draft>> {
     const v = w.settings()
     const cwd = d.repo && isDir(d.repo) ? d.repo : w.folder()
     const lines = [
@@ -165,15 +201,21 @@ export function draftsService(w: DraftWorld) {
       images: d.images.map((path, i) => ({ n: i + 1, path })),
       name: `draft-${slug(current(d)?.title || d.ask)}`.slice(0, 60),
     }
-    const { err, name, jobId } = await w.start(spec)
-    if (err) {
-      log.error('draft writer not started', { id: d.id, revise, err })
-      return { ok: false, why: 'failed', err }
+    const resumed = revise ? await resumeWriter(d, spec) : null
+    let link = resumed
+    if (!link) {
+      const at = w.now()
+      const { err, name, jobId } = await w.start(spec)
+      if (err) {
+        log.error('draft writer not started', { id: d.id, revise, err })
+        return { ok: false, why: 'failed', err }
+      }
+      link = { name, at, cwd, ...(jobId ? { jobId } : {}) }
     }
-    const link: Link = { name, at: w.now(), ...(jobId ? { jobId } : {}) }
-    const next = withWriter(w.store.get(d.id) ?? d, link)
-    w.store.put(next)
-    log.info('draft writer started', { id: d.id, revise, name, job: jobId })
+    const now = w.store.get(d.id)
+    const next = withWriter(now ?? d, link)
+    if (now) w.store.put(next)
+    log.info('draft writer started', { id: d.id, revise, resumed: !!resumed, name: link.name, job: link.jobId })
     return { ok: true, value: next }
   }
 
@@ -197,10 +239,11 @@ export function draftsService(w: DraftWorld) {
     return started
   }
 
-  function saveFromAgent(id: string, caller: Pick<Agent, 'kind' | 'title' | 'jobId'> | null, s: AgentSave): Draft {
+  function saveFromAgent(id: string, caller: Pick<Agent, 'id' | 'kind' | 'title' | 'jobId'> | null, s: AgentSave): Draft {
     const d = need(id)
     if (caller && !(d.writer && isLinked(caller, d.writer))) throw new DraftRefused('not-yours', `${id} is written by another session`)
-    const next = saveByAgent(d, s, w.now())
+    const saved = saveByAgent(d, s, w.now())
+    const next = caller && saved.writer ? { ...saved, writer: { ...saved.writer, session: caller.id } } : saved
     w.store.put(next)
     log.info('draft saved', { id, by: 'agent', version: current(next)?.n, state: next.state })
     return next
@@ -219,6 +262,19 @@ export function draftsService(w: DraftWorld) {
     log.info('draft note added', { id, open: openNotes(draft).length, isReply: !!n.replyTo, version: current(draft)?.n })
     if (isAlive(draft)) return { ok: true, value: draft }
     return startWriter(draft, true)
+  }
+
+  const isUnheard = (d: Draft): boolean => {
+    const since = Math.max(d.writer?.at ?? 0, triedAt.get(d.id) ?? 0)
+    return openNotes(d).some(n => n.at > since)
+  }
+
+  async function wakeWriters(): Promise<void> {
+    for (const d of w.store.all()) {
+      if (!d.writer || !isOpen(d) || filing.has(d.id) || !isUnheard(d) || isAlive(d)) continue
+      log.info('draft note left over', { id: d.id, open: openNotes(d).length })
+      await startWriter(d, true)
+    }
   }
 
   async function file(id: string, version: number): Promise<Result<Draft>> {
@@ -323,10 +379,7 @@ export function draftsService(w: DraftWorld) {
     discard,
     markSeen,
     view,
-    listen: (id: string): void => {
-      need(id)
-      listening.set(id, w.now())
-    },
+    wakeWriters,
     get: (id: string) => need(id),
     list: () => sorted().map(view),
     open: () => sorted().filter(isOpen),
