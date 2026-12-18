@@ -162,9 +162,15 @@ const dotOf = (a: Agent | undefined): string => (a ? (a.isStopped ? STATE.stoppe
 
 export function LogsChat({ chat, isOpen, onToggle }: { chat: ChatHandle; isOpen: boolean; onToggle: () => void }) {
   const { agent, state, isStarting } = chat
+  const [keptFor, setKeptFor] = useState('')
+  const live = agent && !agent.isStopped ? agent.id : ''
+  useEffect(() => {
+    if (chat.queued.size && live) setKeptFor(live)
+  }, [chat.queued.size, live])
+  const isKept = live !== '' && keptFor === live
   return (
     <Drawer id="chat" name={chat.name} isOpen={isOpen} onToggle={onToggle} last={agent && !agent.isStopped ? agent.cmd : 'Ask about these logs'} dot={dotOf(agent)}>
-      {agent && !agent.isStopped && (isOpen || chat.queued.size > 0) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} />}
+      {agent && !agent.isStopped && (isOpen || chat.queued.size > 0 || isKept) && <AgentTerminal key={agent.id} a={agent} isShown={isOpen} onTyper={chat.onTyper} />}
       {agent && !agent.isStopped && isOpen ? null : (
         <div class="log-chat-empty">
           {isStarting || state === 'running' ? (

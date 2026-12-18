@@ -7,9 +7,10 @@ import { watcherAgain, watcherPrompt } from '../../core/prompts/logs.ts'
 import type { LogHub } from './hub.ts'
 import { LogProblem } from './world.ts'
 import { PlaceError, isReadable, parsePlace, sayPath, textOf } from './place.ts'
-import type { Report, ReportBook } from './reports.ts'
+import type { ReportBook } from './reports.ts'
 import { fenced, lineText, when, zone } from './say.ts'
 import { type Collection, DAY, centerDir, collection, linesOf } from './store.ts'
+import { type Mood, type Seen, moodOf, sayOf } from './watcher-view.ts'
 import { type Ending, MOST_READS, type Marks, RuleError, type Timing, Watch, type WakeEvent, type WakeRule, readMarks, readRules } from './wake.ts'
 
 export type WatcherState = 'running' | 'stopped' | 'failed'
@@ -132,7 +133,6 @@ export type WatcherWorld = {
 }
 
 export class LimitReached extends Error {}
-export type Mood = 'needs' | 'know' | 'busy' | 'calm' | 'off' | 'failed'
 export type WatcherView = Omit<Watcher, 'lines' | 'marks' | 'blindNote' | 'resumes' | 'session' | 'cwd' | 'doingAt'> & {
   agentId: string | null
   mood: Mood
@@ -323,36 +323,14 @@ export function watcherService(w: WatcherWorld) {
 
   const isWaited = (x: Watcher): boolean => watches.get(x.id)?.isWaited ?? false
   const problemsOf = (x: Watcher) => watches.get(x.id)?.problems() ?? []
-  function sayOf(x: Watcher, a: Agent | undefined, mood: Mood, hasNeed: boolean): string {
-    if (x.state !== 'running') return x.why || SAY[mood]
-    const [problem] = problemsOf(x)
-    if (mood === 'needs' && !hasNeed) return a?.state === 'needs' ? 'Its session is waiting for you' : problem ? `Can’t read ${sayPath(parsePlace(problem.place).path)}` : SAY.needs
-    if (mood !== 'busy') return SAY[mood]
-    if (x.doing) return x.doing
-    if (!x.session && w.now() - x.startedAt < STARTING_MS) return 'Starting'
-    if (held.has(x.id)) return 'Waiting for you to trust its folder, on the Board'
-    if (!x.reads.length && a?.state !== 'working') return 'Nothing to read yet'
-    return a?.state === 'working' ? SAY.busy : 'Not watching yet'
-  }
-
-  const moodOf = (x: Watcher, a: Agent | undefined, open: readonly Report[]): Mood => {
-    if (x.state === 'failed') return 'failed'
-    if (x.state === 'stopped') return 'off'
-    if (open.some(r => r.kind === 'needs_you')) return 'needs'
-    if (a?.state === 'needs' || problemsOf(x).length) return 'needs'
-    if (x.doing || a?.state === 'working' || !x.jobId || !isWaited(x) || !x.reads.length) return 'busy'
-    if (open.some(r => r.kind === 'worth_knowing' && !r.isSeen)) return 'know'
-    return 'calm'
-  }
-  const SAY: Record<Mood, string> = { needs: 'Needs you', know: 'Worth a look', busy: 'Looking into something', calm: 'All quiet', off: 'Stopped', failed: 'Failed' }
-
   function view(x: Watcher): WatcherView {
     const a = agentOf(x)
     const mine = w.reports.of(x.id)
     const open = mine.filter(r => r.state === 'open')
-    const mood = moodOf(x, a, open)
+    const facts: Seen = { agent: a, open, problems: problemsOf(x), isWaited: isWaited(x), isHeld: held.has(x.id), isStarting: !x.session && w.now() - x.startedAt < STARTING_MS }
+    const mood = moodOf(x, facts)
     const { lines: _l, marks: _s, blindNote: _b, resumes: _r, session: _i, cwd: _c, doingAt: _d, ...shown } = x
-    return { ...shown, agentId: a?.id ?? null, mood, say: sayOf(x, a, mood, open.some(r => r.kind === 'needs_you')), problems: problemsOf(x), newest: mine.at(-1)?.id ?? null }
+    return { ...shown, agentId: a?.id ?? null, mood, say: sayOf(x, facts, mood), problems: problemsOf(x), newest: mine.at(-1)?.id ?? null }
   }
 
   async function resumeOne(id: string, why: string): Promise<Started> {

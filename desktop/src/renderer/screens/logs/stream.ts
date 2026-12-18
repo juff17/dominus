@@ -35,7 +35,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
     if (!paused.current) extra.current = 0
     const all = merged(had.lines, lines, most(), kept.current)
     const oldest = had.lines[0]
-    return { lines: all, hasAll: had.hasAll && (!oldest || (all[0]?.at ?? 0) <= oldest.at) }
+    return { lines: all, hasAll: had.hasAll && all.length < most() && (!oldest || (all[0]?.at ?? 0) <= oldest.at) }
   }
 
   useEffect(() => {
@@ -91,7 +91,7 @@ export function useStream(path: readonly string[], time: PaneTime, isPaused: boo
   }, [place, timeKey])
 
   const loadEarlier = async () => {
-    const first = live.current.lines[0]
+    const first = live.current.lines.find(l => !kept.current.has(l.ref)) ?? live.current.lines[0]
     if (isEarlier || !first || time.mode !== 'live') return
     setEarlier(true)
     const mine = turn.current

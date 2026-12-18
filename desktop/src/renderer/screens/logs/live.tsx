@@ -82,7 +82,7 @@ export function Live() {
     shownPaths.current = s.paths
     const kept = [first, ...(s.isSplit ? [second] : [])].map(placeOf).filter(p => p && was.includes(p))
     const isKept = (ref: string): boolean => {
-      const l = all.find(x => x.ref === ref)
+      const l = [...a.lines, ...b.lines].find(x => x.ref === ref)
       return l !== undefined && kept.some(p => l.place === p || l.place.startsWith(`${p}/`))
     }
     setPicked(p => new Set([...p].filter(isKept)))

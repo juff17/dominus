@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'preact/hooks'
+import { createContext } from 'preact'
+import { useContext, useEffect, useState } from 'preact/hooks'
 import { type Agent, act, call, go, openDialog, useLive, useSetting } from '../../api.ts'
 import { Empty, ICON, Icon } from '../../ui.tsx'
 import { stopAgent } from '../session.tsx'
@@ -15,9 +16,10 @@ const INK = { error: '#f8b3c0', warn: '#ffc48f', info: 'var(--text)', debug: 'va
 
 const placeName = (place: string): string => pathOf(place).slice(0, 3).map(nameOf).join(' / ')
 const open = (id: string) => void go({ screen: 'logs', tab: 'watchers', id: id || undefined })
+const Known = createContext<ReadonlySet<string>>(new Set())
 const useKnown = (): ((id: string) => boolean) => {
-  const { data } = useWatchers()
-  return id => data?.watchers.some(w => w.id === id) ?? false
+  const known = useContext(Known)
+  return id => known.has(id)
 }
 const reply = (id: string) => {
   localStorage.setItem(CHAT_KEY, 'open')
@@ -48,6 +50,7 @@ export function Watchers({ at }: { at: string }) {
       <header class="log-head">
         <Tabs at="watchers" />
       </header>
+      <Known.Provider value={new Set(data.watchers.map(w => w.id))}>
       <div class="log-watchers">
         <nav class="log-side" aria-label="Watchers">
           <button type="button" class="log-over" aria-current={one ? undefined : 'page'} onClick={() => open('')}>
@@ -79,6 +82,7 @@ export function Watchers({ at }: { at: string }) {
         </nav>
         {one ? <One key={one.id} w={one} agent={agentOf(one)} reports={data.reports.filter(r => r.watcherId === one.id)} /> : <Overview cards={cards} list={data.watchers} focus={isNew} running={running.length} />}
       </div>
+      </Known.Provider>
     </>
   )
 }

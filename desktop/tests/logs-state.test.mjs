@@ -215,6 +215,8 @@ test('a comment being written stays when a second stream opens beside it', async
   await toolbar().getByRole('button', { name: 'Comment' }).click()
   await page.getByRole('textbox', { name: 'Comment on these lines' }).fill('keep me')
   await page.getByRole('button', { name: 'Open a second stream beside this one' }).click()
+  await page.getByRole('heading', { name: 'Choose the second stream' }).waitFor()
+  await page.waitForTimeout(300)
   assert.equal(await page.getByRole('textbox', { name: 'Comment on these lines' }).inputValue(), 'keep me')
   await button('Cancel').click()
   await page.getByRole('button', { name: 'Close the right stream' }).click()
@@ -227,7 +229,7 @@ test('+ on the Overview keeps what was typed in the watch box', async () => {
   await box_.fill('half typed')
   await button('New watcher').click()
   assert.equal(await box_.inputValue(), 'half typed')
-  assert.equal(await box_.evaluate(el => el === document.activeElement), true)
+  await until('the box to have focus', () => box_.evaluate(el => el === document.activeElement))
   await box_.fill('')
 })
 

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import type { Status, UnitGroup } from '../../../../../backend/services/logs/types.ts'
 import { act, call, currentNav, enc, messageOf, useIdempotencyKey, useOnce } from '../../api.ts'
-import { ICON, Icon, Search, autoFocus } from '../../ui.tsx'
+import { ICON, Icon, Search } from '../../ui.tsx'
 import { type FieldNode, type Level, type LogLine, fieldTree, isLocal, isReadable, moment, placeOf, sayField, serviceName, termFor, withTerm } from './model.ts'
 import { TONE } from './path.tsx'
 import { Pop } from './pop.tsx'
@@ -330,8 +330,11 @@ export function WatchForm({ place, from, selection, label, onStarted, isBig = fa
   const [busy, once] = useOnce()
   const keyOf = useIdempotencyKey()
   const box = useRef<HTMLTextAreaElement>(null)
+  const focused = useRef(focus)
   useEffect(() => {
-    if (focus) box.current?.focus()
+    if (focus === focused.current && isBig) return
+    focused.current = focus
+    box.current?.focus()
   }, [focus])
   const start = () =>
     once(async () => {
@@ -351,10 +354,7 @@ export function WatchForm({ place, from, selection, label, onStarted, isBig = fa
       }}
     >
       <label class="log-ask">
-        <textarea ref={el => {
-            box.current = el
-            if (!isBig) autoFocus(el)
-          }} rows={isBig ? 1 : 3} maxLength={4000} aria-label="What should I watch?" placeholder="What should I watch?" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), (e.target as HTMLTextAreaElement).form?.requestSubmit())} />
+        <textarea ref={box} rows={isBig ? 1 : 3} maxLength={4000} aria-label="What should I watch?" placeholder="What should I watch?" value={text} onInput={e => setText((e.target as HTMLTextAreaElement).value)} onKeyDown={e => e.key === 'Enter' && !e.shiftKey && (e.preventDefault(), (e.target as HTMLTextAreaElement).form?.requestSubmit())} />
         {label && <span class="mono small" style={{ color: 'var(--patina)' }}>[{label}]</span>}
       </label>
       <div class="log-watchfoot">
