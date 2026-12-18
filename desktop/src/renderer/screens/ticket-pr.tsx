@@ -1,3 +1,4 @@
+import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type Agent, D, act, ago, asking, call, currentNav, enc, go, openAgent, opened } from '../api.ts'
 import { STATE } from '../ui.tsx'
 import type { Role } from './ticket-model.ts'
@@ -49,8 +50,8 @@ export function PrSection({ pr }: { pr: TicketPr }) {
   if (pr.isLive && pr.reviews) rows.push(['Reviews', { text: [pr.reviews.changes ? 'changes asked' : approvals(pr.reviews), pr.reviews.approvedBy.join(', ')].filter(Boolean).join(' · '), color: pr.reviews.changes ? 'var(--peach)' : 'var(--text)' }])
   if (pr.isLive) rows.push(['Branch', branchText(pr)])
   return (
-    <section aria-label="Pull request" style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 18px 0' }}>
-      <h3 style={{ fontSize: 13 }}>Pull request</h3>
+    <section aria-label={refWord(pr.ref) === 'MR' ? 'Merge request' : 'Pull request'} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '18px 18px 0' }}>
+      <h3 style={{ fontSize: 13 }}>{refWord(pr.ref) === 'MR' ? 'Merge request' : 'Pull request'}</h3>
       <div data-pr={pr.state} style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: '10px 12px', borderRadius: 10, background: 'var(--base)', border: '1px solid var(--surface0)' }}>
         <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
           <span class="pill" style={{ background: st.wash, color: st.color, fontWeight: 600 }}>
@@ -62,7 +63,7 @@ export function PrSection({ pr }: { pr: TicketPr }) {
           </span>
           <span class="grow" />
           <button type="button" class="b b-line" onClick={() => void D().open.url(pr.url).then(opened)}>
-            Open PR ↗
+            Open {refWord(pr.ref)} ↗
           </button>
         </span>
         <span style={{ fontWeight: 500 }}>{pr.title}</span>

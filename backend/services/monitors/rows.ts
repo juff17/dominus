@@ -3,6 +3,7 @@ import { type StripMonitor, monitorsOf } from '../../agents/board.ts'
 import { type Proposal, waitsOnYou } from '../../agents/proposals.ts'
 import { sessionOf } from '../owner.ts'
 import type { ForgeId } from '../../core/forge.ts'
+import { prRef } from '../../core/pr-label.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { HUB_PLUGIN, skillAt } from '../../core/hub-skills.ts'
 import { parsePipeTarget, targetLabel } from './pipelines.ts'
@@ -20,7 +21,7 @@ export function parsePrUrl(url: string): PrRef | null {
 
 export function refLabel(forge: ForgeId, repo: string, number: number, me = ''): string {
   const shown = me && repo.toLowerCase().startsWith(`${me.toLowerCase()}/`) ? repo.slice(me.length + 1) : repo
-  return `${shown} ${forge === 'gh' ? '#' : '!'}${number}`
+  return `${shown} ${prRef(forge, number)}`
 }
 
 const PR_PROMPT = new RegExp(`/(?:${HUB_PLUGIN}:)?pr-babysit\\s+(https?://\\S+)`)

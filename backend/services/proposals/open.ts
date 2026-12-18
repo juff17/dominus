@@ -3,6 +3,7 @@ import { existsSync, statSync } from 'node:fs'
 
 import { type ForgeKind, type Repo, api, forHost, parseRemote, repoAt } from '../../core/forge.ts'
 import { rec, str } from '../../core/json.ts'
+import { prWord } from '../../core/pr-label.ts'
 import { type CommitInfo, checksOf, commitInfo, lfsFirst, midRebase, pushArgs, pushCommand, pushesTo, remoteHead } from './babysit.ts'
 import { headed, subjectOf } from './headline.ts'
 import { type Caller, type Sender, GitError, call, git, proj, proposing, running, send, text, words } from './forge.ts'
@@ -117,7 +118,7 @@ async function buildOpen(req: Record<string, unknown>, _who: Who, cx: ProposeCx)
   const plan = { worktree: wt, remote, branch, local: branch, base, from, lease, head, commits, checks, removes: [] }
   return {
     kind: 'open',
-    ...headed({ subject: subjectOf(branch, prOf(f, branch)), action: 'Open PR', detail: title }),
+    ...headed({ subject: subjectOf(branch, prOf(f, branch)), action: `Open ${prWord(f.kind)}`, detail: title }),
     key: 'open',
     pr: prOf(f, branch),
     ...plan,
@@ -158,7 +159,7 @@ async function create(cx: Sender, f: Repo, p: Stored): Promise<string> {
       ? await send(cx, f, `repos/${f.project}/pulls`, 'POST', { title, head: branch, base, body })
       : await send(cx, f, `${proj(f)}/merge_requests`, 'POST', { title, source_branch: branch, target_branch: base, description: body })
   const url = str(rec(made).html_url || rec(made).web_url)
-  if (!url) throw new Error(`${f.cli} answered without the PR's link`)
+  if (!url) throw new Error(`${f.cli} answered without the ${prWord(f.kind)}'s link`)
   return url
 }
 
@@ -184,7 +185,7 @@ async function runOpen(p: Stored, cx: Sender): Promise<Ran> {
   try {
     url = await create(cx, f, p)
   } catch (e) {
-    throw new Error(`Pushed ${branch}, but the PR wasn't opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
+    throw new Error(`Pushed ${branch}, but the ${prWord(f.kind)} wasn't opened (${e instanceof Error ? e.message : String(e)}). Try again opens it`)
   }
   const n = Array.isArray(p.commits) ? p.commits.length : 0
   return { message: `Pushed ${n} commit${plural(n)} to ${branch} and opened ${url}`, extra: { url, head } }

@@ -145,7 +145,7 @@
       },
       "gitlab": {
         "name": "GitLab",
-        "where": "Where PRs and pipelines come from, read with the glab CLI and its own login",
+        "where": "Where MRs and pipelines come from, read with the glab CLI and its own login",
         "heads": {
           "reading": "Reading",
           "login": "Login"
@@ -480,7 +480,7 @@
       },
       "monitors.gitlab": {
         "label": "Read GitLab",
-        "sub": "**On**: asks GitLab for PRs and pipelines\n**Off**: hides its hosts but keeps them"
+        "sub": "**On**: asks GitLab for MRs and pipelines\n**Off**: hides its hosts but keeps them"
       },
       "monitors.githubHosts": {
         "label": "GitHub hosts",
@@ -488,7 +488,7 @@
       },
       "monitors.gitlabHosts": {
         "label": "GitLab hosts",
-        "sub": "The hosts PRs and pipelines are read from"
+        "sub": "The hosts MRs and pipelines are read from"
       },
       "monitors.githubPoll": {
         "label": "Read GitHub's PRs every",
@@ -496,8 +496,8 @@
         "unit": "seconds"
       },
       "monitors.gitlabPoll": {
-        "label": "Read GitLab's PRs every",
-        "sub": "Dominusd asks again on its own, so a monitor can start on a new PR, and a babysit sees its PR change",
+        "label": "Read GitLab's MRs every",
+        "sub": "Dominusd asks again on its own, so a monitor can start on a new MR, and a babysit sees its MR change",
         "unit": "seconds"
       },
       "monitors.watch": {

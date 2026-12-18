@@ -1,3 +1,4 @@
+import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
 import { D, opened, useApi } from '../api.ts'
 import { ICON } from '../ui.tsx'
 import type { MoreAction } from './moreactions.tsx'
@@ -10,6 +11,13 @@ export const sessionLink = (title: string, onClick: () => void, disabled = false
 
 export const webLink = (name: string, ref: string, icon: string, url: string): MoreAction => ({ label: `${name} ${ref}`.trim(), short: `${name} ↗`, end: '↗', icon, onClick: () => openLink(url) })
 
+export const prLink = (ref: string, url: string): MoreAction => webLink(refWord(ref), ref, ICON.pr, url)
+
+export const urlRef = (url: string): string => {
+  const pr = /\/(merge_requests|pull)\/(\d+)/.exec(url)
+  return pr ? prRef(pr[1] === 'pull' ? 'gh' : 'gl', pr[2]) : ''
+}
+
 export const ticketLinks = (tickets: readonly TicketOf[]): MoreAction[] => tickets.flatMap(({ key, url }) => (url ? [webLink('Jira', key, ICON.tickets, url)] : []))
 
 type LinkedPr = { url?: string; forge?: string; number?: string | number; ref?: string; isPipeline?: boolean }
@@ -18,7 +26,7 @@ export function proposalLinks(pr: LinkedPr | null): MoreAction[] {
   if (!pr?.url) return []
   if (pr.forge === 'jira') return ticketLinks([{ key: String(pr.number ?? ''), url: pr.url }])
   const ref = /^[#!]/.test(pr.ref ?? '') ? (pr.ref ?? '') : ''
-  return [pr.isPipeline ? webLink('Pipeline', ref, ICON.monitors, pr.url) : webLink('PR', ref, ICON.pr, pr.url)]
+  return [pr.isPipeline ? webLink('Pipeline', ref, ICON.monitors, pr.url) : prLink(ref, pr.url)]
 }
 
 export function useTicketOf(): (key: string) => TicketOf[] {

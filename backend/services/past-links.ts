@@ -1,7 +1,8 @@
 import type { Past } from '../agents/history.ts'
 import { ROLES } from '../agents/launch.ts'
 import type { LinkedPr } from './approval-history.ts'
-import { type AgentPr, prRef } from './monitors/agent-prs.ts'
+import { prRef } from '../core/pr-label.ts'
+import type { AgentPr } from './monitors/agent-prs.ts'
 import { parsePrUrl, sameUrl } from './monitors/rows.ts'
 import type { Links } from './tickets/board.ts'
 

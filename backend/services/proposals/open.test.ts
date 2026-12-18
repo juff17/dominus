@@ -113,10 +113,10 @@ test('it lists the branch’s commits, then pushes them and opens the PR with th
   )
 })
 
-test('on GitLab it opens a PR against the default branch', async t => {
+test('on GitLab it opens an MR against the default branch', async t => {
   const b = box(t, GL_ROUTES, 'https://gitlab.com/grp/sub/gad.git')
   const p = await b.propose({})
-  assert.equal(p.title, 'ENG-412 · Open PR: ENG-412: Retry failed payouts')
+  assert.equal(p.title, 'ENG-412 · Open MR: ENG-412: Retry failed payouts')
   assert.match((await b.approve(p)).message, /opened https:\/\/gitlab\.com\/grp\/sub\/gad\/-\/merge_requests\/9$/)
   assert.deepEqual(
     b.forge.posts().map(c => [c.cli, c.path, c.fields]),
