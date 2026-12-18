@@ -9,7 +9,7 @@ const AGENT_ROLES = ['worker', 'reviewer', 'tester', 'writer', 'todo', 'new', 'm
 export type AgentRole = (typeof AGENT_ROLES)[number]
 
 export const ROLE_ENV = 'DOMINUS_ROLE'
-export const LOGS_GATE = 'dominus-logs-gate'
+const LOGS_GATE = 'dominus-logs-gate'
 
 export const isHiddenRole = (role: AgentRole | null | undefined): boolean => role === 'logs'
 
