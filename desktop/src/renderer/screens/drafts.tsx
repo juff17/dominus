@@ -3,6 +3,7 @@ import { act, ago, go, useApi, useOnce } from '../api.ts'
 import { Empty, ICON, Icon, Scrim, Seg, Thumbs, autoFocus, usePasted } from '../ui.tsx'
 import { type Draft, type DraftList, STATE, titleOf } from './draft-model.ts'
 import { DraftCard } from './draft-card.tsx'
+import { neighboursOf } from './draft-paging.ts'
 
 export const useDrafts = () => useApi<DraftList>('/v1/tickets/drafts')
 
@@ -136,7 +137,7 @@ export function Drafts({ history, chosen }: { history: boolean; chosen?: string 
           ))}
         </div>
       )}
-      {card && <DraftCard key={card.id} d={card} close={() => go({ screen: 'tickets', tab: history ? 'history' : 'drafts' })} />}
+      {card && <DraftCard key={card.id} d={card} {...neighboursOf(shown, card.id)} pick={pick} close={() => go({ screen: 'tickets', tab: history ? 'history' : 'drafts' })} />}
     </div>
   )
 }

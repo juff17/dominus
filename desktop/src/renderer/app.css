@@ -298,6 +298,9 @@ select.auto-answer option .sub { line-height: 16px; }
 .termpanel.open { transform: none; visibility: visible; transition: transform .16s ease-out; }
 .scrim { position: fixed; inset: 0; border: 0; padding: 0; cursor: default; background: rgba(5, 6, 6, .6); backdrop-filter: blur(2px); z-index: 20; }
 .dialog { position: fixed; left: 50%; z-index: 21; display: flex; flex-direction: column; border-radius: 14px; background: var(--base); border: 1px solid var(--surface1); box-shadow: 0 30px 80px rgba(0, 0, 0, .6); overflow: hidden; }
+.draft-edge { position: fixed; top: 50%; z-index: 21; display: flex; color: var(--sub); pointer-events: none; transform: translate(-50%, -50%); }
+.draft-edge-prev { left: max(14px, calc((100vw - min(1100px, 95vw)) / 4)); }
+.draft-edge-next { left: calc(100vw - max(14px, calc((100vw - min(1100px, 95vw)) / 4))); }
 .dialog > header, .dialog > footer { display: flex; align-items: center; gap: 10px; padding: 14px 20px; }
 .dialog > header { border-bottom: 1px solid var(--surface0); }
 .dialog > footer { border-top: 1px solid var(--surface0); background: var(--mantle); }
