@@ -54,7 +54,7 @@ const commentOf = (v: Record<string, unknown>): Comment | null =>
   /^c\d+$/.test(str(v.id)) ? { id: str(v.id), chatId: str(v.chatId), selection: str(v.selection), lines: linesOf(v.lines), thread: records(v.thread).map(saidOf), state: STATES.find(s => s === v.state) ?? 'waiting', at: num(v.at) } : null
 
 const roundOf = (c: Pick<Comment, 'thread'>): number => c.thread.filter(s => s.by === 'user').length
-export const askedAs = (c: Pick<Comment, 'id' | 'thread'>): string => (roundOf(c) > 1 ? `${c.id}.${roundOf(c)}` : c.id)
+const askedAs = (c: Pick<Comment, 'id' | 'thread'>): string => (roundOf(c) > 1 ? `${c.id}.${roundOf(c)}` : c.id)
 export const typedOf = (c: Comment): string => `[comment ${askedAs(c)} · ${pickedLabel(c.lines, c.selection)}] ${(c.thread.findLast(s => s.by === 'user')?.text ?? '').replace(/\s*\n\s*/g, ' ').trim()}`
 export function readAsked(text: string): { id: string; round: number | null } {
   const m = /^(c\d+)(?:\.(\d+))?$/.exec(text)
