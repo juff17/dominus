@@ -373,9 +373,7 @@ export function Detail({ id, list, step = to => void go({ screen: Screen.Approva
                 {p.thread.author ? `@${p.thread.author}` : 'The thread'}
                 {p.thread.where ? ` · ${p.thread.where}` : ''}
               </span>
-              <div class="quote forge-comment" data-testid="thread-body">
-                <ForgeComment body={p.thread.body} />
-              </div>
+              <div class="quote forge-comment" data-testid="thread-body"><ForgeComment body={p.thread.body} /></div>
             </div>
           )}
           {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
