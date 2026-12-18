@@ -219,6 +219,14 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null)
   const [diffBox, setDiffBox] = useState<HTMLElement | null>(null)
   const [narrow, setNarrow] = useState(false)
+  const [diffBar, setDiffBar] = useState<HTMLElement | null>(null)
+  const [barH, setBarH] = useState(0)
+  useEffect(() => {
+    if (!diffBar) return
+    const ro = new ResizeObserver(() => setBarH(diffBar.offsetHeight))
+    ro.observe(diffBar)
+    return () => ro.disconnect()
+  }, [diffBar])
   useEffect(() => {
     if (!diffBox) return
     const ro = new ResizeObserver(() => setNarrow(diffBox.clientWidth > 0 && diffBox.clientWidth < SPLIT_MIN))
@@ -234,7 +242,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
       const top = scroller.getBoundingClientRect().top
       let at: string | null = null
       for (const el of scroller.querySelectorAll<HTMLElement>('[data-diff-file]')) {
-        if (el.getBoundingClientRect().top - top > 40) break
+        if (el.getBoundingClientRect().top - top > 40 + barH) break
         at = el.dataset.diffFile ?? null
       }
       setAtTop(at)
@@ -294,7 +302,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
     if (!on || !scroller) return
     requestAnimationFrame(() => {
       const el = scroller.querySelector(`[data-diff-file="${CSS.escape(path)}"]`)
-      if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top) el.scrollIntoView({ block: 'start' })
+      if (el && el.getBoundingClientRect().top < scroller.getBoundingClientRect().top + barH) el.scrollIntoView({ block: 'start' })
     })
   }
   const markAllViewed = (on: boolean) => {
@@ -516,8 +524,8 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
                   </label>
                 ))}
               </section>
-              <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10 }}>
+              <section ref={setDiffBox} aria-label="Diff" style={{ display: 'flex', flexDirection: 'column', gap: 10, '--ap-bar': `${barH}px` }}>
+                <div ref={setDiffBar} class="ap-dbar">
                   <h3 style={{ fontSize: 13 }}>
                     Files changed{' '}
                     <span class="sub" style={{ fontWeight: 400 }}>
