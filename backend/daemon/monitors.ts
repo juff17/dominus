@@ -12,7 +12,7 @@ import { jsonCall } from '../core/forge.ts'
 import { run, runSync } from '../core/proc.ts'
 import { CLAUDE_DIR, RUN, claudeBin } from '../core/paths.ts'
 import { claimRestart, restartedDir } from '../agents/respawn.ts'
-import { transcriptReader } from '../agents/tail.ts'
+import { findTranscript, transcriptReader } from '../agents/tail.ts'
 import { attachedFile, monitorsDir } from '../services/monitors/attach.ts'
 import { autoWatcher, forgeCall } from '../services/monitors/autowatch.ts'
 import { inUse } from '../services/monitors/cache.ts'
@@ -30,6 +30,7 @@ import { writeNote } from '../services/notes.ts'
 import { closable } from '../services/agents.ts'
 import { mergeCleanup, wantsMerges } from '../services/merge-cleanup.ts'
 import { checkoutRemotes, prsOfAgent } from '../services/monitors/agent-prs.ts'
+import { authorLine, authorOf } from '../services/monitors/links.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
 import { mergeWatch } from '../services/monitors/merges.ts'
 import type { AgainResult } from '../agents/holds.ts'
@@ -54,7 +55,12 @@ import { type Route, conflict, invalid, isObj, none, notFound, objectBody, ok, o
 const POLL_TICK_MS = 5000
 
 export function openMonitors(ctx: Context): Monitors {
-  const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals)
+  const projects = join(CLAUDE_DIR, 'projects')
+  const authorLineOf = (url: string): string => {
+    const a = authorOf(url, ctx.agents(), ctx.listedPrsOf)
+    return a ? authorLine(a, findTranscript(projects, { sessionId: a.id, cwd: a.cwd })) : ''
+  }
+  const m = monitors(monitorsWorld(), () => ctx.agents(), readProposals, authorLineOf)
   m.findClones()
   ctx.prsFrom(() => m.data.hosts)
   const log = logger('monitors')

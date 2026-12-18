@@ -39,6 +39,7 @@ export type Context = {
   steppedAt: () => number
   snapshot: (o?: { revs?: boolean }) => Snapshot
   prsOf: PrsOf
+  listedPrsOf: PrsOf
   prsFrom: (hosts: () => readonly HostResult[]) => void
   openedBy: OpenedBy
   openedFrom: (by: OpenedBy) => void
@@ -124,6 +125,7 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     log,
     agents,
     prsOf,
+    listedPrsOf,
     agent: id => agents().find(a => a.id === id),
     state: () => state,
     setState: s => {

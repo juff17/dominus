@@ -2932,6 +2932,27 @@ components:
           type: array
           description: "The open PRs on its branch: those in the PRs screen's last read whose repo is one of its checkout's remotes and whose head branch is its current branch, and those it opened through Approvals, in any repo, lowest number first"
           items: { $ref: '#/components/schemas/AgentPr' }
+        watchers:
+          type: array
+          description: "Monitors in other sessions that watch one of its prs, such as a pr-babysit started from Monitors; left out when none"
+          items: { $ref: '#/components/schemas/Watcher' }
+        openedBy:
+          type: object
+          description: "For a session that watches a PR: the session whose prs hold that PR, a live one before a stopped one, the oldest first; left out when none"
+          required: [id, title]
+          properties:
+            id: { type: string }
+            title: { type: string }
+
+    Watcher:
+      type: object
+      required: [key, description, state, agentId, agentTitle]
+      properties:
+        key: { type: string, description: "The monitor's key, as /v1/monitors/{key}/stop takes it" }
+        description: { type: string }
+        state: { type: string, enum: [watching, action, stale, ended] }
+        agentId: { type: string, description: The session that runs it }
+        agentTitle: { type: string }
 
     AgentPr:
       type: object
