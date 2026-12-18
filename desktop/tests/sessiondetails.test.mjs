@@ -36,12 +36,12 @@ test('the Changes tab hides the details panel until Details opens it', async () 
   await folder.waitFor()
 })
 
-test('Stop is offered only on an agent that is Done or Idle', async () => {
+test('Stop is offered on an agent that needs you as well as one that is Done', async () => {
   await nav('session')
   await page.locator('aside[aria-label=Agents] [data-agent=s-perm]').click()
   await page.getByTestId('session-title').filter({ hasText: 'flaky-test' }).waitFor()
   const stop = page.locator('section[aria-label=Session] header').getByRole('button', { name: 'Stop agent', exact: true })
-  assert.equal(await stop.count(), 0)
+  await stop.waitFor()
   await page.locator('aside[aria-label=Agents] [data-agent=s-done]').click()
   await stop.waitFor()
 })
