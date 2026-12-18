@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks'
 import { type Agent, type State, act, ago, ask, call, currentNav, enc, home, messageOf, openAgent, pin, stopMonitor, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { Empty, ICON, Icon, Ring, STATE, Search, useEscape } from '../ui.tsx'
-import { AgentName, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
+import { AgentName, AgentWhere, ageOf, ctxPct, nameOf, whereOf } from './board.tsx'
 import { RoleTag } from './roles.tsx'
 import { type ChangeView, type Changes, ChangesTab, changesPath } from './changes.tsx'
 import { Term, type Typer } from './terminal.tsx'
@@ -119,7 +119,7 @@ function AgentGroup({ state, name, rows, selected, isSearching, stop, max }: { s
             <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
               <span style={{ color: s.color, fontSize: 11 }}>{r.isStopped ? '■' : s.glyph}</span>
               <span class="ellipsis grow" style={{ fontWeight: 600 }}>
-                <AgentName a={r} />
+                <AgentName a={r} refsBelow />
               </span>
               <span class="sub age" style={{ fontSize: 11 }}>
                 {ago(ageOf(r))}
@@ -188,11 +188,9 @@ function Agentview({ a, tab: first, stop, ended = false, onShell }: { a: Agent; 
                 {a.title}
               </h1>
             </span>
-            {a.worktree && (
-              <span class="sub" style={{ fontSize: 13 }} data-testid="session-worktree">
-                ⑂ {a.worktree}
-              </span>
-            )}
+            <span style={{ fontSize: 15 }} data-testid="session-worktree">
+              <AgentWhere a={a} />
+            </span>
             <span class="sub" style={{ fontSize: 12 }}>
               {ended ? 'ended · its shell stays open until you leave it' : `${whereOf(a)} · ${s.name} · ${ago(ageOf(a))}`}
             </span>

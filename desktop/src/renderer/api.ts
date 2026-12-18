@@ -46,6 +46,7 @@ export type Agent = {
   where: string
   toReview?: number
   prs?: AgentPr[]
+  tickets?: string[]
   role?: AgentRole
   watchers?: Watcher[]
   openedBy?: { id: string; title: string }

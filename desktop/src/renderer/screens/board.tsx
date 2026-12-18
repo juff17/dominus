@@ -5,26 +5,49 @@ import { contextPct } from '../../../../backend/settings/context.ts'
 import { type Agent, type Monitor, ago, go, openAgent, stopMonitor, useLive } from '../api.ts'
 import { RoleTag } from './roles.tsx'
 import { TrustCard } from './trust.tsx'
-import { Empty, Ring, STATE, Search, Seg } from '../ui.tsx'
+import { Empty, ICON, Icon, Ring, STATE, Search, Seg } from '../ui.tsx'
 
 export const nameOf = (a: Agent): string => {
   const branch = ownBranch(a)
   return branch ? `${a.title} ⑂ ${branch}` : a.title
 }
-export function AgentName({ a }: { a: Agent }) {
+export function AgentWhere({ a, refsBelow = false }: { a: Agent; refsBelow?: boolean }) {
   const branch = ownBranch(a)
+  const refs = [...(a.prs ?? []).map(p => ({ icon: ICON.pr, text: p.ref })), ...(a.tickets ?? []).map(key => ({ icon: ICON.tickets, text: key }))]
+  if (!a.worktree && !refs.length) return null
+  return (
+    <span class={`sub agent-worktree agent-where ${refsBelow ? 'refs-below' : ''}`}>
+      <span class="agent-where-row">
+        {a.worktree && (
+          <span class="agent-branch" title={a.branch ? `⑂ ${a.branch}` : undefined}>
+            <span class="ellipsis">
+              ⑂ {a.worktree}
+              {branch && ` · ${branch}`}
+            </span>
+          </span>
+        )}
+        {refs.length > 0 && (
+          <span class="agent-refs">
+            {refs.map(r => (
+              <span key={r.text} class="agent-ref">
+                <Icon d={r.icon} size={11} width={2} />
+                <span class="mono">{r.text}</span>
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+    </span>
+  )
+}
+export function AgentName({ a, refsBelow = false }: { a: Agent; refsBelow?: boolean }) {
   return (
     <span class="agent-name">
       <span class="agent-title">
         <RoleTag role={a.role} />
         <span class="ellipsis">{a.title}</span>
       </span>
-      {a.worktree && (
-        <span class="ellipsis sub agent-worktree" title={a.branch ? `⑂ ${a.branch}` : undefined}>
-          ⑂ {a.worktree}
-          {branch && ` · ${branch}`}
-        </span>
-      )}
+      <AgentWhere a={a} refsBelow={refsBelow} />
     </span>
   )
 }

@@ -7,7 +7,7 @@ import type { Result, Tone } from '../services/result.ts'
 import type { Opened } from '../services/approval-history.ts'
 import { checkoutRemotes, prsOfAgent, withOpened } from '../services/monitors/agent-prs.ts'
 import type { HostResult } from '../services/monitors/forge.ts'
-import { type PrsOf, type Snapshot, buildSnapshot } from '../services/snapshot.ts'
+import { type PrsOf, type Snapshot, type TicketsOf, buildSnapshot } from '../services/snapshot.ts'
 import { type Reply, type Request, type Stream, ok } from './http.ts'
 
 export type ActionResult = { isOk: boolean; message: string; tone?: Tone; name?: string; jobId?: string }
@@ -43,6 +43,7 @@ export type Context = {
   prsFrom: (hosts: () => readonly HostResult[]) => void
   openedBy: OpenedBy
   openedFrom: (by: OpenedBy) => void
+  ticketsFrom: (of: TicketsOf) => void
   resource: (path: string, version: () => unknown) => void
   publish: () => void
   subscribe: (s: Stream) => () => void
@@ -81,7 +82,8 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
   const prsOf: PrsOf = a => prsOfAgent(a, prHosts(), remotes)
   let openedBy: OpenedBy = () => []
   const listedPrsOf: PrsOf = a => withOpened(prsOf(a), openedBy(a.id).map(o => o.url), prHosts())
-  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf)
+  let ticketsOf: TicketsOf = () => ({})
+  const snapshot = ({ revs: withRevs = true } = {}): Snapshot => buildSnapshot(state, readAll, steppedAt, withRevs ? revs : undefined, prsOf, listedPrsOf, ticketsOf)
   const publish = () => {
     if (!streams.size) return
     let snap: Snapshot
@@ -143,6 +145,9 @@ export function createContext(log: Logger, readAll: () => Proposal[] = readPropo
     openedBy: session => openedBy(session),
     openedFrom: by => {
       openedBy = by
+    },
+    ticketsFrom: of => {
+      ticketsOf = of
     },
     resource: (path, version) => void resources.set(path, version),
     publish,

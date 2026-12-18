@@ -2961,7 +2961,7 @@ components:
 
     Agent:
       type: object
-      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs]
+      required: [id, kind, title, repo, cwd, state, need, cmd, since, stateSince, prompt, jobId, pane, monitors, isWatcher, isStopped, lane, where, prs, tickets]
       properties:
         id: { type: string }
         pid: { type: integer }
@@ -3009,6 +3009,10 @@ components:
           properties:
             id: { type: string }
             title: { type: string }
+        tickets:
+          type: array
+          description: "Its tickets' keys: the one it was started on, then those it opened PRs for through Approvals, once each"
+          items: { type: string }
 
     Watcher:
       type: object

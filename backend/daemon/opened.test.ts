@@ -17,7 +17,7 @@ process.env.AGENT_HUB_SETTINGS = join(root, 'settings.json')
 process.env.AGENT_HUB_LOG_DIR ??= root
 const { logger } = await import('../core/log.ts')
 const { createContext } = await import('./context.ts')
-const { openedTickets } = await import('./tickets.ts')
+const { agentTickets, openedTickets } = await import('./tickets.ts')
 
 const parent = { id: 'a1', kind: 'bg', title: 'parent', jobId: 'job-1', cwd: root, branch: '', repo: '', monitors: [], state: 'idle' } as unknown as Agent
 const mr = (repo: string, number: number) => ({ forge: 'gl', host: 'gitlab.com', repo, number, head: `TB-${number}-x`, title: repo, url: `https://gitlab.com/${repo}/-/merge_requests/${number}` })
@@ -47,4 +47,15 @@ test("a session's opened tickets are listed once each, without the one it was st
   const keys = (links: object) => openedTickets(tickets(links), [parent, { id: 'a2' }], openedBy)
   assert.deepEqual(keys({}), { a1: [{ key: 'TB-4', url: 'https://acme.atlassian.net/browse/TB-4' }, { key: 'TB-5', url: 'https://acme.atlassian.net/browse/TB-5' }] })
   assert.deepEqual(keys({ 'TB-4': { work: { name: 'x', at: 1, jobId: 'job-1' } } }).a1.map(x => x.key), ['TB-5'])
+})
+
+test("each agent carries its ticket first, then the ones it opened, once each, and the snapshot lists them", () => {
+  const links = { 'TB-9': { work: { name: 'x', at: 1, jobId: 'job-1' } }, 'TB-4': { review: { name: 'x', at: 1, jobId: 'job-2' } } }
+  const other = { ...parent, id: 'a2', jobId: 'job-3' }
+  assert.deepEqual(agentTickets(links, [parent, other], openedBy), { a1: ['TB-9', 'TB-4', 'TB-5'] })
+  const ctx = createContext(logger('dominusd'))
+  ctx.setState({ at: 1, agents: [parent, other] } as unknown as AgentdState)
+  assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [[], []])
+  ctx.ticketsFrom(() => agentTickets(links, [parent, other], openedBy))
+  assert.deepEqual(ctx.snapshot().agents.map(a => a.tickets), [['TB-9', 'TB-4', 'TB-5'], []])
 })
