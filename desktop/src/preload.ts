@@ -1,6 +1,8 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Notices } from './main/notices.ts'
+import type { PopAddress } from './main/popaddress.ts'
 import type { ReleaseNotes } from './main/releasenotes.ts'
+import type { OpenWindow } from './main/windows.ts'
 
 type Reply = { status: number; type: string; body: unknown }
 type Event = { type: string; data: unknown }
@@ -46,6 +48,13 @@ const dominus = {
     maximize: () => ipcRenderer.send('win:maximize'),
     close: () => ipcRenderer.send('win:close'),
     isMaximized: (): Promise<boolean> => ipcRenderer.invoke('win:isMaximized'),
+    popOut: (address: PopAddress): Promise<string> => ipcRenderer.invoke('win:popOut', address),
+    list: (): Promise<OpenWindow[]> => ipcRenderer.invoke('win:list'),
+    onList: (cb: (open: OpenWindow[]) => void): (() => void) => {
+      const fn = (_: unknown, open: OpenWindow[]) => cb(open)
+      ipcRenderer.on('win:list', fn)
+      return () => ipcRenderer.off('win:list', fn)
+    },
     onMaximized: (cb: (isMaximized: boolean) => void): (() => void) => {
       const fn = (_: unknown, isMaximized: boolean) => cb(isMaximized)
       ipcRenderer.on('win:maximized', fn)
