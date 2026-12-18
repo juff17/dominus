@@ -5,6 +5,7 @@ import type { Again, AgainResult } from '../../agents/holds.ts'
 import { ROLES, Role, type TicketSpec, slug } from '../../agents/launch.ts'
 import { isRecord } from '../../core/json.ts'
 import type { Logger } from '../../core/log.ts'
+import { prRef } from '../../core/pr-label.ts'
 import { MADE_WORKTREE } from '../../core/prompts/shared.ts'
 import type { Runner } from '../../core/proc.ts'
 import { readStateFile, updateStateFile } from '../../core/state-file.ts'
@@ -61,7 +62,7 @@ export const headRef = (pr: Pick<Pr, 'forge' | 'number'>): string => (pr.forge =
 export const prWorktree = (clone: string, pr: Pick<Pr, 'forge' | 'number' | 'head'>, role: PrRole): string =>
   join(clone, '.claude', 'worktrees', `${role}-${pr.forge === 'gh' ? 'pr' : 'mr'}-${pr.number}-${slug(pr.head)}`.slice(0, 60))
 
-export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${pr.forge === 'gh' ? '#' : '!'}${pr.number}`
+export const refOf = (pr: Pick<Pr, 'forge' | 'repo' | 'number'>): string => `${pr.repo} ${prRef(pr.forge, pr.number)}`
 
 const prSpec = (pr: Pr, clone: string, worktree: string, sha: string) => ({
   kind: 'ticket' as const,

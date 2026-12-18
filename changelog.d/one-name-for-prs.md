@@ -1,3 +1,3 @@
 ### Improved
-- **One name for PRs.** GitLab's are now called PRs too, the same as GitHub's, everywhere in the app, its
-  settings and its agents' instructions.
+- **One name for PRs.** Settings, headings, lists and agents' instructions call both GitHub's and GitLab's
+  PRs. One GitLab merge request is still an MR with its own ref, like MR !12, and GitLab's own settings say MRs.

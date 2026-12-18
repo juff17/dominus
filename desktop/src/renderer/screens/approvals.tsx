@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks'
+import { isGitLab, prWord } from '../../../../backend/core/pr-label.ts'
 import { D, type ProposalSummary, act, ago, ask, call, currentNav, enc, go, messageOf, openAgent, opened, say, useApi, useLive, useNav, usePinned, useSetting } from '../api.ts'
 import { type FileReview, type Review, flagStops, scrollToFlag, splitApart, wholeApart } from '../flags.ts'
 import { ApartHead, FlagCount, ReviewBar } from '../flagview.tsx'
@@ -181,9 +182,7 @@ export function Waiting() {
   )
 }
 
-type PrRef = { forge?: string }
-const isGitlab = (pr: PrRef) => pr.forge === 'gl' || pr.forge === 'gitlab'
-const forgeOf = (pr: PrRef) => (pr.forge ? (isGitlab(pr) ? 'gl' : 'gh') : '')
+const forgeOf = (pr: { forge?: string }) => (pr.forge ? (isGitLab(pr.forge) ? 'gl' : 'gh') : '')
 
 const ALWAYS_NAME: Record<string, string> = { open: 'new PR', manual: 'manual job', move: 'branch move', jira: 'Jira comment' }
 
@@ -450,10 +449,10 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
               </div>
             </div>
           )}
-          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
+          {p.comment && <Place comment={p.comment} cwd={agent?.cwd} forge={p.pr?.forge} body={body ?? ''} isEditable={p.isEditable} setBody={setBody} />}
           {p.open && (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              <span class="lbl">PR into {p.open.base}</span>
+              <span class="lbl">{prWord(p.pr?.forge)} into {p.open.base}</span>
               <b data-testid="open-title">{p.open.title}</b>
             </div>
           )}
@@ -564,7 +563,7 @@ function Detail({ id, list }: { id: string; list: ProposalSummary[] }) {
 type ContextLine = { old: number | null; new: number | null; kind: 'add' | 'del' | ''; text: string; at?: boolean }
 type Comment = { path: string; line: number; side?: string; sha?: string; url?: string | null; around?: ContextLine[] }
 
-function Place({ comment: c, cwd, body, isEditable, setBody }: { comment: Comment; cwd?: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
+function Place({ comment: c, cwd, forge, body, isEditable, setBody }: { comment: Comment; cwd?: string; forge?: string; body: string; isEditable: boolean; setBody: (text: string) => void }) {
   const lines = c.around ?? []
   const at = lines.findIndex(l => l.at)
   const row = (l: ContextLine, i: number) => (
@@ -588,7 +587,7 @@ function Place({ comment: c, cwd, body, isEditable, setBody }: { comment: Commen
         </button>
         {c.url && (
           <button type="button" class="b b-line" onClick={() => void D().open.url(c.url as string).then(opened)}>
-            Open line in PR ↗
+            Open line in {prWord(forge)} ↗
           </button>
         )}
       </div>

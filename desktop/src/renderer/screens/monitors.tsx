@@ -4,6 +4,7 @@ import { HostBanner, type ReadHost } from './logins.tsx'
 import { MonitorActions } from './monitoractions.tsx'
 import { Empty, Pick, Search, Seg, useEscape } from '../ui.tsx'
 import { fitEffort, modelEfforts } from '../../../../backend/settings/models.ts'
+import { prRef, refWord } from '../../../../backend/core/pr-label.ts'
 
 export const STATE_GLYPH = { action: '▲', watching: '◉', stale: '◌', ended: '✓' } as const
 export const STATE_COLOR = { action: 'var(--peach)', watching: 'var(--rose)', stale: 'var(--subtext0)', ended: 'var(--subtext0)' } as const
@@ -311,7 +312,7 @@ function PrsView({ data }: { data: PrList | null }) {
             </thead>
             <tbody>
               {prs.map(p => {
-                const ref = `${p.repo} ${p.forge === 'gl' ? '!' : '#'}${p.number}`
+                const ref = `${p.repo} ${prRef(p.forge, p.number)}`
                 const mon = p.monitorKey ? snapshot?.agents.flatMap(a => a.monitors).find(m => m.key === p.monitorKey) : null
                 return (
                   <tr key={p.url} data-pr={p.url} style={{ background: marked.has(p.url) ? 'rgba(95, 204, 169, 0.07)' : undefined, opacity: p.draft ? 0.55 : 1 }}>
@@ -376,8 +377,7 @@ function PrsView({ data }: { data: PrList | null }) {
               {chosen.map(p => (
                 <div key={p.url} style={{ display: 'flex', flexDirection: 'column', padding: '6px 8px', borderRadius: 8, background: 'var(--base)' }}>
                   <span class="mono" style={{ fontSize: 12 }}>
-                    {p.forge} {p.repo} {p.forge === 'gl' ? '!' : '#'}
-                    {p.number}
+                    {p.forge} {p.repo} {prRef(p.forge, p.number)}
                   </span>
                   <span class="sub ellipsis" style={{ fontSize: 11.5 }}>
                     {p.title}
@@ -530,7 +530,7 @@ function PipelinesView({ data }: { data: PipeList | null }) {
                       {ago(p.at)}
                     </span>
                     <span class="sub" style={{ fontSize: 12 }}>
-                      {p.pr ? `via ${p.prRef ?? 'PR'}` : ''}
+                      {p.pr ? `via ${p.prRef ? `${refWord(p.prRef)} ${p.prRef}` : 'PR'}` : ''}
                     </span>
                     <button type="button" class="icon-btn" aria-label={`Hide ${p.project} ${p.ref}`} title="Hide" onClick={() => hide(p.key)}>
                       ×

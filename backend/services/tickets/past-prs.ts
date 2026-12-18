@@ -1,7 +1,7 @@
 import { ROLES, type Role } from '../../agents/launch.ts'
 import { type ForgeId, parsePrUrl, quote } from '../../core/forge.ts'
 import { num, rec, records, str } from '../../core/json.ts'
-import { prRef } from '../monitors/agent-prs.ts'
+import { prRef } from '../../core/pr-label.ts'
 import { repoKey } from '../monitors/checkout.ts'
 import { stateOf } from '../monitors/merges.ts'
 import { sameUrl } from '../monitors/rows.ts'

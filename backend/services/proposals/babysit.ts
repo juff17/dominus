@@ -4,11 +4,11 @@ import { isAbsolute, join, resolve } from 'node:path'
 
 import { isRecord, readPlain, rec, str } from '../../core/json.ts'
 import { errCode } from '../../core/log.ts'
+import { prRef, prWord } from '../../core/pr-label.ts'
 import { ApiError, MERGE_REF, type Repo, api, pages, parseRemote } from '../../core/forge.ts'
 import { type Caller, type Sender, GitError, call, forgeOf, git, headNow, lines, log, parseUrl, prInfo, prUrlOf, proj, proposing, running, send, targetOf, testsHead, text, words } from './forge.ts'
 import { PUSH_REASONS, type PushReason, headed, prBranch, pushHeadline, subjectOf } from './headline.ts'
-import type { HandBack, Kind, PrInfo, ProposeCx, Ran, RunCx, Stored, Who } from './types.ts'
-import { ProposeError } from './types.ts'
+import { type HandBack, type Kind, type PrInfo, type ProposeCx, ProposeError, type Ran, type RunCx, type Stored, type Who } from './types.ts'
 
 const invalid = (message: string, field = ''): ProposeError => new ProposeError(422, 'invalid', message, field)
 
@@ -291,7 +291,7 @@ async function forgeNotes(cx: Caller, url: string, wt: string): Promise<Notes> {
   const pr = rec(await api(call(cx), f, f.kind === 'github' ? `repos/${f.project}/pulls/${number}` : `${proj(f)}/merge_requests/${number}`))
   const branch = f.kind === 'github' ? str(rec(pr.head).ref) : str(pr.source_branch)
   const fork = f.kind === 'github' ? text(rec(rec(pr.head).repo).full_name).toLowerCase() !== f.project.toLowerCase() : text(pr.source_project_id) !== text(pr.target_project_id)
-  if (!branch || fork) throw invalid(`${f.project}${f.kind === 'github' ? '#' : '!'}${number} is from a fork or names no branch: babysit it to push to it`, 'prUrl')
+  if (!branch || fork) throw invalid(`${f.project}${prRef(f.kind, number)} is from a fork or names no branch: babysit it to push to it`, 'prUrl')
   const lease = await remoteHead(cx, wt, 'origin', branch)
   if (!lease) throw invalid(`origin has no ${branch} to push to`, 'prUrl')
   try {
@@ -529,7 +529,7 @@ async function runJob(p: Stored, cx: Sender): Promise<Ran> {
   if (job.sha && !p.pr.isPipeline) {
     const head = await headNow(cx, f, text(p.pr.number))
     const sha = text(job.sha)
-    if (head !== sha) throw new Error(`${name} is from ${sha.slice(0, 7)}, but the PR is at ${head.slice(0, 7)} now; nothing was run`)
+    if (head !== sha) throw new Error(`${name} is from ${sha.slice(0, 7)}, but the ${prWord(f.kind)} is at ${head.slice(0, 7)} now; nothing was run`)
   }
   if (f.kind === 'github') {
     if (jid.startsWith('status:')) throw new Error(`${name} is an outside CI status; it can only be rerun from its own page`)

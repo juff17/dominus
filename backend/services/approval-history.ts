@@ -3,7 +3,7 @@ import { type Proposal, cleanProposal } from '../agents/proposals.ts'
 import { parsePrUrl } from '../core/forge.ts'
 import { isRecord, num, rec, records, str } from '../core/json.ts'
 import type { Logger } from '../core/log.ts'
-import { prLabel } from '../core/pr-label.ts'
+import { prLabel, prRef } from '../core/pr-label.ts'
 import { readStateFile, withFileLock, writeStateFile } from '../core/state-file.ts'
 import { fileVersion } from '../core/versions.ts'
 import type { By } from './proposals/engine.ts'
@@ -42,7 +42,7 @@ const text = (v: unknown): string => str(v).slice(0, MAX_TEXT)
 
 function openedMr(p: Proposal, url: string): Work['mr'] {
   const opened = parsePrUrl(url)
-  return opened ? { ref: `${opened.repo.kind === 'github' ? '#' : '!'}${opened.number}`, title: str(p.pr_title), url } : null
+  return opened ? { ref: prRef(opened.repo.kind, opened.number), title: str(p.pr_title), url } : null
 }
 
 export function settledOf(stored: Stored, by: By, summaryOf: (p: Proposal) => ProposalSummary): SettledApproval | null {

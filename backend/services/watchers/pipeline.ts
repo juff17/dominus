@@ -98,7 +98,7 @@ async function newerOnGitHub(forge: GitHub, run: unknown, sha: string): Promise<
 async function newerOnGitLab(forge: GitLab, pid: unknown, ref: string): Promise<string | null> {
   let iid: unknown = MR_REF.exec(ref)?.[1] ?? null
   if (!iid) {
-    const mrs = items((await forge.api(`${forge.proj()}/merge_requests?state=opened&source_branch=${quote(ref)}&per_page=2`)) ?? [], 'PRs')
+    const mrs = items((await forge.api(`${forge.proj()}/merge_requests?state=opened&source_branch=${quote(ref)}&per_page=2`)) ?? [], 'MRs')
     if (mrs.length !== 1) return null
     iid = need(mrs[0], 'iid')
   }

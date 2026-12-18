@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 import { ApiError, AuthError, type Call, type Repo, api, cliCall, commitParents, loginHint, parsePipelineUrl, parsePrUrl, projectPath, testsHead as testsHeadWith } from '../../core/forge.ts'
 import { logger } from '../../core/log.ts'
+import { prRef } from '../../core/pr-label.ts'
 import type { Clock, Exec, PrInfo, Stored } from './types.ts'
 import { ProposeError } from './types.ts'
 
@@ -45,7 +46,6 @@ export function parseUrl(url: string): { repo: Repo; number: number } {
 
 export function prInfo(url: string): PrInfo & { host: string; project: string; number: number } {
   const { repo: f, number } = parseUrl(url)
-  const github = f.kind === 'github'
   return {
     key: `${f.host}/${f.project}#${number}`,
     url,
@@ -54,7 +54,7 @@ export function prInfo(url: string): PrInfo & { host: string; project: string; n
     number,
     forge: f.kind,
     repo: f.project.split('/').at(-1) ?? f.project,
-    ref: `${github ? '#' : '!'}${number}`,
+    ref: prRef(f.kind, number),
   }
 }
 
@@ -135,7 +135,7 @@ export async function headNow(cx: Caller, f: Repo, number: number | string): Pro
   const v = f.kind === 'github' ? await api(call(cx), f, `repos/${f.project}/pulls/${number}`) : await api(call(cx), f, `${proj(f)}/merge_requests/${number}`)
   const o = (v ?? {}) as { head?: { sha?: unknown }; sha?: unknown }
   const sha = f.kind === 'github' ? o.head?.sha : o.sha
-  if (typeof sha !== 'string' || !sha) throw new ApiError(`${f.cli} gave no head commit for ${f.project}${f.kind === 'github' ? '#' : '!'}${number}`, 'failed', [], 0)
+  if (typeof sha !== 'string' || !sha) throw new ApiError(`${f.cli} gave no head commit for ${f.project}${prRef(f.kind, number)}`, 'failed', [], 0)
   return sha
 }
 

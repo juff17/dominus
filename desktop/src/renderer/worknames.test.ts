@@ -12,10 +12,10 @@ test('the heading is the first name the work has in the chosen order, and the su
   assert.deepEqual(namesOf(full, ['branch', 'ticket', 'mr']), { name: 'TB-80-names', sub: 'TB-80' })
 })
 
-test('a PR is named PR!n on GitHub and GitLab, with or without a title', () => {
+test('a GitHub PR is named PR!n and a GitLab MR MR!n, with or without a title', () => {
   const order = orderOf(undefined)
   assert.equal(namesOf(work({ mr: { ref: '#9', title: '', url: '' } }), order).name, 'PR!9')
-  assert.equal(namesOf(work({ forge: 'gitlab', mr: { ref: '!9', title: 'Retry payouts', url: '' } }), order).name, 'PR!9 Retry payouts')
+  assert.equal(namesOf(work({ forge: 'gitlab', mr: { ref: '!9', title: 'Retry payouts', url: '' } }), order).name, 'MR!9 Retry payouts')
 })
 
 test('with no PR the ticket names the work, with no ticket the branch, and one name alone has no subtext', () => {

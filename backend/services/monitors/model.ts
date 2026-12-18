@@ -9,6 +9,7 @@ import { pluginInstalled, pluginMissing } from '../../core/hub-skills.ts'
 import { type ForgeId, keepsData } from '../../core/forge.ts'
 import type { Image } from '../../core/images.ts'
 import { type Fields, errorMessage, logger } from '../../core/log.ts'
+import { prRef } from '../../core/pr-label.ts'
 import { claudeBin } from '../../core/paths.ts'
 import { type Runner, run } from '../../core/proc.ts'
 import { t } from '../../core/text.ts'
@@ -317,7 +318,7 @@ export function monitors(w: MonitorsWorld, agents: () => readonly Agent[], propo
   async function startPrs(all: readonly Pr[], o: AttachOptions, images: readonly Image[] = [], auto = false): Promise<Result> {
     const { started, failed, busy } = await launchPrs(all, o, images, auto)
     if (busy === all.length) return { isOk: true, tone: 'info', message: t('monitors.notes.starting', { n: all.length }) }
-    const refs = started.map(p => `${p.forge === 'gh' ? '#' : '!'}${p.number}`).join(', ')
+    const refs = started.map(p => prRef(p.forge, p.number)).join(', ')
     const said = started.length ? t('monitors.notes.started', { n: started.length, refs }) : ''
     if (!failed.length) return ok(said)
     const what = failed.map(f => `${refLabel(f.pr.forge, f.pr.repo, f.pr.number)}: ${f.err}`).join('; ')

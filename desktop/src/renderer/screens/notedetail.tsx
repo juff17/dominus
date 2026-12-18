@@ -3,13 +3,13 @@ import { useState } from 'preact/hooks'
 import { type Note, act, ago, currentNav, enc, go, openAgent, useLive } from '../api.ts'
 import { ICON, Icon, NOTE } from '../ui.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { openLink, sessionLink, ticketLinks, useTicketsOf, webLink } from './worklinks.ts'
+import { openLink, prLink, sessionLink, ticketLinks, urlRef, useTicketsOf, webLink } from './worklinks.ts'
 
 export const NOTE_ID = 'note:'
 
 const noteLink = (url: string): MoreAction => {
-  const pr = /\/(merge_requests|pull)\/(\d+)/.exec(url)
-  if (pr) return webLink('PR', `${pr[1] === 'pull' ? '#' : '!'}${pr[2]}`, ICON.pr, url)
+  const ref = urlRef(url)
+  if (ref) return prLink(ref, url)
   if (/\/jobs?\/\d/.test(url)) return webLink('Job', '', ICON.monitors, url)
   if (/\/(actions\/runs|pipelines)\/\d/.test(url)) return webLink('Pipeline', '', ICON.monitors, url)
   return webLink('Link', '', ICON.note, url)

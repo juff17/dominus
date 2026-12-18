@@ -158,7 +158,7 @@ test('a GitLab reply finds its discussion and posts there', async t => {
     ],
   })
   const p = await b.propose({ kind: 'reply', prUrl: GL_URL, threadId: 'note:301', body: 'Done in 3f9a1c2.' })
-  assert.equal(p.title, 'gad PR!91 · Reply: @alice on src/api/list.py:42')
+  assert.equal(p.title, 'gad MR!91 · Reply: @alice on src/api/list.py:42')
   assert.deepEqual(p.thread, { id: 'note:301', author: 'alice', where: 'src/api/list.py:42', body: 'This loads every row.', url: GL_URL })
   assert.deepEqual([p.pr.ref, p.pr.forge, p.pr.repo, p.where], ['!91', 'gitlab', 'gad', 'gad !91'])
   b.forge.reset()
@@ -185,7 +185,7 @@ test('only a comment id from a [comment] event is one, and a general GitLab note
   for (const cid of ['rc:301', 'note:abc', '301'])
     await assert.rejects(b.propose({ kind: 'reply', prUrl: GL_URL, threadId: cid, body: 'x' }), refused('invalid', `Not a comment id from a [comment] event: ${cid}`))
   const p = await b.propose({ kind: 'reply', prUrl: GL_URL, threadId: 'note:5', body: 'Friday.' })
-  assert.equal(p.title, 'gad PR!91 · Reply: @carol')
+  assert.equal(p.title, 'gad MR!91 · Reply: @carol')
   await assert.rejects(b.propose({ kind: 'reply', prUrl: GH_URL, threadId: 'rc:55' }), refused('invalid', /needs threadId and body/))
   await assert.rejects(b.propose({ kind: 'reply', prUrl: 'https://example.com/x', threadId: 'rc:55', body: 'x' }), refused('invalid', /Not a PR link/))
 })
@@ -236,7 +236,7 @@ test('a GitLab retry takes the job’s facts and retries on approval', async t =
   const b = box(t, { [`${GL_PROJ}/jobs/12`]: { id: 12, name: 'lint', stage: 'test', commit: { id: GL_SHA } }, [MRS]: { iid: 91, sha: GL_SHA } })
   const p = await b.propose({ kind: 'retry', prUrl: GL_URL, job: { id: '12', name: 'whatever' }, reason: 'runner lost' })
   assert.deepEqual(p.job, { id: '12', name: 'lint', reason: 'runner lost', stage: 'test', sha: GL_SHA })
-  assert.deepEqual([p.title, p.key, p.where], ['gad PR!91 · Retry job: lint', 'retry:12', 'gad !91'])
+  assert.deepEqual([p.title, p.key, p.where], ['gad MR!91 · Retry job: lint', 'retry:12', 'gad !91'])
   b.forge.reset()
   assert.deepEqual(await b.approve(p), { message: 'Retried lint' })
   assert.deepEqual(b.forge.paths(), [
@@ -249,7 +249,7 @@ test('a job from an older head than the PR’s runs nothing', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/12`]: { name: 'lint', stage: 'test', commit: { id: GL_SHA } }, [MRS]: { sha: GL_SHA } })
   const p = await b.propose({ kind: 'retry', prUrl: GL_URL, job: { id: '12', name: 'lint' } })
   b.forge.serve({ [MRS]: { sha: '9'.repeat(40) } })
-  await assert.rejects(b.approve(p), /^Error: lint is from 0f1e2d3, but the PR is at 9999999 now; nothing was run$/)
+  await assert.rejects(b.approve(p), /^Error: lint is from 0f1e2d3, but the MR is at 9999999 now; nothing was run$/)
   assert.deepEqual(b.forge.posts(), [])
 })
 
@@ -277,7 +277,7 @@ test('a merged-results pipeline’s job is held to the PR head it tests', async 
 test('a GitLab manual job that deploys always asks, and plays once approved', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/15`]: { name: 'deploy:staging', stage: 'deploy', commit: { id: GL_SHA } }, [MRS]: { sha: GL_SHA } })
   const p = await b.propose({ kind: 'manual', prUrl: GL_URL, job: { id: '15', name: 'deploy:staging', stage: 'deploy' } })
-  assert.deepEqual([p.kind, p.title], ['manual', 'gad PR!91 · Run job: deploy:staging'])
+  assert.deepEqual([p.kind, p.title], ['manual', 'gad MR!91 · Run job: deploy:staging'])
   assert.equal(mustAsk(p, b.cx), true)
   assert.deepEqual(await b.approve(p), { message: 'Started deploy:staging' })
   assert.equal(b.forge.posts()[0].path, `${GL_PROJ}/jobs/15/play`)
@@ -292,7 +292,7 @@ test('the job’s real name and stage decide whether it deploys, never the agent
 test('a GitLab deploy is a play', async t => {
   const b = box(t, { [`${GL_PROJ}/jobs/17`]: { name: 'ship', stage: 'release' } })
   const p = await b.propose({ kind: 'deploy', prUrl: GL_URL, job: { id: '17', name: 'ship' } })
-  assert.equal(p.title, 'gad PR!91 · Deploy: ship')
+  assert.equal(p.title, 'gad MR!91 · Deploy: ship')
   assert.deepEqual(await b.approve(p), { message: 'Started ship' })
   assert.equal(b.forge.posts()[0].path, `${GL_PROJ}/jobs/17/play`)
 })

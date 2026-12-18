@@ -2,12 +2,12 @@ import { type Agent, openAgent, stopMonitor } from '../api.ts'
 import { ICON } from '../ui.tsx'
 import { nameOf } from './board.tsx'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { ticketLinks, useTicketsOf, webLink } from './worklinks.ts'
+import { prLink, ticketLinks, useTicketsOf, webLink } from './worklinks.ts'
 
 type Shown = { key: string; kind: string; group: string; title: string; target: string; url?: string; standIn?: string | null }
 
 function monitorLink(m: Shown, url: string): MoreAction {
-  if (m.kind === 'pr') return webLink('PR', /[#!]\d+$/.exec(m.target)?.[0] ?? '', ICON.pr, url)
+  if (m.kind === 'pr') return prLink(/[#!]\d+$/.exec(m.target)?.[0] ?? '', url)
   if (m.kind === 'pipe') return webLink('Pipeline', '', ICON.monitors, url)
   return webLink('Link', '', ICON.note, url)
 }

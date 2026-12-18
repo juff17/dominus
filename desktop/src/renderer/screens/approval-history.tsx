@@ -2,11 +2,11 @@ import { useState } from 'preact/hooks'
 import { type PastAgent, enc, go, openAgent, useApi, useLive, useNav, useSetting } from '../api.ts'
 import { countOf } from '../fold.ts'
 import { ShowOlder, useDebounced, usePaged } from '../paging.tsx'
-import { Empty, ICON, Search, Seg } from '../ui.tsx'
+import { Empty, Search, Seg } from '../ui.tsx'
 import { orderOf } from '../worknames.ts'
 import { type ApprovalPage, type Outcome, type SettledApproval, type Timeline, eventKey, resultOf, timelines, verdictOf, whenOf } from './approval-history-model.ts'
 import { type MoreAction, MoreActions } from './moreactions.tsx'
-import { sessionLink, ticketLinks, useTicketOf, webLink } from './worklinks.ts'
+import { prLink, sessionLink, ticketLinks, useTicketOf } from './worklinks.ts'
 
 const MOST_SESSIONS = 50
 
@@ -106,7 +106,7 @@ function WorkTimeline({ t, isSearch }: { t: Timeline; isSearch: boolean }) {
   const { mr, ticket } = t.work
   const links: MoreAction[] = [
     ...(agent ? [sessionLink(agent.title, () => void openAgent(agent))] : ended ? [sessionLink(ended.title, () => void go({ screen: 'session', agentId: ended.id }))] : []),
-    ...(mr?.url ? [webLink('PR', mr.ref, ICON.pr, mr.url)] : []),
+    ...(mr?.url ? [prLink(mr.ref, mr.url)] : []),
     ...ticketLinks(ticketOf(ticket)),
   ]
   const auto = t.events.filter(e => e.by === 'auto').length

@@ -1,4 +1,5 @@
 import type { ComponentChildren } from 'preact'
+import { refWord } from '../../../../backend/core/pr-label.ts'
 import { type AgentPr, D, opened } from '../api.ts'
 import { ICON, Icon } from '../ui.tsx'
 import { type TicketOf, openLink } from './worklinks.ts'
@@ -27,7 +28,7 @@ export function OpenList({ tickets, prs, folder, children }: { tickets: TicketOf
       </span>
       {tickets.map(({ key, url }) => url && <OpenRow key={key} icon={ICON.tickets} label={key} end="Jira ↗" name={`Open ${key} in Jira`} onClick={() => openLink(url)} />)}
       {prs.map(p => {
-        const what = `PR ${p.ref}${hasManyRepos ? ` · ${p.repo.split('/').at(-1)}` : ''}`
+        const what = `${refWord(p.ref)} ${p.ref}${hasManyRepos ? ` · ${p.repo.split('/').at(-1)}` : ''}`
         return <OpenRow key={p.url} testId="session-pr" icon={ICON.pr} label={what} end={p.forge === 'gl' ? 'GitLab ↗' : 'GitHub ↗'} name={`Open ${what}`} title={p.title ? `${what}: ${p.title}` : what} onClick={() => openLink(p.url)} />
       })}
       {folder && (

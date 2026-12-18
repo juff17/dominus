@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, test } from 'node:test'
 
-import { checkoutRemotes, prRef, prsOfAgent, withOpened } from './agent-prs.ts'
+import { checkoutRemotes, prsOfAgent, withOpened } from './agent-prs.ts'
 import type { HostResult, Pr } from './forge.ts'
 
 const home = mkdtempSync(join(tmpdir(), 'agent-prs-'))
@@ -39,7 +39,6 @@ test('a GitLab PR matches and is named with a !', () => {
     got.map(p => p.ref),
     ['!45'],
   )
-  assert.equal(prRef('gh', 3), '#3')
 })
 
 test('no PR for a branch without one, a detached checkout, or a checkout with no remotes', () => {

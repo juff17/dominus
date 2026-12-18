@@ -1,6 +1,7 @@
 import { readFileSync, statSync } from 'node:fs'
 import type { ForgeId } from '../../core/forge.ts'
 import { logger, warnOnce } from '../../core/log.ts'
+import { prRef } from '../../core/pr-label.ts'
 import { gitConfigOf, remoteKey, remotesIn, repoKey, repoRootOf } from './checkout.ts'
 import type { HostResult, Pr } from './forge.ts'
 import { sameUrl } from './rows.ts'
@@ -11,8 +12,6 @@ export type RemotesOf = (cwd: string) => ReadonlySet<string>
 
 const NONE: ReadonlySet<string> = new Set()
 const log = logger('monitors')
-
-export const prRef = (forge: ForgeId, n: number): string => `${forge === 'gl' ? '!' : '#'}${n}`
 
 const agentPr = (p: Pr): AgentPr => ({ forge: p.forge, host: p.host, repo: p.repo, number: p.number, url: p.url, title: p.title, ref: prRef(p.forge, p.number) })
 const byNumber = (a: AgentPr, b: AgentPr): number => a.number - b.number
